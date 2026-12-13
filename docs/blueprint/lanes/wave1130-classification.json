@@ -5815,7 +5815,7 @@
    "id": "R12-MESH-1018",
    "class": "BUILD",
    "reason": "The defect B85 recorded is fixed and proven: two nodes built through main.rs's own path under QIP_TLS_MODE=cas, on certificates named for service accounts, exchange edge state, clocks and an epoch over mTLS, and a frame naming another cell is refused. The row still has no committed configuration that sets peer_mesh, and its fronting addresses do not exist.",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Oversized-frame refusal under mTLS at node level is not separately tested here (it is proven on the plaintext link in qip-peer-link peer_mesh.rs; the bound is read before TLS state matters).",
@@ -5865,6 +5865,16 @@
      "number and accept ADR draft (33.287)",
      "infra.yml up dev, release chicago-1 hold, run peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_13_r70": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "17772c8ec",
+    "build_work": [
+     "In decision_loop.rs add test health_body_peer_mesh_values_equal_the_link_status_after_a_two_node_run: reuse the 3323 pair with .with_health(snapshot, HealthFacts{..}), parse snapshot.read(), assert body.peer_mesh.{sent,received,edge_states_held,clocks_measured} > 0 and refusals == 0 and each equals status field. Mutation: swap status.refusals and status.sent args in DecisionLoop::health_body (scheduler.rs ~1060); must fail.",
+     "Close scan evasion in keys_read (post_deploy_scripts.rs:30) and decision_loop.rs:3490: also fail on bare `peer_mesh` not preceded by '.', e.g. .[\"peer_mesh\"], --arg k peer_mesh; add unit test feeding those one-line forms to keys_read and expecting panic."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -5878,7 +5888,7 @@
    "id": "R12-MESH-1072",
    "class": "BUILD",
    "reason": "Peer reflex messages cross an mTLS link with CAS-shaped names and an unauthenticated or mis-bound sender is refused (mtls.rs tests); deployment is still gated as for 1018.",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). A post-deploy check recording one frame admitted and one unauthenticated peer refused can run only once a pair is deployed.",
@@ -5924,6 +5934,16 @@
      "accept ADR (33.287)",
      "infra.yml up dev and run peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_13_r70": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "17772c8ec",
+    "build_work": [
+     "In qip-acceptance post_deploy_scripts.rs add test the_plaintext_probe_bytes_in_the_script_are_the_bytes_the_mtls_test_sends: extract the printf payload from peer-mesh.sh, assert it decodes to 00 00 00 02 7b 7d and that the case arms accept only \"\" and 15. Mutation: change script payload to another byte and expect failure.",
+     "Add the served-body value test described for MESH-1018 (refusals==0 asserted on the parsed /health body); mutation: swap refusals/sent args in health_body."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -5992,7 +6012,7 @@
    "id": "R12-MESH-1075",
    "class": "BUILD",
    "reason": "Cross-region state exchange code works over the bound link; decision 33.174 funds one more US node, declared held in the patch, so cross-region exchange waits on its release and on R12-MESH-1073.",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
@@ -6038,13 +6058,22 @@
      "accept ADR (33.287)",
      "infra.yml up dev, release chicago-1, run peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_13_r70": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "17772c8ec",
+    "build_work": [
+     "Add the served-body value test (see MESH-1018) asserting body.peer_mesh.edge_states_held >= 1 on both nodes after the exchange; mutation: pass status.refusals as the first format arg and confirm it fails."
+    ],
+    "release_step_acts": []
    }
   },
   {
    "id": "R12-MESH-1166",
    "class": "BUILD",
    "reason": "Each mesh scope item is reached from qip-edge-node's main.rs under the cas template once peer_mesh is set: peer-to-peer exchange, measured clocks, reservations, epochs and the saga (peer_link node test). peer_mesh is set nowhere committed.",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
@@ -6090,6 +6119,18 @@
      "accept ADR (33.287)",
      "infra.yml up dev and run peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_13_r70": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "17772c8ec",
+    "build_work": [
+     "Add a production market source that seeds the node's simulated venue: wire qip-edge-node tape::TapeDriver or SimulatedGateway::seed_touch from main.rs under a committed environment variable and the dev tfvars/startup.sh.tftpl line. Test: a node_test that boots from NodeConfig::from_env with that variable and shows a non-empty cell_offer.",
+     "Add a computation for the 33.336/33.353 clock bound: a script or documented command that prints the p99 of |offA|+|offB|+RTT/2 from committed samples. Write the clock_bound_ms protected tfvars patch and an acceptance test that it applies after the chain.",
+     "Turn the epoch figures in peer-mesh.sh (cycles_originated, reservations, fires, fills, unwinds) into judged checks, with a post_deploy_scripts test, once the venue is seeded and the bound is written.",
+     "Add a scope-inspection test mapping each Reflex-mesh scope item to a caller reached on the committed deployed configuration."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -6104,7 +6145,7 @@
    "id": "R12-MESH-1190",
    "class": "BUILD",
    "reason": "Lane-1 messages flow between two nodes over the bound mTLS link with the round trip measured (clock_round_trip_ns > 0 on both, peer_link node test).",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency gauge recorded by PeerSeries is read in the binary that evaluates it, with a mutation of the adjacent recording site (existing: telemetry_wiring.rs a_peer_clock_exchange_records_the_measured_round_trip_in_the_scrape_registry, plaintext).",
@@ -6150,6 +6191,15 @@
      "accept ADR (33.287)",
      "infra.yml up dev and run peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_13_r70": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "17772c8ec",
+    "build_work": [
+     "Add the served-body value test (see MESH-1018) asserting body.peer_mesh.clocks_measured >= 1 after the pair measures; mutation: swap clocks_measured with session_turns args in health_body."
+    ],
+    "release_step_acts": []
    }
   },
   {
