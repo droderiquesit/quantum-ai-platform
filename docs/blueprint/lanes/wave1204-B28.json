@@ -769,6 +769,44 @@
       "result": "clean"
      }
     ]
+   },
+   "round6": {
+    "change": "r65 callers reader: the curve had no consumer. DISCOVER now calls Platform::discover_commodity_carry. It rebuilds every commodity spot's futures curve at this cycle's latest observed closes (CommodityCurves::from_marks over bar_history, falling back to the universe price), reads each spot's carry to its nearest live future with carry(), and journals CommodityCarryProposed (family 'carry', tenor, near point, carry) read-only. It is counted on DISCOVER's sentence, and a carry that cannot be read is a stage problem.",
+    "caller": "run_cycle -> stage_discover -> discover_commodity_carry -> CommodityCurves::from_marks + nearest_tenors + carry -> journal_record(CommodityCarryProposed).",
+    "tests": [
+     "qip-kernel::asset_classes::a_commodity_universe_yields_a_carry_proposal_read_from_the_curve_and_refreshed_at_each_close"
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity",
+     "cd backend && cargo test -p qip-kernel --test asset_classes refreshed_at_each_close"
+    ],
+    "mutations": [
+     {
+      "change": "the consumer journals 0.0 instead of carry()",
+      "failed": "asset_classes.rs:1786 carry: 0.0 expected 0.10034340659340624",
+      "restored": true
+     },
+     {
+      "change": "the near point is read 2 above the spot mark (i.e. the future's 82)",
+      "failed": "asset_classes.rs:1784 near_point: 82.0",
+      "restored": true
+     },
+     {
+      "change": "the curve not refreshed from closes",
+      "failed": "asset_classes.rs:1814 the near point did not follow the later close: near_point 80.0",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-kernel --no-fail-fast",
+      "result": "97 test result lines, summed: 1504 passed, 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.03s"
+     }
+    ]
    }
   },
   {

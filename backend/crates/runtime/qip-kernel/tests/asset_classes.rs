@@ -1733,3 +1733,87 @@ fn an_event_contract_is_priced_only_from_the_simulated_print_and_its_settlement_
     );
     Ok(())
 }
+
+/// R12-COVERAGE-5101, the curve's consumer: on the default cycle a commodity
+/// universe yields a Carry-family proposal per spot, its carry read from the
+/// futures curve (ADR 0151 d14). The curve is rebuilt each cycle at the
+/// latest observed closes, so a later spot close moves the near point.
+///
+/// Mutations: the consumer journals a carry of 0.0 instead of reading
+/// `carry()`, and the carry assertion fails; the curve takes the future's
+/// mark as the near point, and the near-point assertion fails; the curve is
+/// not refreshed from closes, and the later near point stays at 80.
+#[test]
+fn a_commodity_universe_yields_a_carry_proposal_read_from_the_curve_and_refreshed_at_each_close()
+-> Result<()> {
+    use qip_kernel::{COMMODITY_CARRY_ORIGIN, CommodityCarryProposed};
+    use qip_market::bar::{Bar, Interval};
+    use qip_market_ingestion::adapter::SensedRecord;
+    let spot = FinancialObject::builder(
+        ObjectId::from_string("obj-WTI"),
+        "obj-WTI",
+        InstrumentType::CommoditySpot,
+        liquidity(),
+    )
+    .venue("XNYS")
+    .sector(Sector::Energy)
+    .price(dec!("80"))
+    .provenance(Provenance::synthetic("asset-class-test", start()))
+    .build(start())?;
+    let mut platform = assemble(universe_of(vec![
+        object("obj-AAA", InstrumentType::CommonStock, None)?,
+        spot,
+        commodity_future("obj-WTI-FUT", "obj-WTI", dec!("82"))?,
+    ])?)?;
+    let proposals = |platform: &Platform| -> Vec<CommodityCarryProposed> {
+        platform
+            .event_log()
+            .events()
+            .filter(|e| e.lineage.producer == COMMODITY_CARRY_ORIGIN)
+            .filter_map(|e| serde_json::from_value(e.payload["event"]["payload"].clone()).ok())
+            .collect()
+    };
+    let first = proposals(&platform);
+    assert!(
+        !first.is_empty(),
+        "the default cycle proposed no commodity carry"
+    );
+    let last = first.last().expect("a proposal");
+    assert_eq!(last.spot, "obj-WTI");
+    assert_eq!(last.family, "carry");
+    assert!((last.near_point - 80.0).abs() < 1e-9, "{last:?}");
+    let expected = (82.0 / 80.0 - 1.0) / last.tenor_years;
+    assert!(
+        (last.carry - expected).abs() < 1e-9,
+        "{last:?} expected {expected}"
+    );
+
+    // A later close on the spot moves the near point at the next cycle.
+    let later = start().saturating_add(qip_core::time::Duration::from_days(1));
+    platform.observe(vec![SensedRecord::Bar(Box::new(Bar {
+        object_id: ObjectId::from_string("obj-WTI"),
+        venue: "XNYS".to_string(),
+        interval: Interval::Day,
+        open_time: start(),
+        open: dec!("79"),
+        high: dec!("79"),
+        low: dec!("79"),
+        close: dec!("79"),
+        volume: dec!("1000"),
+        vwap: None,
+        trade_count: 1,
+        quality: qip_financial::quality::DataQuality::default(),
+    }))]);
+    platform.run_cycle(later);
+    let moved = proposals(&platform);
+    let latest = moved.last().expect("a proposal");
+    assert!(
+        moved.len() > first.len(),
+        "the later cycle proposed nothing"
+    );
+    assert!(
+        (latest.near_point - 79.0).abs() < 1e-9,
+        "the near point did not follow the later close: {latest:?}"
+    );
+    Ok(())
+}

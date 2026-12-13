@@ -157,7 +157,7 @@ pub use model_serving::{
     DistilledManifestEntry, ModelManifestIssue, ModelProducer, ModelPromotion,
 };
 pub use platform::{
-    CapitalGrantEntry, ChainAbsorption, CycleJournalEntry, Platform, RecordedPrediction,
-    SourceAssessment, UniverseAssembled,
+    COMMODITY_CARRY_ORIGIN, CapitalGrantEntry, ChainAbsorption, CommodityCarryProposed,
+    CycleJournalEntry, Platform, RecordedPrediction, SourceAssessment, UniverseAssembled,
 };
 pub use valuation::CreditRegister;

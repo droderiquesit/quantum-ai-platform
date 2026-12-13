@@ -6162,6 +6162,29 @@ impl EventBody for FusedStateRecorded {
 
 const FUSION_ORIGIN: &str = "kernel/fusion";
 
+/// A Carry-family proposal for one commodity spot (ADR 0151 d14,
+/// R12-COVERAGE-5101): the carry to its nearest live future, read from the
+/// futures curve at this cycle's closes, with the near point it was read
+/// against. A statistic, not money: the annualised rate and the mark are
+/// `f64` because the curve is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CommodityCarryProposed {
+    pub cycle: u64,
+    pub spot: String,
+    pub family: String,
+    pub tenor_years: f64,
+    pub near_point: f64,
+    pub carry: f64,
+}
+
+impl EventBody for CommodityCarryProposed {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// The producer of [`CommodityCarryProposed`].
+pub const COMMODITY_CARRY_ORIGIN: &str = "kernel/commodity-carry";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivateCommitmentMade {
     pub operation: qip_contracts::ledger_operation::LedgerOperation,
@@ -19423,18 +19446,26 @@ impl Platform {
         self.asked_at.retain(|id, _| queued.contains(id.as_str()));
         let expired = self.capture_unworked(lapsed, now);
 
+        // ADR 0151 d14, R12-COVERAGE-5101: the carry family's proposals for
+        // commodities, read from the futures curve refreshed at this cycle's
+        // latest closes.
+        let (carry_detail, carry_problems) = self.discover_commodity_carry(now);
         let mut outcome = StageOutcome::ran(
             Stage::Discover,
             count,
             format!(
                 "{count} opportunity(ies) found, {} queued ({} declined and waiting on new \
                  evidence), {shadowed} shadowed as outside the executable scope, {suppressed} \
-                 suppressed this run",
+                 suppressed this run{carry_detail}",
                 self.queue.len(),
                 self.declined_opportunities.len()
             ),
         );
-        for problem in scope_problems.into_iter().chain(discipline_problems) {
+        for problem in scope_problems
+            .into_iter()
+            .chain(discipline_problems)
+            .chain(carry_problems)
+        {
             outcome = outcome.with_problem(problem);
         }
         // Named individually, not counted. The refusal names every leaking
@@ -19466,6 +19497,60 @@ impl Platform {
             ));
         }
         outcome
+    }
+
+    /// The carry family's commodity proposals (ADR 0151 d14,
+    /// R12-COVERAGE-5101): rebuild every commodity spot's futures curve at
+    /// this cycle's latest observed closes, read each spot's carry to its
+    /// nearest live future off that curve, and journal it as a Carry-family
+    /// proposal. Read-only: the proposal is a record DECIDE may read and
+    /// nothing here sizes or routes an order.
+    fn discover_commodity_carry(&mut self, now: Timestamp) -> (String, Vec<String>) {
+        let marks: BTreeMap<String, Decimal> = self
+            .bar_history
+            .iter()
+            .filter_map(|(object, bars)| bars.last().map(|bar| (object.clone(), bar.close)))
+            .collect();
+        self.commodity_curves = {
+            let market = self.market.read();
+            crate::commodity_carry::CommodityCurves::from_marks(&market.universe, &marks, now)
+        };
+        let mut problems = Vec::new();
+        let mut proposed = 0usize;
+        for (spot, tenor_years) in self.commodity_curves.nearest_tenors() {
+            let carry = match self.commodity_curves.carry(&spot, tenor_years) {
+                Ok(carry) => carry,
+                Err(error) => {
+                    problems.push(format!("no carry was read for {spot}: {}", error.message()));
+                    continue;
+                }
+            };
+            let near_point = self
+                .commodity_curves
+                .curve(&spot)
+                .map_or(0.0, |curve| curve.rate_at(0.0));
+            let record = CommodityCarryProposed {
+                cycle: self.cycle,
+                spot: spot.clone(),
+                family: "carry".to_string(),
+                tenor_years,
+                near_point,
+                carry,
+            };
+            match self.journal_record(record, COMMODITY_CARRY_ORIGIN, now) {
+                Ok(()) => proposed += 1,
+                Err(error) => problems.push(format!(
+                    "the carry proposal for {spot} was not journaled: {}",
+                    error.message()
+                )),
+            }
+        }
+        let detail = if proposed == 0 {
+            String::new()
+        } else {
+            format!("; {proposed} commodity carry proposal(s) read from the curve")
+        };
+        (detail, problems)
     }
 
     /// Put a price, a deadline and a confidence bar on the REASON stage's
