@@ -85,9 +85,17 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN])
         }
+        // R12-LEDGER-5006/R12-DATA-9185 (lane B28): the ledgerd deploy patch
+        // replaces the `boot_image` line inside the `ledgerd` block B80's
+        // patch adds, so it applies only on the tree B80 leaves (33.17).
+        "wave1204-B28-ledgerd-deploy-image-protected.patch" => Some(&[LEDGERD_DEV]),
         _ => None,
     }
 }
+
+/// B80's dev ledgerd block (33.169), which lane B28's deploy patch edits.
+const LEDGERD_DEV: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -121,6 +129,8 @@ impl Scratch {
             let touched: Vec<&str> = text
                 .lines()
                 .filter_map(|line| line.strip_prefix("+++ b/"))
+                // `diff -u` writes a tab and a timestamp after the path.
+                .map(|path| path.split('\t').next().unwrap_or(path))
                 .collect();
             assert!(!touched.is_empty(), "premise: {patch} touches no file");
             for file in &touched {
@@ -2310,6 +2320,8 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         let tfvars: Vec<&str> = text
             .lines()
             .filter_map(|line| line.strip_prefix("+++ b/"))
+            // `diff -u` writes a tab and a timestamp after the path.
+            .map(|path| path.split('\t').next().unwrap_or(path))
             .filter(|file| file.ends_with(".tfvars"))
             .collect();
         if tfvars.is_empty() {
