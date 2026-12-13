@@ -5777,7 +5777,7 @@
    "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "size": "M",
    "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)"
   },
   {
    "id": "R12-MESH-10110",
@@ -5793,7 +5793,7 @@
    "work": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
    "size": "M",
    "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)",
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)"
   },
   {
    "id": "R12-MESH-10113",
@@ -5815,7 +5815,7 @@
    "id": "R12-MESH-1018",
    "class": "BUILD",
    "reason": "The defect B85 recorded is fixed and proven: two nodes built through main.rs's own path under QIP_TLS_MODE=cas, on certificates named for service accounts, exchange edge state, clocks and an epoch over mTLS, and a frame naming another cell is refused. The row still has no committed configuration that sets peer_mesh, and its fronting addresses do not exist.",
-   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Oversized-frame refusal under mTLS at node level is not separately tested here (it is proven on the plaintext link in qip-peer-link peer_mesh.rs; the bound is read before TLS state matters).",
@@ -5875,6 +5875,25 @@
      "Close scan evasion in keys_read (post_deploy_scripts.rs:30) and decision_loop.rs:3490: also fail on bare `peer_mesh` not preceded by '.', e.g. .[\"peer_mesh\"], --arg k peer_mesh; add unit test feeding those one-line forms to keys_read and expecting panic."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_13_r71": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "710f59095",
+    "build_work": [
+     "Move the ADR 0035 guard to match the superseding ADR. In infrastructure.rs adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else, allow dev to hold exactly {newyork-1 in us-east4, chicago-1 in us-central1 with held = true}, and keep test, stage and prod at an empty map.",
+     "Ship the guard edit as a protected patch under docs/blueprint/lanes/, ordered after wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch, or fold it into that patch's tree. Verify it with git apply --check on the chain scratch tree.",
+     "Add release_step_patches coverage that runs the ADR 0035 guard logic against the chain-patched tfvars, so the guard and the dev node map cannot drift again.",
+     "Mutation-verify the new guard in both directions. Add a third dev node and expect it to fail. Remove held from chicago-1 and expect it to fail.",
+     "Run the whole qip-acceptance suite on the chain-patched scratch tree and fix any other suite that reads dev execution_nodes (gitops.rs, tenant_foundation.rs, console_route.rs, blueprint_arch.rs)."
+    ],
+    "release_step_acts": [
+     "apply the dev chain (node-enable-newyork-1, B82 EXEC-5075, B23 SEC-9128), then the MESH patch (33.174, 33.337)",
+     "number and accept the ADR draft (33.287)",
+     "image bake and boot_image / region_allocation OWNER-FILLS values (33.15, 33.192)",
+     "infra.yml up on dev",
+     "post-deploy run of scripts/post-deploy/peer-mesh.sh"
+    ]
    }
   },
   {
@@ -5888,7 +5907,7 @@
    "id": "R12-MESH-1072",
    "class": "BUILD",
    "reason": "Peer reflex messages cross an mTLS link with CAS-shaped names and an unauthenticated or mis-bound sender is refused (mtls.rs tests); deployment is still gated as for 1018.",
-   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). A post-deploy check recording one frame admitted and one unauthenticated peer refused can run only once a pair is deployed.",
@@ -5944,6 +5963,20 @@
      "Add the served-body value test described for MESH-1018 (refusals==0 asserted on the parsed /health body); mutation: swap refusals/sent args in health_body."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_13_r71": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "710f59095",
+    "build_work": [
+     "Same as R12-MESH-1018. Move the ADR 0035 guard in infrastructure.rs for the two-node dev map, as a protected patch ordered after the MESH patch, with mutation tests, and run the full qip-acceptance suite on the chain-patched tree."
+    ],
+    "release_step_acts": [
+     "apply the dev chain and the MESH patch (33.174, 33.337)",
+     "number and accept the ADR draft (33.287)",
+     "infra.yml up on dev",
+     "run peer-mesh.sh"
+    ]
    }
   },
   {
@@ -5969,7 +6002,7 @@
      "infra.yml up dev"
     ]
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)"
   },
   {
    "id": "R12-MESH-1074",
@@ -5989,7 +6022,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6012,7 +6045,7 @@
    "id": "R12-MESH-1075",
    "class": "BUILD",
    "reason": "Cross-region state exchange code works over the bound link; decision 33.174 funds one more US node, declared held in the patch, so cross-region exchange waits on its release and on R12-MESH-1073.",
-   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
@@ -6067,6 +6100,20 @@
      "Add the served-body value test (see MESH-1018) asserting body.peer_mesh.edge_states_held >= 1 on both nodes after the exchange; mutation: pass status.refusals as the first format arg and confirm it fails."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_13_r71": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "710f59095",
+    "build_work": [
+     "Same as R12-MESH-1018. Move the ADR 0035 guard in infrastructure.rs for the two-node dev map, as a protected patch ordered after the MESH patch, with mutation tests, and run the full qip-acceptance suite on the chain-patched tree."
+    ],
+    "release_step_acts": [
+     "apply the dev chain and the MESH patch",
+     "number and accept the ADR draft (33.287)",
+     "infra.yml up on dev",
+     "run peer-mesh.sh"
+    ]
    }
   },
   {
@@ -6145,7 +6192,7 @@
    "id": "R12-MESH-1190",
    "class": "BUILD",
    "reason": "Lane-1 messages flow between two nodes over the bound mTLS link with the round trip measured (clock_round_trip_ns > 0 on both, peer_link node test).",
-   "waits_on": "build lane (the reader_2026_12_13_r70 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency gauge recorded by PeerSeries is read in the binary that evaluates it, with a mutation of the adjacent recording site (existing: telemetry_wiring.rs a_peer_clock_exchange_records_the_measured_round_trip_in_the_scrape_registry, plaintext).",
@@ -6200,6 +6247,20 @@
      "Add the served-body value test (see MESH-1018) asserting body.peer_mesh.clocks_measured >= 1 after the pair measures; mutation: swap clocks_measured with session_turns args in health_body."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_13_r71": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "710f59095",
+    "build_work": [
+     "Same as R12-MESH-1018. Move the ADR 0035 guard in infrastructure.rs for the two-node dev map, as a protected patch ordered after the MESH patch, with mutation tests, and run the full qip-acceptance suite on the chain-patched tree."
+    ],
+    "release_step_acts": [
+     "apply the dev chain and the MESH patch",
+     "number and accept the ADR draft (33.287)",
+     "infra.yml up on dev",
+     "run peer-mesh.sh"
+    ]
    }
   },
   {
@@ -6228,7 +6289,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6321,7 +6382,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6373,7 +6434,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)",
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)",
    "reader_2026_12_12_r66": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6406,7 +6467,7 @@
    "work": "1) The qip-edge-node scheduler test: a pass that fails after sending, its marked report shipped on exactly one delta, then cleared. It needs the node rig to run an arbitrage pass that a venue breaks, and a centre double that records delta bodies; neither exists in decision_loop.rs. 2) That the Hedge Brain plans against the leftover leg: on this rig a platform cycle reports 'the hedge brain read 6 of 8 axes; the book was not stressed' with the leg and without it, so a stressed scenario (price history and a declared candidate) is needed to show a plan change.",
    "size": "M",
    "waits_on": "build work (this lane, next pass)",
-   "reclassified": "2026-12-13, wave 1204 lane B108 (b24c4fb)"
+   "reclassified": "2026-12-13, wave 1204 lane B108 (32100d4)"
   },
   {
    "id": "R12-MESH-8003",

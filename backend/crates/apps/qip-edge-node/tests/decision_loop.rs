@@ -3483,7 +3483,16 @@ fn every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves() -> R
         qip_core::error::Error::io(format!("{}: {error}", script_path.display()))
     })?;
     // Fails closed on a `.peer_mesh` read in any other form (a pipe, an
-    // index, a whole-object read), which this scan could not hold.
+    // index, a whole-object read), which this scan could not hold, and on a
+    // bare `peer_mesh` not preceded by `.` (`.["peer_mesh"]`,
+    // `--arg k peer_mesh`).
+    for (at, _) in script.match_indices("peer_mesh") {
+        assert!(
+            at > 0 && script.as_bytes()[at - 1] == b'.',
+            "the script names `peer_mesh` other than as `.peer_mesh.<key>`: `{}`",
+            &script[at.saturating_sub(12)..(at + 16).min(script.len())]
+        );
+    }
     let read: BTreeSet<String> = script
         .match_indices(".peer_mesh")
         .map(|(at, needle)| {
@@ -3556,6 +3565,184 @@ fn every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves() -> R
             "the post-deploy check reads .peer_mesh.{key}, which /health does not serve; it \
              serves {:?}",
             served.keys().collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
+/// R12-MESH-1018, 1072, 1075 and 1190, reader round 70: the values the node
+/// serves in /health's `peer_mesh` are the link's own, not merely present.
+/// The committed-configuration pair (cas, bound certificate names, default
+/// clock bound, no book) runs with a health snapshot on each node; on both,
+/// the served `sent`, `received`, `edge_states_held` and `clocks_measured`
+/// are above zero, `refusals` is zero, and each served value lies between
+/// the port's status read just before the turn that wrote the body and just
+/// after it. Exact equality is not observable: the session thread advances
+/// these counters between any two reads, and they only grow, so the bracket
+/// is the tightest true statement.
+///
+/// Mutations: swap `status.refusals` and `status.sent` in
+/// `DecisionLoop::health_body` and refusals is served non-zero; serve
+/// `status.turns` as `clocks_measured` and it lies outside the bracket.
+#[test]
+fn health_body_peer_mesh_values_equal_the_link_status_after_a_two_node_run() -> Result<()> {
+    use qip_edge_node::health::HealthSnapshot;
+    use qip_edge_node::scheduler::HealthFacts;
+    use qip_peer_link::PeerMesh;
+    use qip_peer_link::boundary::PeerStatus;
+    use std::collections::BTreeMap;
+    let ca = certs::authority("qip dev internal pool");
+    let name = |cell: &str| format!("qip-exec-{cell}-dev.peer-harness.iam.gserviceaccount.com");
+    let identity = |leaf: &certs::Minted| {
+        Arc::new(
+            qip_transport::tls::WorkloadIdentity::from_pem(
+                leaf.certificate_pem().as_bytes(),
+                leaf.key_pem().as_bytes(),
+                ca.certificate_pem().as_bytes(),
+            )
+            .expect("minted material loads"),
+        )
+    };
+    let free = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|probe| probe.local_addr())
+            .expect("a loopback port")
+    };
+    let spawn = |cell: &str, at: std::net::SocketAddr, peer: &str, peer_at, leaf| {
+        let env = BTreeMap::from([
+            ("QIP_TLS_MODE", "cas".to_string()),
+            (
+                "QIP_CAS_CA_POOL",
+                "projects/peer-harness/locations/us-east4/caPools/qip-dev-internal".to_string(),
+            ),
+            (
+                "QIP_TLS_TRUST_ROOTS_PATH",
+                "/etc/qip/tls-trust-roots.pem".to_string(),
+            ),
+            (
+                "QIP_GOOGLE_TLS_ROOTS_PATH",
+                "/etc/qip/trust/google-roots.pem".to_string(),
+            ),
+        ]);
+        let peers = format!("{peer}={}@{peer_at}", name(peer));
+        let mesh = PeerMesh::read(
+            cell,
+            Some(&at.to_string()),
+            Some(&peers),
+            None,
+            qip_core::deployment::Deployment::Dev,
+            &|key| env.get(key).cloned(),
+        )?
+        .expect("a mesh is configured");
+        qip_peer_link::spawn(&mesh.settings(Some(identity(leaf)))?, Arc::new(SystemClock))
+            .map(|(port, _)| port)
+    };
+    let ours = certs::leaf(&ca, 2, &name(CELL));
+    let theirs = certs::leaf(&ca, 3, &name("tokyo-1"));
+    let (a_at, b_at) = (free(), free());
+    let port = spawn(CELL, a_at, "tokyo-1", b_at, &ours)?;
+    let peer_port = spawn("tokyo-1", b_at, CELL, a_at, &theirs)?;
+    let node = |port, cell: &str| -> Result<(DecisionLoop, HealthSnapshot)> {
+        // The rig's grant and policy are issued for CELL, so both cells run
+        // under it, as the committed-configuration test above does; only the
+        // ports and the health facts differ.
+        let config = CellConfig::new(CELL, REGION)
+            .with_venue(venue())
+            .with_journal_trimmed_on_ship()
+            .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)
+            .expect("a positive heartbeat bound");
+        let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+        let rig = build_rig_with(
+            config,
+            features,
+            Arc::new(MemoryKeyValueStore::new()) as Arc<dyn KeyValueStore>,
+            1 << 16,
+            64,
+            false,
+            false,
+        )?;
+        let snapshot = HealthSnapshot::new(r#"{"turns":0}"#);
+        let decisions = rig.decisions.with_peers(port).with_health(
+            snapshot.clone(),
+            HealthFacts {
+                cell: cell.to_string(),
+                region: REGION.to_string(),
+                venues: 1,
+                halt_flag_path: None,
+                storage_target: "memory".to_string(),
+                durable: false,
+                started_secs: 0,
+            },
+        );
+        Ok((decisions, snapshot))
+    };
+    let (mut ours_loop, ours_health) = node(port, CELL)?;
+    let (mut theirs_loop, theirs_health) = node(peer_port, "tokyo-1")?;
+    let status = |loop_: &DecisionLoop| -> PeerStatus {
+        loop_.peers().expect("the loop holds the port").status()
+    };
+    let waited = std::time::Instant::now();
+    let mut second: i64 = 10;
+    loop {
+        ours_loop.turn(t(second))?;
+        theirs_loop.turn(t(second))?;
+        second += 1;
+        let (a, b) = (status(&ours_loop), status(&theirs_loop));
+        if a.clocks_measured >= 1
+            && b.clocks_measured >= 1
+            && a.edge_peers_held >= 1
+            && b.edge_peers_held >= 1
+        {
+            break;
+        }
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "the pair never exchanged: {a:?} {b:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    for (who, loop_, health) in [
+        (CELL, &mut ours_loop, &ours_health),
+        ("tokyo-1", &mut theirs_loop, &theirs_health),
+    ] {
+        let before = status(loop_);
+        loop_.turn(t(second))?;
+        let after = status(loop_);
+        let body: serde_json::Value = serde_json::from_str(&health.read())
+            .map_err(|error| qip_core::error::Error::invalid(error.to_string()))?;
+        let served = |key: &str| -> u64 {
+            body["peer_mesh"][key].as_u64().unwrap_or_else(|| {
+                panic!("{who}: /health serves no number at peer_mesh.{key}: {body}")
+            })
+        };
+        for (key, low, high) in [
+            ("sent", before.sent, after.sent),
+            ("received", before.frames_received, after.frames_received),
+            (
+                "edge_states_held",
+                before.edge_peers_held,
+                after.edge_peers_held,
+            ),
+            (
+                "clocks_measured",
+                before.clocks_measured,
+                after.clocks_measured,
+            ),
+            ("refusals", before.refusals, after.refusals),
+        ] {
+            let value = served(key);
+            assert!(
+                (low..=high).contains(&value),
+                "{who}: /health serves peer_mesh.{key} = {value}, outside the link's {low}..={high}"
+            );
+        }
+        for key in ["sent", "received", "edge_states_held", "clocks_measured"] {
+            assert!(served(key) > 0, "{who}: /health serves peer_mesh.{key} = 0");
+        }
+        assert_eq!(
+            served("refusals"),
+            0,
+            "{who}: /health serves refusals from a bound pair"
         );
     }
     Ok(())

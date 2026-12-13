@@ -6,7 +6,7 @@
 # each node's /health and /metrics over IAP SSH, and sends one plaintext
 # probe to a TLS port. It changes nothing.
 #
-# Every key read from /health is one qip-edge-node serves in its peer_mesh
+# Every key read from /health is one qip-edge-node serves in its peer-mesh
 # body (scheduler.rs, DecisionLoop::health_body). qip-edge-node's
 # health_keys test and qip-acceptance's post_deploy_scripts suite read this
 # file and fail if a key here is not served.
@@ -49,7 +49,7 @@ for entry in $NODES; do
 
   health="$(node_ssh "$zone" "$instance" "curl -sf localhost:${HEALTH_PORT}/health")"
   echo "$health" | jq -e '.peer_mesh.sent != null' >/dev/null \
-    || fail "${cell}: /health serves no peer_mesh; the mesh is not configured or not spawned"
+    || fail "${cell}: /health serves no peer-mesh body; the mesh is not configured or not spawned"
 
   # R12-MESH-1018, 1072, 1075: frames cross both ways and the bound peer's
   # frames are admitted. On a healthy pair the endpoint refuses nothing: the

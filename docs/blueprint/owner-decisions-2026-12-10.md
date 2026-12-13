@@ -2272,3 +2272,28 @@ reviewer refused.
 
   Review: none needed. It closes a gap in a release step without changing
   a bound. Rows: R12-MESH-1018, R12-MESH-1190.
+
+- **33.354** The ADR 0035 guard in qip-acceptance `infrastructure.rs`
+  (`adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else`)
+  moves in a protected release-step patch. That patch applies with the
+  peer-mesh dev patch (33.174). It does not move in the tree ahead of the
+  superseding ADR.
+  - Reader round 71 found that the peer-mesh dev patch declares
+    `chicago-1` in `us-central1` as a second dev node. The guard still
+    holds dev to at most one node, in `us-east4`, and no patch moves it.
+    Applying the release step as written would turn the gate red.
+  - Moving the guard in the tree now would admit a second dev node before
+    the owner's deploy accepts the ADR that authorises it. That is a guard
+    relaxed ahead of its decision, so it is refused.
+  - The patch lets dev hold exactly `newyork-1` in `us-east4` and
+    `chicago-1` in `us-central1` with `held = true`. Test, stage and prod
+    stay empty.
+  - `release_step_patches` runs the moved guard's checks against the
+    chain-patched tfvars, so the guard and the dev node map cannot drift
+    apart again. Both directions are mutation-verified: a third dev node
+    fails, and `chicago-1` without `held` fails.
+  - The whole qip-acceptance suite runs on the chain-patched scratch tree
+    before the rows go back to a reader.
+
+  Review: none needed. It keeps the guard where its decision is. Rows:
+  R12-MESH-1018, R12-MESH-1072, R12-MESH-1075, R12-MESH-1190.
