@@ -7076,6 +7076,309 @@
      ]
     }
    ]
+  },
+  "callers:B108-r68-5": {
+   "tree": "5174b1fc2",
+   "note": "Lane B108's round 66 rework (8cf637a) DEPLOY-READY and COMPLETE claims, read on 2026-12-13.",
+   "rows": [
+    {
+     "id": "R12-MESH-1018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/post-deploy/peer-mesh.sh: fails unless .peer_mesh.refusals == 0, sent>0, received>0, edge_states_held>=1",
+      "backend/crates/apps/qip-edge-node/tests/decision_loop.rs:3306-3418 evidence test sets clock bound 1000 (not the committed 5 ms default) and asserts only frames_received>=20, clocks_measured>=1, epoch counters 0, and frames_refused < frames_received/2 (:3412). It never asserts refusals==0, sent>0 or edge_peers_held>=1",
+      "peer_link.rs:460 and decision_loop.rs:3277 use the same half-refusal tolerance; a node pair that refuses frames would pass every test yet fail the script",
+      "patch chain applies (checked on a scratch copy: node-enable, 5075, 9128, then B85 mesh patch all clean); B85 patch alone fails apply --check on dev tfvars:315 (ordered, expected); ADR draft wave1204-B85-adr-second-execution-node.md exists",
+      "wave1210-release-step.md:627-630 step 5 'measure p99 clock offset' has no tool in tree; script prints no offset and only the nearest RTT is served (host.rs:240-246)"
+     ],
+     "build_work": [
+      "Extend decision_loop.rs on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch (or a sibling) to assert on both nodes, via HealthSnapshot body, exactly what the script judges: peer_mesh.sent>0, received>0, edge_states_held>=1, refusals==0, clocks_measured>=1, and use the committed default clock bound (DEFAULT_CLOCK_BOUND) not 1000",
+      "Mutation-verify that test by making the cell publish a frame the peer refuses (e.g. force a sender_mismatch) and by dropping the empty-offer publish at scheduler.rs:675; both must fail it",
+      "Tighten the :3412 half-refusal tolerance to == 0 on a bound pair",
+      "Close the key-scan evasion: post_deploy_scripts keys_read and decision_loop.rs:3437 match only the literal '.peer_mesh.' text; add a check that fails on any other peer_mesh reference form (e.g. '.peer_mesh |', jq --arg) or a second jq read path",
+      "Add a tool or script step that computes the p99 one-way clock offset decision 33.336 requires (or state in the release-step doc that it is an owner measurement with a named method), since nothing in tree records it"
+     ],
+     "release_step_acts": [
+      "apply dev tfvars chain then peer-mesh protected patch (33.337)",
+      "number and accept ADR draft (33.287)",
+      "infra.yml up dev, release chicago-1 hold, run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-edge-node decision_loop evidence test",
+      "qip-acceptance post_deploy_scripts",
+      "qip-acceptance release_step_patches"
+     ]
+    },
+    {
+     "id": "R12-MESH-1072",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same script and evidence-test gap as MESH-1018: refusals==0 on a healthy pair is asserted by no node-level test (decision_loop.rs:3412 tolerates up to half refused)",
+      "Plaintext probe (peer-mesh.sh last block) expects empty or first byte 0x15; no test in qip-peer-link/tests or qip-edge-node/tests sends plaintext to a running TLS peer listener and asserts empty/0x15 (mtls.rs:208 only covers refusal at spawn for off-host plaintext settings)",
+      "Patch chain and ADR draft present and the chain applies on a scratch copy"
+     ],
+     "build_work": [
+      "Add a qip-peer-link mtls.rs test: spawn a CAS/mTLS listener, send the script's exact 6 bytes (00 00 00 02 7b 7d) over plain TCP, assert the reply is empty or begins 0x15 and the listener still serves a bound peer after; mutation: make the listener accept plaintext and confirm failure",
+      "Add the node-level refusals==0 / sent>0 / received>0 assertions described for MESH-1018 on the committed-shape pair",
+      "Make peer-mesh.sh's plaintext probe assert the node-side refusal counter did not move, or document why not"
+     ],
+     "release_step_acts": [
+      "apply dev tfvars chain then peer-mesh patch",
+      "accept ADR (33.287)",
+      "infra.yml up dev and run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-peer-link mtls",
+      "qip-edge-node decision_loop",
+      "qip-acceptance post_deploy_scripts"
+     ]
+    },
+    {
+     "id": "R12-MESH-1075",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Claim 'us-east4 and us-central1 state exchange' rests on edge_states_held>=1 in peer-mesh.sh; no test asserts edge_peers_held>=1 for the committed-shape pair with an unseeded venue (the only edge_peers_held>0 assertion is peer_link-style rig at decision_loop.rs:779, not the unseeded committed config)",
+      "Publication every turn is real (scheduler.rs:672-675 try_publish(cell_offer) with an empty offer) but whether an empty offer reaches the peer's edge_peers() is not shown by a test",
+      "Evidence test runs loopback with 1000 ms bound and same-host RTT, not two regions at the 5 ms default"
+     ],
+     "build_work": [
+      "In the committed-configuration evidence test (decision_loop.rs:3306) assert peers' status().edge_peers_held >= 1 on both nodes with the venue unseeded; mutate try_publish at scheduler.rs:675 or the empty-offer encode in qip-peer-link host.rs to prove it fails",
+      "Assert sent>0 and received>0 on both nodes in the same test",
+      "Cover the same with DEFAULT_CLOCK_BOUND so the 5 ms default cannot silently suppress state frames"
+     ],
+     "release_step_acts": [
+      "apply dev tfvars chain then peer-mesh patch",
+      "accept ADR (33.287)",
+      "infra.yml up dev, release chicago-1, run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-edge-node decision_loop",
+      "qip-acceptance post_deploy_scripts"
+     ]
+    },
+    {
+     "id": "R12-MESH-1166",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Claim 'inspection plus link half': health keys are held by every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves (decision_loop.rs:3429) and post_deploy_scripts, but that test only checks key presence in the body after two turns, not values the script judges",
+      "Key extraction matches only the literal substring '.peer_mesh.' (decision_loop.rs:3437-3446); a jq form such as '.peer_mesh | .sent' or a variable path is not scanned, so another code shape evades the guard",
+      "The seam-reached assertion the earlier refutation asked for (declared pair's peers name each other, no self-peer, address == other's front_address) is in release_step_patches.rs:3784 and passes on the patched chain, which is fine, but runtime values on the pair are unasserted (see MESH-1018)"
+     ],
+     "build_work": [
+      "Make the key scan reject any '.peer_mesh' occurrence not followed by '.<key>' (fail closed on unrecognised shapes) in both decision_loop.rs:3437 and post_deploy_scripts.rs keys_read; add a mutation that rewrites one read as '.peer_mesh | .received' and confirm failure",
+      "Add value assertions to the evidence test as for MESH-1018",
+      "Extend scope_inspections every_reflex_mesh_scope_item_maps_to_a_seam... to name peer-mesh.sh as the post-deploy reader"
+     ],
+     "release_step_acts": [
+      "apply dev tfvars chain then peer-mesh patch",
+      "accept ADR (33.287)",
+      "infra.yml up dev and run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-edge-node decision_loop",
+      "qip-acceptance post_deploy_scripts",
+      "qip-acceptance scope_inspections"
+     ]
+    },
+    {
+     "id": "R12-MESH-1190",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Script requires clocks_measured>=1 and qip_edge_peer_round_trip_ms>0. Production path exists: host.rs:234-246 stores clocks_measured and nearest RTT, telemetry.rs:132-139 records the gauge only when clocks_measured>0, main.rs:1583-1591 wires PeerSeries, main loop turns at main.rs:1681",
+      "Clock samples do not depend on clock_bound (qip-peer lib.rs peer_clock/clocked_peers at :820-845), so the 5 ms default does not block measurement",
+      "No test asserts the /metrics scrape carries qip_edge_peer_round_trip_ms > 0 on a bound pair; the evidence test asserts clocks_measured only on status, not the rendered gauge or its positivity",
+      "Round trip is recorded in qip-edge-node telemetry and rendered by the same binary, so record/evaluate are not split; but the peer-mesh.sh RTT parse (awk on '^qip_edge_peer_round_trip_ms\\{') is only pinned to the metric name, not to the label-set shape the exposition renders",
+      "Decision 33.336 step 5 (p99 one-way clock offset) has no computing tool in tree"
+     ],
+     "build_work": [
+      "In decision_loop.rs evidence test, render the node's Prometheus exposition after clocks_measured>=1 and assert a line matching the script's awk pattern '^qip_edge_peer_round_trip_ms\\{' with value > 0; mutation: remove the gauge call at telemetry.rs:136 and confirm failure",
+      "Mutate the adjacent clocks_measured==0 early return (telemetry.rs:132) so the gauge is written at 0, and confirm the test (value>0) fails",
+      "Add a recorded computation for 33.336 (a script or documented command printing the p99 clock offset from the node's served samples) or move it out of the DEPLOY-READY claim"
+     ],
+     "release_step_acts": [
+      "apply dev tfvars chain then peer-mesh patch",
+      "accept ADR (33.287)",
+      "infra.yml up dev and run peer-mesh.sh"
+     ],
+     "tests_to_run": [
+      "qip-edge-node decision_loop",
+      "qip-edge-node telemetry",
+      "qip-acceptance post_deploy_scripts"
+     ]
+    }
+   ]
+  },
+  "callers:B28-r70-4": {
+   "tree": "5174b1fc2",
+   "note": "Lane B28's round 67 rework (7b35e8ce) DEPLOY-READY and COMPLETE claims, read on 2026-12-13.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:2181 (33.349): COMPLETE candidate, fixture-only, no decision-path consumer needed",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:19452 discover_commodity_carry called from stage_discover; :19508-19600 reads admits_family(Carry) before proposing, refreshes curves from bar_history closes",
+      "backend/crates/runtime/qip-kernel/src/asset_class_registry.rs:725-737 Commodity record with F::Carry",
+      "backend/crates/runtime/qip-kernel/tests/asset_classes.rs:1749 test; asserts near_point 80 then 79 after a later close; assert at :1779-1782 fires if Carry removed",
+      "docs/blueprint/lanes/wave1204-B28.json round7 states the arm is fixture-only"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Met in tree today. Carry record has no consumer beyond the journal, accepted by 33.349. Cosmetic: round7 mutation cites asset_classes.rs:1777, but the failing assert is :1779-1782; refresh the citation. The 'does not admit the carry family' problem push at platform.rs:19532 has no test, so a mutation deleting it survives, though 33.349 does not require it."
+    },
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "UPHELD",
+     "evidence": [
+      "platform.rs:25279 stage_decide calls convene_capital_society (:34543) -> central/plane.rs:2094 refresh_society_figures -> :2030 allocate -> :2074 settle_through_society (propose_all, settle, narrow_for_disagreement)",
+      "platform.rs:34474 desk_figures feeds treasury, obligations, leverage, collateral, short_term_gain from the book; no hard-coded abstention remains",
+      "platform.rs:35522 every_desk_figure_the_society_reads_is_the_platforms_own_fact_by_value asserts four distinct non-zero figures by value",
+      "tests/central.rs:11279 asserts each input by value incl. venue_ceilings {XNYS: per_venue}, exit_capacity; Survival abstain case with premise; :11416 survival lines test on a default cycle; :11493 tax-aware lines test",
+      "strategies reach the plane in production via apps/qip-deepbrain/src/evolution.rs:1478,1551 (factory register/promote)"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Complete in tree; no deploy act is needed. Allocation lines depend on a strategy at Pilot, which deepbrain evolution supplies at runtime, not a committed registration. Not blocking."
+    },
+    {
+     "id": "R12-LEDGER-5006",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Post-deploy check needs a settlement-cycle venue: apps/qip-ledgerd/src/store.rs:1546 uses self.settlement_cycle_venues, empty by default (store.rs:713, config.rs:854); QIP_LEDGER_SETTLEMENT_CYCLE_VENUES (config.rs:132) is set in no tf, tftpl, tfvars, workflow or patch (grep over infrastructure, .github, lanes/*.patch finds nothing; modules/ledgerd/startup.sh.tftpl:70-74 omits it). post_in_settlement never runs on a deployed ledgerd, so pending_payables stays 0 and 'non-zero after a purchase fill' cannot hold",
+      "No patch under docs/blueprint/lanes writes a deploy.yml or image.yml entry for qip-ledgerd; deploy.yml has no qip-ledgerd; wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch:23 uses boot_image qip-ledgerd-not-yet-baked",
+      "R12-LEDGER-5006 appears in no row of docs/blueprint/lanes/wave1210-release-step.md; 33.17 and 33.169 do not list it",
+      "PrivateAsset half has no committed input (row remaining text, ADR 0155 d19)"
+     ],
+     "build_work": [
+      "Set QIP_LEDGER_SETTLEMENT_CYCLE_VENUES in modules/ledgerd/startup.sh.tftpl via a ledgerd module variable (default the committed equity venue list from the committed universe/settlement config) and add the value to the dev ledgerd tfvars patch; add a terraform_contract acceptance test that the rendered startup script carries the line.",
+      "Make the post-deploy check runnable: an acceptance test that a committed-config ledgerd with that env value books in_settlement on a committed-venue fill and obligations?unit=&as_of= returns non-zero pending_payables; drop the PrivateAsset clause from post_deploy_check or mark it not-run until a record is catalogued.",
+      "Write the qip-ledgerd deploy.yml matrix and image.yml bake patch under docs/blueprint/lanes/ (or name the existing one) and replace the not-yet-baked boot_image; verify with git apply --check; add R12-LEDGER-5006 to the Rows of 33.17/33.169 in wave1210-release-step.md.",
+      "Confirm a committed producer sends venue-stamped fills to the deployed ledgerd (cell/edge-node to fabric to ledgerd) on the committed configuration; otherwise the arm receives no input."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-DATA-9185",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Tail-key sharding (qip-ledgerd store.rs tail_key) reaches production only through a deployed ledgerd; row deploy_step relies on 33.169 'deploy.yml and image.yml entries for qip-ledgerd', but no such patch file exists: only L02-owner-patch-2026-10-19.patch touches deploy.yml/image.yml and it does not mention ledgerd and fails apply --check; deploy.yml has no qip-ledgerd",
+      "wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch:21-23 sets boot_image to qip-ledgerd-not-yet-baked, so applying it boots no real ledgerd (the patch itself applies cleanly)",
+      "wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch applies cleanly; modules/data/main.tf:748-751 uses var.spanner_min_processing_units, default 1000, so the gcloud minProcessingUnits check is runnable once the instance exists",
+      "wave1204-B28-adr-ledger-tail-keys-sharded.md ADR draft exists",
+      "R12-DATA-9185 listed only in 33.98 and 33.121 (release-step.md:92,108), not in 33.17/33.169 where the ledgerd image and deploy patch belong"
+     ],
+     "build_work": [
+      "Write docs/blueprint/lanes/<wave>-ledgerd-deploy-image-protected.patch adding qip-ledgerd to the .github/workflows/deploy.yml matrix and an image.yml bake entry, plus a tfvars hunk replacing qip-ledgerd-not-yet-baked with a baked image reference; check with git apply --check.",
+      "Either add R12-DATA-9185 to the Rows of 33.17/33.169 in wave1210-release-step.md, or reword the row so the claim is only the Spanner floor (check 1) and the sharded tail is not claimed as deployed.",
+      "Make the key_layout /health read (R12-ARCH-7135 handoff) reachable from a committed probe, or state in the row that only the gcloud floor check runs; add an acceptance test in qip-acceptance infrastructure that a route to ledgerd :8090/health exists if the read is kept.",
+      "Add a test that park/ and cursor/ key families are not write hotspots, or state in the ADR draft that only tail/, chain/, journal/ and watermark/ are covered."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "tests:B28-r70-4": {
+   "tree": "5174b1fc2",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-5101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:19523-19540 the new admits_carry gate and its 'does not admit the carry family' problem branch",
+      "grep -rn 'does not admit the carry' under qip-kernel finds only platform.rs:19534; no test asserts the branch or message",
+      "platform.rs:7003 hard-codes AssetClassRegistry::shipped()?, so no test can build a platform whose Commodity record lacks Carry; the gate's negative arm is unreachable from tests",
+      "tests/asset_classes.rs:1328-1368 and 1740-1815 use the shipped registry only; the recorded mutation (remove F::Carry from the registry table) fails at :1777, but the adjacent mutation (set admits_carry = true / delete the gate) is not killed because Carry stays in the table",
+      "Positives: tests/asset_classes.rs:1777-1815 asserts its premise (proposals non-empty), the carry value, near point 80 then 79 after a later close; the curve-refresh and permission-refusal tests are present"
+     ],
+     "build_work": [
+      "Add a test seam in qip-kernel: Platform::with_asset_class_registry(AssetClassRegistry) (or a pub(crate) setter used from a src/platform.rs #[cfg(test)] module) so a test can install a Commodity record without AlphaFamily::Carry",
+      "Add test a_commodity_class_that_does_not_admit_carry_proposes_none_and_says_so: assert premise nearest_tenors() is non-empty and the shipped registry does admit Carry, run_cycle, assert zero COMMODITY_CARRY_ORIGIN events and a problem containing 'does not admit the carry family'",
+      "Mutation-verify the new test by setting admits_carry = true in discover_commodity_carry, then by dropping the problems.push; record both in the lane json",
+      "Keep the row fixture-only (committed universe is equities, decision 33.349); do not mark it release-ready until the above lands"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test asset_classes a_commodity_universe_yields_a_carry_proposal",
+      "cargo test -p qip-kernel --test asset_classes a_commodity_spot_and_future_assemble"
+     ]
+    },
+    {
+     "id": "R12-CAPITAL-4085",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:35522-35650 lib test every_desk_figure_the_society_reads_is_the_platforms_own_fact_by_value: premises that the four figures are non-zero and distinct and that cash != equity, then asserts each DeskFigures field by value (treasury=cash, obligations=250000, leverage=equity*1.5, collateral=maintenance); this kills treasury=equity, which survives the default-cycle test as its comment states",
+      "tests/central.rs:11279-11400 default-cycle test asserts society inputs by value, including exit_capacity, venue_ceilings == {VENUE: per_venue}, and all ten plans, each after a premise assert (fills empty, exit positive, per_venue positive)",
+      "Survival is covered on both branches in separate tests: central.rs:11416-11484 (lines on a cycle that sized a book, premise that released is positive) and the abstain case at central.rs:11380-11400 with its premise; platform.rs:49114 and :49157 cover the budget.at == now filter",
+      "Adjacent behaviour: central.rs:11176 (region ceilings then share bound), :11227 (horizon gate budgets against the settled plan), qip-capital/tests/capital.rs:2011 (each agent narrows with its figure and abstains by name without it)",
+      "Mutations are recorded in the lane record and test doc comments (wrong-value mutations on venue ceiling 0, exit capacity at no uncertainty, survival figure None, Survival arm abstaining, plus the adjacent narrow_for_disagreement skip)"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --lib every_desk_figure_the_society_reads",
+      "cargo test -p qip-kernel --test central the_capital_society_reads_treasury",
+      "cargo test -p qip-kernel --test central the_survival_agent_submits_lines",
+      "cargo test -p qip-capital --test capital each_capital_agent_with_its_figure"
+     ]
+    }
+   ]
+  },
+  "callers:B23-r69-3": {
+   "tree": "5174b1fc2",
+   "note": "Lane B23's round 68 rework (d8fb788) DEPLOY-READY and COMPLETE claims, read on 2026-12-13.",
+   "rows": [
+    {
+     "id": "R12-CAPITAL-4086",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:994-997 (33.313): row is not ready until R12-LEDGER-10041, R12-ARCH-7135, R12-FABRIC-9182 are built; 'a row whose release act cannot run until other rows are built is not ready'",
+      "docs/blueprint/traceability-matrix.md:508 R12-LEDGER-10041 still PARTIAL: no Spanner route from ledger machine (egress envoy.yaml), no fabric declared for the ledger, no boot image (R12-LEDGER-7009), so qip-ledgerd refuses to start; :90 R12-ARCH-7135 PARTIAL; :182 R12-FABRIC-9182 PARTIAL; :1390 R12-SEC-10054 (CA pool) PARTIAL",
+      "wave1210-release-step.md:830-833 precondition 33.17 'qip-ledgerd is deployed' and :826-829 SEC-10054 pool applied are not release-step-only on this tree",
+      "patches exist and apply: git apply --check OK for wave1204-B23-R12-CAPITAL-4086-{custody-halt-series-qip-api,infra-owner-supplied-protected,ledger-reads-protected}.patch (ledger-reads still carries OWNER-FILLS placeholder, filled by scripts/ledger-trust-roots-dir.sh at release)",
+      "wave1210-release-step.md:947-965 step 6 now checks banner + 'ledger obligations' problem; custody-halt series deferred (no QIP_MESH_CELLS in dev api.yaml), so halt_intake::carry has no input on dev"
+     ],
+     "build_work": [
+      "Build the ledger first: close R12-LEDGER-10041 (Spanner listener/route for the ledger machine in infrastructure/egress/envoy.yaml or ledgerd module, ledger fabric settings QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS, boot image R12-LEDGER-7009) and R12-FABRIC-9182/R12-ARCH-7135 to DEPLOY-READY, and R12-SEC-10054 CA pool; only then re-submit 4086.",
+      "Custody-halt pull remains unrun on any committed config: either set QIP_MESH_CELLS for dev qip-api in the flip patch with cells that exist, or record in the row that the R12-LEDGER-10185 half is a separate row; the patch-only series check cannot run at this release.",
+      "Add acceptance test (ledger_reads_flip.rs) that the filled flip patch and infra-owner-supplied patch apply on a tree with the 33.17 and enable-spanner patches applied in release order, with mutation of the ordering."
+     ],
+     "release_step_acts": [],
+     "note": "Patches and step 6 are now sound, but the required deployed ledger depends on rows still PARTIAL; per 33.313 not ready."
+    },
+    {
+     "id": "R12-RISK-3022",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/order_route_risk_gate.rs:3550-3570 FIELD_STORES is an explicit name list; doc at :3535-3548 admits 'any method is a store' was not done",
+      "not in list and evading: extend_from_slice, extend_from_within, copy_from_slice, clone_from, fill, fill_with, replace_range, and_modify, atomic store, channel send (grep for these names in the file finds only unrelated 'send' at :563,:769)",
+      "append deliberately excluded (:3544-3547) so self.log.append(&mut advice) evades"
+     ],
+     "build_work": [
+      "In order_route_risk_gate.rs add to FIELD_STORES: extend_from_slice, extend_from_within, copy_from_slice, clone_from, fill, fill_with, replace_range, truncate-free stores, and treat and_modify closures like the existing closure arm.",
+      "Add fixture cases in the field-scan test for each new name, e.g. 'self.f.extend_from_slice(&advice);' and 'self.f.entry(k).and_modify(|v| *v = advice);', each expected held, plus a mutation removing each name from the list that must fail.",
+      "Handle 'append' for non-log fields: allow only on the named event-log field, or type-scope the scan so append on any other self field counts as a store; add fixture and mutation.",
+      "Add a negative fixture that a 'self.f.fill(x)' on an honest field not fed by advice stays admitted, so the widening is proven not to taint everything."
+     ],
+     "release_step_acts": [],
+     "note": "Guard test with a documented hole: other call shapes evade the scan."
+    },
+    {
+     "id": "R12-SEC-10013",
+     "verdict": "REFUTED",
+     "evidence": [
+      "wave1210-release-step.md:993-1075 section exists with script, crawler_egress_probe (infrastructure/terraform/outputs.tf:615), API precondition, USD 5 ceiling; scripts/probe-crawler-egress.sh exists; dev api.yaml and deepbrain.yaml each carry '    - name: qip-egress' (1 match each)",
+      "decision 33.352 exists at owner-decisions-2026-12-10.md:2238 but wave1210-release-step.md has no entry in the decision list (near :46) and no row in the cost table (:228-240 area; grep '33.352' in that file hits only :993 and :1056)",
+      "the probe needs api and deepbrain Cloud Run revisions serving with the sidecar; precondition steps 1-2 (fleet apply, up, deploy, apps) are applied nowhere, matrix R12-SEC-10013 says 'Nothing is applied with real egress'",
+      "script field() sed parses only digit-dot values, fine for current output; no check the revision actually egresses via qip-egress"
+     ],
+     "build_work": [
+      "Add 33.352 to the decision list and to the cost table in docs/blueprint/lanes/wave1210-release-step.md (row: | 33.352 | crawler egress probe | USD 5 per month in dev | R12-SEC-10013 |), and a test in qip-acceptance crawler_egress_probe.rs asserting the table row names USD 5 and the decision number; mutate by deleting the row.",
+      "State in the row that the probe is a post-deploy check whose preconditions (fleet root, up, deploy.yml, apps) are themselves unapplied release acts, and list them as release_step_acts, so the check is not read as runnable today.",
+      "Extend crawler_egress_probe.rs to assert every committed RunService with qip-egress under every env dir is discovered by the script's grep shape (one-line or reordered 'name:' forms evade '^    - name: qip-egress$'), with a fixture for an alias form."
+     ],
+     "release_step_acts": [],
+     "note": "Section and script exist; register cost entry missing and the check depends on unapplied deploys."
+    }
+   ]
   }
  }
 }

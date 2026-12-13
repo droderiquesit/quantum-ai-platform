@@ -2251,3 +2251,24 @@ reviewer refused.
 
   Review: none needed. The spend is bounded and dev-only. Rows:
   R12-SEC-10013.
+
+- **33.353** Decision 33.336's p99 one-way clock offset between the two dev
+  nodes is measured either by a committed command or by a named owner
+  method. The release does not carry it as an unmeasured promise.
+  - Reader round 69 found that release step 5 of the peer-mesh section
+    asks for the p99 offset, and nothing in the tree computes it. The node
+    serves only the nearest round trip.
+  - If `/health` or `/metrics` serves the per-peer clock samples, lane
+    B108 adds a documented command, or a step in
+    `scripts/post-deploy/peer-mesh.sh`, that prints the p99 offset from
+    them.
+  - If the node does not serve the samples, the release-step section
+    states that the offset is an owner measurement and names its method.
+    The owner then writes `clock_bound_ms` from that figure, as 33.336
+    already says.
+  - Either form is enough for the MESH rows' readers. Neither form
+    relaxes the 5 ms default, which refuses a cross-region epoch until
+    the bound is written.
+
+  Review: none needed. It closes a gap in a release step without changing
+  a bound. Rows: R12-MESH-1018, R12-MESH-1190.
