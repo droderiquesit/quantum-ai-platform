@@ -25,6 +25,13 @@
 //! | `POST /v1/mesh/poll` | takes a [`PollRequest`], answers a [`PollResponse`] |
 //! | `GET /v1/mesh/health` | answers the inbox's depth and capacity |
 //!
+//! A peer that serves every cell on one port (the centre on Cloud Run,
+//! decision 33.343) serves the same three as lanes,
+//! `/v1/mesh/cells/<cell>/{publish,poll,health}` (see [`lane_path`] and
+//! [`split_lane_path`]). A publisher or subscriber built with
+//! [`MeshConfig::with_lane`] addresses its own cell's lane and nothing else;
+//! one built without keeps the unkeyed routes above.
+//!
 //! Timestamps on the wire are raw nanoseconds rather than
 //! [`qip_core::Timestamp`]'s RFC 3339 rendering, which is millisecond
 //! precision. A poll boundary that silently rounded to the millisecond would
@@ -109,9 +116,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::deadletter::{DeadLetter, DeadLetterReason, DeadLetterSink};
 use crate::error::TransportError;
-use crate::http::{ClientLimits, HttpClient, HttpRequest, Method, Url};
+use crate::event_fabric::auth::{self, BearerToken};
+use crate::http::{
+    ClientLimits, HttpClient, HttpRequest, HttpResponse, Method, TlsHttpClient, Url,
+};
+use crate::kms::IdentityTokenSource;
 use crate::queue::{OutboundQueue, QueueStats};
 use crate::retry::{RetryPolicy, Sleeper};
+use qip_tls::rustls;
 
 /// Where a publisher posts.
 pub const PUBLISH_PATH: &str = "/v1/mesh/publish";
@@ -119,6 +131,110 @@ pub const PUBLISH_PATH: &str = "/v1/mesh/publish";
 pub const POLL_PATH: &str = "/v1/mesh/poll";
 /// Where a probe looks.
 pub const HEALTH_PATH: &str = "/v1/mesh/health";
+
+/// The prefix every keyed lane path starts with: `/v1/mesh/cells/<cell>/`.
+///
+/// Keyed paths exist because the centre serves every cell on one port
+/// (decision 33.343). Cloud Run publishes one port per service, so the
+/// address can no longer say which cell is asking, and the path has to. The
+/// prefix lies outside `/api/v1`, which is the only prefix the console
+/// gateway will forward, so no browser session can name a lane.
+pub const CELLS_PREFIX: &str = "/v1/mesh/cells/";
+
+/// The longest cell name a lane path accepts. Matches the execution node's
+/// `node_id` grammar in `modules/execution-node/variables.tf`, so a lane
+/// exists for exactly the names a node can be given.
+const LANE_CELL_MAX: usize = 28;
+
+/// The last segment of a lane path: which of the three routes it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Leaf {
+    Publish,
+    Poll,
+    Health,
+}
+
+impl Leaf {
+    /// Every leaf, in the order the unkeyed routes are documented.
+    pub const ALL: [Self; 3] = [Self::Publish, Self::Poll, Self::Health];
+
+    /// The segment as it appears after the cell.
+    pub const fn segment(self) -> &'static str {
+        match self {
+            Self::Publish => "publish",
+            Self::Poll => "poll",
+            Self::Health => "health",
+        }
+    }
+
+    /// The unkeyed route this leaf is the lane form of, which is what a
+    /// [`MeshEndpoint`] serving that lane's inbox answers.
+    pub const fn unkeyed_path(self) -> &'static str {
+        match self {
+            Self::Publish => PUBLISH_PATH,
+            Self::Poll => POLL_PATH,
+            Self::Health => HEALTH_PATH,
+        }
+    }
+
+    fn from_segment(segment: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|leaf| leaf.segment() == segment)
+    }
+}
+
+/// Whether `cell` is a name the node grammar admits:
+/// `^[a-z][a-z0-9-]{1,26}[a-z0-9]$`.
+///
+/// Written out rather than matched with a regular expression, which this
+/// crate does not have. The grammar is what keeps a name from carrying a
+/// `/`, a `..` or a `%`, any of which would let a lane path address
+/// something other than one cell's lane.
+fn is_lane_cell(cell: &str) -> bool {
+    let bytes = cell.as_bytes();
+    let (Some(first), Some(last)) = (bytes.first(), bytes.last()) else {
+        return false;
+    };
+    (3..=LANE_CELL_MAX).contains(&bytes.len())
+        && first.is_ascii_lowercase()
+        && (last.is_ascii_lowercase() || last.is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
+}
+
+/// The keyed path for one cell's `leaf`: `/v1/mesh/cells/<cell>/<leaf>`.
+///
+/// Refuses a cell outside the node grammar rather than escaping it. A name
+/// that needed escaping is not a name any node carries, and a lane path is
+/// the one place a cell's name decides which inbox a request reaches.
+pub fn lane_path(cell: &str, leaf: Leaf) -> Result<String> {
+    if !is_lane_cell(cell) {
+        return Err(Error::invalid(format!(
+            "{cell:?} is not a cell name a lane can carry: a node id is 3 to {LANE_CELL_MAX} \
+             characters of lower-case letters, digits and hyphens, starting with a letter and not \
+             ending with a hyphen (modules/execution-node/variables.tf)"
+        )));
+    }
+    Ok(format!("{CELLS_PREFIX}{cell}/{}", leaf.segment()))
+}
+
+/// The cell and leaf a keyed request target names, or `None` when it names
+/// no lane.
+///
+/// `None` covers every way of not being exactly `/v1/mesh/cells/<cell>/<leaf>`:
+/// another prefix, a cell outside the node grammar, an unknown leaf, an extra
+/// segment. A server answers all of them alike, because a target that is not
+/// a lane must reach no inbox. A query or fragment is ignored, as
+/// [`MeshEndpoint::handle`] ignores one.
+pub fn split_lane_path(target: &str) -> Option<(&str, Leaf)> {
+    let path = target.split(['?', '#']).next().unwrap_or(target);
+    let rest = path.strip_prefix(CELLS_PREFIX)?;
+    let (cell, segment) = rest.split_once('/')?;
+    if !is_lane_cell(cell) {
+        return None;
+    }
+    Some((cell, Leaf::from_segment(segment)?))
+}
 
 // --- the wire -----------------------------------------------------------
 
@@ -140,7 +256,9 @@ pub struct MeshMessage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MeshBatch {
     /// The publisher's name, for the receiver's logs. Not an identity claim:
-    /// there is no authentication on this transport. See the crate docs.
+    /// a plaintext link authenticates nobody, and a Cloud Run link
+    /// ([`MeshSecurity::CloudRunInvoker`]) carries its identity in the
+    /// request's credentials, never in this field. See the crate docs.
     pub sender: String,
     pub messages: Vec<MeshMessage>,
 }
@@ -222,6 +340,12 @@ pub struct InboxStats {
     /// point a redelivery is no longer detectable here and the consumer's own
     /// idempotency is the only thing left.
     pub forgotten_keys: u64,
+    /// Polls whose acknowledgement named a position above the highest this
+    /// inbox ever assigned, and which therefore discarded nothing. Non-zero
+    /// means a subscriber is carrying a cursor from somewhere else, most
+    /// likely from this inbox's previous incarnation.
+    #[serde(default)]
+    pub ignored_acknowledgements: u64,
 }
 
 /// What happened to one accepted message.
@@ -242,7 +366,12 @@ struct InboxState {
     seen_order: VecDeque<String>,
     seen: BTreeSet<String>,
     seen_capacity: usize,
+    /// The position this incarnation started from. Every position it assigns
+    /// is above it.
+    floor: u64,
     position: u64,
+    /// The highest acknowledgement a poll applied, never above `position`.
+    acknowledged_through: u64,
     stats: InboxStats,
 }
 
@@ -268,7 +397,55 @@ impl MeshInbox {
     /// is a judgement about how far behind a retrying publisher can fall, and
     /// getting it wrong degrades to "the consumer sees the message twice" —
     /// which is what the consumer must already tolerate.
+    ///
+    /// Positions start at 0, so the first frame is position 1. That is right
+    /// for an inbox whose subscribers live and die with it, and wrong for one
+    /// that a remote subscriber outlives: see [`MeshInbox::with_floor`].
     pub fn new(name: impl Into<String>, capacity: usize, dedup_window: usize) -> Result<Self> {
+        Self::starting_at(name, capacity, dedup_window, 0)
+    }
+
+    /// An inbox whose positions start above `floor_nanos`, the instant this
+    /// incarnation was opened, in nanoseconds since the epoch.
+    ///
+    /// For an inbox a remote subscriber outlives. A cell's subscriber keeps
+    /// its cursor across a restart of the centre that serves it, and an inbox
+    /// built with [`MeshInbox::new`] numbers its frames from 1 again in every
+    /// incarnation. The cell's next poll then acknowledges the new
+    /// incarnation's first frames before it has been shown them, and they are
+    /// discarded: the first frame after a restart is the one most likely to
+    /// be a halt (R12-FABRIC-10077, decision 33.343). Starting from the open
+    /// instant puts every new position above every position an earlier
+    /// incarnation assigned, provided the earlier one assigned fewer frames
+    /// than nanoseconds passed between the two opens and the clocks agree to
+    /// within that margin. Where they do not, [`MeshInbox::read`]'s refusal
+    /// to honour an acknowledgement above anything it assigned is the second
+    /// line.
+    ///
+    /// A negative instant is refused rather than clamped to zero: a floor of
+    /// zero is exactly the defect this constructor exists to remove, and a
+    /// caller handing in a pre-epoch clock has a broken clock, not a choice.
+    pub fn with_floor(
+        name: impl Into<String>,
+        capacity: usize,
+        dedup_window: usize,
+        floor_nanos: i64,
+    ) -> Result<Self> {
+        let floor = u64::try_from(floor_nanos).map_err(|_| {
+            Error::invalid(format!(
+                "an inbox floor is the instant the inbox was opened, in nanoseconds since the \
+                 epoch, and {floor_nanos} is before the epoch; pass the clock's reading at open"
+            ))
+        })?;
+        Self::starting_at(name, capacity, dedup_window, floor)
+    }
+
+    fn starting_at(
+        name: impl Into<String>,
+        capacity: usize,
+        dedup_window: usize,
+        floor: u64,
+    ) -> Result<Self> {
         if capacity == 0 {
             return Err(Error::invalid(
                 "an inbox with zero capacity refuses every message, which presents as a peer that \
@@ -283,7 +460,9 @@ impl MeshInbox {
                 seen_order: VecDeque::new(),
                 seen: BTreeSet::new(),
                 seen_capacity: dedup_window.max(1),
-                position: 0,
+                floor,
+                position: floor,
+                acknowledged_through: floor,
                 stats: InboxStats::default(),
             })),
         })
@@ -338,15 +517,26 @@ impl MeshInbox {
     /// late but is stamped early is picked up on a later poll instead of being
     /// jumped over — the same rule `qip_streaming::durable` follows, for the
     /// same reason.
+    ///
+    /// An acknowledgement above the highest position this inbox ever assigned
+    /// is ignored and counted in [`InboxStats::ignored_acknowledgements`]. It
+    /// cannot be a claim about this inbox's frames, because no such frame
+    /// existed; it is a cursor carried from somewhere else, and honouring it
+    /// would discard frames the subscriber has never been shown.
     pub fn read(&self, acknowledged: u64, until: Timestamp, limit: usize) -> PollResponse {
         let mut state = self.locked();
-        while state
-            .frames
-            .front()
-            .is_some_and(|entry| entry.position <= acknowledged)
-        {
-            state.frames.pop_front();
-            state.stats.acknowledged += 1;
+        if acknowledged > state.position {
+            state.stats.ignored_acknowledgements += 1;
+        } else {
+            while state
+                .frames
+                .front()
+                .is_some_and(|entry| entry.position <= acknowledged)
+            {
+                state.frames.pop_front();
+                state.stats.acknowledged += 1;
+            }
+            state.acknowledged_through = state.acknowledged_through.max(acknowledged);
         }
 
         let mut frames = Vec::new();
@@ -371,11 +561,43 @@ impl MeshInbox {
 
     /// Whether anything is waiting at or past `acknowledged` and stamped at or
     /// before `until`, without taking it.
+    ///
+    /// An acknowledgement above the highest assigned position is ignored here
+    /// as [`MeshInbox::read`] ignores it, so the two never disagree about
+    /// whether a poll would return something.
     pub fn has_pending(&self, acknowledged: u64, until: Timestamp) -> bool {
-        self.locked()
+        let state = self.locked();
+        let acknowledged = if acknowledged > state.position {
+            0
+        } else {
+            acknowledged
+        };
+        state
             .frames
             .iter()
             .any(|entry| entry.position > acknowledged && entry.frame.recorded_at <= until)
+    }
+
+    /// The position this incarnation started from: every position it assigns
+    /// is above it. `0` for an inbox built with [`MeshInbox::new`].
+    ///
+    /// A caller that remembers what it handed to an earlier incarnation can
+    /// tell from a changed floor that it is talking to a new one, whose frames
+    /// did not survive the old one.
+    pub fn floor(&self) -> u64 {
+        self.locked().floor
+    }
+
+    /// The highest position a poll has acknowledged, and so the highest the
+    /// subscriber has confirmed it was shown. Starts at the floor, never
+    /// exceeds the highest position assigned, and never moves on an
+    /// acknowledgement [`MeshInbox::read`] ignored.
+    ///
+    /// This is the one fact a sender can wait on before it forgets what it
+    /// sent: a frame at or below it has reached the far side of the wire, and
+    /// a frame above it may have died with this inbox.
+    pub fn acknowledged_through(&self) -> u64 {
+        self.locked().acknowledged_through
     }
 
     pub fn depth(&self) -> usize {
@@ -655,7 +877,10 @@ impl FlushReport {
 pub struct MeshConfig {
     /// Stable transport name, recorded on every delivery and dead letter.
     pub name: String,
-    /// The peer's base URL, `http://host:port`.
+    /// The peer's base URL: `http://host:port` under
+    /// [`MeshSecurity::Plaintext`], `https://host[:port]` under
+    /// [`MeshSecurity::CloudRunInvoker`]. Any path on it is replaced by the
+    /// route, so a cell is named by [`MeshConfig::with_lane`], never here.
     pub peer: String,
     /// How many messages may wait to be sent before publishes are refused.
     pub queue_capacity: usize,
@@ -664,6 +889,15 @@ pub struct MeshConfig {
     /// Seed for the backoff jitter. Two publishers with different seeds spread;
     /// the same seed reproduces a run exactly.
     pub seed: u64,
+    /// The cell whose lane this link addresses, when the peer serves every
+    /// cell on one port: requests then go to `/v1/mesh/cells/<cell>/...`
+    /// (see [`lane_path`]) instead of the unkeyed routes. `None` keeps the
+    /// unkeyed routes, which is what a peer serving one cell per address
+    /// answers.
+    pub lane: Option<String>,
+    /// How the link reaches its peer. [`MeshSecurity::Plaintext`] unless a
+    /// composition root says otherwise.
+    pub security: MeshSecurity,
 }
 
 impl MeshConfig {
@@ -675,7 +909,25 @@ impl MeshConfig {
             limits: ClientLimits::default(),
             retry: RetryPolicy::default(),
             seed: 0,
+            lane: None,
+            security: MeshSecurity::Plaintext,
         }
+    }
+
+    /// Address `cell`'s lane on a peer that serves every cell on one port.
+    ///
+    /// Not validated here, so this stays a plain builder; the publisher and
+    /// subscriber built from the config refuse a name outside the node
+    /// grammar, before any request exists.
+    pub fn with_lane(mut self, cell: impl Into<String>) -> Self {
+        self.lane = Some(cell.into());
+        self
+    }
+
+    /// Reach the peer under `security` rather than in plaintext.
+    pub fn with_security(mut self, security: MeshSecurity) -> Self {
+        self.security = security;
+        self
     }
 
     pub fn with_queue_capacity(mut self, capacity: usize) -> Self {
@@ -699,6 +951,262 @@ impl MeshConfig {
     }
 }
 
+// --- how a link reaches its peer --------------------------------------
+
+/// The header Cloud Run's front end reads an invoker's ID token from.
+///
+/// Used instead of `authorization` so that `authorization` stays free for
+/// the cell's own mesh token: Cloud Run checks this one against IAM, strips
+/// its signature, and passes `authorization` through to the container
+/// untouched. Two credentials, two headers, and the centre never has to
+/// verify a Google token itself.
+pub const SERVERLESS_AUTHORIZATION: &str = "x-serverless-authorization";
+
+/// Where one lane's per-cell mesh token is read from: a file the execution
+/// node's startup script fetched from Secret Manager to tmpfs, named by the
+/// `_FILE` variable `qip_core::secret` reads (decision 33.331's pattern,
+/// applied to the mesh by 33.343).
+///
+/// Read on **every** request, never cached, so a rotated token is picked up
+/// without a restart and a token removed from the node stops the next request
+/// rather than one an hour later. Read through
+/// [`BearerToken::resolve`], so the mesh token has the same shape rule and the
+/// same redacted `Debug` as the fabric's producer token. Holds a path, never
+/// a token, so this type can be compared, cloned and logged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CellTokenFile {
+    variable: String,
+    path: String,
+}
+
+impl CellTokenFile {
+    /// `variable` is only the name used in messages (`QIP_MESH_TOKEN`, say);
+    /// `path` is the file it named.
+    pub fn new(variable: impl Into<String>, path: impl Into<String>) -> Self {
+        Self {
+            variable: variable.into(),
+            path: path.into(),
+        }
+    }
+
+    pub fn variable(&self) -> &str {
+        &self.variable
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    fn read(&self) -> Result<BearerToken> {
+        BearerToken::resolve(&self.variable, None, Some(self.path.clone()))
+    }
+}
+
+/// How a mesh link reaches its peer. The mesh's counterpart of the fabric
+/// client's `HttpTransport::over`: the scheme follows the security, so a link
+/// configured for TLS cannot be handed a plaintext peer, and the reverse.
+#[derive(Clone)]
+pub enum MeshSecurity {
+    /// `http`, authenticating nobody. Admitted by a composition root only in
+    /// a deployment that says it is local, and on the centre's loopback
+    /// capital feed.
+    Plaintext,
+    /// A call into a Cloud Run service as an IAM invoker (ADR 0112's row for
+    /// a call into Cloud Run; decision 33.343).
+    ///
+    /// The peer must be `https`, reached through [`TlsHttpClient`] with `tls`
+    /// pinned to the roots the composition root loaded. Every request carries
+    /// two credentials, both read before anything is opened: `identity`'s ID
+    /// token in [`SERVERLESS_AUTHORIZATION`], which Cloud Run's front end
+    /// checks against IAM, and `cell_token` in `authorization`, which the
+    /// centre checks against the hash it keeps for the lane the path names.
+    /// IAM does not replace the cell token: that would be one check where the
+    /// ruling asks for two. A failed read of either sends nothing.
+    ///
+    /// The cell token binds the link to one lane, so a link under this
+    /// security must name its lane ([`MeshConfig::with_lane`]); one that does
+    /// not is refused when built.
+    CloudRunInvoker {
+        tls: Arc<rustls::ClientConfig>,
+        identity: Arc<dyn IdentityTokenSource>,
+        cell_token: CellTokenFile,
+    },
+}
+
+impl std::fmt::Debug for MeshSecurity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Plaintext => f.write_str("Plaintext"),
+            // The TLS config is left out: it is the pinned roots, it is large,
+            // and nothing a log reader needs. The identity source's own
+            // `Debug` is required to redact.
+            Self::CloudRunInvoker {
+                identity,
+                cell_token,
+                ..
+            } => f
+                .debug_struct("CloudRunInvoker")
+                .field("identity", identity)
+                .field("cell_token", cell_token)
+                .finish_non_exhaustive(),
+        }
+    }
+}
+
+/// Two securities are equal when they would present the same credentials
+/// over the same TLS configuration: the same shared config and source, by
+/// identity, and the same token file. A config or source cannot be compared
+/// by value (the config holds keys and roots, the source a cache), and two
+/// separately built ones are deliberately not assumed alike.
+impl PartialEq for MeshSecurity {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Plaintext, Self::Plaintext) => true,
+            (
+                Self::CloudRunInvoker {
+                    tls,
+                    identity,
+                    cell_token,
+                },
+                Self::CloudRunInvoker {
+                    tls: other_tls,
+                    identity: other_identity,
+                    cell_token: other_cell_token,
+                },
+            ) => {
+                Arc::ptr_eq(tls, other_tls)
+                    && Arc::ptr_eq(identity, other_identity)
+                    && cell_token == other_cell_token
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Eq for MeshSecurity {}
+
+impl MeshSecurity {
+    /// Whether requests go out as a Cloud Run invoker.
+    pub const fn is_cloud_run_invoker(&self) -> bool {
+        matches!(self, Self::CloudRunInvoker { .. })
+    }
+
+    /// Parse `raw` as this security's peer, refusing the other scheme.
+    fn peer(&self, raw: &str) -> Result<Url> {
+        match self {
+            Self::Plaintext => Url::parse(raw).map_err(Error::from),
+            Self::CloudRunInvoker { .. } => Url::parse_https(raw).map_err(|error| {
+                let reason = error.to_string();
+                Error::from(error).relabelled(format!(
+                    "a Cloud Run invoker link sends an ID token and a cell token on every \
+                     request, and over anything but https both would cross the network in the \
+                     clear; give the peer as https://<service>.run.app ({reason})"
+                ))
+            }),
+        }
+    }
+
+    /// The route for `leaf` under this security and `lane`.
+    fn route(&self, lane: Option<&str>, leaf: Leaf) -> Result<String> {
+        match (self, lane) {
+            (_, Some(cell)) => lane_path(cell, leaf),
+            (Self::Plaintext, None) => Ok(leaf.unkeyed_path().to_string()),
+            (Self::CloudRunInvoker { .. }, None) => Err(Error::invalid(
+                "a Cloud Run invoker link presents a per-cell mesh token, and a token is bound to \
+                 one lane: name the lane with MeshConfig::with_lane, or the centre would be asked \
+                 to accept a cell's token on a path that names no cell",
+            )),
+        }
+    }
+
+    fn open(&self, limits: ClientLimits) -> Link {
+        match self {
+            Self::Plaintext => Link::Plaintext(HttpClient::new(limits)),
+            Self::CloudRunInvoker {
+                tls,
+                identity,
+                cell_token,
+            } => Link::CloudRunInvoker {
+                client: TlsHttpClient::new(limits, Arc::clone(tls)),
+                identity: Arc::clone(identity),
+                cell_token: cell_token.clone(),
+            },
+        }
+    }
+}
+
+/// One link's way of sending: the client, and what every request carries.
+#[derive(Debug)]
+enum Link {
+    Plaintext(HttpClient),
+    CloudRunInvoker {
+        client: TlsHttpClient,
+        identity: Arc<dyn IdentityTokenSource>,
+        cell_token: CellTokenFile,
+    },
+}
+
+impl Link {
+    /// POST `body` to `url` and read the whole answer.
+    ///
+    /// Under [`MeshSecurity::CloudRunInvoker`] both credentials are obtained
+    /// before the request is built, so a failed read opens no socket: a
+    /// request sent without one would reach the far side carrying less than
+    /// the ruling requires, and be refused there for a reason that reads as
+    /// the peer's fault rather than this process's.
+    fn post_json(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+    ) -> std::result::Result<HttpResponse, TransportError> {
+        match self {
+            Self::Plaintext(client) => {
+                let request = HttpRequest::json(Method::Post, url, body)?;
+                Ok(client.send(&request)?)
+            }
+            Self::CloudRunInvoker {
+                client,
+                identity,
+                cell_token,
+            } => {
+                let invoker =
+                    identity
+                        .identity_token()
+                        .map_err(|error| TransportError::Credential {
+                            detail: format!(
+                                "no ID token for the Cloud Run invoker: {}",
+                                error.message()
+                            ),
+                        })?;
+                let invoker = invoker
+                    .expose_str()
+                    .map_err(|error| TransportError::Credential {
+                        detail: format!("the ID token is unusable: {}", error.message()),
+                    })?;
+                if invoker.trim().is_empty() {
+                    return Err(TransportError::Credential {
+                        detail: "the identity source returned a blank ID token, which Cloud Run \
+                                 would refuse as an unauthenticated call"
+                            .to_string(),
+                    });
+                }
+                let lane = cell_token
+                    .read()
+                    .map_err(|error| TransportError::Credential {
+                        detail: format!("the cell's mesh token: {}", error.message()),
+                    })?;
+                let request = HttpRequest::json_tls(Method::Post, url, body)?
+                    .with_header(
+                        SERVERLESS_AUTHORIZATION,
+                        &format!("{} {invoker}", auth::SCHEME),
+                    )
+                    .with_header(auth::HEADER, &lane.header_value());
+                Ok(client.send(&request)?)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Pending {
     key: String,
@@ -718,7 +1226,7 @@ pub struct MeshPublisher {
     name: String,
     peer: Url,
     publish_url: String,
-    client: HttpClient,
+    link: Link,
     retry: RetryPolicy,
     queue: OutboundQueue<Pending>,
     dead_letters: Box<dyn DeadLetterSink>,
@@ -757,9 +1265,12 @@ impl MeshPublisher {
         dead_letters: Box<dyn DeadLetterSink>,
     ) -> Result<Self> {
         config.retry.validate()?;
-        let peer = Url::parse(&config.peer).map_err(qip_core::Error::from)?;
+        let peer = config.security.peer(&config.peer)?;
+        let route = config
+            .security
+            .route(config.lane.as_deref(), Leaf::Publish)?;
         let publish_url = peer
-            .with_path(PUBLISH_PATH)
+            .with_path(&route)
             .map_err(qip_core::Error::from)?
             .to_string();
         Ok(Self {
@@ -767,7 +1278,7 @@ impl MeshPublisher {
             name: config.name,
             peer,
             publish_url,
-            client: HttpClient::new(config.limits),
+            link: config.security.open(config.limits),
             retry: config.retry,
             dead_letters,
             clock,
@@ -1026,14 +1537,9 @@ impl MeshPublisher {
             // fourth attempt either.
             Err(error) => return SendOutcome::Permanent(format!("unserialisable frame: {error}")),
         };
-        let request = match HttpRequest::json(Method::Post, &self.publish_url, body) {
-            Ok(request) => request,
-            Err(error) => return SendOutcome::Permanent(error.to_string()),
-        };
-
-        let response = match self.client.send(&request) {
+        let response = match self.link.post_json(&self.publish_url, body) {
             Ok(response) => response,
-            Err(error) => {
+            Err(TransportError::Http(error)) => {
                 let detail = error.to_string();
                 return if error.is_transient() {
                     SendOutcome::Transient(detail)
@@ -1041,6 +1547,14 @@ impl MeshPublisher {
                     SendOutcome::Permanent(detail)
                 };
             }
+            // Nothing left this process, so a retry cannot duplicate
+            // anything, and what failed (a metadata server, a token file
+            // being rotated) may answer on the next attempt. The ladder
+            // bounds the cost.
+            Err(error @ TransportError::Credential { .. }) => {
+                return SendOutcome::Transient(error.to_string());
+            }
+            Err(error) => return SendOutcome::Permanent(error.to_string()),
         };
 
         if response.is_success() {
@@ -1111,7 +1625,7 @@ pub struct RemoteSubscriber {
     name: String,
     peer: Url,
     poll_url: String,
-    client: HttpClient,
+    link: Link,
     retry: RetryPolicy,
     sleeper: Arc<dyn Sleeper>,
     rng: Xoshiro256,
@@ -1125,16 +1639,17 @@ pub struct RemoteSubscriber {
 impl RemoteSubscriber {
     pub fn new(config: MeshConfig, sleeper: Arc<dyn Sleeper>) -> Result<Self> {
         config.retry.validate()?;
-        let peer = Url::parse(&config.peer).map_err(qip_core::Error::from)?;
+        let peer = config.security.peer(&config.peer)?;
+        let route = config.security.route(config.lane.as_deref(), Leaf::Poll)?;
         let poll_url = peer
-            .with_path(POLL_PATH)
+            .with_path(&route)
             .map_err(qip_core::Error::from)?
             .to_string();
         Ok(Self {
             name: config.name,
             peer,
             poll_url,
-            client: HttpClient::new(config.limits),
+            link: config.security.open(config.limits),
             retry: config.retry,
             sleeper,
             rng: Xoshiro256::seeded(config.seed),
@@ -1200,6 +1715,8 @@ impl RemoteSubscriber {
                         TransportError::PeerRejected { status, .. } => {
                             matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504)
                         }
+                        // Nothing was sent; see the publisher's arm.
+                        TransportError::Credential { .. } => true,
                         _ => false,
                     };
                     if retryable && self.retry.may_retry(attempt) {
@@ -1229,8 +1746,7 @@ impl RemoteSubscriber {
     }
 
     fn poll_once(&self, body: &[u8]) -> std::result::Result<PollResponse, TransportError> {
-        let request = HttpRequest::json(Method::Post, &self.poll_url, body.to_vec())?;
-        let response = self.client.send(&request)?;
+        let response = self.link.post_json(&self.poll_url, body.to_vec())?;
         if !response.is_success() {
             return Err(TransportError::PeerRejected {
                 status: response.status,

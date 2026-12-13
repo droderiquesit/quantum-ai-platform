@@ -33,21 +33,33 @@
 //! anything: the cell simply never receives the authority it was granted, stops
 //! when its current envelope expires, and nobody finds out until it is quiet.
 //!
+//! *Which* peer acknowledges is the dispatcher's [`Release`]. By default it is
+//! the inbox the dispatcher publishes into, which is right where that inbox is
+//! the cell's own. Where the inbox is the centre's and the cell pulls from it
+//! — the keyed lane of decision 33.343 — the inbox taking a grant proves only
+//! that the grant reached a buffer that dies with the instance, so
+//! [`Release::OnAcknowledgement`] keeps it until the cell's own poll has
+//! acknowledged it, and hands it to the next instance if that never happens.
+//!
 //! # What is not promised
 //!
-//! * **No authentication.** This wire is plaintext and identifies nobody; see
-//!   `qip_transport`'s crate documentation and
-//!   [`qip_transport::MeshPublisher::REQUIREMENTS`]. A cell does not trust an
-//!   envelope because it arrived — it verifies the signature — and this module
-//!   correspondingly does not trust a delta because it arrived. It absorbs it
-//!   as a *claim by a cell*, which is all it ever was.
+//! * **No authentication of a delta's author.** The unkeyed wire is
+//!   plaintext and identifies nobody; see `qip_transport`'s crate
+//!   documentation and [`qip_transport::MeshPublisher::REQUIREMENTS`]. A cell
+//!   does not trust an envelope because it arrived — it verifies the
+//!   signature — and this module correspondingly does not trust a delta
+//!   because it arrived. It absorbs it as a *claim by a cell*, which is all it
+//!   ever was. On a keyed lane the hop is authenticated by the lane's cell
+//!   token and [`delta_belongs_to`] refuses a delta naming another cell, so
+//!   the claim is at least made by the lane's holder about itself; it is still
+//!   not signed end to end.
 //! * **No exactly-once.** Delivery is at-least-once in both directions, and
 //!   [`CellDeltaReceiver`] is idempotent because it must be, not as a courtesy.
 //! * **One dispatcher per spool namespace.** The spool is not a queue shared
 //!   between processes; two dispatchers over one namespace would both claim the
 //!   same entries. `qip_transport::spool` says so, and this type inherits it.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use qip_contracts::capital::CapitalEnvelope;
@@ -56,7 +68,7 @@ use qip_core::error::{Error, Result};
 use qip_core::{Clock, CorrelationId, Id, Lineage, Timestamp};
 use qip_events::envelope::canonical_json;
 use qip_events::{AnyEvent, Envelope, EventBody, Topic};
-use qip_storage::kv::KeyValueStore;
+use qip_storage::kv::{KeyValueStore, KeyValueStoreExt};
 use qip_transport::breaker::{
     BreakerPolicy, BreakerState, CircuitBreaker, Decision as BreakerDecision, Outcome, Refusal,
 };
@@ -138,6 +150,76 @@ pub fn grant_key(envelope: &CapitalEnvelope) -> String {
     )
 }
 
+/// When a dispatcher forgets an envelope it sent.
+///
+/// Persist, send, forget is the spool's order; this decides what "sent"
+/// means, because the answer depends on whose inbox the dispatcher publishes
+/// into.
+#[derive(Clone, Debug, Default)]
+pub enum Release {
+    /// Forget an envelope once the peer's inbox accepted it.
+    ///
+    /// The default, and right wherever that inbox is the cell's own: the cell
+    /// has the grant the moment its inbox does. It is also what every
+    /// composition root built before decision 33.343 relies on, so it stays the
+    /// default rather than becoming a choice each of them has to make.
+    #[default]
+    OnPublish,
+    /// Forget an envelope only once the cell's poll has acknowledged the
+    /// position `lane` assigned it (decision 33.343).
+    ///
+    /// For a dispatcher whose peer address serves the *centre's* inbox for
+    /// one cell, which the cell pulls from. That inbox taking a grant proves
+    /// only that the grant reached a buffer in this process. A grant committed
+    /// then and lost with the instance before the cell polled was a capital
+    /// instruction the spool had already forgotten, so nothing would ever send
+    /// it again; here it stays spooled until
+    /// [`MeshInbox::acknowledged_through`] passes it, and an entry handed to
+    /// an incarnation of `lane` that no longer exists (its
+    /// [`MeshInbox::floor`] differs) is sent again to the one that does.
+    ///
+    /// `lane` must be another handle on the very inbox the dispatcher's peer
+    /// address serves. A position the peer reports that `lane` never assigned
+    /// is refused as that misconfiguration rather than waited on, because a
+    /// position read against the wrong inbox releases grants the cell was
+    /// never shown.
+    ///
+    /// An acknowledgement says the cell was *shown* the grant, not that it
+    /// accepted it: a grant the cell refused is released like one it applied,
+    /// exactly as [`Release::OnPublish`] releases it. Refusal is the cell's
+    /// verdict on the signature, and resending the same bytes cannot change
+    /// it.
+    OnAcknowledgement(MeshInbox),
+}
+
+impl Release {
+    /// The inbox this dispatcher waits on, when it waits on one.
+    pub const fn lane(&self) -> Option<&MeshInbox> {
+        match self {
+            Self::OnPublish => None,
+            Self::OnAcknowledgement(lane) => Some(lane),
+        }
+    }
+}
+
+/// Two releases are equal when they wait on the same thing: nothing, or an
+/// inbox of the same name in the same incarnation. An inbox cannot be compared
+/// by value — it is a handle on shared, moving state — and its floor is what
+/// names the incarnation.
+impl PartialEq for Release {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::OnPublish, Self::OnPublish) => true,
+            (Self::OnAcknowledgement(lane), Self::OnAcknowledgement(other)) => {
+                lane.name() == other.name() && lane.floor() == other.floor()
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Release {}
+
 /// How a dispatcher to one cell is built.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DispatcherConfig {
@@ -152,6 +234,9 @@ pub struct DispatcherConfig {
     pub spool_capacity: usize,
     pub breaker: BreakerPolicy,
     pub breaker_seed: u64,
+    /// When an envelope leaves the spool. [`Release::OnPublish`] unless the
+    /// composition root says otherwise.
+    pub release: Release,
 }
 
 impl DispatcherConfig {
@@ -162,6 +247,7 @@ impl DispatcherConfig {
             spool_capacity: 1_024,
             breaker: BreakerPolicy::default(),
             breaker_seed: 0,
+            release: Release::OnPublish,
         }
     }
 
@@ -173,6 +259,13 @@ impl DispatcherConfig {
     pub fn with_breaker(mut self, policy: BreakerPolicy, seed: u64) -> Self {
         self.breaker = policy;
         self.breaker_seed = seed;
+        self
+    }
+
+    /// Keep each envelope until the cell has acknowledged it on `lane`; see
+    /// [`Release::OnAcknowledgement`].
+    pub fn release_on_acknowledgement(mut self, lane: MeshInbox) -> Self {
+        self.release = Release::OnAcknowledgement(lane);
         self
     }
 }
@@ -194,12 +287,24 @@ pub enum HeldReason {
     /// grant would reach the cell before the earlier one `recover` has not
     /// yet delivered.
     Queued,
+    /// Handed to the lane's inbox at `position` and kept until the cell's
+    /// poll acknowledges it ([`Release::OnAcknowledgement`]).
+    ///
+    /// Not a fault and not a block: entries behind it go out, because the
+    /// inbox already holds this one ahead of them. A later
+    /// [`CapitalDispatcher::recover`] reports it
+    /// [`CapitalDispatch::Delivered`] once the acknowledgement passes
+    /// `position`, or sends it again if the inbox it reached is gone.
+    AwaitingAcknowledgement { position: u64 },
 }
 
 /// What happened to one envelope.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CapitalDispatch {
-    /// The cell took it and the spool entry has been released.
+    /// The cell took it and the spool entry has been released. Under
+    /// [`Release::OnAcknowledgement`] "took it" is the cell's acknowledgement,
+    /// so this is reported by the [`CapitalDispatcher::recover`] that saw it,
+    /// carrying the delivery recorded when the envelope was handed over.
     Delivered { sequence: u64, delivery: Delivery },
     /// Persisted and still waiting. A later [`CapitalDispatcher::recover`]
     /// sends it, including after a restart.
@@ -246,6 +351,10 @@ impl CapitalDispatch {
 /// What one pass over the backlog did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RecoveryReport {
+    /// One per entry the pass released or sent. Under
+    /// [`Release::OnAcknowledgement`] the releases come first, as
+    /// [`CapitalDispatch::Delivered`], and an entry sent and now awaiting an
+    /// acknowledgement is [`HeldReason::AwaitingAcknowledgement`].
     pub outcomes: Vec<CapitalDispatch>,
     /// How many entries were still waiting when the pass stopped.
     pub remaining: usize,
@@ -269,6 +378,18 @@ impl RecoveryReport {
 /// envelope on restart, which is a *duplicate*, and the cell's own idempotency
 /// already absorbs one. A crash between the send and a persist that had not
 /// happened yet would lose a capital instruction with no record it existed.
+///
+/// # What "sent" means is the [`Release`]
+///
+/// Under [`Release::OnPublish`] the forget follows the peer's acceptance.
+/// Under [`Release::OnAcknowledgement`] it follows the cell's acknowledgement
+/// on the lane, and between the two the entry is *handed over*: still in the
+/// spool, recorded beside it with the incarnation it reached and the position
+/// that incarnation gave it. Entries go out oldest first and a later one may
+/// follow an earlier one that is only waiting on an acknowledgement, because
+/// the inbox already holds the earlier one ahead of it; a later one never
+/// passes an earlier one that is *held*, which is the order the spool exists
+/// to keep in either mode.
 #[derive(Debug)]
 pub struct CapitalDispatcher {
     cell: String,
@@ -276,6 +397,37 @@ pub struct CapitalDispatcher {
     publisher: MeshPublisher,
     spool: DurableSpool,
     breaker: CircuitBreaker,
+    release: Release,
+    /// The same store the spool persists to, for the handover records.
+    store: Arc<dyn KeyValueStore>,
+    /// Where this cell's handover records live, ending in `/`.
+    handovers: String,
+}
+
+/// One envelope handed to the lane's inbox and not yet acknowledged.
+///
+/// Persisted beside the spool entry rather than held in memory, so a
+/// dispatcher reopened over the same store knows which incarnation of the
+/// lane each entry reached: the one the lane still is, which it goes on
+/// waiting for, or one that is gone, whose entries it sends again. Held only
+/// in memory, the second case would read as "never sent" and the first would
+/// be sent twice. And compared by position alone, a record from a gone
+/// incarnation would be released by the next one's acknowledgements, whose
+/// positions all lie above the old one's — a grant forgotten because a
+/// different inbox was read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Handover {
+    sequence: u64,
+    /// The floor of the inbox incarnation the entry reached.
+    floor: u64,
+    /// The position that incarnation assigned it. Where the inbox reported
+    /// a redelivery and so named no position, the highest it had assigned by
+    /// then, which is at or above the original: a bound that can only make
+    /// the release later, never earlier.
+    position: u64,
+    /// What the publisher reported, returned in [`CapitalDispatch::Delivered`]
+    /// when the acknowledgement arrives.
+    delivery: Delivery,
 }
 
 impl CapitalDispatcher {
@@ -301,18 +453,22 @@ impl CapitalDispatcher {
             4,
         )?;
         let spool = DurableSpool::open(
-            store,
+            Arc::clone(&store),
             format!("capital/{}", config.cell),
             config.spool_capacity,
         )?;
         let peer = config.mesh.peer.clone();
         let publisher = MeshPublisher::new(config.mesh, clock, sleeper, dead_letters)?;
+        let handovers = format!("mesh/handover/capital/{}/", config.cell);
         Ok(Self {
             cell: config.cell,
             peer,
             publisher,
             spool,
             breaker,
+            release: config.release,
+            store,
+            handovers,
         })
     }
 
@@ -335,6 +491,33 @@ impl CapitalDispatcher {
     /// How many envelopes are persisted and not yet acknowledged.
     pub fn pending(&self) -> Result<usize> {
         self.spool.depth()
+    }
+
+    /// How many persisted envelopes have not reached the lane's present
+    /// inbox: [`Self::pending`] less those handed over and awaiting the cell's
+    /// acknowledgement. Under [`Release::OnPublish`] nothing is ever handed
+    /// over, so the two are equal.
+    ///
+    /// The count an order guard wants. A fresh grant may follow entries that
+    /// are only awaiting an acknowledgement — the inbox already holds them
+    /// ahead of it — and may not follow one that has not been handed over,
+    /// which [`Self::pending`] cannot tell apart.
+    pub fn unsent(&self) -> Result<usize> {
+        let Some(lane) = self.release.lane() else {
+            return self.spool.depth();
+        };
+        let floor = lane.floor();
+        let handovers = self.handovers()?;
+        Ok(self
+            .spool
+            .backlog()?
+            .iter()
+            .filter(|entry| !reached(&handovers, entry.sequence, floor))
+            .count())
+    }
+
+    pub const fn release(&self) -> &Release {
+        &self.release
     }
 
     /// Every envelope still waiting, oldest first.
@@ -373,10 +556,12 @@ impl CapitalDispatcher {
                 self.cell
             )));
         }
-        // Checked before the push: a non-empty spool at this instant means an
+        // Checked before the push: an unsent entry at this instant means an
         // earlier envelope has not yet been delivered, and this one must
-        // queue behind it rather than race it to the wire.
-        let backlog_ahead = self.spool.depth()?;
+        // queue behind it rather than race it to the wire. One handed over
+        // and awaiting the cell's acknowledgement is not in the way: the
+        // inbox already holds it ahead of this one.
+        let backlog_ahead = self.unsent()?;
         let frame = frame_for(&envelope, at)?;
         // Persisted before any attempt to send it. Everything after this point
         // may fail without losing the instruction.
@@ -400,21 +585,140 @@ impl CapitalDispatcher {
     /// The exception is an entry the peer *refused*, which is released rather
     /// than held, so a grant the cell will never accept cannot block the ones
     /// behind it forever.
+    ///
+    /// Under [`Release::OnAcknowledgement`] the pass first releases every
+    /// entry the cell has acknowledged, reporting each as
+    /// [`CapitalDispatch::Delivered`], and voids the handover of every entry
+    /// that reached an incarnation of the lane that is gone. It then sends
+    /// every entry that has not reached the present one, oldest first, past
+    /// the ones awaiting an acknowledgement and never past one that is held.
     pub fn recover(&mut self, at: Timestamp) -> Result<RecoveryReport> {
         let mut report = RecoveryReport::default();
-        loop {
-            let Some(entry) = self.spool.front()? else {
-                break;
-            };
-            let outcome = self.send(entry.sequence, entry.frame, at)?;
-            let held = matches!(outcome, CapitalDispatch::Held { .. });
-            report.outcomes.push(outcome);
-            if held {
-                break;
+        match self.release.lane().cloned() {
+            None => loop {
+                let Some(entry) = self.spool.front()? else {
+                    break;
+                };
+                let outcome = self.send(entry.sequence, entry.frame, at)?;
+                let held = matches!(outcome, CapitalDispatch::Held { .. });
+                report.outcomes.push(outcome);
+                if held {
+                    break;
+                }
+            },
+            Some(lane) => {
+                self.release_acknowledged(&lane, &mut report)?;
+                let floor = lane.floor();
+                let handovers = self.handovers()?;
+                for entry in self.spool.backlog()? {
+                    if reached(&handovers, entry.sequence, floor) {
+                        continue;
+                    }
+                    let outcome = self.send(entry.sequence, entry.frame, at)?;
+                    let held = holds_the_line(&outcome);
+                    report.outcomes.push(outcome);
+                    if held {
+                        break;
+                    }
+                }
             }
         }
         report.remaining = self.spool.depth()?;
         Ok(report)
+    }
+
+    /// Release what the cell acknowledged and void what reached a gone
+    /// incarnation, under [`Release::OnAcknowledgement`].
+    fn release_acknowledged(
+        &mut self,
+        lane: &MeshInbox,
+        report: &mut RecoveryReport,
+    ) -> Result<()> {
+        let floor = lane.floor();
+        let through = lane.acknowledged_through();
+        let spooled: BTreeSet<u64> = self
+            .spool
+            .backlog()?
+            .iter()
+            .map(|entry| entry.sequence)
+            .collect();
+        for (sequence, handover) in self.handovers()? {
+            let key = self.handover_key(sequence);
+            if handover.floor != floor || !spooled.contains(&sequence) {
+                // Either the inbox it reached is gone, so the entry must go
+                // out again to the one that replaced it, or the entry itself
+                // was already released and this record outlived it.
+                self.store.delete(&key)?;
+                continue;
+            }
+            if handover.position <= through {
+                // The spool first: a crash between the two leaves a record
+                // naming an entry that is gone, which the arm above clears on
+                // the next pass. The other order would leave a spooled entry
+                // with no record, sent a second time — a duplicate, which the
+                // cell absorbs, but one this order does not produce.
+                self.spool.commit(sequence)?;
+                self.store.delete(&key)?;
+                report.outcomes.push(CapitalDispatch::Delivered {
+                    sequence,
+                    delivery: handover.delivery,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Record that `sequence` reached `lane` and wait for its acknowledgement.
+    fn hand_over(
+        &mut self,
+        lane: &MeshInbox,
+        sequence: u64,
+        delivery: Delivery,
+    ) -> Result<CapitalDispatch> {
+        let floor = lane.floor();
+        let highest = highest_assigned(lane);
+        // A redelivery names no position. The original is somewhere at or
+        // below the highest the lane has assigned, so waiting for that is
+        // late by at most the frames behind it and never early.
+        let position = delivery.peer_position.unwrap_or(highest);
+        if position <= floor || position > highest {
+            return Err(Error::invalid(format!(
+                "the peer at {} placed the grant at position {position}, which the lane inbox {} \
+                 never assigned: it assigns above {floor} and has reached {highest}. The \
+                 dispatcher's peer must be the address that serves this lane's inbox, or a \
+                 position read against the wrong inbox would release grants the cell was never \
+                 shown",
+                self.peer,
+                lane.name()
+            )));
+        }
+        self.store.put_as(
+            &self.handover_key(sequence),
+            &Handover {
+                sequence,
+                floor,
+                position,
+                delivery,
+            },
+        )?;
+        Ok(CapitalDispatch::Held {
+            sequence,
+            reason: HeldReason::AwaitingAcknowledgement { position },
+        })
+    }
+
+    fn handover_key(&self, sequence: u64) -> String {
+        format!("{}{sequence:020}", self.handovers)
+    }
+
+    /// Every handover record, by spool sequence.
+    fn handovers(&self) -> Result<BTreeMap<u64, Handover>> {
+        Ok(self
+            .store
+            .scan_as::<Handover>(&self.handovers)?
+            .into_iter()
+            .map(|(_, handover)| (handover.sequence, handover))
+            .collect())
     }
 
     /// One attempt at one spooled entry, with the circuit in front of it.
@@ -435,10 +739,18 @@ impl CapitalDispatcher {
         match self.publisher.publish_frame(frame, at) {
             Ok(delivery) => {
                 self.breaker.record(permit, Outcome::Success);
-                // Forgotten last, and only now. A commit before the peer
-                // answered would be the ordering that loses instructions.
-                self.spool.commit(sequence)?;
-                Ok(CapitalDispatch::Delivered { sequence, delivery })
+                match self.release.lane().cloned() {
+                    None => {
+                        // Forgotten last, and only now. A commit before the
+                        // peer answered would be the ordering that loses
+                        // instructions.
+                        self.spool.commit(sequence)?;
+                        Ok(CapitalDispatch::Delivered { sequence, delivery })
+                    }
+                    // Not forgotten at all yet: the inbox that took it is
+                    // this process's, and the cell has not seen it.
+                    Some(lane) => self.hand_over(&lane, sequence, delivery),
+                }
             }
             Err(TransportError::DeadLettered {
                 attempts,
@@ -489,6 +801,38 @@ impl CapitalDispatcher {
             }
         }
     }
+}
+
+/// Whether `sequence` was handed over to the incarnation whose floor is
+/// `floor`.
+fn reached(handovers: &BTreeMap<u64, Handover>, sequence: u64, floor: u64) -> bool {
+    handovers
+        .get(&sequence)
+        .is_some_and(|handover| handover.floor == floor)
+}
+
+/// Whether an outcome stops a pass from sending what is behind it.
+///
+/// A held entry does — the later grant may be a narrower replacement for it —
+/// except one only awaiting the cell's acknowledgement, which the inbox
+/// already holds ahead of anything sent after it.
+fn holds_the_line(outcome: &CapitalDispatch) -> bool {
+    matches!(
+        outcome,
+        CapitalDispatch::Held { reason, .. }
+            if !matches!(reason, HeldReason::AwaitingAcknowledgement { .. })
+    )
+}
+
+/// The highest position `lane` has assigned, read without acknowledging or
+/// serving anything.
+///
+/// The inbox reports it only as a field of a read, so this is a read that
+/// asks for nothing: an acknowledgement of 0 discards no frame (every
+/// position lies above the floor, which is at least 0) and cannot raise
+/// [`MeshInbox::acknowledged_through`], and a limit of 0 serves no frame.
+fn highest_assigned(lane: &MeshInbox) -> u64 {
+    lane.read(0, Timestamp::EPOCH, 0).highest
 }
 
 /// Wrap a grant in the platform's event envelope.
@@ -787,6 +1131,42 @@ fn frame_for_halt(halt: &HaltCommand, at: Timestamp) -> Result<AnyEvent> {
 }
 
 // --- up: cell state deltas ----------------------------------------------
+
+/// Refuse `frame` unless it is a cell delta naming `lane_cell`, the cell whose
+/// lane it was published on (decision 33.343).
+///
+/// For a peer serving every cell on one port. There a lane's cell token is
+/// what authenticated the hop, and the token is bound to one cell; a delta
+/// naming any other cell would be filed under that other cell by the centre,
+/// which is one cell writing another's standing. Decoded here, before the
+/// frame reaches the delta inbox, because that inbox is shared by every cell
+/// and the receiver behind it files a delta by what it says about itself.
+///
+/// A frame that does not decode as a delta at all is refused too, rather than
+/// waved through for the receiver to ignore. A lane carries its own cell's
+/// deltas and nothing else, the receiver would only count anything else and
+/// drop it, and an inbox every cell shares is room one lane should not be
+/// able to fill with frames nobody reads. The cell's name is compared
+/// exactly: a name that differs only in case or spacing is another cell's
+/// name.
+pub fn delta_belongs_to(lane_cell: &str, frame: &AnyEvent) -> Result<()> {
+    let decoded = crate::delta::decode_cell_delta(frame).map_err(|error| {
+        Error::denied(format!(
+            "a frame published on {lane_cell}'s lane is not a cell delta the centre can file \
+             under a cell ({}); a lane carries its own cell's deltas and nothing else",
+            error.message()
+        ))
+    })?;
+    if decoded.standing.cell != lane_cell {
+        return Err(Error::denied(format!(
+            "a delta naming cell {} was published on {lane_cell}'s lane; the lane's token binds \
+             it to {lane_cell}, so the delta is refused before it reaches the inbox every cell \
+             shares",
+            decoded.standing.cell
+        )));
+    }
+    Ok(())
+}
 
 /// Where an absorbed delta goes.
 ///

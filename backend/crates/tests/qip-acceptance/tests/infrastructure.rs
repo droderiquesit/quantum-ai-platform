@@ -6267,6 +6267,13 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
             "infrastructure/terraform/modules/execution-node/main.tf:fabric_token",
             vec!["secret_id = var.fabric_token_secret_id"],
         ),
+        // Decision 33.343: the node's own mesh token, created by
+        // `modules/secrets` and named to the module by the root, behind
+        // `execution_nodes_enabled`. Not the venue credential.
+        (
+            "infrastructure/terraform/modules/execution-node/main.tf:mesh_token",
+            vec!["secret_id = var.mesh_token_secret_id"],
+        ),
         (
             "infrastructure/terraform/modules/execution-node/main.tf:venue_credential",
             vec!["secret_id = var.venue_credential_secret_id"],

@@ -174,6 +174,23 @@ locals {
       }
     }
   ]...) : {}
+
+  # One mesh token per provisioned node (decision 33.343). qip-api serves
+  # every cell's lane on its one Cloud Run port and holds only each token's
+  # sha256, so a lane's poll or publish carrying another cell's token is
+  # refused before any inbox is read. IAM admits the node to Cloud Run; it
+  # does not say which cell the caller is, which is why the token is a second
+  # check rather than a replacement for the first. Created by
+  # `modules/secrets` like the fabric token, so it carries the platform's
+  # key, rotation and topic, and keyed by node so the node's module receives
+  # its own secret and nobody else's. Its first version is written at
+  # release, by a person, and never by Terraform.
+  #
+  # Gated on `execution_nodes_enabled` alone, the flag the node module and
+  # the run.app zone follow: the token exists exactly where a node does.
+  mesh_token_secret_names = !var.execution_nodes_enabled ? {} : {
+    for node_id, _ in var.execution_nodes : node_id => "qip-mesh-token-${node_id}"
+  }
 }
 
 # The APIs everything else assumes.
@@ -236,6 +253,12 @@ module "network" {
   # that has not opted in, which creates neither the subnet nor the console's
   # identity.
   console_egress_cidr = var.console_egress_cidr
+
+  # Decision 33.343: an execution node reaches qip-api's mesh spine at the
+  # API's run.app URL through the restricted VIP, which needs the Reflex
+  # network to resolve run.app there. Gated on the same flag that provisions
+  # a node, so an environment with no node changes no resolver.
+  run_app_private_zone = var.execution_nodes_enabled
 }
 
 module "secrets" {
@@ -406,12 +429,16 @@ module "secrets" {
   #
   # Each provisioned execution node's fabric token (decision 33.331), when a
   # broker is declared: `local.fabric_token_secret_names` in `fabric.tf`.
+  #
+  # Each provisioned execution node's mesh token (decision 33.343):
+  # `local.mesh_token_secret_names` at the top of this file.
   optional_secret_names = concat(
     var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"],
     # qip-api's copy of the pool's CA certificates (decision 33.342), seeded
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
     values(local.fabric_token_secret_names),
+    values(local.mesh_token_secret_names),
   )
 
   # The venue credential is granted nowhere in this module. Its one reader is
@@ -823,7 +850,12 @@ module "execution_node" {
     ? module.secrets.secret_ids[local.fabric_token_secret_names[each.key]]
     : null
   )
-  zone = each.value.zone
+  # The node's own mesh token (decision 33.343). Indexed rather than looked
+  # up with a fallback: this module and the token are gated on the same
+  # flag, so a node without its token is a plan error rather than a node that
+  # boots unable to authenticate its lane.
+  mesh_token_secret_id = module.secrets.secret_ids[local.mesh_token_secret_names[each.key]]
+  zone                 = each.value.zone
 
   # Execution nodes attach to the Reflex network (GCP-009).
   network_id  = module.network.reflex_network_id
