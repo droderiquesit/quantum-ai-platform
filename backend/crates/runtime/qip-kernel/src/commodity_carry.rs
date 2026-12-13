@@ -35,6 +35,25 @@ impl CommodityCurves {
     /// future has no curve (a single point states no carry), and a spot whose
     /// points will not form a curve is refused with the reason.
     pub fn from_universe(universe: &Universe, as_of: Timestamp) -> Self {
+        Self::from_marks(universe, &BTreeMap::new(), as_of)
+    }
+
+    /// The same curves, each instrument at its latest observed close in
+    /// `marks` where there is one and at the universe record's price where
+    /// there is not. Rebuilt every cycle, so a later spot close moves the
+    /// near point and a carry is never read off an assembly-time price the
+    /// market has since left.
+    pub fn from_marks(
+        universe: &Universe,
+        marks: &BTreeMap<String, qip_core::Decimal>,
+        as_of: Timestamp,
+    ) -> Self {
+        let mark = |object: &qip_financial::object::FinancialObject| {
+            marks
+                .get(object.object_id.as_str())
+                .copied()
+                .unwrap_or(object.price)
+        };
         let mut register = Self::default();
         for spot in universe
             .iter()
@@ -43,7 +62,7 @@ impl CommodityCurves {
             let id = spot.object_id.as_str().to_string();
             let mut points = vec![CurvePoint {
                 tenor_years: 0.0,
-                value: spot.price.to_f64(),
+                value: mark(spot).to_f64(),
             }];
             for future in universe.iter().filter(|object| {
                 object.instrument_type == InstrumentType::CommodityFuture
@@ -57,7 +76,7 @@ impl CommodityCurves {
                 }
                 points.push(CurvePoint {
                     tenor_years: expiry.since(as_of).as_secs_f64() / SECONDS_PER_YEAR,
-                    value: future.price.to_f64(),
+                    value: mark(future).to_f64(),
                 });
             }
             if points.len() < 2 {
@@ -78,6 +97,21 @@ impl CommodityCurves {
     /// The curve for `spot`, where one was built.
     pub fn curve(&self, spot: &str) -> Option<&TermStructure> {
         self.curves.get(spot)
+    }
+
+    /// Every spot with a curve, and the tenor of its nearest live future.
+    pub fn nearest_tenors(&self) -> Vec<(String, f64)> {
+        self.curves
+            .iter()
+            .filter_map(|(spot, curve)| {
+                curve
+                    .points()
+                    .iter()
+                    .map(|point| point.tenor_years)
+                    .find(|tenor| *tenor > 0.0)
+                    .map(|tenor| (spot.clone(), tenor))
+            })
+            .collect()
     }
 
     pub fn refusals(&self) -> impl Iterator<Item = (&String, &String)> {

@@ -1105,6 +1105,10 @@ pub struct Platform {
     /// declaration is refused, because a contract settled twice has paid
     /// twice.
     pub(crate) declared_outcomes: BTreeMap<String, EventContractSettled>,
+    /// The last price the simulated venue printed for each event contract
+    /// (ADR 0658 decision 3, decision 33.345): the only price an
+    /// event-contract order is admitted at once a print exists.
+    pub(crate) event_prints: BTreeMap<String, Decimal>,
     /// The smallest tradable unit of every instrument — lot size times
     /// contract multiplier — taken from the universe at assembly like
     /// `asset_classes`. What the symbolic rule pack prices one lot with
@@ -6158,6 +6162,29 @@ impl EventBody for FusedStateRecorded {
 
 const FUSION_ORIGIN: &str = "kernel/fusion";
 
+/// A Carry-family proposal for one commodity spot (ADR 0151 d14,
+/// R12-COVERAGE-5101): the carry to its nearest live future, read from the
+/// futures curve at this cycle's closes, with the near point it was read
+/// against. A statistic, not money: the annualised rate and the mark are
+/// `f64` because the curve is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CommodityCarryProposed {
+    pub cycle: u64,
+    pub spot: String,
+    pub family: String,
+    pub tenor_years: f64,
+    pub near_point: f64,
+    pub carry: f64,
+}
+
+impl EventBody for CommodityCarryProposed {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// The producer of [`CommodityCarryProposed`].
+pub const COMMODITY_CARRY_ORIGIN: &str = "kernel/commodity-carry";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivateCommitmentMade {
     pub operation: qip_contracts::ledger_operation::LedgerOperation,
@@ -7645,7 +7672,8 @@ impl Platform {
             derivative_types,
             event_contract_ids,
             pending_event_orders: BTreeMap::new(),
-            declared_outcomes: BTreeMap::new(),
+            declared_outcomes: Self::resume_declared_outcomes(&event_log)?,
+            event_prints: BTreeMap::new(),
             lot_units,
             contract_expiries,
             derivative_permissions: DerivativePermissions::none(),
@@ -11678,6 +11706,25 @@ impl Platform {
         Self::resume_redemption_notices(&self.event_log)
     }
 
+    /// Every event-contract settlement the log holds, by contract, so a
+    /// restarted platform refuses a second declaration exactly as the one
+    /// that booked the first would (decision 33.345). A record that does not
+    /// decode stops the resume rather than reopening the contract.
+    fn resume_declared_outcomes(log: &EventLog) -> Result<BTreeMap<String, EventContractSettled>> {
+        let mut settled = BTreeMap::new();
+        for event in log.events() {
+            if event.topic == EventContractSettled::TOPIC
+                && event.lineage.producer == EVENT_CONTRACT_SETTLEMENT_ORIGIN
+            {
+                let entry = StreamEnvelope::from_frame(event)
+                    .and_then(|envelope| envelope.decode::<EventContractSettled>())?
+                    .body;
+                settled.insert(entry.contract.clone(), entry);
+            }
+        }
+        Ok(settled)
+    }
+
     fn resume_redemption_notices(log: &EventLog) -> Result<BTreeMap<String, RedemptionNotice>> {
         let mut notices = BTreeMap::new();
         for event in log.events() {
@@ -14883,6 +14930,22 @@ impl Platform {
             // refusal is a capture problem the cycle reports, and the record
             // reaches no series: a feature computed from it would be knowable
             // before it was true, the leak the bitemporal rules exist for.
+            // ADR 0658 decision 3, decision 33.345: an event contract is priced
+            // only from the simulated venue's own print. A quote, trade, tick
+            // or book on one from any other venue is refused here, before it
+            // can mark the contract, and reported.
+            if let Some((object, venue)) = market_record_venue(&record)
+                && self.event_contract_ids.contains(object)
+                && venue != self.broker.name()
+            {
+                self.capture_problems.push(format!(
+                    "a {} record on event contract {object} from {venue} was refused: an event \
+                     contract is priced only from the simulated venue's print (ADR 0658 \
+                     decision 3)",
+                    record.topic()
+                ));
+                continue;
+            }
             {
                 use qip_contracts::admission::{Admissible, Admission};
                 let own = record.own_times();
@@ -19383,18 +19446,26 @@ impl Platform {
         self.asked_at.retain(|id, _| queued.contains(id.as_str()));
         let expired = self.capture_unworked(lapsed, now);
 
+        // ADR 0151 d14, R12-COVERAGE-5101: the carry family's proposals for
+        // commodities, read from the futures curve refreshed at this cycle's
+        // latest closes.
+        let (carry_detail, carry_problems) = self.discover_commodity_carry(now);
         let mut outcome = StageOutcome::ran(
             Stage::Discover,
             count,
             format!(
                 "{count} opportunity(ies) found, {} queued ({} declined and waiting on new \
                  evidence), {shadowed} shadowed as outside the executable scope, {suppressed} \
-                 suppressed this run",
+                 suppressed this run{carry_detail}",
                 self.queue.len(),
                 self.declined_opportunities.len()
             ),
         );
-        for problem in scope_problems.into_iter().chain(discipline_problems) {
+        for problem in scope_problems
+            .into_iter()
+            .chain(discipline_problems)
+            .chain(carry_problems)
+        {
             outcome = outcome.with_problem(problem);
         }
         // Named individually, not counted. The refusal names every leaking
@@ -19426,6 +19497,60 @@ impl Platform {
             ));
         }
         outcome
+    }
+
+    /// The carry family's commodity proposals (ADR 0151 d14,
+    /// R12-COVERAGE-5101): rebuild every commodity spot's futures curve at
+    /// this cycle's latest observed closes, read each spot's carry to its
+    /// nearest live future off that curve, and journal it as a Carry-family
+    /// proposal. Read-only: the proposal is a record DECIDE may read and
+    /// nothing here sizes or routes an order.
+    fn discover_commodity_carry(&mut self, now: Timestamp) -> (String, Vec<String>) {
+        let marks: BTreeMap<String, Decimal> = self
+            .bar_history
+            .iter()
+            .filter_map(|(object, bars)| bars.last().map(|bar| (object.clone(), bar.close)))
+            .collect();
+        self.commodity_curves = {
+            let market = self.market.read();
+            crate::commodity_carry::CommodityCurves::from_marks(&market.universe, &marks, now)
+        };
+        let mut problems = Vec::new();
+        let mut proposed = 0usize;
+        for (spot, tenor_years) in self.commodity_curves.nearest_tenors() {
+            let carry = match self.commodity_curves.carry(&spot, tenor_years) {
+                Ok(carry) => carry,
+                Err(error) => {
+                    problems.push(format!("no carry was read for {spot}: {}", error.message()));
+                    continue;
+                }
+            };
+            let near_point = self
+                .commodity_curves
+                .curve(&spot)
+                .map_or(0.0, |curve| curve.rate_at(0.0));
+            let record = CommodityCarryProposed {
+                cycle: self.cycle,
+                spot: spot.clone(),
+                family: "carry".to_string(),
+                tenor_years,
+                near_point,
+                carry,
+            };
+            match self.journal_record(record, COMMODITY_CARRY_ORIGIN, now) {
+                Ok(()) => proposed += 1,
+                Err(error) => problems.push(format!(
+                    "the carry proposal for {spot} was not journaled: {}",
+                    error.message()
+                )),
+            }
+        }
+        let detail = if proposed == 0 {
+            String::new()
+        } else {
+            format!("; {proposed} commodity carry proposal(s) read from the curve")
+        };
+        (detail, problems)
     }
 
     /// Put a price, a deadline and a confidence bar on the REASON stage's
@@ -28863,6 +28988,15 @@ impl Platform {
     ) {
         let venue = venue.clone();
         let correlation = correlation.clone();
+        // ADR 0658 decision 3: an event contract's price is the simulated
+        // venue's own print. Only a fill the simulated broker made counts.
+        if self.event_contract_ids.contains(object_id.as_str())
+            && self.broker.is_simulated()
+            && let Some(last) = fills.iter().rfind(|fill| fill.simulated)
+        {
+            self.event_prints
+                .insert(object_id.as_str().to_string(), last.price);
+        }
         for fill in fills {
             // The ledger record first, and the book only if the record exists.
             //
@@ -29887,6 +30021,24 @@ impl Platform {
             .positions
             .get(object_id)
             .map_or(Decimal::ZERO, |lot| lot.quantity)
+    }
+
+    /// The one price an event-contract order is admitted at: the simulated
+    /// venue's last print, else the universe record's reference mark.
+    pub(crate) fn admitted_event_price(&self, object_id: &str) -> Result<Decimal> {
+        if let Some(print) = self.event_prints.get(object_id) {
+            return Ok(*print);
+        }
+        self.market
+            .read()
+            .universe
+            .get(&qip_core::ObjectId::from_string(object_id))
+            .map(|object| object.price)
+            .ok_or_else(|| {
+                qip_core::error::Error::not_found(format!(
+                    "{object_id} has no print and no reference mark, so no price is admitted"
+                ))
+            })
     }
 
     /// Cash the book holds after every fill's notional and costs.
@@ -34829,6 +34981,18 @@ fn push_bounded(series: &mut Vec<f64>, value: f64) {
 /// `None` for a crossed or one-sided quote: a spread computed from either
 /// would be a number about a book that should not reach a decision, and the
 /// liquidity detector reading it would learn something false.
+/// The instrument and venue a market record states, for the records that
+/// can price an instrument: a quote, a trade, a tick and a book.
+fn market_record_venue(record: &SensedRecord) -> Option<(&str, &str)> {
+    match record {
+        SensedRecord::Quote(quote) => Some((quote.object_id.as_str(), quote.venue.as_str())),
+        SensedRecord::Trade(trade) => Some((trade.object_id.as_str(), trade.venue.as_str())),
+        SensedRecord::Tick(tick) => Some((tick.object_id.as_str(), tick.venue.as_str())),
+        SensedRecord::Book(book) => Some((book.object_id.as_str(), book.venue.as_str())),
+        _ => None,
+    }
+}
+
 fn spread_bps(bid: Decimal, ask: Decimal) -> Option<f64> {
     let bid = bid.to_f64();
     let ask = ask.to_f64();
@@ -35506,6 +35670,25 @@ mod decide_tests {
             dec!("100"),
             "a lot held exactly the span is still short-term"
         );
+        // A second short-term lot at a loss (bought at 120, closed at 110)
+        // does not offset the gain: the figure is the gain at risk of being
+        // realised early, and a loss in another lot does not shrink it.
+        platform
+            .asset_book
+            .apply_fill(
+                &us_object,
+                dec!("10"),
+                dec!("120"),
+                Decimal::ZERO,
+                bought,
+                None,
+            )
+            .expect("the fill books");
+        assert_eq!(
+            platform.short_term_gain(&test, exactly),
+            dec!("100"),
+            "a losing lot offset the short-term gain"
+        );
         let after = bought.saturating_add(Duration::from_days(367));
         assert_eq!(
             platform.short_term_gain(&test, after),
@@ -35529,6 +35712,17 @@ mod decide_tests {
             .asset_book
             .apply_fill(&msft, dec!("1"), dec!("50"), Decimal::ZERO, bought, None)
             .expect("the fill books");
+        // With no observed close, the position is not marked at a price
+        // nobody saw: it adds nothing.
+        assert!(
+            !platform.bar_history.contains_key("MSFT"),
+            "premise: MSFT has no close"
+        );
+        assert_eq!(
+            platform.short_term_gain(&test, after),
+            Decimal::ZERO,
+            "an unmarked position was marked"
+        );
         let mut msft_bar = bar(dec!("60"), bought);
         msft_bar.object_id = ObjectId::from_string("MSFT");
         platform

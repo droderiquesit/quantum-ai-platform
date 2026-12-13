@@ -1601,3 +1601,219 @@ fn an_event_contract_settles_only_on_a_dated_declared_outcome_once_and_books_its
     );
     Ok(())
 }
+
+/// Decision 33.345, ADR 0658 decision 3: an event contract is priced only
+/// from the simulated venue's print, and before the first print only at the
+/// universe record's reference mark. A quote on it from any other venue is
+/// refused before it can mark it. A declared outcome survives a restart, so a
+/// second declaration is refused by the restarted platform too.
+///
+/// Mutations: drop the admitted-price check (an order off the mark is
+/// admitted); stop recording the print from the simulated fill (the mark stays
+/// the only admitted price after the fill); drop the observe refusal (the
+/// foreign quote is absorbed with no problem); rebuild declared outcomes as
+/// empty at restart (the restarted platform settles the contract again).
+#[test]
+fn an_event_contract_is_priced_only_from_the_simulated_print_and_its_settlement_survives_a_restart()
+-> Result<()> {
+    use qip_execution_engine::order::Side;
+    use qip_market_ingestion::adapter::SensedRecord;
+    let path = std::env::temp_dir().join(format!(
+        "qip-event-print-{}-{}/events.jsonl",
+        std::process::id(),
+        start().as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(path.parent().expect("a parent"));
+    let universe = || -> Result<Universe> {
+        universe_of(vec![
+            object("obj-AAA", InstrumentType::CommonStock, None)?,
+            FinancialObject::builder(
+                ObjectId::from_string("obj-EVT"),
+                "obj-EVT",
+                InstrumentType::EventContract,
+                liquidity(),
+            )
+            .venue("XNYS")
+            .sector(Sector::InformationTechnology)
+            .price(dec!("0.4"))
+            .provenance(Provenance::synthetic("asset-class-test", start()))
+            .build(start())?,
+        ])
+    };
+    let over = |path: &std::path::Path| -> Result<Platform> {
+        let config = PlatformConfig::default().with_event_log_file(path);
+        let (context, _clock) = Context::deterministic(start(), config.seed);
+        let mut platform = Platform::new(
+            config,
+            context,
+            Telemetry::silent(),
+            universe()?,
+            LimitSet::conservative_default(),
+        )?;
+        warm_up(&mut platform);
+        Ok(platform)
+    };
+    let order = |platform: &mut Platform, price| {
+        platform.order_for(
+            ObjectId::from_string("obj-EVT"),
+            Side::Buy,
+            dec!("1"),
+            price,
+            "prop-event",
+            vec!["hyp-event".to_string()],
+            start(),
+        )
+    };
+    let later = start().saturating_add(qip_core::time::Duration::from_hours(1));
+    {
+        let mut platform = over(&path)?;
+        // Before any print: only the reference mark is admitted.
+        let off = order(&mut platform, dec!("0.45")).expect_err("an off-mark price was admitted");
+        assert!(
+            off.message()
+                .contains("priced only from the simulated venue's print"),
+            "{}",
+            off.message()
+        );
+        let filled = order(&mut platform, dec!("0.4"))?;
+        platform.submit_order(filled, start())?;
+        let print = platform.orders().fills().last().expect("a fill").price;
+        assert!(
+            platform.orders().fills().iter().all(|f| f.simulated),
+            "premise: the print is the simulated venue's"
+        );
+        // A quote from a venue other than the simulated one is refused.
+        let report = platform.observe(vec![SensedRecord::Quote(qip_market::quote::Quote {
+            object_id: ObjectId::from_string("obj-EVT"),
+            venue: "KALSHI".to_string(),
+            at: start(),
+            capture_time: start(),
+            sequence: None,
+            bid: dec!("0.6"),
+            ask: dec!("0.62"),
+            bid_size: dec!("10"),
+            ask_size: dec!("10"),
+            quality: qip_financial::quality::DataQuality::default(),
+        })]);
+        assert_eq!(report, 0, "a foreign event-contract quote was absorbed");
+        // The print is the price now; the mark is no longer admitted if it
+        // differs from it, and a sell at the print is admitted.
+        let sell = platform.order_for(
+            ObjectId::from_string("obj-EVT"),
+            Side::Sell,
+            dec!("1"),
+            print,
+            "prop-event",
+            vec!["hyp-event".to_string()],
+            start(),
+        );
+        assert!(
+            sell.is_ok(),
+            "the simulated print was not admitted: {sell:?}"
+        );
+        platform.declare_event_outcome(
+            "obj-EVT",
+            true,
+            Some(start().saturating_add(qip_core::time::Duration::from_mins(30))),
+            "alice.chen",
+            later,
+        )?;
+    }
+    let mut restarted = over(&path)?;
+    let again = restarted.declare_event_outcome(
+        "obj-EVT",
+        true,
+        Some(start().saturating_add(qip_core::time::Duration::from_mins(30))),
+        "bob.ng",
+        later,
+    );
+    assert!(
+        again.is_err_and(|e| e.message().contains("already settled")),
+        "a restarted platform settled the contract a second time"
+    );
+    Ok(())
+}
+
+/// R12-COVERAGE-5101, the curve's consumer: on the default cycle a commodity
+/// universe yields a Carry-family proposal per spot, its carry read from the
+/// futures curve (ADR 0151 d14). The curve is rebuilt each cycle at the
+/// latest observed closes, so a later spot close moves the near point.
+///
+/// Mutations: the consumer journals a carry of 0.0 instead of reading
+/// `carry()`, and the carry assertion fails; the curve takes the future's
+/// mark as the near point, and the near-point assertion fails; the curve is
+/// not refreshed from closes, and the later near point stays at 80.
+#[test]
+fn a_commodity_universe_yields_a_carry_proposal_read_from_the_curve_and_refreshed_at_each_close()
+-> Result<()> {
+    use qip_kernel::{COMMODITY_CARRY_ORIGIN, CommodityCarryProposed};
+    use qip_market::bar::{Bar, Interval};
+    use qip_market_ingestion::adapter::SensedRecord;
+    let spot = FinancialObject::builder(
+        ObjectId::from_string("obj-WTI"),
+        "obj-WTI",
+        InstrumentType::CommoditySpot,
+        liquidity(),
+    )
+    .venue("XNYS")
+    .sector(Sector::Energy)
+    .price(dec!("80"))
+    .provenance(Provenance::synthetic("asset-class-test", start()))
+    .build(start())?;
+    let mut platform = assemble(universe_of(vec![
+        object("obj-AAA", InstrumentType::CommonStock, None)?,
+        spot,
+        commodity_future("obj-WTI-FUT", "obj-WTI", dec!("82"))?,
+    ])?)?;
+    let proposals = |platform: &Platform| -> Vec<CommodityCarryProposed> {
+        platform
+            .event_log()
+            .events()
+            .filter(|e| e.lineage.producer == COMMODITY_CARRY_ORIGIN)
+            .filter_map(|e| serde_json::from_value(e.payload["event"]["payload"].clone()).ok())
+            .collect()
+    };
+    let first = proposals(&platform);
+    assert!(
+        !first.is_empty(),
+        "the default cycle proposed no commodity carry"
+    );
+    let last = first.last().expect("a proposal");
+    assert_eq!(last.spot, "obj-WTI");
+    assert_eq!(last.family, "carry");
+    assert!((last.near_point - 80.0).abs() < 1e-9, "{last:?}");
+    let expected = (82.0 / 80.0 - 1.0) / last.tenor_years;
+    assert!(
+        (last.carry - expected).abs() < 1e-9,
+        "{last:?} expected {expected}"
+    );
+
+    // A later close on the spot moves the near point at the next cycle.
+    let later = start().saturating_add(qip_core::time::Duration::from_days(1));
+    platform.observe(vec![SensedRecord::Bar(Box::new(Bar {
+        object_id: ObjectId::from_string("obj-WTI"),
+        venue: "XNYS".to_string(),
+        interval: Interval::Day,
+        open_time: start(),
+        open: dec!("79"),
+        high: dec!("79"),
+        low: dec!("79"),
+        close: dec!("79"),
+        volume: dec!("1000"),
+        vwap: None,
+        trade_count: 1,
+        quality: qip_financial::quality::DataQuality::default(),
+    }))]);
+    platform.run_cycle(later);
+    let moved = proposals(&platform);
+    let latest = moved.last().expect("a proposal");
+    assert!(
+        moved.len() > first.len(),
+        "the later cycle proposed nothing"
+    );
+    assert!(
+        (latest.near_point - 79.0).abs() < 1e-9,
+        "the near point did not follow the later close: {latest:?}"
+    );
+    Ok(())
+}
