@@ -151,20 +151,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -199,12 +199,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -363,20 +363,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -411,12 +411,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -622,20 +622,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -670,12 +670,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -839,20 +839,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -887,12 +887,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -1050,20 +1050,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -1098,12 +1098,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -1264,20 +1264,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -1312,12 +1312,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -1493,20 +1493,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -1541,12 +1541,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -1711,20 +1711,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -1759,12 +1759,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -1947,20 +1947,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -1995,12 +1995,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -2178,20 +2178,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -2226,12 +2226,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -2449,20 +2449,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -2497,12 +2497,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
@@ -2712,20 +2712,20 @@
    ],
    "commands": [
     {
-     "run": "head 296874f (+ a392afd, rustfmt only): cd backend && cargo fmt --all --check",
-     "result": "exit 1 at 296874f on cycle_unwind_hedge.rs's new assert; fixed in a392afd, then exit 0"
+     "run": "head 0a8a8f8: cd backend && cargo fmt --all --check",
+     "result": "exit 0"
     },
     {
      "run": "cd backend && cargo clippy -p qip-peer-link -p qip-edge-node -p qip-acceptance -p qip-peer --all-targets -- -D warnings",
      "result": "no output (zero warnings)"
     },
     {
-     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 275 binaries)",
-     "result": "passed 1964 failed 0"
+     "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (summed over 276 binaries)",
+     "result": "passed 1966 failed 0"
     },
     {
-     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed)",
-     "result": "passed 409 failed 0"
+     "run": "cd backend && cargo test -p qip-edge-node --no-fail-fast (summed over 62 binaries)",
+     "result": "passed 411 failed 0"
     },
     {
      "run": "cd backend && cargo test -p qip-peer-link --no-fail-fast (summed over 5 binaries)",
@@ -2760,12 +2760,12 @@
      "result": "Success! 75 passed, 0 failed."
     },
     {
-     "run": "terraform 1.9.8 test (infrastructure/terraform, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch, at fb2d69a's module)",
+     "run": "terraform 1.9.8 test (root, worktree with node-enable, EXEC-5075, SEC-9128 and the peer-mesh patch)",
      "result": "Success! 171 passed, 0 failed."
     },
     {
-     "run": "peer_link two_nodes_on_service_account_certificates (binary run 40 times, earlier pass)",
-     "result": "ok=40 bad=0"
+     "run": "bash -n scripts/post-deploy/peer-mesh.sh",
+     "result": "exit 0 (held by post_deploy_scripts)"
     }
    ],
    "decisions_proposed": [
