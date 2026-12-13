@@ -2213,7 +2213,7 @@
    "work": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
    "size": "XL",
    "waits_on": "the two constituent rows",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
   },
   {
    "id": "R12-COVERAGE-7179",
@@ -2817,7 +2817,7 @@
    "work": "The scout stage's deployment under R12-DATA-8112: the scout job, its identity, bucket, egress routes and schedule, and the deep brain reading the bucket into Platform::absorb_scouted (apps/*/src, person-only).",
    "size": "L",
    "waits_on": "R12-DATA-8112",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
   },
   {
    "id": "R12-DATA-8122",
@@ -5301,7 +5301,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
   },
   {
    "id": "R12-LEDGER-10163",
@@ -5350,7 +5350,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (9f245111d)"
+   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
   },
   {
    "id": "R12-LEDGER-1164",
