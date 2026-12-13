@@ -4038,14 +4038,29 @@ fn the_adr_0035_guard_moves_with_the_peer_mesh_patch_and_admits_exactly_the_two_
     dev_node_guard(&tfvars).expect("the patched dev tfvars is admitted by the moved guard");
 
     // Both directions, on the patched text itself.
-    let third = tfvars.replacen(
-        "\n  \"chicago-1\" = {",
-        "\n  \"extra-1\" = {\n    region = \"us-east4\"\n  }\n  \"chicago-1\" = {",
-        1,
-    );
+    // A third node after chicago-1, so only the count (not the order check)
+    // can refuse it, and one before it, so only the order can.
+    let extra = "  \"extra-1\" = {\n    region = \"us-east4\"\n  }\n";
+    let chicago_at = tfvars
+        .find("\n  \"chicago-1\" = {")
+        .expect("premise: chicago-1 opens a map entry")
+        + 1;
+    let chicago_end = chicago_at
+        + tfvars[chicago_at..]
+            .find("\n  }\n")
+            .expect("premise: chicago-1's entry closes at the map's depth")
+        + "\n  }\n".len();
+    let mut third = tfvars.clone();
+    third.insert_str(chicago_end, extra);
     assert!(
         dev_node_guard(&third).is_err(),
-        "a third dev node is admitted"
+        "a third dev node after chicago-1 is admitted"
+    );
+    let mut before = tfvars.clone();
+    before.insert_str(chicago_at, extra);
+    assert!(
+        dev_node_guard(&before).is_err(),
+        "a node declared ahead of chicago-1 is admitted"
     );
     let unheld = tfvars.replacen("    held         = true", "    held         = false", 1);
     assert_ne!(unheld, tfvars, "premise: chicago-1 carried `held = true`");
@@ -4076,6 +4091,7 @@ fn the_adr_0035_guard_moves_with_the_peer_mesh_patch_and_admits_exactly_the_two_
         "decision 33.174",
         "decision 33.354",
         "collapsed(line) == \"held = true\"",
+        ".split(&format!(\"\\n  \\\"{node}\\\" = {{\"))",
     ] {
         let folded = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(

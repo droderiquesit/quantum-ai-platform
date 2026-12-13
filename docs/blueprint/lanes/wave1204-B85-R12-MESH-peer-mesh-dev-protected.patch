@@ -230,10 +230,10 @@ index c3c9ab7..2dfe216 100644
          address = string
          port    = number
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 73e9e65..3ec01d7 100644
+index 73e9e65..8e10e0c 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-@@ -2083,20 +2083,35 @@ fn adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else() {
+@@ -2083,33 +2083,58 @@ fn adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else() {
  
          let nodes = map_keys(&tfvars, "execution_nodes");
          if environment == "dev" {
@@ -278,9 +278,14 @@ index 73e9e65..3ec01d7 100644
 +            // `region = \"us-east4\"` at the top level cannot satisfy it.
 +            for (node, (_, region, held)) in nodes.iter().zip(authorised) {
                  let block = tfvars
-                     .split(&format!("\"{node}\" = {{"))
+-                    .split(&format!("\"{node}\" = {{"))
++                    // Anchored at the map's own indent: newyork-1's `peers`
++                    // names "chicago-1" on one line, and a bare split would
++                    // read that line's tail as chicago-1's block.
++                    .split(&format!("\n  \"{node}\" = {{"))
                      .nth(1)
-@@ -2105,11 +2120,18 @@ fn adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else() {
+                     .and_then(|rest| rest.split("\n  }").next())
+                     .unwrap_or_default();
                  assert!(
                      block
                          .lines()
