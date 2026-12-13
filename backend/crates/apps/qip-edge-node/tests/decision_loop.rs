@@ -3292,16 +3292,18 @@ fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it
 /// is the simulated one with no book: nothing in production seeds it (no
 /// caller of `SimulatedGateway::seed_touch` or `tape::TapeDriver` outside
 /// tests). Two such nodes, on the deployed security (`cas`, bound
-/// certificate names, `PeerMesh::read`) and a clock bound wide enough that
-/// the clock cannot be what refuses, exchange frames and measure each
-/// other's clocks — and publish no quote, authorise no leg and so
+/// certificate names, `PeerMesh::read`) and the committed clock bound (the
+/// binary's default: dev states no `clock_bound_ms`), exchange frames and
+/// measure each other's clocks — and publish no quote, authorise no leg and so
 /// originate no epoch, pass after pass. This is the evidence that, on the
 /// committed configuration, the epoch clause waits on a market source for
 /// the simulated venue, not on the link.
 ///
-/// Mutation: seed the touch (the rig's `seeded = true`) and the
-/// no-quote premise fails, so the assertion reads the venue and not a
-/// constant.
+/// Mutations: seed the touch (the rig's `seeded = true`) and the no-quote
+/// premise fails, so the assertion reads the venue and not a constant; tag
+/// inbound frames with the certificate name (a forced sender_mismatch) and
+/// the refusal assertion fails; drop the turn's `try_publish` of the (empty)
+/// offer and no peer edge state is ever held, so the wait times out.
 #[test]
 fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch()
 -> Result<()> {
@@ -3345,7 +3347,7 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
             cell,
             Some(&at.to_string()),
             Some(&peers),
-            Some("1000"),
+            None,
             qip_core::deployment::Deployment::Dev,
             &|key| env.get(key).cloned(),
         )?
@@ -3385,7 +3387,16 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
         theirs_loop.turn(t(second))?;
         second += 1;
         let status = ours_loop.peers().expect("the loop holds the port").status();
-        if status.clocks_measured >= 1 && status.frames_received >= 20 {
+        let theirs = theirs_loop
+            .peers()
+            .expect("the loop holds the port")
+            .status();
+        if status.clocks_measured >= 1
+            && theirs.clocks_measured >= 1
+            && status.edge_peers_held >= 1
+            && theirs.edge_peers_held >= 1
+            && status.frames_received >= 20
+        {
             break;
         }
         assert!(
@@ -3401,16 +3412,35 @@ fn on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_orig
             .is_empty(),
         "premise: the committed venue holds a book after {second} passes"
     );
+    // What scripts/post-deploy/peer-mesh.sh judges on each node, on the
+    // status its /health body is written from: sent, received,
+    // edge_states_held (edge_peers_held), refusals, clocks_measured. A bound
+    // pair refuses nothing: the committed configuration sends edge states and
+    // clock probes only.
     for (who, loop_) in [(CELL, &ours_loop), ("tokyo-1", &theirs_loop)] {
         let status = loop_.peers().expect("the loop holds the port").status();
+        assert!(status.sent > 0, "{who} sent nothing: {status:?}");
+        assert!(
+            status.frames_received > 0,
+            "{who} received nothing: {status:?}"
+        );
+        assert!(
+            status.edge_peers_held >= 1,
+            "{who} holds no peer edge state: {status:?}"
+        );
+        assert!(
+            status.clocks_measured >= 1,
+            "{who} measured no clock: {status:?}"
+        );
+        assert_eq!(
+            (status.refusals, status.frames_refused),
+            (0, 0),
+            "{who} refused a frame from its bound peer: {status:?}"
+        );
         assert_eq!(
             (status.cycles_originated, status.reservations, status.fires),
             (0, 0, 0),
             "{who} coordinated an epoch with no book behind it: {status:?}"
-        );
-        assert!(
-            status.frames_refused < status.frames_received / 2,
-            "{who} refused most of the bound peer's frames: {status:?}"
         );
     }
     Ok(())
