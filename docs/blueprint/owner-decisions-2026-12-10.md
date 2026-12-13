@@ -2153,3 +2153,63 @@ reviewer refused.
   STILL-PARTIAL on 8112 and moves with it.
 
   Review: none needed. Rows: R12-DATA-8120.
+
+- **33.348** For R12-MESH-1073, a node's stable peer address is a reserved
+  internal address held on its machine's `nic0`, not a forwarding rule.
+  The work said to reserve an address and put an internal forwarding rule
+  in front of the node. qip-acceptance `gcp_placement` refuses that shape
+  in three tests: no machine group behind a load balancer, no forwarding
+  rule on the execution node, and every backend service states
+  `enable_cdn = false`. Lane B108 kept the guard and built the form B21's
+  10112 slice proposed.
+  - `front_address` is reserved INTERNAL in the node's subnet. A
+    per-instance config with `auto_delete = NEVER` binds it to the
+    machine's `nic0`, and the group pins it with `stateful_internal_ip`.
+    The peer dials the same address across a replacement.
+  - A fronted node is replaced by RECREATE with no surge, so it is down
+    for the length of a replacement. Under ADR 0008 a cell that cannot
+    reach its peer keeps working inside its envelope. This costs
+    availability on the peer link only, never a control.
+  - The setting is off by default. The dev addresses are in lane B85's
+    protected peer-mesh patch.
+  - One first-apply check is a release act: the reserved address lands
+    on the machine's `networkIP`.
+
+  Review: none needed. It keeps a placement guard rather than easing it,
+  and opens no new path. Rows: R12-MESH-1073.
+
+- **33.349** R12-COVERAGE-5101 is a COMPLETE candidate, not a DEPLOY-READY
+  one. It does not need a decision-path consumer.
+  - Reader r67 upheld the row on callers and refuted it on tests. Its
+    build work offered a choice: wire the carry into an opportunity the
+    panel sees, or say the arm is fixture-only and change the claim.
+  - Decision 14 asks for a carry read from the term structure, not a sized
+    order. ADR 0155 decision 19 and 33.346 keep the committed universe at
+    equities. So the commodity arm runs on a test fixture until a
+    commodity instrument is admitted.
+  - No deploy act reaches it, which makes it a COMPLETE candidate.
+  - The row text must say plainly that the arm is fixture-only.
+  - The remaining tests-lens items stay build work: a consumer-level
+    mutation that removes Commodity from `admits_family(Carry)`, and
+    citations refreshed against the tree.
+
+  Review: none needed. It narrows a claim and opens no path. Rows:
+  R12-COVERAGE-5101.
+
+- **33.350** 33.348 is amended for R12-MESH-1073. The reserved address
+  goes on `nic0` through the node's instance template `network_ip`, not
+  through a per-instance config.
+  - Lane B108 found the per-instance config made a second machine beside
+    the group's own.
+  - Sizing the group to zero instead fails `gcp_placement`. That guard
+    sizes the specific reservation to the group's target, and a template
+    that requires the reservation cannot start a machine at zero.
+  - So the group stays sized to `node_count`, and `stateful_internal_ip`
+    with RECREATE keeps the address across a replacement. Nothing but the
+    group creates a machine.
+  - `node_count = 0` with a front holds the address and starts nothing.
+    Two nodes with a front are refused.
+  - The first-apply release act now reads the template's address on the
+    machine's `networkIP`.
+
+  Review: none needed. Every guard is kept. Rows: R12-MESH-1073.

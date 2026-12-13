@@ -974,6 +974,10 @@ variable "peer_mesh" {
   type = object({
     listen_port    = number
     clock_bound_ms = optional(number)
+    # R12-MESH-1073: this node's own stable internal address, the one every
+    # peer names it by. Null fronts nothing and the node is reachable only
+    # at whatever address its group's machine was handed.
+    front_address = optional(string)
     peers = map(object({
       address = string
       port    = number
@@ -1040,6 +1044,14 @@ variable "peer_mesh" {
       can(regex("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)", peer.address))
     ])
     error_message = "Each peer_mesh.peers address must be a private IPv4 address (10/8, 172.16/12 or 192.168/16): a peer is another execution node in this network, and a public address would open an egress route around the proxy."
+  }
+
+  validation {
+    # The front address is rendered into a forwarding rule and named by every
+    # peer as ip:port, so it is an IPv4 literal; its place in this node's own
+    # subnet is a precondition on the reservation, where the subnet is known.
+    condition     = var.peer_mesh == null ? true : var.peer_mesh.front_address == null ? true : can(regex("^(10|172|192)\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$", var.peer_mesh.front_address)) && can(cidrnetmask("${var.peer_mesh.front_address}/32"))
+    error_message = "peer_mesh.front_address must be a private IPv4 address literal inside this node's subnet, or null to front nothing."
   }
 
   validation {

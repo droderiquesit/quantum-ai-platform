@@ -267,3 +267,169 @@ run "a_mesh_on_a_remote_administration_port_is_refused_at_plan" {
 
   expect_failures = [var.peer_mesh]
 }
+
+# R12-MESH-1073: the stable internal address a node's peers name it by. A
+# managed group's machine keeps no address across a replacement; the front is
+# reserved in the node's own subnet and bound to the machine's nic0 by a
+# per-instance configuration, with no load balancer on the Reflex path
+# (gcp_placement refuses one on the execution node).
+#
+# Mutations: drop the template's network_ip and the binding assertion fails;
+# size the group past node_count and the one-machine assertion fails; delete the dynamic stateful_internal_ip block and the pin assertion
+# fails; keep SUBSTITUTE with a surge on a fronted node and the policy
+# assertion fails; drop the subnet precondition's upper bound and the
+# out-of-subnet run plans.
+run "a_front_address_reserves_one_internal_address_in_the_subnet_and_binds_it_to_the_nodes_machine" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.48.10"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_address.peer_mesh_front) == 1 && google_compute_address.peer_mesh_front[0].address_type == "INTERNAL" && google_compute_address.peer_mesh_front[0].address == "10.0.48.10"
+    error_message = "a stated front address does not reserve exactly that one INTERNAL address"
+  }
+
+  # The binding itself: the template the group boots its machine from puts
+  # the reserved address on nic0.
+  assert {
+    condition     = one(google_compute_instance_template.node.network_interface).network_ip == "10.0.48.10"
+    error_message = "the node's template does not put the reserved address on nic0"
+  }
+
+  assert {
+    condition     = length(google_compute_instance_group_manager.node.stateful_internal_ip) == 1 && one(google_compute_instance_group_manager.node.stateful_internal_ip).interface_name == "nic0" && one(google_compute_instance_group_manager.node.stateful_internal_ip).delete_rule == "NEVER"
+    error_message = "the group does not pin the node's internal address with stateful_internal_ip delete_rule NEVER"
+  }
+
+  assert {
+    condition = (
+      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "RECREATE"
+      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 0
+      && one(google_compute_instance_group_manager.node.update_policy).max_unavailable_fixed == 1
+    )
+    error_message = "a group with a stateful internal address must replace by RECREATE with no surge; Compute Engine refuses SUBSTITUTE with a surge"
+  }
+
+  # The orchestrator's 2026-12-12 finding (the defect B21's 10112 slice was
+  # refuted for): a named per-instance configuration creates its own machine,
+  # so beside a group sized to node_count it ran two machines for one cell.
+  # Here nothing but the group creates a machine: it is sized to node_count,
+  # one, and no per-instance configuration exists.
+  assert {
+    condition     = google_compute_instance_group_manager.node.target_size == 1
+    error_message = "a fronted node's group does not run exactly its one machine: ${google_compute_instance_group_manager.node.target_size}"
+  }
+}
+
+run "a_peer_mesh_with_no_front_address_reserves_binds_and_pins_nothing_and_keeps_the_surge" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port = 7441
+      peers       = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_address.peer_mesh_front) == 0 && one(google_compute_instance_template.node.network_interface).network_ip == null && length(google_compute_instance_group_manager.node.stateful_internal_ip) == 0
+    error_message = "a node that states no front address reserves, binds or pins one"
+  }
+
+  assert {
+    condition = (
+      one(google_compute_instance_group_manager.node.update_policy).replacement_method == "SUBSTITUTE"
+      && one(google_compute_instance_group_manager.node.update_policy).max_surge_fixed == 1
+      && one(google_compute_instance_group_manager.node.update_policy).max_unavailable_fixed == 0
+    )
+    error_message = "a node with no front lost its blue-green surge"
+  }
+
+  assert {
+    condition     = google_compute_instance_group_manager.node.target_size == var.node_count && var.node_count == 1
+    error_message = "a node with no front is not sized by node_count: ${google_compute_instance_group_manager.node.target_size}"
+  }
+}
+
+# A fronted node provisioned and not running holds the address and starts
+# nothing: the group is sized to zero and nothing else creates a machine.
+run "a_fronted_node_with_no_machine_asked_for_starts_none" {
+  command = plan
+
+  variables {
+    node_count = 0
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.48.10"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  assert {
+    condition     = google_compute_instance_group_manager.node.target_size == 0 && length(google_compute_address.peer_mesh_front) == 1
+    error_message = "a fronted node with node_count 0 starts a machine, or holds no address"
+  }
+}
+
+run "a_fronted_node_asked_to_hold_two_machines_is_refused_because_one_address_cannot_serve_two" {
+  command = plan
+
+  variables {
+    node_count = 2
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.48.10"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [google_compute_address.peer_mesh_front]
+}
+
+run "a_front_address_outside_the_nodes_subnet_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.49.10"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [google_compute_address.peer_mesh_front]
+}
+
+run "a_front_address_google_reserves_in_the_subnet_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "10.0.48.1"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [google_compute_address.peer_mesh_front]
+}
+
+run "a_front_address_that_is_not_an_ipv4_literal_is_refused_at_plan" {
+  command = plan
+
+  variables {
+    peer_mesh = {
+      listen_port   = 7441
+      front_address = "front.internal"
+      peers         = { "london-1" = { address = "10.68.0.10", port = 7441 } }
+    }
+  }
+
+  expect_failures = [var.peer_mesh]
+}

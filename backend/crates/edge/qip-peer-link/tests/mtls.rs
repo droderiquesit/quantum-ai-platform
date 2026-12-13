@@ -441,3 +441,82 @@ fn a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one() -> Re
     drop(wedged);
     Ok(())
 }
+
+/// R12-MESH-1018's bound, on the deployed link: a peer that completed the
+/// handshake on a certificate bound to its cell, and then declares a frame
+/// larger than `MAX_FRAME`, is cut off before a byte of the frame is
+/// buffered, counted as oversized, and delivers nothing; the same peer's
+/// frame at the bound's size is admitted first, so the refusal is about size.
+///
+/// Mutation: compare the declared length with `> MAX_FRAME * 2` in
+/// `Wire::read` and the oversized counter stays zero.
+#[test]
+fn an_authenticated_peer_declaring_a_frame_past_the_bound_is_cut_off_and_delivers_nothing()
+-> Result<()> {
+    use qip_transport::tls::{ClientConnection, ServerName};
+    let ca = certs::authority("qip peer mesh test pool");
+    let americas = certs::leaf(&ca, 2, AMERICAS_CERTIFICATE);
+    let europe = certs::leaf(&ca, 3, EUROPE_CERTIFICATE);
+    let receiver = with_ports(|[europe_at, americas_at]| {
+        bound_session(
+            "europe-1",
+            europe_at,
+            "americas-1",
+            AMERICAS_CERTIFICATE,
+            americas_at,
+            security(&europe, &ca),
+        )
+    })?;
+    let at = receiver.link().local_addr();
+    let identity = WorkloadIdentity::from_pem(
+        americas.certificate_pem().as_bytes(),
+        americas.key_pem().as_bytes(),
+        ca.certificate_pem().as_bytes(),
+    )?;
+    let server = ServerName::try_from(EUROPE_CERTIFICATE.to_string()).expect("a DNS name");
+    let mut session = ClientConnection::new(identity.client_config()?, server).expect("a client");
+    let mut stream = TcpStream::connect(at).expect("the listener accepts");
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .expect("a timeout");
+    while session.is_handshaking() {
+        session
+            .complete_io(&mut stream)
+            .expect("the bound peer's handshake completes");
+    }
+    let mut send = |bytes: &[u8]| {
+        session.writer().write_all(bytes).expect("buffered");
+        while session.wants_write() {
+            session.write_tls(&mut stream).expect("written");
+        }
+    };
+
+    // Premise: an edge state within the bound, from this certificate, lands.
+    send(&edge_state("americas-1"));
+    let began = std::time::Instant::now();
+    while receiver.link().stats().received < 1 {
+        assert!(began.elapsed() < PATIENCE, "{:?}", receiver.link().stats());
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let _ = receiver.link().take_inbound();
+
+    let declared = u32::try_from(MAX_FRAME + 1).expect("fits").to_be_bytes();
+    send(&declared);
+    send(&[0u8; 1024]);
+    let began = std::time::Instant::now();
+    while receiver.link().stats().oversized < 1 {
+        assert!(
+            began.elapsed() < PATIENCE,
+            "a frame declared past the bound was not refused: {:?}",
+            receiver.link().stats()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(
+        receiver.link().stats().received,
+        1,
+        "only the in-bound frame"
+    );
+    assert!(receiver.link().take_inbound().is_empty());
+    Ok(())
+}
