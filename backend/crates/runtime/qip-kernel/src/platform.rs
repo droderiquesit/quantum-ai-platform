@@ -19517,6 +19517,27 @@ impl Platform {
         };
         let mut problems = Vec::new();
         let mut proposed = 0usize;
+        // The class table decides which alpha families may act on a class
+        // (§16.1); this producer is the commodity class's carry family, so it
+        // proposes only while the table says the class admits carry. Until
+        // the r67 read the producer never asked, and the table's Carry entry
+        // for commodities was a claim nothing on the discovery path held.
+        let admits_carry = self
+            .asset_class_registry
+            .get(qip_financial::asset_class::AssetClass::Commodity)
+            .is_some_and(|record| {
+                record.admits_family(qip_optimization_engine::universe::AlphaFamily::Carry)
+            });
+        if !admits_carry {
+            if !self.commodity_curves.nearest_tenors().is_empty() {
+                problems.push(
+                    "the commodity class does not admit the carry family, so no commodity carry \
+                     was proposed"
+                        .to_string(),
+                );
+            }
+            return (String::new(), problems);
+        }
         for (spot, tenor_years) in self.commodity_curves.nearest_tenors() {
             let carry = match self.commodity_curves.carry(&spot, tenor_years) {
                 Ok(carry) => carry,
@@ -35486,6 +35507,151 @@ mod decide_tests {
     use qip_observability::Telemetry;
     use qip_portfolio_engine::construction::ApprovedThesis;
     use qip_risk::limits::LimitSet;
+
+    /// r67 tests reader, R12-CAPITAL-4085: every figure the capital society
+    /// reads from the desk is the platform's own fact, asserted by value.
+    /// A test that asserted each was `Some` passed while a figure read the
+    /// wrong fact — equity for the treasury, zero for obligations — and the
+    /// society then sized against it. The four values are distinct and
+    /// non-zero, so a figure swapped for another, or for zero, fails.
+    ///
+    /// Mutations, each restored byte-for-byte: `treasury_funding` reads
+    /// `equity()`; `funding_obligations` reads zero; `collateral_committed`
+    /// reads zero; the leverage ceiling doubles the limit.
+    #[test]
+    fn every_desk_figure_the_society_reads_is_the_platforms_own_fact_by_value() {
+        use qip_core::dec;
+        use qip_financial::asset_class::InstrumentType;
+        use qip_financial::costs::LiquidityProfile;
+        use qip_financial::extensions::{Extension, PrivateAssetDetails};
+        use qip_financial::object::FinancialObject;
+        use qip_financial::quality::{DataQuality, Provenance};
+        use qip_market::bar::{Bar, Interval};
+        use qip_market_ingestion::adapter::SensedRecord;
+        use qip_risk::limits::{Limit, LimitKind};
+        let start = Timestamp::from_secs(1_760_000_000);
+        let aaa = ObjectId::from_string("AAA");
+        let mut universe = Universe::new();
+        universe
+            .insert(
+                FinancialObject::builder(
+                    aaa.clone(),
+                    "AAA",
+                    InstrumentType::CommonStock,
+                    LiquidityProfile::listed(Decimal::from_int(50_000_000), 3.0),
+                )
+                .venue("XNYS")
+                .price(dec!("100"))
+                .provenance(Provenance::synthetic("test", start))
+                .build(start)
+                .expect("a listed name"),
+            )
+            .expect("insertable");
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("FUND"),
+                    "FUND",
+                    InstrumentType::PrivateEquityFund,
+                    LiquidityProfile::illiquid(90.0, 250.0),
+                )
+                .venue("OTC")
+                .price(dec!("100"))
+                .extension(Extension::PrivateAsset(PrivateAssetDetails {
+                    vintage_year: 2024,
+                    committed_capital: dec!("400000"),
+                    called_capital: dec!("150000"),
+                    distributed_capital: Decimal::ZERO,
+                    residual_value: dec!("160000"),
+                    stage: "buyout".to_string(),
+                    lockup_years: 7.0,
+                    capital_call_notice_days: 10,
+                    call_schedule: None,
+                }))
+                .provenance(Provenance::synthetic("administrator", start))
+                .build(start)
+                .expect("a private fund"),
+            )
+            .expect("insertable");
+        let limits = LimitSet::new("desk-figures")
+            .with(Limit::new(
+                "order-notional",
+                LimitKind::MaxOrderNotional {
+                    limit: Decimal::from_int(100_000_000),
+                },
+            ))
+            .with(Limit::new(
+                "max-leverage",
+                LimitKind::MaxLeverage { limit: 1.5 },
+            ));
+        let config = PlatformConfig::default();
+        let (context, _clock) = qip_core::Context::deterministic(start, config.seed);
+        let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)
+            .expect("assembles");
+        let bars: Vec<SensedRecord> = (0..30)
+            .map(|i| {
+                let at = start.saturating_sub(qip_core::time::Duration::from_days(30 - i));
+                SensedRecord::Bar(Box::new(Bar {
+                    object_id: aaa.clone(),
+                    venue: "XNYS".to_string(),
+                    interval: Interval::Day,
+                    open_time: at,
+                    open: dec!("100"),
+                    high: dec!("100.5"),
+                    low: dec!("99.5"),
+                    close: dec!("100"),
+                    volume: dec!("1000000"),
+                    trade_count: 5_000,
+                    vwap: Some(dec!("100")),
+                    quality: DataQuality::default(),
+                }))
+            })
+            .collect();
+        platform.observe(bars);
+        let order = platform.order_from(
+            aaa,
+            qip_execution_engine::order::Side::Buy,
+            dec!("20000"),
+            dec!("100"),
+            "prop-figures",
+            vec!["hyp-figures".to_string()],
+            start,
+        );
+        platform
+            .submit_order(order, start)
+            .expect("the order fills");
+        assert!(!platform.orders().fills().is_empty(), "premise: a fill");
+
+        let figures = platform.desk_figures(start);
+        let maintenance = crate::cross_margin::review(
+            &platform.holdings_observed,
+            &platform.aggregates,
+            &MarginModel::default(),
+            SETTLEMENT_CURRENCY,
+        )
+        .expect("the review computes")
+        .maintenance_required;
+        let ceiling = platform.equity() * dec!("1.5");
+        let expected = [platform.cash(), dec!("250000"), ceiling, maintenance];
+        assert!(
+            expected.iter().all(|figure| figure.is_positive()),
+            "premise: every figure is non-zero: {expected:?}"
+        );
+        assert_eq!(
+            expected.iter().collect::<BTreeSet<_>>().len(),
+            4,
+            "premise: the four figures are distinct: {expected:?}"
+        );
+        assert_ne!(
+            platform.cash(),
+            platform.equity(),
+            "premise: cash is not equity"
+        );
+        assert_eq!(figures.treasury_funding, Some(platform.cash()));
+        assert_eq!(figures.funding_obligations, Some(dec!("250000")));
+        assert_eq!(figures.leverage_ceiling, Some(ceiling));
+        assert_eq!(figures.collateral_committed, Some(maintenance));
+    }
 
     /// R12-GOV-6127: REASON queues no thesis whose only ground is profit.
     /// The red team raises a missing primary source as serious rather than

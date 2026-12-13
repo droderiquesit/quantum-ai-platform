@@ -468,10 +468,10 @@
    "waits_on": "",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched. The society only narrows an allocation line (settle takes the minimum) and reaches no order path.",
    "tests_to_run": [
-    "cd backend && cargo test -p qip-capital",
-    "cd backend && cargo test -p qip-kernel --test central society",
-    "cd backend && cargo test -p qip-kernel --test central region_agent",
-    "cd backend && cargo test -p qip-kernel --lib society"
+    "cd backend && cargo test -p qip-kernel --lib every_desk_figure",
+    "cd backend && cargo test -p qip-kernel --test central the_capital_society",
+    "cd backend && cargo test -p qip-kernel --test central the_survival_agent",
+    "cd backend && cargo test -p qip-kernel --test central the_tax_aware"
    ],
    "round4": {
     "change": "Decision 33.344. HoldingPeriodTest::term_of now compares strictly (26 U.S.C. \u00a7 1222 'more than 1 year'). The default desk declares the US test, desk_holding_period_test, at 366 days: the longest calendar year, so a lot is never long-term before its first anniversary, which only narrows. Platform::short_term_gain sums the positive unrealised gain at the last observed close in the asset book's lots that are not long-term; undetermined lots count, unmarked positions are left out. SocietyInputs.short_term_gain feeds the TaxAware arm: no test means abstain by name; a declared test with no gain means the unconstrained line; a gain holds the plan below the allocation less the gain. The default cycle now records all ten outcomes: nine submit lines, and Survival abstains naming the waterfall only on a cycle that built no budget. The central test asserts each outcome.",
@@ -567,6 +567,73 @@
       "failed": "capital.rs:2169 a negative survival budget was accepted",
       "restored": true
      }
+    ]
+   },
+   "round7": {
+    "change": "r67 tests reader. (a) A decide_tests lib test asserts every DeskFigures field by value on a book whose four figures are distinct and non-zero: treasury_funding == cash(), funding_obligations == the private fund's 250,000 unfunded, leverage_ceiling == equity x 1.5 (MaxLeverage), collateral_committed == the cross-margin review's maintenance_required. (b) The default-cycle central.rs test now asserts each society input by value: treasury == cash, obligations == 0 and collateral == 0 on that empty book, leverage == equity x 2, exit_capacity == the piloted proposal's conservative capacity at its uncertainty, venue_ceilings == {XNYS: per_venue}. (c) The Survival branches are separate tests. The default-cycle test asserts the abstain case with its premise (no budget this cycle). A new default-cycle fixture, whose tape drops nine percent on the last bar, makes DECIDE construct, and asserts the society read this cycle's release and the survival agent submitted a line. (d) Wrong-value mutations, below.",
+    "tests": [
+     "qip-kernel::platform::decide_tests::every_desk_figure_the_society_reads_is_the_platforms_own_fact_by_value",
+     "qip-kernel::central::the_capital_society_reads_treasury_liquidity_funding_leverage_collateral_and_venue_figures_on_the_default_cycle",
+     "qip-kernel::central::the_survival_agent_submits_lines_on_a_default_cycle_that_sized_a_book"
+    ],
+    "mutations": [
+     {
+      "change": "platform.rs desk_figures: treasury_funding reads equity()",
+      "failed": "platform.rs:35650 left Some(9999879.964) (lib test); survives the default-cycle test because an empty book's cash is its equity",
+      "restored": true
+     },
+     {
+      "change": "platform.rs desk_figures: funding_obligations reads Some(0)",
+      "failed": "platform.rs:35651 left Some(0)",
+      "restored": true
+     },
+     {
+      "change": "platform.rs desk_figures: collateral_committed reads 0",
+      "failed": "platform.rs:35653 left Some(0)",
+      "restored": true
+     },
+     {
+      "change": "platform.rs desk_figures: MaxLeverage doubled",
+      "failed": "platform.rs:35652 left Some(29999639.892)",
+      "restored": true
+     },
+     {
+      "change": "plane.rs refresh_society_figures: venue ceiling written as 0",
+      "failed": "central.rs:11328 left {XNYS: 0}",
+      "restored": true
+     },
+     {
+      "change": "plane.rs refresh_society_figures: exit capacity at no uncertainty",
+      "failed": "central.rs:11318 left {central-momentum: 100000000}",
+      "restored": true
+     },
+     {
+      "change": "platform.rs convene_capital_society: refresh_society_figures(None, desk)",
+      "failed": "central.rs:11467 the society read exactly this cycle's release; left None",
+      "restored": true
+     },
+     {
+      "change": "qip-capital society.rs: Survival arm abstains with a budget on record",
+      "failed": "central.rs:11478 the survival agent did not submit a line on a cycle that released capital",
+      "restored": true
+     }
+    ],
+    "citations": {
+     "note": "Line numbers in rounds 1-6 are what each failing assertion printed at the time, kept as the record of that run; they are superseded. Locate by symbol.",
+     "desk_figures": "grep -n 'fn desk_figures' backend/crates/runtime/qip-kernel/src/platform.rs (34474 on 2026-12-13)",
+     "convene": "grep -n 'fn convene_capital_society' backend/crates/runtime/qip-kernel/src/platform.rs (34543)",
+     "refresh": "grep -n 'pub fn refresh_society_figures' backend/crates/runtime/qip-kernel/src/central/plane.rs (2094)",
+     "settle": "grep -n 'fn settle_through_society' backend/crates/runtime/qip-kernel/src/central/plane.rs (2074)",
+     "lib_test": "grep -n 'fn every_desk_figure_the_society' backend/crates/runtime/qip-kernel/src/platform.rs (35522)",
+     "default_cycle_test": "grep -n 'fn the_capital_society_reads_treasury' backend/crates/runtime/qip-kernel/tests/central.rs (11279)",
+     "survival_lines_test": "grep -n 'fn the_survival_agent_submits_lines' backend/crates/runtime/qip-kernel/tests/central.rs (11416)",
+     "tax_test": "grep -n 'fn the_tax_aware_agents_lines_sum' backend/crates/runtime/qip-kernel/tests/central.rs (11493)"
+    },
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --lib every_desk_figure",
+     "cd backend && cargo test -p qip-kernel --test central the_capital_society",
+     "cd backend && cargo test -p qip-kernel --test central the_survival_agent",
+     "cd backend && cargo test -p qip-kernel --test central the_tax_aware"
     ]
    }
   },
@@ -692,7 +759,7 @@
    ],
    "decisions_proposed": [],
    "deploy_step": "Release step 33.121 (Accept and fund Spanner): enable_spanner and ledgerd in the target environment's protected tfvars; spanner_min_processing_units and spanner_max_processing_units keep their default of 1000 and are not edited. The ledgerd image is built through release step 33.169 (the deploy.yml and image.yml entries for qip-ledgerd), not a placeholder boot image. Plan, then apply with owner approval.",
-   "post_deploy_check": "(1) After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more. (2) After R12-ARCH-7135's deploy (33.17/33.169), from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout.tail, chain, journal and watermark = \"sharded:16\".",
+   "post_deploy_check": "After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more.",
    "remaining": "Only the release flip above.",
    "waits_on": "release (owner apply)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged.",
@@ -724,6 +791,14 @@
      }
     ],
     "waits_on": "release acts 33.121 (Spanner instance, check 1) and 33.17/33.169 for row R12-ARCH-7135 (ledgerd bake and deploy, check 2)"
+   },
+   "round7": {
+    "change": "r67 callers reader, Option B. The second post-deploy check, the key_layout read from /health, could not be reached on the committed configuration: no qip-ledgerd image is baked or deployed until R12-ARCH-7135's release step, so this row could not run it after its own step. It is dropped from this row, which now claims DEPLOY-READY on the Spanner minProcessingUnits check alone. The read moves to R12-ARCH-7135's release step (33.17/33.169), which deploys the ledgerd image; the text for it is under handoff. Option A, a protected deploy.yml/image.yml patch from this lane, was not taken because it would duplicate the deploy work 33.17 and 33.169 already name for R12-ARCH-7135. No code changed this round.",
+    "handoff": {
+     "to": "R12-ARCH-7135 release step (33.17/33.169), owned by the orchestrator's release-step file",
+     "check": "After the qip-ledgerd image is deployed, from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout with tail, chain, journal and watermark each \"sharded:16\". The layout is derived from the key functions (LedgerStore::key_layout), so it reads what the store writes, not a declared value."
+    },
+    "code": []
    }
   },
   {
@@ -864,6 +939,31 @@
       "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
       "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.03s"
      }
+    ]
+   },
+   "round7": {
+    "change": "r67 tests reader, decision 33.349 (COMPLETE candidate, no decision-path consumer required). The commodity arm is fixture-only: the committed universe holds equities (33.346), so on the committed configuration CommodityCurves is empty and discover_commodity_carry proposes nothing; every proposal in the tests comes from a commodity spot and future built as test input under ADR 0155 d19. The producer now asks the class table before proposing: discover_commodity_carry proposes only while AssetClassRegistry's Commodity record admits AlphaFamily::Carry, and names the refusal as a stage problem when curves exist and the family is not admitted. Until this round the table's Carry entry for commodities was a claim nothing on the discovery path read, so the mutation the reader asked for would have survived.",
+    "code": [
+     "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::discover_commodity_carry (admits_family gate)"
+    ],
+    "citations": {
+     "producer": "grep -n 'fn discover_commodity_carry' backend/crates/runtime/qip-kernel/src/platform.rs (19508 on 2026-12-13)",
+     "caller": "grep -n 'self.discover_commodity_carry(now)' backend/crates/runtime/qip-kernel/src/platform.rs (19452, inside stage_discover)",
+     "record": "grep -n 'pub struct CommodityCarryProposed\\|pub const COMMODITY_CARRY_ORIGIN' backend/crates/runtime/qip-kernel/src/platform.rs (6171, 6186)",
+     "curves": "grep -n 'pub fn from_marks\\|pub fn nearest_tenors' backend/crates/runtime/qip-kernel/src/commodity_carry.rs (46, 103)",
+     "class_table": "grep -n 'AssetClass::Commodity,' backend/crates/runtime/qip-kernel/src/asset_class_registry.rs (the shipped() record, 725)",
+     "admits_family": "grep -n 'pub fn admits_family' backend/crates/runtime/qip-kernel/src/asset_class_registry.rs (474)",
+     "test": "grep -n 'fn a_commodity_universe_yields_a_carry_proposal' backend/crates/runtime/qip-kernel/tests/asset_classes.rs (1749)"
+    },
+    "mutations": [
+     {
+      "change": "asset_class_registry.rs shipped(): the Commodity record's families without F::Carry",
+      "failed": "asset_classes.rs:1777 the default cycle proposed no commodity carry",
+      "restored": true
+     }
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
     ]
    }
   },
