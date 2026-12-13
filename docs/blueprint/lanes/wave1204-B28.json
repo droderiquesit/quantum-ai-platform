@@ -572,12 +572,16 @@
   },
   {
    "id": "R12-LEDGER-5006",
-   "claim": "STILL-PARTIAL",
-   "reason": "The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23).",
-   "code": [],
-   "caller": "Producer: Platform::queue_private_commitments (assembly) -> PrivateCommitmentMade on LedgerOperationRecorded. Ledger: qip-ledgerd LedgerStore::apply_operation -> LedgerOperation postings (qip-contracts ledger_operation.rs OperationKind::Commitment).",
+   "claim": "DEPLOY-READY",
+   "reason": "Both halves decision 33.346 asks for are built. (1) Commitment: an acceptance suite builds a universe holding one PrivateAsset fund (400,000 committed), assembles the real Platform, takes the Commitment operation queue_private_commitments queued, applies it to a real LedgerStore and reads the undrawn commitment and the obligation back from the ledger's balances and from the events it folded them from. (2) Pending payable: LedgerObligations::pending_payables reads the in_settlement credit balances, the cash a filled purchase owes at a venue that settles on a cycle; it is 80 after the fill and zero after the venue's Settled moves the cash, and a sale's unsettled proceeds are not counted. It is neither a fee nor tax. Its date is the settlement_date on the cell's Settled record, which the cell derives from the venue's SettlementConvention; the ledger keeps no second claim about that day. Under ADR 0155 d19 no committed catalogue change is made, so on the committed configuration the producer still has no PrivateAsset input until one is catalogued.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/ledger/obligations.rs"
+   ],
+   "caller": "Producer: Platform::queue_private_commitments (assembly) -> PrivateCommitmentMade on LedgerOperationRecorded. Ledger: qip-ledgerd LedgerStore::apply_operation -> LedgerOperation postings (qip-contracts ledger_operation.rs OperationKind::Commitment). Payable: qip-ledgerd LedgerStore::obligations -> LedgerObligations::from_balances (Account::InSettlement credit balances), booked by post_in_settlement at a settlement-cycle venue's fill and released by post_settlement on Decision::Settled.",
    "tests": [
-    "qip-ledgerd::operations_on_the_stream::a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it"
+    "qip-ledgerd::operations_on_the_stream::a_private_commitment_is_ledger_state_read_back_from_the_events_that_booked_it",
+    "qip-acceptance::private_commitment_ledger::a_private_fund_commitment_the_kernel_makes_is_read_back_from_the_ledger",
+    "qip-ledgerd::store::a_purchase_owes_a_pending_payable_until_its_settlement_and_a_sale_owes_none"
    ],
    "mutations": [
     {
@@ -589,20 +593,58 @@
      "change": "ledger_operation.rs: the Draw stage drops its owed/undrawn pair",
      "failed": "operations_on_the_stream.rs:462 left: Decimal(500) (expected 300 undrawn)",
      "restored": true
+    },
+    {
+     "change": "platform.rs queue_private_commitments: a newly journalled commitment is not pushed to desk_operations",
+     "failed": "private_commitment_ledger.rs:136 premise: the kernel queued the fund's commitment for the ledger; left: 0",
+     "restored": true
+    },
+    {
+     "change": "qip-ledgerd store.rs apply_operation: commit the cursor row without the posting batch (drop the posting)",
+     "failed": "private_commitment_ledger.rs:182 left: Decimal(0) (expected 400000 undrawn)",
+     "restored": true
+    },
+    {
+     "change": "ledger_operation.rs: CommitmentStage::Commit posts nothing (acceptance suite)",
+     "failed": "private_commitment_ledger.rs:136 premise fails: Validated::new refuses the empty operation and the kernel skips it",
+     "restored": true
+    },
+    {
+     "change": "obligations.rs: the InSettlement arm guarded by false",
+     "failed": "store.rs:1457 the purchase's owed cash is not readable as a pending payable; left: Decimal(0)",
+     "restored": true
+    },
+    {
+     "change": "qip-ledgerd store.rs: the Settlement arm books nothing",
+     "failed": "store.rs:1468 a settled purchase still reads as owed; left: Decimal(80)",
+     "restored": true
     }
    ],
    "commands": [
     {
      "run": "cargo test -p qip-ledgerd --test operations_on_the_stream commitment",
      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test private_commitment_ledger",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+    },
+    {
+     "run": "cargo test -p qip-ledgerd --test store pending_payable",
+     "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out"
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "",
-   "post_deploy_check": "",
-   "remaining": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
-   "waits_on": "a catalogue record (data/ or the committed universe; owner choice of which private asset) and a payables producer",
-   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a test-only change in qip-ledgerd."
+   "deploy_step": "None of its own: the obligation read and the kernel producer ship with the qip-ledgerd and kernel images already on the release path; no catalogue change (ADR 0155 d19).",
+   "post_deploy_check": "The ledger's obligations read for the desk's unit shows pending_payables non-zero after a purchase fill at a settlement-cycle venue and zero after that venue's Settled; once a PrivateAsset record is catalogued, the ledger holds a Commitment and an Obligation balance equal to its committed capital.",
+   "remaining": "A committed catalogue PrivateAsset record is an owner choice under ADR 0155 d19 and is not made here.",
+   "waits_on": "",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change is a ledger read and tests, and every fill in them is paper.",
+   "tests_to_run": [
+    "cargo test -p qip-acceptance --test private_commitment_ledger",
+    "cargo test -p qip-ledgerd --test store pending_payable",
+    "cargo test -p qip-ledgerd --test operations_on_the_stream commitment"
+   ]
   },
   {
    "id": "R12-DATA-9185",
