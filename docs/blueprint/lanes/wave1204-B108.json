@@ -28,7 +28,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-peer-link::mtls::an_authenticated_peer_declaring_a_frame_past_the_bound_is_cut_off_and_delivers_nothing"
+    "qip-peer-link::mtls::an_authenticated_peer_declaring_a_frame_past_the_bound_is_cut_off_and_delivers_nothing",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -37,7 +41,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-peer-link::mtls::an_authenticated_peer_declaring_a_frame_past_the_bound_is_cut_off_and_delivers_nothing"
+    "qip-peer-link::mtls::an_authenticated_peer_declaring_a_frame_past_the_bound_is_cut_off_and_delivers_nothing",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -119,6 +127,26 @@
      "change": "wire.rs Wire::read: refuse only past MAX_FRAME * 2",
      "failed": "mtls.rs:508 'a frame declared past the bound was not refused: ... oversized: 0'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -190,7 +218,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: compressed state frames cross both ways: received > 0 and edge_states_held >= 1 on each node, refusals == 0. The oversized-frame refusal is shown in test (mtls an_authenticated_peer_declaring_a_frame_past_the_bound_...); /health serves no oversized counter. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -218,7 +246,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -226,7 +258,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -303,6 +339,26 @@
      "change": "module main.tf binding formula without qip-exec-",
      "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -374,13 +430,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: peer reflex messaging: received > 0, refusals == 0 on a healthy pair (any refusal is a mis-bound or forged frame); an unauthenticated peer: plaintext to the TLS port gets nothing or a TLS alert. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
   {
    "id": "R12-MESH-1073",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "Distributed reservations cross a real link, and each node now holds the stable address its peer dials: reserved in its subnet, put on nic0 by the node's template, kept across a RECREATE replacement, with no forwarding rule (gcp_placement refuses one) and no named per-instance configuration (which made a second machine, the orchestrator's 2026-12-12 finding). Off by default. Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -403,7 +459,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-edge-node::peer_link::two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_twenty_one_leg_token_opens_nothing"
+    "qip-edge-node::peer_link::two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_twenty_one_leg_token_opens_nothing",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -412,7 +472,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-edge-node::peer_link::two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_twenty_one_leg_token_opens_nothing"
+    "qip-edge-node::peer_link::two_nodes_each_reserve_their_own_leg_of_one_epoch_over_the_peer_socket_and_a_twenty_one_leg_token_opens_nothing",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -534,6 +598,26 @@
      "change": "module: admit node_count <= 2 when fronted",
      "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused_... fail (Missing expected failure)",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -605,13 +689,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks, and for 1073 the front address on nic0 (networkIP == front_address, one machine per group); epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-1074",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "Opportunity tokens cross the bound link and an epoch fires at node level; a twenty-one-leg token is refused. The clock bound is a release act under 33.336. Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -633,7 +717,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -641,7 +729,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -717,6 +809,31 @@
     {
      "change": "module main.tf binding formula without qip-exec-",
      "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
+     "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
+    },
+    {
+     "change": "edge_quotes.rs leg_authorities: sell leg capped by max(position) instead of min (the position cap)",
+     "failed": "decision_loop.rs:1420 a_cell_authorises_a_sell_leg_only_up_to_the_units_it_holds_at_that_venue_and_none_when_it_holds_none; decision_loop.rs:1337 a_running_funded_cell_authorises_legs_within_its_free_capital_and_a_halted_one_none",
      "restored": true
     }
    ],
@@ -788,9 +905,9 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks; epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-1075",
@@ -816,7 +933,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -824,7 +945,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -901,6 +1026,26 @@
      "change": "module main.tf binding formula without qip-exec-",
      "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -972,7 +1117,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: cross-region state exchange between us-east4 and us-central1: received > 0, edge_states_held >= 1 on both, refusals == 0; plaintext refused. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1001,7 +1146,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-acceptance::scope_inspections::every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_named_test"
+    "qip-acceptance::scope_inspections::every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_named_test",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1010,7 +1159,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-acceptance::scope_inspections::every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_named_test"
+    "qip-acceptance::scope_inspections::every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_named_test",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -1087,6 +1240,26 @@
      "change": "module main.tf binding formula without qip-exec-",
      "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1158,7 +1331,7 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: inspection: scope_inspections names each seam and test; the deployed check confirms the link half (frames, clocks, refusals 0). FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
@@ -1187,7 +1360,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-edge-node::decision_loop::two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape"
+    "qip-edge-node::decision_loop::two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1196,7 +1373,11 @@
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
-    "qip-edge-node::decision_loop::two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape"
+    "qip-edge-node::decision_loop::two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -1288,6 +1469,26 @@
      "change": "qip-peer-link host.rs Host::record: drop the clock_round_trip_ns store (adjacent recording site)",
      "failed": "decision_loop.rs:3237 'a loopback round trip of 0 ms is not a millisecond measurement'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1359,13 +1560,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: lane-1 messages flow with measured latency: clocks_measured >= 1 and qip_edge_peer_round_trip_ms > 0 on both nodes. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
    "remaining": "",
    "waits_on": "release acts only (33.336, 33.337)"
   },
   {
    "id": "R12-MESH-5052",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "The saga's production caller is built through PeerMesh::read under cas and runs epochs with bounded TTL and unwind; the dev peer_mesh setting is in B85's protected patch. Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -1390,7 +1591,11 @@
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
     "qip-peer-link::saga::a_fired_cycle_that_outlives_its_ttl_is_not_counted_as_lapsed",
     "qip-edge-node::decision_loop::a_cycle_whose_peer_is_lost_mid_epoch_is_refused_at_its_ttl_while_the_single_venue_strategy_keeps_trading",
-    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent"
+    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1401,7 +1606,11 @@
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
     "qip-peer-link::saga::a_fired_cycle_that_outlives_its_ttl_is_not_counted_as_lapsed",
     "qip-edge-node::decision_loop::a_cycle_whose_peer_is_lost_mid_epoch_is_refused_at_its_ttl_while_the_single_venue_strategy_keeps_trading",
-    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent"
+    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -1478,6 +1687,26 @@
      "change": "module main.tf binding formula without qip-exec-",
      "failed": "release_step_patches 'the execution-node module binds no peer cell to the certificate name its node is issued'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1549,13 +1778,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks; epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-5065",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "A three-quarter fill streamed peer to peer over the bound link drives the coordinator's unwind; the cell-local 75% decomposition is qip-edge's decomposition tests. Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -1579,7 +1808,11 @@
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
     "qip-peer-link::saga::a_three_quarter_peer_fill_streamed_over_the_bound_link_drives_the_coordinators_unwind",
-    "qip-edge::decomposition::tests::the_fraction_a_cycle_completes_at_only_ever_falls_across_its_legs"
+    "qip-edge::decomposition::tests::the_fraction_a_cycle_completes_at_only_ever_falls_across_its_legs",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1589,7 +1822,11 @@
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
     "qip-peer-link::saga::a_three_quarter_peer_fill_streamed_over_the_bound_link_drives_the_coordinators_unwind",
-    "qip-edge::decomposition::tests::the_fraction_a_cycle_completes_at_only_ever_falls_across_its_legs"
+    "qip-edge::decomposition::tests::the_fraction_a_cycle_completes_at_only_ever_falls_across_its_legs",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -1676,6 +1913,36 @@
      "change": "wire.rs Wire::read: tag frames with the certificate name",
      "failed": "saga.rs:154 'the cycle did not complete within 60s'",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
+    },
+    {
+     "change": "saga.rs Saga::close: least = fills.max() instead of min()",
+     "failed": "saga.rs:421 a_closed_epoch_with_drift_raises_one_rebalance_task_per_drifting_place_through_the_port",
+     "restored": true
+    },
+    {
+     "change": "saga.rs Saga::close: actual adds filled, not filled.min(least)",
+     "failed": "saga.rs:421 same test",
+     "restored": true
     }
    ],
    "commands": [
@@ -1747,13 +2014,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks; epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-5069",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "The round trip a session measures is the latency its saga deducts: the same crossing is originated at 1 ms and declined at 900 ms; unwind cost declines a leg before FIRE. Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -1777,7 +2044,11 @@
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
     "qip-peer-link::saga::tests::the_saga_declines_a_crossing_once_the_round_trip_its_own_session_measured_is_deducted",
-    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent"
+    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
@@ -1787,7 +2058,11 @@
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
     "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
     "qip-peer-link::saga::tests::the_saga_declines_a_crossing_once_the_round_trip_its_own_session_measured_is_deducted",
-    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent"
+    "qip-peer-link::saga::a_leg_whose_unwind_bound_does_not_cover_the_cells_exit_is_declined_and_no_leg_is_sent",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -1879,6 +2154,26 @@
      "change": "saga.rs clears: drop the floor (adjacent deduction)",
      "failed": "saga.rs:820 same message",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -1950,13 +2245,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks; epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-1010",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "Two cells exchange an opportunity epoch over the bound transport and each reserves its own leg (node test); an epoch of 1 or 21 legs is refused at validate and as a token, 2 and 20 admitted. The stable-address defect that refuted it on 2026-12-10 is fixed (template network_ip, no per-instance configuration). Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -1980,7 +2275,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer::clock::an_epoch_of_one_or_twenty_one_legs_is_refused_and_two_or_twenty_admitted",
@@ -1990,7 +2289,11 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -2122,6 +2425,26 @@
      "change": "module: admit node_count <= 2 when fronted",
      "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused_... fail (Missing expected failure)",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -2193,13 +2516,13 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks; epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-10112",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "No leg fires after epoch expiry and FIRE waits on every leg's reservation and a loss bound covering recovery, on the production saga between two nodes; the stable-address remainder is fixed (template network_ip). Only release acts remain.",
    "code": [
     "backend/crates/edge/qip-peer-link/src/wire.rs: PeerSettings.certificate_names, PeerPlan::parse/check/secure, bound_once, Tls.cells, Wire::read (admitted name to bound cell), Outbound.certificate",
@@ -2222,10 +2545,13 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
     "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
-    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "tests_to_run": [
     "qip-peer-link::saga::a_fired_cycle_that_outlives_its_ttl_is_not_counted_as_lapsed",
@@ -2234,10 +2560,13 @@
     "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-peer-link::mtls::a_certificate_bound_to_a_cell_speaks_for_that_cell_and_is_refused_for_any_other",
     "qip-peer-link::mtls::a_wedged_peers_handshake_does_not_hold_the_listener_for_a_healthy_one",
-    "qip-edge-node::peer_link::two_nodes_on_service_account_certificates_measure_each_others_clocks_and_fire_one_epoch_over_the_bound_link",
     "qip-edge-node::peer_mesh_config (both tests)",
     "qip-acceptance::release_step_patches::the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes",
-    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)"
+    "modules/execution-node/tests/peer-mesh.tftest.hcl (all runs)",
+    "qip-edge-node::decision_loop::every_peer_mesh_key_the_post_deploy_check_reads_is_one_the_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_only_keys_the_edge_node_serves",
+    "qip-acceptance::post_deploy_scripts::the_peer_mesh_post_deploy_check_reads_the_recorded_round_trip_metric_and_parses",
+    "qip-edge-node::decision_loop::on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch"
    ],
    "mutations": [
     {
@@ -2359,6 +2688,26 @@
      "change": "module: admit node_count <= 2 when fronted",
      "failed": "terraform test a_fronted_node_asked_to_hold_two_machines_is_refused_... fail (Missing expected failure)",
      "restored": true
+    },
+    {
+     "change": "scheduler.rs health_body: received renamed frames_received",
+     "failed": "decision_loop every_peer_mesh_key_... 'the post-deploy check reads .peer_mesh.received, which /health does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: .peer_mesh.refusals renamed frames_refused",
+     "failed": "post_deploy_scripts 'reads .peer_mesh.frames_refused, which qip-edge-node's health body does not serve'",
+     "restored": true
+    },
+    {
+     "change": "script: metric misspelt",
+     "failed": "post_deploy_scripts 'the script does not read qip_edge_peer_round_trip_ms from /metrics'",
+     "restored": true
+    },
+    {
+     "change": "test rig: seed the touch (premise flip)",
+     "failed": "decision_loop.rs:3398 'premise: the committed venue holds a book after 29 passes'",
+     "restored": true
     }
    ],
    "commands": [
@@ -2430,9 +2779,9 @@
     "Plan, review and apply dev with both nodes enabled (infra.yml up), the boot image baked for c4-highcpu-8."
    ],
    "deploy_step": "The release acts above, in order; the last is infra.yml up on dev with the peer-mesh patch applied and chicago-1 released.",
-   "post_deploy_check": "Over IAP SSH on each node: curl -s localhost:<health_port>/health | jq .peer_mesh shows frames_received > 0, frames_refused well below frames_received, clocks_measured >= 1; curl -s localhost:<health_port>/metrics | grep qip_edge_peer_round_trip_ms shows a positive value; gcloud compute instances list --filter=name~qip-dev-exec-<node> --format='value(networkInterfaces[0].networkIP)' equals the node's front_address. First-apply check this lane could not run: the group's one machine boots holding front_address (the instance's networkIP) and keeps it after a RECREATE replacement, and the group runs exactly one machine.",
-   "remaining": "",
-   "waits_on": "release acts only (33.336, 33.337)"
+   "post_deploy_check": "scripts/post-deploy/peer-mesh.sh with PROJECT=<dev project> ENVIRONMENT=dev NODES='newyork-1:us-east4-a:10.67.0.10 chicago-1:us-central1-a:10.68.0.10'. Observes: observable now: frames, refusals, clocks; epoch figures (cycles_originated, reservations, fires, declines, fills, unwinds) are printed, not judged, and become checks only after a market source seeds the venue and clock_bound_ms is written. FAILS if: either group runs other than one machine or its machine's networkIP != its front_address; /health serves no peer_mesh; .peer_mesh.sent or .received is 0; .peer_mesh.edge_states_held < 1; .peer_mesh.refusals != 0; .peer_mesh.clocks_measured < 1; qip_edge_peer_round_trip_ms absent or <= 0; plaintext to the peer's TLS port answered with anything but nothing or a 0x15 alert byte.",
+   "remaining": "On the committed configuration no epoch can be originated: the deployed simulated venue holds no book (no production caller of SimulatedGateway::seed_touch or tape::TapeDriver), so the node publishes no quote and authorises no leg; qip-edge-node on_the_committed_configuration_two_linked_nodes_exchange_and_measure_but_originate_no_epoch is the evidence. The epoch clause waits on a market source for the simulated venue (an orchestrator or owner decision), then on clock_bound_ms under 33.336. What is observable now (frames, refusals, clocks) is in the post-deploy check.",
+   "waits_on": "a market source for the simulated venue on the committed configuration (decision), then release acts and clock_bound_ms (33.336)"
   },
   {
    "id": "R12-MESH-7143",
@@ -2488,5 +2837,6 @@
     "qip-acceptance::custody_reconciliation"
    ]
   }
- ]
+ ],
+ "release_step": "docs/blueprint/lanes/wave1204-B108-release-step-peer-mesh.md replaces the peer-mesh section of wave1210-release-step.md (lane file, for the orchestrator to fold in)."
 }
