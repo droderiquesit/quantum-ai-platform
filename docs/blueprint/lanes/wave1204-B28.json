@@ -650,7 +650,7 @@
    ],
    "decisions_proposed": [],
    "deploy_step": "Release step 33.121 (Accept and fund Spanner): enable_spanner and ledgerd in the target environment's protected tfvars; spanner_min_processing_units and spanner_max_processing_units keep their default of 1000 and are not edited. The ledgerd image is built through release step 33.169 (the deploy.yml and image.yml entries for qip-ledgerd), not a placeholder boot image. Plan, then apply with owner approval.",
-   "post_deploy_check": "Run against the committed deployment: (1) `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more; (2) GET <ledgerd>/health returns key_layout.tail = \"sharded:16\" (and chain, journal, watermark the same).",
+   "post_deploy_check": "(1) After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more. (2) After R12-ARCH-7135's deploy (33.17/33.169), from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout.tail, chain, journal and watermark = \"sharded:16\".",
    "remaining": "Only the release flip above.",
    "waits_on": "release (owner apply)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged.",
@@ -666,6 +666,22 @@
       "restored": true
      }
     ]
+   },
+   "round6": {
+    "change": "r65 callers reader. (1) The key-layout test now asserts chain, journal and watermark as well as tail. The chain_key and sharded_key (journal and watermark) shard segments are each mutated, and each mutation fails it. (2) The ledgerd image bake and deploy entry is not this row's. Release step 33.17 ('Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd ...') names Rows: R12-ARCH-7135, and 33.169 ('Decide store for deployed qip-ledgerd ... deploy.yml and image.yml entries') names R12-ARCH-7135 and others but not R12-DATA-9185. 9185 appears only in 33.98 and 33.121 (the Spanner floor and funding). So 9185's post-deploy check (2), the /health key_layout read, waits on the ledger deployment's own release acts (33.17/33.169, row R12-ARCH-7135) and is not a patch for this lane. Check (1), the gcloud minProcessingUnits read, runs once 33.121 applies the instance. I did not write the deploy.yml/image.yml patch, to avoid a second, competing deploy patch beside the ledger row's own and the SEC-9128 pin.",
+    "mutations": [
+     {
+      "change": "chain_key without its shard segment",
+      "failed": "read_api.rs:584 key_layout chain = \"unsharded\"",
+      "restored": true
+     },
+     {
+      "change": "sharded_key (journal, watermark) without its shard segment",
+      "failed": "read_api.rs:585 key_layout journal = \"unsharded\", watermark = \"unsharded\"",
+      "restored": true
+     }
+    ],
+    "waits_on": "release acts 33.121 (Spanner instance, check 1) and 33.17/33.169 for row R12-ARCH-7135 (ledgerd bake and deploy, check 2)"
    }
   },
   {
