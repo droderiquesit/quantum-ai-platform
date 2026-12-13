@@ -3181,6 +3181,9 @@ fn a_turn_with_registered_features_ships_exactly_one_digest_per_pass_naming_them
 /// instead of milliseconds and the loopback bound fails; drop the
 /// `clock_round_trip_ns` store from `qip-peer-link`'s `Host::record` (the
 /// adjacent recording site) and the wait times out.
+/// Reader round 69's two: remove the gauge call in `PeerSeries::observe`
+/// and the wait times out; let the `clocks_measured == 0` early return
+/// write 0 instead and the served value fails "above zero".
 #[test]
 fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it_from_the_nodes_own_scrape()
 -> Result<()> {
@@ -3264,13 +3267,25 @@ fn two_nodes_on_the_deployed_configuration_measure_their_round_trip_and_serve_it
                 ms > 0.0 && ms < 1_000.0,
                 "a loopback round trip of {ms} ms is not a millisecond measurement"
             );
+            // Read as scripts/post-deploy/peer-mesh.sh reads it: the first
+            // line matching `^qip_edge_peer_round_trip_ms\{`, its value a
+            // number above zero.
             let exposition = served();
+            let line = exposition
+                .lines()
+                .find(|line| line.starts_with(&format!("{}{{", names::EDGE_PEER_ROUND_TRIP_MS)))
+                .unwrap_or_else(|| {
+                    panic!("the node's /metrics does not serve the round trip:\n{exposition}")
+                });
+            assert!(line.contains(&format!("cell=\"{CELL}\"")), "{line}");
+            let served_ms: f64 = line
+                .split_whitespace()
+                .nth(1)
+                .and_then(|value| value.parse().ok())
+                .unwrap_or_else(|| panic!("the served round trip is not a number: {line}"));
             assert!(
-                exposition
-                    .lines()
-                    .any(|line| line.starts_with(names::EDGE_PEER_ROUND_TRIP_MS)
-                        && line.contains(&format!("cell=\"{CELL}\""))),
-                "the node's /metrics does not serve the round trip it recorded:\n{exposition}"
+                served_ms > 0.0,
+                "the node's /metrics serves a round trip of {served_ms}: {line}"
             );
             let status = decisions.peers().expect("the loop holds the port").status();
             assert!(
