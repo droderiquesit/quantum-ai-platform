@@ -5835,8 +5835,23 @@
    "reason": "The row's check is met in the tree and tested: from a ledger event the walk recovers the order, the journal entry and the originating intent, in both directions, including the Settled hop, and dropping order_id breaks it. It is not claimed COMPLETE because no deployed binary calls the walk: it is a reader function over the two records, and an operator-facing caller (a qip-cli subcommand) is a backend/crates/apps change. The classification's ADR 0429 version move was not needed: ChainOpened already carries order_id and the originating signals, so a chain_opened field on Filled would be a second claim for one fact. Round 2 (decision 33.364): docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch is superseded and must not be applied; the release step lists it as such.",
    "work": "An operator-facing caller (qip-cli `ledger lineage`, or an api route) reading the spooled P2 journal; patch required (apps src).",
    "size": "L",
-   "waits_on": "A patch to backend/crates/apps/qip-cli/src, ordered in the release_step_patches register.",
-   "reclassified": "2026-12-18, wave 1204 lane B29 (f4ba82a40)"
+   "waits_on": "build lane (the reader_2026_12_18_r81 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-18, wave 1204 lane B29 (f4ba82a40)",
+   "reader_2026_12_18_r81": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "f135f6718522632cc8153af96b2de0a4bffbd4b4",
+    "build_work": [
+     "Add a producer of the inputs: an export subcommand or script (e.g. `qip ledger-export --ledger-dir <dir> --out events.json` over LedgerStore::fill_events, in a protected apps/ patch under docs/blueprint/lanes/) writing a JSON array of LedgerEvent.",
+     "Add a producer of the journal JSON array: decode the edge-node spool segments (qip-edge-node/src/event_fabric/writer.rs format) into Vec<JournalEntry> JSON; patch it, with a test round-tripping a real cell's spool through it into run().",
+     "Add an acceptance test in vertical_slice_cell_ledger.rs that goes spool/ledger -> export -> `qip ledger-lineage` run() with no hand-built JSON, and mutate the export (drop order_id, drop chain_opened entry) to prove it fails.",
+     "Add mutation for adjacent behaviour: --forward with a sequence that is not a ChainOpened signal must exit 1; add a test and mutate the `reached.is_empty()` exit-code arm.",
+     "Add both new patches to the release_step_patches register in wave1210-release-step.md and apply --check them in order with the lineage patch."
+    ],
+    "release_step_acts": [
+     "git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch (applies cleanly, but is not sufficient alone)"
+    ]
+   }
   },
   {
    "id": "R12-LEDGER-5018",
