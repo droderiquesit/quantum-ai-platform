@@ -411,6 +411,7 @@ fi
         "{out}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
 
 /// `scripts/post-deploy/release-standing.sh` (R12-OBS-9156) asks the planes
 /// the `paper` Stage asks, at the route qip-api serves, with the statuses the
@@ -444,7 +445,10 @@ fn the_release_standing_post_deploy_check_asks_the_planes_and_route_the_stage_do
         "the script asks the planes qip-images carries (the gitops suite's FREIGHT_PLANES)"
     );
     for plane in &planes {
-        assert!(declared.contains(*plane), "`{plane}` is not declared: {declared:?}");
+        assert!(
+            declared.contains(*plane),
+            "`{plane}` is not declared: {declared:?}"
+        );
     }
     assert!(
         !declared.contains("no-such-plane"),
@@ -463,7 +467,8 @@ fn the_release_standing_post_deploy_check_asks_the_planes_and_route_the_stage_do
         assert!(script.contains(expected), "the script never expects {what}");
     }
     assert!(
-        script.contains("X-Serverless-Authorization") && script.contains("-H \"Authorization: Bearer ${token}\""),
+        script.contains("X-Serverless-Authorization")
+            && script.contains("-H \"Authorization: Bearer ${token}\""),
         "the identity token and the app token ride different headers"
     );
     for line in script.lines().filter(|l| !l.trim_start().starts_with('#')) {

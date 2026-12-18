@@ -8070,7 +8070,10 @@ fn the_token_the_release_route_checks_is_delivered_to_qip_api_as_a_mounted_file(
         .find(|doc| text_at(doc, &["kind"]).as_deref() == Some("RunService"))
         .expect("premise: dev declares the api RunService");
     let containers = list_at(service, &["spec", "template", "containers"]);
-    assert!(!containers.is_empty(), "premise: the service has containers");
+    assert!(
+        !containers.is_empty(),
+        "premise: the service has containers"
+    );
     let mut file_variable = None;
     for container in &containers {
         for entry in list_at(container, &["env"]) {
@@ -8097,7 +8100,9 @@ fn the_token_the_release_route_checks_is_delivered_to_qip_api_as_a_mounted_file(
     let (volume, _) = mounts
         .iter()
         .find(|(_, mount)| path.starts_with(&format!("{mount}/")))
-        .unwrap_or_else(|| panic!("`{path}` is not inside any volume mount of the api: {mounts:?}"));
+        .unwrap_or_else(|| {
+            panic!("`{path}` is not inside any volume mount of the api: {mounts:?}")
+        });
     let volumes = list_at(service, &["spec", "template", "volumes"]);
     let source = volumes
         .iter()
