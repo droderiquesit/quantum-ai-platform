@@ -187,6 +187,40 @@ export async function metadataToken(fetchImpl = fetch, timeoutMs = 5000) {
   return body.access_token;
 }
 
+/**
+ * The worker's side of the gateway service (R12-SEC-9078): the same request
+ * `chatCompletion` would make, sent to the gateway service instead of to
+ * Vertex, under an identity token whose audience is that service. The worker
+ * holds no `aiplatform.user`, so this is its only way to a model. The URL is
+ * refused unless it is the `https://<name>.run.app` form of a Cloud Run
+ * service: the environment names where the call goes, and a name that is not
+ * one of those is a host nobody reviewed.
+ */
+export const GATEWAY_URL = /^https:\/\/[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app$/;
+
+export async function gatewayCompletion(gatewayUrl, config, messages, { fetchImpl = fetch, timeoutMs, approved = APPROVED_MODELS } = {}) {
+  if (!GATEWAY_URL.test(gatewayUrl ?? "")) {
+    throw new Error(`the model gateway URL '${gatewayUrl}' is not an https://<service>.run.app address; refused (R12-SEC-9078)`);
+  }
+  // The same refusal the service makes, taken here as well so a refused pair
+  // costs the worker no token and the gateway no request.
+  const refusal = unapprovedPair(config, approved);
+  if (refusal) throw new Error(refusal);
+  const tokenResponse = await fetchImpl(
+    `http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(gatewayUrl)}`,
+    { method: "GET", headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(5000) },
+  );
+  if (!tokenResponse.ok) throw new Error(`the metadata server refused an identity token (${tokenResponse.status}); no call was made`);
+  const idToken = (await tokenResponse.text()).trim();
+  if (idToken === "") throw new Error("the metadata server answered without an identity token; no call was made");
+  return fetchImpl(`${gatewayUrl}/v1/chat`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ model: config.model, max_tokens: config.maxTokens, messages }),
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+  });
+}
+
 /** Patterns that mean "this payload carries a credential". Refuse, never strip. */
 const CREDENTIAL_SHAPES = [
   { name: "AWS access key id", re: /\bAKIA[0-9A-Z]{16}\b/ },
