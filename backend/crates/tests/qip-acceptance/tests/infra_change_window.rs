@@ -301,10 +301,10 @@ fn no_workflow_other_than_infra_yml_applies_terraform() {
 /// - `qip change-window` judges a rendered plan;
 /// - a destroy plan is refused while an undeletable key is still in state.
 ///
-/// Reader 2026-12-11 asked for either the order moved or an owner ruling
-/// that the pre-plan acts are exempt. The second is not this lane's to
-/// make, so it is proposed to the orchestrator as a decision. This test
-/// fails on any change to the order, so the ruling is taken against the
+/// Decision 33.356 exempts the pre-plan acts from the change-window
+/// judgement, on the ground that none changes a core resource (see
+/// [`teardowns_pre_plan_acts_delete_no_core_resource_type`]). This test
+/// fails on any change to the order, so the ruling is held against the
 /// order that runs.
 #[test]
 fn teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement() {
@@ -335,5 +335,185 @@ fn teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement() {
         order.windows(2).all(|pair| pair[0] < pair[1]),
         "teardown's order changed; the pre-plan exemption ruling was taken against \
          deletions, then state rm, then plan, show, judge, apply: {order:?}"
+    );
+}
+
+/// Each command of a logical line: split on `&&`, `||`, `;` and `|`.
+fn commands(line: &str) -> Vec<String> {
+    line.replace("&&", ";")
+        .replace("||", ";")
+        .replace('|', ";")
+        .split(';')
+        .map(|command| command.trim().to_string())
+        .filter(|command| !command.is_empty())
+        .collect()
+}
+
+/// Why `workflow`'s teardown acts before its destroy plan could change a
+/// core resource, against `core` (change-windows.json's
+/// `core_resource_types`). Decision 33.356 holds only while this is empty.
+fn pre_plan_problems(workflow: &str, core: &[String]) -> (Vec<String>, Vec<String>) {
+    let start = workflow
+        .find("\n      - name: teardown\n")
+        .expect("premise: a teardown step");
+    let end = workflow[start + 1..]
+        .find("\n      - name: ")
+        .map_or(workflow.len(), |offset| start + 1 + offset);
+    let lines = live_lines(&workflow[start..end]);
+    let plan = lines
+        .iter()
+        .position(|line| line.contains("tf plan -destroy"))
+        .expect("premise: teardown plans a destroy");
+    let pre = &lines[..plan];
+    // The `for .. do .. done` blocks that run `tf state rm`: a core type may
+    // be named there, because `state rm` changes Terraform's record and
+    // leaves the resource standing.
+    let mut in_state_rm_loop = vec![false; pre.len()];
+    let mut index = 0;
+    while index < pre.len() {
+        if pre[index].starts_with("for ") {
+            let Some(done) = pre[index..].iter().position(|line| line == "done") else {
+                break;
+            };
+            let block = index..=index + done;
+            if pre[block.clone()]
+                .iter()
+                .any(|line| line.contains("tf state rm"))
+            {
+                for flag in &mut in_state_rm_loop[block] {
+                    *flag = true;
+                }
+            }
+            index += done + 1;
+        } else {
+            index += 1;
+        }
+    }
+    let mut problems = Vec::new();
+    let mut deletes = Vec::new();
+    for (at, line) in pre.iter().enumerate() {
+        for command in commands(line) {
+            let words: Vec<&str> = command.split_whitespace().collect();
+            if words.first() == Some(&"gcloud") && words.contains(&"delete") {
+                let allowed = command.starts_with("gcloud run services delete ")
+                    || command.starts_with("gcloud container clusters delete ");
+                if allowed {
+                    deletes.push(command.clone());
+                } else {
+                    problems.push(format!(
+                        "a pre-plan gcloud delete of another type: {command}"
+                    ));
+                }
+            }
+            if matches!(words.first(), Some(&"terraform" | &"tf"))
+                && (words.contains(&"destroy") || words.contains(&"apply"))
+            {
+                problems.push(format!("a pre-plan terraform apply or destroy: {command}"));
+            }
+        }
+        if !in_state_rm_loop[at]
+            && let Some(kind) = core.iter().find(|kind| line.contains(kind.as_str()))
+        {
+            problems.push(format!("a pre-plan command names core type {kind}: {line}"));
+        }
+    }
+    (problems, deletes)
+}
+
+fn core_resource_types() -> Vec<String> {
+    let text = std::fs::read_to_string(repo().join("infrastructure/change-windows.json"))
+        .expect("change-windows.json reads");
+    let policy: serde_json::Value = serde_json::from_str(&text).expect("it parses");
+    policy["core_resource_types"]
+        .as_array()
+        .expect("core_resource_types is a list")
+        .iter()
+        .filter_map(|kind| kind.as_str().map(str::to_string))
+        .collect()
+}
+
+/// Decision 33.356: teardown's pre-plan acts are exempt from the
+/// change-window judgement only because none changes a core resource. Its
+/// gcloud deletes remove only Cloud Run services and GKE clusters, neither
+/// a core type. Its `state rm` changes Terraform's record and leaves the
+/// resource standing. The exemption lapses the moment a pre-plan act could
+/// delete a core type, and this test is where it lapses:
+/// - (a) every gcloud delete is `run services delete` or
+///   `container clusters delete`;
+/// - (b) no pre-plan command names a core type, except inside a loop that
+///   runs `tf state rm`;
+/// - (c) no pre-plan terraform apply or destroy.
+///
+/// The same check runs on copies of the workflow with each forbidden act
+/// added before the plan. Each must be refused:
+/// - a Spanner database delete;
+/// - a network delete;
+/// - an apply moved before the plan.
+#[test]
+fn teardowns_pre_plan_acts_delete_no_core_resource_type() {
+    let core = core_resource_types();
+    assert!(
+        core.iter().any(|kind| kind == "google_spanner_database")
+            && core.iter().any(|kind| kind == "google_compute_network"),
+        "premise: the policy names the core types the mutations below would delete"
+    );
+    let workflow = effective_workflow();
+    let (problems, deletes) = pre_plan_problems(&workflow, &core);
+    assert!(
+        deletes
+            .iter()
+            .any(|d| d.starts_with("gcloud run services delete "))
+            && deletes
+                .iter()
+                .any(|d| d.starts_with("gcloud container clusters delete ")),
+        "premise: the pre-plan section holds both gcloud deletes: {deletes:?}"
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+
+    let anchor = workflow
+        .find("tf plan -destroy")
+        .expect("premise: the plan line");
+    let line_start = workflow[..anchor].rfind('\n').map_or(0, |at| at + 1);
+    for added in [
+        "gcloud spanner databases delete x --quiet",
+        "gcloud compute networks delete y --quiet",
+        "tf apply -input=false tfplan-destroy",
+    ] {
+        let mutated = format!(
+            "{}          {added}\n{}",
+            &workflow[..line_start],
+            &workflow[line_start..]
+        );
+        let (found, _) = pre_plan_problems(&mutated, &core);
+        assert!(
+            !found.is_empty(),
+            "a pre-plan act that could change a core resource was admitted: {added}"
+        );
+    }
+
+    // (b)'s exemption, both halves. The committed teardown names no core
+    // type literally (its state-rm addresses are computed), so these two
+    // synthetic lines are what exercise it: a core address inside a
+    // `state rm` loop is admitted, and the same address outside one is not.
+    let inject = |added: &str| {
+        format!(
+            "{}{added}{}",
+            &workflow[..line_start],
+            &workflow[line_start..]
+        )
+    };
+    let looped = inject(
+        "          for address in google_spanner_database.ledger; do\n            tf state rm \"$address\"\n          done\n",
+    );
+    let (found, _) = pre_plan_problems(&looped, &core);
+    assert!(
+        found.is_empty(),
+        "a core address inside a state-rm loop was refused: {found:?}"
+    );
+    let plain = inject("          echo google_spanner_database.ledger\n");
+    let (found, _) = pre_plan_problems(&plain, &core);
+    assert!(
+        !found.is_empty(),
+        "a pre-plan line naming a core type outside a state-rm loop was admitted"
     );
 }

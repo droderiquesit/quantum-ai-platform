@@ -2149,8 +2149,7 @@
         "owner apply of infrastructure/fleet",
         "infra.yml up for dev",
         "deploy.yml for dev",
-        "infra.yml apps for dev",
-        "enable networkmanagement.googleapis.com where no broker or ledger is declared"
+        "infra.yml apps for dev"
       ],
       "round_69": {
         "build_work_commits": {
@@ -2340,13 +2339,19 @@
         "every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_plan",
         "an_ungated_apply_chained_or_continued_onto_a_step_is_refused",
         "no_workflow_other_than_infra_yml_applies_terraform",
-        "teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement"
+        "teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement",
+        "teardowns_pre_plan_acts_delete_no_core_resource_type"
       ],
       "mutations": [
         "first command only: fired",
         "no continuation join: fired",
         "drift.yml gains tf apply: fired",
-        "teardown state rm and plan swapped: fired"
+        "teardown state rm and plan swapped: fired",
+        "checker (a) dropped: in-test Spanner and network deletes admitted, fired",
+        "checker (c) dropped: in-test pre-plan apply admitted, fired",
+        "state-rm loop exemption removed: looped core address refused, fired",
+        "core-type check removed: plain core address admitted, fired",
+        "in-test copies of infra.yml with gcloud spanner databases delete, gcloud compute networks delete, and a tf apply before the plan: each refused"
       ],
       "commands": [
         "infra_change_window: 4 passed",
@@ -2355,16 +2360,15 @@
       "commits": {
         "all three items": "8e68f221"
       },
-      "decisions_proposed": [
-        "Exempt teardown's pre-plan acts (Cloud Run service and cluster deletions, state rm of undeletable keys) from the change-window judgement, which can judge only a rendered plan, and a destroy plan is refused until those keys are out of state; the order is pinned by teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement"
-      ],
+      "decisions_proposed": [],
       "deploy_step": "33.161: git apply docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch",
       "post_deploy_check": null,
-      "remaining": "the owner's ruling on the pre-plan exemption, and the patch apply",
+      "remaining": "the patch apply (33.161)",
       "waits_on": [],
       "release_step_acts": [
         "apply the B11 GCP-9120 patch"
-      ]
+      ],
+      "decision": "33.356: teardown's pre-plan acts are exempt from the change-window judgement only because none changes a core resource (gcloud deletes only Cloud Run services and GKE clusters; state rm leaves the resource standing); the exemption lapses when a pre-plan act could delete a core type, which teardowns_pre_plan_acts_delete_no_core_resource_type refuses"
     }
   ],
   "gates": [
