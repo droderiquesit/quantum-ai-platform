@@ -52,14 +52,14 @@ and its reader have run.
 - **33.45** POST rulesets as repository admin: .github/rulesets/main-integrity.json and main-review.json changes (protected), plus the admin POST, in the release step. Rows: R12-CICD-9101, R12-GOV-9067.
 - **33.46** Set releaseStandingURL and credential for paper Stage: infrastructure/gitops/kargo stage config releaseStandingURL (set from the apply output at release), protected path. Rows: R12-CICD-9111, R12-CICD-9112.
 - **33.47** Accept ADR stating secondary registry monthly ceiling: New ADR file and index row (protected patch). Rows: R12-CICD-10046.
-- **33.48** Apply patch l9-CICD-10117: l9-CICD-10117.patch, release step. Rows: R12-CICD-10117.
+- **33.48** Apply patch l9-CICD-10117: nothing remains to apply; every hunk is in the tree (wave 1204 lane B131). Rows: R12-CICD-10117.
 - **33.52** Apply patch wave1204-B12-R12-CICD-9066: wave1204-B12-R12-CICD-9066-protected.patch, release step. Rows: R12-CICD-9066.
 - **33.53** Apply WIF provider terraform: The same patch as the previous decision; the apply is an infra.yml dispatch. Rows: R12-CICD-9066.
 - **33.54** Accept ADR for per-task ephemeral identity: ADR 0713 status line (existing ADR file, protected), release step. Rows: R12-CICD-9076.
 - **33.55** Apply agent-sandbox.yml spend step patch: agent-sandbox.yml and agent-guard spend patch, release step. Rows: R12-CICD-9082.
 - **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (protected), release step; at apply, node scripts/lanes/generate-round.mjs --apply writes the manifest and the instant together (decision 33.328). Rows: R12-CICD-9083.
 - **33.59** Apply deploy.yml _REPRODUCIBLE=tree patch: deploy.yml _REPRODUCIBLE=tree patch, release step. Rows: R12-CICD-9097.
-- **33.60** Apply patch wave1204-A01-R12-CICD-9098: wave1204-A01-R12-CICD-9098-protected.patch plus the assertion, release step. Rows: R12-CICD-9098.
+- **33.60** Apply patch wave1204-A01-R12-CICD-9098: superseded by wave1204-B131-R12-CICD-9098-locked-everywhere.patch, which carries A01's five ci.yml edits, both deploy.yml gates and the assertion (the A01 file is no longer applied). Rows: R12-CICD-9098.
 - **33.61** Add test-job contexts to main-integrity.json: .github/rulesets/main-integrity.json (protected), with the admin POST. Rows: R12-CICD-9101.
 - **33.62** Accept ADR for plan-only identity: New ADR file and index row (protected patch). Rows: R12-CICD-9103.
 - **33.63** Apply plan.yml patch: plan.yml and its acceptance suite, release step. Rows: R12-CICD-9103.
@@ -699,7 +699,7 @@ release step.
 docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch
-docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch
 docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch
 docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch
@@ -713,6 +713,7 @@ docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in

@@ -1,0 +1,664 @@
+diff --git a/.github/provenance/attach.sh b/.github/provenance/attach.sh
+new file mode 100755
+index 0000000..1c26625
+--- /dev/null
++++ b/.github/provenance/attach.sh
+@@ -0,0 +1,69 @@
++#!/usr/bin/env bash
++# attach.sh IMAGE@DIGEST PROJECT SBOM_FILE
++#
++# Attaches build provenance and the SBOM to one pushed digest in Artifact
++# Analysis, then reads both back with verify-attached.sh (R12-CICD-10088).
++# Every failure is the step's failure: nothing here is best-effort, because a
++# deploy that signs a digest and attaches nothing has produced an artifact
++# whose provenance nobody can ask for.
++#
++# The provenance note (qip-build-provenance) is created once, out of band;
++# this script never creates it, so the pipeline's identity needs no note
++# creation right and a missing note stops the run naming itself.
++set -euo pipefail
++
++if [ "$#" -ne 3 ]; then
++  echo "usage: $0 IMAGE@DIGEST PROJECT SBOM_FILE" >&2
++  exit 2
++fi
++image=$1
++project=$2
++sbom_file=$3
++case "$image" in
++  *@sha256:*) ;;
++  *)
++    echo "'$image' names no digest; attaching to a tag would attach to nothing." >&2
++    exit 2
++    ;;
++esac
++[ -s "$sbom_file" ] || { echo "the SBOM file $sbom_file is missing or empty." >&2; exit 2; }
++here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++repository=${image%@*}
++digest=sha256:${image##*@sha256:}
++token="$(gcloud auth print-access-token)"
++base="https://containeranalysis.googleapis.com/v1/projects/${project}"
++note="projects/${project}/notes/qip-build-provenance"
++
++if ! curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" "${base}/notes/qip-build-provenance" >/dev/null; then
++  echo "the Container Analysis note ${note} is not readable; create it once (kind BUILD) before the first deploy." >&2
++  exit 1
++fi
++
++existing="$(curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" \
++  -G "${base}/occurrences" \
++  --data-urlencode "filter=resourceUrl=\"https://${image}\" AND kind=\"BUILD\"")"
++if jq -e 'any(.occurrences[]?; .build.inTotoSlsaProvenanceV1 != null)' <<<"$existing" >/dev/null; then
++  echo "${image} already has provenance attached."
++else
++  work="$(mktemp -d)"
++  trap 'rm -rf "$work"' EXIT
++  bash "$here/statement.sh" "$repository" "$digest" > "$work/statement.json"
++  jq -n --arg uri "https://${image}" --arg note "$note" --slurpfile s "$work/statement.json" \
++    '{ resourceUri: $uri, noteName: $note, kind: "BUILD", build: { inTotoSlsaProvenanceV1: $s[0] } }' \
++    > "$work/occurrence.json"
++  curl -fsS --max-time 60 -X POST -H "Authorization: Bearer ${token}" \
++    -H "Content-Type: application/json" --data "@${work}/occurrence.json" \
++    "${base}/occurrences" >/dev/null
++  echo "provenance attached to ${image}."
++fi
++
++sbom_existing="$(curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" \
++  -G "${base}/occurrences" \
++  --data-urlencode "filter=resourceUrl=\"https://${image}\" AND kind=\"SBOM_REFERENCE\"")"
++if jq -e 'any(.occurrences[]?; .kind == "SBOM_REFERENCE")' <<<"$sbom_existing" >/dev/null; then
++  echo "${image} already has an SBOM attached."
++else
++  gcloud artifacts sbom load --source="$sbom_file" --uri="$image" --project="$project"
++fi
++
++bash "$here/verify-attached.sh" "$image" "$project"
+diff --git a/.github/provenance/statement.sh b/.github/provenance/statement.sh
+new file mode 100755
+index 0000000..d466307
+--- /dev/null
++++ b/.github/provenance/statement.sh
+@@ -0,0 +1,62 @@
++#!/usr/bin/env bash
++# statement.sh IMAGE DIGEST
++#
++# Prints the in-toto statement (SLSA provenance v1) for one pushed image
++# digest on stdout (R12-CICD-10088). IMAGE is the repository path without a
++# tag or digest; DIGEST is sha256:<64 hex>. The facts come from the run's own
++# environment and nothing is defaulted: a statement with an empty builder or
++# commit says nothing, and an attached empty statement reads as provenance.
++set -euo pipefail
++
++if [ "$#" -ne 2 ]; then
++  echo "usage: $0 IMAGE DIGEST" >&2
++  exit 2
++fi
++image=$1
++digest=$2
++case "$digest" in
++  sha256:*) hex=${digest#sha256:} ;;
++  *)
++    echo "'$digest' is not a sha256 digest; provenance names bytes, never a tag." >&2
++    exit 2
++    ;;
++esac
++if ! [[ "$hex" =~ ^[0-9a-f]{64}$ ]]; then
++  echo "'$digest' is not sha256: followed by 64 lowercase hex digits." >&2
++  exit 2
++fi
++if [ -z "$image" ] || [[ "$image" == *@* ]]; then
++  echo "IMAGE must be a repository path with no digest; got '$image'." >&2
++  exit 2
++fi
++for name in GITHUB_REPOSITORY GITHUB_SERVER_URL DEPLOY_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_WORKFLOW_REF; do
++  if [ -z "${!name:-}" ]; then
++    echo "$name is not set; the statement would carry no $name." >&2
++    exit 2
++  fi
++done
++
++jq -n \
++  --arg image "$image" --arg hex "$hex" \
++  --arg repo "$GITHUB_REPOSITORY" --arg server "$GITHUB_SERVER_URL" \
++  --arg sha "$DEPLOY_SHA" --arg run "$GITHUB_RUN_ID" \
++  --arg attempt "$GITHUB_RUN_ATTEMPT" --arg ref "$GITHUB_WORKFLOW_REF" \
++  '{
++    "_type": "https://in-toto.io/Statement/v1",
++    "subject": [ { "name": $image, "digest": { "sha256": $hex } } ],
++    "predicateType": "https://slsa.dev/provenance/v1",
++    "predicate": {
++      "buildDefinition": {
++        "buildType": "https://actions.github.io/buildtypes/workflow/v1",
++        "externalParameters": { "workflow": $ref, "repository": ($server + "/" + $repo) },
++        "internalParameters": {},
++        "resolvedDependencies": [
++          { "uri": ("git+" + $server + "/" + $repo), "digest": { "gitCommit": $sha } }
++        ]
++      },
++      "runDetails": {
++        "builder": { "id": ($server + "/" + $repo + "/.github/workflows/deploy.yml") },
++        "metadata": { "invocationId": ($server + "/" + $repo + "/actions/runs/" + $run + "/attempts/" + $attempt) }
++      }
++    }
++  }'
+diff --git a/.github/provenance/verify-attached.sh b/.github/provenance/verify-attached.sh
+new file mode 100755
+index 0000000..0b411e6
+--- /dev/null
++++ b/.github/provenance/verify-attached.sh
+@@ -0,0 +1,52 @@
++#!/usr/bin/env bash
++# verify-attached.sh IMAGE@DIGEST PROJECT
++#
++# Read-only (R12-CICD-10088). Exits 0 only when Artifact Analysis holds, for
++# exactly this digest, a BUILD occurrence carrying an in-toto SLSA provenance
++# statement whose subject is this digest and which names a builder and an
++# invocation, and an SBOM_REFERENCE occurrence. deploy.yml runs it right after
++# attaching, and an operator can run it against the registry at any time: it
++# is the post-deploy check, and it writes nothing.
++set -euo pipefail
++
++if [ "$#" -ne 2 ]; then
++  echo "usage: $0 IMAGE@DIGEST PROJECT" >&2
++  exit 2
++fi
++image=$1
++project=$2
++case "$image" in
++  *@sha256:*) ;;
++  *)
++    echo "'$image' names no digest; attachments belong to bytes, not to a tag." >&2
++    exit 2
++    ;;
++esac
++hex=${image##*@sha256:}
++token="$(gcloud auth print-access-token)"
++api="https://containeranalysis.googleapis.com/v1/projects/${project}/occurrences"
++
++occurrences() {
++  curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" \
++    -G "$api" --data-urlencode "filter=resourceUrl=\"https://${image}\" AND kind=\"$1\""
++}
++
++problems=()
++build="$(occurrences BUILD)" || { echo "listing BUILD occurrences for ${image} failed." >&2; exit 1; }
++if ! jq -e --arg hex "$hex" '
++    any(.occurrences[]?;
++      .build.inTotoSlsaProvenanceV1.subject[0].digest.sha256 == $hex
++      and ((.build.inTotoSlsaProvenanceV1.predicate.runDetails.builder.id // "") != "")
++      and ((.build.inTotoSlsaProvenanceV1.predicate.runDetails.metadata.invocationId // "") != ""))' \
++    <<<"$build" >/dev/null; then
++  problems+=("no SLSA provenance occurrence for ${image} names this digest, a builder and an invocation")
++fi
++sbom="$(occurrences SBOM_REFERENCE)" || { echo "listing SBOM_REFERENCE occurrences for ${image} failed." >&2; exit 1; }
++if ! jq -e 'any(.occurrences[]?; .kind == "SBOM_REFERENCE")' <<<"$sbom" >/dev/null; then
++  problems+=("no SBOM reference is attached to ${image}")
++fi
++if [ "${#problems[@]}" -ne 0 ]; then
++  printf '%s\n' "${problems[@]}" >&2
++  exit 1
++fi
++echo "${image} carries SLSA provenance and an SBOM reference."
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..f67c2f1 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -1292,6 +1292,43 @@ jobs:
+           fi
+           echo "${BINARY}@${digest} is in ${SECONDARY_REGISTRY} as well as ${BUILD_REGISTRY}."
+ 
++      # Attach the build's provenance and its SBOM to the signed digest, and
++      # read both back (R12-CICD-10088).
++      #
++      # The signature says the pipeline pushed these bytes; it carries no
++      # statement of what built them. This attaches an in-toto SLSA
++      # provenance statement (.github/provenance/statement.sh, generated here
++      # from the run's own identity and nothing defaulted) and a trivy SPDX
++      # SBOM to the digest in Artifact Analysis, then asks Artifact Analysis
++      # for both again (.github/provenance/verify-attached.sh) and fails the
++      # job unless they are there. No `if`, no key that tolerates a failed step, no
++      # `|| true`: a promotion that skipped it would leave a digest signed
++      # and unexplained, and acceptance's deploy_provenance suite fails if any
++      # of those is added or the step is dropped. It runs on every matrix
++      # entry, so every deployable's digest passes through it.
++      - name: attach build provenance and SBOM to the pushed digest and read them back
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          BUILD_REGISTRY: ${{ steps.identity.outputs.registry }}
++          BINARY: ${{ matrix.binary }}
++        run: |
++          set -euo pipefail
++          digest="$(gcloud artifacts docker images describe \
++            "${BUILD_REGISTRY}/${BINARY}:${DEPLOY_SHA}" \
++            --format='value(image_summary.digest)')"
++          case "$digest" in
++            sha256:*) ;;
++            *)
++              echo "the registry reports no digest for ${BINARY}:${DEPLOY_SHA} ('${digest}'); nothing to attach to." >&2
++              exit 1
++              ;;
++          esac
++          image="${BUILD_REGISTRY}/${BINARY}@${digest}"
++          trivy image --no-progress --format spdx-json \
++            --output "${RUNNER_TEMP}/${BINARY}.spdx.json" "${image}"
++          export GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_WORKFLOW_REF
++          bash .github/provenance/attach.sh "${image}" "${GCP_PROJECT}" "${RUNNER_TEMP}/${BINARY}.spdx.json"
++
+   # ── Record ─────────────────────────────────────────────────────────────
+   #
+   # What this job did until ADR 0036 — `gcloud run services update`, the
+diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
+index 6a8a5ac..cbdec79 100644
+--- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
++++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
+@@ -4371,3 +4371,410 @@ fn an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_r
+     );
+     let _ = std::fs::remove_dir_all(&scratch);
+ }
++
++// ---- R12-CICD-10088: every pushed digest is attached provenance and SBOM ---
++//
++// deploy.yml signs each pushed digest; the signature says the pipeline pushed
++// the bytes and nothing about what built them. The step under test attaches a
++// SLSA provenance statement and an SBOM to the digest in Artifact Analysis and
++// reads both back. Two things are held: the step cannot be dropped, skipped or
++// made best-effort, and the scripts it runs refuse what they exist to refuse,
++// executed here against a fake of the two commands that leave the process
++// (`gcloud`, `curl`) because no committed test can reach Artifact Analysis.
++// The post-deploy half is `.github/provenance/verify-attached.sh` run against
++// the real registry.
++
++const ATTACH_STEP: &str =
++    "attach build provenance and SBOM to the pushed digest and read them back";
++const ATTACH_SCRIPT: &str = ".github/provenance/attach.sh";
++const VERIFY_SCRIPT: &str = ".github/provenance/verify-attached.sh";
++const STATEMENT_SCRIPT: &str = ".github/provenance/statement.sh";
++
++/// Whether `line` is the YAML key `key` (`key:`, `key :`, or the `- key:`
++/// list form), however it is spaced.
++fn is_key(line: &str, key: &str) -> bool {
++    let line = line.trim().trim_start_matches("- ");
++    line.strip_prefix(key)
++        .is_some_and(|rest| rest.trim_start().starts_with(':'))
++}
++
++/// The text of one job: from its key at indent two to the next key there.
++fn job_text<'a>(workflow: &'a str, job: &str) -> &'a str {
++    let marker = format!("\n  {job}:\n");
++    let at = workflow
++        .find(&marker)
++        .unwrap_or_else(|| panic!("{DEPLOY} has no job {job}"));
++    let rest = &workflow[at + 1..];
++    let mut offset = 0;
++    for (index, line) in rest.split_inclusive('\n').enumerate() {
++        if index > 0
++            && line.starts_with("  ")
++            && !line.starts_with("   ")
++            && !line.trim_start().starts_with('#')
++            && line.trim_end().ends_with(':')
++        {
++            break;
++        }
++        offset += line.len();
++    }
++    &rest[..offset]
++}
++
++/// The failure this prevents: a digest signed and attached nothing, with the
++/// job green. The step is found by name and by its call, so renaming it, moving
++/// the call to another step or job, guarding it with an `if`, letting it fail
++/// (`continue-on-error`, `|| true`, `set +e`, `exit 0`) or reordering it behind
++/// the replica copy each fails here.
++///
++/// Mutation: delete the step; add `if: false`, `if : false`,
++/// `continue-on-error: true` or `|| true`; move it before the signature;
++/// replace the `@${digest}` image with the tag.
++#[test]
++fn every_pushed_digest_is_attached_provenance_and_the_step_cannot_be_dropped() {
++    let workflow = read(DEPLOY);
++    let images = job_text(&workflow, "images");
++    // `step_text` ends at the next step by name even in a later job, and this
++    // is the images job's last step, so cut at the first line back at job level.
++    let step: String = step_text(&workflow, ATTACH_STEP)
++        .lines()
++        .take_while(|line| line.is_empty() || line.starts_with("   "))
++        .collect::<Vec<_>>()
++        .join("\n");
++    // Premise: the step text is the step, not the file's tail.
++    assert!(
++        step.contains("run: |") && step.len() < 3000,
++        "premise: the step was extracted as one step"
++    );
++    let header: Vec<&str> = step
++        .lines()
++        .take_while(|line| line.trim() != "run: |")
++        .collect();
++    for line in &header {
++        for key in ["if", "continue-on-error", "timeout-minutes"] {
++            assert!(
++                !is_key(line, key),
++                "the attach step carries `{key}` ({line:?}); a skipped or failing attach leaves a \
++                 signed digest with no provenance"
++            );
++        }
++        assert!(
++            !line.contains('{') || line.contains("${{"),
++            "the attach step uses a flow mapping ({line:?}) that could hide a key"
++        );
++    }
++    let code: String = step
++        .lines()
++        .filter(|line| !line.trim_start().starts_with('#'))
++        .collect::<Vec<_>>()
++        .join("\n");
++    for needle in [
++        "set -euo pipefail",
++        "image=\"${BUILD_REGISTRY}/${BINARY}@${digest}\"",
++        "--format spdx-json",
++        "bash .github/provenance/attach.sh \"${image}\" \"${GCP_PROJECT}\"",
++    ] {
++        assert!(code.contains(needle), "the attach step lost `{needle}`");
++    }
++    for forbidden in ["|| true", "set +e", "exit 0", "continue-on-error"] {
++        assert!(
++            !code.contains(forbidden),
++            "the attach step contains `{forbidden}`, which lets it fail quietly"
++        );
++    }
++    // One call, inside the images job, which runs once per matrix binary.
++    let calls = |text: &str| {
++        text.lines()
++            .filter(|line| !line.trim_start().starts_with('#'))
++            .filter(|line| line.contains(ATTACH_SCRIPT))
++            .count()
++    };
++    assert_eq!(calls(&workflow), 1, "attach.sh is called other than once");
++    assert_eq!(calls(images), 1, "the attach call is not in the images job");
++    assert!(
++        images.contains("matrix:") && images.contains("binary:"),
++        "premise: the images job is the per-binary matrix"
++    );
++    for line in images.lines() {
++        assert!(
++            !is_key(line, "continue-on-error") || line.contains("false"),
++            "the images job lets a step fail without failing it: {line:?}"
++        );
++    }
++    // After the signature and the replica copy (which must stay the step
++    // directly after the signature, held by its own test): the digest attached
++    // to is the signed one.
++    let signed = workflow.find("      - name: sign the pushed image\n");
++    let attached = workflow.find(&format!("      - name: {ATTACH_STEP}\n"));
++    let copied = workflow.find("      - name: copy the signed digest to the secondary registry\n");
++    assert!(
++        matches!((signed, copied, attached), (Some(a), Some(b), Some(c)) if a < b && b < c),
++        "the attach step is not after the signature and the replica copy"
++    );
++    // And the record job still waits for the whole images job.
++    assert!(
++        workflow.contains("    needs: images\n"),
++        "a downstream job no longer waits for `images`"
++    );
++}
++
++/// A scratch directory holding the fake `gcloud` and `curl`, and the state
++/// they share.
++fn fake_registry(name: &str) -> std::path::PathBuf {
++    let dir = scratch_dir(&format!("attach-{name}"));
++    let bin = dir.join("bin");
++    std::fs::create_dir_all(&bin).unwrap_or_else(|error| panic!("bin dir: {error}"));
++    let gcloud = r#"#!/usr/bin/env bash
++echo "gcloud $*" >> "$FAKE_STATE/calls"
++case "$1 $2" in
++  "auth print-access-token") echo fake-token ;;
++  "artifacts sbom")
++    [ "$3" = load ] || exit 1
++    for arg in "$@"; do case "$arg" in --uri=*) uri=${arg#--uri=} ;; esac; done
++    [ "${FAKE_SBOM_DROP:-0}" = 1 ] || \
++      jq -nc --arg u "https://$uri" '{resourceUri:$u,kind:"SBOM_REFERENCE"}' >> "$FAKE_STATE/occ.jsonl"
++    ;;
++  *) exit 1 ;;
++esac
++"#;
++    let curl = r#"#!/usr/bin/env bash
++echo "curl $*" >> "$FAKE_STATE/calls"
++method=GET url="" data="" filter=""
++while [ "$#" -gt 0 ]; do
++  case "$1" in
++    -X) method=$2; shift ;;
++    --data) data=${2#@}; shift ;;
++    --data-urlencode) filter=${2#filter=}; shift ;;
++    https://*) url=$1 ;;
++  esac
++  shift
++done
++case "$url" in
++  */notes/qip-build-provenance) [ "${FAKE_NOTE:-1}" = 1 ] && echo '{}' || exit 22 ;;
++  */occurrences)
++    if [ "$method" = POST ]; then
++      [ "${FAKE_DROP_POST:-0}" = 1 ] || jq -c . "$data" >> "$FAKE_STATE/occ.jsonl"
++      echo '{}'
++    else
++      kind=$(sed -n 's/.*kind="\([A-Z_]*\)".*/\1/p' <<<"$filter")
++      uri=$(sed -n 's/^resourceUrl="\([^"]*\)".*/\1/p' <<<"$filter")
++      touch "$FAKE_STATE/occ.jsonl"
++      jq -sc --arg k "$kind" --arg u "$uri" '{occurrences: map(select(.kind==$k and .resourceUri==$u))}' "$FAKE_STATE/occ.jsonl"
++    fi ;;
++  *) exit 22 ;;
++esac
++"#;
++    for (file, text) in [("gcloud", gcloud), ("curl", curl)] {
++        let path = bin.join(file);
++        std::fs::write(&path, text).unwrap_or_else(|error| panic!("fake written: {error}"));
++        std::process::Command::new("chmod")
++            .args(["+x"])
++            .arg(&path)
++            .status()
++            .unwrap_or_else(|error| panic!("chmod runs: {error}"));
++    }
++    dir
++}
++
++fn provenance_run(
++    dir: &std::path::Path,
++    script: &str,
++    args: &[&str],
++    extra: &[(&str, &str)],
++) -> (i32, String, String) {
++    let root = qip_acceptance::repository_root();
++    let mut command = Command::new("bash");
++    command
++        .arg(root.join(script))
++        .args(args)
++        .env_clear()
++        .env(
++            "PATH",
++            format!("{}:/usr/bin:/bin", dir.join("bin").display()),
++        )
++        .env("FAKE_STATE", dir)
++        .env("GITHUB_REPOSITORY", "o/r")
++        .env("GITHUB_SERVER_URL", "https://github.com")
++        .env("DEPLOY_SHA", "0123456789abcdef0123456789abcdef01234567")
++        .env("GITHUB_RUN_ID", "42")
++        .env("GITHUB_RUN_ATTEMPT", "1")
++        .env(
++            "GITHUB_WORKFLOW_REF",
++            "o/r/.github/workflows/deploy.yml@refs/heads/main",
++        );
++    for (key, value) in extra {
++        command.env(key, value);
++    }
++    let output = command
++        .output()
++        .unwrap_or_else(|error| panic!("bash runs: {error}"));
++    (
++        output.status.code().unwrap_or(-1),
++        String::from_utf8_lossy(&output.stdout).into_owned(),
++        String::from_utf8_lossy(&output.stderr).into_owned(),
++    )
++}
++
++const HEX: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
++
++fn attach_args(dir: &std::path::Path) -> (String, String) {
++    let sbom = dir.join("sbom.spdx.json");
++    std::fs::write(&sbom, "{\"spdxVersion\":\"SPDX-2.3\"}")
++        .unwrap_or_else(|error| panic!("sbom: {error}"));
++    (
++        format!("europe-docker.pkg.dev/p/r/qip-api@sha256:{HEX}"),
++        sbom.to_string_lossy().into_owned(),
++    )
++}
++
++fn stored(dir: &std::path::Path, kind: &str) -> usize {
++    std::fs::read_to_string(dir.join("occ.jsonl"))
++        .unwrap_or_default()
++        .lines()
++        .filter(|line| line.contains(&format!("\"kind\":\"{kind}\"")))
++        .count()
++}
++
++/// The scripts, run: the admitted digest ends with one provenance and one SBOM
++/// occurrence and is idempotent on a re-run; the statement names the digest,
++/// the commit and the run.
++///
++/// Mutations: make `statement.sh` drop the `subject`; make `attach.sh` skip
++/// the POST; each fails here.
++#[test]
++fn a_digest_is_attached_provenance_naming_it_and_a_rerun_attaches_nothing_twice() {
++    let dir = fake_registry("admit");
++    let (image, sbom) = attach_args(&dir);
++    let (code, _, stderr) = provenance_run(&dir, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
++    assert_eq!(code, 0, "an admissible attach was refused: {stderr}");
++    assert_eq!(stored(&dir, "BUILD"), 1);
++    assert_eq!(stored(&dir, "SBOM_REFERENCE"), 1);
++    let text = std::fs::read_to_string(dir.join("occ.jsonl")).expect("state");
++    let first = text.lines().next().expect("a BUILD occurrence");
++    let value: serde_json::Value = serde_json::from_str(first).expect("json");
++    let statement = &value["build"]["inTotoSlsaProvenanceV1"];
++    assert_eq!(statement["subject"][0]["digest"]["sha256"], HEX);
++    assert_eq!(
++        statement["predicate"]["buildDefinition"]["resolvedDependencies"][0]["digest"]["gitCommit"],
++        "0123456789abcdef0123456789abcdef01234567"
++    );
++    assert!(
++        statement["predicate"]["runDetails"]["metadata"]["invocationId"]
++            .as_str()
++            .is_some_and(|id| id.ends_with("/actions/runs/42/attempts/1"))
++    );
++    assert_eq!(value["resourceUri"], format!("https://{image}"));
++    let (code, _, stderr) = provenance_run(&dir, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
++    assert_eq!(code, 0, "a re-run was refused: {stderr}");
++    assert_eq!(
++        stored(&dir, "BUILD"),
++        1,
++        "a re-run attached provenance twice"
++    );
++    assert_eq!(
++        stored(&dir, "SBOM_REFERENCE"),
++        1,
++        "a re-run attached an SBOM twice"
++    );
++    let (code, _, stderr) = provenance_run(&dir, VERIFY_SCRIPT, &[&image, "p"], &[]);
++    assert_eq!(
++        code, 0,
++        "the read-only check refused an attached digest: {stderr}"
++    );
++    let _ = std::fs::remove_dir_all(&dir);
++}
++
++/// Each way an attach can be absent or wrong fails the step with its reason.
++///
++/// Mutations: delete the `jq` digest comparison in `verify-attached.sh` (the
++/// wrong-digest case passes); delete the SBOM check (the dropped-SBOM case
++/// passes); delete the note check in `attach.sh`; delete the digest case-arm
++/// at the top of `attach.sh`.
++#[test]
++fn an_attach_that_is_absent_unreadable_for_the_wrong_digest_or_names_a_tag_fails_the_step() {
++    // The write is accepted and nothing is stored: only a read-back sees it.
++    let dir = fake_registry("dropped");
++    let (image, sbom) = attach_args(&dir);
++    let (code, _, stderr) = provenance_run(
++        &dir,
++        ATTACH_SCRIPT,
++        &[&image, "p", &sbom],
++        &[("FAKE_DROP_POST", "1")],
++    );
++    assert_eq!(
++        code, 1,
++        "a provenance write that stored nothing passed: {stderr}"
++    );
++    assert!(stderr.contains("no SLSA provenance occurrence"), "{stderr}");
++
++    let dir2 = fake_registry("sbom-dropped");
++    let (code, _, stderr) = provenance_run(
++        &dir2,
++        ATTACH_SCRIPT,
++        &[&image, "p", &sbom],
++        &[("FAKE_SBOM_DROP", "1")],
++    );
++    assert_eq!(code, 1, "an SBOM load that stored nothing passed: {stderr}");
++    assert!(stderr.contains("no SBOM reference"), "{stderr}");
++
++    // Provenance exists for this resource but its subject is another digest.
++    let dir3 = fake_registry("wrong-digest");
++    std::fs::write(
++        dir3.join("occ.jsonl"),
++        format!(
++            "{}\n",
++            serde_json::json!({"resourceUri": format!("https://{image}"), "kind": "BUILD",
++              "build": {"inTotoSlsaProvenanceV1": {"subject": [{"digest": {"sha256": "b".repeat(64)}}],
++              "predicate": {"runDetails": {"builder": {"id": "x"}, "metadata": {"invocationId": "y"}}}}}})
++        ),
++    )
++    .expect("seed");
++    let (code, _, stderr) = provenance_run(&dir3, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
++    assert_eq!(
++        code, 1,
++        "provenance for another digest was admitted: {stderr}"
++    );
++    assert!(stderr.contains("no SLSA provenance occurrence"), "{stderr}");
++
++    let dir4 = fake_registry("no-note");
++    let (code, _, stderr) = provenance_run(
++        &dir4,
++        ATTACH_SCRIPT,
++        &[&image, "p", &sbom],
++        &[("FAKE_NOTE", "0")],
++    );
++    assert_eq!(code, 1, "a missing note was admitted: {stderr}");
++    assert!(stderr.contains("qip-build-provenance"), "{stderr}");
++    assert_eq!(
++        stored(&dir4, "BUILD"),
++        0,
++        "an occurrence was written without its note"
++    );
++
++    // A tag, a short digest and an empty SBOM never reach the registry.
++    let tagged = "europe-docker.pkg.dev/p/r/qip-api:0123456789ab";
++    let (code, _, _) = provenance_run(&dir4, ATTACH_SCRIPT, &[tagged, "p", &sbom], &[]);
++    assert_eq!(code, 2, "a tag was attached to");
++    let (code, _, _) = provenance_run(&dir4, VERIFY_SCRIPT, &[tagged, "p"], &[]);
++    assert_eq!(code, 2, "a tag was verified");
++    let empty = dir4.join("empty.json");
++    std::fs::write(&empty, "").expect("empty");
++    let (code, _, _) = provenance_run(
++        &dir4,
++        ATTACH_SCRIPT,
++        &[&image, "p", &empty.to_string_lossy()],
++        &[],
++    );
++    assert_eq!(code, 2, "an empty SBOM was attached");
++    let (code, _, stderr) = provenance_run(&dir4, STATEMENT_SCRIPT, &["r", "sha256:abc"], &[]);
++    assert_eq!(code, 2, "a short digest produced a statement: {stderr}");
++    let (code, _, stderr) = provenance_run(
++        &dir4,
++        STATEMENT_SCRIPT,
++        &["r", &format!("sha256:{HEX}")],
++        &[("GITHUB_RUN_ID", "")],
++    );
++    assert_eq!(code, 2, "a statement with no run id was produced: {stderr}");
++    for d in [dir, dir2, dir3, dir4] {
++        let _ = std::fs::remove_dir_all(&d);
++    }
++}

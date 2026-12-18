@@ -4211,3 +4211,163 @@ fn every_shape_that_evaded_the_guard_scan_is_refused_and_the_plain_forms_are_adm
         );
     }
 }
+
+// ---- R12-CICD-10117: the exceptions list cannot be widened by its spelling --
+//
+// The four-line list is what makes the portal comparison a check, and the
+// tests above hold its committed text. These hold the script's reading of it:
+// a list whose lines are spelled so that a person reading the diff sees four
+// paths and the script excuses something else, or nothing. The failure it
+// prevents is a widened exception that looks like the committed one: two
+// paths on one line, a `..` that names a different file than the line shows,
+// a symlink standing for a secret, a directory that excuses a subtree.
+
+/// `compare`, over an exceptions list written for the case rather than the
+/// committed one.
+fn compare_with_list(
+    name: &str,
+    list: &str,
+    first: &std::path::Path,
+    second: &std::path::Path,
+) -> (i32, String) {
+    let root = qip_acceptance::repository_root();
+    let list_file = scratch_dir(&format!("list-{name}")).join("exceptions.txt");
+    std::fs::write(&list_file, list)
+        .unwrap_or_else(|error| panic!("cannot write {}: {error}", list_file.display()));
+    let output = Command::new("bash")
+        .arg(root.join(COMPARE_SCRIPT))
+        .arg(&list_file)
+        .arg(first)
+        .arg(second)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap_or_else(|error| panic!("cannot run bash: {error}"));
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// The committed list with `change` applied to its text.
+fn committed_list_with(change: impl Fn(&str) -> String) -> String {
+    change(&read(PORTAL_EXCEPTIONS))
+}
+
+/// Mutations, each fired on the script: delete the `*//*` / `*/../*` case arm
+/// (the alias and trailing-slash cases fail); delete the duplicate check;
+/// delete the `-L` test from the listed-exception loop (the symlink case
+/// fails); delete the `[ ! -f ]` half of it (the directory case fails).
+#[test]
+fn an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused() {
+    let (scratch, first, second) = two_builds("spelled");
+    // A symlink that stands for a secret, present in both builds, so only the
+    // list's spelling is wrong.
+    for tree in [&first, &second] {
+        // Relative, so it resolves inside the tree: an absolute target would
+        // dangle on the host and be refused as "not a file" without the
+        // script ever testing for a link.
+        std::os::unix::fs::symlink(
+            ".next/server/preview-props.json",
+            tree.join("app/portal/alias.json"),
+        )
+        .unwrap_or_else(|error| panic!("cannot link in {}: {error}", tree.display()));
+    }
+    // Premise: the unmodified list is admitted over these same trees, so each
+    // refusal below is the list's doing and not the fixture's.
+    let (code, stderr) = compare_with_list(
+        "control",
+        &committed_list_with(str::to_owned),
+        &first,
+        &second,
+    );
+    assert_eq!(
+        code, 0,
+        "premise: the committed list admits the fixture: {stderr}"
+    );
+    let secret = PER_BUILD_SECRETS[1];
+    let other = PER_BUILD_SECRETS[0];
+    let cases: [(&str, String, i32, &str); 8] = [
+        (
+            "two-paths-on-one-line",
+            committed_list_with(|text| {
+                text.replace(&format!("{other}\n"), &format!("{other} {secret}\n"))
+            }),
+            1,
+            "is not a file in the first build",
+        ),
+        (
+            "a-comment-after-a-path-on-its-line",
+            committed_list_with(|text| {
+                text.replace(&format!("{other}\n"), &format!("{other} # why\n"))
+            }),
+            1,
+            "is not a file in the first build",
+        ),
+        (
+            "dot-dot-alias",
+            committed_list_with(|text| {
+                text.replace(
+                    secret,
+                    "/app/portal/.next/server/../server/preview-props.json",
+                )
+            }),
+            2,
+            "is not a plain path",
+        ),
+        (
+            "double-slash-alias",
+            committed_list_with(|text| {
+                text.replace(secret, "/app/portal/.next//server/preview-props.json")
+            }),
+            2,
+            "is not a plain path",
+        ),
+        (
+            "trailing-slash",
+            committed_list_with(|text| text.replace(secret, &format!("{secret}/"))),
+            2,
+            "is not a plain path",
+        ),
+        (
+            "relative-path",
+            committed_list_with(|text| text.replace(secret, secret.trim_start_matches('/'))),
+            2,
+            "is not an absolute image path",
+        ),
+        (
+            "listed-twice",
+            committed_list_with(|text| format!("{text}{secret}\n")),
+            2,
+            "is listed twice",
+        ),
+        (
+            "symlink-for-a-secret",
+            committed_list_with(|text| format!("{text}/app/portal/alias.json\n")),
+            1,
+            "listed exception /app/portal/alias.json is not a file in the first build",
+        ),
+    ];
+    for (name, list, want, message) in cases {
+        let (code, stderr) = compare_with_list(name, &list, &first, &second);
+        assert_eq!(code, want, "{name}: wrong exit; stderr: {stderr}");
+        assert!(
+            stderr.contains(message),
+            "{name}: stderr lacks `{message}`: {stderr}"
+        );
+    }
+    // A directory excuses a subtree only if the script lets a non-file in.
+    let (code, stderr) = compare_with_list(
+        "directory",
+        &committed_list_with(|text| format!("{text}/app/portal/.next/static\n")),
+        &first,
+        &second,
+    );
+    assert_eq!(code, 1, "a listed directory was admitted: {stderr}");
+    assert!(
+        stderr
+            .contains("listed exception /app/portal/.next/static is not a file in the first build"),
+        "the refusal does not name the listed directory: {stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}

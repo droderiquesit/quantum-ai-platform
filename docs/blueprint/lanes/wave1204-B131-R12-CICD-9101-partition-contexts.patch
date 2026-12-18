@@ -1,0 +1,178 @@
+diff --git a/.github/rulesets/main-integrity.json b/.github/rulesets/main-integrity.json
+index 78dbb83..97516cd 100644
+--- a/.github/rulesets/main-integrity.json
++++ b/.github/rulesets/main-integrity.json
+@@ -21,6 +21,9 @@
+           { "context": "format" },
+           { "context": "clippy" },
+           { "context": "test (acceptance, -p qip-acceptance)" },
++          { "context": "test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-market-ingestion -p qip-transport -p qip-storage)" },
++          { "context": "test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-model -p qip-data-finder -p qip-fastbrain)" },
++          { "context": "test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --exclude qip-cli --exclude qip-web --exclude qip-deepbrain --exclude qip-contracts --exclude qip-market-ingestion --exclude qip-transport --exclude qip-storage --exclude qip-api --exclude qip-edge-node --exclude qip-fabricd --exclude qip-ledgerd --exclude qip-edge --exclude qip-world-model --exclude qip-data-finder)" },
+           { "context": "dependency policy" },
+           { "context": "secret scan" },
+           { "context": "infrastructure" },
+diff --git a/backend/crates/tests/qip-acceptance/tests/branch_rules.rs b/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
+index 7dac556..2ae8fde 100644
+--- a/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
++++ b/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
+@@ -293,3 +293,159 @@ fn the_gate_checks_stay_required_on_main_when_the_committed_ruleset_is_edited()
+         );
+     }
+ }
++
++// ---------------------------------------------------------------------------
++// R12-CICD-9101: the test job's every partition is a required check of main.
++// ---------------------------------------------------------------------------
++
++/// The `(partition, packages)` pairs of ci.yml's `test` job matrix, in file
++/// order. GitHub names each matrix job `test (<partition>, <packages>)`, with
++/// the values in the order the matrix keys are written, and that string is the
++/// context a ruleset must name.
++fn test_partitions() -> Vec<(String, String)> {
++    let ci = read(".github/workflows/ci.yml");
++    let job: Vec<&str> = ci
++        .lines()
++        .skip_while(|line| line.trim_end() != "  test:")
++        .skip(1)
++        .take_while(|line| {
++            !(line.starts_with("  ") && !line.starts_with("   ") && !line.trim().starts_with('#'))
++        })
++        .collect();
++    let mut found = Vec::new();
++    let mut pending: Option<String> = None;
++    for line in job {
++        let line = line.trim().trim_start_matches("- ");
++        if let Some(name) = line.strip_prefix("partition: ") {
++            pending = Some(name.trim().to_string());
++        } else if let Some(packages) = line.strip_prefix("packages: ")
++            && let Some(partition) = pending.take()
++        {
++            found.push((partition, packages.trim().trim_matches('"').to_string()));
++        }
++    }
++    found
++}
++
++fn partition_context(partition: &str, packages: &str) -> String {
++    format!("test ({partition}, {packages})")
++}
++
++/// The failure this prevents: a partition of the test job that can fail while
++/// main merges. Only `acceptance` was required, so a red `runtime` or `core`
++/// partition, which hold the fuzz tests of R12-CICD-9101 and most of the unit
++/// suites, left the merge button enabled. Whatever partition ci.yml gains or
++/// renames is checked against the committed ruleset by reading the matrix, not
++/// by a list here that could drift from it.
++///
++/// Mutation: delete any one `test (...)` context from main-integrity.json;
++/// this fails naming that partition.
++#[test]
++fn every_partition_of_the_ci_test_job_is_a_required_check_of_main() {
++    let partitions = test_partitions();
++    assert!(
++        partitions.len() >= 4,
++        "premise: the matrix has at least the four partitions it had when this was written: {partitions:?}"
++    );
++    let required = required_contexts();
++    for (partition, packages) in &partitions {
++        let context = partition_context(partition, packages);
++        assert!(
++            required.contains(&context),
++            "{INTEGRITY} does not require `{context}`, so main can merge with the `{partition}` \
++             partition red"
++        );
++    }
++}
++
++/// The crates that hold the four fuzz tests of `fuzz_gate.rs`, and the
++/// partition each runs in, read from the matrix: `-p` crates of a named
++/// partition, and every crate the one `--workspace` partition does not
++/// exclude. Recorded in the row (R12-CICD-9101): qip-contracts, qip-kernel
++/// and qip-storage run in `runtime`, qip-peer in `core`.
++///
++/// The failure this prevents: the fuzz gate running, failing, and not
++/// blocking. `fuzz_gate.rs` proves the tests are live and CI runs their
++/// crates; it cannot see that the partition running them is optional.
++///
++/// Mutation: delete the `runtime` or the `core` context from
++/// main-integrity.json; this fails naming the fuzz crate that lost its gate.
++#[test]
++fn each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main() {
++    let required = required_contexts();
++    let partitions = test_partitions();
++    for krate in ["qip-peer", "qip-contracts", "qip-kernel", "qip-storage"] {
++        let running: Vec<&(String, String)> = partitions
++            .iter()
++            .filter(|(_, packages)| {
++                let words: Vec<&str> = packages.split_whitespace().collect();
++                if words.first() == Some(&"--workspace") {
++                    !words
++                        .windows(2)
++                        .any(|pair| pair[0] == "--exclude" && pair[1] == krate)
++                } else {
++                    words
++                        .windows(2)
++                        .any(|pair| pair[0] == "-p" && pair[1] == krate)
++                }
++            })
++            .collect();
++        assert_eq!(
++            running.len(),
++            1,
++            "{krate} must run in exactly one partition, so one required check gates its fuzz \
++             test: {running:?}"
++        );
++        let (partition, packages) = running[0];
++        let context = partition_context(partition, packages);
++        assert!(
++            required.contains(&context),
++            "{krate} holds a fuzz test and runs in `{partition}`, but {INTEGRITY} does not \
++             require `{context}`: a crash there would not block main"
++        );
++    }
++}
++
++/// rules.yml reads the contexts out of the committed ruleset, so it holds
++/// main to ci.yml's own names only if the ruleset does. Drive the real
++/// checker with GitHub reporting main's rules with one partition's context
++/// removed, once per partition derived from ci.yml: each must fail, and the
++/// message must name the context.
++///
++/// Mutation: make rules.yml's loop skip a context (`continue` on the first);
++/// the partition it skips is reported as in force and this fails.
++#[test]
++fn the_checker_fails_main_when_any_ci_partition_context_is_not_in_force() {
++    let full = applied();
++    assert_eq!(
++        checker_exit(&full),
++        0,
++        "premise: the committed rulesets pass"
++    );
++    let partitions = test_partitions();
++    assert!(!partitions.is_empty(), "premise: partitions were read");
++    for (partition, packages) in partitions {
++        let context = partition_context(&partition, &packages);
++        let mut live = full.clone();
++        let mut removed = 0;
++        for rule in live.as_array_mut().unwrap() {
++            if rule["type"] == "required_status_checks" {
++                let checks = rule["parameters"]["required_status_checks"]
++                    .as_array_mut()
++                    .unwrap();
++                let before = checks.len();
++                checks.retain(|check| check["context"] != json!(context));
++                removed += before - checks.len();
++            }
++        }
++        assert_eq!(
++            removed, 1,
++            "premise: `{context}` is one required check of the applied rulesets"
++        );
++        assert_ne!(
++            checker_exit(&live),
++            0,
++            "main without `{context}` in force passed the checker"
++        );
++    }
++}

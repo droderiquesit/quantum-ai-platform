@@ -9336,3 +9336,162 @@ fn the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_
         "the project's default admission rule is not deny-by-default on the build attestor: {rule}"
     );
 }
+
+// ---- R12-CICD-10118: the gates' stated steps, the Argo CD pin, the release acts ----
+
+/// The failure this prevents: `replay` reading as a verified gate when it is a
+/// person's act and nothing structural stands behind it. No configuration
+/// supplies a Kargo `verification` input, so none is declared; what the gate
+/// rests on is that freight only exists for commits whose replay suites
+/// passed, and that the README says what the person checks. Each half is held.
+///
+/// Mutation: remove `simulation-gate` from the `images` job's `needs`; add a
+/// `verification:` to the `replay` stage's requested freight; delete the
+/// README's statement. Each fails here.
+#[test]
+fn the_replay_gate_is_a_stated_manual_step_and_only_freight_from_a_commit_whose_replay_suites_passed_exists()
+ {
+    let deploy = read(".github/workflows/deploy.yml");
+    let at = deploy
+        .find("\n  images:\n")
+        .expect("deploy.yml has an images job");
+    let images = &deploy[at..];
+    let needs = images
+        .lines()
+        .find(|line| line.trim_start().starts_with("needs:"))
+        .expect("the images job has needs");
+    assert!(
+        needs.contains("simulation-gate"),
+        "deploy.yml's images job no longer needs simulation-gate ({needs}), so a digest can be \
+         built from a commit whose replay suites failed"
+    );
+    let ci = read(".github/workflows/ci.yml");
+    let job: String = ci
+        .lines()
+        .skip_while(|line| line.trim_end() != "  simulation-gate:")
+        .skip(1)
+        .take_while(|line| !line.starts_with("  ") || line.starts_with("   "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for suite in ["tick_replay", "replay_queue_and_unwind"] {
+        assert!(
+            job.contains(&format!("--test {suite}")),
+            "ci.yml's simulation-gate no longer runs {suite}"
+        );
+    }
+    for environment in ENVIRONMENTS {
+        let stages = stages_by_name(&kargo_rendered(environment));
+        let mut verification: Vec<&Value> = Vec::new();
+        find_key(&stages["replay"].value, "verification", &mut verification);
+        assert!(
+            verification.is_empty(),
+            "{environment}: the replay stage declares a verification whose input no configuration \
+             supplies; the stated manual gate is what this row rests on"
+        );
+    }
+    let readme = read(&format!("{GITOPS}/kargo/README.md"));
+    for needle in [
+        "a stated manual gate",
+        "`simulation-gate`",
+        "the person promoting",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "kargo/README.md no longer states the replay gate: missing `{needle}`"
+        );
+    }
+}
+
+/// The resume path names a release, by digest, and says what it still waits
+/// on. ADR 0093 suspended the control plane until an Argo CD release passes
+/// the scan gate; resuming installs whatever the dev overlay pins. The overlay
+/// must pin by digest (a tag is a promise somebody else keeps), name the
+/// registry path `derived-images.txt` builds, and `derived-images.txt` must
+/// name the base the scan gate was waiting for. What this cannot show is that
+/// the pinned digest has passed `vendor.yml`: that is an owner-dispatched run,
+/// and the overlay's own comment says the pin predates it.
+///
+/// Mutation: change the overlay's `digest:` to `tag: v3.5.4`; point the
+/// overlay at the upstream `quay.io` path; change the derived tag to a
+/// pre-3.5.4 one. Each fails here.
+#[test]
+fn the_control_plane_resume_path_names_a_digest_pinned_argocd_release_built_from_the_scan_gate_base()
+ {
+    let overlay = read(&format!(
+        "{GITOPS}/bootstrap/argocd/overlays/dev/kustomization.yaml"
+    ));
+    let image: Vec<&str> = overlay
+        .lines()
+        .skip_while(|line| line.trim() != "- name: quay.io/argoproj/argocd")
+        .skip(1)
+        .take_while(|line| !line.starts_with("- name:"))
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    assert!(
+        !image.is_empty(),
+        "premise: the overlay moves the Argo CD image"
+    );
+    let new_name = image
+        .iter()
+        .find_map(|line| line.trim().strip_prefix("newName: "))
+        .expect("the overlay names the image's new home");
+    assert!(
+        new_name.ends_with("/vendor/argocd-patched"),
+        "the overlay's Argo CD is `{new_name}`, not the derived `vendor/argocd-patched` the scan \
+         gate accepts in place of the refused base"
+    );
+    let digest = image
+        .iter()
+        .find_map(|line| line.trim().strip_prefix("digest: sha256:"))
+        .expect("the overlay pins Argo CD by digest, not by tag");
+    assert!(
+        digest.len() == 64 && digest.chars().all(|c| c.is_ascii_hexdigit()),
+        "the pinned Argo CD digest is not 64 hex digits: {digest}"
+    );
+    assert!(
+        !image.iter().any(|line| line.trim().starts_with("newTag:")),
+        "the overlay pins Argo CD by a tag as well as a digest"
+    );
+    let derived = read("infrastructure/egress/derived-images.txt");
+    let line = derived
+        .lines()
+        .find(|line| line.starts_with("vendor/argocd "))
+        .expect("derived-images.txt names the patched Argo CD");
+    assert!(
+        line.ends_with("vendor/argocd-patched v3.5.4-patched"),
+        "the derived Argo CD is no longer the 3.5.4 build the scan gate was waiting for: {line}"
+    );
+    assert!(
+        overlay.contains("vendor.yml run prints"),
+        "the overlay no longer says its pin awaits the owner's vendor.yml run"
+    );
+}
+
+/// The two release acts of decision 33.46 are named where the person doing
+/// them reads, and the task still reads the Secret by the name the README
+/// gives. A rename of the Secret in the task that left the README (or the
+/// other way) is a promotion refused for a reason nobody can find.
+///
+/// Mutation: rename the Secret in `releasetask.yaml`; delete the README's
+/// section. Each fails here.
+#[test]
+fn the_release_standing_url_and_secret_are_named_release_acts_and_the_task_reads_that_secret() {
+    let readme = read(&format!("{GITOPS}/kargo/README.md"));
+    for needle in [
+        "## Release acts (owner decision 33.46)",
+        "`releaseStandingURL`",
+        "`qip-release-standing`",
+        "No value is committed anywhere",
+    ] {
+        assert!(readme.contains(needle), "kargo/README.md lacks `{needle}`");
+    }
+    let task = read(&format!("{GITOPS}/kargo/base/releasetask.yaml"));
+    assert!(
+        task.contains("secret('qip-release-standing').token"),
+        "releasetask.yaml no longer reads the Secret the README tells a person to create"
+    );
+    assert!(
+        !task.contains("Bearer ey") && !task.contains("token: "),
+        "a credential value is committed in releasetask.yaml"
+    );
+}
