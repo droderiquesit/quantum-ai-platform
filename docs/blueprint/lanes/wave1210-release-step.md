@@ -715,6 +715,7 @@ docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1413,3 +1414,51 @@ custody-halt drill.
 
 Untouched. The patch changes how the spine is addressed and authenticated; grants,
 policy, halts and hedges are still accepted only by the cell's own `verify_with`.
+
+## Lane B135: the ledger's start-up settings, Spanner route and boot image (R12-LEDGER-10041, 10163, 10179, 5011, 5013, 5018, 5014)
+
+Order within this lane, and against the other lanes' patches. None of these
+applies, deploys or enables anything.
+
+**Already in the tree (no step).** `modules/ledgerd` now writes
+`QIP_LEDGER_FABRIC_URL`, `_STREAM`, `_PARTITIONS`, `QIP_LEDGER_FABRIC_TOKEN_FILE`
+and `QIP_GCP_ENDPOINT`, starts a one-host Envoy from
+`infrastructure/egress/envoy-ledgerd.yaml`, and grants the ledger's account
+`secretAccessor` on `qip-fabric-token-ledgerd` and nothing wider. The root
+(`fabric.tf`) creates that secret and passes the inputs. It needs a boot image
+that carries what `infrastructure/images/ledgerd/` describes, so nothing starts
+until step 2 and an apply.
+
+1. **After B28's `wave1204-B28-ledgerd-deploy-image-protected.patch`** (the
+   deploy matrix entry, ADR 0010 and the `infrastructure.rs` exclusions) and
+   B23's broker bake patch, last on the workflow sequence: `git apply
+   docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch`.
+   Files it touches, so the orchestrator can order it against lane B131's
+   `.github` patches: `.github/workflows/image-ledger.yml` (new),
+   `scripts/agent-guard-pins/image-ledger.yml.txt` and
+   `scripts/agent-guard-pins/image-ledger.yml.env.txt` (new), and
+   `scripts/agent-policy.json` (one line: `image-ledger.yml` joins
+   `dispatch_refused_for_agents.workflows`). It does not touch `image.yml` or
+   `deploy.yml`. **The patch is written against the tree the workflow sequence leaves**
+   (every patch above it in the sequence applied), so it does not apply to a
+   bare head: its `agent-policy.json` hunk adds `image-ledger.yml` after
+   `image-broker.yml`, which B23's bake patch puts there. Then dispatch
+   `image-ledger.yml` for dev; it prints the self-link for `ledgerd.boot_image`.
+2. **Dev tfvars**, from the existing chain (node-enable, EXEC-5075, B23 broker,
+   B80 ledgerd, B80 enable-spanner): set `ledgerd.boot_image` to that
+   self-link. Read the plan.
+3. **Release acts that are not patches:** write the first version of Secret
+   Manager secret `qip-fabric-token-ledgerd`, and add its sha256 line to the
+   broker's `identities` under the ledger's identity (decision 33.331's
+   pattern). State the broker's `QIP_EVENT_FABRIC_PARTITIONS` as 1
+   (proposed; R12-FABRIC-9182).
+4. `git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`
+   (decision 33.333: `qip-cli/src`). Independent of every protected patch; it
+   adds `qip ledger-lineage` and extends
+   `vertical_slice_cell_ledger`'s lineage test. `cargo test -p qip-cli` and
+   `cargo test -p qip-acceptance --test vertical_slice_cell_ledger` pass with
+   it applied.
+5. Superseded, not applied: `l1-ledger-5014-chain-opened-wip.patch` (33.364).
+
+Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
+--project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).

@@ -210,6 +210,32 @@ resource "terraform_data" "ledgerd_is_placed" {
   }
 }
 
+locals {
+  # What the ledger reads, derived from the broker's own declaration and the
+  # committed catalogue so the two cannot drift (R12-LEDGER-5011/5013/5018).
+  # The URL is the broker's Fabric address on the service network, where the
+  # ledger zone reaches it; the stream is the catalogue's one P1 outcomes
+  # stream; the token secret is the ledger's own.
+  #
+  # With no broker declared the URL names a host under `.invalid`, which no
+  # resolver answers (RFC 6761): the ledger starts, cannot connect, and
+  # reports not-ready, which is the restrictive outcome and not a guessed
+  # address. The plan is not refused because the harnesses plan a ledger
+  # beside no broker on purpose; declaring the broker is a release-step act.
+  ledger_fabric_url    = var.event_fabric_broker == null ? "https://event-fabric-broker-not-declared.invalid:${local.fabric_broker_port}" : "https://${var.event_fabric_broker.internal_address}:${local.fabric_broker_port}"
+  ledger_fabric_stream = one([
+    for stream in jsondecode(local.qip_events_config).streams : stream.name
+    if stream.qos_class == "p1_outcomes"
+  ])
+  # Proposed ruling (R12-FABRIC-9182, decision 33.138 leaves the figure
+  # unstated): one partition. The broker and the ledger must agree, a ledger
+  # reading fewer than the broker writes never books the rest, and one is the
+  # count with no such mismatch to make. The broker's own
+  # QIP_EVENT_FABRIC_PARTITIONS is the fabric rows' to state.
+  ledger_fabric_partitions        = 1
+  ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
+}
+
 module "ledgerd" {
   source = "./modules/ledgerd"
   count  = var.ledgerd == null ? 0 : 1
@@ -232,6 +258,14 @@ module "ledgerd" {
   account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
   admitted_peers        = local.ledger_admitted_peers
+
+  fabric_url             = local.ledger_fabric_url
+  fabric_stream          = local.ledger_fabric_stream
+  fabric_partitions      = local.ledger_fabric_partitions
+  fabric_token_secret_id = module.secrets.secret_ids[local.ledger_fabric_token_secret_name]
+  # The ledger's own one-host bootstrap, not the shared one: the route to
+  # Spanner is this machine's alone (decision 33.130's shape).
+  egress_bootstrap = file("${path.module}/../egress/envoy-ledgerd.yaml")
 
   # The store of record (ADR 0113): the instance and database modules/data
   # creates under enable_spanner, which `ledgerd_is_placed` requires.

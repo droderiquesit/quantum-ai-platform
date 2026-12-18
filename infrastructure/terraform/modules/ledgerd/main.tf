@@ -47,6 +47,18 @@ resource "google_project_iam_member" "metrics" {
   member  = "serviceAccount:${google_service_account.ledgerd.email}"
 }
 
+# The ledger's own broker token, readable by this account and by nothing
+# else. The secret is created by modules/secrets; its value is written at
+# release, by a person, and never by Terraform: a token in state is a token in
+# every plan. This is the one permission the Spanner and fabric start-up
+# rows add: secretmanager.secretAccessor on one named secret.
+resource "google_secret_manager_secret_iam_member" "fabric_token" {
+  project   = var.project_id
+  secret_id = var.fabric_token_secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.ledgerd.email}"
+}
+
 # The archive. Its own disk so that the machine can be replaced without the
 # postings going with it. Labelled `qip_journal` so the backup module's
 # snapshot schedule applies.
@@ -142,6 +154,13 @@ resource "google_compute_instance" "ledgerd" {
       spanner_project          = var.ledger_database.project
       spanner_instance         = var.ledger_database.instance
       spanner_database         = var.ledger_database.database
+      fabric_url               = var.fabric_url
+      fabric_stream            = var.fabric_stream
+      fabric_partitions        = var.fabric_partitions
+      fabric_token_secret_id   = var.fabric_token_secret_id
+      project_id               = var.project_id
+      egress_bootstrap         = var.egress_bootstrap
+      egress_port              = var.egress_port
     })
     block-project-ssh-keys = "true"
   }
