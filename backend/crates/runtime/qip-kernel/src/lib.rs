@@ -54,6 +54,11 @@ pub mod event_contract_gate;
 /// Moved to `qip-survival` (ADR 0464); re-exported so `qip_kernel::confidence`
 /// paths keep compiling.
 pub use qip_survival::confidence;
+/// The regime a [`confidence::ThesisView`] names, re-exported so a caller
+/// outside this crate can build one without taking a second dependency for a
+/// type the governor's own signature already names.
+#[doc(hidden)]
+pub use qip_cost_router::context::MarketRegime;
 pub mod challenge_desk;
 pub mod config;
 pub mod cost_anomaly_job;

@@ -14254,6 +14254,35 @@ impl Platform {
         self.governor.signals_mut()
     }
 
+    /// Run the survival waterfall and the confidence governor over `views`
+    /// exactly as DECIDE's construction does, so `SurvivalGovernor::last`
+    /// holds the contractions that construction took. The next capital grant
+    /// reads the disagreement and regime-mismatch arms from that record
+    /// (`ConfidenceSignals::decide_for_grant`), and a test outside this crate
+    /// has no other way to give it one without staging a whole cycle.
+    ///
+    /// It is the production path, not a copy: the same
+    /// [`Self::deployable_capital`], [`Self::survival_figures`],
+    /// `determine_book_decision` and [`Self::size_survival`] the construction
+    /// calls, and the same `forget_theses` afterwards. It sizes nothing and
+    /// opens no order. R12-RISK-4112 and R12-RISK-4115 prove their route-level
+    /// narrowing through it.
+    #[doc(hidden)]
+    pub fn construct_survival_for_grant(
+        &mut self,
+        views: &[crate::confidence::ThesisView],
+        now: Timestamp,
+    ) -> Result<Decimal> {
+        let free = self.deployable_capital(now)?;
+        let figures = self.survival_figures(free, now)?;
+        let survival = self.determine_book_decision(SURVIVAL_CEILING_SUBJECT)?;
+        let sizing = self.size_survival(&survival.gate(), figures, views, now)?;
+        self.governor
+            .signals_mut()
+            .forget_theses(views.iter().map(|view| view.hypothesis_id.as_str()));
+        Ok(sizing.released)
+    }
+
     /// The ledger's figures for the survival waterfall, with margin,
     /// collateral and settlement read through
     /// [`crate::survival::CapitalObligations`] from the cross-margin review
