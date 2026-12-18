@@ -2581,3 +2581,64 @@ reviewer refused.
 
   Review: none needed. Numbering an ADR records a proposal. It accepts
   nothing and relaxes no control.
+
+
+- **33.371** The partition contexts that main requires are runtime, nodes
+  and core. This adopts lane B131's first proposal. It widens 33.61, which
+  named runtime and core.
+  - The branch-rules test reads the whole test matrix. A partition left out
+    of main-integrity.json would be a test job whose failure merges anyway.
+  - Requiring one more check tightens the gate and relaxes nothing.
+
+  Review: none needed. Rows: R12-CICD-9101.
+
+- **33.372** A person creates the `qip-build-provenance` Artifact Analysis
+  note once, by hand. The pipeline never creates it. This adopts lane
+  B131's second proposal.
+  - The CI identity gets the right to attach occurrences to that note and
+    no right to create notes.
+  - A pipeline that could create its own provenance note could also create
+    a second one that a reader mistakes for the first.
+
+  Review: none needed. It withholds a right rather than granting one.
+  Rows: R12-CICD-10088.
+
+- **33.373** Lane B131's ADR draft
+  `wave1204-B131-adr-secondary-registry-ceiling.md` is numbered ADR 0761,
+  Proposed, for the owner. This adopts B131's third proposal as the ADR's
+  text.
+  - A breach of the USD 10 monthly ceiling on dev's secondary registry
+    replica turns the replica off. A reviewed diff sets its line to null.
+  - The repository and its key are kept, so turning the replica back on
+    is a diff, not a rebuild.
+  - The orchestrator re-read `docs/adr/README.md` and `origin/main` before
+    claiming 0761.
+
+  Review: none needed. Numbering records a proposal and accepts nothing.
+  Rows: R12-CICD-10046.
+
+
+- **33.374** The operator challenge journals the **spent** nonce, not the
+  issued one. This adopts lane B25's departure.
+  - Replay is a question about a challenge already spent. The challenge's
+    MAC already proves it was issued, so journalling issuance adds a record
+    and no protection.
+  - A restarted API rebuilds its spent set from the log. The same assertion
+    is refused after a restart: `an_assertion_that_acted_is_refused_when_replayed_after_a_restart`
+    shows 200 once, then 403 "already used".
+
+  Review: none needed. Rows: R12-GOV-6125, R12-RISK-4112, R12-RISK-4114,
+  R12-RISK-4115.
+
+- **33.375** `QIP_OPERATOR_CHALLENGE_KEY` stays in `manifest_wiring.rs`'s
+  READ_BUT_NOT_SET list while `operator_presence_enabled` is off in every
+  environment. This adopts lane B25's second departure.
+  - The scan cannot see a mount behind a conditional. The rendered
+    manifests carry none while the switch is off, so the entry states the
+    truth.
+  - The change that flips `operator_presence_enabled` for any environment
+    removes the entry in the same diff. After the flip, the scan must find
+    the mount, or the flip fails its own test.
+
+  Review: none needed. It names the condition under which an exception
+  ends. Rows: R12-GOV-6125, R12-RISK-4112, R12-RISK-4114, R12-RISK-4115.
