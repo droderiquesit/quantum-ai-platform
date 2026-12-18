@@ -1,0 +1,170 @@
+{
+  "lane": "B29",
+  "branch": "wave1204-B29",
+  "base": "0b0937bab",
+  "rows": [
+    {
+      "id": "R12-CAPITAL-9047",
+      "claim": "STILL-PARTIAL",
+      "reason": "The coordinator is now fed from a production path and the shipped manifests read its settlement, for the liquidity claim only. Platform::issue_region_shares (the call qip-api's mesh policy producer makes every cycle) hands the plane the treasury's declared reserve floor; the plane claims it as one liquidity proposal per shipped cell, pro rata to the gross each cell's manifest names, truncated to a cent so the claims never sum past the floor; the coordinator settles it first in the waterfall; and grant_manifests then narrows each shipped manifest to the leading grants that fit in what the non-allocation claims left. Only narrows, by whole grants; an undeclared or zero floor moves nothing. Funding and collateral claims are still handed over by nobody: no per-cell source for either exists in the tree.",
+      "code": [
+        "backend/crates/runtime/qip-kernel/src/central/plane.rs: set_reserve_floor, reserve_claims, coordinate(.., reserve), grant_manifests narrowing",
+        "backend/crates/runtime/qip-kernel/src/central/regions.rs: RegionShare::grant_gross, narrowed_to, GrantManifests::narrow",
+        "backend/crates/runtime/qip-kernel/src/treasury.rs: Treasury::reserve_floor",
+        "backend/crates/runtime/qip-kernel/src/platform.rs: issue_region_shares reads the treasury floor into the plane"
+      ],
+      "caller": "Platform::issue_region_shares <- qip_api::mesh pending_policy (backend/crates/apps/qip-api/src/mesh.rs:831), once per cycle. The floor reaches it only once a composition root calls Platform::declare_treasury; nothing in the tree declares one today (platform.rs doc on declare_treasury), so on every deployed path today the floor is undeclared and no claim is made.",
+      "tests": [
+        "qip-kernel tests/central.rs: a_declared_reserve_floor_narrows_the_manifest_the_cell_is_shipped",
+        "qip-kernel tests/central.rs: the_treasurys_declared_floor_reaches_the_manifest_through_the_platform (drives Platform::issue_region_shares; the plane is handed no floor)",
+        "qip-kernel tests/central.rs: competing_proposals_never_sum_past_the_grant (existing, still passes)"
+      ],
+      "mutations": [
+        "plane.rs: replaced `manifests.narrow(&available)` with a no-op -> a_declared_reserve_floor_narrows_the_manifest_the_cell_is_shipped failed 'a grant was named past the floor'; restored byte for byte, passed",
+        "platform.rs: passed None to set_reserve_floor instead of the treasury's floor -> the_treasurys_declared_floor_reaches_the_manifest_through_the_platform failed 'the declared floor did not reach the manifest'; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Funding and collateral claims into set_coordinator_claims from a production path (no per-cell funding or collateral figure exists to hand over); a composition root that calls declare_treasury (an apps change, patch).",
+      "waits_on": "Owner/orchestrator ruling on the per-cell source of funding and collateral claims (decisions_proposed 1); a qip-api/qip-deepbrain patch declaring the treasury floor.",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "1. The funding claim on a cell is that cell's pro rata share (by named gross) of the treasury's unfunded requirement from Treasury::fund_plan; the collateral claim is its pro rata share of the call shortfall from qip_capital::collateral DomainCoverage::is_call. Until ruled, the most restrictive reading is built: neither claim is made, so nothing is narrowed on their account.",
+        "2. The reserve floor is shared across shipped cells pro rata to named gross (built). An equal split was rejected because it would claim the same liquidity from a cell holding almost no grant."
+      ]
+    },
+    {
+      "id": "R12-LEDGER-5014",
+      "claim": "STILL-PARTIAL",
+      "reason": "The row's check is met in the tree and tested: from a ledger event the walk recovers the order, the journal entry and the originating intent, in both directions, including the Settled hop, and dropping order_id breaks it. It is not claimed COMPLETE because no deployed binary calls the walk: it is a reader function over the two records, and an operator-facing caller (a qip-cli subcommand) is a backend/crates/apps change. The classification's ADR 0429 version move was not needed: ChainOpened already carries order_id and the originating signals, so a chain_opened field on Filled would be a second claim for one fact.",
+      "code": [
+        "backend/crates/libs/qip-contracts/src/ledger_lineage.rs: walk_back, walk_forward, Lineage",
+        "backend/crates/libs/qip-contracts/src/lib.rs: pub mod ledger_lineage"
+      ],
+      "caller": "None in a deployed binary. Driven in the test through the production cell (set_chain_epoch, run_pass), paper gateway, SpoolWriter, and the real qip_ledgerd LedgerStore.",
+      "tests": [
+        "qip-acceptance tests/vertical_slice_cell_ledger.rs: a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_settlement (both booked events walk back to the SignalRaised, the order, the fills and the Settled record; the signal walks forward to both events; a journal without ChainOpened and one with a differing digest are refused by name)"
+      ],
+      "mutations": [
+        "qip-portfolio ledger.rs: PaperFill's SourceEvent stated order_id: String::new() -> the new test failed; restored, passed",
+        "ledger_lineage.rs: dropped the Settled lookup (settlement = None) -> failed 'the settlement hop is missing'; restored, passed",
+        "ledger_lineage.rs: inverted walk_forward's signal match -> failed 'the intent did not reach both balance changes'; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "An operator-facing caller (qip-cli `ledger lineage`, or an api route) reading the spooled P2 journal; patch required (apps src).",
+      "waits_on": "A patch to backend/crates/apps/qip-cli/src, ordered in the release_step_patches register.",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "Supersede docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch: do not add chain_opened to Decision::Filled or SourceEvent. The join runs on order_id and the journal sequence the records already carry, so ADR 0429's version move of reflex.journal_recorded / reflex.outcome_recorded is not required by this row."
+      ]
+    },
+    {
+      "id": "R12-EXEC-1067",
+      "claim": "STILL-PARTIAL",
+      "reason": "ADR 0136's cell half and the centre's overlap check are built; the producer and the arming are not. Built: the additive `books` policy slot (BookKey, BookOwnership, PolicyItem::Books, off the wire while unproduced so older digests hold); CellConfig::with_book_ownership_required; the gate (a fresh slot that does not name the book refuses outright, an unproduced or stale slot admits only an order that reduces a held position net of what is already resting), refused into the report at intent_for and admit_leg so other books still trade, with Cell::send as backstop; withdrawal of resting orders on a book the next fresh payload removes (silence withdraws nothing, ADR 0008); and BookAssignment, which refuses a book given to two cells before any payload is built. Not built: the centre producing the slot in qip-api's pending_policy and qip-edge-node arming the switch, both apps src.",
+      "code": [
+        "backend/crates/libs/qip-contracts/src/policy.rs: BookKey, BookOwnership, BookAssignment, PolicyItem::Books, PolicyPayload.books",
+        "backend/crates/edge/qip-edge/src/cell.rs: GATE_BOOK_OWNERSHIP, CellConfig::book_ownership_required/with_book_ownership_required, Cell::books, book_ownership_refusal/_admit, resting_on_lost_books, gates in intent_for, admit_leg and send",
+        "backend/crates/edge/qip-edge/src/degradation.rs: the Books slot reading (FreshOnly)"
+      ],
+      "caller": "Cell::work (intent_for, admit_leg), Cell::send and Cell::withdraw_expired, which qip-edge-node's run_pass calls every pass. The gate is off in the library and no composition root arms it yet, so no deployed cell is gated.",
+      "tests": [
+        "qip-edge tests/book_ownership.rs: two_cells_cannot_rest_opposing_orders_on_one_book (unarmed premise: both go out; armed: only the owner sends)",
+        "a_cell_with_no_fresh_books_slot_may_not_open_a_position (unproduced and stale)",
+        "a_cell_that_loses_its_slot_may_only_reduce_what_it_holds (the buy is refused, the sale of the held ten goes)",
+        "the_centre_refuses_to_assign_one_book_to_two_cells",
+        "resting_orders_on_a_book_the_next_payload_removes_are_withdrawn_and_silence_withdraws_nothing",
+        "qip-edge tests/degradation_envelope.rs: the slot-reading table now drives Books (premise count 10 -> 11)"
+      ],
+      "mutations": [
+        "cell.rs: reduce-only branch disabled -> a_cell_that_loses_its_slot... failed 'exactly the reducing sale goes out'",
+        "cell.rs: refusal returns None unconditionally -> three tests failed",
+        "cell.rs: fresh-slot arm accepts any freshness -> the stale case failed",
+        "policy.rs: BookAssignment overlap check disabled -> the_centre_refuses... failed 'one book with two owners was accepted'",
+        "cell.rs: lost-orders term dropped from `due` -> the withdrawal test failed 'not withdrawn'",
+        "cell.rs: absent slot read as an empty one -> the withdrawal test failed (silence withdrew an order)",
+        "each restored byte for byte and re-run green"
+      ],
+      "commands": [],
+      "remaining": "qip-api pending_policy producing payload.books from a BookAssignment (with the refusal journaled); qip-edge-node arming with_book_ownership_required in assemble_with_risk; both are apps/*/src patches proven in a scratch worktree. A metric/alert for the new gate is not added.",
+      "waits_on": "Ruling on the assignment policy (decisions_proposed 1); the two apps patches.",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "1. Which cell owns a venue-instrument book: proposed, a book is owned by the cell of the region that hosts the venue, ties by sorted cell id, reassigned only by a handover (old owner's narrower set published first, new owner's wider set only after the old payload is applied or expired). Until ruled, the cell is not armed anywhere, so no deployed cell refuses on this account.",
+        "2. Withdrawal on loss is journaled under the book_ownership gate and closes the order as `mass_cancel`; a dedicated Decision variant would move the journal schema and is proposed only if the desk needs the cause told apart from a halt's.",
+        "3. A fresh slot that does not name a book refuses even a reducing order (the new owner's order could meet it); the stale/unproduced slot lets a cell reduce (ADR 0136 decision 3, as written)."
+      ]
+    },
+    {
+      "id": "R12-GOV-6120",
+      "claim": "STILL-PARTIAL",
+      "reason": "Slices one and three of ADR 0155 section 6 are built; slice two (the node) is not. Slice one: Platform assembly states the AuthorityBounds the issuer signs into every grant: leverage from the exposure terms' own default, product classes from the universe's instruments (AssetClass::as_str), regulated functions order_taking and routing (the two modes a paper cell derives and qip-edge-node enables). Slice three: Cell::admit_leg now meets authority_verdict under mode routing, so a desk granted order taking only can no longer send a routing cycle. Slice two is a qip-edge-node src change: build the catalogue class map and arm with_authority_bounds_required.",
+      "code": [
+        "backend/crates/runtime/qip-kernel/src/platform.rs: authority_bounds_for, set_authority_bounds at assembly",
+        "backend/crates/edge/qip-edge/src/cell.rs: admit_leg authority_verdict"
+      ],
+      "caller": "Platform::new (every composition root) -> CentralPlane::set_authority_bounds -> issue_narrowed signs it; Cell::work -> admit_leg.",
+      "tests": [
+        "qip-kernel tests/central.rs: every_grant_the_platform_issues_states_the_authority_block_of_its_universe",
+        "qip-edge tests/arbitrage.rs: a_cycle_leg_is_checked_against_the_desks_authority_bounds (permitted grant sends 3 legs; order_taking-only grant sends none, refused under envelope_unbounded; no class map refused under envelope_product)"
+      ],
+      "mutations": [
+        "platform.rs: set_authority_bounds(None) -> the kernel test failed 'the grant states no authority block'; restored, passed",
+        "cell.rs: admit_leg authority check stubbed to None -> the arbitrage test failed 'a cycle went out under a grant that does not name routing'; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Slice two: qip-edge-node builds the product-class map from the committed catalogue (data/datasets/universe.json) for every instrument it may trade and arms CellConfig::with_authority_bounds_required in assemble_with_risk. A patch under docs/blueprint/lanes proven in a scratch worktree; not written in this lane.",
+      "waits_on": "A qip-edge-node src patch (decision 33.333), ordered after this lane's kernel change so the issuer states the block before the cell requires it.",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "The class map's source is data/datasets/universe.json read once at assembly by a node-owned loader (no env read outside apps); an instrument absent from it keeps the cell refusing under envelope_product, which is the intended fail-closed behaviour."
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "run": "cd backend && cargo fmt --all --check",
+      "result": "exit 0, no output"
+    },
+    {
+      "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 02s (exit 0, zero warnings)"
+    },
+    {
+      "run": "cargo test -p qip-edge -p qip-capital -p qip-contracts --no-fail-fast",
+      "result": "91 test binaries, every test result line ok: 1208 passed, 0 failed (exit=0)"
+    },
+    {
+      "run": "cargo test -p qip-kernel --no-fail-fast",
+      "result": "97 test binaries, every test result line ok: 1509 passed, 0 failed (exit=0); tests/central.rs re-run after the last edit: test result: ok. 124 passed; 0 failed"
+    },
+    {
+      "run": "cargo test -p qip-acceptance --no-fail-fast (CARGO_PROFILE_*_DEBUG=0 after the disk filled once)",
+      "result": "279 test binaries, every test result line ok: 1991 passed, 0 failed, 0 ignored (exit=0); compliance_proof.rs: test result: ok. 8 passed; security.rs: test result: ok. 29 passed"
+    },
+    {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+    },
+    {
+      "run": "patched scratch tree: cargo test -p qip-edge-node --no-fail-fast with this lane's patches",
+      "result": "NOT RUN: this lane wrote no patch file. Every change is in a library crate or a test; the qip-edge-node/qip-api src changes the rows still need are listed in each row's `remaining`."
+    },
+    {
+      "run": "paper boundary",
+      "result": "Intact, all three layers untouched: (1) infrastructure/terraform/variables.tf not modified; (2) AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain not modified; (3) qip-edge's Cell gained no constructor and no ceiling parameter, and qip-cost-router is untouched. Every new refusal narrows (book_ownership, authority bounds, the reserve-floor manifest narrowing); nothing adds an order path, eases a control or escalates autonomy."
+    }
+  ],
+  "notes": [
+    "Disk filled once during the acceptance build; only this lane's own test executables under backend/target/debug/deps were deleted and the acceptance run was repeated at CARGO_PROFILE_{DEV,TEST}_DEBUG=0.",
+    "Protected paths: none changed; no ADR written; no dependency added.",
+    "Six qip-edge-node/qip-api src changes remain as patches to write: GOV-6120 slice 2, EXEC-1067 producer and arming, LEDGER-5014 caller, CAPITAL-9047 treasury declaration."
+  ]
+}
