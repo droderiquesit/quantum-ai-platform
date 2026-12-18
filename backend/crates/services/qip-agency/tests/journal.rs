@@ -198,6 +198,7 @@ fn guard_allowing(callers: &[&str]) -> ActionGuard {
                 .iter()
                 .map(|r| r.to_string())
                 .collect(),
+            externality_findings: Vec::new(),
         },
         tools: vec![ToolRegistration {
             tool: "quoter".into(),

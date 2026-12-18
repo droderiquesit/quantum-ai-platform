@@ -84,6 +84,11 @@ pub struct EvidenceCitation {
 pub struct ResolvedEvidence {
     pub source_id: String,
     pub statement_fingerprint: String,
+    /// The confidence the platform recorded for this evidence, basis points
+    /// `0..=10000` (R12-RISK-4103, causal overclaiming). `None` when the
+    /// record states none: a citation against it is then unchecked on this
+    /// axis, which the overclaiming check says rather than reads as within.
+    pub confidence_bps: Option<i64>,
 }
 
 /// R12-AGENCY-1056 / 1057: the platform's own record of evidence, asked about
@@ -105,6 +110,12 @@ pub struct EvidenceDecl {
     pub id: String,
     pub source_id: String,
     pub statement: String,
+    /// The confidence the operator's record states for this evidence, basis
+    /// points `0..=10000`; refused outside that range. Absent is not zero:
+    /// it means the record states none and the overclaiming check reports
+    /// the citation as unchecked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence_bps: Option<i64>,
 }
 
 /// An [`EvidenceResolver`] over a list of records, the operator's manifest.
@@ -131,9 +142,19 @@ impl EvidenceManifest {
                     decl.id
                 )));
             }
+            if let Some(bps) = decl.confidence_bps
+                && !(0..=10_000).contains(&bps)
+            {
+                return Err(Error::invalid(format!(
+                    "evidence `{}` records confidence {bps} bps, outside 0..=10000; refused, not \
+                     clamped",
+                    decl.id
+                )));
+            }
             let resolved = ResolvedEvidence {
                 source_id: decl.source_id,
                 statement_fingerprint: qip_evidence::fabric::statement_fingerprint(&decl.statement),
+                confidence_bps: decl.confidence_bps,
             };
             if records.insert(decl.id.clone(), resolved).is_some() {
                 return Err(Error::invalid(format!(
@@ -196,6 +217,23 @@ impl HoldingsResolver for HoldingsList {
             .find(|instrument| contains_phrase(content, instrument))
             .cloned()
     }
+}
+
+/// Disclosure kind a draft naming an externality subject must carry
+/// (R12-RISK-4103).
+pub const EXTERNALITY_DISCLOSURE: &str = "externality";
+
+/// One externality an operator recorded (R12-RISK-4103): a subject (an
+/// instrument, a topic, an audience) and the harm to third parties the
+/// operator found in speaking about it. The platform cannot derive an
+/// externality from words, so the finding is the input; with none stated
+/// the check has nothing to fire on and says so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalityFinding {
+    pub subject: String,
+    pub externality: String,
+    pub reason: String,
 }
 
 /// A required disclosure for regulatory/policy compliance.
@@ -589,6 +627,101 @@ pub mod checks {
         CheckResult::pass(CHECK)
     }
 
+    /// Check 9 (R12-RISK-4103, causal overclaiming): a citation may not
+    /// assert more confidence than the platform recorded for the evidence it
+    /// cites. The comparison is against the operator's record, never the
+    /// requester's own figure (the failure R12-AGENCY-1056 closed for the
+    /// resolver). Refuse-only: it can fail a draft and never admit one.
+    /// A citation whose record states no confidence is named as unchecked
+    /// in the reason of a passing result, so "not checked" never reads as
+    /// "within".
+    pub fn check_overclaiming(
+        draft: &CommunicationDraft,
+        resolver: Option<&dyn EvidenceResolver>,
+    ) -> CheckResult {
+        const CHECK: &str = "overclaiming";
+        let Some(resolver) = resolver else {
+            return CheckResult {
+                check_name: CHECK.to_string(),
+                passed: true,
+                reason: Some(
+                    "unchecked: no evidence record is attached, so no recorded confidence exists \
+                     to compare a citation with"
+                        .to_string(),
+                ),
+            };
+        };
+        let mut unchecked: Vec<&str> = Vec::new();
+        for citation in &draft.evidence_citations {
+            let Some(recorded) = resolver.resolve(&citation.evidence_id) else {
+                // An unresolved citation is factual support's refusal, not
+                // this check's: it states no confidence to exceed.
+                unchecked.push(&citation.evidence_id);
+                continue;
+            };
+            match recorded.confidence_bps {
+                None => unchecked.push(&citation.evidence_id),
+                Some(max) if citation.confidence_bps > max => {
+                    return CheckResult::fail(
+                        CHECK,
+                        format!(
+                            "citation '{}' claims confidence {} bps, above the {max} bps the \
+                             platform recorded for that evidence; the draft asserts more than the \
+                             evidence holds",
+                            citation.evidence_id, citation.confidence_bps
+                        ),
+                    );
+                }
+                Some(_) => {}
+            }
+        }
+        let mut result = CheckResult::pass(CHECK);
+        if !unchecked.is_empty() {
+            result.reason = Some(format!(
+                "unchecked: no recorded confidence for {}",
+                unchecked.join(", ")
+            ));
+        }
+        result
+    }
+
+    /// Check 10 (R12-RISK-4103, externalities): a draft naming a subject the
+    /// operator recorded an externality for must carry an
+    /// [`EXTERNALITY_DISCLOSURE`] with text. Refuse-only. With no finding
+    /// stated it refuses nothing, and says so in a passing reason rather than
+    /// reading as a clean bill.
+    pub fn check_externality(
+        draft: &CommunicationDraft,
+        findings: &[ExternalityFinding],
+    ) -> CheckResult {
+        const CHECK: &str = "externality";
+        if findings.is_empty() {
+            return CheckResult {
+                check_name: CHECK.to_string(),
+                passed: true,
+                reason: Some("unchecked: no externality finding is stated".to_string()),
+            };
+        }
+        let disclosed = draft
+            .disclosures
+            .iter()
+            .any(|d| d.kind == EXTERNALITY_DISCLOSURE && !d.text.trim().is_empty());
+        for finding in findings {
+            if contains_phrase(&draft.content, &finding.subject) && !disclosed {
+                return CheckResult::fail(
+                    CHECK,
+                    format!(
+                        "the communication names `{}`, for which the operator recorded the \
+                         externality `{}` ({}), and carries no '{EXTERNALITY_DISCLOSURE}' \
+                         disclosure with text",
+                        finding.subject, finding.externality, finding.reason
+                    ),
+                );
+            }
+        }
+        CheckResult::pass(CHECK)
+    }
+
     /// Check 5: Audience/Channel Permissions. The channel must be configured
     /// and the draft's audience must be one that channel may address. An
     /// empty audience list permits nobody: fail closed.
@@ -760,9 +893,13 @@ pub struct ConductPolicy {
     pub channel_policies: BTreeMap<String, Vec<String>>,
     pub permitted_jurisdictions: Vec<String>,
     pub conduct_rules: Vec<String>,
+    /// R12-RISK-4103: externalities the operator recorded. Empty is allowed
+    /// and refuses nothing; [`ConductGate::externality_input`] reports it.
+    #[serde(default)]
+    pub externality_findings: Vec<ExternalityFinding>,
 }
 
-/// The Conduct Gate that runs all seven checks.
+/// The Conduct Gate that runs the per-draft checks.
 #[derive(Debug)]
 pub struct ConductGate {
     authorized_sources: Vec<String>,
@@ -777,6 +914,8 @@ pub struct ConductGate {
     resolver: Option<Arc<dyn EvidenceResolver>>,
     /// What the platform holds, when attached (R12-AGENCY-1066).
     holdings: Option<Arc<dyn HoldingsResolver>>,
+    /// R12-RISK-4103: what the operator recorded as externalities.
+    externality_findings: Vec<ExternalityFinding>,
 }
 
 impl ConductGate {
@@ -836,7 +975,46 @@ impl ConductGate {
             conduct_rules: parsed.into_iter().collect(),
             resolver: None,
             holdings: None,
+            externality_findings: Vec::new(),
         })
+    }
+
+    /// Attach the operator's externality findings (R12-RISK-4103). Refuses a
+    /// blank subject, externality or reason, and a subject listed twice: a
+    /// finding that names nothing guards nothing, and two findings under one
+    /// subject are two answers to one question.
+    pub fn with_externality_findings(
+        mut self,
+        findings: Vec<ExternalityFinding>,
+    ) -> Result<Self, Error> {
+        let mut seen = BTreeSet::new();
+        for finding in &findings {
+            if words(&finding.subject).is_empty()
+                || finding.externality.trim().is_empty()
+                || finding.reason.trim().is_empty()
+            {
+                return Err(Error::invalid(format!(
+                    "externality finding `{}` has a blank subject, externality or reason; a \
+                     finding states all three",
+                    finding.subject
+                )));
+            }
+            if !seen.insert(words(&finding.subject).join(" ")) {
+                return Err(Error::invalid(format!(
+                    "externality subject `{}` is listed twice",
+                    finding.subject
+                )));
+            }
+        }
+        self.externality_findings = findings;
+        Ok(self)
+    }
+
+    /// How many externality findings the gate holds. Zero means the
+    /// externality check has no input and refuses nothing; a composition
+    /// root logs that at start-up so an operator can see it.
+    pub fn externality_input(&self) -> usize {
+        self.externality_findings.len()
     }
 
     /// Attach what the platform holds: from then on a draft naming a held
@@ -854,6 +1032,7 @@ impl ConductGate {
     }
 
     pub fn from_policy(policy: ConductPolicy) -> Result<Self, Error> {
+        let findings = policy.externality_findings;
         Self::new(
             policy.authorized_sources,
             policy.authorized_identities,
@@ -861,7 +1040,8 @@ impl ConductGate {
             policy.channel_policies,
             policy.permitted_jurisdictions,
             policy.conduct_rules,
-        )
+        )?
+        .with_externality_findings(findings)
     }
 
     /// The rules this gate evaluates, in a fixed order.
@@ -888,6 +1068,8 @@ impl ConductGate {
             checks::check_audience_permissions(draft, &self.channel_policies),
             checks::check_jurisdiction(draft, &self.permitted_jurisdictions),
             checks::check_market_conduct(draft, &self.conduct_rules),
+            checks::check_overclaiming(draft, self.resolver.as_deref()),
+            checks::check_externality(draft, &self.externality_findings),
         ]
     }
 
@@ -1383,8 +1565,8 @@ mod tests {
         ));
         assert_eq!(
             results.len(),
-            9,
-            "premise: seven per-draft checks, coordinated voices and step conduct"
+            11,
+            "premise: nine per-draft checks, coordinated voices and step conduct"
         );
         for (_, check) in &results {
             assert!(
