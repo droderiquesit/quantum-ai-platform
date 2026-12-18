@@ -1,16 +1,3 @@
-diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
-index 5939595..5a954ff 100644
---- a/.github/workflows/infra.yml
-+++ b/.github/workflows/infra.yml
-@@ -786,7 +786,7 @@ jobs:
-             qip-token-monitor qip-token-operator qip-session-secret"
-           owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
-             qip-market-data-key qip-quantum-token qip-venue-credential \
--            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
-+            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
- 
-           # Report, never write. An empty owner slot is not an error here —
-           # the infrastructure applied correctly — but it is the reason a
 diff --git a/backend/crates/tests/qip-acceptance/tests/console_route.rs b/backend/crates/tests/qip-acceptance/tests/console_route.rs
 index 45cf5a8..83fd587 100644
 --- a/backend/crates/tests/qip-acceptance/tests/console_route.rs
@@ -734,7 +721,7 @@ index 4bb1bc5..63d69c7 100644
      }
  
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index 414252e..d84ccc8 100644
+index ba06f19..87623fa 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
 @@ -444,6 +444,9 @@ module "secrets" {
@@ -747,22 +734,24 @@ index 414252e..d84ccc8 100644
    )
  
    # The venue credential is granted nowhere in this module. Its one reader is
-@@ -860,6 +863,10 @@ module "execution_node" {
+@@ -860,7 +863,11 @@ module "execution_node" {
    # flag, so a node without its token is a plan error rather than a node that
    # boots unable to authenticate its lane.
    mesh_token_secret_id = module.secrets.secret_ids[local.mesh_token_secret_names[each.key]]
+-  zone                 = each.value.zone
 +  # Where the node reaches the centre's keyed spine: qip-api's run.app URL
 +  # (decision 33.343), a plain string the cloudrun module computes from the
 +  # service name, so no resource of the API is waited on.
 +  mesh_centre_url = module.cloud_run["api"].uri
-   zone                 = each.value.zone
++  zone            = each.value.zone
  
    # Execution nodes attach to the Reflex network (GCP-009).
+   network_id  = module.network.reflex_network_id
 diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
-index a1f2143..d1d7f01 100644
+index b9099e6..0f6b724 100644
 --- a/infrastructure/terraform/modules/execution-node/main.tf
 +++ b/infrastructure/terraform/modules/execution-node/main.tf
-@@ -542,6 +542,8 @@ resource "google_compute_instance_template" "node" {
+@@ -547,6 +547,8 @@ resource "google_compute_instance_template" "node" {
        fabric_url                 = try(var.fabric.url, "")
        fabric_partition           = try(var.fabric.partition, 0)
        fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
@@ -771,7 +760,7 @@ index a1f2143..d1d7f01 100644
        project_id                 = var.project_id
        node_id                    = var.node_id
        region                     = var.region
-@@ -1126,6 +1128,8 @@ resource "google_compute_instance_template" "standby" {
+@@ -1136,6 +1138,8 @@ resource "google_compute_instance_template" "standby" {
        fabric_url                 = try(var.fabric.url, "")
        fabric_partition           = try(var.fabric.partition, 0)
        fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
@@ -933,10 +922,10 @@ index 0000000..be263a0
 +  expect_failures = [var.mesh_centre_url]
 +}
 diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
-index 0d1ce4a..7695390 100644
+index 45f2539..e1fa4b9 100644
 --- a/infrastructure/terraform/modules/execution-node/variables.tf
 +++ b/infrastructure/terraform/modules/execution-node/variables.tf
-@@ -1247,6 +1247,30 @@ variable "mesh_token_secret_id" {
+@@ -1277,6 +1277,30 @@ variable "mesh_token_secret_id" {
    }
  }
  
@@ -989,16 +978,3 @@ index 2fda307..8da75a8 100644
          },
          {
            "peer": "the venue feed",
-diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
-index 35d1961..6870f2f 100644
---- a/scripts/agent-guard-pins/infra.yml.txt
-+++ b/scripts/agent-guard-pins/infra.yml.txt
-@@ -600,7 +600,7 @@
-             qip-token-monitor qip-token-operator qip-session-secret"
-           owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
-             qip-market-data-key qip-quantum-token qip-venue-credential \
--            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
-+            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
- 
-           # Report, never write. An empty owner slot is not an error here —
-           # the infrastructure applied correctly — but it is the reason a

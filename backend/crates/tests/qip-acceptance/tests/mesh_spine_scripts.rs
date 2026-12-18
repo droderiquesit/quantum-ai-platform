@@ -351,3 +351,94 @@ fn the_release_proof_is_read_only_prints_no_secret_and_reads_metrics_the_cell_re
         );
     }
 }
+
+/// A `curl` that serves a node's `/metrics`: the first body on its first call
+/// and the second on every call after it, which is how a counter moves
+/// between the script's two readings.
+fn stub_metrics(dir: &Dir, before: &str, after: &str) {
+    dir.file("metrics-before", before, 0o644);
+    dir.file("metrics-after", after, 0o644);
+    dir.file(
+        "curl",
+        &format!(
+            r#"#!/bin/bash
+calls="{dir}/calls"
+n=$(cat "$calls" 2>/dev/null || echo 0)
+echo $((n + 1)) > "$calls"
+if [ "$n" -lt 3 ]; then cat "{dir}/metrics-before"; else cat "{dir}/metrics-after"; fi
+"#,
+            dir = dir.0.display()
+        ),
+        0o755,
+    );
+}
+
+fn series(deltas: u64, grants: u64, frames: u64, circuit_closed: bool) -> String {
+    format!(
+        "qip_edge_mesh_deltas_total{{cell=\"newyork-1\",outcome=\"delivered\"}} {deltas}\n\
+         qip_edge_mesh_deltas_total{{cell=\"newyork-1\",outcome=\"dead_lettered\"}} 0\n\
+         qip_edge_mesh_grants_total{{cell=\"newyork-1\",outcome=\"verified\"}} {grants}\n\
+         qip_edge_mesh_policy_frames_total{{cell=\"newyork-1\",outcome=\"verified\"}} {frames}\n\
+         qip_edge_mesh_circuit{{cell=\"newyork-1\",state=\"closed\"}} {}\n\
+         qip_edge_mesh_circuit{{cell=\"newyork-1\",state=\"open\"}} {}\n",
+        u8::from(circuit_closed),
+        u8::from(!circuit_closed)
+    )
+}
+
+fn watch_run(dir: &Dir) -> Output {
+    run(
+        PROOF,
+        &["watch"],
+        &dir.0,
+        &[
+            ("CYCLE_SECONDS", "1"),
+            ("METRICS_URL", "http://127.0.0.1:9/metrics"),
+        ],
+    )
+}
+
+#[test]
+fn the_watch_proves_the_uplink_without_a_publisher_and_does_not_claim_the_downlink() {
+    // Dev runs no policy publisher and no capital desk: nothing is published
+    // to the cell, so the grant and policy-frame counters never move. The
+    // check must still be passable there, on the uplink alone, and must say
+    // the downlink was not exercised rather than failing or claiming it.
+    let dir = Dir::new();
+    stub_metrics(&dir, &series(10, 0, 0, true), &series(12, 0, 0, true));
+    let output = watch_run(&dir);
+    let stdout = text(&output.stdout);
+    assert!(output.status.success(), "{stdout}{}", text(&output.stderr));
+    assert!(stdout.contains("PASS: uplink:"), "{stdout}");
+    assert!(stdout.contains("SKIPPED: downlink:"), "{stdout}");
+    assert!(!stdout.contains("PASS: downlink:"), "{stdout}");
+
+    // Where the cell did verify a grant in the window, the downlink is a PASS.
+    let dir = Dir::new();
+    stub_metrics(&dir, &series(10, 3, 0, true), &series(12, 4, 0, true));
+    let output = watch_run(&dir);
+    let stdout = text(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    assert!(stdout.contains("PASS: downlink:"), "{stdout}");
+}
+
+#[test]
+fn the_watch_fails_when_the_cells_deltas_do_not_reach_the_centre() {
+    // No delta delivered in the window.
+    let dir = Dir::new();
+    stub_metrics(&dir, &series(10, 0, 0, true), &series(10, 0, 0, true));
+    let output = watch_run(&dir);
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stdout));
+    assert!(text(&output.stderr).contains("FAIL: uplink: no state delta"));
+
+    // Deltas moved but the circuit reads open.
+    let dir = Dir::new();
+    stub_metrics(&dir, &series(10, 0, 0, false), &series(12, 0, 0, false));
+    let output = watch_run(&dir);
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output.stdout));
+    assert!(
+        text(&output.stderr).contains("circuit"),
+        "{}",
+        text(&output.stderr)
+    );
+}

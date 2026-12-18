@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
+index 5939595..5a954ff 100644
+--- a/.github/workflows/infra.yml
++++ b/.github/workflows/infra.yml
+@@ -786,7 +786,7 @@ jobs:
+             qip-token-monitor qip-token-operator qip-session-secret"
+           owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
+             qip-market-data-key qip-quantum-token qip-venue-credential \
+-            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
++            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
+ 
+           # Report, never write. An empty owner slot is not an error here —
+           # the infrastructure applied correctly — but it is the reason a
+diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
+index 35d1961..6870f2f 100644
+--- a/scripts/agent-guard-pins/infra.yml.txt
++++ b/scripts/agent-guard-pins/infra.yml.txt
+@@ -600,7 +600,7 @@
+             qip-token-monitor qip-token-operator qip-session-secret"
+           owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
+             qip-market-data-key qip-quantum-token qip-venue-credential \
+-            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
++            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
+ 
+           # Report, never write. An empty owner slot is not an error here —
+           # the infrastructure applied correctly — but it is the reason a

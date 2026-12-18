@@ -139,6 +139,6 @@ fn the_broker_health_listener_is_loopback_and_not_the_protocol_port() {
     // Restrictive default: no firewall rule admits a health port from another
     // machine, so it binds where nothing remote can reach it.
     assert!(value.starts_with("127.0.0.1:"), "{value}");
-    assert!(value.contains("${broker_health_port}"), "{value}");
+    assert!(value.contains("${health_port}"), "{value}");
     assert!(!value.contains("${broker_port}"), "{value}");
 }

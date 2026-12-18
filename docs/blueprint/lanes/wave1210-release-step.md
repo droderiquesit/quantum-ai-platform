@@ -713,6 +713,7 @@ docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1112,15 +1113,14 @@ stays false until the owner flips it in the same release.
   is true, so it follows `node-enable`.
 - ADR 0757 is numbered and accepted by the owner.
 - `wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` is
-  applied first. This patch's `infra.yml` and guard-pin hunks extend the
-  `owner_supplied` line that one writes, and two patches editing one line cannot
-  both be undone, so the order is fixed: seed-list patch, then this one. That
-  patch is harmless without its flip. The CAPITAL-4086 `ledger-reads` flip does
-  not conflict: this patch puts its `api.yaml` env entries above the block that
-  flip edits, and `git apply --check` of the flip passes on the result.
-  `ledger_reads_flip` still reads the seed-list patch's reverse on a landed
-  tree, which this patch's line change defeats; retire that one check with the
-  release.
+  applied first. The seed-list hunks of this release (`infra.yml` and its guard
+  pin) are their own patch, `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch`,
+  on the workflow sequence above after that one, because they extend the
+  `owner_supplied` line it writes and two patches editing one line cannot both
+  be undone in any other order. Apply it before the release patch. The
+  CAPITAL-4086 `ledger-reads` flip does not conflict with the release patch:
+  its `api.yaml` env entries sit above the block that flip edits, and
+  `git apply --check` of the flip passes on the result.
 
 ### Steps
 
@@ -1138,7 +1138,8 @@ stays false until the owner flips it in the same release.
    --data-file=/dev/shm/mesh-token-<cell>`) and the accumulated hash file as the
    first version of `qip-mesh-token-hashes-dev`; shred the token files. The hash
    file holds exactly the served cells, one line each.
-3. Apply `docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch`.
+3. Apply `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch` and then
+   `docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch`.
    It sets, together: qip-api's `QIP_MESH_SERVE=keyed`, `QIP_MESH_CELLS` (dev's
    declared nodes), `QIP_MESH_TOKEN_HASHES_FILE` and its Secret Manager mount,
    `min = max = 1` in dev's manifest (the API is one instance while it serves

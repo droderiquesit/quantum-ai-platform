@@ -261,22 +261,22 @@ variable "broker_port" {
   }
 }
 
-variable "broker_health_port" {
+variable "health_port" {
   type        = number
   description = "Port qip-fabricd serves health and /metrics on, bound to the loopback address only (FABRIC-073: a listener of its own, never the protocol's). No firewall rule admits it from another machine; a collector on the machine reads it, and a remote scrape needs its own reviewed rule."
   default     = 9201
   nullable    = false
 
   validation {
-    condition     = var.broker_health_port > 1024 && var.broker_health_port < 65536
-    error_message = "broker_health_port must be between 1024 and 65535."
+    condition     = var.health_port > 1024 && var.health_port < 65536
+    error_message = "health_port must be between 1024 and 65535."
   }
 
   # qip-fabricd refuses a health address equal to the protocol's, and a
   # broker that refuses to start is found at boot rather than at plan.
   validation {
-    condition     = var.broker_health_port != var.broker_port
-    error_message = "broker_health_port must differ from broker_port: health is served on a listener of its own so it still answers when the protocol's does not."
+    condition     = var.health_port != var.broker_port
+    error_message = "health_port must differ from broker_port: health is served on a listener of its own so it still answers when the protocol's does not."
   }
 }
 

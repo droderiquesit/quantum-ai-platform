@@ -37,13 +37,22 @@
 # Proves the API is configured as exactly one instance while it serves the
 # spine: min = max = 1.
 #
-# `watch`: on the node, while a person issues one `POST /cycle` and the script
-# times the cell applied policy sequence moving.
+# `watch`: on the node, over one window of CYCLE_SECONDS + 1.
 #   CYCLE_SECONDS=<the cycle period> METRICS_URL=http://127.0.0.1:<health port>/metrics \
 #   scripts/post-deploy/mesh-spine.sh watch
-# Passes when the policy sequence advances within CYCLE_SECONDS + 1 of the
-# moment it prints TRIGGER NOW. It does not engage a halt: that is mutating,
-# and the halt's confirmation is exercised by the custody-halt drill, not here.
+# Proves the uplink: the cell's offered state deltas reached the centre
+# (qip_edge_mesh_deltas_total{outcome="delivered"} rises) over a closed
+# circuit. That needs nothing but the node's own loop and the lane, so it is
+# the check dev can fail.
+# Reports the downlink without assuming a publisher: a grant or policy frame
+# the cell verified in the window (qip_edge_mesh_grants_total or
+# qip_edge_mesh_policy_frames_total, outcome verified) is a PASS. Dev runs no
+# policy publisher (QIP_ARBITRAGE_POLICY_PATH is unset, so every cycle's
+# whitelist ships empty and the cell declines it) and no capital desk, so in
+# dev nothing is published to the cell and the downlink is reported SKIPPED
+# and not claimed. A halt is not exercised either: engaging one is mutating,
+# and its confirmation stays with the custody-halt drill. Where a publisher
+# does run, trigger one POST /cycle when the script prints TRIGGER NOW.
 #
 # Every metric name below is one qip-edge records; qip-acceptance's
 # mesh_spine_scripts suite reads telemetry.rs and fails if one is not.
@@ -124,22 +133,40 @@ case "$mode" in
   watch)
     : "${CYCLE_SECONDS:?CYCLE_SECONDS is the cycle period in whole seconds}"
     : "${METRICS_URL:?METRICS_URL is the metrics URL of the node}"
-    value() { curl -fsS --max-time 5 "$METRICS_URL" | awk -v name="$1" '$1 ~ "^" name "($|\\{)" { print $2; exit }'; }
-    before="$(value qip_edge_policy_sequence)"
-    [ -n "$before" ] || fail "the node's /metrics carries no qip_edge_policy_sequence"
-    echo "TRIGGER NOW: issue one POST /cycle; watching for $((CYCLE_SECONDS + 1))s"
-    start="$(date +%s.%N)"
+    # The sum of one series' values whose labels carry `outcome="<outcome>"`.
+    total() {
+      curl -fsS --max-time 5 "$METRICS_URL" \
+        | awk -v name="$1" -v outcome="outcome=\"$2\"" \
+          'index($1, name "{") == 1 && index($1, outcome) { sum += $2 } END { print sum + 0 }'
+    }
+    closed() {
+      curl -fsS --max-time 5 "$METRICS_URL" \
+        | awk '$1 ~ /^qip_edge_mesh_circuit\{/ && index($1, "state=\"closed\"") && $2 == 1 { found = 1 } END { print found + 0 }'
+    }
+    deltas0="$(total qip_edge_mesh_deltas_total delivered)"
+    grants0="$(total qip_edge_mesh_grants_total verified)"
+    frames0="$(total qip_edge_mesh_policy_frames_total verified)"
+    echo "TRIGGER NOW (only where a publisher runs): issue one POST /cycle; watching for $((CYCLE_SECONDS + 1))s"
     deadline=$(( $(date +%s) + CYCLE_SECONDS + 1 ))
+    uplink=no
+    downlink=no
     while [ "$(date +%s)" -le "$deadline" ]; do
-      now="$(value qip_edge_policy_sequence)"
-      if [ -n "$now" ] && [ "$now" != "$before" ]; then
-        elapsed="$(awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN { printf "%.2f", b - a }')"
-        pass "policy sequence ${before} -> ${now} in ${elapsed}s (limit $((CYCLE_SECONDS + 1))s)"
-        exit 0
+      [ "$(total qip_edge_mesh_deltas_total delivered)" -gt "$deltas0" ] && uplink=yes
+      if [ "$(total qip_edge_mesh_grants_total verified)" -gt "$grants0" ] \
+        || [ "$(total qip_edge_mesh_policy_frames_total verified)" -gt "$frames0" ]; then
+        downlink=yes
       fi
+      [ "$uplink" = yes ] && [ "$downlink" = yes ] && break
       sleep 0.2
     done
-    fail "the cell's applied policy sequence stayed at ${before} for $((CYCLE_SECONDS + 1))s after the trigger"
+    [ "$uplink" = yes ] || fail "uplink: no state delta of the cell was delivered to the centre in $((CYCLE_SECONDS + 1))s"
+    [ "$(closed)" = "1" ] || fail "uplink: the circuit to the centre is not closed"
+    pass "uplink: the cell's state deltas are reaching the centre over a closed circuit"
+    if [ "$downlink" = yes ]; then
+      pass "downlink: the cell verified a grant or a policy frame from the centre in the window"
+    else
+      echo "SKIPPED: downlink: no grant or policy frame was published to the cell in the window, so the centre-to-cell direction was not exercised and is not claimed"
+    fi
     ;;
 
   *)
