@@ -1223,6 +1223,69 @@ at least one deep-brain sweep (`QIP_CYCLE_INTERVAL_SECONDS`, 300 in dev).
   `artefact_signing` and `certificate_authority` lines) are already in dev's
   tfvars, and it no longer applies.
 
+## R12-SEC-9131: the folder's egress floor (decision 33.390, lane B134)
+
+Nothing here is applied by a lane. The foundation root is the owner's.
+
+### Preconditions
+
+- `infrastructure/foundation` tests pass at the commit applied:
+  `terraform test` there prints `Success! 32 passed, 0 failed` (read this lane).
+- `qip-acceptance`'s `egress` suite passes, which holds the foundation's
+  GitHub blocks, Google API range and private space equal to the platform's.
+- **Both lists, or neither (33.390).** A range the platform permits must sit in
+  every environment's `external_egress` *and* in the foundation's
+  `hierarchical_firewall_egress_allowed_cidrs`; a range in one list only is
+  refused by `a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused`
+  and by the real-tree comparison. Today both are empty.
+
+### Order
+
+1. Read the plan: `scripts/bootstrap-foundation.sh <ORG_ID> <BILLING_ACCOUNT_ID> <PREFIX>`
+   shows it and stops for approval. Expect three new
+   `google_compute_firewall_policy_rule` resources
+   (`delegate_egress_to_the_platform_allowlist`, `deny_other_egress_ipv4`,
+   `deny_other_egress_ipv6`) and no change to the ingress rules.
+2. Apply it as the owner. The caller needs `roles/compute.orgFirewallPolicyAdmin`
+   on the folder (and `roles/compute.orgSecurityResourceAdmin` to associate).
+3. Run the post-deploy check below.
+
+### Cost (decision 33.390)
+
+The ceiling is **USD 5 a month in dev**. Hierarchical firewall policy rules
+carry no per-rule charge that this repository can read; the only spend is
+Cloud Logging ingestion of the two deny rules' logs, at the list price of USD
+0.50 per GiB after the 50 GiB a month each project ingests free (price read
+from memory of Google's list, **not re-read this lane: re-read it before
+applying**). A denied flow is a few hundred bytes, the project's own
+default-deny already logs the same flows today, and no workload in dev makes
+outbound calls outside the allowlist, so the expected volume is far below the
+free allowance. Ten GiB of denied-flow logs would cost USD 0 under the
+allowance; the USD 5 ceiling is the 10 GiB that would be billed with no
+allowance left.
+
+### Post-deploy check (read-only; runs only against the applied folder)
+
+```
+POLICY=$(terraform -chdir=infrastructure/foundation output -raw firewall_policy_id)
+ORG=$(terraform -chdir=infrastructure/foundation output -raw org_id)
+gcloud compute firewall-policies rules list \
+  --firewall-policy="$POLICY" --organization="$ORG" \
+  --format='value(priority,direction,action,enableLogging)'
+```
+
+Expected exactly these rows among the policy's rules: `1100 EGRESS goto_next`,
+`2100 EGRESS deny True`, `2101 EGRESS deny True` (beside the ingress rules at
+1000, 2000 and 2001). The policy's short name is
+`terraform -chdir=infrastructure/foundation output -raw firewall_policy_short_name`.
+The folder id for the association is `output -raw folder_id`.
+
+### Paper boundary
+
+Unchanged. The floor only narrows what a project could already reach. The
+Terraform live-value refusal, `AutonomyLevel::deployable` in the three roots,
+and the Cell and `Determinism::Required` types are untouched.
+
 ## Lane B29: the qip-edge-node cell configuration (R12-GOV-6120, R12-EXEC-1067)
 
 Two patches change `apps/qip-edge-node/src`, which no agent role edits

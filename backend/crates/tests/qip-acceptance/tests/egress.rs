@@ -2684,11 +2684,23 @@ fn quoted_between(text: &str, anchor: &str, opening: char, closing: char) -> Opt
 }
 
 /// The `cidr = "..."` values of the `external_egress` entries `text` (a
-/// tfvars file) declares, by brace depth, and `None` when the variable is not
-/// assigned at all.
+/// tfvars file) declares, and `None` when the variable is not assigned.
 fn external_egress_cidrs(text: &str) -> Option<Vec<String>> {
+    variable_cidrs(text, "external_egress")
+}
+
+/// The foundation's own list, `hierarchical_firewall_egress_allowed_cidrs`,
+/// read by its real name: reading the platform's name here made the list
+/// invisible to the comparison below (reader round 80).
+fn foundation_egress_cidrs(text: &str) -> Option<Vec<String>> {
+    variable_cidrs(text, "hierarchical_firewall_egress_allowed_cidrs")
+}
+
+/// The `cidr = "..."` values of the map `name` assigns in `text` (a tfvars
+/// file), by brace depth, and `None` when the variable is not assigned.
+fn variable_cidrs(text: &str, name: &str) -> Option<Vec<String>> {
     let text = without_comments(text);
-    let from = text.find("external_egress")?;
+    let from = text.find(name)?;
     let open = from + text[from..].find('{')?;
     let mut depth = 0usize;
     let mut close = None;
@@ -2725,6 +2737,35 @@ fn denied_by_the_floor(platform: &[String], floor: &[String]) -> Vec<String> {
         .filter(|cidr| !floor.contains(cidr))
         .cloned()
         .collect()
+}
+
+/// Where the platform's `external_egress` ranges and the foundation's
+/// recorded list disagree (decision 33.390): a platform range the folder
+/// would deny, and a foundation range no platform entry names (width nothing
+/// uses). `fixed` is the floor's own ranges, which need no recording.
+fn egress_range_gaps(
+    platform: &[(String, Vec<String>)],
+    foundation: &[String],
+    fixed: &[String],
+) -> Vec<String> {
+    let mut gaps = Vec::new();
+    for (place, ranges) in platform {
+        for range in ranges {
+            if !fixed.contains(range) && !foundation.contains(range) {
+                gaps.push(format!(
+                    "{place} permits {range}, which the foundation list does not record"
+                ));
+            }
+        }
+    }
+    for range in foundation {
+        if !platform.iter().any(|(_, ranges)| ranges.contains(range)) {
+            gaps.push(format!(
+                "the foundation list records {range}, which no environment's external_egress names"
+            ));
+        }
+    }
+    gaps
 }
 
 /// R12-SEC-9131: the folder's egress floor is the platform's own allowlist.
@@ -2803,21 +2844,20 @@ fn the_foundation_egress_floor_equals_the_platform_allowlist() {
     // Premise: every committed environment assigns external_egress, so the
     // loop below reads something rather than nothing.
     let foundation_vars = read(FOUNDATION_TFVARS);
-    let recorded = external_egress_cidrs(&foundation_vars).unwrap_or_default();
+    let recorded = foundation_egress_cidrs(&foundation_vars).unwrap_or_default();
+    let mut platform = Vec::new();
     for environment in ["dev", "test", "stage", "prod"] {
         let path = format!("infrastructure/environments/{environment}/terraform.tfvars");
         let Some(cidrs) = external_egress_cidrs(&read(&path)) else {
             panic!("premise: {path} does not assign external_egress");
         };
-        assert_eq!(
-            denied_by_the_floor(
-                &cidrs,
-                &floor.iter().chain(&recorded).cloned().collect::<Vec<_>>()
-            ),
-            Vec::<String>::new(),
-            "{path} permits external egress the foundation floor would deny"
-        );
+        platform.push((path, cidrs));
     }
+    assert_eq!(
+        egress_range_gaps(&platform, &recorded, &floor),
+        Vec::<String>::new(),
+        "the platform's external_egress and the foundation's recorded list disagree"
+    );
 }
 
 #[test]
@@ -2842,4 +2882,35 @@ fn the_floor_comparison_names_an_external_destination_the_folder_would_deny() {
         Some(Vec::new())
     );
     assert_eq!(external_egress_cidrs("nothing = 1\n"), None);
+}
+
+#[test]
+fn a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused() {
+    let environment = "external_egress = {\n  \"venue-feed\" = {\n    zone = \"x\"\n    cidr = \"203.0.113.16/28\"\n  }\n}\n";
+    let foundation_both = "hierarchical_firewall_egress_allowed_cidrs = {\n  \"venue-feed\" = {\n    cidr = \"203.0.113.16/28\"\n    note = \"n\"\n  }\n}\n";
+    let platform = vec![(
+        "dev".to_string(),
+        external_egress_cidrs(environment).unwrap_or_default(),
+    )];
+    let fixed = vec!["10.0.0.0/8".to_string()];
+    let both = foundation_egress_cidrs(foundation_both).unwrap_or_default();
+    assert_eq!(
+        both,
+        vec!["203.0.113.16/28".to_string()],
+        "premise: the foundation list was read by its own name"
+    );
+    assert!(
+        egress_range_gaps(&platform, &both, &fixed).is_empty(),
+        "a range recorded in both lists was refused"
+    );
+    // Platform only: the folder would deny what the project permits.
+    let platform_only = egress_range_gaps(&platform, &[], &fixed);
+    assert_eq!(platform_only.len(), 1, "{platform_only:?}");
+    assert!(platform_only[0].contains("does not record"));
+    // Foundation only: a recorded range nothing uses is dead width.
+    let foundation_only = egress_range_gaps(&[("dev".to_string(), Vec::new())], &both, &fixed);
+    assert_eq!(foundation_only.len(), 1, "{foundation_only:?}");
+    assert!(foundation_only[0].contains("no environment's external_egress names"));
+    // The real variable name is the key: the platform's name finds nothing.
+    assert_eq!(external_egress_cidrs(foundation_both), None);
 }

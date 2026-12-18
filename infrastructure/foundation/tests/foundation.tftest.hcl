@@ -725,3 +725,28 @@ run "a_slash_16_egress_allowance_is_refused_too" {
 
   expect_failures = [var.hierarchical_firewall_egress_allowed_cidrs]
 }
+
+# R12-SEC-9131 (decision 33.390): the release step's read-only check takes its
+# policy id and name from these outputs, so they must exist where the policy
+# does and be null where it does not.
+run "the_firewall_policy_is_exported_for_the_post_deploy_check_and_null_when_off" {
+  command = plan
+
+  assert {
+    condition     = output.firewall_policy_short_name == "qip-harness-platform"
+    error_message = "The firewall policy's short name is not exported as <prefix>-platform."
+  }
+}
+
+run "no_firewall_policy_exports_null_outputs" {
+  command = plan
+
+  variables {
+    hierarchical_firewall_enabled = false
+  }
+
+  assert {
+    condition     = output.firewall_policy_id == null && output.firewall_policy_short_name == null
+    error_message = "A foundation without the firewall policy exports a policy id or name."
+  }
+}
