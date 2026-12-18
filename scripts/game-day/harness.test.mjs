@@ -26,6 +26,8 @@ import "./ledger-spanner-check.spec.mjs";
 import "./node-independence.spec.mjs";
 // R12-FINOPS-8040: the journal disk is a Hyperdisk and carries the schedule.
 import "../post-deploy/verify-node-disk.spec.mjs";
+// R12-ARCH-9071: the boundary refuses an unapproved change to a guard suite.
+import "../agent-boundary-selfcheck.spec.mjs";
 import { fileURLToPath as urlToPathForDrill } from "node:url";
 
 async function withScratch(fn) {
