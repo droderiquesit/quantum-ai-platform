@@ -7288,11 +7288,11 @@
   {
    "id": "R12-OBS-7115",
    "class": "BUILD",
-   "reason": "Decision 33 (33.193), 2026-12-10: Closes on the deployed collector (built under R12-OBS-10089) with an ingestion proof after deploy.",
-   "work": "Closes on the deployed collector (built under R12-OBS-10089) with an ingestion proof after deploy.",
+   "reason": "Built (sub-agent commit b777f44, merged; this lane re-ran its tests): qip-observability DeploymentKey stamps service, region and cell on every OTLP export and appends a census series of the five signal classes; the drain refuses a URL without region and cell; a pressure test shows a stalled or resetting collector does not slow a 20000-operation emitter. scripts/post-deploy/aiops-ingestion.sh queries the collector and fails a single-binary result, for fewer than five classes, and for a zero class, pinned by aiops_ingestion_check (8 tests, three mutated). This lane fixed a defect in that script: apostrophes inside the colon-question parameter messages made bash swallow the following lines. NOT built: R12-OBS-10089's vendored attested collector module and egress listener; the 33.193 protected patch (ADR 0156 amendment status and QIP_OPENOBSERVE_URL in gitops/tfvars); the qip-fastbrain, qip-api and qip-edge-node feed of the entity graph (apps src patches), with a test per binary.",
+   "work": "R12-OBS-10089 collector module; 33.193 patch; per-binary signal feed for qip-fastbrain, qip-api and qip-edge-node; ingestion proof on a deployed collector.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)",
+   "waits_on": "vendor.yml attestation of the collector image; ADR 0156 amendment; deployment",
+   "reclassified": "2026-12-18, wave 1204 lane B133 (cd694d1f0)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -8140,12 +8140,12 @@
   {
    "id": "R12-REASON-7203",
    "class": "BUILD",
-   "reason": "Decision 33 (33.225, 33.259), 2026-12-10: Apply t5-04-R12-REASON-7203.patch to model-pack-publish.yml in the release step; the model-pack key arrives with the artefact-signing apply.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "reason": "What closes: the release workflow could never publish a reflex package, because t5-04 added the kind input and signing branches but left the path check on data/model-packs/. A companion protected patch splits the check by kind (data/reflex-packages/<name>.json) and updates the guard pin in the same patch, found by running the release sequence, which failed at the pin after l6-sec-9068; it is registered after MODEL-10084 in the workflow sequence and release_step_patches passes (45). reflex_publish_path runs the patch's shell under bash and pins the verbs the workflow calls to the verbs qip reflex-package serves. What does NOT close: no binary consumes a published reflex package (PublishedReflexPackage::load has no production caller; the only callers are qip reflex-package verify and tests), and no export step moves a draft from REFLEX_PACKAGE_DRAFTS_NAMESPACE to data/reflex-packages/. A consumer in qip-edge-node touches the reflex lane's architecture guards (arch_001) and needs a design decision, so it was not built.",
+   "waits_on": "a design decision on where a cell loads a reflex package (the arch_001 independent-reflex guard), then the artefact-signing KMS apply (33.259)",
    "size": "S",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Apply t5-04-R12-REASON-7203.patch to model-pack-publish.yml in the release step; the model-pack key arrives with the artefact-signing apply.",
+   "work": "(a) a production caller of PublishedReflexPackage::load in a binary, with a signed-loads and unsigned/expired-refused test; (b) the draft export step; (c) a post-deploy check; (d) integrated/deployable stay false in R12-M7.json.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -8159,7 +8159,8 @@
      "apply t5-04-R12-REASON-7203.patch (33.225)",
      "artefact_signing KMS apply in dev (33.259)"
     ]
-   }
+   },
+   "reclassified": "2026-12-18, wave 1204 lane B133 (cd694d1f0)"
   },
   {
    "id": "R12-REASON-9005",
