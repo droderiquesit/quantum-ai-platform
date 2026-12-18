@@ -177,6 +177,10 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
             set(&[
                 "roles/aiplatform.user",
                 "roles/monitoring.viewer",
+                // The worker's invoker right on the one gateway service
+                // (R12-SEC-9078): service-scoped, and the only Cloud Run role
+                // the fleet identity holds.
+                "roles/run.invoker",
                 "roles/storage.objectUser",
                 "roles/storage.objectViewer",
             ]),

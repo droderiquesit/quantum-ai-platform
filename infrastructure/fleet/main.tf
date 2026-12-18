@@ -166,6 +166,18 @@ resource "google_cloud_run_v2_service" "gateway" {
       max_instance_count = var.parallelism
     }
 
+    # Every byte the gateway sends goes through the fleet VPC, whose deny rule
+    # leaves it Google's APIs (`aiplatform.googleapis.com` resolves to the
+    # private range here) and nothing on the internet, so a gateway talked
+    # into dialling elsewhere has no route.
+    vpc_access {
+      egress = "ALL_TRAFFIC"
+      network_interfaces {
+        network    = google_compute_network.fleet.name
+        subnetwork = google_compute_subnetwork.fleet.name
+      }
+    }
+
     containers {
       image = var.gateway_image
 

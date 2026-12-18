@@ -46,6 +46,9 @@ through it.
    `private.googleapis.com`, created only with the gateway). The worker
    refuses a gateway address that is not an `https://<service>.run.app`
    address before it writes a ledger reservation.
+   The service's own egress is `ALL_TRAFFIC` through the same VPC, so its
+   only route is Google's APIs (the platform's `security_controls` suite
+   refuses a workload that can reach the internet outside a NAT).
 5. **Off by default, scale to zero.** `gateway_enabled` is false everywhere;
    the service has `min_instance_count = 0` and a `max_instance_count` equal to
    the fleet's parallelism. `worker_may_call_models = false` remains the harder
