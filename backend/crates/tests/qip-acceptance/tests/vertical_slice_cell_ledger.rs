@@ -1117,7 +1117,7 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
         .collect();
     let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(t(0)));
     let store = LedgerStore::open(
-        &scratch("lineage-ledger"),
+        scratch("lineage-ledger"),
         qip_storage::EngineConfig::new(clock),
         LedgerTelemetry::new(Arc::new(Metrics::new("qip-ledgerd"))),
     )?

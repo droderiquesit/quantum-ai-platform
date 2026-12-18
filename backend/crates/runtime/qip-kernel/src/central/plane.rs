@@ -2216,8 +2216,9 @@ impl CentralPlane {
 
     /// Each shipped cell's liquidity claim from the declared floor: the floor
     /// shared out in proportion to what the cells' manifests name, so the
-    /// claims sum to the floor to the unit and no cell is asked for the whole
-    /// of it. Rounded down, which can only make a claim smaller by dust.
+    /// claims never sum past the floor and no cell is asked for the whole of
+    /// it. Truncated to a cent, so the dust left unclaimed is under a cent a
+    /// cell and a claim is never rounded up past its share.
     fn reserve_claims(
         &self,
         manifests: &GrantManifests,
@@ -2245,7 +2246,7 @@ impl CentralPlane {
                 let claim = floor
                     .checked_mul(gross)
                     .and_then(|product| product.checked_div(total))
-                    .map(|share| share.round_dp(2).min(floor))
+                    .map(|share| share.truncate_dp(2).min(floor))
                     .unwrap_or(floor);
                 (
                     cell.clone(),

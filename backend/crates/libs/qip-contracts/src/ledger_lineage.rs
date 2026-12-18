@@ -43,7 +43,7 @@ pub struct Lineage<'a> {
     pub settlement: Option<&'a JournalEntry>,
 }
 
-fn at<'a>(journal: &'a [JournalEntry], sequence: u64) -> Option<&'a JournalEntry> {
+fn at(journal: &[JournalEntry], sequence: u64) -> Option<&JournalEntry> {
     journal.iter().find(|entry| entry.sequence == sequence)
 }
 
