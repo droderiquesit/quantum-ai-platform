@@ -9081,11 +9081,11 @@
   {
    "id": "R12-RISK-3022",
    "class": "BUILD",
-   "reason": "Two of the three code gaps the round-82 note and the classification name are closed: the kernel walks now root every function that mints its gate inline (Platform::submit_released and install_breadth among them), and the copy/decode scan reaches every production type holding a witness, found by what it holds. The field-taint scan is not widened, and ground (a), the mesh halt reached only through qip-api's mesh, still waits on a configured cell.",
-   "work": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
+   "reason": "All five reader r73 build_work items closed in the field-taint scan; ground (a) (CentralPlane::ingest's gated halt reached in production only through qip-api's mesh, which no committed environment configures) is not closable in the tree.",
+   "work": "Ground (a): configure a cell so CentralPlane::ingest's gated halt runs through qip-api's mesh in a committed environment. A reader must try the alias/helper arms with shapes not in the fixture (e.g. aliases bound through a match arm or a tuple, helpers reached through a trait object).",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
+   "waits_on": "A committed environment configuring a cell (release step / owner); then a reader lane.",
+   "reclassified": "2026-12-18, wave 1204 lane B134 (4db3571a086f4f08f9b0b94f0cc7fe3beb41c30f)",
    "reader_2026_12_13_r68": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -9709,11 +9709,11 @@
   {
    "id": "R12-SEC-10201",
    "class": "BUILD",
-   "reason": "ADR 0718 decisions 2 to 4 are built: the pipeline's and the model-pack publish federation refuse a token whose actor matches an agent actor pattern, and the CI and infrastructure accounts are reachable only from named workflows that run the dispatch judge, held by the test the ADR names. ADR 0718 decision 5 keeps the row open: an agent pushing as its person carries no marker and cannot be refused, and no hosted run has yet shown an agent-actor token refused.",
-   "work": "ADR 0718 decision 5's residual: an agent pushing as its person, with no marker, is indistinguishable from that person; closing it needs agents to push under their own GitHub identity (owner). A hosted run showing an agent-actor token refused.",
+   "reason": "No change this lane. ADR 0718 decisions 2-4 are built; the residual (decision 5) needs an owner-provided agent GitHub identity and a hosted run, neither of which exists in the tree.",
+   "work": "Agent GitHub identity (owner) and the hosted refusal run.",
    "size": "M",
-   "waits_on": "The owner (an agent GitHub identity) and a dispatched hosted run after infra.yml up.",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
+   "waits_on": "Owner (agent GitHub identity); dispatched hosted run after infra.yml up.",
+   "reclassified": "2026-12-18, wave 1204 lane B134 (4db3571a086f4f08f9b0b94f0cc7fe3beb41c30f)"
   },
   {
    "id": "R12-SEC-7014",
@@ -9776,11 +9776,11 @@
   {
    "id": "R12-SEC-9064",
    "class": "BUILD",
-   "reason": "Not built in this lane (size L, ranked 27th of the plan). No code changed for this row.",
-   "work": "The classification's work, unchanged: draft the ADR (the scout zone gets its own VPC with no peering, VPN or route; its project waits for the second region), build that network, its egress router and a Google API grant in modules/trust-zones (which still maps ingestion-discovery to var.service_network_id), and add mutation-verified peering, VPN and route checks to egress.rs; mutation-verify the 2026-11-14 tests.",
+   "reason": "The module seam is built (scout_network_id places only ingestion-discovery on its own network and refuses a shared one); the VPC, its router/NAT, peering/VPN/route checks and the Google API grant are not.",
+   "work": "modules/network: create the scout VPC; its Cloud Router/NAT and a Google API grant; root wiring (root variables.tf is protected: needs a patch); egress.rs peering/VPN/route checks naming the scout network (non-vacuous only once it exists); mutation-verify the 2026-11-14 tests.",
    "size": "L",
-   "waits_on": "A builder; ADR numbering by the orchestrator.",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
+   "waits_on": "A builder for modules/network and a protected-path patch; ADR numbering by the orchestrator.",
+   "reclassified": "2026-12-18, wave 1204 lane B134 (4db3571a086f4f08f9b0b94f0cc7fe3beb41c30f)"
   },
   {
    "id": "R12-SEC-9065",

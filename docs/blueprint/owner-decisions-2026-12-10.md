@@ -2773,3 +2773,34 @@ reviewer refused.
     configuration.
 
   Review: none needed. Rows: R12-OBS-9162.
+
+- **33.388** R12-RISK-3022's ground (a) stays open until a committed
+  environment configures a cell. Lane B134 closed the field-taint scan's
+  three evasions, but the mesh halt is still reached only through
+  `qip-api`'s mesh. A clean scan alone does not make the row COMPLETE.
+
+  Review: none needed. Rows: R12-RISK-3022.
+
+- **33.389** Agents push under a dedicated GitHub machine identity whose
+  login matches the actor pattern ADR 0718 refuses. Creating that
+  identity and running the hosted refusal once are owner release acts.
+  A push made under a person's own login stays undetectable by that
+  check, and is reported rather than closed.
+
+  Review: none needed. Rows: R12-SEC-10201.
+
+- **33.390** The folder egress floor turns on when the owner applies the
+  foundation root. Before then, any venue, peer or vendor range is
+  recorded in both `external_egress` and
+  `hierarchical_firewall_egress_allowed_cidrs`; a range in only one list
+  is refused.
+
+  Review: none needed. Rows: R12-SEC-9131.
+
+- **33.391** The scout zone gets a VPC of its own, as lane B134's draft
+  `docs/blueprint/lanes/wave1204-B134-adr-scout-zone-network.md`
+  proposes: no peering, no VPN and no custom route to Reflex, Fabric or
+  Service. The orchestrator numbers the ADR in the round that builds the
+  scout VPC, router, NAT and root wiring.
+
+  Review: none needed. Rows: R12-SEC-9064.
