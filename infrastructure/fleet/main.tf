@@ -57,8 +57,12 @@ locals {
   # project, so it cannot reach another bucket.
   worker_project_roles = concat(
     ["roles/monitoring.viewer"],
-    var.worker_may_call_models ? ["roles/aiplatform.user"] : [],
+    var.worker_may_call_models && !var.gateway_enabled ? ["roles/aiplatform.user"] : [],
   )
+
+  # R12-SEC-9078 (33.270): with the gateway enabled the one `aiplatform.user`
+  # binding is the gateway's. The same harder stop removes it.
+  gateway_project_roles = var.gateway_enabled && var.worker_may_call_models ? ["roles/aiplatform.user"] : []
 
   # The worker's bucket authority, narrowed by object prefix (ADR 0102
   # amendment, item 3). It reads its packets and the kill switch, and it
@@ -113,6 +117,84 @@ resource "google_project_iam_member" "worker" {
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.worker.email}"
+}
+
+# The model gateway (R12-SEC-9078, decision 33.270). Everything below exists
+# only under `gateway_enabled`, default false, so a plan that does not ask for
+# it creates and changes nothing. The failure prevented: a gateway that is a
+# library any holder of `aiplatform.user` can skip. Here the worker does not
+# hold the right, so a model call that does not pass the service fails at
+# Google for want of a grant.
+resource "google_service_account" "gateway" {
+  count = var.gateway_enabled ? 1 : 0
+
+  account_id   = "fleet-gateway"
+  display_name = "Fleet model gateway (R12-SEC-9078): the only identity that calls Vertex AI"
+}
+
+resource "google_project_iam_member" "gateway" {
+  for_each = var.gateway_enabled ? toset(local.gateway_project_roles) : toset([])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.gateway[0].email}"
+}
+
+# Scale to zero, a small ceiling, internal ingress only (the worker reaches it
+# over the fleet VPC), and the project's Binary Authorization policy like the
+# Job. The upstream project is the service's own and is never taken from a
+# request.
+resource "google_cloud_run_v2_service" "gateway" {
+  count = var.gateway_enabled && var.gateway_image != null ? 1 : 0
+
+  name                = "fleet-gateway"
+  location            = var.region
+  labels              = local.labels
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  deletion_protection = false
+
+  binary_authorization {
+    use_default = true
+  }
+
+  template {
+    service_account = google_service_account.gateway[0].email
+    labels          = local.labels
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.parallelism
+    }
+
+    containers {
+      image = var.gateway_image
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "256Mi"
+        }
+      }
+
+      env {
+        name  = "ALGORIK_WORKER_VERTEX_PROJECT"
+        value = var.project_id
+      }
+    }
+  }
+
+  depends_on = [google_project_service.api]
+}
+
+# The worker may invoke this one service and nothing else in Cloud Run.
+resource "google_cloud_run_v2_service_iam_member" "worker_invokes_gateway" {
+  count = var.gateway_enabled && var.gateway_image != null ? 1 : 0
+
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.gateway[0].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.worker.email}"
 }
 
 resource "google_storage_bucket" "fleet" {
@@ -313,6 +395,40 @@ resource "google_dns_record_set" "wildcard_googleapis" {
   rrdatas      = ["private.googleapis.com."]
 }
 
+# The gateway's address from inside the fleet VPC (R12-SEC-9078). A service
+# with internal-only ingress is reached from a VPC through Private Google
+# Access, and `*.run.app` has to resolve to the same private range as
+# `googleapis.com` does here; without this the worker could not reach the one
+# service it is allowed to, and the egress deny rule would be doing the right
+# thing for the wrong reason. Present only with the gateway, and no firewall
+# change is needed: the destination is the range the allow rule already names.
+resource "google_dns_managed_zone" "run_app" {
+  count = var.gateway_enabled ? 1 : 0
+
+  name       = "fleet-runapp"
+  dns_name   = "run.app."
+  visibility = "private"
+  labels     = local.labels
+
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.fleet.id
+    }
+  }
+
+  depends_on = [google_project_service.api]
+}
+
+resource "google_dns_record_set" "wildcard_run_app" {
+  count = var.gateway_enabled ? 1 : 0
+
+  managed_zone = google_dns_managed_zone.run_app[0].name
+  name         = "*.run.app."
+  type         = "CNAME"
+  ttl          = 300
+  rrdatas      = ["private.googleapis.com."]
+}
+
 # The one repository the worker image is pushed to. The worker identity holds
 # no role on it: Cloud Run's own service agent pulls the image, so a worker
 # can neither push an image nor read another one.
@@ -399,6 +515,13 @@ resource "google_cloud_run_v2_job" "fleet" {
         env {
           name  = "FLEET_SLOT_USD_CAP"
           value = tostring(var.per_slot_usd_cap)
+        }
+        dynamic "env" {
+          for_each = var.gateway_enabled && var.gateway_image != null ? [1] : []
+          content {
+            name  = "FLEET_MODEL_GATEWAY_URL"
+            value = google_cloud_run_v2_service.gateway[0].uri
+          }
         }
       }
     }
