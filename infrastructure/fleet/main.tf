@@ -206,7 +206,10 @@ resource "google_cloud_run_v2_service_iam_member" "worker_invokes_gateway" {
   location = var.region
   name     = google_cloud_run_v2_service.gateway[0].name
   role     = "roles/run.invoker"
-  member   = "serviceAccount:${google_service_account.worker.email}"
+  # Built from the account id rather than read from the resource, so a plan
+  # knows it and a test can say whose binding this is (the account id is the
+  # one `google_service_account.worker` is created with).
+  member = "serviceAccount:${google_service_account.worker.account_id}@${var.project_id}.iam.gserviceaccount.com"
 }
 
 resource "google_storage_bucket" "fleet" {

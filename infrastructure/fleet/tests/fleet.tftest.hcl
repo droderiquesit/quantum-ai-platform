@@ -496,25 +496,7 @@ run "with_the_gateway_enabled_aiplatform_user_is_the_gateways_and_the_worker_has
 }
 
 run "the_gateway_service_is_internal_only_scales_to_zero_and_only_the_worker_may_invoke_it" {
-  # An apply against the mocked provider: it creates nothing anywhere, and it
-  # is what gives an identity's email, and so the binding naming it, a value.
-  command = apply
-
-  # A plan against a mocked provider leaves a service account's email unknown,
-  # and an unknown cannot be compared. Two different values let the assertion
-  # below tell the worker's binding from the gateway's.
-  override_resource {
-    target = google_service_account.worker
-    values = {
-      email = "worker-identity@algorik-platform-dev.iam.gserviceaccount.com"
-    }
-  }
-  override_resource {
-    target = google_service_account.gateway[0]
-    values = {
-      email = "gateway-identity@algorik-platform-dev.iam.gserviceaccount.com"
-    }
-  }
+  command = plan
 
   variables {
     gateway_enabled = true
@@ -532,7 +514,7 @@ run "the_gateway_service_is_internal_only_scales_to_zero_and_only_the_worker_may
   }
 
   assert {
-    condition     = length(output.gateway_invokers) == 1 && output.gateway_invokers[0] == "serviceAccount:worker-identity@algorik-platform-dev.iam.gserviceaccount.com"
+    condition     = length(output.gateway_invokers) == 1 && output.gateway_invokers[0] == "serviceAccount:fleet-worker@algorik-platform-dev.iam.gserviceaccount.com"
     error_message = "the worker identity, and no one else, may invoke the gateway"
   }
 }
