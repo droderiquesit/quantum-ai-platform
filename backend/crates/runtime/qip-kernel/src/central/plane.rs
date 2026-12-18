@@ -2236,6 +2236,16 @@ impl CentralPlane {
         Ok(())
     }
 
+    /// The treasury's unfunded requirement the plane was last told of, if any.
+    pub fn funding_requirement(&self) -> Option<Decimal> {
+        self.funding_requirement
+    }
+
+    /// The collateral calls' shortfall the plane was last told of, if any.
+    pub fn collateral_shortfall(&self) -> Option<Decimal> {
+        self.collateral_shortfall
+    }
+
     /// State the collateral calls' shortfall
     /// (`CrossMarginReview::call_shortfall`), or withdraw it with `None`.
     /// Negative is refused.
