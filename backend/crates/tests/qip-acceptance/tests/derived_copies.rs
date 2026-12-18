@@ -404,3 +404,139 @@ fn no_production_source_reaches_the_warehouse_client_through_a_grouped_import() 
          warehouse is a derived copy and no decision may read from it"
     );
 }
+
+// --- R12-LEDGER-8138: the remaining derived-copy detectors -----------------
+
+/// Renames the mesh crate, so `m::bigquery::BigQueryWarehouse` names neither
+/// `qip_mesh::bigquery` nor the client type the name scans look for:
+/// `use qip_mesh as m;`, `extern crate qip_mesh as m;`, or the group form
+/// `use qip_mesh::{self as m};`. The rename is the way the earlier detectors
+/// were walked around once (the grouped import), so it is refused outright
+/// rather than chased through each later spelling.
+fn aliases_the_mesh_crate(code: &str) -> bool {
+    code.contains("qip_mesh as ") || code.contains("qip_mesh::{self as ")
+}
+
+/// Names the warehouse's staging prefix, the Cloud Storage path a batch is
+/// written under before it is loaded. Reading a staged batch back is reading
+/// the derived copy by another door.
+fn names_the_warehouse_staging(code: &str) -> bool {
+    code.contains("warehouse-staging/") || names_in_code(code, "STAGING_PREFIX")
+}
+
+/// Calls Pub/Sub or Dataflow: a change stream is forwarded to a topic and a
+/// Dataflow job reads it into the warehouse, so a decision path that consumed
+/// either would read the derived copy before it was a table.
+fn reaches_pubsub_or_dataflow(code: &str) -> bool {
+    code.contains("pubsub.googleapis.com")
+        || code.contains("dataflow.googleapis.com")
+        || code.contains("/v1b3/projects/")
+        || code.contains("/subscriptions/") && code.contains(":pull")
+}
+
+/// Names the Memorystore client, which is a cache keyed by whatever a caller
+/// wrote and so a derived copy of any balance written to it.
+fn names_the_redis_client(code: &str) -> bool {
+    names_in_code(code, "RedisKeyValueStore") || code.contains("qip_storage::redis")
+}
+
+/// The one production source that defines the staging prefix and writes under
+/// it. Its crate's composition root may print it; no other crate may name it.
+const STAGING_OWNER: &str = "backend/crates/apps/qip-deepbrain/src/warehouse.rs";
+
+/// R12-LEDGER-8138's remaining detectors: a renamed mesh crate, the staging
+/// prefix, Pub/Sub and Dataflow, and the Memorystore client. Each detector is
+/// first run against a seeded fixture so one that can no longer fire fails
+/// here rather than passing every tree; each is then run over every
+/// production source.
+///
+/// Mutations (each fails this test naming the file, then removed): add
+/// `use qip_mesh as m;` to a kernel source; add
+/// `const S: &str = "warehouse-staging/x";` to a kernel source; add
+/// `const H: &str = "pubsub.googleapis.com";` to a kernel source; add
+/// `use qip_storage::redis::RedisKeyValueStore;` to a kernel source.
+#[test]
+fn no_production_source_aliases_the_mesh_crate_names_the_staging_prefix_calls_pubsub_or_dataflow_or_names_the_redis_client()
+ {
+    assert!(aliases_the_mesh_crate("use qip_mesh as m;"));
+    assert!(aliases_the_mesh_crate(
+        "use qip_mesh::{self as m, config::X};"
+    ));
+    assert!(!aliases_the_mesh_crate("use qip_mesh::config::MeshConfig;"));
+    assert!(names_the_warehouse_staging(
+        "let key = format!(\"warehouse-staging/{}\", batch);"
+    ));
+    assert!(names_the_warehouse_staging("let p = STAGING_PREFIX;"));
+    assert!(!names_the_warehouse_staging(
+        "Err(\"see `STAGING_PREFIX` in the sink\")"
+    ));
+    assert!(reaches_pubsub_or_dataflow(
+        "client.post(\"https://pubsub.googleapis.com/v1/projects/p/topics/t:publish\")"
+    ));
+    assert!(reaches_pubsub_or_dataflow(
+        "access.request(Method::Post, \"/v1b3/projects/p/locations/l/jobs\")"
+    ));
+    assert!(!reaches_pubsub_or_dataflow(
+        "\"the name `pubsub` is refused as a broker\""
+    ));
+    assert!(names_the_redis_client(
+        "let store = qip_storage::redis::RedisKeyValueStore::connect(c, n)?;"
+    ));
+    assert!(!names_the_redis_client("// a Redis-compatible cache"));
+
+    let sources = production_sources();
+    assert!(
+        sources.len() > 100,
+        "premise: the walk reads the workspace's production sources, found {}",
+        sources.len()
+    );
+    assert!(
+        sources
+            .iter()
+            .any(|(path, code)| path == STAGING_OWNER && names_the_warehouse_staging(code)),
+        "premise: the sink that owns the staging prefix names it, so the scan sees a use"
+    );
+    assert!(
+        sources.iter().any(
+            |(path, code)| path.starts_with("backend/crates/libs/qip-storage/src/")
+                && names_the_redis_client(code)
+        ),
+        "premise: the Memorystore client's own crate names it, so the scan sees a use"
+    );
+
+    let outside = |detector: fn(&str) -> bool, allowed: &dyn Fn(&str) -> bool| -> Vec<String> {
+        sources
+            .iter()
+            .filter(|(path, code)| detector(code) && !allowed(path))
+            .map(|(path, _)| path.clone())
+            .collect()
+    };
+    let aliases = outside(aliases_the_mesh_crate, &|_| false);
+    assert!(
+        aliases.is_empty(),
+        "production sources rename the mesh crate, which hides the warehouse client from the \
+         name scans: {aliases:?}"
+    );
+    // The sink's own crate may name it: `main.rs` prints it in the start-up
+    // banner and reads nothing back.
+    let staging = outside(names_the_warehouse_staging, &|path| {
+        path.starts_with("backend/crates/apps/qip-deepbrain/src/")
+    });
+    assert!(
+        staging.is_empty(),
+        "production sources outside the warehouse sink name its staging prefix: {staging:?}"
+    );
+    let flows = outside(reaches_pubsub_or_dataflow, &|_| false);
+    assert!(
+        flows.is_empty(),
+        "production sources call Pub/Sub or Dataflow, which carry a derived copy: {flows:?}"
+    );
+    let redis = outside(names_the_redis_client, &|path| {
+        path.starts_with("backend/crates/libs/qip-storage/src/")
+    });
+    assert!(
+        redis.is_empty(),
+        "production sources outside qip-storage name the Memorystore client; a cache is a \
+         derived copy and no decision reads a balance from it: {redis:?}"
+    );
+}

@@ -147,6 +147,18 @@ pub struct CrossMarginReview {
 }
 
 impl CrossMarginReview {
+    /// What must be posted to bring every called venue back to its own
+    /// maintenance: the sum of each call's negative excess
+    /// ([`DomainCoverage::is_call`]). Zero when no venue is called. The
+    /// capital coordinator claims it from the shipped shares
+    /// (R12-CAPITAL-9047).
+    pub fn call_shortfall(&self) -> Decimal {
+        self.coverage
+            .iter()
+            .filter(|coverage| coverage.is_call())
+            .fold(Decimal::ZERO, |sum, coverage| sum - coverage.excess())
+    }
+
     /// Gross carried at venues with no statement.
     pub fn unobserved_gross(&self) -> Decimal {
         self.unobserved.iter().map(|gap| gap.gross).sum()
@@ -577,6 +589,25 @@ mod tests {
             .expect("review");
         assert_eq!(clear.cover_observed, dec!("105000"));
         assert!(clear.calls.is_empty());
+    }
+
+    #[test]
+    fn the_call_shortfall_is_the_cover_missing_and_zero_when_nothing_is_called() {
+        // R12-CAPITAL-9047: the collateral claim is what the called venues
+        // lack. 130,000 of securities is 91,000 after the haircut against
+        // 100,000 of maintenance, so 9,000 is missing; at a mark that clears
+        // the haircut nothing is.
+        let figures = aggregates(&[("AAA", "XNYS", "400000")]);
+        let short: BTreeMap<_, _> = [statement("XNYS", "AAA", "130000")].into_iter().collect();
+        let called = super::review(&short, &figures, &MarginModel::default(), Currency::USD)
+            .expect("review");
+        assert_eq!(called.calls.len(), 1, "premise: the venue is called");
+        assert_eq!(called.call_shortfall(), dec!("9000"));
+        let generous: BTreeMap<_, _> = [statement("XNYS", "AAA", "150000")].into_iter().collect();
+        let clear = super::review(&generous, &figures, &MarginModel::default(), Currency::USD)
+            .expect("review");
+        assert!(clear.calls.is_empty(), "premise: no call");
+        assert_eq!(clear.call_shortfall(), Decimal::ZERO);
     }
 
     #[test]

@@ -869,6 +869,11 @@ module "execution_node" {
   machine_type = each.value.machine_type
   boot_image   = each.value.boot_image
 
+  # R12-FINOPS-8040: the journal disk is covered from creation. A schedule is
+  # regional, so a node in another region gets null rather than a policy the
+  # API would refuse at apply; its own regional schedule is the next slice.
+  journal_snapshot_policy = each.value.region == var.region ? module.backup.snapshot_schedule_id : null
+
   create_egress_nat = each.value.create_egress_nat
 
   # Observed before it takes anything. ADR 0020 step 3. Not a tfvars value:

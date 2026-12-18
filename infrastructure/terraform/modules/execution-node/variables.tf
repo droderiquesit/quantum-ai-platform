@@ -194,6 +194,36 @@ variable "boot_disk_type" {
   }
 }
 
+variable "journal_snapshot_policy" {
+  description = <<-EOT
+    The self-link of the disk snapshot schedule (`modules/backup`'s
+    `snapshot_schedule_id`) attached to the node's journal disk when the group
+    creates it.
+
+    R12-FINOPS-8040: the schedule used to be attached by a command an operator
+    ran after every first boot and every replacement
+    (`snapshot_attachment_command`), and "until it has been run for a given
+    disk, that disk is covered by nothing". The template's disk block takes
+    `resource_policies`, so the group attaches the schedule when it creates the
+    disk and a replaced node is covered from its first second. Null attaches
+    nothing, which is the state of a node whose region holds no schedule: a
+    resource policy is regional, and a policy in another region is refused at
+    apply, so the caller passes null rather than a policy that cannot attach.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.journal_snapshot_policy == null || can(regex("^projects/[^/]+/regions/[^/]+/resourcePolicies/[^/]+$", coalesce(var.journal_snapshot_policy, "-")))
+    error_message = "journal_snapshot_policy must be a resource policy id of the form projects/<project>/regions/<region>/resourcePolicies/<name>, or null."
+  }
+
+  validation {
+    condition     = var.journal_snapshot_policy == null || can(regex("/regions/${var.region}/", coalesce(var.journal_snapshot_policy, "-")))
+    error_message = "journal_snapshot_policy is in a different region from the node. A snapshot schedule attaches only to a disk in its own region, and the refusal would arrive at apply; pass null, or the schedule of ${var.region}."
+  }
+}
+
 variable "boot_image" {
   description = <<-EOT
     The self-link of the image the node boots, pinned to one image.

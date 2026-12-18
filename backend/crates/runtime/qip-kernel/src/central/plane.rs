@@ -845,6 +845,16 @@ pub struct CentralPlane {
     /// (R12-CAPITAL-9047, ADR 0230). Empty until a caller hands them over;
     /// an empty set leaves the allocation lines alone.
     coordinator_claims: BTreeMap<String, Vec<qip_capital::coordinator::CapitalProposal>>,
+    /// The treasury's declared liquidity floor, which the coordinator claims
+    /// from the shipped shares as a liquidity proposal (R12-CAPITAL-9047).
+    /// `None` is "not declared", which claims nothing and is not zero.
+    reserve_floor: Option<Decimal>,
+    /// The treasury's unfunded requirement and the collateral calls'
+    /// shortfall, each claimed from the shipped shares pro rata
+    /// (R12-CAPITAL-9047, decisions 33.363). `None` is "not read", which
+    /// claims nothing and is not zero.
+    funding_requirement: Option<Decimal>,
+    collateral_shortfall: Option<Decimal>,
     /// Every cell's settlement from the last manifest decision, in cell
     /// order, or why that cell's claims could not be settled.
     coordination:
@@ -1105,6 +1115,9 @@ impl CentralPlane {
             society: std::sync::Mutex::new(Vec::new()),
             last_grants: std::sync::Mutex::new(None),
             coordinator_claims: BTreeMap::new(),
+            reserve_floor: None,
+            funding_requirement: None,
+            collateral_shortfall: None,
             coordination: BTreeMap::new(),
             issuer: EnvelopeIssuer::new(signing_secret.to_vec(), CENTRAL_KEY_ID)?,
             compliance: CompliancePlane::new(
@@ -2194,6 +2207,104 @@ impl CentralPlane {
         Ok(())
     }
 
+    /// State the treasury's liquidity floor for the coordinator, or withdraw
+    /// it with `None`. A negative floor is refused here so a bad figure never
+    /// replaces a good one.
+    pub fn set_reserve_floor(&mut self, floor: Option<Decimal>) -> Result<()> {
+        if let Some(floor) = floor
+            && floor.is_negative()
+        {
+            return Err(Error::invalid(format!(
+                "the reserve floor is {floor}; a floor is zero or more"
+            )));
+        }
+        self.reserve_floor = floor;
+        Ok(())
+    }
+
+    /// State the treasury's unfunded requirement (`Treasury::fund_plan`'s
+    /// refused amounts), or withdraw it with `None`. Negative is refused.
+    pub fn set_funding_requirement(&mut self, amount: Option<Decimal>) -> Result<()> {
+        if let Some(amount) = amount
+            && amount.is_negative()
+        {
+            return Err(Error::invalid(format!(
+                "the funding requirement is {amount}; a requirement is zero or more"
+            )));
+        }
+        self.funding_requirement = amount;
+        Ok(())
+    }
+
+    /// State the collateral calls' shortfall
+    /// (`CrossMarginReview::call_shortfall`), or withdraw it with `None`.
+    /// Negative is refused.
+    pub fn set_collateral_shortfall(&mut self, amount: Option<Decimal>) -> Result<()> {
+        if let Some(amount) = amount
+            && amount.is_negative()
+        {
+            return Err(Error::invalid(format!(
+                "the collateral shortfall is {amount}; a shortfall is zero or more"
+            )));
+        }
+        self.collateral_shortfall = amount;
+        Ok(())
+    }
+
+    /// Each shipped cell's liquidity, collateral and funding claims from the
+    /// pooled figures: each shared out in proportion to what the cells'
+    /// manifests name, so a figure's claims never sum past it and no cell is
+    /// asked for the whole of it. Truncated to a cent, so the dust left unclaimed is under a cent a
+    /// cell and a claim is never rounded up past its share.
+    fn reserve_claims(
+        &self,
+        manifests: &GrantManifests,
+    ) -> BTreeMap<String, Vec<qip_capital::coordinator::CapitalProposal>> {
+        use qip_capital::coordinator::{CapitalProposal, Claim, pro_rata};
+        let weights: BTreeMap<String, Decimal> = manifests
+            .decisions()
+            .iter()
+            .filter_map(|(cell, decision)| match decision {
+                ManifestDecision::Ship(share) => Some((cell.clone(), share.named_gross())),
+                ManifestDecision::Withhold(_) => None,
+            })
+            .collect();
+        let mut claims: BTreeMap<String, Vec<CapitalProposal>> = BTreeMap::new();
+        for (claim, source, total) in [
+            (
+                Claim::Liquidity,
+                "treasury-reserve-floor",
+                self.reserve_floor,
+            ),
+            (
+                Claim::Collateral,
+                "collateral-call-shortfall",
+                self.collateral_shortfall,
+            ),
+            (
+                Claim::Funding,
+                "treasury-unfunded-requirement",
+                self.funding_requirement,
+            ),
+        ] {
+            let Some(total) = total else { continue };
+            // A total the shares cannot be computed for claims nothing: the
+            // setters refuse a negative one, and an overflow here would be a
+            // figure no grant could meet anyway.
+            let Ok(shares) = pro_rata(total, &weights) else {
+                continue;
+            };
+            for (cell, amount) in shares {
+                claims.entry(cell).or_default().push(CapitalProposal {
+                    claim,
+                    source: source.to_string(),
+                    amount,
+                });
+            }
+        }
+        claims
+    }
+
     /// Every cell's settlement from the last manifest decision.
     pub fn coordination(
         &self,
@@ -2212,6 +2323,7 @@ impl CentralPlane {
         &self,
         manifests: &GrantManifests,
         plan: Option<&AllocationPlan>,
+        reserve: &BTreeMap<String, Vec<qip_capital::coordinator::CapitalProposal>>,
     ) -> BTreeMap<String, std::result::Result<Vec<qip_capital::coordinator::Settled>, String>> {
         use qip_capital::coordinator::{CapitalProposal, Claim, settle};
         manifests
@@ -2233,6 +2345,7 @@ impl CentralPlane {
                     .get(cell)
                     .cloned()
                     .unwrap_or_default();
+                proposals.extend(reserve.get(cell).cloned().unwrap_or_default());
                 if let Some(plan) = plan {
                     proposals.extend(
                         plan.allocations
@@ -2527,10 +2640,42 @@ impl CentralPlane {
             }
             Err(refusal) => (None, Err(refusal)),
         };
-        let manifests = GrantManifests::decide(cells, partitioned);
+        let mut manifests = GrantManifests::decide(cells, partitioned);
         // The coordinator settles against the manifests just decided, so the
         // grant it reads is the share that ships, never a second reading.
-        self.coordination = self.coordinate(&manifests, plan.as_ref());
+        let reserve = self.reserve_claims(&manifests);
+        self.coordination = self.coordinate(&manifests, plan.as_ref(), &reserve);
+        // What ships reads the settlement (ADR 0230 consequence): a cell
+        // whose grant the liquidity, collateral and funding claims took part
+        // of is named only the grants that fit in what they left. Only ever
+        // narrows, and with no such claim nothing moves.
+        let available: BTreeMap<String, Decimal> = manifests
+            .decisions()
+            .iter()
+            .filter_map(|(cell, decision)| {
+                let ManifestDecision::Ship(share) = decision else {
+                    return None;
+                };
+                let Some(Ok(settled)) = self.coordination.get(cell) else {
+                    return None;
+                };
+                let paid_ahead = settled
+                    .iter()
+                    .filter(|line| {
+                        line.proposal.claim != qip_capital::coordinator::Claim::Allocation
+                    })
+                    .fold(Decimal::ZERO, |sum, line| sum + line.granted);
+                Some((
+                    cell.clone(),
+                    share
+                        .named_gross()
+                        .checked_sub(paid_ahead)
+                        .unwrap_or(Decimal::ZERO)
+                        .max(Decimal::ZERO),
+                ))
+            })
+            .collect();
+        manifests.narrow(&available);
         manifests
     }
 
