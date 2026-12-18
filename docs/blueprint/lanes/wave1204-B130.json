@@ -1,0 +1,64 @@
+{
+  "lane": "B130",
+  "branch": "wave1204-B130",
+  "base": "0b0937bab65d43b47ef40a80b2b339426e1378f3",
+  "rows": [
+    {
+      "id": "R12-FABRIC-10077",
+      "claim": "BLOCKED",
+      "reason": "Decision 33.343 item 14 (the protected release patch, the token-generation command, the status text) depends on items 1-13, and none of them is in the base this lane was given. Checked on 0b0937bab: no docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-patches.md and no ORCH patch file; no docs/adr/0757-*; no spine_carrier, spine_keyed_infrastructure or spine_release suite under qip-acceptance/tests; no QIP_MESH_SERVE anywhere in backend/, infrastructure/ or docs/ (grep -rl QIP_MESH_SERVE); qip-api/src/mesh.rs has CELLS_VARIABLE = QIP_MESH_CELLS only, no keyed mode; no THE_KEYED_SPINE_AWAITS_ITS_RELEASE row in manifest_wiring.rs; no run.app zone or qip-mesh-token secret variable. Only decision 33.343, round 57 and the pre-existing QIP_MESH_CELLS seam are present. A patch setting QIP_MESH_SERVE=keyed would name a variable no binary reads, and none of the suites it must pass exist to run, so nothing was written under this row rather than a patch that could not be proven.",
+      "code": "none",
+      "caller": "none",
+      "tests": [],
+      "mutations": [],
+      "commands": [],
+      "remaining": [
+        "The protected release patch wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch, its registration in release_step_patches.rs and its text in wave1210-release-step.md under 33.343",
+        "a_committed_configuration_arms_the_spine_sender in event_fabric_catalogue.rs, run against the patched tree",
+        "The committed command that generates each cell's mesh token and its SHA-256 line (token to a mode 0600 file, only '<cell> <sha256>' printed)",
+        "Status text in wave1204-ORCH-R12-FABRIC-10077-patches.md",
+        "The post-deploy read-only check script for 33.343's release proof"
+      ],
+      "waits_on": [
+        "The branch holding items 1-13 (libraries, spine_carrier, spine_keyed_infrastructure and spine_release suites, run.app zone and mesh-token secrets, the three ORCH apps patches, ADR 0757) merged into the integration branch, or this lane re-based onto it. Where those commits live was not discoverable from here: git ls-remote shows no ORCH branch."
+      ],
+      "release_step_acts": [],
+      "post_deploy_check": "not written: it is 33.343's release proof (200 with and 403 without an ID token, another cell's token refused, run.app chain at a pinned root, grant, policy and halt verified at the cell within one cycle plus one second, one qip-api instance) and needs the keyed mode to exist to be written against",
+      "decisions_proposed": []
+    }
+  ],
+  "defects_closed": [
+    {
+      "id": "broker-startup-omits-health-listen",
+      "rows": ["R12-FABRIC-8076", "R12-FABRIC-7136"],
+      "note": "A defect closed, not a row closed. qip-fabricd's Config::parse_with requires QIP_EVENT_FABRIC_HEALTH_LISTEN and infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl did not write it, so a broker started from the template stopped before binding a port. The template now writes QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${broker_health_port}; the module gains broker_health_port (default 9201, 1025-65535, validated different from broker_port, which qip-fabricd also refuses). Loopback because the module has no health check and no firewall rule for any health port (grep -n -i 'health\\|firewall' main.tf shows only the Reflex ingress on broker_port), so the restrictive default binds where nothing remote can reach it; a remote scrape needs its own reviewed rule.",
+      "code": [
+        "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl",
+        "infrastructure/terraform/modules/event-fabric-broker/variables.tf",
+        "infrastructure/terraform/modules/event-fabric-broker/main.tf"
+      ],
+      "tests": [
+        "qip-acceptance/tests/fabric_broker_environment.rs::the_broker_startup_script_writes_every_variable_the_broker_requires",
+        "qip-acceptance/tests/fabric_broker_environment.rs::the_broker_health_listener_is_loopback_and_not_the_protocol_port"
+      ],
+      "mutations": [
+        "Deleted the QIP_EVENT_FABRIC_HEALTH_LISTEN line from startup.sh.tftpl: both tests FAILED (\"qip-fabricd requires [\\\"QIP_EVENT_FABRIC_HEALTH_LISTEN\\\"] and ... does not write them\"; \"one health listener line: []\"). Restored byte-for-byte (cp from backup, git diff shows the one added line), both pass: test result: ok. 2 passed."
+      ],
+      "open_findings": [
+        "QIP_EVENT_FABRIC_PARTITIONS is required by qip-fabricd and the template never writes it. Not fixed: the value is decision 33.138 / R12-FABRIC-9182's (changing it on an existing data directory changes which partition every key routes to). The test lists it in KNOWN_GAPS and asserts it is still absent, so closing it forces the list entry out.",
+        "QIP_EVENT_FABRIC_IDENTITIES_FILE is required always and written only under has_identities, so a broker module given no identities cannot start. Not fixed: decision 33.331 owns the producers. KNOWN_GAPS asserts it is still a conditional write."
+      ],
+      "terraform": "terraform is not installed in this environment (terraform: command not found). terraform fmt -check, terraform validate and the module's terraform test (tests/*.tftest.hcl) did NOT run. The variable and template edits are unverified by Terraform; run them before release."
+    }
+  ],
+  "paper_trading_layers": "Untouched: Terraform's variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the type-level Cell constructor and Determinism::Required arm. No order path, risk limit or autonomy value was read or changed; nothing was enabled, applied or deployed, execution_nodes_enabled is unchanged, no cloud project was read.",
+  "gates": [
+    {"run": "cd backend && cargo fmt --all --check", "result": "exit 0, no output"},
+    {"run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings", "result": "Finished `dev` profile, no warnings (first run failed on expect_used in the new test; fixed with the suite-standard allow header and re-run clean)"},
+    {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"},
+    {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
+    {"run": "cd backend && cargo test -p qip-acceptance --no-fail-fast", "result": "280 test binaries, 1992 passed, 0 failed (summed over the `test result:` lines; run on the branch head, which has no release patch to chain)"},
+    {"run": "terraform fmt -check / validate / test", "result": "did not run: terraform not installed"},
+    {"run": "scratch tree with the full chain plus the release patch", "result": "did not run: no release patch exists (blocked, see row)"}
+  ]
+}
