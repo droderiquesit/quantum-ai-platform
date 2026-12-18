@@ -52,6 +52,12 @@ pub const INSTANCE_VARIABLE: &str = "QIP_MANIFEST_SPANNER_INSTANCE";
 pub const DATABASE_VARIABLE: &str = "QIP_MANIFEST_SPANNER_DATABASE";
 pub const TABLE_VARIABLE: &str = "QIP_MANIFEST_SPANNER_TABLE";
 
+/// The registry's own table, created by `modules/data` beside the ledger's
+/// (`source_manifest_kv`, the `KV_TABLE_DDL` shape). The deployed deep brain
+/// names no table, so this is the one it uses; the variable above exists for a
+/// second registry or a test database.
+pub const DEFAULT_TABLE: &str = "source_manifest_kv";
+
 fn present(lookup: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     lookup(name)
         .map(|v| v.trim().to_string())
@@ -107,9 +113,8 @@ pub fn from_lookup(
         super::spanner::SpannerDatabase::new(&project, &instance, &database)?,
         access,
     );
-    if let Some(table) = present(lookup, TABLE_VARIABLE) {
-        config = config.with_table(&table)?;
-    }
+    let table = present(lookup, TABLE_VARIABLE).unwrap_or_else(|| DEFAULT_TABLE.to_string());
+    config = config.with_table(&table)?;
     Ok(Some(SourceManifestRegistry::new(SpannerKv::new(config)?)))
 }
 
