@@ -2,7 +2,7 @@
   "lane": "B136",
   "branch": "wave1204-B136",
   "base": "aba413be0",
-  "head": "pending",
+  "head": "see the commit after 562886d (the lane JSON cannot name its own sha)",
   "rows": [
     {
       "id": "R12-COVERAGE-7149",
