@@ -1,0 +1,251 @@
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+index fda6660..6871051 100644
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -663,6 +663,22 @@ fn run() -> Result<()> {
+         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?
+     {
+         Some(presence) => {
++            // ADR 0120 decision 6: the nonces an earlier run spent, read back
++            // from the event log before anything is served, so a restart
++            // inside a challenge's 120-second life refuses the assertion that
++            // already acted. A log that cannot be read stops the process
++            // rather than serving with a verifier that forgot.
++            let spent = platform
++                .lock()
++                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
++                .spent_operator_nonces()
++                .map_err(|error| {
++                    Error::invalid(format!(
++                        "operator nonces could not be read back from the event log: {}",
++                        error.message()
++                    ))
++                })?;
++            presence.seed_spent(spent)?;
+             api = api.with_operator_presence(Arc::new(presence));
+         }
+         None => eprintln!(
+diff --git a/backend/crates/apps/qip-api/src/presence.rs b/backend/crates/apps/qip-api/src/presence.rs
+index 84ba74d..d0543f2 100644
+--- a/backend/crates/apps/qip-api/src/presence.rs
++++ b/backend/crates/apps/qip-api/src/presence.rs
+@@ -254,6 +254,20 @@ impl OperatorPresence {
+         intent: &ActionIntent,
+         now: Timestamp,
+     ) -> Result<AttestedApproval> {
++        self.attest_spending(request, session, intent, now)
++            .map(|(approval, _spent)| approval)
++    }
++
++    /// [`Self::attest`], and the nonce the assertion spent, for the caller to
++    /// journal before it acts (ADR 0120 decision 6). The verifier has already
++    /// marked the nonce spent in memory; the journal is what a restart reads.
++    pub fn attest_spending(
++        &self,
++        request: &Request,
++        session: &str,
++        intent: &ActionIntent,
++        now: Timestamp,
++    ) -> Result<(AttestedApproval, [u8; 16])> {
+         let challenge = self.check_challenge(request, session)?;
+         let assertion = parse_assertion(request)?;
+         let approval = self
+@@ -262,7 +276,21 @@ impl OperatorPresence {
+             .map_err(|_| Error::invalid("the operator verifier is in an inconsistent state"))?
+             .verify(intent, &challenge, &assertion, now)?;
+         check_attested(intent, &approval)?;
+-        Ok(approval)
++        Ok((approval, challenge.nonce))
++    }
++
++    /// Hand the verifier the nonces the event log says were spent, before the
++    /// first act is served: a restart inside a challenge's 120-second life
++    /// must not accept the assertion that spent it a second time.
++    pub fn seed_spent(&self, nonces: impl IntoIterator<Item = [u8; 16]>) -> Result<()> {
++        let mut verifier = self
++            .verifier
++            .lock()
++            .map_err(|_| Error::invalid("the operator verifier is in an inconsistent state"))?;
++        for nonce in nonces {
++            verifier.mark_spent(nonce);
++        }
++        Ok(())
+     }
+ 
+     fn check_challenge(&self, request: &Request, session: &str) -> Result<Challenge> {
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+index 9c98c95..2c6c166 100644
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -1010,7 +1010,7 @@ impl Api {
+     /// path names, or refuse naming why.
+     fn attest(
+         &self,
+-        platform: &Platform,
++        platform: &mut Platform,
+         request: &Request,
+         session: &str,
+         now: Timestamp,
+@@ -1020,7 +1020,12 @@ impl Api {
+             .as_ref()
+             .ok_or_else(|| qip_core::error::Error::denied(crate::presence::NOT_ENROLLED))?;
+         let intent = attested_intent(platform, &request.path, now)?;
+-        presence.attest(request, session, &intent, now)
++        let (approval, nonce) = presence.attest_spending(request, session, &intent, now)?;
++        // Journalled before the act runs (ADR 0120 decision 6): a journal
++        // that will not take the record refuses the act, because an
++        // unrecorded spend is a replay the next restart would allow.
++        platform.record_operator_nonce_spent(nonce, approval.subject(), now)?;
++        Ok(approval)
+     }
+ 
+     /// Run live connections under `limits` rather than the defaults.
+@@ -1666,7 +1671,7 @@ impl Api {
+                 // and is refused, as every signature route has been since
+                 // ADR 0065: a standing token does not fund anyone's capital.
+                 let operator = if request.header(crate::presence::ASSERTION_HEADER).is_some() {
+-                    match self.attest(&platform, request, &principal.subject, now) {
++                    match self.attest(&mut platform, request, &principal.subject, now) {
+                         Ok(approval) => crate::presence::operator_identity(&approval),
+                         Err(refusal) => {
+                             return Response::json(
+@@ -2127,7 +2132,7 @@ impl Api {
+                 // refuses, as every signature route has since ADR 0065.
+                 let (operator, _authenticated_at) =
+                     if request.header(crate::presence::ASSERTION_HEADER).is_some() {
+-                        match self.attest(&platform, request, &principal.subject, now) {
++                        match self.attest(&mut platform, request, &principal.subject, now) {
+                             Ok(approval) => (
+                                 crate::presence::operator_identity(&approval),
+                                 approval.authenticated_at(),
+@@ -2215,7 +2220,7 @@ impl Api {
+                 // path below, which refuses.
+                 let (operator, authenticated_at) =
+                     if request.header(crate::presence::ASSERTION_HEADER).is_some() {
+-                        match self.attest(&platform, request, &principal.subject, now) {
++                        match self.attest(&mut platform, request, &principal.subject, now) {
+                             Ok(approval) => (
+                                 crate::presence::operator_identity(&approval),
+                                 approval.authenticated_at(),
+diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
+index dd59269..20c59c3 100644
+--- a/backend/crates/apps/qip-api/tests/mesh.rs
++++ b/backend/crates/apps/qip-api/tests/mesh.rs
+@@ -4294,6 +4294,17 @@ mod attested {
+     /// One attested act by `person` at `path` with `body`, through the
+     /// challenge route and the act's own route.
+     fn attested_act(api: &Api, person: &Authenticator, path: &str, body: &str) -> Result<Response> {
++        Ok(api.handle(&attested_request(api, person, path, body)?))
++    }
++
++    /// The signed request `person` would send for `body` at `path`: the
++    /// challenge asked for and the assertion made, not yet sent.
++    fn attested_request(
++        api: &Api,
++        person: &Authenticator,
++        path: &str,
++        body: &str,
++    ) -> Result<Request> {
+         let mut asked = request(Method::Post, "/api/v1/operator-challenges");
+         asked.body = format!(
+             r#"{{"path":"{path}","body_sha256":"{}"}}"#,
+@@ -4311,7 +4322,7 @@ mod attested {
+             ASSERTION_HEADER.to_string(),
+             person.assert(&text(&issued, "sign"), 0x05),
+         );
+-        Ok(api.handle(&sent))
++        Ok(sent)
+     }
+ 
+     /// R12-CAPITAL-4079's missing caller: a redemption notice declared at
+@@ -4386,6 +4397,12 @@ mod attested {
+     /// A rig whose platform holds one enrolled, cleared mandate for `alice`,
+     /// as `main` builds it from the mandate and eligibility settings.
+     fn funding_rig() -> Result<Rig> {
++        funding_rig_logged(None)
++    }
++
++    /// The same, journalling to `log` when given, so a second rig built over
++    /// the same file is a restart.
++    fn funding_rig_logged(log: Option<&std::path::Path>) -> Result<Rig> {
+         use qip_capital::ledger::{
+             DecidedBy, Eligibility, EligibilityTerms, Jurisdiction, Mandate, MandateId,
+             MandateTerms, PermittedFamilies, UserId,
+@@ -4406,9 +4423,13 @@ mod attested {
+             jurisdiction: Jurisdiction::new("GB")?,
+             expires_at: start().saturating_add(Duration::from_days(365)),
+         })?;
++        let config = match log {
++            Some(path) => PlatformConfig::default().with_event_log_file(path),
++            None => PlatformConfig::default(),
++        };
+         rig_with(
+             64,
+-            PlatformConfig::default()
++            config
+                 .with_user_mandates(vec![UserMandate {
+                     user: UserId::new("alice")?,
+                     id: MandateId::new("mandate-alice")?,
+@@ -4531,6 +4552,62 @@ mod attested {
+         Ok(())
+     }
+ 
++    /// ADR 0120 decision 6: an assertion that acted is refused when it is
++    /// replayed after the process restarted, because the spent nonce was
++    /// journalled before the act ran and the restarted API reads it back and
++    /// hands it to the verifier before serving (`main`'s order). The same
++    /// signed request is accepted once and refused the second time, across a
++    /// restart, and the second funding does not happen.
++    ///
++    /// Mutations: remove `platform.record_operator_nonce_spent` from
++    /// `Api::attest` (the replay is accepted after the restart); remove the
++    /// `seed_spent` call from the restart (the same).
++    #[test]
++    fn an_assertion_that_acted_is_refused_when_replayed_after_a_restart() -> Result<()> {
++        let alice_key = Authenticator::new("alice.chen");
++        let dir = enrol("replay", &[("capital", &alice_key)]);
++        let log_dir = std::env::temp_dir().join(format!(
++            "qip-api-operator-nonce-{}-{}",
++            std::process::id(),
++            start().as_nanos()
++        ));
++        let _ = std::fs::remove_dir_all(&log_dir);
++        let log = log_dir.join("events.jsonl");
++        let path = "/api/v1/ledger/users/alice/funding";
++        let body = r#"{"strategy":"alpha","amount":"100"}"#;
++
++        // A scope, so the first process's handle on the log is released
++        // before the second opens it.
++        let signed = {
++            let before = funding_rig_logged(Some(&log))?;
++            let api = before.api.with_operator_presence(presence(&dir));
++            let signed = attested_request(&api, &alice_key, path, body)?;
++            let first = api.handle(&signed);
++            assert_eq!(first.status, 200, "{}", body_json(&first)?);
++            signed
++        };
++
++        // The restart: a new platform over the same log, a new verifier that
++        // knows nothing, seeded from the log as `main` seeds it.
++        let after = funding_rig_logged(Some(&log))?;
++        let restarted = presence(&dir);
++        let spent = after
++            .platform
++            .lock()
++            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
++            .spent_operator_nonces()?;
++        assert_eq!(spent.len(), 1, "premise: the log holds the one spent nonce");
++        restarted.seed_spent(spent)?;
++        let api = after.api.with_operator_presence(restarted);
++        let replay = api.handle(&signed);
++        let json = body_json(&replay)?;
++        assert_eq!(replay.status, 403, "{json}");
++        assert!(json.to_string().contains("already used"), "{json}");
++        let _ = std::fs::remove_dir_all(&dir);
++        let _ = std::fs::remove_dir_all(&log_dir);
++        Ok(())
++    }
++
+     fn request_to(_api: &Api, path: &str) -> Request {
+         request(Method::Post, path)
+     }

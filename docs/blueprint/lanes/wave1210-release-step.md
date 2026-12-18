@@ -1116,3 +1116,43 @@ attested routes (2 to 3) and gives the funding route its call in
 - Not built: a transfer between books, venues or regions. Nothing in the tree
   observes one (`qip-capital-fabric` has no execution engine, ADR 0021), so
   the ledger has no transfer to book. See lane B25's `decisions_proposed`.
+
+## R12-RISK-4112/4114/4115: operator presence wiring and the spent-nonce journal (lane B25, round 2)
+
+Reader round 74 found qip-api's attested routes (the capital grant, the
+redemption notice, the mandate funding) refuse on every committed
+configuration: the catalogue gave qip-api none of the four presence settings,
+no keys directory existed in the image, and the used-nonce set was in memory
+only. Two patches close the code and wiring; the rest are a person's acts.
+
+Apply, in this order, after the funding patch above:
+
+1. `docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`
+   (the funding route; the nonce patch is written on top of it).
+2. `docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch`:
+   `Api::attest` journals the spent challenge nonce before the act runs, and
+   `main` reads the spent set back and seeds the verifier before serving.
+   `apps/qip-api/src`, so a person applies it (33.333).
+3. `docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch`:
+   `catalogue.tf` renders `QIP_OPERATOR_KEYS_DIR`, `QIP_WEBAUTHN_RP_ID` and
+   `QIP_WEBAUTHN_ORIGIN` and mounts the challenge key through `_FILE` from
+   the new `qip-operator-challenge-key` slot, all behind
+   `operator_presence_enabled` (off everywhere); the Dockerfile bakes
+   `infrastructure/operator-keys/`; a new acceptance test holds the wiring and
+   the image path; `manifest_wiring.rs` drops three entries and keeps one for
+   the challenge key, which its scan cannot see behind a conditional mount.
+
+Release acts that remain a person's and that nothing here can do for them:
+
+- Enrol each operator: commit the hex public key under
+  `infrastructure/operator-keys/capital/<subject>` (never a placeholder; a
+  directory that enrols nobody stops qip-api).
+- Name the relying party and origin: `operator_webauthn_rp_id` and
+  `operator_webauthn_origin` in the environment's tfvars (OWNER-FILLS).
+- Seed `qip-operator-challenge-key` with one version
+  (`openssl rand -hex 32 | gcloud secrets versions add ... --data-file=-`).
+- Set `operator_presence_enabled = true` last, in the same change that
+  commits the first key, and ship it with a new revision.
+- Not run: `terraform fmt -check` and `terraform validate`, because no
+  terraform binary exists on the lane's machine. A person runs both before
+  applying patch 3.
