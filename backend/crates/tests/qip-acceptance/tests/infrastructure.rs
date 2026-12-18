@@ -7881,6 +7881,68 @@ fn the_image_registry_is_not_world_readable_and_nothing_can_delete_from_it() {
          can delete the evidence of what it shipped"
     );
 
+    // The replica holds the same discipline (R12-CICD-10046). It is the copy of
+    // the release that survives a region loss, so a replica whose tags could be
+    // moved, whose key Google holds, or whose pipeline could delete from it
+    // would be the weakest place the release artifact lives. These hold when
+    // `secondary_region` is set, which is the only time the resources exist;
+    // read as text because the harness plans them under mocks and no real
+    // apply has made one.
+    let secondary = without_comments(&read(
+        "infrastructure/terraform/modules/registry/secondary.tf",
+    ));
+    assert!(
+        secondary.contains("resource \"google_artifact_registry_repository\" \"images_secondary\""),
+        "premise: secondary.tf declares the replica repository"
+    );
+    assert!(
+        sets(&secondary, "immutable_tags", "true"),
+        "the secondary repository's tags are not immutable, so a tag in the replica can be \
+         moved onto other bytes and the copy no longer matches what was signed"
+    );
+    assert!(
+        sets(
+            &secondary,
+            "kms_key_name",
+            "google_kms_crypto_key.registry_secondary[0].id"
+        ),
+        "the secondary repository is not encrypted under its own customer-managed key; Artifact \
+         Registry takes a key only from the repository's own location, so the primary's would \
+         be refused, and no key at all leaves the replica under one Google holds"
+    );
+    assert!(
+        sets(&secondary, "cleanup_policy_dry_run", "true"),
+        "the secondary repository's cleanup is not a dry run"
+    );
+    for forbidden in [
+        "roles/artifactregistry.repoAdmin",
+        "roles/artifactregistry.admin",
+        "roles/owner",
+        "roles/editor",
+        "action = \"DELETE\"",
+    ] {
+        assert!(
+            !secondary.contains(forbidden),
+            "secondary.tf contains `{forbidden}`, a grant or policy that can delete from the \
+             replica of the release artifact"
+        );
+    }
+    let secondary_roles: Vec<String> = secondary
+        .lines()
+        .filter_map(|line| {
+            let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+            line.strip_prefix("role = ").map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        secondary_roles,
+        vec![
+            "\"roles/cloudkms.cryptoKeyEncrypterDecrypter\"".to_string(),
+            "\"roles/artifactregistry.writer\"".to_string()
+        ],
+        "secondary.tf grants roles beyond the registry agent's key use and the pipeline's push"
+    );
+
     // World-readable, in either of the two ways an IAM binding can be.
     //
     // A `validation` block is skipped, and only a `validation` block. It is
