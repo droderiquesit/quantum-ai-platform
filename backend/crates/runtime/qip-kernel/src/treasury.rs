@@ -179,6 +179,11 @@ impl Treasury {
         Ok(treasury)
     }
 
+    /// The declared liquidity floor, `None` where nobody declared one.
+    pub fn reserve_floor(&self) -> Option<Decimal> {
+        self.reserve_floor
+    }
+
     /// Why this treasury counts no financing source at all, if it does not.
     pub fn financing_withheld(&self) -> Vec<String> {
         let mut reasons = Vec::new();

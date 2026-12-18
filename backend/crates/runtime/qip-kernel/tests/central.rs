@@ -10565,6 +10565,140 @@ fn competing_proposals_never_sum_past_the_grant() -> Result<()> {
     Ok(())
 }
 
+/// One cell, one pilot strategy with a live grant, and the membership that
+/// gives its region exactly the plan's share of it. Returns the share too.
+fn one_granted_cell(
+    plane: &mut CentralPlane,
+) -> Result<(qip_kernel::central::RegionMembership, Decimal)> {
+    let id = strategy();
+    register(plane, &id, CELL)?;
+    walk_to(plane, &id, GateStage::Pilot)?;
+    issue(plane, &id, CELL, start())?;
+    let share = plane.allocate(0.0, start())?.for_cell(CELL);
+    assert!(
+        share.is_positive(),
+        "the premise: the plan allocates to the cell"
+    );
+    let membership =
+        qip_kernel::central::RegionMembership::parse(&format!("europe-west2={share}:{CELL}"))?;
+    Ok((membership, share))
+}
+
+#[test]
+fn a_declared_reserve_floor_narrows_the_manifest_the_cell_is_shipped() -> Result<()> {
+    // R12-CAPITAL-9047 (ADR 0230): the liquidity floor is the coordinator's
+    // first claim, and what ships reads the settlement. A grant that no
+    // longer fits in what the floor left is not named, so the cell cannot
+    // size against liquidity the treasury declared must stay uncommitted.
+    use qip_capital::coordinator::Claim;
+    let mut plane = plane()?;
+    let (membership, _share) = one_granted_cell(&mut plane)?;
+    let shipped = |manifests: &qip_kernel::central::GrantManifests| match manifests.for_cell(CELL) {
+        Some(qip_kernel::central::ManifestDecision::Ship(share)) => share.clone(),
+        other => panic!("the cell was not shipped a share: {other:?}"),
+    };
+
+    // No floor declared: nothing is claimed and the manifest names the grant.
+    let open = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert_eq!(
+        open.live_grants().len(),
+        1,
+        "the premise: one live grant is named"
+    );
+    let gross = open.named_gross();
+    assert!(gross.is_positive());
+    match plane.coordination().get(CELL) {
+        Some(Ok(settled)) => assert!(
+            settled
+                .iter()
+                .all(|line| line.proposal.claim != Claim::Liquidity),
+            "an undeclared floor claimed liquidity"
+        ),
+        other => panic!("not settled: {other:?}"),
+    }
+
+    // A floor of the whole gross leaves nothing: no grant is named.
+    plane.set_reserve_floor(Some(gross))?;
+    let held = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert!(
+        held.live_grants().is_empty(),
+        "a grant was named past the floor"
+    );
+    assert_eq!(held.named_gross(), Decimal::ZERO);
+    match plane.coordination().get(CELL) {
+        Some(Ok(settled)) => {
+            let liquidity = settled
+                .iter()
+                .find(|line| line.proposal.claim == Claim::Liquidity)
+                .expect("the floor was claimed as liquidity");
+            assert_eq!(
+                liquidity.granted, gross,
+                "the floor was paid first, in full"
+            );
+        }
+        other => panic!("not settled: {other:?}"),
+    }
+
+    // A floor of zero claims nothing and narrows nothing.
+    plane.set_reserve_floor(Some(Decimal::ZERO))?;
+    let zero = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert_eq!(zero.live_grants(), open.live_grants());
+
+    // A negative floor is refused and the last good one stands.
+    plane.set_reserve_floor(Some(gross))?;
+    assert!(
+        plane
+            .set_reserve_floor(Some(Decimal::ZERO - Decimal::ONE))
+            .is_err()
+    );
+    let still = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert!(
+        still.live_grants().is_empty(),
+        "a refused floor replaced the good one"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_treasurys_declared_floor_reaches_the_manifest_through_the_platform() -> Result<()> {
+    // The production caller: `Platform::issue_region_shares`, which
+    // `qip_api::mesh` drives, reads the treasury's floor itself. The test
+    // hands the plane no floor; only the platform's declaration can narrow.
+    let mut platform = platform()?;
+    let id = strategy();
+    register(platform.central_mut(), &id, CELL)?;
+    walk_to(platform.central_mut(), &id, GateStage::Pilot)?;
+    issue(platform.central_mut(), &id, CELL, start())?;
+    let share = platform
+        .central_mut()
+        .allocate(0.0, start())?
+        .for_cell(CELL);
+    let membership =
+        qip_kernel::central::RegionMembership::parse(&format!("europe-west2={share}:{CELL}"))?;
+    let named = |platform: &mut Platform| match platform
+        .issue_region_shares([CELL], &membership, start())
+        .for_cell(CELL)
+    {
+        Some(qip_kernel::central::ManifestDecision::Ship(share)) => share.live_grants().len(),
+        other => panic!("the cell was not shipped a share: {other:?}"),
+    };
+    assert_eq!(
+        named(&mut platform),
+        1,
+        "the premise: an undeclared treasury names the grant"
+    );
+    platform.declare_treasury(qip_kernel::treasury::TreasuryDeclaration {
+        reserve_floor: Some(share),
+        ..qip_kernel::treasury::TreasuryDeclaration::default()
+    })?;
+    assert_eq!(
+        named(&mut platform),
+        0,
+        "the declared floor did not reach the manifest"
+    );
+    Ok(())
+}
+
 // --- R12-MODEL-1198: the tick/microstructure model LEARN updates ---------
 
 fn platform_under_the_misfit_cap_at(path: Option<&std::path::Path>) -> Result<Platform> {

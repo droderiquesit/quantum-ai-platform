@@ -8588,6 +8588,18 @@ impl Platform {
             );
         }
         let drawdown = self.drawdown();
+        // The treasury's declared floor is the coordinator's liquidity claim
+        // on the shares (R12-CAPITAL-9047). Read here, from the one books the
+        // platform holds, on every decision, so a floor the owner changes
+        // reaches the next manifest and an undeclared one claims nothing.
+        // A floor the plane refuses withholds every cell rather than ship
+        // shares the coordinator could not settle against.
+        if let Err(refusal) = self
+            .central
+            .set_reserve_floor(self.treasury.reserve_floor())
+        {
+            return GrantManifests::decide(cells, Err(refusal));
+        }
         self.central
             .grant_manifests(cells, membership, drawdown, now)
     }
