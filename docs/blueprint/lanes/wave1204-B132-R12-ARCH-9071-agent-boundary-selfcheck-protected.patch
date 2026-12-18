@@ -1,0 +1,52 @@
+diff --git a/.github/workflows/agent-boundary.yml b/.github/workflows/agent-boundary.yml
+index dd6b95a..838b811 100644
+--- a/.github/workflows/agent-boundary.yml
++++ b/.github/workflows/agent-boundary.yml
+@@ -30,6 +30,9 @@ on:
+     types: [opened, synchronize, reopened, edited]
+   pull_request_review:
+     types: [submitted, dismissed, edited]
++  # R12-ARCH-9071: the refusal self-check below needs no pull request, so a
++  # person can run it from the Actions tab and the run is the evidence.
++  workflow_dispatch: {}
+ 
+ permissions:
+   contents: read
+@@ -42,6 +45,9 @@ concurrency:
+ jobs:
+   boundary:
+     name: agent boundary
++    # A dispatch has no pull request to judge; the self-check job below is
++    # what a dispatch runs.
++    if: github.event_name != 'workflow_dispatch'
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
+@@ -83,3 +89,27 @@ jobs:
+             --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" \
+             --files "$work/files.json" --commits "$work/commits.json" --reviews "$work/reviews.json" \
+             --permissions "$work/permissions.json"
++
++  # R12-ARCH-9071: "a run attempting the forbidden action is refused", proved
++  # on every pull request and on demand without anybody staging a change to a
++  # guard suite. Reads the default branch's policy and CODEOWNERS, as the job
++  # above does, and judges a synthetic agent commit against each of the four
++  # guard suites with the same function `agent-guard.mjs change` runs: refused
++  # with no review, with a reader's approval and with an earlier commit's
++  # approval; admitted only with a writer's approval of the head. Exits
++  # non-zero, failing this job, if the policy stops protecting any of them.
++  guard-suite-refusal:
++    name: guard-suite refusal self-check
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    steps:
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          ref: ${{ github.event.repository.default_branch }}
++          sparse-checkout: |
++            scripts
++            .github/CODEOWNERS
++          sparse-checkout-cone-mode: false
++          persist-credentials: false
++      - name: refuse an unapproved change to every guard suite
++        run: node scripts/agent-boundary-selfcheck.mjs

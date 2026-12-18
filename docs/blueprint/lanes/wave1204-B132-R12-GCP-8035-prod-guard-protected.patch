@@ -1,0 +1,80 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index be03e88..01fb453 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -2136,6 +2136,51 @@ fn adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else() {
+                     if held { "" } else { " not" }
+                 );
+             }
++        } else if environment == "prod" {
++            // Decision 33.153 amends ADR 0035 for prod and only for prod: two
++            // declared, disabled, shadow, simulated nodes
++            // (docs/blueprint/lanes/wave1204-B132-adr-prod-execution-regions.md).
++            // APAC is held: a region outside the United States and European
++            // Union fails the residency guard until a ruling scopes an
++            // exception. Anything else in prod is still what ADR 0035 names as
++            // making it wrong, so the exception is exactly these two names, in
++            // exactly these regions, with the enable flag false and no image,
++            // allocation or path out chosen.
++            let authorised = [("newyork-1", "us-east4"), ("london-1", "europe-west2")];
++            assert_eq!(
++                nodes.len(),
++                authorised.len(),
++                "prod declares {nodes:?}, not the two decision 33.153 names here; the exception is those two and no other"
++            );
++            for (node, region) in authorised {
++                assert!(
++                    nodes.contains(&node.to_string()),
++                    "prod does not declare {node}"
++                );
++                let block = tfvars
++                    .split(&format!("\"{node}\" = {{"))
++                    .nth(1)
++                    .and_then(|rest| rest.split("\n  }").next())
++                    .unwrap_or_default();
++                let lines: Vec<String> = block.lines().map(collapsed).collect();
++                for needed in [
++                    format!("region = \"{region}\""),
++                    "boot_image = null".to_string(),
++                    "region_allocation = null".to_string(),
++                    "create_egress_nat = false".to_string(),
++                ] {
++                    assert!(
++                        lines.iter().any(|l| *l == needed),
++                        "prod's {node} lacks `{needed}`: a prod node is declared for the plan to read and is never given an image, an allocation or a path out"
++                    );
++                }
++            }
++            assert!(
++                tfvars
++                    .lines()
++                    .any(|l| collapsed(l) == "execution_nodes_enabled = false"),
++                "prod does not state execution_nodes_enabled = false beside its declared nodes"
++            );
+         } else {
+             assert!(
+                 nodes.is_empty(),
+diff --git a/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs b/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs
+index fc63d69..42215b6 100644
+--- a/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs
++++ b/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs
+@@ -3963,12 +3963,16 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
+             == "for_each = var.execution_nodes_enabled ? { for id, node in var.execution_nodes : id => node if !node.held } : {}"),
+         "the root's execution_node module does not filter held entries"
+     );
++    // Decision 33.153 (R12-GCP-8035): prod declares two disabled shadow nodes.
++    // The second-node ADR still adds nothing to prod; what this asserts is
++    // that prod holds no node this patch introduced.
+     let prod = release.read("infrastructure/environments/prod/terraform.tfvars");
+     assert!(
+-        prod.lines()
++        !prod
++            .lines()
+             .map(code)
+-            .any(|line| line == "execution_nodes = {}"),
+-        "prod declares a node after the release"
++            .any(|line| line.contains("chicago-1")),
++        "prod declares the second dev node after the release"
+     );
+     let adr = release.read("docs/adr/0035-one-execution-node-in-shadow-mode.md");
+     assert!(

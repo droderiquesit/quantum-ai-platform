@@ -2457,3 +2457,127 @@ reviewer refused.
     Nothing is created or billed until the owner deploys.
 
   Review: none needed. It narrows a grant. Rows: R12-LEDGER-8141.
+
+- **33.363** A cell's funding and collateral claims are its pro-rata share
+  of the treasury's shortfalls, by named gross. This adopts lane B29's
+  first proposal for R12-CAPITAL-9047, as the tightening reading.
+  - Funding claim: the cell's share, by named gross, of the unfunded
+    requirement in `Treasury::fund_plan`.
+  - Collateral claim: the cell's share, by named gross, of the shortfall
+    `DomainCoverage::is_call` reports.
+  - Reserve floor: shared pro rata by named gross and truncated to a cent.
+    B29 built this part.
+  - Leaving both claims unclaimed, the status quo, lets every cell spend
+    capital the treasury has not funded. A pro-rata claim withholds it.
+  - `declare_treasury` gets a composition-root caller through a 33.333
+    patch. Until it has one, the floor is undeclared on every deployed
+    path, and the row stays partial.
+
+  Review: none needed. It withholds capital. Rows: R12-CAPITAL-9047.
+
+- **33.364** `l1-ledger-5014-chain-opened-wip.patch` is superseded and is not
+  applied. Neither `Filled` nor `SourceEvent` gains a `chain_opened` field.
+  This adopts lane B29's second proposal for R12-LEDGER-5014.
+  - `ChainOpened` already carries `order_id` and the signals.
+  - `ledger_lineage::walk_back` and `walk_forward` join on order id,
+    journal sequence and digest, including the `Settled` hop.
+  - ADR 0429's version move is not needed for this row.
+  - A deployed caller for the walk is a `qip-cli` patch under 33.333.
+
+  Review: none needed. It drops an unneeded schema change. Rows:
+  R12-LEDGER-5014.
+
+- **33.365** Book ownership follows ADR 0136 as written. This adopts lane
+  B29's third proposal for R12-EXEC-1067.
+  - A book belongs to the cell of the region that hosts its venue. A tie
+    goes to the lowest cell id in sorted order.
+  - Ownership moves only by handover, and the old owner's narrower set is
+    published first, so the two holdings gap and never overlap.
+  - A cell that loses a book on a fresh slot withdraws its resting orders.
+    The withdrawal is journaled under the `book_ownership` gate and closes
+    each order as a mass cancel, so it reads like a halt's.
+  - A fresh slot that omits a book refuses every order for that book,
+    reducing ones included.
+  - A stale or unproduced slot allows reduce-only orders, which is ADR
+    0136's rule.
+  - `qip-api`'s `pending_policy` producing the slot, and the node arming
+    the switch, are 33.333 patches.
+
+  Review: none needed. It applies an accepted ADR. Rows: R12-EXEC-1067.
+
+- **33.366** The edge node builds its instrument class map from
+  `data/datasets/universe.json` at assembly, through a loader the node owns.
+  This adopts lane B29's fourth proposal for R12-GOV-6120.
+  - An instrument absent from the dataset stays refused under the
+    `envelope_product` gate. It fails closed.
+  - The loader and the arming change `apps/qip-edge-node/src`, so they are
+    a 33.333 patch.
+
+  Review: none needed. An unknown instrument is refused. Rows:
+  R12-GOV-6120.
+
+- **33.367** The APAC prod execution node stays held until a residency review
+  names its region. This narrows 33.153 and adopts lane B132's first
+  proposal for R12-GCP-8035.
+  - 33.153 declared three shadow, simulated prod nodes: newyork-1, london-1
+    and tokyo-1 in asia-northeast1. The R12-GOV-10004 residency guard
+    refuses asia-northeast1. ADR 0393 decision 4 requires a residency
+    review before fabric or journal data leaves the US and EU set. 33.174
+    had already left tranche B, asia-northeast1, out of dev.
+  - Prod's tfvars patch declares newyork-1 and london-1 only.
+  - A node outside the US and EU set may be declared only after a
+    residency review ADR names the region. Any guard exception is scoped
+    to the `execution_nodes` keys that ADR names, and to nothing else.
+  - That review is a legal and regulatory judgement about where data may
+    sit. It is not written here, and no exception is granted. The row's
+    third region waits on it.
+
+  Review: none needed. It refuses a region the guard refuses. Rows:
+  R12-GCP-8035.
+
+- **33.368** Prod plans are read through mocked-provider tests until a prod
+  project exists. This adopts lane B132's second proposal.
+  - `prod-execution-regions.tftest.hcl` plans prod's execution nodes with
+    mocked providers and asserts the regions and their recorded rationale.
+  - A real `terraform plan` against prod needs a provisioned prod project.
+    That is outside this repository, and both workflows refuse prod. That
+    half of the check stays external.
+
+  Review: none needed. Rows: R12-GCP-8035.
+
+- **33.369** `qip-ledgerd`'s `/metrics` stays behind mTLS. A post-deploy
+  reader gets its own client certificate and no plaintext door. This
+  rejects lane B132's fourth proposal, a loopback-only plaintext metrics
+  port, as the less restrictive reading.
+  - A plaintext port, even on loopback, is a second way in that skips the
+    certificate check every other reader passes.
+  - The post-deploy driver reads `/metrics` with a client certificate. It
+    is issued from the ledger's CA and mounted as a file from Secret
+    Manager, like every other credential.
+  - Until that certificate and its mount are built, the ledger leg of
+    R12-COVERAGE-7184's ambient storm has no reader, and the row stays
+    partial.
+
+  Review: none needed. It keeps a control and refuses an easing. Rows:
+  R12-COVERAGE-7184.
+
+- **33.370** Lane B132's two ADR drafts are numbered 0759 and 0760. Both
+  are Proposed, for the owner. The orchestrator re-read `docs/adr/README.md`
+  and `origin/main` before claiming the numbers; the highest in either was
+  0758.
+  - ADR 0759 is
+    `wave1204-B132-adr-specialist-brain-decomposition.md`: the three central
+    brains over `qip-kernel` are the specialist-brain decomposition, and no
+    further service is split. Rows: R12-ARCH-9012, R12-ARCH-1001.
+  - ADR 0760 is `wave1204-B132-adr-prod-execution-regions.md`: production
+    declares two disabled shadow execution regions and holds the third,
+    amending ADR 0035 for prod only. Under 33.367 the third region waits on
+    a residency review. Rows: R12-GCP-8035.
+  - The lane drafts stay unchanged beside the new files, so each new ADR is
+    an added file. ADR 0035's own status line is not edited here. That edit
+    is the protected patch
+    `wave1204-B132-R12-GCP-8035-prod-regions-protected.patch`, applied at
+    release.
+
+  Review: none needed. Numbering an ADR records a proposal. It accepts
+  nothing and relaxes no control.

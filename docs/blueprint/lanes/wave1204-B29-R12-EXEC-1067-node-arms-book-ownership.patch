@@ -1,0 +1,266 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/book_ownership.rs b/backend/crates/apps/qip-edge-node/src/book_ownership.rs
+new file mode 100644
+index 0000000..37f2c5f
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/book_ownership.rs
+@@ -0,0 +1,20 @@
++//! The switch that makes a node's cell place only on books the centre has
++//! assigned it (R12-EXEC-1067, ADR 0136, decision 33.365).
++//!
++//! Armed in the node's own cell configuration and not in the library's
++//! default: the centre's `pending_policy` does not yet produce the `books`
++//! slot (the `qip-api` half is named in the row's remaining work), so an armed
++//! cell holds no slot and may only reduce a position it already holds. That is
++//! the restrictive reading ADR 0136 decision 3 prescribes, and it means this
++//! node opens no new position on any book until the centre assigns it one. The
++//! centre producing the slot is what lifts that, and arming earlier than the
++//! producer is the refuse-everything failure the ADR's rollout order avoids,
++//! which is why the producer's patch is ordered before this one's release.
++
++use qip_edge::cell::CellConfig;
++
++/// `config`, requiring the centre's signed `books` slot to name an order's
++/// book (ADR 0136 decision 3).
++pub fn armed(config: CellConfig) -> CellConfig {
++    config.with_book_ownership_required()
++}
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 640bae2..9e8ba68 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -22,6 +22,8 @@
+ pub mod allocation;
+ /// The arbitrage desk, built from the payload's whitelist once capital arrives.
+ pub mod arbitrage;
++/// The switch that makes the cell place only on books the centre assigned it.
++pub mod book_ownership;
+ pub mod control;
+ /// The §31.1 mirror: which venues are abroad, and this region's discipline.
+ pub mod cross_region;
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index 842f841..fb6c743 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -599,6 +599,9 @@ fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
+     // an envelope without it is one the centre did not issue.
+     let cell_config =
+         qip_edge_node::product_classes::with_catalogue_authority(cell_config, SystemClock.now())?;
++    // ADR 0136 decision 3: this cell places only on the books the centre's
++    // signed policy assigns it, and with no such slot may only reduce.
++    let cell_config = qip_edge_node::book_ownership::armed(cell_config);
+     // ADR 0155 section 14: the identity of this build, from a file the unit
+     // that starts the process writes, never from the network, in line with
+     // "secrets and facts reach the process as files". Unset leaves the
+diff --git a/backend/crates/apps/qip-edge-node/tests/book_ownership.rs b/backend/crates/apps/qip-edge-node/tests/book_ownership.rs
+new file mode 100644
+index 0000000..75bab7b
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/book_ownership.rs
+@@ -0,0 +1,207 @@
++//! R12-EXEC-1067 (ADR 0136, decision 33.365): the node arms book ownership.
++//! An armed cell with no `books` slot opens no position, and the binary's cell
++//! configuration is the one that arms it.
++
++#![allow(clippy::panic_in_result_fn)]
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_contracts::capital::CapitalEnvelope;
++use qip_contracts::message::{BookSide, MarketMessage, MessageBody};
++use qip_contracts::policy::{BeliefPriors, CausalDigest, EpisodicDigest, PolicyPayload, Slot};
++use qip_contracts::signal::{SignalKind, StrategyId};
++use qip_contracts::venue::{Origin, VenueId, VenueStatus};
++use qip_core::error::Result;
++use qip_core::{Decimal, Duration, ObjectId, Timestamp};
++use qip_edge::cell::{
++    Cell, CellConfig, ExecutionReport, GATE_BOOK_OWNERSHIP, Placer, PricingPolicy,
++};
++use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
++use qip_edge::policy::VerifiedPolicy;
++use qip_edge_node::book_ownership;
++use qip_feature_dag::engine::FeatureEngine;
++use qip_feature_dag::state::MarketState;
++use qip_orderbook::venue::VenueState;
++use qip_strategy::catalogue::FeatureCatalogue;
++use qip_strategy::compile::StrategyCompiler;
++use qip_strategy::ir::{Expr, Rule, StrategySpec};
++use std::collections::BTreeMap;
++
++const CELL: &str = "london-1";
++const REGION: &str = "europe-west2";
++const ALPHA: &str = "alpha";
++const ENVELOPE_KEY: &[u8] = b"a-cell-envelope-key-for-node-book-tests";
++const POLICY_KEY: &[u8] = b"a-cell-policy-key-for-node-book-tests";
++
++fn t(secs: i64) -> Timestamp {
++    Timestamp::from_secs(1_800_000_000 + secs)
++}
++
++fn d(literal: &str) -> Decimal {
++    Decimal::parse(literal).expect("a decimal literal")
++}
++
++fn venue() -> VenueId {
++    VenueId::new("XLON")
++}
++
++#[derive(Debug, Default)]
++struct FillingVenue {
++    placed: usize,
++    reports: Vec<ExecutionReport>,
++}
++
++impl Placer for FillingVenue {
++    fn is_simulated(&self) -> bool {
++        true
++    }
++
++    fn place(
++        &mut self,
++        order_id: &str,
++        _object_id: &ObjectId,
++        venue: &VenueId,
++        _side: BookSide,
++        quantity: Decimal,
++        price: Decimal,
++        at: Timestamp,
++    ) -> Result<()> {
++        self.placed += 1;
++        self.reports.push(ExecutionReport {
++            order_id: order_id.to_string(),
++            venue: venue.clone(),
++            quantity,
++            price,
++            at,
++        });
++        Ok(())
++    }
++
++    fn execution_reports(&mut self) -> Vec<ExecutionReport> {
++        std::mem::take(&mut self.reports)
++    }
++}
++
++/// One buy pass of a cell built from `config`, holding no `books` slot.
++fn buy_under(config: CellConfig) -> Result<(usize, Vec<(String, String)>)> {
++    let object = ObjectId::from_string("obj-ACME");
++    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
++    let mut cell = Cell::new(config, features)?;
++    let mut payload = PolicyPayload::unproduced(1, CELL, t(5));
++    payload.belief_priors = Slot::produced(
++        BeliefPriors {
++            priors: BTreeMap::new(),
++        },
++        t(5),
++    );
++    payload.causal_digest = Slot::produced(
++        CausalDigest {
++            active_edges: Vec::new(),
++        },
++        t(5),
++    );
++    payload.episodic_digest = Slot::produced(
++        EpisodicDigest {
++            digest: "d".to_string(),
++            episodes: 0,
++        },
++        t(5),
++    );
++    cell.apply_policy(
++        VerifiedPolicy::verify(payload.signed(POLICY_KEY)?, POLICY_KEY, CELL, t(5))?,
++        t(5),
++    )?;
++    let mut state = VenueState::aggregated(object.clone(), venue(), VenueStatus::Open);
++    for (index, (side, price)) in [(BookSide::Bid, "99"), (BookSide::Ask, "101")]
++        .into_iter()
++        .enumerate()
++    {
++        let when = t(index as i64);
++        state.apply(&MarketMessage::new(
++            object.clone(),
++            Origin::new(venue(), "feed-a", 0, index as u64),
++            MessageBody::LevelSet {
++                side,
++                price: d(price),
++                quantity: d("1000"),
++                order_count: None,
++            },
++            when,
++            when,
++        ))?;
++    }
++    cell.track(state);
++    let mut compiler = StrategyCompiler::new(FeatureCatalogue::new());
++    let spec = StrategySpec::new(StrategyId::new(ALPHA), object, Duration::from_secs(30))
++        .with_rule(Rule::new(
++            "always",
++            SignalKind::Enter,
++            Expr::Flag(true),
++            Expr::Exact(d("10")),
++            Expr::Statistic(0.5),
++            10,
++        ));
++    let compiled = compiler.compile(&spec)?;
++    let unsigned = CapitalEnvelope::new(
++        StrategyId::new(ALPHA),
++        CELL,
++        d("1000000"),
++        d("100000"),
++        d("50000"),
++        vec![venue()],
++        t(0),
++        t(3600),
++        "alice@example.com",
++        "",
++    )?;
++    let signature = sign_payload(ENVELOPE_KEY, &unsigned.signing_payload());
++    let envelope: VerifiedEnvelope =
++        VerifiedEnvelope::verify(unsigned.signed(signature), ENVELOPE_KEY, CELL, t(1))?;
++    cell.deploy_with_pricing(
++        compiled,
++        compiler.into_program(),
++        envelope,
++        PricingPolicy::Marketable,
++    )?;
++    let mut gateway = FillingVenue::default();
++    let report = cell.work(t(10), &mut gateway)?;
++    Ok((gateway.placed, report.refusals))
++}
++
++#[test]
++fn an_armed_node_cell_with_no_books_slot_opens_no_position() -> Result<()> {
++    // Premise: the same cell, unarmed, buys.
++    let (placed, refusals) = buy_under(CellConfig::new(CELL, REGION).with_venue(venue()))?;
++    assert_eq!(placed, 1, "premise: the unarmed cell trades: {refusals:?}");
++
++    let (placed, refusals) = buy_under(book_ownership::armed(
++        CellConfig::new(CELL, REGION).with_venue(venue()),
++    ))?;
++    assert_eq!(
++        placed, 0,
++        "an armed cell with no books slot opened a position"
++    );
++    assert!(
++        refusals.iter().any(|(gate, _)| gate == GATE_BOOK_OWNERSHIP),
++        "{refusals:?}"
++    );
++    Ok(())
++}
++
++#[test]
++fn the_binarys_cell_configuration_arms_book_ownership() {
++    // main.rs is a binary no test can call, so the call is read: it must sit
++    // in `cell_configuration`, the function `run` and `replay` both use.
++    let main = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"))
++        .expect("main.rs");
++    let start = main
++        .find("fn cell_configuration(config: &NodeConfig)")
++        .expect("premise: main.rs defines cell_configuration");
++    let end = main[start..]
++        .find("\n}\n")
++        .map(|offset| start + offset)
++        .expect("the function ends");
++    assert!(
++        main[start..end].contains("book_ownership::armed("),
++        "the node's cell configuration does not arm book ownership"
++    );
++}

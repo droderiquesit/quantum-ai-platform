@@ -1046,3 +1046,179 @@ fn permitting_to_seed(
     }
     gateway.with_listing_permissions(permissions, "paper")
 }
+
+/// R12-LEDGER-5014 (v11.6 section 15): a balance change recovers the order,
+/// the journal entry and the originating intent, and the intent reaches the
+/// balance change again, through the settlement hop.
+///
+/// Every hop is the production type: the cell journals the signal, the chain
+/// and the order; the paper venue fills and later settles; the spool carries
+/// the outcomes; the real `LedgerStore` books the fill (cash in settlement)
+/// and the settlement (cash to the book). The walk then runs over the cell's
+/// own journal with `ledger_lineage::walk_back` and `walk_forward`, so what a
+/// reader recovers after the fact is what this proves, not a replica.
+///
+/// Mutations: `PaperFill::try_from` stating an empty `order_id` in its
+/// `SourceEvent` fails the walk at its first hop ("names no order");
+/// `walk_back` joining `ChainOpened` on a different order fails "chain_opened";
+/// dropping the `Settled` lookup leaves `settlement` empty and fails the
+/// settlement hop; and `walk_forward` ignoring the chain's signals returns no
+/// event for the intent.
+#[test]
+fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_settlement()
+-> Result<()> {
+    use qip_contracts::ledger_lineage::{walk_back, walk_forward};
+    let terms = SettlementTerms::weekday(SettlementConvention::T2)?;
+    let (mut node, mut gateway, mut feed) = node_settling(
+        grant_with(dec!("1000000"), dec!("100000"), dec!("50000"))?,
+        true,
+        terms,
+    )?;
+    let mut fabric = fabric("lineage");
+    node.cell.set_chain_epoch(fabric.writer.session())?;
+    let report = one_pass(&mut node, &mut gateway, &mut feed, t(10))?;
+    assert_eq!(
+        report.fills.len(),
+        1,
+        "premise: filled: {:?}",
+        report.refusals
+    );
+    let fill = report.fills[0].clone();
+    let monday_nine = t(0)
+        .start_of_day()
+        .saturating_add(Duration::from_secs(4 * 86_400 + 9 * 3_600));
+    any_pass(&mut node, &mut gateway, &mut feed, monday_nine)?;
+    assert_eq!(
+        settled_entries(&node).len(),
+        1,
+        "premise: the venue settled"
+    );
+    node.cell.flush(&mut fabric.mirror, monday_nine)?;
+    fabric.drain();
+
+    // The real store books the fill and the settlement from the spool.
+    let p1_topics = [
+        RecordKind::OutcomeRecorded.binding().topic,
+        RecordKind::ChainSpan.binding().topic,
+    ];
+    let records: Vec<P1Record> = fabric
+        .records()
+        .into_iter()
+        .filter(|record| p1_topics.contains(&record.event.topic))
+        .map(|record| {
+            if record.event.topic == RecordKind::OutcomeRecorded.binding().topic {
+                P1Record::Outcome(Box::new(
+                    serde_json::from_value(record.event.payload.clone()).expect("an outcome"),
+                ))
+            } else {
+                P1Record::Span(writer::chain_span(&record.event).expect("a span"))
+            }
+        })
+        .collect();
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(t(0)));
+    let store = LedgerStore::open(
+        scratch("lineage-ledger"),
+        qip_storage::EngineConfig::new(clock),
+        LedgerTelemetry::new(Arc::new(Metrics::new("qip-ledgerd"))),
+    )?
+    .with_settlement_cycle_venues([VENUE.to_string()])?;
+    for (offset, record) in records.iter().enumerate() {
+        store.apply(&Delivery {
+            partition: "p0".to_string(),
+            offset: offset as u64,
+            record_hash: qip_core::sha256_hex(&serde_json::to_vec(record).expect("serialises")),
+            record: record.clone(),
+        })?;
+    }
+    let events = store.fill_events()?;
+    assert_eq!(
+        events.len(),
+        2,
+        "premise: the fill and its settlement are booked"
+    );
+    assert!(matches!(
+        events[0].settlement_state(),
+        SettlementState::InSettlement
+    ));
+    assert!(matches!(
+        events[1].settlement_state(),
+        SettlementState::Settled { .. }
+    ));
+
+    let journal = node.cell.journal().entries().to_vec();
+    let signal = journal
+        .iter()
+        .find(|entry| matches!(&entry.decision, Recorded::SignalRaised { strategy, .. } if strategy == STRATEGY))
+        .expect("premise: the strategy's signal is journaled");
+
+    // BACK: from each balance change to the order, the journal entry it was
+    // booked from, and the signal that began the chain.
+    for event in &events {
+        let lineage = walk_back(event, &journal)?;
+        assert_eq!(
+            lineage.booked_from.sequence,
+            event.source().journal_sequence
+        );
+        assert_eq!(
+            lineage.order.decision.order_id(),
+            Some(fill.order_id.as_str())
+        );
+        assert_eq!(lineage.intents.len(), 1, "one strategy raised the signal");
+        assert_eq!(lineage.intents[0].sequence, signal.sequence);
+        assert!(!lineage.fills.is_empty());
+        assert!(
+            lineage
+                .fills
+                .iter()
+                .all(|entry| matches!(entry.decision, Recorded::Filled { .. })),
+            "a hop named as a fill is not one"
+        );
+        // The settlement hop: both events, the fill's and the settlement's,
+        // reach the venue's `Settled` record for the order.
+        let settled = lineage.settlement.expect("the settlement hop is missing");
+        assert!(matches!(settled.decision, Recorded::Settled { .. }));
+    }
+    assert!(matches!(
+        walk_back(&events[1], &journal)?.booked_from.decision,
+        Recorded::Settled { .. }
+    ));
+
+    // FORWARD: the signal reaches both balance changes.
+    let reached = walk_forward(signal.sequence, &journal, &events);
+    assert_eq!(
+        reached.len(),
+        2,
+        "the intent did not reach both balance changes"
+    );
+
+    // Refusals, not shorter lineages: a journal without the chain's opening,
+    // and one whose fill digest differs from what the ledger booked.
+    let without_chain: Vec<_> = journal
+        .iter()
+        .filter(|entry| !matches!(entry.decision, Recorded::ChainOpened { .. }))
+        .cloned()
+        .collect();
+    let refused = walk_back(&events[0], &without_chain).expect_err("a chainless walk");
+    assert!(
+        refused.message().contains("chain_opened"),
+        "{}",
+        refused.message()
+    );
+    let mut tampered = journal.clone();
+    for entry in &mut tampered {
+        if entry.sequence == events[0].source().journal_sequence {
+            entry.digest = "0".repeat(64);
+        }
+    }
+    let refused = walk_back(&events[0], &tampered).expect_err("a disagreeing digest");
+    assert!(
+        refused.message().contains("disagree"),
+        "{}",
+        refused.message()
+    );
+    assert!(
+        walk_forward(signal.sequence, &without_chain, &events).is_empty(),
+        "an unattributable booking was counted as reached"
+    );
+    Ok(())
+}

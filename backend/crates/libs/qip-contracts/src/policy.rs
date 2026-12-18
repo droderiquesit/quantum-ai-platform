@@ -53,10 +53,10 @@
 use crate::degradation::{Capability, DegradationState, Freshness};
 use crate::message::BookSide;
 use crate::signal::StrategyId;
-use crate::venue::VenueClass;
+use crate::venue::{VenueClass, VenueId};
 use qip_core::error::{Error, Result};
 use qip_core::hash::{sha256_hex, to_hex};
-use qip_core::{Decimal, Duration, Timestamp, hmac_sha256};
+use qip_core::{Decimal, Duration, ObjectId, Timestamp, hmac_sha256};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -95,6 +95,11 @@ pub enum PolicyItem {
     /// signed before it existed keeps its digest (consumer first, producer
     /// after).
     AcceptableBuilds,
+    /// ADR 0136: the venue-instrument books this cell alone may place on.
+    /// Off the wire and out of the signing string while unproduced, so every
+    /// payload signed before it existed keeps its digest (consumer first,
+    /// producer after).
+    Books,
 }
 
 impl PolicyItem {
@@ -115,10 +120,11 @@ impl PolicyItem {
             Self::Dispositions => "dispositions",
             Self::OpportunityDefinitions => "opportunity_definitions",
             Self::AcceptableBuilds => "acceptable_builds",
+            Self::Books => "books",
         }
     }
 
-    pub const fn all() -> [Self; 15] {
+    pub const fn all() -> [Self; 16] {
         [
             Self::TrainedModels,
             Self::CompiledPlan,
@@ -135,6 +141,7 @@ impl PolicyItem {
             Self::Dispositions,
             Self::OpportunityDefinitions,
             Self::AcceptableBuilds,
+            Self::Books,
         ]
     }
 
@@ -161,6 +168,10 @@ impl PolicyItem {
             | Self::Dispositions
             | Self::OpportunityDefinitions
             | Self::AcceptableBuilds => Duration::from_secs(86_400),
+            // ADR 0136: the slot's TTL bounds a handover's gap, so it is
+            // minutes, not a day: a book whose owner has gone silent returns
+            // to nobody in the time the centre needs to reassign it.
+            Self::Books => Duration::from_secs(300),
             // "seconds to minutes" — the conservative end is minutes.
             Self::BeliefPriors => Duration::from_secs(300),
             // "minutes".
@@ -205,7 +216,8 @@ impl PolicyItem {
             | Self::AdversaryProfiles
             | Self::Dispositions
             | Self::OpportunityDefinitions
-            | Self::AcceptableBuilds => None,
+            | Self::AcceptableBuilds
+            | Self::Books => None,
         }
     }
 }
@@ -723,6 +735,88 @@ pub struct BuildSet {
     pub builds: BTreeSet<String>,
 }
 
+/// One venue-instrument book: the unit ownership is assigned in (ADR 0136
+/// decision 1). Two orders can match only on the same venue's book for the
+/// same instrument, so that pair is what one cell owns.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookKey {
+    pub venue: VenueId,
+    pub object: ObjectId,
+}
+
+impl BookKey {
+    pub fn new(venue: VenueId, object: ObjectId) -> Self {
+        Self { venue, object }
+    }
+}
+
+/// The books this cell alone may place on (ADR 0136, R12-EXEC-1067). The
+/// centre assigns each book to at most one cell in payloads valid at the same
+/// instant, so two cells can never rest opposite orders on one book: wash
+/// across cells is impossible by construction rather than detected after, and
+/// no order waits on the centre.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookOwnership {
+    pub books: BTreeSet<BookKey>,
+}
+
+/// The centre's assignment of books to cells for one publication (ADR 0136
+/// decisions 2 and 5): each book to at most one cell.
+///
+/// This is a check on the centre's own arithmetic, not a pre-trade check on
+/// any order: a set in which one book has two owners is refused here, before
+/// any payload is built from it, because two payloads valid at the same
+/// instant would let two cells rest opposite orders on one book. A handover
+/// is two assignments, the old owner's narrower set first and the new
+/// owner's wider one only after the old payload is applied or has expired;
+/// that ordering is the producer's, and this type is what stops it from
+/// publishing the overlap.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookAssignment {
+    owners: BTreeMap<BookKey, String>,
+}
+
+impl BookAssignment {
+    /// Refuses a book assigned to two cells, naming the book and both cells.
+    pub fn new(by_cell: BTreeMap<String, BTreeSet<BookKey>>) -> Result<Self> {
+        let mut owners: BTreeMap<BookKey, String> = BTreeMap::new();
+        for (cell, books) in by_cell {
+            for book in books {
+                if let Some(first) = owners.get(&book) {
+                    return Err(Error::denied(format!(
+                        "{}/{} is assigned to both {first} and {cell}; one cell owns a book, \
+                         so two cells can never rest orders that meet (ADR 0136), and the \
+                         handover publishes the old owner's narrower set first",
+                        book.venue.as_str(),
+                        book.object.as_str()
+                    )));
+                }
+                owners.insert(book, cell.clone());
+            }
+        }
+        Ok(Self { owners })
+    }
+
+    /// The owner of a book, if any cell has it.
+    pub fn owner_of(&self, book: &BookKey) -> Option<&str> {
+        self.owners.get(book).map(String::as_str)
+    }
+
+    /// The books `cell` owns, as the slot value its payload carries.
+    pub fn ownership_of(&self, cell: &str) -> BookOwnership {
+        BookOwnership {
+            books: self
+                .owners
+                .iter()
+                .filter(|(_, owner)| owner.as_str() == cell)
+                .map(|(book, _)| book.clone())
+                .collect(),
+        }
+    }
+}
+
 /// The compact episodic digest for the current neighbourhood.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1182,6 +1276,13 @@ pub struct PolicyPayload {
     /// existed keep their digest.
     #[serde(default, skip_serializing_if = "is_unproduced_slot")]
     pub acceptable_builds: Slot<BuildSet>,
+    /// ADR 0136: the venue-instrument books this cell alone may place on.
+    /// Off the wire and out of the signing string while unproduced, by the
+    /// same predicate, so payloads signed before the slot existed keep their
+    /// digest. Unproduced is not "owns everything": a cell armed to require
+    /// ownership places nothing new on any book without a fresh slot.
+    #[serde(default, skip_serializing_if = "is_unproduced_slot")]
+    pub books: Slot<BookOwnership>,
     /// The central cycle this payload was issued from (ADR 0129 decision 5,
     /// R12-OBS-7018 and R12-OBS-9154).
     ///
@@ -1231,6 +1332,7 @@ impl PolicyPayload {
             dispositions: Slot::unproduced(),
             opportunity_definitions: Slot::unproduced(),
             acceptable_builds: Slot::unproduced(),
+            books: Slot::unproduced(),
             decision: None,
             signature: String::new(),
         }
@@ -1258,6 +1360,7 @@ impl PolicyPayload {
             PolicyItem::Dispositions => self.dispositions.freshness(item, now),
             PolicyItem::OpportunityDefinitions => self.opportunity_definitions.freshness(item, now),
             PolicyItem::AcceptableBuilds => self.acceptable_builds.freshness(item, now),
+            PolicyItem::Books => self.books.freshness(item, now),
         };
         let expired = now > self.issued_at.saturating_add(self.valid_for) || now < self.issued_at;
         if expired && own == Freshness::Fresh {
@@ -1326,7 +1429,8 @@ impl PolicyPayload {
                 | PolicyItem::AdversaryProfiles
                 | PolicyItem::Dispositions
                 | PolicyItem::OpportunityDefinitions
-                | PolicyItem::AcceptableBuilds => false,
+                | PolicyItem::AcceptableBuilds
+                | PolicyItem::Books => false,
             })
             .collect()
     }
@@ -1421,6 +1525,9 @@ impl PolicyPayload {
                 PolicyItem::AcceptableBuilds,
                 &self.acceptable_builds,
             )?);
+        }
+        if !is_unproduced_slot(&self.books) {
+            digests.push(digest(PolicyItem::Books, &self.books)?);
         }
         Ok(digests)
     }

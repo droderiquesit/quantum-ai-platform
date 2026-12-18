@@ -1062,6 +1062,13 @@ pub struct Platform {
     /// so it names own capital as the source of a planned placement and
     /// counts no financing source, saying why.
     treasury: crate::treasury::Treasury,
+    /// What the treasury could not source in the last pre-positioning plan:
+    /// the capital coordinator's funding claim (R12-CAPITAL-9047). `None`
+    /// until a plan has been funded.
+    unfunded_requirement: Option<Decimal>,
+    /// What the last cross-margin read says the called venues need posted:
+    /// the coordinator's collateral claim. `None` until the book was read.
+    collateral_shortfall: Option<Decimal>,
     /// What the event log's first record says about the universe this
     /// platform was assembled from. Kept so the overview can say it without
     /// decoding the log; the log is the record.
@@ -1622,6 +1629,11 @@ pub struct Platform {
     /// observed (R12-CAPITAL-4087). `None` until a reading arrives; see
     /// [`Self::observe_ledger_obligations`].
     ledger_obligations: Option<qip_capital::LedgerObligations>,
+    /// Where the reading above came from (R12-LEDGER-8138). `None` until one
+    /// is held; a reading taken through [`Platform::observe_ledger_obligations`]
+    /// directly is tagged [`LedgerReadingSource::Untagged`], which says no
+    /// chain position was checked.
+    ledger_obligations_source: Option<LedgerReadingSource>,
     /// Desk sale proceeds the venue's settlement calendar has not yet made
     /// usable (R12-CAPITAL-4087). See [`UnsettledSale`].
     unsettled_sales: Vec<UnsettledSale>,
@@ -1965,6 +1977,17 @@ impl CellFillsQueued {
 /// under, and the `gate` its rejection record carries (R12-ASSET-4074). A
 /// source literal, so the label has exactly one value for this refusal.
 const WALLET_HALT_CONTROL: &str = "wallet-halt";
+
+/// Where the held ledger reading came from (R12-LEDGER-8138).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LedgerReadingSource {
+    /// Taken through [`Platform::observe_ledger_reading`]: `qip-ledgerd`'s
+    /// reading, accepted only at or past the last acknowledged ship.
+    QipLedgerd,
+    /// Taken through [`Platform::observe_ledger_obligations`] directly: no
+    /// chain position was compared.
+    Untagged,
+}
 
 /// The control name a short refused for want of a borrow is journaled under.
 const BORROW_CONTROL: &str = "borrow-availability";
@@ -7189,6 +7212,7 @@ impl Platform {
         // listed from this instant: the earliest this process can say it
         // knew the name. A listing date the catalogue does not carry is not
         // invented here.
+        let authority = Self::authority_bounds_for(&universe)?;
         let mut universe_history = UniverseHistory::new();
         for object in universe.iter() {
             universe_history.list(object.object_id.clone(), object.symbol.clone(), now)?;
@@ -7378,6 +7402,11 @@ impl Platform {
             config.central.clone(),
         )?;
         central.attach_metrics(Arc::clone(&telemetry.metrics));
+        // R12-GOV-6120 (ADR 0155 section 6, step one): the issuer states the
+        // authority block in every grant it signs, before any cell is armed
+        // to require one. An empty universe states none rather than an
+        // empty class list, which `AuthorityBounds::new` refuses by design.
+        central.set_authority_bounds(authority);
 
         // The finder is configured for the usage the platform actually intends.
         // `Usage::Trade` is the strictest of the four, so a source registered
@@ -7696,6 +7725,8 @@ impl Platform {
             commodity_curves,
             financing,
             treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION),
+            unfunded_requirement: None,
+            collateral_shortfall: None,
             universe_assembled,
             universe_history,
             inherited_through,
@@ -7756,6 +7787,7 @@ impl Platform {
             governor: crate::survival::SurvivalGovernor::default(),
             apply_joint_tail_reserve: false,
             ledger_obligations: None,
+            ledger_obligations_source: None,
             unsettled_sales: Vec::new(),
             chain_settlement: BTreeMap::new(),
             chain_bridge_fees: Decimal::ZERO,
@@ -8568,6 +8600,39 @@ impl Platform {
         (summary, problems)
     }
 
+    /// The authority block the issuer states in every grant (R12-GOV-6120,
+    /// ADR 0155 sections B and 6). Leverage is the exposure terms' own
+    /// default, so the two claims about one ratio are one figure; product
+    /// classes are the asset classes of the instruments the universe lists,
+    /// spelled `AssetClass::as_str`; regulated functions are the execution
+    /// modes a paper cell derives (`Cell::send` derives order taking and
+    /// routing only), so a grant never authorises a function the paper
+    /// simulator cannot perform. `None` for an empty universe: no class is
+    /// not a class.
+    pub fn authority_bounds_for(
+        universe: &Universe,
+    ) -> Result<Option<qip_contracts::capital::AuthorityBounds>> {
+        let classes: std::collections::BTreeSet<String> = universe
+            .iter()
+            .map(|object| object.instrument_type.asset_class().as_str().to_string())
+            .collect();
+        if classes.is_empty() {
+            return Ok(None);
+        }
+        let functions = [
+            qip_execution_engine::modes::ExecutionMode::OrderTaking,
+            qip_execution_engine::modes::ExecutionMode::Routing,
+        ]
+        .map(|mode| mode.as_str().to_string())
+        .to_vec();
+        qip_contracts::capital::AuthorityBounds::new(
+            qip_capital::envelope::ExposureTerms::default().max_leverage,
+            classes.into_iter().collect(),
+            functions,
+        )
+        .map(Some)
+    }
+
     /// Produce one cell's cycle whitelist and journal what was produced.
     ///
     /// The plane derives the whitelist (`CentralPlane::cycle_whitelist_for`);
@@ -8619,6 +8684,26 @@ impl Platform {
             );
         }
         let drawdown = self.drawdown();
+        // The treasury's declared floor is the coordinator's liquidity claim
+        // on the shares (R12-CAPITAL-9047). Read here, from the one books the
+        // platform holds, on every decision, so a floor the owner changes
+        // reaches the next manifest and an undeclared one claims nothing.
+        // A floor the plane refuses withholds every cell rather than ship
+        // shares the coordinator could not settle against.
+        let stated = self
+            .central
+            .set_reserve_floor(self.treasury.reserve_floor())
+            .and_then(|()| {
+                self.central
+                    .set_funding_requirement(self.unfunded_requirement)
+            })
+            .and_then(|()| {
+                self.central
+                    .set_collateral_shortfall(self.collateral_shortfall)
+            });
+        if let Err(refusal) = stated {
+            return GrantManifests::decide(cells, Err(refusal));
+        }
         self.central
             .grant_manifests(cells, membership, drawdown, now)
     }
@@ -14615,8 +14700,61 @@ impl Platform {
             )));
         }
         self.ledger_obligations = Some(obligations);
+        // Through this seam alone no chain position was checked; the checked
+        // path overwrites the tag after this returns.
+        self.ledger_obligations_source = Some(LedgerReadingSource::Untagged);
         self.reseed_survival_ceiling(self.context.now());
         Ok(())
+    }
+
+    /// Take a reading `qip-ledgerd` produced, **only if the ledger has
+    /// applied everything the desk has had acknowledged** (R12-LEDGER-8138,
+    /// decision 33.33's lag rule).
+    ///
+    /// A ledger that has not caught up to the last ship the fabric
+    /// acknowledged does not yet hold the fills the desk already booked, so
+    /// its obligations understate what is owed and a reading from it would
+    /// release capital against cash that is already spoken for. The reading
+    /// states the desk-chain position the ledger had applied when it was
+    /// taken (`applied_desk_position`); a position below
+    /// [`DeskLedgerFeed::acknowledged_through`], or a reading that states
+    /// none while a ship is acknowledged, is refused and the reading already
+    /// held stays. Nothing acknowledged yet means nothing to be behind.
+    ///
+    /// The reading is stored tagged with its source, so a reader can tell a
+    /// ledger-applied figure from a fixture's.
+    pub fn observe_ledger_reading(
+        &mut self,
+        obligations: qip_capital::LedgerObligations,
+        applied_desk_position: Option<u64>,
+    ) -> Result<()> {
+        if let Some(acknowledged) = self.desk_ledger.acknowledged_through() {
+            match applied_desk_position {
+                Some(applied) if applied >= acknowledged => {}
+                Some(applied) => {
+                    return Err(Error::denied(format!(
+                        "the ledger reading has applied the desk chain through position \
+                         {applied}, behind the last acknowledged ship at {acknowledged}; its \
+                         obligations omit fills the desk has already booked, so it is not read"
+                    )));
+                }
+                None => {
+                    return Err(Error::denied(format!(
+                        "the ledger reading names no applied desk-chain position and the ship \
+                         through {acknowledged} is acknowledged; a reading that cannot say it \
+                         is caught up is not read"
+                    )));
+                }
+            }
+        }
+        self.observe_ledger_obligations(obligations)?;
+        self.ledger_obligations_source = Some(LedgerReadingSource::QipLedgerd);
+        Ok(())
+    }
+
+    /// Where the held ledger reading came from, if one is held.
+    pub fn ledger_obligations_source(&self) -> Option<LedgerReadingSource> {
+        self.ledger_obligations_source
     }
 
     /// The ledger reading the survival waterfall withholds from, if any.
@@ -23007,6 +23145,9 @@ impl Platform {
         // response a tail world the book does not survive is required to
         // have (R12-RISK-4117..4124).
         capped.extend(sizing.narrowing());
+        // R12-RISK-4121: every world the book was judged against and its
+        // verdict, the ones it passed beside the ones it failed.
+        capped.extend(sizing.tail_verdicts());
         // `free` is the budget before the governor and the multipliers took
         // anything from it: the reference the leg quantities are reported
         // against, by the constructor in this same pass (ADR 0148 decision 5).
@@ -28023,6 +28164,7 @@ impl Platform {
         };
 
         self.record_obligation_demand(&review, now);
+        self.collateral_shortfall = Some(review.call_shortfall());
 
         let mut problems = Vec::new();
         // **Only a margin call is a problem. An unread account is a
@@ -34727,6 +34869,27 @@ impl Platform {
             .fund_treasury(|treasury, route| treasury.fund_plan(route, &plan, CENTRAL_TREASURY))
         {
             Ok(funding) => {
+                // What the treasury could not source is the coordinator's
+                // funding claim on the shipped shares (R12-CAPITAL-9047): the
+                // amounts of the moves it refused, by the requirement ids
+                // `fund_plan` gave them.
+                let refused: BTreeSet<&str> = funding
+                    .plan
+                    .refused
+                    .iter()
+                    .map(|refusal| refusal.requirement.as_str())
+                    .collect();
+                self.unfunded_requirement = Some(
+                    plan.moves
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| {
+                            refused.contains(
+                                format!("pre-position:{}:{index}", plan.at.as_nanos()).as_str(),
+                            )
+                        })
+                        .fold(Decimal::ZERO, |sum, (_, planned)| sum + planned.amount_base),
+                );
                 sentence.push_str(&format!("; {}", funding.describe()));
                 for refusal in &funding.plan.refused {
                     problems.push(format!(
