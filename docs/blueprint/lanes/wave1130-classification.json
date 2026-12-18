@@ -1159,14 +1159,14 @@
   {
    "id": "R12-CICD-10118",
    "class": "BUILD",
-   "reason": "Decision 33 (33.43), 2026-12-10: A running Kargo and Argo CD control plane (after the scan gate passes) and one real promotion writing digests into test and stage.",
-   "work": "A running Kargo and Argo CD control plane (after the scan gate passes) and one real promotion writing digests into test and stage.",
+   "reason": "Done: replay gate stated as a manual step and pinned (deploy images needs simulation-gate; replay stage has no verification; README); Argo CD resume pin tested (digest form, derived vendor/argocd-patched path, v3.5.4 base); the two release acts of 33.46 named in the README and the Secret name tied to the task; patch sets paper's releaseStandingURL to the address envs/dev/portal.yaml names, with a test.",
+   "work": "No committed Argo CD release has passed the scan gate: the dev overlay still pins the v3.5.2-based digest vendor.yml run 32 refused. The passing digest exists only after the owner dispatches vendor.yml; no change in the tree produces it. No real promotion through test and stage has run (control plane suspended, ADR 0093).",
    "size": "S",
    "code": "infrastructure/gitops/kargo/base/stages.yaml; infrastructure/gitops/kargo/base/warehouse.yaml",
    "caller": "Kargo on the ADR 0036 GitOps control plane",
    "tests": "backend/crates/tests/qip-acceptance/tests/gitops.rs::the_kargo_stages_chain_dev_test_replay_paper_stage_prod_from_one_warehouse; gitops.rs::the_warehouse_subscribes_to_every_catalogue_binary_and_never_selects_by_semver",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
+   "waits_on": "owner-dispatched vendor.yml run for vendor/argocd-patched v3.5.4-patched; resuming the control plane; the Secret and URL release acts; one real promotion",
+   "reclassified": "2026-12-18, wave 1204 lane B131 (8d0fe74cd)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -5623,7 +5623,7 @@
    "work": "A journalled transfer producer for capital moving between books, venues or regions, with a ledgerd read-back test whose dropped posting fails. No observed transfer exists to produce it from. Also, the funding patch is not yet applied: a person applies it (33.333).",
    "size": "L",
    "waits_on": "A ruling on what counts as an observed transfer (decisions_proposed 1), and the release-step application of the funding patch.",
-   "reclassified": "2026-12-18, wave 1204 lane B25 (e61a810c0)"
+   "reclassified": "2026-12-18, wave 1204 lane B25 (94824174a)"
   },
   {
    "id": "R12-LEDGER-5011",

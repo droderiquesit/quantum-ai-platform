@@ -4016,6 +4016,80 @@
     "rows": 4,
     "complete": 0
    }
+  },
+  {
+   "round": 82,
+   "finished": "2026-12-18",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "8d0fe74cd"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-9101",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-CICD-10088",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-CICD-10117",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-10046",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-10118",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 6,
+    "complete": 0
+   }
+  },
+  {
+   "round": 83,
+   "finished": "2026-12-18",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "94824174a"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4114",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4115",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-5010",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }
