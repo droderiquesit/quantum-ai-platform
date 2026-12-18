@@ -1622,6 +1622,11 @@ pub struct Platform {
     /// observed (R12-CAPITAL-4087). `None` until a reading arrives; see
     /// [`Self::observe_ledger_obligations`].
     ledger_obligations: Option<qip_capital::LedgerObligations>,
+    /// Where the reading above came from (R12-LEDGER-8138). `None` until one
+    /// is held; a reading taken through [`Platform::observe_ledger_obligations`]
+    /// directly is tagged [`LedgerReadingSource::Untagged`], which says no
+    /// chain position was checked.
+    ledger_obligations_source: Option<LedgerReadingSource>,
     /// Desk sale proceeds the venue's settlement calendar has not yet made
     /// usable (R12-CAPITAL-4087). See [`UnsettledSale`].
     unsettled_sales: Vec<UnsettledSale>,
@@ -1965,6 +1970,17 @@ impl CellFillsQueued {
 /// under, and the `gate` its rejection record carries (R12-ASSET-4074). A
 /// source literal, so the label has exactly one value for this refusal.
 const WALLET_HALT_CONTROL: &str = "wallet-halt";
+
+/// Where the held ledger reading came from (R12-LEDGER-8138).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LedgerReadingSource {
+    /// Taken through [`Platform::observe_ledger_reading`]: `qip-ledgerd`'s
+    /// reading, accepted only at or past the last acknowledged ship.
+    QipLedgerd,
+    /// Taken through [`Platform::observe_ledger_obligations`] directly: no
+    /// chain position was compared.
+    Untagged,
+}
 
 /// The control name a short refused for want of a borrow is journaled under.
 const BORROW_CONTROL: &str = "borrow-availability";
@@ -7725,6 +7741,7 @@ impl Platform {
             governor: crate::survival::SurvivalGovernor::default(),
             apply_joint_tail_reserve: false,
             ledger_obligations: None,
+            ledger_obligations_source: None,
             unsettled_sales: Vec::new(),
             chain_settlement: BTreeMap::new(),
             chain_bridge_fees: Decimal::ZERO,
@@ -14510,8 +14527,61 @@ impl Platform {
             )));
         }
         self.ledger_obligations = Some(obligations);
+        // Through this seam alone no chain position was checked; the checked
+        // path overwrites the tag after this returns.
+        self.ledger_obligations_source = Some(LedgerReadingSource::Untagged);
         self.reseed_survival_ceiling(self.context.now());
         Ok(())
+    }
+
+    /// Take a reading `qip-ledgerd` produced, **only if the ledger has
+    /// applied everything the desk has had acknowledged** (R12-LEDGER-8138,
+    /// decision 33.33's lag rule).
+    ///
+    /// A ledger that has not caught up to the last ship the fabric
+    /// acknowledged does not yet hold the fills the desk already booked, so
+    /// its obligations understate what is owed and a reading from it would
+    /// release capital against cash that is already spoken for. The reading
+    /// states the desk-chain position the ledger had applied when it was
+    /// taken (`applied_desk_position`); a position below
+    /// [`DeskLedgerFeed::acknowledged_through`], or a reading that states
+    /// none while a ship is acknowledged, is refused and the reading already
+    /// held stays. Nothing acknowledged yet means nothing to be behind.
+    ///
+    /// The reading is stored tagged with its source, so a reader can tell a
+    /// ledger-applied figure from a fixture's.
+    pub fn observe_ledger_reading(
+        &mut self,
+        obligations: qip_capital::LedgerObligations,
+        applied_desk_position: Option<u64>,
+    ) -> Result<()> {
+        if let Some(acknowledged) = self.desk_ledger.acknowledged_through() {
+            match applied_desk_position {
+                Some(applied) if applied >= acknowledged => {}
+                Some(applied) => {
+                    return Err(Error::denied(format!(
+                        "the ledger reading has applied the desk chain through position \
+                         {applied}, behind the last acknowledged ship at {acknowledged}; its \
+                         obligations omit fills the desk has already booked, so it is not read"
+                    )));
+                }
+                None => {
+                    return Err(Error::denied(format!(
+                        "the ledger reading names no applied desk-chain position and the ship \
+                         through {acknowledged} is acknowledged; a reading that cannot say it \
+                         is caught up is not read"
+                    )));
+                }
+            }
+        }
+        self.observe_ledger_obligations(obligations)?;
+        self.ledger_obligations_source = Some(LedgerReadingSource::QipLedgerd);
+        Ok(())
+    }
+
+    /// Where the held ledger reading came from, if one is held.
+    pub fn ledger_obligations_source(&self) -> Option<LedgerReadingSource> {
+        self.ledger_obligations_source
     }
 
     /// The ledger reading the survival waterfall withholds from, if any.
@@ -22902,6 +22972,9 @@ impl Platform {
         // response a tail world the book does not survive is required to
         // have (R12-RISK-4117..4124).
         capped.extend(sizing.narrowing());
+        // R12-RISK-4121: every world the book was judged against and its
+        // verdict, the ones it passed beside the ones it failed.
+        capped.extend(sizing.tail_verdicts());
         // `free` is the budget before the governor and the multipliers took
         // anything from it: the reference the leg quantities are reported
         // against, by the constructor in this same pass (ADR 0148 decision 5).
