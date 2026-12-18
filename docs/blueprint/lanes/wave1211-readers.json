@@ -8137,6 +8137,79 @@
      "note": "Fixture-only by decision 33.349; no release acts claimed."
     }
    ]
+  },
+  "callers:B25-r74": {
+   "tree": "2f05c8556",
+   "note": "Lane B25's round 77 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs:1594-1606 lists QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN under READ_BUT_NOT_SET for qip-api: no committed config sets them",
+      "grep of infrastructure/ and .github/ for those four names: zero hits; catalogue.tf qip-api env block (~:570-585) renders only QIP_CONNECTOR_*",
+      "docs/blueprint/owner-decisions-2026-12-10.md:457-466 (33.288 corrected) says no Terraform/Cloud Run wiring sets the four variables, nothing bakes the enrolment dir into the image, challenge nonce not in event log; 33.359 (:2378) does not address this",
+      "wave1210-release-step.md:355-363 says only 'the deployment sets' the four, but no patch under docs/blueprint/lanes/ renders them; the only B25 patch is wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch (funding route, unrelated)",
+      "qip-api/src/main.rs:650-672: with none set, attested routes refuse; so on every committed config the capital-grant route cannot issue",
+      "Disagreement input: platform.rs:21063 observe_dissent runs only inside run_cycle on qip-api's own platform; the cycle runs only on a caller POST /cycle (routes.rs:2485,2613; catalogue.tf:342 'only when asked'); qip-api default feed is none/'senses nothing' (docs/ops/runbooks/binaries.md:57) so no committed caller supplies a split panel",
+      "Test exists and is route-level: qip-api/tests/mesh.rs:3879 a_split_panel_narrows_the_grant_the_attested_route_issues; but it feeds the signal via observe_dissent + doc(hidden) Platform::construct_survival_for_grant (platform.rs:14347), a test-only seam no production caller uses"
+     ],
+     "build_work": [
+      "Add a protected patch under docs/blueprint/lanes/ (git apply --check clean) to infrastructure/terraform/catalogue.tf (qip-api env/secret mounts) rendering QIP_OPERATOR_KEYS_DIR, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN and mounting QIP_OPERATOR_CHALLENGE_KEY as a Secret Manager file (_FILE); update manifest_wiring.rs READ_BUT_NOT_SET to drop the four entries and add a wiring assertion.",
+      "Bake or mount the enrolment directory into the qip-api image/volume (Dockerfile or Cloud Run volume) so QIP_OPERATOR_KEYS_DIR resolves to a real directory; add an acceptance test that the committed manifest's path exists in the image build.",
+      "Record the issued challenge nonce in the event log (33.288 correction), with a test that a replay is rejected after restart.",
+      "Add a test (qip-api or qip-acceptance) that drives disagreement through run_cycle (not construct_survival_for_grant) on a platform with a committed feed, then signs a grant via the attested route; or state a committed caller (scheduler/runbook step) that POSTs /cycle on qip-api before grants.",
+      "Mutation-verify adjacent behaviour: forget_theses removal (confidence.rs:348) and the Disagreement arm's `last` read (survival.rs:743), not only the decide_for_grant loop."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-api --test mesh attested",
+      "cargo test -p qip-acceptance --test manifest_wiring"
+     ]
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same wiring gap: manifest_wiring.rs:1594-1606 READ_BUT_NOT_SET; no infrastructure/ or .github/ hit for the four settings; 33.288 correction (owner-decisions:457-466) names missing Terraform/Cloud Run wiring, image-baked enrolment dir and unlogged nonce",
+      "Test exists: qip-api/tests/mesh.rs:3818 an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues, but it injects observe_distribution with quantised: vec![\"obj-ANY\"] by hand (mesh.rs:~3845); production feed is platform.rs:17834 inside run_cycle from price_history, reached only if a caller POSTs /cycle on qip-api with a feed, and the qip-api default feed senses nothing (binaries.md:57)",
+      "Lane record states the OOD mutation was 'not re-run by this lane' and is cited from a doc comment: no observed mutation for this row",
+      "post_deploy_check is empty; nothing runs after deploy to show a grant narrows on the deployed config"
+     ],
+     "build_work": [
+      "Same wiring patch and enrolment-dir/nonce work as R12-RISK-4112 (catalogue.tf qip-api env + secret file, image/volume, event-logged nonce).",
+      "Run and record the mutation for mesh.rs:3818 (delete `contractions.extend(worst_ood)` at confidence.rs:539), and an adjacent one: change observe_distribution wiring at platform.rs:17834 so the cycle no longer feeds the governor; the route test as written would still pass because it injects the reading directly.",
+      "Add a cycle-driven test: run_cycle with price_history that yields a shifted/quantised reading, then attested grant; assert OOD_FLOOR applied. Name it e.g. a_cycle_observed_shift_narrows_the_attested_grant.",
+      "Name the committed caller that POSTs /cycle on qip-api with a feed (dev tfvars sets no market_data_connector), or move the claim to the process that actually records."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-api --test mesh attested",
+      "cargo test -p qip-kernel --test central decayed_calibration_and_a_distribution_shift_narrow_the_next_capital_grant"
+     ]
+    },
+    {
+     "id": "R12-RISK-4115",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same wiring gap: manifest_wiring.rs:1594-1606 READ_BUT_NOT_SET; no committed config or patch sets the four variables; 33.288 correction unresolved",
+      "Test exists: qip-api/tests/mesh.rs:3923 a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues; graded-regime input is injected via observe_calibration(0.0, 60, [Crisis]) and thesis via doc(hidden) construct_survival_for_grant (platform.rs:14347), not via the cycle",
+      "Production feed of graded regimes is platform.rs:14161 in the learning outcome, which needs resolved claims from cycles on qip-api's own platform; qip-api's cycle is caller-driven with no committed feed (binaries.md:57), and the brains' cycles (fastbrain/deepbrain node.rs) record into different processes' Platform, not the one qip-api's grant route reads",
+      "Lane record claims only one mutation (drop RegimeMismatch arm); the `home` (graded regime keeps calm figure) half and the market_regime mapping at platform.rs:14156 have no mutation recorded"
+     ],
+     "build_work": [
+      "Same wiring patch and enrolment-dir/nonce work as R12-RISK-4112.",
+      "Add a cycle-driven test: run qip-api platform cycles to resolve claims in one regime, then a thesis in another, then attested grant; name e.g. a_cycle_graded_regime_mismatch_narrows_the_attested_grant.",
+      "Record mutations beyond the arm deletion: make platform.rs:14156 `self.market_regime(&evaluation.subject)` return a fixed regime; make survival.rs:743 pass None for last; confirm mesh.rs:3923 fails for each.",
+      "State where regime grading and grant evaluation meet: either the committed config makes qip-api cycle with resolvable claims, or a record-here/evaluate-there gap exists to close."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-api --test mesh attested",
+      "cargo test -p qip-kernel a_regime_no_claim_was_graded_in_narrows_the_construction_budget_and_the_next_grant"
+     ]
+    }
+   ]
   }
  }
 }

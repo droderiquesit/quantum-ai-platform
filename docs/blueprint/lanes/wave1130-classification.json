@@ -8927,21 +8927,61 @@
    "class": "BUILD",
    "reason": "The sizing half and the grant narrowing are proven: central_sizing_tests::a_split_panel_narrows_the_construction_budget_and_the_next_grant has mutations recorded in the register notes. The grant is never issued by a shipped binary. The qip-api routes.rs capital-grant route calls Principal::authentication_instant, and auth.rs Principal::presence always returns Presence::Unattested. ADR 0120 (WebAuthn per-person presence) is Accepted. qip-compliance attestation.rs holds a WebAuthn verifier, but nothing under backend/crates/apps calls it. That wiring is code still to write.",
    "work": "Wire ADR 0120's attested approval (qip_compliance::attestation) into qip-api so Principal::presence can be Attested for an enrolled key. Add a mutation-verified qip-api test that the capital-grant route issues a disagreement-narrowed grant through Platform::issue_capital.",
-   "size": "L"
+   "size": "L",
+   "reader_2026_12_18_r74": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2f05c8556",
+    "build_work": [
+     "Add a protected patch under docs/blueprint/lanes/ (git apply --check clean) to infrastructure/terraform/catalogue.tf (qip-api env/secret mounts) rendering QIP_OPERATOR_KEYS_DIR, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN and mounting QIP_OPERATOR_CHALLENGE_KEY as a Secret Manager file (_FILE); update manifest_wiring.rs READ_BUT_NOT_SET to drop the four entries and add a wiring assertion.",
+     "Bake or mount the enrolment directory into the qip-api image/volume (Dockerfile or Cloud Run volume) so QIP_OPERATOR_KEYS_DIR resolves to a real directory; add an acceptance test that the committed manifest's path exists in the image build.",
+     "Record the issued challenge nonce in the event log (33.288 correction), with a test that a replay is rejected after restart.",
+     "Add a test (qip-api or qip-acceptance) that drives disagreement through run_cycle (not construct_survival_for_grant) on a platform with a committed feed, then signs a grant via the attested route; or state a committed caller (scheduler/runbook step) that POSTs /cycle on qip-api before grants.",
+     "Mutation-verify adjacent behaviour: forget_theses removal (confidence.rs:348) and the Disagreement arm's `last` read (survival.rs:743), not only the decide_for_grant loop."
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_18_r74 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-RISK-4114",
    "class": "BUILD",
    "reason": "The sizing half is proven through the cycle: tests/stress.rs::a_distribution_shift_the_cycle_measured_narrows_the_sizing_budget, with two mutations recorded. The grant half has the kernel test tests/central.rs::decayed_calibration_and_a_distribution_shift_narrow_the_next_capital_grant. No shipped binary issues a grant: qip-api auth.rs Principal::presence returns Unattested, so the capital-grant route in routes.rs refuses before issue_capital. ADR 0120 is Accepted, and the qip-compliance WebAuthn verifier has no app caller.",
    "work": "Wire ADR 0120's WebAuthn attested presence into qip-api's capital-grant route. Add a mutation-verified qip-api test that an OOD spike narrows the issued grant, with a mutation that removes the OOD arm of decide_for_grant.",
-   "size": "L"
+   "size": "L",
+   "reader_2026_12_18_r74": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2f05c8556",
+    "build_work": [
+     "Same wiring patch and enrolment-dir/nonce work as R12-RISK-4112 (catalogue.tf qip-api env + secret file, image/volume, event-logged nonce).",
+     "Run and record the mutation for mesh.rs:3818 (delete `contractions.extend(worst_ood)` at confidence.rs:539), and an adjacent one: change observe_distribution wiring at platform.rs:17834 so the cycle no longer feeds the governor; the route test as written would still pass because it injects the reading directly.",
+     "Add a cycle-driven test: run_cycle with price_history that yields a shifted/quantised reading, then attested grant; assert OOD_FLOOR applied. Name it e.g. a_cycle_observed_shift_narrows_the_attested_grant.",
+     "Name the committed caller that POSTs /cycle on qip-api with a feed (dev tfvars sets no market_data_connector), or move the claim to the process that actually records."
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_18_r74 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-RISK-4115",
    "class": "BUILD",
    "reason": "The kernel test central_sizing_tests::a_regime_no_claim_was_graded_in_narrows_the_construction_budget_and_the_next_grant holds, with mutations recorded in the register notes. The grant half never executes in a shipped binary: qip-api auth.rs Principal::presence always returns Unattested, so routes.rs capital-grant refuses before Platform::issue_capital. ADR 0120 is Accepted, and the qip-compliance attestation.rs WebAuthn verifier has no caller under backend/crates/apps.",
    "work": "Wire ADR 0120's attested presence into qip-api. Add a mutation-verified qip-api test that a regime-mismatch trigger narrows the grant the capital-grant route issues.",
-   "size": "L"
+   "size": "L",
+   "reader_2026_12_18_r74": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2f05c8556",
+    "build_work": [
+     "Same wiring patch and enrolment-dir/nonce work as R12-RISK-4112.",
+     "Add a cycle-driven test: run qip-api platform cycles to resolve claims in one regime, then a thesis in another, then attested grant; name e.g. a_cycle_graded_regime_mismatch_narrows_the_attested_grant.",
+     "Record mutations beyond the arm deletion: make platform.rs:14156 `self.market_regime(&evaluation.subject)` return a fixed regime; make survival.rs:743 pass None for last; confirm mesh.rs:3923 fails for each.",
+     "State where regime grading and grant evaluation meet: either the committed config makes qip-api cycle with resolvable claims, or a record-here/evaluate-there gap exists to close."
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_18_r74 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-RISK-4116",
