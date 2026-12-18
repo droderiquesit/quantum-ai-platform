@@ -484,3 +484,93 @@ fn the_release_standing_post_deploy_check_asks_the_planes_and_route_the_stage_do
         .expect("bash runs");
     assert!(parsed.success(), "the script does not parse");
 }
+
+/// `scripts/post-deploy/ledger-slo.sh` (R12-OBS-9162) asks the collector for
+/// exactly the series the ledger's declared objectives are judged on, and
+/// fails naming the first one the collector holds no row of.
+///
+/// Mutation: drop one name from SERIES — the first assertion fails; make
+/// the zero-row test pass `-ge 0` — the stub case fails.
+#[test]
+fn the_ledger_slo_post_deploy_check_asks_for_the_series_the_objectives_use_and_fails_on_a_missing_one()
+ {
+    use qip_observability::critical_paths::ledger_objectives;
+    use qip_observability::metrics::names;
+    use std::os::unix::fs::PermissionsExt;
+    let script = read("scripts/post-deploy/ledger-slo.sh");
+    let series: BTreeSet<String> = script
+        .lines()
+        .find_map(|l| l.strip_prefix("SERIES=\""))
+        .and_then(|r| r.strip_suffix('"'))
+        .expect("the script sets SERIES")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    let mut wanted: BTreeSet<String> = ledger_objectives()
+        .iter()
+        .map(|p| p.source_series.to_string())
+        .collect();
+    wanted.insert(names::LEDGER_COMMIT_LATENCY_MS.to_string());
+    assert!(
+        wanted.len() >= 4,
+        "premise: the declaration names the series"
+    );
+    assert_eq!(
+        series, wanted,
+        "the check must read the declaration's series"
+    );
+    let recorder = read("backend/crates/apps/qip-ledgerd/src/telemetry.rs");
+    for name in &series {
+        assert!(
+            read("backend/crates/libs/qip-observability/src/metrics.rs")
+                .contains(&format!("\"{name}\"")),
+            "{name} is not a registered series name"
+        );
+    }
+    assert!(recorder.contains("names::LEDGER_LAG_CHECKS"));
+
+    // Behaviour, on a stub `curl`: rows for every series passes; an answer of
+    // zero for one series fails and names it.
+    let dir = std::env::temp_dir().join(format!("qip-ledger-slo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("curl");
+    std::fs::write(
+        &stub,
+        "#!/usr/bin/env bash\ncase \"$*\" in *\"$ZERO_SERIES\"*) echo '{\"hits\":[{\"n\":0}]}';; *) echo '{\"hits\":[{\"n\":7}]}';; esac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(dir.join("cred"), "Basic stub").unwrap();
+    let run = |zero: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/ledger-slo.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("QIP_OPENOBSERVE_URL", "http://collector.invalid")
+            .env("QIP_OPENOBSERVE_ORG", "qip")
+            .env("CREDENTIAL_FILE", dir.join("cred"))
+            .env("ZERO_SERIES", zero)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (code, text) = run("no-such-series");
+    assert_eq!(code, Some(0), "{text}");
+    let (code, text) = run("qip_ledger_mismatch_age_checks_total");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip_ledger_mismatch_age_checks_total has no rows"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
