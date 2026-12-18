@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { brainReferences, check, judgeRunning, judgeStatic, readNodeConfig } from "./node-independence.mjs";
+import { brainReferences, check, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
 
 async function standInNode({ passes, halted = 0, expose = true }) {
   let n = 0;
@@ -80,7 +80,10 @@ test("a node address that is not loopback is refused before any request", async 
 // Mutation: drop the comment filter, or the BRAIN pattern, in brainReferences.
 test("the committed node configuration names no brain, and one that does is caught while a comment is not", () => {
   const real = judgeStatic(readNodeConfig());
-  assert.equal(real.length, 3, "premise: three files were read");
+  assert.ok(real.length > 30, `premise: every node module, the manifest and the unit were read, got ${real.length}`);
+  assert.ok(nodeSourceFiles().some((p) => p.endsWith("/src/mesh.rs")), "premise: mesh.rs is among the files read");
+  assert.ok(nodeSourceFiles().some((p) => p.includes("/src/event_fabric/")), "premise: the subdirectory is walked");
+  assert.ok(nodeConfigFiles().some((p) => p.endsWith("qip-edge-node/Cargo.toml")), "premise: the manifest is read");
   assert.ok(real.every((c) => c.ok), JSON.stringify(real));
   assert.equal(brainReferences("let url = env(\"QIP_DEEPBRAIN_URL\");").length, 1);
   assert.equal(brainReferences("QIP_FASTBRAIN_ENDPOINT=http://x").length, 1);
@@ -96,10 +99,34 @@ test("the full check holds only when static and running both hold", async () => 
   try {
     const record = await check({ node: good.url, waitMs: 1, sleep: instant });
     assert.equal(record.held, true, JSON.stringify(record.checks));
-    assert.equal(record.checks.length, 6);
+    assert.equal(record.checks.length, Object.keys(readNodeConfig()).length + 3, "every scanned file plus the three running checks");
   } finally { await good.close(); }
   const stalled = await standInNode({ passes: () => 1 });
   try {
     assert.equal((await check({ node: stalled.url, waitMs: 1, sleep: instant })).held, false);
   } finally { await stalled.close(); }
+});
+
+// Mutation: put NODE_CONFIG back to main.rs, pass.rs and the unit only; the first three cases below must then pass judgeStatic.
+test("a brain read anywhere in the node, a one-line env read, a Cargo dependency and an alias all fail judgeStatic", () => {
+  const cases = {
+    "backend/crates/apps/qip-edge-node/src/mesh.rs": "fn peer() {\n    let u = format!(\"http://{}\", \"qip-deepbrain:8080\");\n}",
+    "backend/crates/apps/qip-edge-node/src/halt.rs": "let v = env::var(\"QIP_DEEP_BRAIN_URL\");",
+    "backend/crates/apps/qip-edge-node/Cargo.toml": "[dependencies]\nqip-fastbrain = { path = \"../qip-fastbrain\" }",
+    "backend/crates/apps/qip-edge-node/src/feed.rs": "let v = std::env::var(\"QIP_COGNITION_URL\");",
+  };
+  for (const [path, text] of Object.entries(cases)) {
+    const [verdict] = judgeStatic({ [path]: text });
+    assert.equal(verdict.ok, false, `${path} must fail: ${text}`);
+  }
+  // The real tree reads one mesh-style module and the manifest, and both pass.
+  const real = readNodeConfig();
+  assert.ok(Object.keys(real).some((p) => p.endsWith("/src/mesh.rs")));
+  assert.ok(judgeStatic(real).every((c) => c.ok));
+});
+
+test("a scan that reads only main.rs, pass.rs and the unit would miss the mesh.rs case", () => {
+  const three = Object.fromEntries(Object.entries(readNodeConfig()).filter(([p]) => /main\.rs$|pass\.rs$|startup\.sh\.tftpl$/.test(p)));
+  assert.equal(Object.keys(three).length, 3);
+  assert.ok(Object.keys(readNodeConfig()).length > Object.keys(three).length);
 });

@@ -25,12 +25,16 @@ set -euo pipefail
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "ok: $*"; }
 
-# One row per journal disk: name, zone, type. The label is the one the node
-# template sets and modules/backup's schedule is named for.
+# One row per node journal disk: name, zone. `qip_journal=true` is the label
+# modules/backup's schedule is named for, but modules/ledgerd's archive disk
+# (pd-balanced, no schedule) and modules/event-fabric-broker's journal disks
+# carry it too, so filtering on it alone made this script exit 1 on disks that
+# are not the node's. `component=execution-node` is set only by the node's two
+# disk blocks.
 mapfile -t disks < <(gcloud compute disks list --project "$PROJECT" \
-  --filter="labels.qip_journal=true AND zone:${REGION}-" \
+  --filter="labels.qip_journal=true AND labels.component=execution-node AND zone:${REGION}-" \
   --format='value(name,zone.basename())')
-[ "${#disks[@]}" -ge 1 ] || fail "no disk labelled qip_journal=true in ${REGION}; no node is deployed, so there is nothing to prove"
+[ "${#disks[@]}" -ge 1 ] || fail "no disk labelled qip_journal=true and component=execution-node in ${REGION}; no node is deployed, so there is nothing to prove"
 
 for row in "${disks[@]}"; do
   read -r name zone <<<"$row"

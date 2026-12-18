@@ -1,0 +1,203 @@
+{
+  "lane": "B136",
+  "branch": "wave1204-B136",
+  "base": "aba413be0",
+  "head": "see the commit after 562886d (the lane JSON cannot name its own sha)",
+  "rows": [
+    {
+      "id": "R12-COVERAGE-7149",
+      "claim": "DEPLOY-READY",
+      "reason": "Both scans (scripts/game-day/node-independence.mjs, independent_lane_deploy.rs) now walk every src/**/*.rs of qip-edge-node plus Cargo.toml and the startup unit, and refuse cognition/slow-lane aliases (QIP_COGNITION_URL) as well as fastbrain/deepbrain names. The release step names `gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>`, and a test pins that text against the iap_ssh rule (tcp:22 only). The running half still needs a deployed node. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change.",
+      "code": [
+        "scripts/game-day/node-independence.mjs",
+        "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs",
+        "docs/blueprint/lanes/wave1210-release-step.md"
+      ],
+      "caller": "The release step runs node-independence.mjs against newyork-1 once it exists (decision 33.192); independent_lane_deploy runs in the qip-acceptance gate; the spec runs in the scripts job.",
+      "tests": [
+        "node-independence.spec.mjs: a brain read anywhere in the node, a one-line env read, a Cargo dependency and an alias all fail judgeStatic; a three-file scan would miss the mesh.rs case",
+        "independent_lane_deploy: the_deployed_node_is_told_no_fast_or_deep_brain_endpoint (>30 files), the_scan_sees_a_brain_read_in_any_module_..., the_release_step_reaches_the_health_port_by_an_ssh_forward_the_iap_rule_admits"
+      ],
+      "mutations": [
+        "scan set put back to main.rs, pass.rs and the unit: spec cases 6, 8, 9 failed on the premise/length; restored",
+        "ALIAS dropped from brainReferences: the alias case failed; restored",
+        "`const X = \"http://qip-deepbrain:8080\";` appended to mesh.rs: the_deployed_node_is_told_no_fast_or_deep_brain_endpoint failed naming mesh.rs; restored byte-for-byte",
+        "release-step `-L` altered to `-X`: the IAP pin test failed; restored"
+      ],
+      "commands": [
+        "node --test scripts/game-day/node-independence.spec.mjs: # pass 9 # fail 0",
+        "cargo test -p qip-acceptance --test independent_lane_deploy: test result: ok. 6 passed; 0 failed"
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "Run node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP SSH forward once newyork-1 exists (the running half)."
+      ],
+      "post_deploy_check": "scripts/game-day/node-independence.mjs --node (running half: passes rising, not halted)",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-FINOPS-8040",
+      "claim": "POST-DEPLOY-CHECK",
+      "reason": "verify-node-disk.sh now filters on labels.qip_journal=true AND labels.component=execution-node; both node disk blocks in modules/execution-node/main.tf set component=execution-node, which the ledgerd (component=ledgerd) and broker (component=event-fabric-broker) disks do not. The ledger archive disk and broker journal disks therefore no longer make it exit 1. Ledger and broker disks were left unscheduled, as instructed. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change.",
+      "code": [
+        "infrastructure/terraform/modules/execution-node/main.tf",
+        "scripts/post-deploy/verify-node-disk.sh",
+        "scripts/post-deploy/verify-node-disk.spec.mjs",
+        "backend/crates/tests/qip-acceptance/tests/node_journal_snapshot.rs"
+      ],
+      "caller": "The release step runs verify-node-disk.sh after infra.yml up builds a node; the label is applied by the instance templates.",
+      "tests": [
+        "verify-node-disk.spec.mjs: a pd-balanced ledger disk and a broker disk labelled qip_journal beside a good node disk exit 0; only ledger/broker disks exit 1 (stub gcloud honours the label terms of --filter)",
+        "node_journal_snapshot: both_node_journal_disk_blocks_carry_the_component_label_the_post_deploy_check_filters_on"
+      ],
+      "mutations": [
+        "`AND labels.component=execution-node` removed from the script: spec cases 8 and 9 failed; restored",
+        "component label removed from the node's disk block: the Rust test failed; restored"
+      ],
+      "commands": [
+        "node --test scripts/post-deploy/verify-node-disk.spec.mjs: # pass 9 # fail 0",
+        "cargo test -p qip-acceptance --test node_journal_snapshot: test result: ok. 4 passed; 0 failed",
+        "terraform: not installed in this session, so terraform fmt -check and terraform test did not run"
+      ],
+      "remaining": "terraform fmt -check / terraform test in modules/execution-node did not run (terraform not installed here).",
+      "waits_on": "a session with terraform 1.9.8",
+      "release_step_acts": [
+        "Apply infra.yml up so the label reaches a real node disk, then run the script."
+      ],
+      "post_deploy_check": "scripts/post-deploy/verify-node-disk.sh (PROJECT, REGION, ENVIRONMENT set)",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-ARCH-9012",
+      "claim": "DEPLOY-READY",
+      "reason": "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch flips ADR 0759's Status to Accepted under decision 33.13 and its README row to *Accepted*; git apply --check passes. It is registered in the 33.13 line of wave1210-release-step.md. release_step_patches.rs does not enumerate ADR patches, so a test there applies it in a scratch tree and requires both flips. cognitive_decomposition.rs now requires ADR 0759 to name qip-api, qip-fastbrain, qip-deepbrain and the index to list it, and catalogue_binaries scans for the word `binary` in any form (binary=\"x\", one-line map, quoted key) with a second test refusing a key it cannot parse. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change. The patch also adds the `## What it costs` section documentation.rs requires, which the drafted record lacked; until the patch is applied, documentation::every_decision_record_states_what_it_costs fails on the tree (pre-existing, the ADR is protected).",
+      "code": [
+        "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch",
+        "backend/crates/tests/qip-acceptance/tests/cognitive_decomposition.rs",
+        "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs"
+      ],
+      "caller": "A person applies the patch at the release step (decision 33.13).",
+      "tests": [
+        "cognitive_decomposition: adr_0759_names_the_three_brains_and_the_index_lists_it; the_binary_parser_sees_every_declaration_form_...; the_catalogue_declares_as_many_binary_keys_as_it_parses_to_names",
+        "release_step_patches: adr_0759_acceptance_patch_flips_status_and_index_together"
+      ],
+      "mutations": [
+        "`qip-fastbrain` un-backticked in ADR 0759: the name test failed (ADR 0759 does not name qip-fastbrain); restored",
+        "quoted-key handling removed from binary_keys: the parser test failed (4 of 5 forms seen); restored",
+        "README row left *Proposed* in the patch: the patch test failed naming the row; restored"
+      ],
+      "commands": [
+        "git apply --check docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch: exit 0",
+        "cargo test -p qip-acceptance --test cognitive_decomposition: test result: ok. 6 passed; 0 failed"
+      ],
+      "remaining": "Until the release step applies the patch, documentation::every_decision_record_states_what_it_costs fails on ADR 0759.",
+      "waits_on": "release step applying the ADR 0759 patch",
+      "release_step_acts": [
+        "git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch"
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-ARCH-9071",
+      "claim": "DEPLOY-READY",
+      "reason": "A qip-acceptance test applies wave1204-B132-...-agent-boundary-selfcheck-protected.patch to a scratch tree and asserts workflow_dispatch under on:, a job named `guard-suite refusal self-check` whose run step is `node scripts/agent-boundary-selfcheck.mjs`, no continue-on-error anywhere, and the job named `agent boundary` kept. selfcheck()/main() take an injectable judge; a spec admits a reader's approval for one suite and shows held false with the problem naming that approval, and main returns 1. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change.",
+      "code": [
+        "scripts/agent-boundary-selfcheck.mjs",
+        "scripts/agent-boundary-selfcheck.spec.mjs",
+        "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs"
+      ],
+      "caller": "The patched agent-boundary.yml runs the script on dispatch; the tests run in the scripts job and qip-acceptance.",
+      "tests": [
+        "release_step_patches: the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open",
+        "agent-boundary-selfcheck.spec.mjs: a reader's approval admitted for one suite fails the check...; main returns 1 when held is false..."
+      ],
+      "mutations": [
+        "held forced true: 6 spec cases failed; restored",
+        "reader question stubbed true: 3 cases failed incl. the new one; restored",
+        "self-check run line altered in the patch: the Rust test failed; restored"
+      ],
+      "commands": [
+        "node --test scripts/agent-boundary-selfcheck.spec.mjs: # pass 8 # fail 0"
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for the run as evidence"
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-GOV-6120",
+      "claim": "DEPLOY-READY",
+      "reason": "The B29 patch's include_str!(\"../../../../../data/datasets/universe.json\") resolves to /data/datasets/universe.json in the image, where only backend/ was copied. infrastructure/docker/Dockerfile is not in scripts/agent-policy.json's protected globs, so it was edited directly: `COPY data/datasets/universe.json /data/datasets/universe.json` before `COPY backend/ .`. A qip-acceptance test requires every include_str!/include_bytes! reaching outside backend/ in a crate src to have a matching COPY, applies the GOV patch in a scratch tree to prove it is covered, and with the COPY removed fails naming the file. The release-step B29 note now states the real Dockerfile change. data/** was not edited. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change.",
+      "code": [
+        "infrastructure/docker/Dockerfile",
+        "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs",
+        "docs/blueprint/lanes/wave1210-release-step.md"
+      ],
+      "caller": "deploy.yml builds the image from the Dockerfile; the patch is applied by a person at the release step.",
+      "tests": [
+        "release_step_patches: every_include_reaching_outside_backend_has_a_copy_in_the_build_stage"
+      ],
+      "mutations": [
+        "Dockerfile COPY line removed: the test failed (build stage does not carry what the patch embeds); restored"
+      ],
+      "commands": [
+        "cargo test -p qip-acceptance --test release_step_patches every_include: ok",
+        "an actual image build was not run (no container build available without a prompting command)"
+      ],
+      "remaining": "No docker build of the image with the patch applied was run.",
+      "waits_on": "release step: applying the GOV patch, then deploy.yml build",
+      "release_step_acts": [
+        "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch, then cargo test -p qip-edge-node --test product_classes, then deploy.yml image build"
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": []
+    }
+  ],
+  "gates": [
+    {
+      "run": "cd backend && cargo fmt --all --check",
+      "result": "exit 0, no output"
+    },
+    {
+      "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 34s; no warnings"
+    },
+    {
+      "run": "cargo test -p qip-acceptance --no-fail-fast (one full run, before the last test edit)",
+      "result": "287 test result lines: 2030 passed, 3 failed (exit 101). Failed: release_step_patches::every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them and the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash (both pre-existing on aba413be0: wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch is stale; identical with this lane stashed), and documentation::every_decision_record_states_what_it_costs (pre-existing: ADR 0759 has no `## What it costs`; its acceptance patch now supplies it, so it passes once the patch is applied; the tree ADR is protected and unchanged)"
+    },
+    {
+      "run": "cargo test -p qip-acceptance --test release_step_patches --test documentation after the last edit",
+      "result": "documentation: 27 passed, 1 failed (the ADR 0759 cost heading, pre-existing, fixed by the patch); release_step_patches: 46 passed, 2 failed (the two B79 ones)"
+    },
+    {
+      "run": "node --test on node-independence, verify-node-disk and agent-boundary-selfcheck specs",
+      "result": "# pass 9 # fail 0; # pass 9 # fail 0; # pass 8 # fail 0"
+    },
+    {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+    },
+    {
+      "run": "git apply --check docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch",
+      "result": "exit 0"
+    },
+    {
+      "run": "terraform fmt -check -recursive; terraform test in modules/execution-node",
+      "result": "NOT RUN: terraform is not installed in this session"
+    }
+  ],
+  "notes": [
+    "Pre-existing failures on the base (aba413be0), identical with this lane's changes stashed: release_step_patches::every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them and the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash, both because wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch is stale. Not caused or fixed here.",
+    "No model identifier, token, key, account id or email in any file."
+  ]
+}
