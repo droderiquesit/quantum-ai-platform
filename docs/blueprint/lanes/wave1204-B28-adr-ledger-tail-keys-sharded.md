@@ -26,10 +26,24 @@ commit of every cell wrote into the one `tail/` key range.
    `journal`, `tail`, `watermark`), each read from the key function itself,
    so a running ledger shows `sharded:16` or `unsharded` for each.
 
-Covered: `chain/`, `journal/`, `watermark/`, `tail/`. Not covered, and why:
-`order/`, `cycle/`, `custody*/`, `pending/`, `park/`, `cursor/`, `lot/`,
-`operation/` and `balance/` are keyed by entity, not by a growing sequence,
-and are written in proportion to the entities, not on every commit.
+Covered: `chain/`, `journal/`, `watermark/`, `tail/`. Nothing else is
+claimed sharded, and the health body's `key_layout` names only these four.
+Not covered, and why:
+
+- `order/`, `cycle/`, `custody*/`, `pending/`, `lot/`, `operation/` and
+  `balance/` are keyed by entity, not by a growing sequence, and are written
+  in proportion to the entities, not on every commit.
+- `park/<cell>` is written when a cell parks and when it is released: rare
+  by construction, since a parked cell books nothing further.
+- `cursor/<partition>` **is** written on every commit, once per delivery,
+  and an earlier text of this draft wrongly grouped it with the entity
+  families. It is one row per fabric partition, rewritten in place rather
+  than appended under a growing key, so it creates no range hotspot of the
+  kind sharding addresses. Each partition has exactly one consumer, which
+  applies serially, so its row never takes concurrent writes. Its write rate
+  is the partition's delivery rate. Sharding would not lower that, since the
+  row must stay one row for the consumer's resume read to be a point lookup.
+  The measurement that would make this wrong is in the next section.
 
 ## What it costs
 
@@ -40,4 +54,6 @@ longer sort by cell name, and nothing read them in that order.
 
 A measured deployed load in which one tail shard takes a disproportionate
 share of writes (a cell set whose names hash together) would show the cell
-hash is the wrong shard key.
+hash is the wrong shard key. A deployed per-row write latency on `cursor/<partition>`
+that bounds the partition's apply rate would show one partition is too few
+for the load, and the remedy is more partitions, not a sharded cursor.

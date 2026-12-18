@@ -259,8 +259,8 @@ use qip_core::error::Error;
 use qip_core::{ManualClock, Timestamp};
 use qip_storage::BlobStore;
 use qip_storage::gcp::{
-    AccessToken, CloudStorageBlobStore, CloudStorageConfig, GcpAccess, MetadataServerTokens,
-    StaticToken, TokenFile, TokenSource,
+    AccessToken, CloudStorageBlobStore, CloudStorageConfig, GcpAccess, MetadataIdentityTokens,
+    MetadataServerTokens, StaticToken, TokenFile, TokenSource,
 };
 use qip_storage::provider::{StorageProvider, StorageTarget};
 use server::{Action, TestServer};
@@ -464,6 +464,87 @@ fn the_metadata_server_source_caches_until_the_refresh_margin_and_then_refetches
          indistinguishable from one that was rejected"
     );
     assert_eq!(server.served(), 2);
+}
+
+/// The credential a node presents to Cloud Run as an invoker (decision
+/// 33.343): an ID token for the service's audience, from the metadata
+/// server, asked for with the flavor header the server refuses a request
+/// without, and reused inside a fixed bound so a cell polling every second
+/// does not ask the metadata server every second. The token is never parsed
+/// and never printed.
+///
+/// Mutations, each failing here: drop the audience query (a token for no
+/// audience, which Cloud Run refuses); drop the cache (the second call
+/// fetches, and the count reaches 2); print the cached token in `Debug`.
+#[test]
+fn identity_tokens_ask_for_the_audience_with_the_metadata_flavor_header_and_reuse_within_the_bound()
+{
+    use qip_transport::kms::IdentityTokenSource;
+
+    let server = TestServer::script(vec![
+        Action::Raw {
+            status: 200,
+            body: b"first-identity-token\n".to_vec(),
+        },
+        Action::Raw {
+            status: 200,
+            body: b"second-identity-token".to_vec(),
+        },
+    ]);
+    let clock = fixed_clock();
+    let source =
+        MetadataIdentityTokens::at(server.url(), "https://qip-api-dev.a.run.app", clock.clone())
+            .expect("a service URL is an audience");
+
+    let first = source
+        .identity_token()
+        .expect("the metadata server answered");
+    assert_eq!(first.expose_str().expect("text"), "first-identity-token");
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1, "one fetch, one request");
+    assert_eq!(
+        requests[0].target,
+        "/computeMetadata/v1/instance/service-accounts/default/identity\
+         ?audience=https%3A%2F%2Fqip-api-dev.a.run.app",
+        "the token must be minted for the service it will be presented to"
+    );
+    assert_eq!(
+        requests[0]
+            .headers
+            .get("metadata-flavor")
+            .map(String::as_str),
+        Some("Google")
+    );
+
+    let again = source.identity_token().expect("cached read");
+    assert_eq!(again.expose_str().expect("text"), "first-identity-token");
+    assert_eq!(
+        server.served(),
+        1,
+        "a token inside the reuse bound must not open a socket"
+    );
+    let rendered = format!("{source:?}");
+    assert!(
+        !rendered.contains("first-identity-token"),
+        "Debug reached the cached token: {rendered}"
+    );
+
+    // Past the bound, on the injected clock, the source asks again.
+    clock.advance(qip_storage::gcp::auth::IDENTITY_TOKEN_REUSE);
+    assert_eq!(
+        source
+            .identity_token()
+            .expect("refetch")
+            .expose_str()
+            .expect("text"),
+        "second-identity-token"
+    );
+    assert_eq!(server.served(), 2);
+
+    assert!(
+        MetadataIdentityTokens::at(server.url(), " ", clock).is_err(),
+        "a blank audience mints a token no service accepts"
+    );
 }
 
 #[test]

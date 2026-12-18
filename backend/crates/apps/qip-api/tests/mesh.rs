@@ -3851,6 +3851,115 @@ mod attested {
         Ok(())
     }
 
+    /// One thesis as DECIDE shows the governor, constructed through the
+    /// platform's own survival sizing so the next grant reads it as `last`.
+    fn construct(platform: &mut Platform, regime: qip_kernel::MarketRegime) {
+        let view = qip_kernel::confidence::ThesisView {
+            hypothesis_id: "HYP-AAPL".to_string(),
+            object_id: "AAPL".to_string(),
+            regime,
+            reliability: None,
+        };
+        platform
+            .construct_survival_for_grant(&[view], start())
+            .expect("the survival sizing constructs");
+    }
+
+    /// R12-RISK-4112 at the shipped route: a split panel on a thesis the
+    /// desk sized narrows the grant two attested capital signatures issue, by
+    /// the disagreement schedule's floor, and the issued record names the
+    /// thesis. The kernel proves the narrowing against `issue_capital` called
+    /// directly; this drives the route `qip-api` serves, behind ADR 0120's
+    /// attested presence.
+    ///
+    /// Mutation: skip the `Trigger::Disagreement` arm in
+    /// `ConfidenceSignals::decide_for_grant`; the split grant is issued at
+    /// the calm figure.
+    #[test]
+    fn a_split_panel_narrows_the_grant_the_attested_route_issues() -> Result<()> {
+        use qip_kernel::MarketRegime;
+        use qip_kernel::confidence::DISAGREEMENT_FLOOR;
+        let (calm, calm_record) = attested_grant_after("split-calm", |platform| {
+            construct(platform, MarketRegime::Quiet);
+        })?;
+        let calm_detail = text(&calm_record, "detail");
+        assert!(
+            calm > Decimal::from_int(0) && !calm_detail.contains("dissenting"),
+            "premise: the undisputed grant is issued with no disagreement contraction: \
+             {calm_record}"
+        );
+
+        let (split, record) = attested_grant_after("split-panel", |platform| {
+            platform
+                .confidence_signals_mut()
+                .observe_dissent("HYP-AAPL", 3, 4);
+            construct(platform, MarketRegime::Quiet);
+        })?;
+        assert_eq!(
+            split,
+            calm * DISAGREEMENT_FLOOR,
+            "the attested route issued a grant the split panel did not narrow by its floor"
+        );
+        assert!(
+            split <= calm,
+            "a contraction widened the grant the route issued"
+        );
+        let detail = text(&record, "detail");
+        assert!(
+            detail.contains("HYP-AAPL") && detail.contains("dissenting"),
+            "the issued record does not name the dissent that narrowed it: {record}"
+        );
+        Ok(())
+    }
+
+    /// R12-RISK-4115 at the shipped route: a thesis in a regime no resolved
+    /// claim was graded in narrows the grant by the regime-mismatch factor,
+    /// and a platform graded in that very regime is issued the calm figure.
+    ///
+    /// Mutation: skip the `Trigger::RegimeMismatch` arm in
+    /// `ConfidenceSignals::decide_for_grant`; the mismatched grant is issued
+    /// at the calm figure.
+    #[test]
+    fn a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues() -> Result<()> {
+        use qip_kernel::MarketRegime;
+        use qip_kernel::confidence::REGIME_MISMATCH;
+        let (calm, _) = attested_grant_after("regime-calm", |platform| {
+            construct(platform, MarketRegime::Trending);
+        })?;
+        assert!(
+            calm > Decimal::from_int(0),
+            "premise: the ungraded platform is issued a grant"
+        );
+
+        let (away, record) = attested_grant_after("regime-away", |platform| {
+            platform
+                .confidence_signals_mut()
+                .observe_calibration(0.0, 60, [MarketRegime::Crisis]);
+            construct(platform, MarketRegime::Trending);
+        })?;
+        assert_eq!(
+            away,
+            calm * REGIME_MISMATCH,
+            "the attested route issued a grant the regime mismatch did not narrow"
+        );
+        let detail = text(&record, "detail");
+        assert!(
+            detail.contains("AAPL") && detail.contains("regime"),
+            "the issued record does not name the regime that narrowed it: {record}"
+        );
+
+        let (home, _) = attested_grant_after("regime-home", |platform| {
+            platform.confidence_signals_mut().observe_calibration(
+                0.0,
+                60,
+                [MarketRegime::Trending],
+            );
+            construct(platform, MarketRegime::Trending);
+        })?;
+        assert_eq!(home, calm, "a graded regime narrowed the grant");
+        Ok(())
+    }
+
     /// The checks in front of the authority check, each refusing on its own:
     /// a replayed assertion, a challenge sent with a different body than it
     /// was issued for, an authenticator that did not verify the user, and a

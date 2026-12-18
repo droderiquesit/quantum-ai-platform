@@ -10,6 +10,8 @@
 # This module owns three network resources, the deny-all ingress on each, the
 # private Google APIs zone (which serves all three), the console egress subnet
 # on the Service VPC (ADR 0018), and the egress firewall rules for the console.
+# Off by default, it also owns a private run.app zone on the Reflex VPC alone
+# (decision 33.343), for the execution nodes' route to qip-api.
 #
 # What this module is *not*, deliberately:
 #
@@ -247,6 +249,61 @@ resource "google_dns_record_set" "googleapis_wildcard" {
   project      = var.project_id
   managed_zone = google_dns_managed_zone.googleapis.name
   name         = "*.googleapis.com."
+  type         = "CNAME"
+  ttl          = 300
+  rrdatas      = ["restricted.googleapis.com."]
+}
+
+# --- qip-api's run.app URL from the Reflex network (decision 33.343) -------
+#
+# The mesh spine is served on qip-api's one Cloud Run port, and an execution
+# node polls it at the API's run.app URL as an IAM invoker. The node has no
+# external address, and its egress rule admits TCP 443 to the restricted VIP
+# and nothing else on the Google side. Without this zone the node resolves
+# `*.run.app` to Google's public addresses, the egress deny drops the packet,
+# and the failure reads as qip-api being down rather than as a resolver that
+# was never told where Cloud Run is. This is the googleapis zone's shape
+# above, for the one other Google name the node dials.
+#
+# Bound to the Reflex network alone. The Service network is where the console
+# reaches the same API, and whether its run.app traffic crosses the VIP is
+# the console deploy's egress setting, which this module does not hold
+# (`console_egress_google_apis` says so). A zone bound there too would move
+# the console's resolution as a side effect of provisioning a node.
+#
+# Off unless `run_app_private_zone` is set, and the root sets it from
+# `execution_nodes_enabled`. Two Google behaviours this rests on are not
+# recorded anywhere in this repository, `*.run.app` answering on the
+# restricted VIP and Cloud Run's internal ingress admitting a same-project VM
+# that arrives through it. Release proof confirms both before any node is
+# enabled, and until then nothing here exists.
+resource "google_dns_managed_zone" "run_app" {
+  count = var.run_app_private_zone ? 1 : 0
+
+  project     = var.project_id
+  name        = "qip-${var.environment}-reflex-run-app"
+  dns_name    = "run.app."
+  description = "Sends every run.app name to the restricted VIP on the Reflex network only, for the execution nodes' mesh spine."
+  visibility  = "private"
+
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.vpc["reflex"].id
+    }
+  }
+
+  labels = var.labels
+}
+
+# The CNAME's target is answered by the googleapis zone above, which is bound
+# to the Reflex network as well, so the four restricted-VIP addresses are
+# written once and this zone cannot disagree with them.
+resource "google_dns_record_set" "run_app_wildcard" {
+  count = var.run_app_private_zone ? 1 : 0
+
+  project      = var.project_id
+  managed_zone = google_dns_managed_zone.run_app[0].name
+  name         = "*.run.app."
   type         = "CNAME"
   ttl          = 300
   rrdatas      = ["restricted.googleapis.com."]

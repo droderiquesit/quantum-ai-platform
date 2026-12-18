@@ -497,6 +497,35 @@ fn a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused(
         ci.contains("--test performance") && ci.contains("--test arch_056_simulation_engine"),
         "a gate job no longer runs its suite"
     );
+    // The performance gate's flags, read inside its own job block, not
+    // anywhere in ci.yml (reader 2026-12-11): a `--release` in another job
+    // would satisfy a file-wide check while this gate timed debug builds.
+    let start = ci
+        .find("\n  performance-gate:\n")
+        .expect("premise: ci.yml has the performance-gate job");
+    let block: String = ci[start + 1..]
+        .lines()
+        .enumerate()
+        .take_while(|(index, line)| {
+            *index == 0 || !line.starts_with("  ") || line.starts_with("   ")
+        })
+        .map(|(_, line)| format!("{line}\n"))
+        .collect();
+    assert!(
+        block.contains("cargo test") && block.lines().count() > 3,
+        "premise: the performance-gate block was read: {block}"
+    );
+    for flag in [
+        "--release",
+        "--test-threads=1",
+        "--test performance",
+        "--test m5_performance",
+    ] {
+        assert!(
+            block.contains(flag),
+            "ci.yml's performance-gate job does not pass {flag}; its timings are not the gate's"
+        );
+    }
 
     let workflow = read(DEPLOY);
     let script = step_script(
@@ -509,7 +538,9 @@ fn a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused(
     std::fs::write(
         &gh,
         r#"#!/bin/bash
+echo "$*" >> "$GH_LOG"
 case "$*" in
+  *'actions/workflows/ci.yml/runs'*) echo "$RUN_ID" ;;
   *'simulation gate'*) echo "$SIM" ;;
   *'performance gate'*) echo "$PERF" ;;
   *) echo "unexpected gh call: $*" >&2; exit 2 ;;
@@ -524,6 +555,7 @@ esac
         .unwrap_or_else(|e| panic!("chmod: {e}"));
     assert!(status.success());
     let path = format!("{}:/usr/bin:/bin", dir.display());
+    let log = dir.join("gh.log");
     let code = |sim: &str, perf: &str| {
         let mut command = Command::new("bash");
         command.arg("-c").arg(&script).env_clear();
@@ -533,10 +565,45 @@ esac
         command.env("DEPLOY_SHA", "abc123");
         command.env("SIM", sim);
         command.env("PERF", perf);
+        command.env("GH_LOG", &log);
         command
             .output()
             .map_or(-1, |o| o.status.code().unwrap_or(-1))
     };
+    // The workflow_dispatch path: no TRIGGER_RUN_ID, so the step asks gh
+    // for the last successful push-started ci run of the commit, and reads
+    // that run's gates (reader 2026-12-11).
+    let dispatched = |run_id: &str| {
+        let _ = std::fs::remove_file(&log);
+        let mut command = Command::new("bash");
+        command.arg("-c").arg(&script).env_clear();
+        command.env("PATH", &path);
+        command.env("THIS_REPOSITORY", "owner/repo");
+        command.env("DEPLOY_SHA", "abc123");
+        command.env("RUN_ID", run_id);
+        command.env("SIM", "success");
+        command.env("PERF", "success");
+        command.env("GH_LOG", &log);
+        let status = command
+            .output()
+            .map_or(-1, |o| o.status.code().unwrap_or(-1));
+        (status, std::fs::read_to_string(&log).unwrap_or_default())
+    };
+    let (status, calls) = dispatched("77");
+    assert_eq!(
+        status, 0,
+        "a dispatched deploy with a ci run id was refused: {calls}"
+    );
+    assert!(
+        calls.contains("actions/workflows/ci.yml/runs?head_sha=abc123&status=success&event=push")
+            && calls.contains("actions/runs/77/jobs"),
+        "the dispatched path did not look the run up and read its gates: {calls}"
+    );
+    let (status, calls) = dispatched("");
+    assert_eq!(
+        status, 1,
+        "a dispatched deploy with no ci run was admitted: {calls}"
+    );
     assert_eq!(
         code("success", "success"),
         0,

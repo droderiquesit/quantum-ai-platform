@@ -1,0 +1,159 @@
+{
+  "lane": "B25",
+  "branch": "wave1204-B25",
+  "base": "0b0937bab",
+  "rows": [
+    {
+      "id": "R12-RISK-4112",
+      "claim": "DEPLOY-READY",
+      "reason": "The classification text is stale on one point: qip-api's Principal::presence still returns Unattested for a bearer token, by design, but ADR 0120's attested path is wired (presence.rs, Api::attest, main.rs reads the four settings), and the capital-grant route issues through it. What was missing was a test of a disagreement-narrowed grant through that route. Added: with a split panel (3 of 4 dissenting on HYP-AAPL) recorded and a construction taken, two attested capital signatures issue a grant whose gross limit is exactly the calm grant times DISAGREEMENT_FLOOR, and the issued record names the thesis. Remaining is the release act of enrolling a key and setting the four settings. Paper boundary intact: the three layers are untouched. Terraform variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is unchanged; qip-edge's Cell and qip-cost-router's Determinism::Required type are unchanged. Nothing here places an order.",
+      "code": [
+        "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::construct_survival_for_grant (doc-hidden; the production survival sizing for given theses, so SurvivalGovernor::last carries the construction's contractions)",
+        "backend/crates/runtime/qip-kernel/src/lib.rs: doc-hidden re-export of MarketRegime",
+        "backend/crates/services/qip-survival/src/confidence.rs: decide_for_grant (unchanged; the Disagreement arm is what the test proves)"
+      ],
+      "caller": "qip-api main (QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN -> PresenceSettings::assemble -> Api::with_operator_presence) -> POST /api/v1/operator-challenges -> POST /api/v1/strategies/:strategy/capital-grants -> Api::attest -> OperatorPresence::attest (ADR 0120) -> Platform::issue_capital -> SurvivalGovernor::grant_decision -> ConfidenceSignals::decide_for_grant -> CentralPlane::issue_narrowed",
+      "tests": [
+        "qip-api tests/mesh.rs attested::a_split_panel_narrows_the_grant_the_attested_route_issues",
+        "qip-kernel platform.rs a_split_panel_narrows_the_construction_budget_and_the_next_grant (existing; the sizing half)"
+      ],
+      "mutations": [
+        {
+          "change": "confidence.rs decide_for_grant: `for trigger in [Trigger::Disagreement, Trigger::RegimeMismatch]` -> `[Trigger::RegimeMismatch]`",
+          "failed": "a_split_panel_narrows_the_grant_the_attested_route_issues panicked at mesh.rs:3898: the attested route issued a grant the split panel did not narrow by its floor; left Decimal(375000), right Decimal(93750)",
+          "restored": true
+        }
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "A person enrols their own operator key (decision 33.288, docs/blueprint/lanes/wave1210-release-step.md 'Operator key enrolment') and the deployment sets all four of QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN for qip-api. Until then every attested route, the capital grant included, refuses."
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-RISK-4114",
+      "claim": "DEPLOY-READY",
+      "reason": "An earlier lane had already added qip-api tests/mesh.rs attested::an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues, which drives the attested route and asserts the grant equals the calm one times OOD_FLOOR with the shift named; the classification's work text predates it. This lane re-ran it unchanged in the patched and unpatched trees (passes) and did not weaken it. The OOD arm's mutation is that test's own recorded one (remove contractions.extend(worst_ood) in decide_for_grant); not re-run by this lane, so it is cited and not claimed as run here. The remaining act is the same key enrolment and four settings. Paper boundary intact: the three layers are untouched. Terraform variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is unchanged; qip-edge's Cell and qip-cost-router's Determinism::Required type are unchanged. Nothing here places an order.",
+      "code": [
+        "backend/crates/services/qip-survival/src/confidence.rs: decide_for_grant OOD loop (unchanged)",
+        "backend/crates/apps/qip-api/tests/mesh.rs: the existing route test (unchanged)"
+      ],
+      "caller": "qip-api main (QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN -> PresenceSettings::assemble -> Api::with_operator_presence) -> POST /api/v1/operator-challenges -> POST /api/v1/strategies/:strategy/capital-grants -> Api::attest -> OperatorPresence::attest (ADR 0120) -> Platform::issue_capital -> SurvivalGovernor::grant_decision -> ConfidenceSignals::decide_for_grant -> CentralPlane::issue_narrowed",
+      "tests": [
+        "qip-api tests/mesh.rs attested::an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues (ok in the 3-test run)",
+        "qip-kernel tests/central.rs decayed_calibration_and_a_distribution_shift_narrow_the_next_capital_grant (existing)"
+      ],
+      "mutations": [
+        {
+          "change": "not re-run by this lane; the test's own comment records: remove contractions.extend(worst_ood) in decide_for_grant",
+          "failed": "cited from the test's doc comment, not observed by this lane",
+          "restored": true
+        }
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "A person enrols their own operator key (decision 33.288, docs/blueprint/lanes/wave1210-release-step.md 'Operator key enrolment') and the deployment sets all four of QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN for qip-api. Until then every attested route, the capital grant included, refuses."
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-RISK-4115",
+      "claim": "DEPLOY-READY",
+      "reason": "Same stale premise as 4112. Added a route-level test: a thesis in a regime (Trending) no resolved claim was graded in (only Crisis graded) narrows the issued grant to exactly the calm grant times REGIME_MISMATCH and the record names the instrument and regime; a platform graded in Trending is issued the calm figure, so the test also fails if the arm contracts everything. The multiplier never exceeds one (decide_for_grant refuses a product outside (0, 1]). Paper boundary intact: the three layers are untouched. Terraform variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is unchanged; qip-edge's Cell and qip-cost-router's Determinism::Required type are unchanged. Nothing here places an order.",
+      "code": [
+        "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::construct_survival_for_grant",
+        "backend/crates/services/qip-survival/src/confidence.rs: decide_for_grant RegimeMismatch arm (unchanged)"
+      ],
+      "caller": "qip-api main (QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN -> PresenceSettings::assemble -> Api::with_operator_presence) -> POST /api/v1/operator-challenges -> POST /api/v1/strategies/:strategy/capital-grants -> Api::attest -> OperatorPresence::attest (ADR 0120) -> Platform::issue_capital -> SurvivalGovernor::grant_decision -> ConfidenceSignals::decide_for_grant -> CentralPlane::issue_narrowed",
+      "tests": [
+        "qip-api tests/mesh.rs attested::a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues",
+        "qip-kernel platform.rs a_regime_no_claim_was_graded_in_narrows_the_construction_budget_and_the_next_grant (existing; the sizing half)"
+      ],
+      "mutations": [
+        {
+          "change": "confidence.rs decide_for_grant: `[Trigger::Disagreement, Trigger::RegimeMismatch]` -> `[Trigger::Disagreement]`",
+          "failed": "a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues panicked at mesh.rs:3943: the attested route issued a grant the regime mismatch did not narrow; left Decimal(375000), right Decimal(187500)",
+          "restored": true
+        }
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "A person enrols their own operator key (decision 33.288, docs/blueprint/lanes/wave1210-release-step.md 'Operator key enrolment') and the deployment sets all four of QIP_OPERATOR_KEYS_DIR, QIP_OPERATOR_CHALLENGE_KEY, QIP_WEBAUTHN_RP_ID, QIP_WEBAUTHN_ORIGIN for qip-api. Until then every attested route, the capital grant included, refuses."
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-LEDGER-5010",
+      "claim": "STILL-PARTIAL",
+      "reason": "Half built. (1) Funding: Platform::fund_user had no production caller. Added Platform::fund_user_as (operator freshness check, journals FundingAuthorisedEntry under the operator's subject, then fund_user unchanged) and POST /ledger/users/:user/funding, an attested capital-class act, as a qip-api patch (decision 33.333). The mandate subscription it queues for the ledger already has a ledgerd read-back test (qip-acceptance vertical_slice_ship: the mandate account reads -100 and the treasury is its counterpart). This half is DEPLOY-READY: the patch applies and its tests pass in a scratch worktree. (2) Transfers between books, venues or regions: NOT built. Nothing in the tree observes one. qip-capital-fabric prices a transfer and a gate admits an intent, but ADR 0021 and the acceptance test no_signing_or_withdrawal_path_exists_for_capital_to_leave_the_platform refuse any engine behind the gate, and no non-test code produces OperationKind::Transfer. Booking a gate-admitted intent as a transfer would book a fact nobody observed, against ADR 0153's rule that the ledger books only observed facts, so the most restrictive reading was built: no transfer producer. Paper boundary intact: the three layers are untouched. Terraform variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is unchanged; qip-edge's Cell and qip-cost-router's Determinism::Required type are unchanged. Nothing here places an order.",
+      "code": [
+        "backend/crates/runtime/qip-kernel/src/platform.rs: Platform::fund_user_as, FundingAuthorisedEntry, FUNDING_AUTHORISATION_ORIGIN, FUNDING_CREDENTIAL_AGE",
+        "docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch: routes.rs (Route, handler arm, attested_intent arm), ledger_views.rs (FundingBody, funded_body), tests/api.rs (OPERATOR_CALLS entry; attested-identity count 2 to 3), tests/mesh.rs (route test)"
+      ],
+      "caller": "With the patch applied: qip-api main -> Api::with_operator_presence -> POST /api/v1/operator-challenges (path /api/v1/ledger/users/:user/funding) -> POST /api/v1/ledger/users/:user/funding -> Api::attest (capital key required) -> Platform::fund_user_as -> FundingAuthorisedEntry journalled -> Platform::fund_user -> subscribe_mandate -> desk_operations -> ledgerd. Without it: none.",
+      "tests": [
+        "qip-kernel tests/ledger.rs funding_on_an_operators_authority_journals_the_operator_and_a_stale_one_funds_nothing",
+        "qip-api tests/mesh.rs (patch) attested::a_mandate_is_funded_only_on_an_attested_capital_key_and_queues_its_subscription",
+        "qip-api tests/api.rs (patch) every_mutating_operator_route_is_either_gated_on_presence_or_named_as_needing_none and no_route_dates_an_operator_identity_from_a_value_the_principal_carries, updated for the new route, not weakened",
+        "qip-kernel tests/ledger.rs funding_a_users_mandate_queues_one_mandate_subscription_and_a_second_funding_queues_none (existing)",
+        "qip-acceptance vertical_slice_ship (existing ledgerd read-back of the subscription)"
+      ],
+      "mutations": [
+        {
+          "change": "fund_user_as: freshness check disabled (`if false && ...`)",
+          "failed": "funding_on_an_operators_authority... panicked at ledger.rs:4306: the stale operator's fund_user_as was not an error",
+          "restored": true
+        },
+        {
+          "change": "fund_user_as: journal_record of FundingAuthorisedEntry removed",
+          "failed": "funding_on_an_operators_authority... assertion left == right failed: authorisations 0, right 1",
+          "restored": true
+        },
+        {
+          "change": "fund_user_as: fund_user call replaced by Ok(())",
+          "failed": "funding_on_an_operators_authority... assertion left == right failed: left None, right Some(Decimal(100))",
+          "restored": true
+        },
+        {
+          "change": "routes.rs funding arm: platform.fund_user_as(...) replaced by Ok(())",
+          "failed": "a_mandate_is_funded_only_on_an_attested_capital_key... panicked at mesh.rs:4280: left None, right Some(Decimal(100))",
+          "restored": true
+        },
+        {
+          "change": "routes.rs attested_intent: the funding arm's pattern renamed to \"fundingX\"",
+          "failed": "a_mandate_is_funded... panicked at mesh.rs:4066: the funding path 'is not an act that takes an attested approval'; left 400, right 200",
+          "restored": true
+        }
+      ],
+      "remaining": "A journalled transfer producer for capital moving between books, venues or regions, with a ledgerd read-back test whose dropped posting fails. No observed transfer exists to produce it from. Also, the funding patch is not yet applied: a person applies it (33.333).",
+      "waits_on": "A ruling on what counts as an observed transfer (decisions_proposed 1), and the release-step application of the funding patch.",
+      "release_step_acts": [
+        "A person applies docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch (independent of every other patch) and the operator key enrolment above."
+      ],
+      "post_deploy_check": "",
+      "decisions_proposed": [
+        "Proposed ruling 1: a capital-fabric transfer is booked as OperationKind::Transfer only when a venue or custodian statement line states that the movement happened, the same rule ADR 0153 decision 3 states for margin. A gate-admitted TransferIntent is an approval and is never booked. Until a venue states one, no producer is written and R12-LEDGER-5010 stays PARTIAL on that stated reason. The alternative, booking a simulated transfer from an admitted intent on the paper platform, books an unobserved movement and is rejected as the less restrictive reading.",
+        "Proposed ruling 2: Platform::fund_user_as is the only funding entry point a deployed process reaches, and it requires the capital-class attested key, so one operator's bearer token never funds a mandate. If the owner would rather funding be an operational-class act, the change is the class in attested_intent's funding arm."
+      ]
+    }
+  ],
+  "gates": [
+    "cargo fmt --all --check: exit 0 (no output)",
+    "cargo clippy --workspace --all-targets -- -D warnings: Finished `dev` profile ... target(s) in 1m 31s; CLIPPY_EXIT=0; 0 lines beginning `warning`",
+    "cargo test -p qip-kernel --no-fail-fast: EXIT=0; sum of every `test result:` line: 1507 passed, 0 failed",
+    "cargo test -p qip-acceptance --no-fail-fast: EXIT=0; sum of every `test result:` line: 1990 passed, 0 failed",
+    "cargo test -p qip-api --no-fail-fast, tree as committed (no patch): 322 passed, 0 failed (includes the three route tests for 4112/4114/4115)",
+    "cargo test -p qip-api --no-fail-fast, scratch worktree with wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch applied (git apply --check passed): 323 passed, 0 failed (adds a_mandate_is_funded_only_on_an_attested_capital_key_and_queues_its_subscription)",
+    "./scripts/check-dependencies.sh: dependency policy: 42 third-party package(s), all permitted",
+    "./scripts/check-secrets.sh: secret scan: nothing found",
+    "Disk: the volume filled twice during gates; I deleted only backend/target (my own build output) and reran with CARGO_PROFILE_*_DEBUG=0. The guard refused a recursive delete of the scratch worktree's target (outside the repo); I did not route around it, so /tmp/claude-0/s/617742574736/scratchpad/wt and .../target remain."
+  ],
+  "paper_boundary": "Untouched: Terraform variables.tf's live-value refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and qip-edge's Cell plus qip-cost-router's Determinism::Required type. No autonomy path was added; the funding route moves paper mandate capital under an attested capital key and places no order.",
+  "scratch": "The scratch worktree (/tmp/claude-0/s/617742574736/scratchpad/wt) and its target directory (/tmp/claude-0/s/617742574736/scratchpad/target) were left in place: the guard refused my recursive delete of the scratch target as rooted outside the repository, and I did not route around it."
+}

@@ -56,6 +56,13 @@ output "google_apis_zone" {
   description = "The private zone that resolves every Google API to the restricted VIP."
 }
 
+# Null wherever no execution node is provisioned, which is every environment
+# today (decision 33.343).
+output "run_app_zone" {
+  value       = one(google_dns_managed_zone.run_app[*].name)
+  description = "The private zone that resolves run.app to the restricted VIP on the Reflex network, or null."
+}
+
 output "data_vpc_id" {
   value       = google_compute_network.data_vpc.id
   description = "The Data plane VPC network resource ID."

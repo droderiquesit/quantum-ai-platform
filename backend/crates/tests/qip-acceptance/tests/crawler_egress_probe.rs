@@ -663,3 +663,44 @@ fn a_sidecar_in_flow_reordered_or_quoted_form_is_discovered_and_a_prefixed_decoy
         "the probe's pattern misses a form of the sidecar or matches the decoy"
     );
 }
+
+/// Reader r72: the probe's precondition must be a release act, not a hand
+/// command. The R12-SEC-10013 section once told a person to run
+/// `gcloud services enable networkmanagement.googleapis.com` because the
+/// root enabled the API only where a broker or ledger was declared. The
+/// root now enables it in every environment. So the section must not tell
+/// anyone to enable it by hand, and must point at the Terraform that does.
+///
+/// Mutations, each restored byte-for-byte:
+/// - the hand `gcloud services enable` line put back in the section;
+/// - the root's `enable_connectivity_tests = true` reverted to the machine
+///   condition.
+#[test]
+fn the_crawler_probe_section_needs_no_hand_api_enable_because_terraform_enables_it() {
+    let register =
+        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
+            .unwrap();
+    let section: String = register
+        .lines()
+        .skip_while(|line| !line.starts_with("## R12-SEC-10013: "))
+        .enumerate()
+        .take_while(|(index, line)| *index == 0 || !line.starts_with("## "))
+        .map(|(_, line)| format!("{line}\n"))
+        .collect();
+    assert!(
+        section.contains("networkmanagement.googleapis.com"),
+        "premise: the section names the API it needs"
+    );
+    assert!(
+        !section.contains("gcloud services enable"),
+        "the R12-SEC-10013 section tells a person to enable an API by hand; that is not a \
+         release act. Enable it in committed Terraform instead."
+    );
+    let main = std::fs::read_to_string(root().join("infrastructure/terraform/main.tf")).unwrap();
+    assert!(
+        main.lines()
+            .any(|line| line.trim() == "enable_connectivity_tests = true"),
+        "the root no longer enables the Network Management API in every environment, so the \
+         crawler probe's API would need enabling by hand"
+    );
+}

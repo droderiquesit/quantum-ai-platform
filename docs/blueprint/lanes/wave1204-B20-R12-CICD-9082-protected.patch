@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/agent-sandbox.yml b/.github/workflows/agent-sandbox.yml
-index f9c5994..0ecbc42 100644
+index f9c5994b..0ecbc421 100644
 --- a/.github/workflows/agent-sandbox.yml
 +++ b/.github/workflows/agent-sandbox.yml
 @@ -195,6 +195,29 @@ jobs:
@@ -33,7 +33,7 @@ index f9c5994..0ecbc42 100644
        # the lane's identity tries what a hijacked agent would — read a
        # secret, open a connection around the proxy, reach a host the policy
 diff --git a/scripts/agent-lanes.mjs b/scripts/agent-lanes.mjs
-index 01ca977..8857ccf 100644
+index 01ca9775..8857ccf6 100644
 --- a/scripts/agent-lanes.mjs
 +++ b/scripts/agent-lanes.mjs
 @@ -208,6 +208,7 @@ export function runAcceptance(lane, { cwd, spawn = spawnSync, now = Date.now, bu
@@ -72,10 +72,10 @@ index 01ca977..8857ccf 100644
  
  /** The files a lane's diff touches that it does not own. */
 diff --git a/scripts/agent-lanes.test.mjs b/scripts/agent-lanes.test.mjs
-index cf1df40..3afa991 100644
+index cf1df400..d45040d2 100644
 --- a/scripts/agent-lanes.test.mjs
 +++ b/scripts/agent-lanes.test.mjs
-@@ -201,6 +201,43 @@ test("a billed line whose spend cannot be read refuses the lane rather than coun
+@@ -201,6 +201,99 @@ test("a billed line whose spend cannot be read refuses the lane rather than coun
    }
  });
  
@@ -97,14 +97,31 @@ index cf1df40..3afa991 100644
 +// The workflow runs the trusted spend command over the lane's own committed
 +// ledger, after the acceptance step, and nothing in the step can be skipped
 +// by the lane: it runs from `trusted/`, the default branch's copy.
++// R12-CICD-9082, reader 2026-12-11: the step is read by its indentation,
++// not up to the next comment, and it must sit in the `accept` job after
++// the acceptance step, with nothing that lets it pass by failing or skip it.
++// Mutations, each failing this test: add `if: always()` or
++// `continue-on-error: true` or `timeout-minutes: 1` to the step; add a
++// second step invoking the judge; delete the
++// `git -C lane ls-files --error-unmatch` line.
 +test("agent-sandbox.yml runs the trusted spend command over the lane's committed ledger", () => {
 +  const workflow = readFileSync(new URL("../.github/workflows/agent-sandbox.yml", import.meta.url), "utf8");
-+  const start = workflow.indexOf("      - name: the lane's model spend is within its budget");
-+  assert.ok(start >= 0, "the sandbox has no spend step");
-+  const step = workflow.slice(start, workflow.indexOf("\n      #", start) > 0 ? workflow.indexOf("\n      #", start) : undefined);
++  const lines = workflow.split("\n");
++  const indent = (line) => line.length - line.trimStart().length;
++  const at = lines.findIndex((line) => line === "      - name: the lane's model spend is within its budget");
++  assert.ok(at >= 0, "the sandbox has no spend step");
++  // The step's own lines: everything indented past its dash, up to the
++  // next line at or above the step's indentation.
++  const body = [];
++  for (const line of lines.slice(at + 1)) {
++    if (line.trim() && indent(line) <= 6) break;
++    body.push(line);
++  }
++  const step = [lines[at], ...body].join("\n");
++  assert.ok(body.some((line) => line.includes("run: |")), "premise: the spend step's body was read");
 +  for (const needle of [
 +    "node trusted/scripts/agent-lanes.mjs spend",
-+    '--policy trusted/scripts/agent-policy.json',
++    "--policy trusted/scripts/agent-policy.json",
 +    '--manifest "trusted/$MANIFEST"',
 +    '--lane "$LANE"',
 +    "--ledger lane/.worker-spend.jsonl",
@@ -112,8 +129,47 @@ index cf1df40..3afa991 100644
 +  ]) {
 +    assert.ok(step.includes(needle), `the spend step no longer carries ${needle}`);
 +  }
++  for (const key of ["if:", "continue-on-error:", "timeout-minutes:"]) {
++    assert.ok(
++      !body.some((line) => indent(line) === 8 && line.trim().startsWith(key)),
++      `the spend step carries ${key}, which can skip it or let it pass by failing`,
++    );
++  }
 +  assert.ok(!/continue-on-error|\|\| true/.test(step), "the spend step can be made to pass by failing");
 +  assert.ok(!step.includes("lane/scripts"), "the spend step runs the lane's own copy of the judge");
++  // In the accept job, after the acceptance step.
++  const jobs = lines
++    .map((line, index) => ({ line, index }))
++    .filter(({ line }) => /^  [a-z][a-z0-9_-]*:$/.test(line));
++  const owner = jobs.filter(({ index }) => index < at).pop();
++  assert.equal(owner?.line, "  accept:", "the spend step is not in the accept job");
++  const acceptance = lines.findIndex((line) =>
++    line.trim().startsWith("- name: run the lane's acceptance commands inside the egress limit"),
++  );
++  assert.ok(acceptance > owner.index && acceptance < at, "the spend step does not follow the acceptance step");
++  const invocations = lines.filter((line) => !line.trim().startsWith("#") && line.includes("agent-lanes.mjs spend"));
++  assert.equal(invocations.length, 1, "more than one step, or none, invokes the spend judge");
++});
++
++// R12-CICD-9082, reader 2026-12-11: a ledger of nothing but an unreadable
++// line refuses with that one problem, not a second for "no billed line".
++// Mutation: drop `&& problems.length === 0` from judgeSpend's no-billed
++// check; two problems are returned.
++test("a ledger of only an unreadable line refuses with exactly that one problem", () => {
++  const owner = lane("x", ["scripts/x/**"]);
++  const { problems } = judgeSpend(owner, "not json\n");
++  assert.equal(problems.length, 1, problems.join("; "));
++  assert.match(problems[0], /not JSON/);
++});
++
++// R12-CICD-9082, reader 2026-12-11: a single billed line over the budget is
++// refused on the budget, with no other line to blame. Mutation: drop the
++// token-budget comparison; the lane is admitted.
++test("one billed line over budget, alone in the ledger, is still refused", () => {
++  const owner = lane("x", ["scripts/x/**"], { budget: { minutes: 60, usd: 1000, tokens: 1500 } });
++  const { problems, billed } = judgeSpend(owner, `${entry({})}\n`);
++  assert.equal(billed, 1, "premise: the one line is billed to the lane");
++  assert.ok(problems.some((problem) => problem.includes("model tokens; its budget is 1500")), problems.join("; "));
 +});
 +
  test("the spend command refuses an over-budget lane and a missing ledger", () => {

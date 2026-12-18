@@ -14,6 +14,12 @@
 //!   redelivery only while it still remembers the key; past that window the
 //!   consumer's own idempotency is all there is, and that is the state these
 //!   tests put it in deliberately.
+//! * **On a keyed lane (decision 33.343), "acknowledged" is the cell's word,
+//!   and a lane speaks for one cell.** A grant handed to the centre's own
+//!   inbox stays spooled until the cell's poll acknowledges it and goes out
+//!   again to the next incarnation of that inbox if the instance dies first;
+//!   a delta naming another cell is refused at the lane before the shared
+//!   inbox ever holds it.
 
 // In a test the assertion is the deliverable; the workspace denies
 // `panic_in_result_fn` for production code, where it would be a bug.
@@ -27,13 +33,13 @@ use qip_core::{Clock, CorrelationId, Decimal, Duration, Id, Lineage, ManualClock
 use qip_events::{AnyEvent, Envelope, EventBody, Topic};
 use qip_mesh::spine::{
     CELL_DELTA_TOPIC, CapitalDispatch, CapitalDispatcher, CellDeltaReceiver, CellDeltaSink,
-    DispatcherConfig, HeldReason,
+    DispatcherConfig, HeldReason, delta_belongs_to,
 };
 use qip_storage::kv::{KeyValueStore, MemoryKeyValueStore};
 use qip_transport::breaker::{BreakerPolicy, BreakerState};
 use qip_transport::{
-    ClientLimits, MemoryDeadLetters, MeshConfig, MeshEndpoint, MeshInbox, MeshPublisher, Method,
-    RecordingSleeper, RetryPolicy, Sleeper,
+    ClientLimits, MemoryDeadLetters, MeshBatch, MeshConfig, MeshEndpoint, MeshInbox, MeshPublisher,
+    Method, RecordingSleeper, RemoteSubscriber, RetryPolicy, Sleeper,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -55,6 +61,14 @@ enum Behaviour {
     Endpoint(Box<MeshEndpoint>),
     /// Answer this status and nothing else, whatever was asked.
     Always(u16),
+    /// One cell's lane on a centre that serves every cell on one port: a
+    /// publish is put through [`delta_belongs_to`] for `cell` and refused
+    /// with 403 before the endpoint sees it, which is the check decision
+    /// 33.343 places at the hop. Everything else goes to the endpoint.
+    Lane {
+        cell: String,
+        endpoint: Box<MeshEndpoint>,
+    },
 }
 
 struct MeshServer {
@@ -167,6 +181,24 @@ fn serve_one(mut stream: TcpStream, behaviour: &Behaviour) {
             (response.status, response.body)
         }
         Behaviour::Always(status) => (*status, b"{\"error\":\"refused\"}".to_vec()),
+        Behaviour::Lane { cell, endpoint } => {
+            let path = target.split('?').next().unwrap_or(&target);
+            match (path == qip_transport::mesh::PUBLISH_PATH)
+                .then(|| lane_refusal(cell, &body))
+                .flatten()
+            {
+                Some(detail) => (
+                    403,
+                    serde_json::json!({ "error": detail })
+                        .to_string()
+                        .into_bytes(),
+                ),
+                None => {
+                    let response = endpoint.handle(method, &target, &body);
+                    (response.status, response.body)
+                }
+            }
+        }
     };
     let mut out = format!(
         "HTTP/1.1 {} OK\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
@@ -179,6 +211,19 @@ fn serve_one(mut stream: TcpStream, behaviour: &Behaviour) {
     let _ = stream.write_all(&out);
     let _ = stream.flush();
     let _ = stream.shutdown(std::net::Shutdown::Both);
+}
+
+/// Why a lane refuses this publish, if it does.
+fn lane_refusal(cell: &str, body: &[u8]) -> Option<String> {
+    let batch: MeshBatch = match serde_json::from_slice(body) {
+        Ok(batch) => batch,
+        Err(error) => return Some(format!("unreadable batch: {error}")),
+    };
+    batch.messages.iter().find_map(|message| {
+        delta_belongs_to(cell, &message.frame)
+            .err()
+            .map(|error| error.message().to_string())
+    })
 }
 
 /// An address nothing is listening on: bound, then dropped.
@@ -238,6 +283,43 @@ fn dispatcher(peer: &str, store: Arc<dyn KeyValueStore>) -> Result<CapitalDispat
     )
 }
 
+/// A dispatcher that keeps each grant until the cell acknowledges it on
+/// `lane`, the inbox its peer address serves.
+fn lane_dispatcher(
+    peer: &str,
+    store: Arc<dyn KeyValueStore>,
+    lane: &MeshInbox,
+) -> Result<CapitalDispatcher> {
+    CapitalDispatcher::open(
+        DispatcherConfig::new(CELL, mesh_config("capital:london-1", peer))
+            .release_on_acknowledgement(lane.clone()),
+        store,
+        clock(),
+        sleeper(),
+        Box::new(MemoryDeadLetters::new(16)),
+    )
+}
+
+/// The centre's inbox for this cell, as one incarnation opened at `opened`.
+fn lane_inbox(opened: Timestamp) -> Result<MeshInbox> {
+    MeshInbox::with_floor("capital:london-1", 64, 256, opened.as_nanos())
+}
+
+/// The grants an inbox holds, by signature, read without acknowledging
+/// anything: an acknowledgement of 0 lies at or below every floor.
+fn grant_signatures(inbox: &MeshInbox) -> Vec<String> {
+    inbox
+        .read(0, Timestamp::MAX, 64)
+        .frames
+        .iter()
+        .filter_map(|entry| {
+            serde_json::from_value::<CapitalEnvelope>(entry.frame.payload.clone())
+                .ok()
+                .map(|grant| grant.signature().to_string())
+        })
+        .collect()
+}
+
 /// An envelope. The signature is opaque here: what this crate does with a grant
 /// is carry it, and whether it verifies is the receiving cell's question.
 fn envelope(cell: &str, gross: i64, signature: &str) -> Result<CapitalEnvelope> {
@@ -289,6 +371,57 @@ fn delta_frame(sequence: u64, event_id: &str, at: Timestamp) -> Result<AnyEvent>
         OpaqueDelta {
             cell: CELL.to_string(),
             sequence,
+        },
+    )
+    .erase()
+}
+
+/// A cell delta in the wire shape `qip_mesh::delta` decodes, naming `cell`.
+///
+/// The fields `delta_belongs_to` needs to decode and nothing more: the
+/// question at a lane is whose delta it is, and the rest of the delta is the
+/// receiver's business.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct LaneDelta {
+    cell: String,
+    region: String,
+    sequence: u64,
+    at: Timestamp,
+    halted: bool,
+    utilisation: Vec<serde_json::Value>,
+    orders: Vec<serde_json::Value>,
+    refusals: Vec<serde_json::Value>,
+    reconciliation_breaks: Vec<String>,
+}
+
+impl EventBody for LaneDelta {
+    const TOPIC: Topic = CELL_DELTA_TOPIC;
+    const SCHEMA_VERSION: u32 = qip_contracts::wire::CELL_DELTA_SCHEMA_VERSION;
+
+    fn idempotency_key(&self) -> Option<String> {
+        Some(format!("{}:{}", self.cell, self.sequence))
+    }
+}
+
+fn lane_delta_frame(cell: &str, sequence: u64, at: Timestamp) -> Result<AnyEvent> {
+    Envelope::new(
+        Id::from_string(format!("EVT-LANE-{cell}-{sequence}")),
+        at,
+        at,
+        Lineage::root(
+            CorrelationId::from_string(format!("COR-LANE-{cell}-{sequence}")),
+            "qip-mesh-tests",
+        ),
+        LaneDelta {
+            cell: cell.to_string(),
+            region: "eu-west".to_string(),
+            sequence,
+            at,
+            halted: false,
+            utilisation: Vec::new(),
+            orders: Vec::new(),
+            refusals: Vec::new(),
+            reconciliation_breaks: Vec::new(),
         },
     )
     .erase()
@@ -674,6 +807,165 @@ fn an_envelope_for_another_cell_is_refused_before_anything_is_written() -> Resul
     Ok(())
 }
 
+// --- down: the keyed lane, released on the cell's acknowledgement ---------
+
+#[test]
+fn a_capital_grant_leaves_the_spool_only_after_the_lane_acknowledged_it() -> Result<()> {
+    // On the keyed lane the inbox a grant is published into is the centre's
+    // own, in the same process as the spool. Committing when that inbox took
+    // the grant — what the dispatcher does by default — forgot it at the
+    // moment it reached a buffer that dies with the instance, before the cell
+    // had seen it; an instance lost in between lost a capital instruction with
+    // no copy anywhere. Here it stays spooled through being *shown* and leaves
+    // only on the poll that acknowledges it.
+    let lane = lane_inbox(t(0))?;
+    let server = MeshServer::spawn(Behaviour::Endpoint(Box::new(MeshEndpoint::new(
+        lane.clone(),
+    ))))?;
+    let mut dispatch = lane_dispatcher(&server.url(), disk(), &lane)?;
+
+    let outcome = dispatch.dispatch(envelope(CELL, 1_000, "sig-one")?, t(10))?;
+    let position = match outcome {
+        CapitalDispatch::Held {
+            reason: HeldReason::AwaitingAcknowledgement { position },
+            ..
+        } => position,
+        other => panic!("a grant handed to the lane was not left awaiting the cell: {other:?}"),
+    };
+    // Premise: it reached the lane, so whatever happens to the spool below is
+    // about release and not about a send that failed.
+    assert_eq!(grant_signatures(&lane), vec!["sig-one"]);
+    assert_eq!(
+        dispatch.pending()?,
+        1,
+        "the grant left the spool when the centre's own inbox took it, so an instance lost \
+         before the cell polled would lose it with no copy anywhere"
+    );
+    assert_eq!(dispatch.spool_stats().committed, 0);
+    assert_eq!(
+        dispatch.unsent()?,
+        0,
+        "a grant the lane holds was counted as not yet sent, which would hold every later \
+         grant back behind it"
+    );
+
+    // The cell is shown the grant; its acknowledgement rides its next poll.
+    let mut cell =
+        RemoteSubscriber::new(mesh_config("downlink:london-1", &server.url()), sleeper())?;
+    assert_eq!(
+        cell.poll(t(20))?.len(),
+        1,
+        "the cell was not shown the grant"
+    );
+    let shown = dispatch.recover(t(21))?;
+    assert_eq!(
+        shown.delivered(),
+        0,
+        "the grant was released when the cell was shown it rather than when it acknowledged \
+         it: {shown:?}"
+    );
+    assert_eq!(dispatch.pending()?, 1);
+    assert_eq!(
+        dispatch.publisher().stats().attempts,
+        1,
+        "a grant awaiting the cell was sent again into the inbox that already holds it"
+    );
+
+    // The next poll acknowledges it, and the pass after that forgets it.
+    cell.poll(t(30))?;
+    assert!(
+        lane.acknowledged_through() >= position,
+        "premise: the cell's second poll acknowledged the grant's position"
+    );
+    let acknowledged = dispatch.recover(t(31))?;
+    assert_eq!(acknowledged.delivered(), 1, "{acknowledged:?}");
+    assert_eq!(dispatch.pending()?, 0);
+    assert_eq!(dispatch.spool_stats().committed, 1);
+    Ok(())
+}
+
+#[test]
+fn an_unreleased_grant_is_republished_to_the_next_incarnation_of_the_lane() -> Result<()> {
+    // The instance dies after the grant reached its inbox and before the
+    // cell polled, and the spool survives on a durable target. The handover
+    // recorded beside the spool entry names the incarnation it reached, so the
+    // next instance's dispatcher sees an entry handed to an inbox that is gone
+    // and sends it again. Read by position alone the record would be worse
+    // than useless: every position the new inbox assigns lies above the old
+    // one's, so its first acknowledgement would release a grant it never held.
+    let store = disk();
+    let first = lane_inbox(t(0))?;
+    let lost_at = {
+        let server = MeshServer::spawn(Behaviour::Endpoint(Box::new(MeshEndpoint::new(
+            first.clone(),
+        ))))?;
+        let mut dispatch = lane_dispatcher(&server.url(), Arc::clone(&store), &first)?;
+        match dispatch.dispatch(envelope(CELL, 1_000, "sig-one")?, t(10))? {
+            CapitalDispatch::Held {
+                reason: HeldReason::AwaitingAcknowledgement { position },
+                ..
+            } => position,
+            other => panic!("premise: the grant did not reach the first inbox: {other:?}"),
+        }
+    }; // <- the instance dies here, its inbox with it, unpolled.
+
+    let second = lane_inbox(t(3_600))?;
+    assert!(
+        second.floor() > lost_at,
+        "premise: the new incarnation numbers above everything the old one assigned"
+    );
+    let server = MeshServer::spawn(Behaviour::Endpoint(Box::new(MeshEndpoint::new(
+        second.clone(),
+    ))))?;
+    let mut dispatch = lane_dispatcher(&server.url(), Arc::clone(&store), &second)?;
+    assert_eq!(
+        dispatch.pending()?,
+        1,
+        "the spool did not survive the restart"
+    );
+    assert_eq!(
+        dispatch.unsent()?,
+        1,
+        "the grant was counted as handed over to an inbox that no longer exists"
+    );
+
+    let report = dispatch.recover(t(3_610))?;
+    assert_eq!(
+        report.delivered(),
+        0,
+        "the grant was released without the new inbox ever holding it: {report:?}"
+    );
+    assert!(
+        matches!(
+            report.outcomes.as_slice(),
+            [CapitalDispatch::Held {
+                reason: HeldReason::AwaitingAcknowledgement { .. },
+                ..
+            }]
+        ),
+        "the grant was not handed to the new incarnation: {report:?}"
+    );
+    assert_eq!(
+        grant_signatures(&second),
+        vec!["sig-one"],
+        "the new incarnation never received the grant the old one died holding"
+    );
+
+    // The cell polls the new inbox carrying its cursor from the old one, which
+    // the floor puts below everything here, and its next poll acknowledges.
+    let shown = second.read(lost_at, Timestamp::MAX, 16);
+    assert_eq!(
+        shown.frames.len(),
+        1,
+        "the cell's old cursor discarded the grant"
+    );
+    second.read(shown.frames[0].position, Timestamp::MAX, 16);
+    let acknowledged = dispatch.recover(t(3_620))?;
+    assert_eq!(acknowledged.delivered(), 1, "{acknowledged:?}");
+    assert_eq!(dispatch.pending()?, 0);
+    Ok(())
+}
+
 // --- up: cell deltas --------------------------------------------------------
 
 #[test]
@@ -785,6 +1077,80 @@ fn a_delta_the_sink_could_not_absorb_stops_the_drain_instead_of_being_skipped() 
             "position.updated:london-1:2".to_string(),
             "position.updated:london-1:3".to_string()
         ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_delta_naming_another_cell_is_refused_on_its_lane_and_never_reaches_the_sink() -> Result<()> {
+    // On the keyed lane the hop is authenticated by one cell's token, and the
+    // delta inbox behind every lane is one inbox, filed by what each delta
+    // says about itself. A delta naming another cell would therefore be one
+    // cell writing another's standing — its halt flag, its utilisation — with
+    // a credential that was only ever good for its own.
+    let mut receiver = CellDeltaReceiver::with_defaults("central", 64)?;
+    let server = MeshServer::spawn(Behaviour::Lane {
+        cell: CELL.to_string(),
+        endpoint: Box::new(receiver.endpoint().clone()),
+    })?;
+    let mut lane = cell_publisher(&server.url())?;
+
+    // Premise: the lane takes its own cell's delta, so the refusal below is
+    // about the name and not about a lane that refuses everything.
+    lane.publish_frame(lane_delta_frame(CELL, 1, t(10))?, t(10))?;
+
+    let foreign = lane.publish_frame(lane_delta_frame("tokyo-2", 1, t(11))?, t(11));
+    assert!(
+        foreign.is_err(),
+        "london-1's lane accepted a delta naming tokyo-2: {foreign:?}"
+    );
+    let refusal = delta_belongs_to(CELL, &lane_delta_frame("tokyo-2", 1, t(11))?)
+        .expect_err("a delta naming another cell belonged to this lane");
+    assert!(
+        refusal.message().contains("naming cell tokyo-2"),
+        "{}",
+        refusal.message()
+    );
+
+    let mut sink = CountingSink::default();
+    let report = receiver.drain(t(60), 16, &mut sink)?;
+    assert!(report.is_clean(), "{report:?}");
+    assert_eq!(
+        sink.absorbed,
+        vec!["position.updated:london-1:1".to_string()],
+        "a delta naming another cell reached the sink through london-1's lane"
+    );
+    assert_eq!(
+        receiver.inbox().stats().accepted,
+        1,
+        "the foreign delta reached the inbox every cell shares"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_frame_that_is_not_a_cell_delta_is_refused_on_a_lane() -> Result<()> {
+    // The receiver would only count such a frame and drop it, so refusing it
+    // costs nothing that is read; letting it through would let one lane fill
+    // the inbox every cell's deltas share with frames nobody reads.
+    let receiver = CellDeltaReceiver::with_defaults("central", 64)?;
+    let server = MeshServer::spawn(Behaviour::Lane {
+        cell: CELL.to_string(),
+        endpoint: Box::new(receiver.endpoint().clone()),
+    })?;
+    let mut lane = cell_publisher(&server.url())?;
+
+    // Premise: the lane is open to its own cell's delta.
+    lane.publish_frame(lane_delta_frame(CELL, 1, t(10))?, t(10))?;
+    let stray = lane.publish_frame(heartbeat_frame(1, t(11))?, t(11));
+    assert!(
+        stray.is_err(),
+        "a lane accepted a frame that is not a cell delta: {stray:?}"
+    );
+    assert_eq!(
+        receiver.inbox().stats().accepted,
+        1,
+        "a frame that is not a delta reached the inbox every cell shares"
     );
     Ok(())
 }
