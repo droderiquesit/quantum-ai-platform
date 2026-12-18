@@ -100,6 +100,20 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             FABRIC_TOKEN,
             BROKER_REFLEX,
         ]),
+        // R12-OBS-9146 (lane B133): the fabric log's database replaces the
+        // owner placeholder in the quorum patch's `managed_log` block, and its
+        // resource sits in the data module beside the registry's table.
+        "wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch" => Some(&[
+            NODE_ENABLE,
+            EXEC_5075,
+            FABRIC_BROKER,
+            FABRIC_TOKEN,
+            BROKER_REFLEX,
+            "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+            B80_ENABLE_SPANNER,
+            B133_REGISTRY_CALLER,
+            B133_REGISTRY_ENV,
+        ]),
         "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
         }
@@ -6831,4 +6845,99 @@ systemctl restart qip-fabricd.service
     if let Err(finding) = reflex_route_findings(&template) {
         panic!("the broker's replies to a node do not leave by its Reflex interface: {finding}");
     }
+}
+
+// Lane B133, round 2: the patches the registry, the ledger's metrics listener
+// and the fabric's managed-log database ship as. Each is applied in the order
+// the release step applies it, on a scratch copy, and what it claims to leave
+// is read back.
+
+const B133_REGISTRY_CALLER: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch";
+const B133_REGISTRY_ENV: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch";
+const B133_LEDGER_LISTENER: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch";
+const B133_FABRIC_LOG: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch";
+const B80_ENABLE_SPANNER: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
+
+/// The registry's caller patch, then its environment patch, leave the deep
+/// brain a registry it reads, a catalogue that hands it the database and a
+/// data module that creates the table, with the wiring entries that excused
+/// the unset variables gone.
+///
+/// Mutation: drop the catalogue hunk from the environment patch — the
+/// catalogue assertion fails; restore the wiring entries — the last fails.
+#[test]
+fn the_registry_caller_and_environment_patches_apply_in_order_and_leave_the_registry_wired() {
+    let release = Scratch::applying(&[B133_REGISTRY_CALLER, B133_REGISTRY_ENV]);
+    let main = release.read("backend/crates/apps/qip-deepbrain/src/main.rs");
+    assert!(main.contains("qip_deepbrain::manifest_registry::from_lookup"));
+    let engine = release.read("backend/crates/apps/qip-deepbrain/src/evolution.rs");
+    assert!(engine.contains("fn keep_manifest("));
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    for variable in [
+        "QIP_MANIFEST_SPANNER_PROJECT",
+        "QIP_MANIFEST_SPANNER_INSTANCE",
+        "QIP_MANIFEST_SPANNER_DATABASE",
+    ] {
+        assert!(
+            catalogue.contains(variable),
+            "the catalogue does not set {variable}"
+        );
+    }
+    let data = release.read("infrastructure/terraform/modules/data/main.tf");
+    assert!(data.contains("CREATE TABLE source_manifest_kv (k STRING(MAX) NOT NULL"));
+    let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
+    assert!(
+        !wiring.contains("\"QIP_MANIFEST_SPANNER_"),
+        "the allowlist entries for a variable the catalogue now sets are obsolete"
+    );
+}
+
+/// The ledger's listener patch leaves the config refusing a non-loopback
+/// metrics address and a listener module serving `/metrics` only.
+///
+/// Mutation: delete the loopback refusal hunk — the first assertion fails.
+#[test]
+fn the_ledger_metrics_listener_patch_applies_and_leaves_a_loopback_only_metrics_route() {
+    let release = Scratch::applying(&[B133_LEDGER_LISTENER]);
+    let config = release.read("backend/crates/apps/qip-ledgerd/src/config.rs");
+    assert!(config.contains("QIP_LEDGER_METRICS_LISTEN") && config.contains("is_loopback()"));
+    let listener = release.read("backend/crates/apps/qip-ledgerd/src/metrics_listener.rs");
+    assert!(listener.contains("\"/metrics\""));
+}
+
+/// The fabric log patch, on the tree the broker patches leave (the node
+/// patches, the broker block, its token and Reflex access, the quorum, and
+/// B80's `enable_spanner`) and composed with the registry's environment patch,
+/// which edits the same module, replaces the owner placeholder with the
+/// database the data module creates.
+///
+/// Mutation: restore the placeholder in the patch — the first assertion fails.
+#[test]
+fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_module_creates() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+        B80_ENABLE_SPANNER,
+        B133_REGISTRY_CALLER,
+        B133_REGISTRY_ENV,
+        B133_FABRIC_LOG,
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(!dev.contains("OWNER-FILLS-projects/algorik-qip-dev/instances"));
+    assert!(dev.contains("databases/fabric_log\""));
+    let data = release.read("infrastructure/terraform/modules/data/main.tf");
+    assert!(data.contains("resource \"google_spanner_database\" \"fabric_log\""));
+    assert!(
+        data.contains("CREATE TABLE source_manifest_kv"),
+        "both patches' hunks survive composition"
+    );
 }
