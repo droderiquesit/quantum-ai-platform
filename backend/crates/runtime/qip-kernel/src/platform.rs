@@ -9378,11 +9378,15 @@ impl Platform {
     pub fn fund_user_as(
         &mut self,
         operator: &OperatorIdentity,
-        user: &UserId,
+        user: &str,
         strategy: &StrategyId,
         amount: Decimal,
         now: Timestamp,
     ) -> Result<()> {
+        // Taken as text and validated here: the application layer holds no
+        // edge to the capital crate that owns `UserId` (`api_boundary.rs`),
+        // and the type's own rules (a valid id) are the only ones that apply.
+        let user = UserId::new(user)?;
         if !operator.is_fresh(now, FUNDING_CREDENTIAL_AGE) {
             return Err(Error::denied(format!(
                 "operator {} authenticated more than {:?} ago; re-authenticate to fund a user's \
@@ -9401,7 +9405,7 @@ impl Platform {
             FUNDING_AUTHORISATION_ORIGIN,
             now,
         )?;
-        self.fund_user(user, strategy, amount, now)
+        self.fund_user(&user, strategy, amount, now)
     }
 
     /// Move capital from a user's mandate into one strategy's book, and

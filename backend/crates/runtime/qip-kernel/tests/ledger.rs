@@ -4305,7 +4305,7 @@ fn funding_on_an_operators_authority_journals_the_operator_and_a_stale_one_funds
     let later = start().saturating_add(Duration::from_mins(16));
     assert!(
         platform
-            .fund_user_as(&stale, &alice, &alpha, dec!("100"), later)
+            .fund_user_as(&stale, "alice", &alpha, dec!("100"), later)
             .is_err()
     );
     assert_eq!(
@@ -4323,7 +4323,7 @@ fn funding_on_an_operators_authority_journals_the_operator_and_a_stale_one_funds
     );
 
     let fresh = OperatorIdentity::verified("ops-dana", "hardware-token", later);
-    platform.fund_user_as(&fresh, &alice, &alpha, dec!("100"), later)?;
+    platform.fund_user_as(&fresh, "alice", &alpha, dec!("100"), later)?;
     assert_eq!(settled(&platform, &alice, &alpha), Some(dec!("100")));
     let authorised = authorisations(&platform)?;
     assert_eq!(authorised.len(), 1, "{authorised:?}");
