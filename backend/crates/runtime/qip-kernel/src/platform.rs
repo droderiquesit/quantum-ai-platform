@@ -2254,6 +2254,14 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
 
+/// The producer on every funding-authorisation record (R12-LEDGER-5010),
+/// told apart from the other records that share [`Topic::ComplianceEvaluated`].
+const FUNDING_AUTHORISATION_ORIGIN: &str = "kernel/funding-authorisation";
+
+/// How recently an operator must have authenticated to fund a user's capital
+/// into a strategy: the window an eligibility decision takes.
+const FUNDING_CREDENTIAL_AGE: Duration = ELIGIBILITY_CREDENTIAL_AGE;
+
 /// The producer on every idle-cash routing record.
 const YIELD_ROUTING_ORIGIN: &str = "kernel/yield-routing";
 
@@ -5750,6 +5758,29 @@ impl EventBody for RedemptionNoticeEntry {
     /// A decision about what the book is told it owes, in the Decide group the
     /// log never evicts; told apart from its neighbours by
     /// [`REDEMPTION_NOTICE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// An operator's authorisation to put a user's mandate capital to work at a
+/// strategy (R12-LEDGER-5010). Journalled before [`Platform::fund_user`] runs,
+/// so a funding that the books took has a named person in the log beside it,
+/// and one the gates refused has the authorisation and the refusal side by side.
+/// It records who asked and moves nothing: the funding is `fund_user`'s own
+/// [`LedgerEntry::Funded`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FundingAuthorisedEntry {
+    pub user: UserId,
+    pub strategy: StrategyId,
+    pub amount: Decimal,
+    /// The authenticated operator, as the identity carries it.
+    pub operator: String,
+}
+
+impl EventBody for FundingAuthorisedEntry {
+    /// A decision about whose capital goes to work, in the Decide group the
+    /// log never evicts; told apart from its neighbours by
+    /// [`FUNDING_AUTHORISATION_ORIGIN`].
     const TOPIC: Topic = Topic::ComplianceEvaluated;
     const SCHEMA_VERSION: u32 = 1;
 }
@@ -9330,6 +9361,47 @@ impl Platform {
                 book.cash(currency)
                     .is_some_and(|cash| cash.settled().is_positive())
             })
+    }
+
+    /// [`Self::fund_user`] on an operator's authority: the funding path a
+    /// deployed process reaches (R12-LEDGER-5010).
+    ///
+    /// Until this existed `fund_user` had no caller outside tests, and the
+    /// mandate subscription it queues for the ledger was a producer nothing
+    /// ran. The operator must have authenticated within
+    /// [`FUNDING_CREDENTIAL_AGE`], as an autonomy change requires, and the
+    /// authorisation is journalled under their subject before the books are
+    /// touched. A stale identity refuses before anything is journalled or
+    /// funded. The gates `fund_user` keeps (eligibility, product, mandate
+    /// capacity) are not repeated and not relaxed: this adds a person, not a
+    /// shortcut.
+    pub fn fund_user_as(
+        &mut self,
+        operator: &OperatorIdentity,
+        user: &UserId,
+        strategy: &StrategyId,
+        amount: Decimal,
+        now: Timestamp,
+    ) -> Result<()> {
+        if !operator.is_fresh(now, FUNDING_CREDENTIAL_AGE) {
+            return Err(Error::denied(format!(
+                "operator {} authenticated more than {:?} ago; re-authenticate to fund a user's \
+                 capital",
+                operator.subject(),
+                FUNDING_CREDENTIAL_AGE
+            )));
+        }
+        self.journal_record(
+            FundingAuthorisedEntry {
+                user: user.clone(),
+                strategy: strategy.clone(),
+                amount,
+                operator: operator.subject().to_string(),
+            },
+            FUNDING_AUTHORISATION_ORIGIN,
+            now,
+        )?;
+        self.fund_user(user, strategy, amount, now)
     }
 
     /// Move capital from a user's mandate into one strategy's book, and
