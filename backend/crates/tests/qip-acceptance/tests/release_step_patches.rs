@@ -7037,29 +7037,149 @@ fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
     assert!(fail_open_findings("    if: github.event_name != 'workflow_dispatch'").is_empty());
 }
 
-/// Every `include_str!`/`include_bytes!` literal in a crate's `src/`, as
-/// (file, literal), for files given as (repository path, text).
-fn include_literals(files: &[(String, String)]) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for (path, text) in files {
-        for line in text.lines() {
-            let t = line.trim_start();
-            if t.starts_with("//") {
-                continue;
+/// What the include scan found in one file: the literal paths, and the
+/// include sites whose argument is not a single string literal.
+struct IncludeScan {
+    literals: Vec<String>,
+    refused: Vec<String>,
+}
+
+/// Scan one Rust source for `include_str!`, `include_bytes!` and `include!`.
+/// It reads the whole text with a small lexer (comments and string contents
+/// are skipped, so a doc comment or a test fixture naming a macro is not an
+/// include), accepts whitespace or newlines anywhere between the delimiter and
+/// the literal, and reads plain and raw (`r"..."`, `r#"..."#`) literals. An
+/// argument that is not exactly one string literal (`concat!`, `env!`, a
+/// constant) cannot be resolved to a path, so it is refused rather than
+/// skipped: a path nobody can read is a path nobody checks against the image.
+fn scan_includes(text: &str) -> IncludeScan {
+    let b: Vec<char> = text.chars().collect();
+    let mut scan = IncludeScan {
+        literals: Vec::new(),
+        refused: Vec::new(),
+    };
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    // Skip whitespace and comments from `i`.
+    fn skip_trivia(b: &[char], mut i: usize) -> usize {
+        loop {
+            while i < b.len() && b[i].is_whitespace() {
+                i += 1;
             }
-            for macro_name in ["include_str!(\"", "include_bytes!(\""] {
-                let mut rest = line;
-                while let Some(at) = rest.find(macro_name) {
-                    let after = &rest[at + macro_name.len()..];
-                    if let Some(end) = after.find('"') {
-                        out.push((path.clone(), after[..end].to_string()));
-                    }
-                    rest = after;
+            if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '/' {
+                while i < b.len() && b[i] != '\n' {
+                    i += 1;
                 }
+            } else if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                i += 2;
+                while i + 1 < b.len() && !(b[i] == '*' && b[i + 1] == '/') {
+                    i += 1;
+                }
+                i = (i + 2).min(b.len());
+            } else {
+                return i;
             }
         }
     }
-    out
+    // A string literal at `i` (plain or raw): its content and the index after it.
+    fn literal_at(b: &[char], i: usize) -> Option<(String, usize)> {
+        if b.get(i) == Some(&'"') {
+            let mut j = i + 1;
+            let mut out = String::new();
+            while j < b.len() && b[j] != '"' {
+                if b[j] == '\\' && j + 1 < b.len() {
+                    j += 1;
+                }
+                out.push(b[j]);
+                j += 1;
+            }
+            return (j < b.len()).then(|| (out, j + 1));
+        }
+        if b.get(i) == Some(&'r') {
+            let mut j = i + 1;
+            let mut hashes = 0;
+            while b.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if b.get(j) != Some(&'"') {
+                return None;
+            }
+            j += 1;
+            let start = j;
+            while j < b.len() {
+                if b[j] == '"' && (0..hashes).all(|k| b.get(j + 1 + k) == Some(&'#')) {
+                    return Some((b[start..j].iter().collect(), j + 1 + hashes));
+                }
+                j += 1;
+            }
+        }
+        None
+    }
+    let mut i = 0;
+    while i < b.len() {
+        // Comments.
+        if b[i] == '/' && b.get(i + 1) == Some(&'/') {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b[i] == '/' && b.get(i + 1) == Some(&'*') {
+            i = skip_trivia(&b, i);
+            continue;
+        }
+        // String contents (a raw string is a literal at an `r` that is not part of a word).
+        let word_start = i == 0 || !is_ident(b[i - 1]);
+        if b[i] == '"' || (b[i] == 'r' && word_start) {
+            if let Some((_, next)) = literal_at(&b, i) {
+                i = next;
+                continue;
+            }
+        }
+        // A macro name at a word start.
+        if word_start && is_ident(b[i]) {
+            let end = (i..b.len()).find(|&k| !is_ident(b[k])).unwrap_or(b.len());
+            let name: String = b[i..end].iter().collect();
+            if matches!(name.as_str(), "include_str" | "include_bytes" | "include")
+                && b.get(end) == Some(&'!')
+            {
+                let open = skip_trivia(&b, end + 1);
+                if matches!(b.get(open), Some('(') | Some('[') | Some('{')) {
+                    let arg = skip_trivia(&b, open + 1);
+                    let single = literal_at(&b, arg).and_then(|(lit, after)| {
+                        let mut k = skip_trivia(&b, after);
+                        if b.get(k) == Some(&',') {
+                            k = skip_trivia(&b, k + 1);
+                        }
+                        matches!(b.get(k), Some(')') | Some(']') | Some('}')).then_some(lit)
+                    });
+                    match single {
+                        Some(lit) => scan.literals.push(lit),
+                        None => scan.refused.push(format!(
+                            "{name}! whose argument is not a single string literal"
+                        )),
+                    }
+                }
+            }
+            i = end;
+            continue;
+        }
+        i += 1;
+    }
+    scan
+}
+
+/// Every include literal in `files` (repository path, text), as (file, literal).
+fn include_literals(files: &[(String, String)]) -> Vec<(String, String)> {
+    files
+        .iter()
+        .flat_map(|(path, text)| {
+            scan_includes(text)
+                .literals
+                .into_iter()
+                .map(|l| (path.clone(), l))
+        })
+        .collect()
 }
 
 /// Lexically resolve `rel` against the directory of `file`; both are `/`
@@ -7106,6 +7226,11 @@ fn build_stage_copies(dockerfile: &str) -> Vec<(String, String)> {
 fn uncopied_includes(files: &[(String, String)], dockerfile: &str) -> Vec<String> {
     let copies = build_stage_copies(dockerfile);
     let mut findings = Vec::new();
+    for (file, text) in files {
+        for refused in scan_includes(text).refused {
+            findings.push(format!("{file}: {refused}"));
+        }
+    }
     for (file, literal) in include_literals(files) {
         let Some(repo_target) = resolve(&file, &literal) else {
             findings.push(format!("{file}: {literal} climbs above the repository"));
@@ -7220,4 +7345,81 @@ fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
 fn read_repo(relative: &str) -> String {
     let path = repository_root().join(relative);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn the_include_scan_sees_a_wrapped_a_spaced_and_a_raw_include() {
+    let up = "../../../../../data/x.json";
+    let wrapped = format!("const A: &str = include_str!(\n    \"{up}\"\n);");
+    let spaced = format!("const B: &str = include_str!( \"{up}\" );");
+    let raw = format!("const C: &str = include_str!(r\"{up}\");");
+    let hashed = format!("const D: &[u8] = include_bytes!(r#\"{up}\"#);");
+    let bare = format!("include!(\"{up}\");");
+    for (name, src) in [
+        ("wrapped", &wrapped),
+        ("spaced", &spaced),
+        ("raw", &raw),
+        ("hashed raw", &hashed),
+        ("include!", &bare),
+    ] {
+        let found = scan_includes(src);
+        assert_eq!(
+            found.literals,
+            vec![up.to_string()],
+            "{name} include not found"
+        );
+        assert!(found.refused.is_empty(), "{name}: {:?}", found.refused);
+    }
+    // A mention in a comment or a string is not an include.
+    let quiet = format!(
+        "// include_str!(\"{up}\")\nlet s = \"include_str!(\\\"{up}\\\")\";\n/* include!(\"{up}\") */"
+    );
+    assert!(scan_includes(&quiet).literals.is_empty(), "{quiet}");
+    assert!(scan_includes(&quiet).refused.is_empty());
+}
+
+#[test]
+fn an_include_whose_argument_is_not_one_string_literal_is_refused_by_file_name() {
+    for arg in [
+        "include!(concat!(env!(\"OUT_DIR\"), \"/x.rs\"));",
+        "const A: &str = include_str!(concat!(\"../\", \"x\"));",
+        "const B: &[u8] = include_bytes!(PATH);",
+    ] {
+        let files = vec![(
+            "backend/crates/apps/qip-x/src/lib.rs".to_string(),
+            arg.to_string(),
+        )];
+        let findings = uncopied_includes(&files, "FROM x AS build\nCOPY backend/ .\n");
+        assert_eq!(findings.len(), 1, "{arg}: {findings:?}");
+        assert!(
+            findings[0].starts_with("backend/crates/apps/qip-x/src/lib.rs:"),
+            "{findings:?}"
+        );
+    }
+}
+
+/// The destination side: the file must land where `../` x5 from the crate
+/// resolves in the image, `/data/datasets/universe.json`. A COPY to
+/// `/data/universe.json` puts it somewhere the compiler never looks.
+#[test]
+fn a_copy_to_the_wrong_destination_is_reported() {
+    let dockerfile = read_repo("infrastructure/docker/Dockerfile");
+    let patched_path = "backend/crates/apps/qip-edge-node/src/product_classes.rs";
+    let files = vec![(
+        patched_path.to_string(),
+        "const CATALOGUE: &str = include_str!(\"../../../../../data/datasets/universe.json\");"
+            .to_string(),
+    )];
+    assert!(
+        uncopied_includes(&files, &dockerfile).is_empty(),
+        "premise: the real Dockerfile covers it"
+    );
+    let wrong = dockerfile.replace("/data/datasets/universe.json\n", "/data/universe.json\n");
+    assert_ne!(wrong, dockerfile, "premise: the destination was rewritten");
+    let findings = uncopied_includes(&files, &wrong);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(
+        findings[0].contains("/data/datasets/universe.json"),
+        "{findings:?}"
+    );
 }
