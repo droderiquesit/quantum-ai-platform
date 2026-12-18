@@ -713,6 +713,7 @@ docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1278,7 +1279,7 @@ until step 2 and an apply.
 
 1. **After B28's `wave1204-B28-ledgerd-deploy-image-protected.patch`** (the
    deploy matrix entry, ADR 0010 and the `infrastructure.rs` exclusions) and
-   B23's broker bake patch: `git apply
+   B23's broker bake patch, last on the workflow sequence: `git apply
    docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch`.
    Files it touches, so the orchestrator can order it against lane B131's
    `.github` patches: `.github/workflows/image-ledger.yml` (new),
@@ -1286,11 +1287,10 @@ until step 2 and an apply.
    `scripts/agent-guard-pins/image-ledger.yml.env.txt` (new), and
    `scripts/agent-policy.json` (one line: `image-ledger.yml` joins
    `dispatch_refused_for_agents.workflows`). It does not touch `image.yml` or
-   `deploy.yml`. **The `agent-policy.json` hunk is written against this
-   branch's head**: the credential-workflows patch
-   (`l6-sec-9068-credential-workflows-protected.patch`) and B23's broker bake
-   patch edit the same line, so whichever applies second needs its hunk
-   re-cut; apply this one first or re-cut the hunk. Then dispatch
+   `deploy.yml`. **The patch is written against the tree the workflow sequence leaves**
+   (every patch above it in the sequence applied), so it does not apply to a
+   bare head: its `agent-policy.json` hunk adds `image-ledger.yml` after
+   `image-broker.yml`, which B23's bake patch puts there. Then dispatch
    `image-ledger.yml` for dev; it prints the self-link for `ledgerd.boot_image`.
 2. **Dev tfvars**, from the existing chain (node-enable, EXEC-5075, B23 broker,
    B80 ledgerd, B80 enable-spanner): set `ledgerd.boot_image` to that
