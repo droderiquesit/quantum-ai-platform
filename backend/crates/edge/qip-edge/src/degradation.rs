@@ -757,7 +757,9 @@ impl DegradationEnvelope {
 /// and for the three capability-bearing slots, which are capability rows.
 const fn slot_reading(item: PolicyItem) -> Option<SlotReading> {
     match item {
-        PolicyItem::CycleWhitelist | PolicyItem::CompiledPlan => Some(SlotReading::FreshOnly),
+        PolicyItem::CycleWhitelist | PolicyItem::CompiledPlan | PolicyItem::Books => {
+            Some(SlotReading::FreshOnly)
+        }
         PolicyItem::OpportunityDefinitions => Some(SlotReading::FreshOrNamesNothing),
         PolicyItem::InventoryTargets
         | PolicyItem::Dispositions

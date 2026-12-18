@@ -3,6 +3,11 @@ output "snapshot_schedule_name" {
   value       = google_compute_resource_policy.journal_snapshots.name
 }
 
+output "snapshot_schedule_id" {
+  description = "The disk snapshot schedule's resource policy id, which an instance template's disk block takes in `resource_policies` so the schedule attaches when the group creates the disk (R12-FINOPS-8040)."
+  value       = google_compute_resource_policy.journal_snapshots.id
+}
+
 output "encryption_key_id" {
   description = "The customer-managed key the snapshots are encrypted with."
   value       = google_kms_crypto_key.backups.id
@@ -43,7 +48,7 @@ output "coverage" {
     mechanism            = "compute-engine-disk-snapshots"
     retain_days          = var.snapshot_retain_days
     survives_region_loss = true
-    attached_by          = "the snapshot_attachment_command output, run after a node's first boot and after every replacement"
-    covers_before_attach = "nothing"
+    attached_by          = "the execution node's instance template (journal_snapshot_policy) for a node in this region; otherwise the snapshot_attachment_command output, run after a first boot and after every replacement"
+    covers_before_attach = "nothing, for a disk the template does not attach it to"
   }
 }

@@ -18,7 +18,7 @@ use qip_arbitrage::{
     ArbitrageGraph, EdgeAssumptions, Node, OpportunityScanner, PlanSettings, SearchSettings,
     SizePolicy, VenueFacts,
 };
-use qip_contracts::capital::CapitalEnvelope;
+use qip_contracts::capital::{AuthorityBounds, CapitalEnvelope, ExposureBounds};
 use qip_contracts::message::{BookSide, MarketMessage, MessageBody};
 use qip_contracts::policy::{
     BeliefPriors, CausalDigest, EpisodicDigest, FeasibilityConstraints, PolicyPayload, Slot,
@@ -28,7 +28,10 @@ use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_core::error::{Error, Result};
 use qip_core::{Decimal, Duration, ObjectId, Timestamp, dec};
 use qip_edge::arbitrage::{ArbitrageDesk, MAX_CYCLES_PER_PASS};
-use qip_edge::cell::{Cell, CellConfig, ExecutionReport, GATE_CLOCK_SKEW, Placer, WorkReport};
+use qip_edge::cell::{
+    Cell, CellConfig, ExecutionReport, GATE_CLOCK_SKEW, GATE_ENVELOPE_PRODUCT,
+    GATE_ENVELOPE_UNBOUNDED, Placer, WorkReport,
+};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::feasibility::{Granularity, VenueModel};
 use qip_edge::policy::VerifiedPolicy;
@@ -1879,6 +1882,106 @@ fn the_desk_opens_no_cycle_while_a_venues_clock_cannot_be_placed_against_the_cel
             .iter()
             .any(|reason| reason.contains("the arbitrage desk pauses while a venue's clock")),
         "the desk did not pause on the clock row: {:?}",
+        report.refusals
+    );
+    Ok(())
+}
+
+/// A desk whose grant states exposure bounds and an authority block naming
+/// `functions` over the one class `equity` (ADR 0155: both blocks at unit
+/// leverage, the one measure).
+fn authority_desk(functions: &[&str]) -> Result<ArbitrageDesk> {
+    let unsigned = CapitalEnvelope::new(
+        StrategyId::new(DESK),
+        CELL,
+        dec!("1000000"),
+        dec!("100000"),
+        dec!("50000"),
+        vec![venue()],
+        t(0),
+        t(3600),
+        "alice@example.com",
+        "",
+    )?
+    .with_exposure(ExposureBounds::bounded(
+        2_500,
+        Decimal::ONE,
+        dec!("1000000"),
+    )?)?
+    .bound(AuthorityBounds::new(
+        Decimal::ONE,
+        vec!["equity".to_string()],
+        functions.iter().map(|f| (*f).to_string()).collect(),
+    )?)?;
+    let signature = sign_payload(ENVELOPE_KEY, &unsigned.signing_payload());
+    let envelope = VerifiedEnvelope::verify(unsigned.signed(signature), ENVELOPE_KEY, CELL, t(1))?;
+    ArbitrageDesk::new(
+        StrategyId::new(DESK),
+        scanner(),
+        ethereum_graph()?,
+        sizes(),
+        envelope,
+        4,
+        Duration::from_secs(30),
+    )
+}
+
+/// One pass of an armed cell holding the ethereum books, with the class map
+/// built for every instrument unless `classed` is false.
+fn authority_pass(functions: &[&str], classed: bool) -> Result<(usize, WorkReport)> {
+    let mut config = CellConfig::new(CELL, REGION)
+        .with_venue(venue())
+        .with_authority_bounds_required();
+    if classed {
+        for market in ["ETHUSDT", "ETHBTC", "BTCUSDT"] {
+            config = config.with_product_class(object(market), "equity");
+        }
+    }
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let mut cell = Cell::new(config, features)?.with_arbitrage(authority_desk(functions)?)?;
+    cell.apply_policy(fresh_policy(t(5))?, t(5))?;
+    for state in ethereum_books()? {
+        cell.track(state);
+    }
+    let mut gateway = RecordingGateway::default();
+    let report = cell.work(t(10), &mut gateway)?;
+    Ok((gateway.placed.len(), report))
+}
+
+#[test]
+fn a_cycle_leg_is_checked_against_the_desks_authority_bounds() -> Result<()> {
+    // R12-GOV-6120, ADR 0155 section 6 step three: `admit_leg` met the
+    // exposure bounds and not the authority block, so a desk granted order
+    // taking only could still send a three-leg routing cycle. The grant that
+    // names routing, over classes the cell can map, is the premise: it goes.
+    let (sent, report) = authority_pass(&["routing"], true)?;
+    assert_eq!(
+        sent, 3,
+        "the premise failed, the permitted cycle did not go: {:?}",
+        report.refusals
+    );
+
+    let (sent, report) = authority_pass(&["order_taking"], true)?;
+    assert_eq!(
+        sent, 0,
+        "a cycle went out under a grant that does not name routing"
+    );
+    assert!(
+        !refusals_under(&report, GATE_ENVELOPE_UNBOUNDED).is_empty(),
+        "the refusal was not journaled under the bounds gate: {:?}",
+        report.refusals
+    );
+
+    // An armed cell with no class for the legs' instruments refuses them by
+    // name rather than read the first class on the list.
+    let (sent, report) = authority_pass(&["routing"], false)?;
+    assert_eq!(
+        sent, 0,
+        "a cycle went out on an instrument with no product class"
+    );
+    assert!(
+        !refusals_under(&report, GATE_ENVELOPE_PRODUCT).is_empty(),
+        "{:?}",
         report.refusals
     );
     Ok(())

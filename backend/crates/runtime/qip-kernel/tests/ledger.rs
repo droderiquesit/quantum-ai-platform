@@ -4260,6 +4260,83 @@ fn funding_a_users_mandate_queues_one_mandate_subscription_and_a_second_funding_
     Ok(())
 }
 
+/// R12-LEDGER-5010: funding on an operator's authority journals who
+/// authorised it, funds the book and queues the mandate's subscription for
+/// the ledger; an operator whose authentication is older than the window
+/// funds nothing, journals nothing and queues nothing.
+///
+/// The failure this closes: `fund_user` had no caller outside tests, so no
+/// deployed process ever funded a mandate and the subscription producer ADR
+/// 0153 decision 4 added never ran.
+///
+/// Mutations: drop the freshness check in `Platform::fund_user_as` (the stale
+/// operator funds); drop the `journal_record` of `FundingAuthorisedEntry` (no
+/// authorisation in the log); call nothing after the journal (nothing funded,
+/// no subscription queued).
+#[test]
+fn funding_on_an_operators_authority_journals_the_operator_and_a_stale_one_funds_nothing()
+-> Result<()> {
+    use qip_kernel::platform::FundingAuthorisedEntry;
+    let alice = UserId::new("alice")?;
+    let alpha = StrategyId::new("alpha");
+    let config = PlatformConfig::default()
+        .with_user_mandates(vec![enrolment("alice", dec!("1000"))?])
+        .with_user_eligibilities(vec![cleared_for_a_year("alice")?]);
+    let mut platform = platform(config)?;
+    let authorisations = |platform: &Platform| -> Result<Vec<FundingAuthorisedEntry>> {
+        platform
+            .replay_journal(&EventFilter::new().topic(Topic::ComplianceEvaluated))?
+            .iter()
+            .filter(|event| event.lineage().producer == "kernel/funding-authorisation")
+            .map(|event| {
+                event
+                    .decode::<FundingAuthorisedEntry>()
+                    .map(|envelope| envelope.body)
+            })
+            .collect()
+    };
+    assert!(
+        subscriptions(&platform).is_empty() && authorisations(&platform)?.is_empty(),
+        "premise: nothing is funded, subscribed or authorised yet"
+    );
+
+    // A stale authentication: sixteen minutes old at the instant of funding.
+    let stale = OperatorIdentity::verified("ops-dana", "hardware-token", start());
+    let later = start().saturating_add(Duration::from_mins(16));
+    assert!(
+        platform
+            .fund_user_as(&stale, "alice", &alpha, dec!("100"), later)
+            .is_err()
+    );
+    assert_eq!(
+        settled(&platform, &alice, &alpha),
+        None,
+        "a stale operator funded"
+    );
+    assert!(
+        authorisations(&platform)?.is_empty(),
+        "a stale operator was journalled"
+    );
+    assert!(
+        subscriptions(&platform).is_empty(),
+        "a stale operator queued a subscription"
+    );
+
+    let fresh = OperatorIdentity::verified("ops-dana", "hardware-token", later);
+    platform.fund_user_as(&fresh, "alice", &alpha, dec!("100"), later)?;
+    assert_eq!(settled(&platform, &alice, &alpha), Some(dec!("100")));
+    let authorised = authorisations(&platform)?;
+    assert_eq!(authorised.len(), 1, "{authorised:?}");
+    assert_eq!(authorised[0].operator, "ops-dana");
+    assert_eq!(authorised[0].amount, dec!("100"));
+    assert_eq!(
+        subscriptions(&platform).len(),
+        1,
+        "the first funding queues one subscription"
+    );
+    Ok(())
+}
+
 /// A restart re-sends the subscription as written and still counts the
 /// mandate as subscribed.
 ///

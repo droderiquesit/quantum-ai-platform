@@ -45,6 +45,7 @@ pub mod governance;
 pub mod intent;
 pub mod knowledge_pack;
 pub mod ledger;
+pub mod ledger_lineage;
 pub mod ledger_operation;
 pub mod market_event;
 pub mod market_state;

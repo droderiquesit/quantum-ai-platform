@@ -229,9 +229,46 @@ pub struct RegionShare {
     /// The gross those grants sum to — at most `amount` by construction, and
     /// what the cell will actually derive from the manifest.
     named_gross: Decimal,
+    /// Each named grant's gross, parallel to `live_grants`. What lets the
+    /// coordinator's settlement narrow the manifest by whole grants
+    /// (R12-CAPITAL-9047). A share deserialised without it narrows to
+    /// nothing rather than guessing a figure.
+    #[serde(default)]
+    grant_gross: Vec<Decimal>,
 }
 
 impl RegionShare {
+    /// This share with its manifest cut to the leading grants whose gross
+    /// sums to at most `available`, in strategy order. Never wider: a grant
+    /// is dropped whole, because a manifest names signed envelopes and a
+    /// part of one cannot be named, so the cell holds at most what the
+    /// settlement left it and at most what it held before.
+    pub fn narrowed_to(&self, available: Decimal) -> Self {
+        let mut kept = 0;
+        let mut gross = Decimal::ZERO;
+        if self.grant_gross.len() == self.live_grants.len() {
+            for each in &self.grant_gross {
+                match gross.checked_add(*each) {
+                    Some(sum) if sum <= available => {
+                        gross = sum;
+                        kept += 1;
+                    }
+                    _ => break,
+                }
+            }
+        }
+        if kept == 0 {
+            gross = Decimal::ZERO;
+        }
+        Self {
+            region: self.region.clone(),
+            amount: self.amount,
+            live_grants: self.live_grants[..kept].to_vec(),
+            named_gross: gross,
+            grant_gross: self.grant_gross[..kept.min(self.grant_gross.len())].to_vec(),
+        }
+    }
+
     pub fn region(&self) -> &str {
         &self.region
     }
@@ -389,6 +426,18 @@ impl GrantManifests {
         Self { decisions }
     }
 
+    /// Narrow each shipped cell's manifest to what `available` leaves it
+    /// (R12-CAPITAL-9047). A cell absent from `available` is untouched; a
+    /// withheld cell has nothing to narrow. Only ever narrows.
+    pub fn narrow(&mut self, available: &BTreeMap<String, Decimal>) {
+        for (cell, decision) in &mut self.decisions {
+            if let (ManifestDecision::Ship(share), Some(left)) = (&*decision, available.get(cell)) {
+                let narrowed = share.narrowed_to(*left);
+                *decision = ManifestDecision::Ship(narrowed);
+            }
+        }
+    }
+
     /// The decision for a cell, if it was among those decided for.
     pub fn for_cell(&self, cell: &str) -> Option<&ManifestDecision> {
         self.decisions.get(cell)
@@ -467,6 +516,7 @@ pub fn partition(
     for (cell, region) in membership.cells() {
         let amount = bound_for(cell);
         let mut live_grants = Vec::new();
+        let mut grant_gross = Vec::new();
         let mut named_gross = Decimal::ZERO;
         let mut overflowed = false;
         for envelope in envelopes
@@ -485,6 +535,7 @@ pub fn partition(
                 }
             }
             live_grants.push(envelope.signature().to_string());
+            grant_gross.push(envelope.gross_limit());
         }
         if overflowed {
             shares.withheld.insert(
@@ -515,6 +566,7 @@ pub fn partition(
                 amount,
                 live_grants,
                 named_gross,
+                grant_gross,
             },
         );
     }

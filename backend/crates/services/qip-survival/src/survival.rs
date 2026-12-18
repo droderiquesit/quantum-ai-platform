@@ -401,6 +401,14 @@ pub struct TailResponse {
     /// capital twice for the same equity. Without this list a failed world
     /// that another one outranked left no trace on the cycle's record.
     pub failed: Vec<WorldLoss>,
+    /// Every world SIMULATE priced for this construction, the survivors
+    /// beside the failures, worst first and ties by name (R12-RISK-4121).
+    /// `failed` is the subset over the tolerance. Without the survivors the
+    /// record could say which worlds the book failed and could not say which
+    /// it was judged against and passed, so "the book survives
+    /// counterparty failure" was a claim the log could not replay.
+    #[serde(default)]
+    pub priced: Vec<WorldLoss>,
 }
 
 impl TailResponse {
@@ -502,12 +510,34 @@ pub fn tail_response(
             .total_cmp(&a.loss_fraction)
             .then_with(|| a.scenario.cmp(&b.scenario))
     });
+    let mut priced: Vec<WorldLoss> = stress
+        .map(|stress| {
+            stress
+                .worlds
+                .iter()
+                .map(|world| WorldLoss {
+                    scenario: world.scenario.clone(),
+                    loss_fraction: if world.loss_fraction.is_nan() {
+                        f64::INFINITY
+                    } else {
+                        world.loss_fraction
+                    },
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    priced.sort_by(|a, b| {
+        b.loss_fraction
+            .total_cmp(&a.loss_fraction)
+            .then_with(|| a.scenario.cmp(&b.scenario))
+    });
     Ok(Some(TailResponse {
         scenario,
         loss_fraction,
         tolerance,
         reserve,
         failed,
+        priced,
     }))
 }
 
@@ -623,6 +653,40 @@ pub struct SizingBudget {
 }
 
 impl SizingBudget {
+    /// One line naming every tail world this construction was judged against,
+    /// its loss and its verdict at the tolerance, survivors included
+    /// (R12-RISK-4121). `None` when nothing was stressed. Kept apart from
+    /// [`Self::narrowing`], which says only what *withheld* something and is
+    /// read as "was this narrowed" elsewhere: a verdict line on every
+    /// construction would mark every construction narrowed.
+    pub fn tail_verdicts(&self) -> Option<String> {
+        let tail = self.tail.as_ref()?;
+        if tail.priced.is_empty() {
+            return None;
+        }
+        let worlds: Vec<String> = tail
+            .priced
+            .iter()
+            .map(|world| {
+                format!(
+                    "{} {:.1}% {}",
+                    world.scenario,
+                    world.loss_fraction * 100.0,
+                    if world.loss_fraction > tail.tolerance {
+                        "fails"
+                    } else {
+                        "survives"
+                    }
+                )
+            })
+            .collect();
+        Some(format!(
+            "tail worlds judged at the {:.0}% tolerance: {}",
+            tail.tolerance * 100.0,
+            worlds.join("; ")
+        ))
+    }
+
     /// One line per tier that withheld or narrowed, for the DECIDE detail.
     /// Empty when nothing beyond the ledger bit.
     pub fn narrowing(&self) -> Vec<String> {
