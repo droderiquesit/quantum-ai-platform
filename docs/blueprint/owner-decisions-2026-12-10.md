@@ -2560,3 +2560,24 @@ reviewer refused.
 
   Review: none needed. It keeps a control and refuses an easing. Rows:
   R12-COVERAGE-7184.
+
+- **33.370** Lane B132's two ADR drafts are numbered 0759 and 0760. Both
+  are Proposed, for the owner. The orchestrator re-read `docs/adr/README.md`
+  and `origin/main` before claiming the numbers; the highest in either was
+  0758.
+  - ADR 0759 is
+    `wave1204-B132-adr-specialist-brain-decomposition.md`: the three central
+    brains over `qip-kernel` are the specialist-brain decomposition, and no
+    further service is split. Rows: R12-ARCH-9012, R12-ARCH-1001.
+  - ADR 0760 is `wave1204-B132-adr-prod-execution-regions.md`: production
+    declares two disabled shadow execution regions and holds the third,
+    amending ADR 0035 for prod only. Under 33.367 the third region waits on
+    a residency review. Rows: R12-GCP-8035.
+  - The lane drafts stay unchanged beside the new files, so each new ADR is
+    an added file. ADR 0035's own status line is not edited here. That edit
+    is the protected patch
+    `wave1204-B132-R12-GCP-8035-prod-regions-protected.patch`, applied at
+    release.
+
+  Review: none needed. Numbering an ADR records a proposal. It accepts
+  nothing and relaxes no control.
