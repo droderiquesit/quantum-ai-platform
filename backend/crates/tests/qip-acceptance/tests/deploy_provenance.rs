@@ -4371,3 +4371,125 @@ fn an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_r
     );
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+// ---- R12-CICD-10117: the comparison's other refusals, each run -------------
+//
+// The cases above run the script over differing bytes, a missing file and an
+// extra file. These are the three refusals the script has that none of them
+// reaches: a difference of mode or type with identical bytes, a symlink whose
+// target differs, and a comparison that compared nothing. Each is a branch a
+// delete would leave the other tests green.
+
+/// Mutation: delete the `stat -c` comparison (`if [ "$a" != "$b" ]` to
+/// `if false`); both cases below are then admitted and this fails.
+#[test]
+fn two_portal_builds_differing_only_in_mode_or_type_are_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    // Same bytes, different permission bits.
+    let (scratch, first, second) = two_builds("mode");
+    let file = second.join("app/portal/server.js");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|error| panic!("cannot chmod {}: {error}", file.display()));
+    let (code, stderr) = compare(&first, &second);
+    assert_eq!(code, 1, "a mode-only difference was admitted: {stderr}");
+    assert!(
+        stderr.contains("/app/portal/server.js differs in type or mode"),
+        "the refusal does not name the file whose mode differs: {stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+
+    // A regular file in one build, a directory of the same name in the other.
+    let (scratch, first, second) = two_builds("type");
+    let victim = second.join("app/portal/.next/BUILD_ID");
+    std::fs::remove_file(&victim)
+        .unwrap_or_else(|error| panic!("cannot remove {}: {error}", victim.display()));
+    std::fs::create_dir(&victim)
+        .unwrap_or_else(|error| panic!("cannot create {}: {error}", victim.display()));
+    let (code, stderr) = compare(&first, &second);
+    assert_eq!(
+        code, 1,
+        "a file replaced by a directory was admitted: {stderr}"
+    );
+    assert!(
+        stderr.contains("/app/portal/.next/BUILD_ID differs in type or mode"),
+        "the refusal does not name the path whose type differs: {stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// Targets are relative and exist in both trees, so the refusal cannot be a
+/// dangling link read as a missing file.
+///
+/// Mutation: delete the `readlink` comparison (`if [ "$(readlink ...` to
+/// `if false`); this fails.
+#[test]
+fn a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused() {
+    let (scratch, first, second) = two_builds("symlink");
+    for (tree, target) in [(&first, "server.js"), (&second, ".next/BUILD_ID")] {
+        let link = tree.join("app/portal/current");
+        std::os::unix::fs::symlink(target, &link)
+            .unwrap_or_else(|error| panic!("cannot link {}: {error}", link.display()));
+        assert!(
+            tree.join("app/portal").join(target).is_file(),
+            "premise: the target {target} exists in the tree it is linked in"
+        );
+    }
+    let (code, stderr) = compare(&first, &second);
+    assert_eq!(
+        code, 1,
+        "a link to a different target was admitted: {stderr}"
+    );
+    assert!(
+        stderr.contains("/app/portal/current is a symlink to two different targets"),
+        "the refusal does not name the link: {stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// Two empty trees agree about everything, which is not a reproducible build
+/// but a broken export. (Two trees holding only the excused files are not
+/// refused: their shared directories are compared, and the script counts them.)
+///
+/// Mutation: delete the `compared -eq 0` block (`if [ "$compared" -eq 0 ]` to
+/// `if false`); both cases fail.
+#[test]
+fn two_empty_trees_are_refused_as_compared_nothing() {
+    let scratch = scratch_dir("empty");
+    let first = scratch.join("first");
+    let second = scratch.join("second");
+    std::fs::create_dir_all(&first).expect("first");
+    std::fs::create_dir_all(&second).expect("second");
+    let (code, stderr) = compare_with_list("empty-list", "# nothing excused\n", &first, &second);
+    assert_eq!(code, 1, "two empty trees were admitted: {stderr}");
+    assert!(
+        stderr.contains("the comparison compared nothing"),
+        "the refusal does not say nothing was compared: {stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// A glob in the exceptions list is a path that is not a file, so it is
+/// refused and excuses nothing; a CRLF-ended list reads as the same four
+/// paths, neither widened nor narrowed.
+///
+/// Mutation: make the script expand globs (`set +f` with an unquoted test) or
+/// stop trimming `[:space:]`; the first or the second case fails.
+#[test]
+fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_the_same_four() {
+    let (scratch, first, second) = two_builds("glob-crlf");
+    let glob = committed_list_with(|text| format!("{text}/app/portal/.next/server/*.json\n"));
+    let (code, stderr) = compare_with_list("glob", &glob, &first, &second);
+    assert_eq!(code, 1, "a glob was admitted as an exception: {stderr}");
+    assert!(
+        stderr.contains("listed exception /app/portal/.next/server/*.json is not a file"),
+        "the refusal does not name the glob: {stderr}"
+    );
+    let crlf = committed_list_with(|text| text.replace('\n', "\r\n"));
+    let (code, stderr) = compare_with_list("crlf", &crlf, &first, &second);
+    assert_eq!(
+        code, 0,
+        "a CRLF-ended copy of the committed list was refused, so the list reads differently from \
+         the one a reviewer sees: {stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}
