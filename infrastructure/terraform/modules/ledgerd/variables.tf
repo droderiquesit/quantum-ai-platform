@@ -255,3 +255,93 @@ variable "admitted_peers" {
     error_message = "admitted_peers names at least one reader, each a DNS name of lower-case letters, digits, dots and hyphens; it is written into the ledger's environment file by a shell heredoc, so anything else is an injection, and an empty list serves every pool certificate."
   }
 }
+
+# The fabric the ledger books from (R12-LEDGER-5011/5013/5018). Until
+# 2026-12-18 this module wrote none of QIP_LEDGER_FABRIC_URL, _STREAM or
+# _PARTITIONS, all three required by LedgerConfig::parse, so a deployed
+# ledger exited at start naming the first one missing. Each is substituted
+# into a root-run script and so is held to a closed shape.
+variable "fabric_url" {
+  description = "The broker the ledger reads P1 outcomes from, as `https://host:port` over mutual TLS and nothing after the port (QIP_LEDGER_FABRIC_URL). The binary refuses a path and refuses http on a deployed link."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+:[0-9]{2,5}$", var.fabric_url))
+    error_message = "fabric_url is https://<host or address>:<port> with no path: qip-ledgerd refuses a path (the transport appends each route's own) and refuses plaintext on a deployed link (ADR 0112)."
+  }
+}
+
+variable "fabric_stream" {
+  description = "The P1 outcomes stream the ledger books from (QIP_LEDGER_FABRIC_STREAM), by the name in infrastructure/event-fabric/streams.local.json."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9.-]{0,62}$", var.fabric_stream))
+    error_message = "fabric_stream is a stream name of lower-case letters, digits, dots and hyphens."
+  }
+}
+
+variable "fabric_partitions" {
+  description = "How many partitions that stream is declared with (QIP_LEDGER_FABRIC_PARTITIONS). Must equal the broker's own count: a ledger reading fewer partitions than the broker writes silently never books the rest."
+  type        = number
+  nullable    = false
+
+  validation {
+    condition     = var.fabric_partitions == floor(var.fabric_partitions) && var.fabric_partitions >= 1 && var.fabric_partitions <= 1024
+    error_message = "fabric_partitions is a whole number from 1 to 1024, the range qip-ledgerd accepts."
+  }
+}
+
+variable "fabric_token_secret_id" {
+  description = "The ledger's own broker-token secret, `qip-fabric-token-<name>`, created by modules/secrets. This module grants secretAccessor on it to the ledger's account and on nothing else, and the startup script fetches it to a 0400 file named to the binary as QIP_LEDGER_FABRIC_TOKEN_FILE. Its first version is a release act, never Terraform's."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^qip-fabric-token-[a-z0-9-]{1,200}$", var.fabric_token_secret_id))
+    error_message = "fabric_token_secret_id names a qip-fabric-token-<name> secret; it is substituted into a root-run startup script, so nothing else is admitted."
+  }
+}
+
+# The route to Spanner (R12-LEDGER-10041/10163/10179). qip_storage's Spanner
+# client speaks plaintext and reaches the database only through
+# QIP_GCP_ENDPOINT, a loopback TLS-terminating proxy. The ledger machine runs
+# its own, from a bootstrap of its own (decision 33.130's shape): one
+# listener, one upstream, spanner.googleapis.com.
+variable "egress_bootstrap" {
+  description = "The Envoy bootstrap the ledger's own proxy unit runs, as text: pass file(\"../egress/envoy-ledgerd.yaml\"), the one-host bootstrap, never the shared envoy.yaml (which would give the ledger machine every sidecar's allowlist)."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = length(var.egress_bootstrap) > 500 && strcontains(var.egress_bootstrap, "static_resources:")
+    error_message = "egress_bootstrap is not an Envoy configuration. Pass file(\"../egress/envoy-ledgerd.yaml\") — the content, not a path."
+  }
+
+  validation {
+    condition     = !strcontains(var.egress_bootstrap, "QIP_EGRESS_BOOTSTRAP_EOF")
+    error_message = "The egress bootstrap contains QIP_EGRESS_BOOTSTRAP_EOF, the heredoc delimiter startup.sh.tftpl writes it inside; a line matching it would end the heredoc and run the rest as root."
+  }
+
+  validation {
+    condition = (
+      length(regexall("socket_address: \\{ address: [a-z0-9.-]+, port_value: 443 \\}", var.egress_bootstrap)) == 1
+      && strcontains(var.egress_bootstrap, "socket_address: { address: spanner.googleapis.com, port_value: 443 }")
+    )
+    error_message = "The ledger's egress bootstrap must dial exactly one upstream, spanner.googleapis.com:443. Any other host is a route the ledger machine was never granted."
+  }
+}
+
+variable "egress_port" {
+  description = "The loopback port the bootstrap's `spanner` listener binds, and QIP_GCP_ENDPOINT's port. Fixed at 9101 by the committed bootstrap; a mismatch is refused in the harness."
+  type        = number
+  default     = 9101
+  nullable    = false
+
+  validation {
+    condition     = var.egress_port == 9101
+    error_message = "egress_port is 9101, the port infrastructure/egress/envoy-ledgerd.yaml binds."
+  }
+}

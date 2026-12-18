@@ -47,14 +47,12 @@ mountpoint -q "$archive_path" || { echo "refusing to start: $archive_path is not
 #
 # The store is Spanner, always (ADR 0113 §1): the binary refuses `local` in a
 # deployed environment, and the credential is the machine's own account
-# through the metadata server, never a key. There is deliberately no
-# QIP_GCP_ENDPOINT yet. The binary's client speaks plaintext to a
-# TLS-terminating proxy, and the one committed egress bootstrap
-# (infrastructure/egress/envoy.yaml) has no listener for
-# spanner.googleapis.com, so no value written here could reach the database.
-# Without one qip-ledgerd refuses to start rather than post anywhere else,
-# which is the restrictive failure; the change that gives this machine a
-# proxy with a Spanner route adds the line.
+# through the metadata server, never a key. The binary's Spanner client
+# speaks plaintext to a TLS-terminating proxy, so QIP_GCP_ENDPOINT is the
+# loopback address of the one-host Envoy this script starts below
+# (infrastructure/egress/envoy-ledgerd.yaml, upstream spanner.googleapis.com
+# only). Without a running proxy qip-ledgerd refuses to start rather than post
+# anywhere else, which is the restrictive failure.
 install -d -m 0700 /etc/qip
 
 # The CA Service pool's CA certificates the broker's certificate chains to
@@ -66,12 +64,68 @@ grep -q -- '-----BEGIN CERTIFICATE-----' /etc/qip/tls-trust-roots.pem \
 [ -r '${google_tls_roots_path}' ] \
   || { echo "refusing to start: ${google_tls_roots_path} is not on this image; the pinned Google roots are baked from infrastructure/trust/" >&2; exit 1; }
 
+# The egress proxy: a static Envoy under systemd, beside the binary, as the
+# execution node runs one. Its own unprivileged user, a bootstrap that names
+# one upstream, no identity and no secret of its own.
+[ -x /usr/local/bin/envoy ] || { echo "refusing to start: /usr/local/bin/envoy is missing; without the proxy the ledger has no route to Spanner and this script will not fetch one" >&2; exit 1; }
+id -u qip-egress >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin qip-egress
+install -d -m 0755 /etc/qip/egress
+cat > /etc/qip/egress/envoy.yaml <<'QIP_EGRESS_BOOTSTRAP_EOF'
+${egress_bootstrap}
+QIP_EGRESS_BOOTSTRAP_EOF
+chmod 0444 /etc/qip/egress/envoy.yaml
+cat > /etc/systemd/system/qip-egress.service <<'EOF'
+[Unit]
+Description=qip ledger egress proxy (Spanner only, loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=qip-egress
+Group=qip-egress
+ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml --service-cluster qip-egress-ledgerd --log-level warn
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+# The ledger starts after the proxy and not without it.
+install -d -m 0755 /etc/systemd/system/qip-ledgerd.service.d
+cat > /etc/systemd/system/qip-ledgerd.service.d/egress.conf <<'EOF'
+[Unit]
+After=qip-egress.service
+Requires=qip-egress.service
+EOF
+systemctl daemon-reload
+systemctl enable qip-egress.service
+systemctl restart qip-egress.service
+
+# The broker token, to a 0400 file named to the binary as a `_FILE` path; the
+# value never enters the environment file. The image carries the helper and
+# the `qip-ledger` user the unit runs as.
+[ -x /usr/local/bin/qip-fetch-secret ] || { echo "refusing to start: /usr/local/bin/qip-fetch-secret is missing from the image" >&2; exit 1; }
+id -u qip-ledger >/dev/null 2>&1 || { echo "refusing to start: the image has no qip-ledger user to own the fabric token" >&2; exit 1; }
+/usr/local/bin/qip-fetch-secret "${project_id}" "${fabric_token_secret_id}" /etc/qip/fabric-token \
+  || { echo "refusing to start: the fabric token ${fabric_token_secret_id} could not be read; its first version is written at release" >&2; exit 1; }
+chown qip-ledger:qip-ledger /etc/qip/fabric-token
+chmod 0400 /etc/qip/fabric-token
+
 cat > /etc/qip/ledgerd.env <<EOF
 QIP_LEDGER_ACCOUNT_ID=${account_id}
 QIP_LEDGER_ARCHIVE_PATH=$archive_path
 QIP_LEDGER_LISTEN_ADDR=$internal_ip:${listen_port}
 QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}
 QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
+QIP_LEDGER_FABRIC_URL=${fabric_url}
+QIP_LEDGER_FABRIC_STREAM=${fabric_stream}
+QIP_LEDGER_FABRIC_PARTITIONS=${fabric_partitions}
+QIP_LEDGER_FABRIC_TOKEN_FILE=/etc/qip/fabric-token
 QIP_LEDGER_SETTLEMENT_CYCLE_VENUES=${settlement_cycle_venues}
 QIP_DEPLOYMENT=${deployment}
 QIP_TLS_MODE=cas
@@ -85,6 +139,7 @@ QIP_LEDGER_STORE=spanner
 QIP_LEDGER_SPANNER_PROJECT=${spanner_project}
 QIP_LEDGER_SPANNER_INSTANCE=${spanner_instance}
 QIP_LEDGER_SPANNER_DATABASE=${spanner_database}
+QIP_GCP_ENDPOINT=http://127.0.0.1:${egress_port}
 QIP_GCP_METADATA_SERVER=1
 EOF
 chmod 0600 /etc/qip/ledgerd.env
