@@ -4000,13 +4000,12 @@ fn dev_node_guard(tfvars: &str) -> Result<(), String> {
     let mut depth = 0i32;
     for line in map.lines() {
         // Only the map's direct entries: `"id" = {` one level inside it.
-        if depth == 1 {
-            if let Some(id) = line
+        if depth == 1
+            && let Some(id) = line
                 .strip_prefix('"')
                 .and_then(|rest| rest.strip_suffix("\" = {"))
-            {
-                declared.push(id.to_string());
-            }
+        {
+            declared.push(id.to_string());
         }
         depth += line.matches('{').count() as i32;
         depth -= line.matches('}').count() as i32;

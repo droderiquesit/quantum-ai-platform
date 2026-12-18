@@ -621,6 +621,16 @@ Release order. Each step is an owner act, in this order:
    names the other alone, by cell id, at an address inside the other's subnet
    that equals the other's `front_address`. It also asserts that the module
    binds each cell to its certificate name.
+   Decision 33.354: the same patch carries a hunk for qip-acceptance
+   `infrastructure.rs`, moving `adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else`
+   so dev may hold `newyork-1` in us-east4, or that and `chicago-1` in
+   us-central1 with `held = true`, and test, stage and prod stay empty. It
+   moves only in this patch, never ahead of it, so the guard and the dev
+   node map cannot be applied apart. The superseding ADR draft is
+   `wave1204-B85-adr-second-execution-node.md` (decision 33.174).
+   `the_adr_0035_guard_moves_with_the_peer_mesh_patch_and_admits_exactly_the_two_dev_nodes`
+   runs the moved rule on the patched tfvars. Run
+   `cargo test -p qip-acceptance --no-fail-fast` after the patch is applied.
 3. Plan, read and apply dev (`infra.yml up`) with newyork-1 enabled. chicago-1
    is held and is not planned.
 4. Release chicago-1's hold (`held = false`) only once newyork-1 has run and a
