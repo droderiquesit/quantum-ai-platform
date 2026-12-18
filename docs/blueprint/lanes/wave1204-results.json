@@ -3831,6 +3831,39 @@
     "rows": 4,
     "complete": 0
    }
+  },
+  {
+   "round": 77,
+   "finished": "2026-12-18",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "e61a810c0"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4114",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4115",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-LEDGER-5010",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }
