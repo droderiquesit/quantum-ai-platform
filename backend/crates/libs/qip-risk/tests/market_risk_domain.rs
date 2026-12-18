@@ -162,9 +162,21 @@ fn gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides() {
                 .unwrap_or_else(|error| panic!("{}", error.message()))
                 .verdict
         };
-        assert_eq!(verdict(Some(figure * 1.01)), Verdict::Within, "{exposure:?}");
-        assert_eq!(verdict(Some(figure)), Verdict::Within, "at the bound is within");
-        assert_eq!(verdict(Some(figure * 0.99)), Verdict::Breach, "{exposure:?}");
+        assert_eq!(
+            verdict(Some(figure * 1.01)),
+            Verdict::Within,
+            "{exposure:?}"
+        );
+        assert_eq!(
+            verdict(Some(figure)),
+            Verdict::Within,
+            "at the bound is within"
+        );
+        assert_eq!(
+            verdict(Some(figure * 0.99)),
+            Verdict::Breach,
+            "{exposure:?}"
+        );
         assert_eq!(
             verdict(None),
             Verdict::Unbounded,

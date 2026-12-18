@@ -3590,7 +3590,10 @@ fn aliased_self_fields(body: &str) -> Vec<(String, String)> {
                 views = false;
                 break;
             };
-            tail = call[close + 1..].trim_start().trim_start_matches('?').trim_start();
+            tail = call[close + 1..]
+                .trim_start()
+                .trim_start_matches('?')
+                .trim_start();
         }
         if views && tail.is_empty() {
             found.push((field, local.to_string()));
@@ -4842,7 +4845,11 @@ impl Platform {
         "premise: a gated closure exists and names no advice"
     );
     let fields = struct_fields(&code, "pub struct Platform {");
-    assert_eq!(fields.len(), 11, "premise: every field was read: {fields:?}");
+    assert_eq!(
+        fields.len(),
+        11,
+        "premise: every field was read: {fields:?}"
+    );
     let held: BTreeSet<String> = advice_fields(&fields, &functions).into_keys().collect();
     let expected: BTreeSet<String> = [
         "last_risk_discovery",

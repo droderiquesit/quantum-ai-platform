@@ -2653,3 +2653,193 @@ fn every_egress_rule_an_agent_or_crawler_leaves_through_is_audited_allowed_or_de
         );
     }
 }
+
+const FOUNDATION_MAIN: &str = "infrastructure/foundation/main.tf";
+const FOUNDATION_TFVARS: &str = "infrastructure/foundation/terraform.tfvars";
+const TRUST_ZONES_VARIABLES: &str = "infrastructure/terraform/modules/trust-zones/variables.tf";
+const PRIVATE_SPACE: [&str; 4] = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "100.64.0.0/10",
+];
+
+/// Every double-quoted string between the first `opening` after `anchor` and
+/// the `closing` that follows it, comments stripped. `None` when the anchor or
+/// either delimiter is missing, so a renamed block fails the premise instead
+/// of reading as an empty list.
+fn quoted_between(text: &str, anchor: &str, opening: char, closing: char) -> Option<Vec<String>> {
+    let text = without_comments(text);
+    let from = text.find(anchor)?;
+    let open = from + text[from..].find(opening)?;
+    let close = open + text[open..].find(closing)?;
+    Some(
+        text[open + 1..close]
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
+/// The `cidr = "..."` values of the `external_egress` entries `text` (a
+/// tfvars file) declares, by brace depth, and `None` when the variable is not
+/// assigned at all.
+fn external_egress_cidrs(text: &str) -> Option<Vec<String>> {
+    let text = without_comments(text);
+    let from = text.find("external_egress")?;
+    let open = from + text[from..].find('{')?;
+    let mut depth = 0usize;
+    let mut close = None;
+    for (offset, byte) in text[open..].bytes().enumerate() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let body = &text[open..=close?];
+    Some(
+        body.lines()
+            .filter_map(|line| {
+                let line = line.trim_start();
+                let rest = line.strip_prefix("cidr")?.trim_start().strip_prefix('=')?;
+                Some(rest.trim().trim_matches('"').to_string())
+            })
+            .collect(),
+    )
+}
+
+/// The platform destinations in `platform` that the foundation floor does not
+/// delegate: the ranges a project permits and the folder would deny.
+fn denied_by_the_floor(platform: &[String], floor: &[String]) -> Vec<String> {
+    platform
+        .iter()
+        .filter(|cidr| !floor.contains(cidr))
+        .cloned()
+        .collect()
+}
+
+/// R12-SEC-9131: the folder's egress floor is the platform's own allowlist.
+/// The folder denies before any project rule is read, so a range the platform
+/// permits and the floor omits is a path the platform uses and no longer has,
+/// found by the first deploy that needed it; a range the floor adds that no
+/// platform rule permits is dead width. Held equal on GitHub's published
+/// blocks (the root's `local.github_ranges` against the foundation's copy),
+/// the Google API range (`modules/trust-zones` `google_apis_range` default),
+/// private space, and the committed environments' `external_egress`.
+///
+/// Mutations, each failing here: drop a GitHub block from the foundation's
+/// `firewall_github_ranges`; add one the root does not carry; change the VIP
+/// in the foundation list; delete `100.64.0.0/10` from it; and, in the
+/// fixture below, an `external_egress` entry the floor omits.
+#[test]
+fn the_foundation_egress_floor_equals_the_platform_allowlist() {
+    let foundation = read(FOUNDATION_MAIN);
+    let mut floor = quoted_between(&foundation, "firewall_egress_delegated_ranges", '[', ']')
+        .unwrap_or_default();
+    assert!(
+        without_comments(&foundation).contains("local.firewall_github_ranges,"),
+        "premise: the delegated egress list no longer includes the GitHub blocks by name"
+    );
+    assert!(
+        floor.len() >= 5,
+        "premise: the foundation's delegated egress list was not read: {floor:?}"
+    );
+    for private in PRIVATE_SPACE {
+        assert!(
+            floor.iter().any(|range| range == private),
+            "the egress floor does not delegate private space {private}; the folder would deny \
+             every zone's own traffic"
+        );
+    }
+
+    let foundation_github: std::collections::BTreeSet<String> =
+        quoted_between(&foundation, "firewall_github_ranges = [", '[', ']')
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    let platform_github: std::collections::BTreeSet<String> =
+        quoted_between(&read(ROOT), "github_ranges = {", '{', '}')
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    assert!(
+        platform_github.len() >= 4,
+        "premise: the root's github_ranges were not read: {platform_github:?}"
+    );
+    assert_eq!(
+        foundation_github, platform_github,
+        "the foundation's GitHub egress blocks and the platform root's local.github_ranges differ"
+    );
+    floor.extend(foundation_github.iter().cloned());
+
+    let variables = read(TRUST_ZONES_VARIABLES);
+    let declared = variables
+        .split("variable \"google_apis_range\"")
+        .nth(1)
+        .and_then(|rest| {
+            rest.lines()
+                .find(|line| line.trim_start().starts_with("default"))
+        })
+        .map(|line| line.split('"').nth(1).unwrap_or_default().to_string())
+        .unwrap_or_default();
+    assert!(
+        !declared.is_empty(),
+        "premise: the google_apis_range default was not read"
+    );
+    assert!(
+        floor.contains(&declared),
+        "the foundation egress floor does not delegate the platform's Google API range `{declared}`"
+    );
+
+    // Premise: every committed environment assigns external_egress, so the
+    // loop below reads something rather than nothing.
+    let foundation_vars = read(FOUNDATION_TFVARS);
+    let recorded = external_egress_cidrs(&foundation_vars).unwrap_or_default();
+    for environment in ["dev", "test", "stage", "prod"] {
+        let path = format!("infrastructure/environments/{environment}/terraform.tfvars");
+        let Some(cidrs) = external_egress_cidrs(&read(&path)) else {
+            panic!("premise: {path} does not assign external_egress");
+        };
+        assert_eq!(
+            denied_by_the_floor(
+                &cidrs,
+                &floor.iter().chain(&recorded).cloned().collect::<Vec<_>>()
+            ),
+            Vec::<String>::new(),
+            "{path} permits external egress the foundation floor would deny"
+        );
+    }
+}
+
+#[test]
+fn the_floor_comparison_names_an_external_destination_the_folder_would_deny() {
+    let environment = "external_egress = {\n  \"venue-feed\" = {\n    zone = \"x\"\n    cidr = \"203.0.113.16/28\"\n  }\n}\n";
+    let cidrs = external_egress_cidrs(environment).unwrap_or_default();
+    assert_eq!(
+        cidrs,
+        vec!["203.0.113.16/28".to_string()],
+        "premise: the entry was read"
+    );
+    let floor = vec!["10.0.0.0/8".to_string()];
+    assert_eq!(
+        denied_by_the_floor(&cidrs, &floor),
+        vec!["203.0.113.16/28".to_string()],
+        "an unrecorded external destination was not reported"
+    );
+    let recorded = vec!["10.0.0.0/8".to_string(), "203.0.113.16/28".to_string()];
+    assert!(denied_by_the_floor(&cidrs, &recorded).is_empty());
+    assert_eq!(
+        external_egress_cidrs("external_egress = {}\n"),
+        Some(Vec::new())
+    );
+    assert_eq!(external_egress_cidrs("nothing = 1\n"), None);
+}
