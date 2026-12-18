@@ -22,37 +22,84 @@ fn read(relative: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+/// The one token list `node-independence.mjs` reads too
+/// (`scripts/game-day/node-independence-tokens.json`). Two hand-kept lists
+/// drifted once: the script caught `brain` and `QIP_BRAIN` and this suite did
+/// not, so only the release-time check would have noticed one in the node.
+struct Tokens {
+    brain_names: Vec<String>,
+    alias_substrings: Vec<String>,
+    alias_whole_tokens: Vec<String>,
+    alias_left_bounded_prefixes: Vec<String>,
+}
+
+fn tokens() -> Tokens {
+    let value: serde_json::Value =
+        serde_json::from_str(&read("scripts/game-day/node-independence-tokens.json"))
+            .expect("the token list is JSON");
+    let list = |key: &str| -> Vec<String> {
+        let found: Vec<String> = value[key]
+            .as_array()
+            .unwrap_or_else(|| panic!("{key} is a list"))
+            .iter()
+            .map(|v| v.as_str().expect("a string").to_ascii_lowercase())
+            .collect();
+        assert!(!found.is_empty(), "premise: {key} is not empty");
+        found
+    };
+    Tokens {
+        brain_names: list("brain_names"),
+        alias_substrings: list("alias_substrings"),
+        alias_whole_tokens: list("alias_whole_tokens"),
+        alias_left_bounded_prefixes: list("alias_left_bounded_prefixes"),
+    }
+}
+
+fn is_comment(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with('#') || t.starts_with("//") || t.starts_with("/*") || t.starts_with('*')
+}
+
+/// Whether `needle` occurs in `lower` with no alphanumeric on the left (and,
+/// when `bound_right`, none on the right): `QIP_DEEPBRAIN_URL` and
+/// `qip-deepbrain` count; `a_deepbrainish_word` does not.
+fn has_token(lower: &str, needle: &str, bound_right: bool) -> bool {
+    lower.match_indices(needle).any(|(at, _)| {
+        let before = lower[..at].chars().next_back();
+        let after = lower[at + needle.len()..].chars().next();
+        !before.is_some_and(|c| c.is_ascii_alphanumeric())
+            && (!bound_right || !after.is_some_and(|c| c.is_ascii_alphanumeric()))
+    })
+}
+
 /// Non-comment lines of `text` naming a fast or deep brain, by whole token.
 fn brain_lines(text: &str) -> Vec<String> {
+    let t = tokens();
     text.lines()
-        .filter(|line| {
-            let t = line.trim_start();
-            !(t.starts_with('#')
-                || t.starts_with("//")
-                || t.starts_with("/*")
-                || t.starts_with('*'))
-        })
+        .filter(|line| !is_comment(line))
         .filter(|line| {
             let lower = line.to_ascii_lowercase();
-            [
-                "fastbrain",
-                "deepbrain",
-                "fast-brain",
-                "deep-brain",
-                "fast_brain",
-                "deep_brain",
-            ]
-            .iter()
-            .any(|needle| {
-                lower.match_indices(needle).any(|(at, _)| {
-                    let before = lower[..at].chars().next_back();
-                    let after = lower[at + needle.len()..].chars().next();
-                    // `qip-deepbrain` and `QIP_DEEPBRAIN_URL` both count: only an
-                    // alphanumeric neighbour makes it part of another word.
-                    !before.is_some_and(|c| c.is_ascii_alphanumeric())
-                        && !after.is_some_and(|c| c.is_ascii_alphanumeric())
-                })
-            })
+            t.brain_names.iter().any(|n| has_token(&lower, n, true))
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// A key or address naming the cognitive lane without saying fastbrain or
+/// deepbrain: `QIP_COGNITION_URL`, `QIP_SLOW_LANE_ADDR`, `QIP_BRAIN_URL`,
+/// `brain-host:8080`. A node that is told where the cognitive lane is can wait
+/// for it however the key is spelled.
+fn alias_lines(text: &str) -> Vec<String> {
+    let t = tokens();
+    text.lines()
+        .filter(|line| !is_comment(line))
+        .filter(|line| {
+            let l = line.to_ascii_lowercase();
+            t.alias_substrings.iter().any(|n| l.contains(n.as_str()))
+                || t.alias_whole_tokens.iter().any(|n| has_token(&l, n, true))
+                || t.alias_left_bounded_prefixes
+                    .iter()
+                    .any(|n| has_token(&l, n, false))
         })
         .map(str::to_string)
         .collect()
@@ -89,35 +136,6 @@ fn rust_files(dir: &str) -> Vec<String> {
     }
     out.sort();
     out
-}
-
-/// A key or address naming the cognitive lane without saying fastbrain or
-/// deepbrain: `QIP_COGNITION_URL`, `QIP_SLOW_LANE_ADDR`. Substring, because a
-/// node that is told where the cognitive lane is can wait for it however the
-/// key is spelled.
-fn alias_lines(text: &str) -> Vec<String> {
-    text.lines()
-        .filter(|line| {
-            let t = line.trim_start();
-            !(t.starts_with('#')
-                || t.starts_with("//")
-                || t.starts_with("/*")
-                || t.starts_with('*'))
-        })
-        .filter(|line| {
-            let l = line.to_ascii_lowercase();
-            [
-                "cognition",
-                "cognitive",
-                "slow_lane",
-                "slow-lane",
-                "slowlane",
-            ]
-            .iter()
-            .any(|n| l.contains(n))
-        })
-        .map(str::to_string)
-        .collect()
 }
 
 /// The scan set: the manifest, the unit, and every Rust module the node has.
@@ -185,6 +203,33 @@ fn the_scan_sees_a_brain_read_in_any_module_a_one_line_env_read_a_dependency_and
         1
     );
     assert!(alias_lines("// cognition is not read here").is_empty());
+}
+
+/// R12-COVERAGE-7149: the Rust suite and `node-independence.mjs` refuse the
+/// same aliases. They read one committed list, and this feeds the two
+/// spellings the script's ALIAS caught and the Rust copy once did not.
+#[test]
+fn the_rust_scan_and_the_node_script_refuse_the_same_aliases() {
+    for line in [
+        "let v = std::env::var(\"QIP_BRAIN_URL\");",
+        "let b = \"brain-host:8080\";",
+        "let b = \"brains.internal\";",
+        "let v = std::env::var(\"QIP_COGNITION_URL\");",
+        "QIP_SLOW_LANE_ADDR=x",
+    ] {
+        assert_eq!(alias_lines(line).len(), 1, "alias_lines missed: {line}");
+    }
+    assert!(alias_lines("let brainstorm = 1;").is_empty());
+    assert!(alias_lines("// QIP_BRAIN_URL is not read").is_empty());
+    // The script reads the same file and the spec holds its side; here the file
+    // itself must carry the tokens the issue named.
+    let t = tokens();
+    assert!(t.alias_whole_tokens.iter().any(|n| n == "brain"));
+    assert!(
+        t.alias_left_bounded_prefixes
+            .iter()
+            .any(|n| n == "qip_brain")
+    );
 }
 
 /// R12-COVERAGE-7149: the release step reaches the node's health port the one
