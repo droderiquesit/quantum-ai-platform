@@ -1,5 +1,5 @@
 diff --git a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
-index 6911299..e48e455 100644
+index 78124d0..3b988e7 100644
 --- a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
 +++ b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
 @@ -1,11 +1,10 @@
@@ -19,31 +19,16 @@ index 6911299..e48e455 100644
  - **Date**: 2026-12-18
  - **Supersedes**: nothing.
  - **Related**: ADR 0091 (the planes are binaries composed from library
-@@ -73,6 +72,16 @@ post-deploy check is the existing `deploy.yml` + `apps` proof that
- `qip-dev-api`, `qip-dev-fastbrain` and `qip-dev-deepbrain` are Synced and
- Healthy, which reads the committed manifests above and needs no new script.
- 
-+## What it costs
-+
-+Three deployed binaries (`qip-api`, `qip-fastbrain`, `qip-deepbrain`) each
-+carry their own scaling, image, attestation and health surface, and all three
-+link `qip-kernel`, so a kernel change rebuilds and redeploys all three. No
-+fourth service is split out: a further split needs its own ADR, and the
-+catalogue test fails until it has one. The cost of that refusal is that a
-+service which would scale differently stays inside a brain until the record
-+that justifies moving it is written.
-+
- ## What would make this wrong
- 
- A brain that cannot keep its bounds at its settings above (the fast brain's
 diff --git a/docs/adr/README.md b/docs/adr/README.md
-index b61232e..9b9790e 100644
+index 112831a..debed90 100644
 --- a/docs/adr/README.md
 +++ b/docs/adr/README.md
-@@ -380,5 +380,5 @@ both did it.
- | [0725](0725-an-ambient-brain-covers-a-scope-only-through-a-finding-the-deep-brain-composes-from-its-sweep-the-brain-registry-records-and-does-not-cover-and-the-desks-scopes-keep-their-tests.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — An ambient brain covers a scope only through a finding the deep brain composes from its sweep; the brain registry records and does not cover; the desk's scopes keep their tests |
- | [0747](0747-a-blind-spot-halves-the-graded-weight-the-self-model-states-its-uncertainty-and-the-capability-boundary-is-drawn-per-instrument.md) | *Proposed 2026-11-28, for the owner* — A blind spot halves the graded weight, the self-model states its uncertainty and journals it as a change record, and the capability boundary is drawn per instrument |
- | [0748](0748-on-memory-storage-the-fast-brains-log-is-bounded-at-a-quarter-of-its-container-and-replays-from-a-checkpoint-not-from-genesis.md) | *Proposed 2026-11-28, for the owner* — On memory storage the fast brain's log is bounded at a quarter of its container (512 MiB of 2 GiB), releases its oldest records as whole ranges, and replays from a checkpoint, not from genesis |
+@@ -377,7 +377,7 @@ both did it.
+ | [0724](0724-the-meta-brain-measures-models-by-regime-from-the-forecaster-tournaments-own-record.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — The Meta Brain measures models by regime from the forecaster tournament's own record, handed to it with the panel; its grant stays `read_research_memory` and nothing else, so decision 2 of ADR 0466 stands unamended |
+ | [0757](0757-the-mesh-spine-is-served-keyed-by-cell-on-qip-apis-one-cloud-run-port-called-as-an-iam-invoker-with-a-per-cell-mesh-token-as-the-second-check.md) | *Proposed 2026-12-13, for the owner* — The mesh spine is served keyed by cell on qip-api's one Cloud Run port, called as an IAM invoker from the node's own process, with a per-cell mesh token as the second check |
+ | [0758](0758-qip-ledgerd-is-deployed-on-dev-against-the-decided-spanner-store-with-one-settlement-statement-shared-by-the-node-and-the-ledger.md) | *Proposed 2026-12-11, for the owner* — qip-ledgerd is deployed on dev against the decided Spanner store, with one settlement statement shared by the node and the ledger |
 -| [0759](0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md) | *Proposed 2026-12-18, for the owner* — The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split |
 +| [0759](0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md) | *Accepted* under decision 33.13 — The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split |
  | [0760](0760-production-declares-two-disabled-shadow-execution-regions-and-holds-the-third-amending-adr-0035-for-prod-only.md) | *Proposed 2026-12-18, for the owner* — Production declares two disabled shadow execution regions and holds the third, amending ADR 0035 for prod only |
+ | [0725](0725-an-ambient-brain-covers-a-scope-only-through-a-finding-the-deep-brain-composes-from-its-sweep-the-brain-registry-records-and-does-not-cover-and-the-desks-scopes-keep-their-tests.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — An ambient brain covers a scope only through a finding the deep brain composes from its sweep; the brain registry records and does not cover; the desk's scopes keep their tests |
+ | [0747](0747-a-blind-spot-halves-the-graded-weight-the-self-model-states-its-uncertainty-and-the-capability-boundary-is-drawn-per-instrument.md) | *Proposed 2026-11-28, for the owner* — A blind spot halves the graded weight, the self-model states its uncertainty and journals it as a change record, and the capability boundary is drawn per instrument |

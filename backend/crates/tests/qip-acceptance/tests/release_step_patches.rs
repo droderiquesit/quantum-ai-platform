@@ -7130,11 +7130,11 @@ fn scan_includes(text: &str) -> IncludeScan {
         }
         // String contents (a raw string is a literal at an `r` that is not part of a word).
         let word_start = i == 0 || !is_ident(b[i - 1]);
-        if b[i] == '"' || (b[i] == 'r' && word_start) {
-            if let Some((_, next)) = literal_at(&b, i) {
-                i = next;
-                continue;
-            }
+        if (b[i] == '"' || (b[i] == 'r' && word_start))
+            && let Some((_, next)) = literal_at(&b, i)
+        {
+            i = next;
+            continue;
         }
         // A macro name at a word start.
         if word_start && is_ident(b[i]) {
