@@ -113,15 +113,35 @@ fn every_series_a_ledger_objective_is_judged_on_reaches_the_exporter() {
     assert!(declared.contains(&names::LEDGER_COMMITS));
 
     let body = export(&telemetry);
-    for series in declared
-        .into_iter()
-        .chain([names::LEDGER_COMMIT_LATENCY_MS])
-    {
-        assert!(
-            body.contains(series),
-            "{series} was recorded and did not reach the collector's metrics body"
+    // Decode the OTLP document rather than search its text: a name that
+    // appears only inside a description or an attribute is not a series the
+    // collector holds, and the kind is what Cloud Monitoring and OpenObserve
+    // key the descriptor on.
+    let document: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let mut held: std::collections::BTreeMap<String, &'static str> = Default::default();
+    for resource in document["resourceMetrics"].as_array().unwrap() {
+        for scope in resource["scopeMetrics"].as_array().unwrap() {
+            for metric in scope["metrics"].as_array().unwrap() {
+                let kind = ["sum", "gauge", "histogram"]
+                    .into_iter()
+                    .find(|k| metric.get(*k).is_some())
+                    .expect("a metric carries one of sum, gauge, histogram");
+                held.insert(metric["name"].as_str().unwrap().to_string(), kind);
+            }
+        }
+    }
+    for series in declared {
+        assert_eq!(
+            held.get(series).copied(),
+            Some("sum"),
+            "{series} was recorded and is not a counter in the collector's metrics body: {held:?}"
         );
     }
+    assert_eq!(
+        held.get(names::LEDGER_COMMIT_LATENCY_MS).copied(),
+        Some("histogram"),
+        "the commit latency did not reach the collector as a histogram"
+    );
     // The objectives' own status series, so a collector chart can tell an
     // unmeasured objective from a measured one.
     assert!(
@@ -138,5 +158,9 @@ fn an_unrecorded_objective_series_is_absent_from_the_export() {
     let telemetry = Telemetry::silent();
     let _ledger = LedgerTelemetry::new(telemetry.metrics.clone());
     let body = export(&telemetry);
-    assert!(!body.contains(names::LEDGER_LAG_CHECKS), "{body}");
+    let document: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        !document.to_string().contains(names::LEDGER_LAG_CHECKS),
+        "{body}"
+    );
 }
