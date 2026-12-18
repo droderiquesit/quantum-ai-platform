@@ -1818,6 +1818,67 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
     Ok(())
 }
 
+/// R12-RISK-4116 (decision 33.361): every generated synthetic world loses more
+/// of equity than the worst scenario the standard library produces on the same
+/// book, on a single position and on a capped long pair. A generated world
+/// inside the library's range duplicates a world already priced and stresses
+/// nothing new.
+///
+/// Measured on these two books (equity fractions, the shipped seed): at the
+/// former lower bound 1.25 the worlds lost 0.0892, 0.0750 (single position,
+/// library worst 0.1209) and 0.1747, 0.1879 (capped pair, 0.2414), inside on
+/// all four; at 2.22 synthetic-2 on the single position lost 0.1207, still
+/// inside; at 2.23, the value `tail.rs` carries, all four are outside. The
+/// test fails with the table if a change to the bound, the seed or the draw
+/// puts a world back inside.
+///
+/// Mutations, restored: `SYNTHETIC_AMPLIFICATION` set back to `(1.25, 2.0)`
+/// fails with all four worlds inside; set to `(2.22, 2.97)` fails with
+/// synthetic-2 on the single position inside (0.1207 against 0.1209).
+#[test]
+fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books() -> Result<()> {
+    let books: [(&str, Book); 2] = [
+        ("single position", |p| buy(p, "AAA", dec!("40000"), start())),
+        ("capped long pair", |p| {
+            buy(p, "AAA", dec!("40000"), start())?;
+            buy(p, "BBB", dec!("40000"), start())
+        }),
+    ];
+    let mut table = Vec::new();
+    let mut inside = Vec::new();
+    for (label, build) in books {
+        let stress = stressed(build)?;
+        let library_worst = stress
+            .scenarios
+            .iter()
+            .map(|result| result.loss_fraction)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            library_worst.is_finite() && library_worst > 0.0,
+            "premise ({label}): the library priced the book: {:?}",
+            stress.scenarios
+        );
+        for name in qip_kernel::tail::SYNTHETIC_WORLDS {
+            let world = stress
+                .tail_worlds
+                .iter()
+                .chain(stress.advisory_worlds.iter())
+                .find(|world| world.scenario == name)
+                .unwrap_or_else(|| panic!("premise ({label}): {name} was not computed"));
+            table.push(format!(
+                "{label}: {name} {:.4} against the library's worst {library_worst:.4}",
+                world.loss_fraction
+            ));
+            if world.loss_fraction <= library_worst {
+                inside.push(format!("{label}: {name} is inside the library's worst"));
+            }
+        }
+    }
+    eprintln!("{table:#?}");
+    assert!(inside.is_empty(), "{inside:#?} in {table:#?}");
+    Ok(())
+}
+
 // --- R12-RISK-4121: survivability under counterparty failure ---------------
 
 /// R12-RISK-4121, the cycle's own record. DECIDE journals every tail world it
