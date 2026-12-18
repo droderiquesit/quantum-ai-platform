@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 631,
-  "DEPLOY-READY": 33,
+  "BUILD": 628,
+  "DEPLOY-READY": 36,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1226,7 +1226,7 @@
    "post_deploy_check": "Record the first hosted ci runs on main whose 'performance gate' job succeeded, with the runner of any flake, and the deploy.yml run that read the gate. No ceiling is widened.",
    "verified": "REFUTED",
    "verify_reason": "Same flaw as 7116. A hosted ci run on main and a deploy.yml gate step that reads it need no running deployment. Both gate jobs run on every pull request. The deploy.yml gate job runs after every green push ci run on main, before any GCP step. The gate has been on main since c2ceda0 (2026-11-11).\n\nThe row also fails decision 29 clause 3. The test it rests on does not protect the job's content. deploy_provenance.rs:481-484 asserts `ci.contains(\"--test performance\")`. That substring also appears at ci.yml:233, in the `test` job's 'replay and benchmark output' step. So the 'performance gate' job's run line could be replaced with `true` and every test would still pass. The same holds if it dropped `--release`, `--test-threads=1` or `--test m5_performance`, all of which the 2026-10-31 ruling says must stay. This is the substring trap that 01-testing-strategy.md warns about. The recorded mutations covered only the deploy step's `!= \"success\"` and the job name, never the job's command.\n\nThe hosted-runner noise the gap says is unmeasured can be measured now, from the 'performance gate' results of PR ci runs since 2026-11-11. That is not deployment evidence.\n\nThe deploy_step cites readiness item 6, which does not exist.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1242,6 +1242,19 @@
      "push to main so ci runs the performance gate",
      "owner deploy.yml dispatch/automatic run that reads the gate (decision 33.41)",
      "post-deploy: record the hosted ci run id and deploy run id in the assessment row"
+    ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "deploy_provenance.rs a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused: make the stub gh pipe a fixture JSON through real jq using the --jq argument it is given (jq is on ubuntu runners; skip-with-premise-assert if absent), with fixtures for workflow_runs [] / [{id:77}] and jobs list with gate names and conclusions",
+     "Add cases: runs list empty gives exit 1; jobs list where only a differently named job succeeds gives exit 1; jobs with the gate 'failure' gives exit 1",
+     "Mutation-verify and record: change deploy.yml:357 filter to .workflow_runs[0].run_number, change :368 select(.name == ...) to !=, drop '// empty'; each must fail the test, restore cmp-identical, record in a wave1210 json"
+    ],
+    "release_step_acts": [
+     "owner's deploy: first hosted ci run on main with performance gate green, then deploy.yml run that read it"
     ]
    }
   },
@@ -1420,7 +1433,7 @@
    "size": "M",
    "code": "scripts/agent-lanes.mjs judgeSpend and the spend command",
    "tests": "scripts/agent-lanes.test.mjs",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-10, wave 1204 lane B20 (9c97a0b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1436,6 +1449,20 @@
     "release_step_acts": [
      "Apply wave1204-B20-R12-CICD-9082-protected.patch (33.55)",
      "Dispatch agent-sandbox.yml on main so the spend step runs (33.267)"
+    ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "scripts/lanes/round-3.json (owned by r3-agents-tooling): add a lane, or extend a lane's owns, with '.worker-spend.jsonl' so check-diff admits a lane that commits it with git add -f; give it nonzero budget.tokens and budget.usd",
+     "Commit a lane branch fixture or a documented dispatch recipe naming manifest, lane id, ref, and two ledger files (one within the lane's nonzero budget, one over) that pass validate and check-diff",
+     "Add a test in scripts/agent-lanes.test.mjs that runs outsideOwnership against round-3.json lane owns for ['.worker-spend.jsonl'] and asserts empty, mutation-verified by removing the owns entry"
+    ],
+    "release_step_acts": [
+     "apply wave1204-B20-R12-CICD-9082-protected.patch (after build work, rebuild it against the changed manifest)",
+     "dispatch agent-sandbox.yml twice on the lane branch"
     ]
    }
   },
@@ -1952,9 +1979,9 @@
   },
   {
    "id": "R12-COVERAGE-5101",
-   "class": "BUILD",
-   "reason": "Owner decision 14 (owner-decisions-2026-11-29.md:339; wave1129 ADR_READING) rules: carry is read from TermStructure (ADR 0151 d14), and the commodity spot and future are test-input fixtures (ADR 0155 d19), with the future trading under a grant made inside the test. Not built: qip-kernel tests/asset_classes.rs names Commodity only as a hedge class (:319-324). No spot or future fixture assembles and trades.",
-   "work": "Add a qip-kernel asset_classes.rs test where a commodity spot fixture and a commodity future fixture assemble and trade on paper, with carry read from the TermStructure curve and the future under an in-test derivative grant. Mutation: remove the Commodity record, and assembly refuses. The module-doc count is already corrected.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-18 (reader pass on lane B23, B28 and B109's rounds 74 to 76, callers and tests lenses both upheld). callers and tests lenses",
+   "work": "",
    "size": "M",
    "reader_2026_12_12_r60": {
     "callers": "UPHELD",
@@ -1967,7 +1994,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "deployment: ",
    "reader_2026_12_12_r65": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -2002,6 +2029,12 @@
      "Keep the row fixture-only (committed universe is equities, decision 33.349); do not mark it release-ready until the above lands"
     ],
     "release_step_acts": []
+   },
+   "reclassified": "2026-12-18, reader pass on lane B23, B28 and B109's rounds 74 to 76 (callers and tests lenses upheld)",
+   "reader_2026_12_18_r73": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "31a52abef"
    }
   },
   {
@@ -2010,8 +2043,21 @@
    "reason": "ADR 0658 decision 4 is built in qip-kernel. Platform::declare_event_outcome settles an event contract only on an operator's declaration with a date. It books the payoff (one unit per contract held if the outcome occurred, nothing otherwise) through the paper book, journals EventContractSettled on PositionUpdated, and refuses an undated, future-dated, unattributed, non-event-contract or repeated declaration before anything is booked. Not built: the authenticated qip-api route that reaches it (qip-api is outside this round's crates), and decision 3's print-only pricing refusal, whose source of a simulated-exchange print in the kernel needs a design choice. The register's check (class registered, assembles and trades on paper, the remove-the-record mutation) was already met by the existing asset_classes test.",
    "work": "The qip-api route as a patch file proven on a scratch tree (next commit).",
    "size": "L",
-   "waits_on": "a lane holding qip-api; a design note on the print source for decision 3",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)"
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)",
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "Add the patch to wave1210-release-step.md under the decision that owns qip-api route changes (33.56/33.333 or a new numbered one) with its cost ceiling, and name the row there",
+     "Build ADR 0658 decision 3 in qip-kernel: refuse pricing or trading an EventContract unless the simulated exchange printed it. Add a test named for it and mutation-verify it",
+     "Add an event-contract instrument to a committed universe or tfvars-reachable input, or state in the row that the arm is fixture-only and change the claim from DEPLOY-READY",
+     "Replace the cargo-test post-deploy check with one that can run against the deployed API: an authenticated operator POST to a committed event contract, and the journaled EventContractSettled",
+     "Add a test that a route-level repeat declaration returns 409, and mutation-verify the route's declared_by rejection (the patch's mutations only cover the written route)"
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-COVERAGE-5105",
@@ -2974,7 +3020,7 @@
    "id": "R12-DATA-9185",
    "class": "BUILD",
    "reason": "Decision 33 (33.98, 33.121), 2026-12-10: Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "size": "S",
    "class_before_decision_33": "OWNER",
    "work": "Shard the chain/ and tail/ key families in qip-ledgerd store.rs with mutation-verified tests; floor stated at 1000 units; Spanner flip at release.",
@@ -3022,6 +3068,16 @@
      "Either add R12-DATA-9185 to the Rows of 33.17/33.169 in wave1210-release-step.md, or reword the row so the claim is only the Spanner floor (check 1) and the sharded tail is not claimed as deployed.",
      "Make the key_layout /health read (R12-ARCH-7135 handoff) reachable from a committed probe, or state in the row that only the gcloud floor check runs; add an acceptance test in qip-acceptance infrastructure that a route to ledgerd :8090/health exists if the read is kept.",
      "Add a test that park/ and cursor/ key families are not write hotspots, or state in the ADR draft that only tail/, chain/, journal/ and watermark/ are covered."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "31a52abef",
+    "build_work": [
+     "Add run \"spanner_floor_off_a_whole_node_is_refused\" to infrastructure/terraform/modules/data/tests/scaling.tftest.hcl: enable_spanner=true, spanner_min_processing_units=1500, spanner_max_processing_units=4000, expect_failures=[var.spanner_min_processing_units]. Deleting the `% 1000 == 0` clause at variables.tf:171 survives today.",
+     "Add run \"spanner_ceiling_off_a_whole_node_is_refused\": min=1000, max=2500, expect_failures=[var.spanner_max_processing_units]. Mutation: delete `% 1000 == 0` at variables.tf:188 and record it fails, then restore."
     ],
     "release_step_acts": []
    }
@@ -4830,7 +4886,7 @@
    "reason": "Decision 33 (33.160), 2026-12-10: After the dev apply, dispatch drift.yml for dev and record no drift.",
    "work": "After the dev apply, dispatch drift.yml for dev and record no drift.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B06 (a93fa1c)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -4845,6 +4901,21 @@
      "dev apply (infra.yml dev up) by owner",
      "workflow dispatch of drift.yml for dev from the default branch (after merge to main) and record exit status"
     ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "31a52abef",
+    "build_work": [
+     "In drift_plan.rs run_commands(), join backslash-continued lines into one logical command before the subcommand parse, then add a test (e.g. drift_workflow_plan_subcommand_survives_line_continuation) that feeds a synthetic workflow text with `terraform \\\\\\n  -chdir=x console` through a text-taking helper (refactor run_commands to take &str) and asserts it is refused",
+     "Refactor the two scans to take workflow text as a parameter so mutations can be asserted in-test (a fixture string with one-line `run: terraform console`, `gcloud run services describe` line, and a continuation-split verb), rather than recorded only in a comment; name tests a_one_line_terraform_console_is_refused etc.",
+     "Change the subcommand check to an allow-list on the first non-flag word after the logical `terraform` token, and refuse any `terraform` token with no subcommand found (currently filter_map silently drops it)",
+     "Add the nine-row mutation record for 9086 (including the continuation-split and alias forms) to a wave1204-B23.json row; currently only the doc comment at drift_plan.rs:282-296 holds it"
+    ],
+    "release_step_acts": [
+     "infra.yml up for dev",
+     "drift.yml dispatch for dev after apply"
+    ]
    }
   },
   {
@@ -4853,7 +4924,7 @@
    "reason": "Decision 33 (33.161), 2026-12-10: Owner applies the infra.yml destroy-window patch.",
    "work": "Owner applies the infra.yml destroy-window patch.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -4868,6 +4939,17 @@
     "release_step_acts": [
      "apply wave1204-B11-R12-GCP-9120-protected.patch (passes git apply --check)"
     ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "infra_change_window.rs: make apply_plan (or live_lines) strip a leading YAML `run:` / `- run:` / `if: ...` key prefix so `run: terraform ... apply` is read as a command. Add a test `a_one_line_run_apply_is_seen` that appends `        run: terraform apply tfplan-y` to a workflow and expects it in `seen`; mutate by reverting the strip and confirm it fires.",
+     "no_workflow_other_than_infra_yml_applies_terraform: after the fix it will name fleet.yml. Either add a named exemption for fleet.yml with a committed reason (own root infrastructure/fleet, dev only, plan shown, confirm == project id) pinned by a test that the apply stays dev-guarded, or add a change-window judgement step to fleet.yml. This is an owner ruling needing a numbered decision in owner-decisions-2026-12-10.md plus a mention in wave1210-release-step.md if a patch is needed.",
+     "Add mutations for the exemption: fleet.yml gains a second apply, and the guard step is dropped. Both must fire."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -5466,9 +5548,11 @@
   {
    "id": "R12-LEDGER-5010",
    "class": "BUILD",
-   "reason": "The MandateSubscription producer, Platform::fund_user (platform.rs:9125), is built and mutation-verified. Grep finds no caller outside tests, and qip-api's investment-request route deliberately does not chain to it. No producer observes transfers between books, venues or regions. qip-capital-fabric's transfer.rs prices transfers and emits no LedgerOperation.",
-   "work": "Give Platform::fund_user a production caller: an operator-authenticated funding path separate from the investment-request route. Add a journalled transfer producer where a capital-fabric transfer is observed, with ledgerd read-back tests whose dropped posting fails.",
-   "size": "L"
+   "reason": "Half built. (1) Funding: Platform::fund_user had no production caller. Added Platform::fund_user_as (operator freshness check, journals FundingAuthorisedEntry under the operator's subject, then fund_user unchanged) and POST /ledger/users/:user/funding, an attested capital-class act, as a qip-api patch (decision 33.333). The mandate subscription it queues for the ledger already has a ledgerd read-back test (qip-acceptance vertical_slice_ship: the mandate account reads -100 and the treasury is its counterpart). This half is DEPLOY-READY: the patch applies and its tests pass in a scratch worktree. (2) Transfers between books, venues or regions: NOT built. Nothing in the tree observes one. qip-capital-fabric prices a transfer and a gate admits an intent, but ADR 0021 and the acceptance test no_signing_or_withdrawal_path_exists_for_capital_to_leave_the_platform refuse any engine behind the gate, and no non-test code produces OperationKind::Transfer. Booking a gate-admitted intent as a transfer would book a fact nobody observed, against ADR 0153's rule that the ledger books only observed facts, so the most restrictive reading was built: no transfer producer. Paper boundary intact: the three layers are untouched. Terraform variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is unchanged; qip-edge's Cell and qip-cost-router's Determinism::Required type are unchanged. Nothing here places an order.",
+   "work": "A journalled transfer producer for capital moving between books, venues or regions, with a ledgerd read-back test whose dropped posting fails. No observed transfer exists to produce it from. Also, the funding patch is not yet applied: a person applies it (33.333).",
+   "size": "L",
+   "waits_on": "A ruling on what counts as an observed transfer (decisions_proposed 1), and the release-step application of the funding patch.",
+   "reclassified": "2026-12-18, wave 1204 lane B25 (e61a810c0)"
   },
   {
    "id": "R12-LEDGER-5011",
@@ -5815,7 +5899,7 @@
    "id": "R12-MESH-1018",
    "class": "BUILD",
    "reason": "The defect B85 recorded is fixed and proven: two nodes built through main.rs's own path under QIP_TLS_MODE=cas, on certificates named for service accounts, exchange edge state, clocks and an epoch over mTLS, and a frame naming another cell is refused. The row still has no committed configuration that sets peer_mesh, and its fronting addresses do not exist.",
-   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Oversized-frame refusal under mTLS at node level is not separately tested here (it is proven on the plaintext link in qip-peer-link peer_mesh.rs; the bound is read before TLS state matters).",
@@ -5894,6 +5978,23 @@
      "infra.yml up on dev",
      "post-deploy run of scripts/post-deploy/peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "Fix the ~19 qip-acceptance tests that fail once the chain is in the tree. Start with release_step_patches.rs Scratch::applying (:136-170): treat a patch as landed when its own added lines are present in the scratch files, not only when `-R` applies. Do this so a fully patched tree passes.",
+     "Do the same for infrastructure.rs B82Scratch::apply (:17536) and for deploy_provenance.rs:1401, identity_separation.rs:836, tenant_foundation.rs:376/554 and release_step_series.rs:123 where they hit the same chain.",
+     "Add test release_step_patches::the_whole_suite_helpers_accept_a_tree_that_already_holds_the_chain: apply the full release chain into a scratch tree. Run Scratch::applying on each chain subset and assert it does not panic. Mutation: make the landed check always false and the test must fail.",
+     "Run `cargo test -p qip-acceptance --no-fail-fast` on a tree with the full release chain applied and quote 0 failed. Name each of the 19 tests and the fix for each. Settle the broker-bake order so it applies in that chain, or drop it from the release list."
+    ],
+    "release_step_acts": [
+     "apply node-enable, EXEC-5075, fabric-broker-dev patches, then MESH patch (33.174, 33.337, 33.354)",
+     "number and accept ADR draft (33.287)",
+     "infra.yml up on dev",
+     "post-deploy peer-mesh.sh"
+    ]
    }
   },
   {
@@ -5907,7 +6008,7 @@
    "id": "R12-MESH-1072",
    "class": "BUILD",
    "reason": "Peer reflex messages cross an mTLS link with CAS-shaped names and an unauthenticated or mis-bound sender is refused (mtls.rs tests); deployment is still gated as for 1018.",
-   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). A post-deploy check recording one frame admitted and one unauthenticated peer refused can run only once a pair is deployed.",
@@ -5977,6 +6078,21 @@
      "infra.yml up on dev",
      "run peer-mesh.sh"
     ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "Same as R12-MESH-1018: make Scratch::applying and B82Scratch::apply accept a tree that already holds the whole chain, then run the full qip-acceptance suite on the chain-patched tree and quote 0 failed.",
+     "Mutation-verify the new landed-check in both directions (chain absent and chain present)."
+    ],
+    "release_step_acts": [
+     "same dev chain plus MESH patch",
+     "ADR numbering (33.287)",
+     "infra.yml up dev",
+     "peer-mesh.sh post-deploy"
+    ]
    }
   },
   {
@@ -6045,7 +6161,7 @@
    "id": "R12-MESH-1075",
    "class": "BUILD",
    "reason": "Cross-region state exchange code works over the bound link; decision 33.174 funds one more US node, declared held in the patch, so cross-region exchange waits on its release and on R12-MESH-1073.",
-   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake).",
@@ -6113,6 +6229,21 @@
      "number and accept the ADR draft (33.287)",
      "infra.yml up on dev",
      "run peer-mesh.sh"
+    ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "Same as R12-MESH-1018: fix the chain-applied-tree failures in the patch-applying helpers and quote a 0-failed run on the chain-patched tree.",
+     "Confirm decision_loop.rs:3588 asserts edge_states_held >= 1 on both nodes and has a mutation that swaps the arguments in DecisionLoop::health_body."
+    ],
+    "release_step_acts": [
+     "same dev chain plus MESH patch",
+     "ADR numbering (33.287)",
+     "infra.yml up dev",
+     "peer-mesh.sh post-deploy"
     ]
    }
   },
@@ -6192,7 +6323,7 @@
    "id": "R12-MESH-1190",
    "class": "BUILD",
    "reason": "Lane-1 messages flow between two nodes over the bound mTLS link with the round trip measured (clock_round_trip_ns > 0 on both, peer_link node test).",
-   "waits_on": "build lane (the reader_2026_12_13_r71 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "1) R12-MESH-1073 (lane B93): nothing reserves or fronts 10.67.0.10 and 10.68.0.10, so the addresses the patch names reach no node. 2) The owner's clock bound: the binary's 5 ms default refuses a cross-region epoch (see decisions_proposed). 3) chicago-1's hold is released only after newyork-1's shadow-period finding (ADR 0035). 4) The patch is protected and unapplied: no committed configuration sets peer_mesh, so the production arm gets no input (decision 23). The peer-name defect B85 recorded is fixed on this branch, and so is a second defect on the same path (the node stopped at start under cas), and a third (symmetric mTLS pairs livelocked in the blocking client handshake). Reader item not built: a test that the latency gauge recorded by PeerSeries is read in the binary that evaluates it, with a mutation of the adjacent recording site (existing: telemetry_wiring.rs a_peer_clock_exchange_records_the_measured_round_trip_in_the_scrape_registry, plaintext).",
@@ -6260,6 +6391,21 @@
      "number and accept the ADR draft (33.287)",
      "infra.yml up on dev",
      "run peer-mesh.sh"
+    ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "Same as R12-MESH-1018: fix the helpers so the full qip-acceptance suite passes on the chain-patched tree, and quote the 0-failed line.",
+     "Confirm decision_loop.rs:3588 asserts clocks_measured >= 1 and has a mutation that swaps clocks_measured with session_turns in health_body."
+    ],
+    "release_step_acts": [
+     "same dev chain plus MESH patch",
+     "ADR numbering (33.287)",
+     "infra.yml up dev",
+     "peer-mesh.sh post-deploy"
     ]
    }
   },
@@ -7097,12 +7243,12 @@
   },
   {
    "id": "R12-OBS-9074",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.201, 33.202), 2026-12-10: Accept ADR 0683 in the release patch; deploy; attestation check after deploy.",
-   "work": "Accept ADR 0683 in the release patch; deploy; attestation check after deploy.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-18 (reader pass on lane B23, B28 and B109's rounds 74 to 76, callers and tests lenses both upheld). callers and tests lenses",
+   "work": "apply wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch (33.355); apply wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch; deploy",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B04 (9b880ea)",
+   "waits_on": "deployment: apply wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch (33.355); apply wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch; deploy",
+   "reclassified": "2026-12-18, reader pass on lane B23, B28 and B109's rounds 74 to 76 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7119,6 +7265,11 @@
      "Owner dispatches deploy.yml for dev so qip-deepbrain gets an attested image (33.202)",
      "Post-deploy: run gcloud container binauthz attestations list --attestor qip-dev-build --artifact-url <deepbrain digest> (the deploy.yml:1204 form) and confirm the Cloud Run revision started"
     ]
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "31a52abef"
    }
   },
   {
@@ -8633,7 +8784,7 @@
    "reason": "Two of the three code gaps the round-82 note and the classification name are closed: the kernel walks now root every function that mints its gate inline (Platform::submit_released and install_breadth among them), and the copy/decode scan reaches every production type holding a witness, found by what it holds. The field-taint scan is not widened, and ground (a), the mesh halt reached only through qip-api's mesh, still waits on a configured cell.",
    "work": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_13_r72 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r73 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
    "reader_2026_12_13_r68": {
     "callers": "REFUTED",
@@ -8666,6 +8817,19 @@
      "order_route_risk_gate.rs: add clone_from_slice, copy_within, insert_entry, try_insert, extend_one, push_within_capacity, store and write_str to FIELD_STORES (keep it sorted). Add fixture cases to the_field_scan_follows_slice_stores_and_modify_and_append_but_not_the_journal_or_an_honest_fill, each 'held'. Add one mutation per name (remove it from the list, test must fail).",
      "Add a fixture for a store reached through a deref-assign, '*self.f.get_mut(k).unwrap() = advice;' and 'self.f.lock().unwrap().push(advice)', and a std::mem::swap(&mut self.f, &mut advice_local) case, each expected held. Mutate the scan to ignore each shape.",
      "Replace the open-ended name list with a closed rule: any method call on a self field that receives a tainted argument counts as a store unless the method is on a named read-only allow-list (get, contains, iter, len, is_empty, ...). Keep the negative fixture for an honest self.f.fill(book)."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "31a52abef",
+    "build_work": [
+     "order_route_risk_gate.rs: remove `read` and `write` from FIELD_READERS, or admit them only when the call has zero arguments. Add a fixture `self.buf.write(&advice)` expected held, and a mutation that re-adds them, which must fire.",
+     "field_assignments: add an alias arm. `let f = &mut self.f;` and `let f = self.f.as_mut()/iter_mut()` bind a local to the field, and later `f.m(..)` / `*f = ..` apply the same closed rule as the destructured-self arm. Add a fixture in the_field_scan_follows_returns_collections_match_arms_destructured_self_and_mut_handoffs with an expected-held case.",
+     "advice_fields: follow `self.helper(<expr naming advice or a held local>)` into helper. When the callee assigns or stores one of its parameters into a self field, taint that field. Add a fixture and a per-arm mutation.",
+     "Add a negative fixture: an alias bound from `&self.f` and read only, and a helper given a non-advice value, both stay admitted.",
+     "Run the arm-by-arm mutation of each new arm and record the counts."
     ],
     "release_step_acts": []
    }
@@ -8912,12 +9076,12 @@
   },
   {
    "id": "R12-SEC-10013",
-   "class": "BUILD",
-   "reason": "Every agent and crawler egress rule now writes a firewall log, allowed or denied, and a guard refuses an unlogged one in any form; the fleet declares a runnable probe (a needed path expected reachable, a direct route expected unreachable). Nothing is applied, and the crawler half has no probe a configuration can name, because the crawler runs as a Cloud Run revision the manifests own.",
-   "work": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-18 (reader pass on lane B23, B28 and B109's rounds 74 to 76, callers and tests lenses both upheld). callers and tests lenses",
+   "work": "owner apply of infrastructure/fleet; infra.yml up for dev; deploy.yml for dev; infra.yml apps for dev; then scripts/probe-crawler-egress.sh dev <crawler_egress_probe.json>",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_13_r72 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
+   "waits_on": "deployment: owner apply of infrastructure/fleet; infra.yml up for dev; deploy.yml for dev; infra.yml apps for dev; then scripts/probe-crawler-egress.sh dev <crawler_egress_probe.json>",
+   "reclassified": "2026-12-18, reader pass on lane B23, B28 and B109's rounds 74 to 76 (callers and tests lenses upheld)",
    "reader_2026_12_13_r68": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -8955,6 +9119,11 @@
      "Then the release acts are only: owner apply of infrastructure/fleet, infra.yml up, deploy.yml, infra.yml apps for dev, then the probe."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r73": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "31a52abef"
    }
   },
   {

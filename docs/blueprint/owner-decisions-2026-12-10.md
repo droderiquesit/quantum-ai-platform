@@ -2374,3 +2374,27 @@ reviewer refused.
 
   Review: none needed. It numbers a draft and changes no decision. Rows:
   R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-CAPITAL-4087.
+
+- **33.359** A capital-fabric transfer is booked only on a statement, and
+  funding a mandate takes the capital-class attested key. Both rulings are
+  lane B25's proposals, adopted as the more restrictive reading.
+  - A transfer is booked as `OperationKind::Transfer` only when a venue or
+    custodian statement line says the movement happened. ADR 0153 decision
+    3 states the same rule for margin.
+  - A gate-admitted `TransferIntent` is an approval, not a movement. It is
+    never booked. Booking a simulated transfer from an admitted intent
+    would put an unobserved movement in the ledger, so that reading is
+    rejected.
+  - Until a venue states a transfer, no producer is written.
+    R12-LEDGER-5010's transfer half stays partial on that stated reason.
+  - `Platform::fund_user_as` is the only funding entry point a deployed
+    process reaches. It requires the capital-class attested key, so one
+    operator's bearer token never funds a mandate. Making funding an
+    operational-class act would be a change to the class in
+    `attested_intent`'s funding arm, and needs a new decision.
+  - The funding route reaches `qip-api` only through
+    `wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`,
+    which a person applies at the release step (33.333).
+
+  Review: none needed. Both rulings narrow what may be booked or who may
+  fund. Rows: R12-LEDGER-5010, R12-RISK-4112, R12-RISK-4114, R12-RISK-4115.
