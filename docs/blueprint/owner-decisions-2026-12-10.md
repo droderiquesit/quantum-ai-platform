@@ -2713,3 +2713,37 @@ reviewer refused.
 
   Review: none needed. It changes nothing that is deployed.
   Rows: R12-FABRIC-10077.
+
+- **33.384** Decision 33.372 stands. The CI identity creates no
+  Artifact Analysis note, including the SBOM's. This settles the choice
+  reader round 77 put to the owner on R12-CICD-10088.
+  - A person creates each note the provenance step attaches to once, by
+    hand. That covers `qip-build-provenance` and any note an SBOM
+    occurrence needs.
+  - The CI account gets note-scoped attach rights on those notes, plus
+    the occurrence rights the attach and verify scripts use. Every right
+    is named in Terraform and pinned by a test.
+  - If `gcloud artifacts sbom load` needs a right to create notes, the
+    step does not use it. The SBOM goes up as an occurrence on the
+    person-created note, through a call whose permissions are documented.
+  - Image, note and occurrences live in the build project. The step reads
+    the build project, not the target project.
+
+  Review: none needed. It withholds a right and names every grant.
+  Rows: R12-CICD-10088.
+
+- **33.385** A capital grant never takes an unmeasured distribution as
+  calm. This settles the choice reader round 77 put to the owner on
+  R12-RISK-4114.
+  - Where the process that issues a grant holds no distribution reading,
+    it narrows the grant at `OOD_FLOOR` and records that the shift was
+    unmeasured. It does not issue the calm figure.
+  - The reading reaches `qip-api` by one of the two routes the reader
+    named. Either a committed price input feeds qip-api's own cycle, or
+    the brains' reading travels over a link that already exists. The lane
+    picks the one that adds less surface, and adds no new link.
+  - A test fails if qip-api's committed configuration would issue a
+    grant from an empty price history at the calm figure.
+
+  Review: none needed. It is the fail-closed reading of an existing
+  control. Rows: R12-RISK-4114.
