@@ -1,0 +1,1004 @@
+diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
+index 5939595..5a954ff 100644
+--- a/.github/workflows/infra.yml
++++ b/.github/workflows/infra.yml
+@@ -786,7 +786,7 @@ jobs:
+             qip-token-monitor qip-token-operator qip-session-secret"
+           owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
+             qip-market-data-key qip-quantum-token qip-venue-credential \
+-            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
++            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
+ 
+           # Report, never write. An empty owner slot is not an error here —
+           # the infrastructure applied correctly — but it is the reason a
+diff --git a/backend/crates/tests/qip-acceptance/tests/console_route.rs b/backend/crates/tests/qip-acceptance/tests/console_route.rs
+index 45cf5a8..83fd587 100644
+--- a/backend/crates/tests/qip-acceptance/tests/console_route.rs
++++ b/backend/crates/tests/qip-acceptance/tests/console_route.rs
+@@ -469,6 +469,34 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
+                 );
+             }
+         }
++        // Decision 33.343: an execution node calls the keyed mesh spine as an
++        // IAM invoker of the API, by its own account `qip-exec-<node>-<env>`.
++        // Admitted only in an environment whose tfvars enable nodes, and only
++        // by that account shape, so the console's route is still counted
++        // exactly and a grant to anything else is still a second caller.
++        let nodes_enabled = tfvar(&tfvars, "execution_nodes_enabled").as_deref() == Some("true");
++        let node_member_prefix = "serviceAccount:qip-exec-";
++        let node_member_suffix = format!("-{environment}@{project}.iam.gserviceaccount.com");
++        let (node_grants, on_api): (Vec<_>, Vec<_>) = on_api.into_iter().partition(|grant| {
++            grant
++                .field(2, "member")
++                .is_some_and(|member| {
++                    member.starts_with(node_member_prefix) && member.ends_with(&node_member_suffix)
++                })
++        });
++        assert!(
++            nodes_enabled || node_grants.is_empty(),
++            "{environment}'s invokers.yaml grants an execution node's account on {api} while \
++             execution_nodes_enabled is not true; a node that does not exist needs no route in"
++        );
++        for grant in &node_grants {
++            assert_eq!(
++                grant.field(2, "role").as_deref(),
++                Some("roles/run.invoker"),
++                "{} grants a node a role other than roles/run.invoker on the API",
++                grant.describe()
++            );
++        }
+         if console_enabled {
+             assert_eq!(
+                 on_api.len(),
+diff --git a/backend/crates/tests/qip-acceptance/tests/gitops.rs b/backend/crates/tests/qip-acceptance/tests/gitops.rs
+index eba58f5..4252bc5 100644
+--- a/backend/crates/tests/qip-acceptance/tests/gitops.rs
++++ b/backend/crates/tests/qip-acceptance/tests/gitops.rs
+@@ -1347,9 +1347,15 @@ fn catalogue_secret_mounts(body: &str) -> Vec<(String, String, String)> {
+     );
+     let mut mounts = Vec::new();
+     let mut current: Option<(String, Option<String>, Option<String>)> = None;
++    // The entries sit at eight spaces in a literal map and deeper where the
++    // map is a comprehension over a merge with a switch-gated local (the API's
++    // `secret_mounts` since decision 33.343), so an entry is read at the
++    // indent its own opening line has, and closes at that indent.
++    let mut entry_indent = 0usize;
+     for line in block.lines() {
+         let indent = line.len() - line.trim_start().len();
+-        if indent == 8 && line.trim_end().ends_with("= {") {
++        if current.is_none() && indent >= 8 && line.trim_end().ends_with("= {") {
++            entry_indent = indent;
+             current = Some((
+                 line.trim().trim_end_matches("= {").trim().to_string(),
+                 None,
+@@ -1357,7 +1363,7 @@ fn catalogue_secret_mounts(body: &str) -> Vec<(String, String, String)> {
+             ));
+             continue;
+         }
+-        if indent == 8 && line.trim() == "}" {
++        if current.is_some() && indent == entry_indent && line.trim() == "}" {
+             if let Some((key, file, variable)) = current.take() {
+                 mounts.push((
+                     key.clone(),
+@@ -3240,11 +3246,25 @@ fn every_run_service_holds_the_invariants_its_catalogue_entry_and_the_cloud_run_
+             // Instance bounds, from the entry.
+             let scaling = at(&service.value, &["spec", "template", "scaling"])
+                 .unwrap_or_else(|| panic!("{describe} declares no scaling"));
++            // Decision 33.343: while the API serves the keyed mesh spine it is
++            // exactly one instance, because a cell's lane inbox lives in the
++            // instance's memory and a second instance would split one cell's
++            // lane across two inboxes. The API serves the spine exactly where
++            // the environment's tfvars enable execution nodes (catalogue.tf,
++            // `api_mesh_env`), so that is where the manifest differs from the
++            // entry's base bounds, and the difference is exactly this one.
++            let serves_the_spine = binary == "qip-api"
++                && tfvars_value(&environment, "execution_nodes_enabled").as_deref()
++                    == Some("true");
+             for (field, manifest_key) in [
+                 ("min_instances", "minInstanceCount"),
+                 ("max_instances", "maxInstanceCount"),
+             ] {
+-                let expected = catalogue_field(&entry, field);
++                let expected = if serves_the_spine {
++                    "1".to_string()
++                } else {
++                    catalogue_field(&entry, field)
++                };
+                 let actual = text_at(scaling, &[manifest_key]).unwrap_or_default();
+                 assert_eq!(
+                     actual, expected,
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 53ad3c3..4e13ed5 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1414,33 +1414,24 @@ const A_SEED_IS_DERIVED_NOT_DEPLOYED: &str = "The seed is derived from the \
+      simulated rejections — a synchronised retry storm and a reproducible \
+      sequence nobody asked to reproduce.";
+ 
+-/// The mesh, which this runtime cannot publish.
+-const THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN: &str = "The in-tree mesh binds one \
+-     listener per cell on its own port — the address is the cell's identity on \
+-     that transport — and a Cloud Run service exposes exactly one port. So the \
+-     API cannot bind QIP_MESH_CELLS anywhere a node could reach, and a node \
+-     given a QIP_MESH_PEER would publish every delta into a port nothing \
+-     binds. Unset on both ends, the API builds no mesh and /api/v1/mesh \
+-     answers `available: false`, and the node starts detached, which ADR 0008 \
+-     makes a legitimate state — and there is no node today to attach. The \
+-     blueprint's control fabric is Pub/Sub (§46.1); wiring the centre-to-node \
+-     path on this runtime is that work, recorded in ADR 0024, not a port that \
+-     cannot be published. The entry ends when the fabric exists.";
+-
+-/// Decision 33.343's keyed spine (ADR 0757, proposed): built, tested, and
+-/// set by nothing until the release that points a node at the centre.
+-const THE_KEYED_SPINE_AWAITS_ITS_RELEASE: &str = "Decision 33.343 serves \
+-     the mesh keyed by cell on the API's one Cloud Run port: QIP_MESH_SERVE \
+-     chooses it, QIP_MESH_TOKEN_HASHES_FILE names the per-cell token hashes \
+-     the API checks a lane's bearer token against, and the node presents its \
+-     token from QIP_MESH_TOKEN's _FILE form. None is set anywhere, because \
+-     setting them is the release that attaches a node to the centre, and that \
+-     release waits on three things this repository does not yet hold: the API \
+-     running as a singleton (a second instance would split one cell's lane \
+-     across two inboxes), the first versions of the token secrets and of the \
+-     hash file, and an enabled node, which no environment has. Until then \
+-     QIP_MESH_CELLS stays unset as well, the API builds no mesh, and the node \
+-     starts detached, as before. The entry ends with that release.";
++/// The arbitrage desk's policy file. The keyed spine is served (decision
++/// 33.343); the desk it would carry a policy for is a separate decision.
++const NO_ARBITRAGE_DESK_IS_DECLARED: &str = "No arbitrage desk is declared for \
++     any environment: QIP_ARBITRAGE_POLICY_PATH is the file that declares one, \
++     and unset is the operator saying there is none. The platform's answer is \
++     the fail-closed one: `CentralConfig::arbitrage` stays `None`, every \
++     cycle's whitelist ships empty over the spine, and each cell's installer \
++     declines by name. The entry ends when a desk's policy is committed and \
++     mounted, which is its own release.";
++
++/// The region table (ADR 0039) on a deployment that serves one cell.
++const ONE_CELL_NEEDS_NO_REGION_TABLE: &str = "QIP_MESH_REGIONS files each served \
++     cell under one region so the centre can partition grants between regions. \
++     Dev serves one cell (decision 33.343), and with the table unset the \
++     `capital_grants` slot ships every live grant to that cell and the cycle \
++     says so beside each payload, which is the one-cell-per-region shape ADR \
++     0039 grows out of. A table for one cell would partition nothing. The \
++     entry ends when a second cell is served.";
+ 
+ /// The OpenObserve drain (ADR 0028), which nothing has vendored or applied
+ /// yet.
+@@ -1708,13 +1699,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_REPLAY_CONTROL_ARCHIVE",
+         THE_REPLAY_ARCHIVE_IS_NAMED_BY_THE_OPERATOR_WHO_REPLAYS,
+     ),
+-    // Read as the name of the token whose `_FILE` form the node presents to
+-    // a keyed centre, and refused when set directly.
+-    (
+-        "qip-edge-node",
+-        "QIP_MESH_TOKEN",
+-        THE_KEYED_SPINE_AWAITS_ITS_RELEASE,
+-    ),
+     // qip-api's and the deep brain's desks ship their fills through the same
+     // shared shipper (`qip_desk_ship::build`) on their own chains, reading the
+     // same fabric and link variables for the same reasons as the fast brain's
+@@ -1916,34 +1900,16 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_HF_TOKEN",
+         NO_ENVIRONMENT_NAMES_A_MODEL_UNTIL_ITS_TERMS_ARE_READ,
+     ),
+-    (
+-        "qip-api",
+-        "QIP_MESH_CELLS",
+-        THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
+-    ),
+     (
+         "qip-api",
+         "QIP_ARBITRAGE_POLICY_PATH",
+-        THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
++        NO_ARBITRAGE_DESK_IS_DECLARED,
+     ),
+-    // The region membership (ADR 0039) is read only when the mesh is served,
+-    // and the mesh has no port here; setting it on a deployment with no
+-    // QIP_MESH_CELLS would file cells under regions for a centre that
+-    // ships no payload to any of them.
++    // The region membership (ADR 0039): one served cell needs no table.
+     (
+         "qip-api",
+         "QIP_MESH_REGIONS",
+-        THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
+-    ),
+-    (
+-        "qip-api",
+-        "QIP_MESH_SERVE",
+-        THE_KEYED_SPINE_AWAITS_ITS_RELEASE,
+-    ),
+-    (
+-        "qip-api",
+-        "QIP_MESH_TOKEN_HASHES_FILE",
+-        THE_KEYED_SPINE_AWAITS_ITS_RELEASE,
++        ONE_CELL_NEEDS_NO_REGION_TABLE,
+     ),
+     (
+         "qip-api",
+@@ -2194,11 +2160,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_MESH_SEED",
+         A_SEED_IS_DERIVED_NOT_DEPLOYED,
+     ),
+-    (
+-        "qip-edge-node",
+-        "QIP_MESH_PEER",
+-        THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
+-    ),
+     (
+         "qip-edge-node",
+         "QIP_VENUE_ADAPTER",
+@@ -3345,6 +3306,19 @@ fn a_workloads_rendered_manifest_mounts_exactly_the_secrets_its_catalogue_entry_
+                  deployment the source of truth does not describe"
+             );
+         };
++        // Decision 33.343: the per-cell token hashes are mounted exactly where
++        // the environment enables execution nodes (catalogue.tf,
++        // `api_mesh_secret_mounts`), so the catalogue's set is held to the
++        // manifest's less that one mount where the environment enables none.
++        // Nothing else is excused, and where nodes are enabled the mount must
++        // be there.
++        let mut entry_secrets = entry_secrets.clone();
++        if name == "api"
++            && tfvars_assignment(env, "execution_nodes_enabled").as_deref() != Some("true")
++        {
++            entry_secrets.remove("QIP_MESH_TOKEN_HASHES_FILE");
++        }
++        let entry_secrets = &entry_secrets;
+         assert_eq!(
+             manifest_secrets, entry_secrets,
+             "envs/{env}/{name}.yaml and the catalogue disagree about which secrets `{name}` is \
+@@ -3548,40 +3522,101 @@ fn the_bearer_tokens_a_deployment_mounts_are_exactly_the_roles_the_route_table_r
+ }
+ 
+ #[test]
+-fn the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port() {
+-    // The mesh was the general property's first violation: complete, tested,
+-    // and configured by nothing. On this runtime it is unconfigured for a
+-    // reason rather than by omission, and the reason has to stay written
+-    // where the variable would be set — a reader who finds QIP_MESH_CELLS
+-    // absent from the catalogue and no explanation will add it, and a
+-    // listener nothing can reach is the failure this suite was born from.
++fn the_centre_serves_a_mesh_only_keyed_on_its_one_port_and_the_node_reaches_it_over_tls() {
++    // This was `the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port`,
++    // which refused QIP_MESH_CELLS in any catalogue entry because the in-tree
++    // mesh bound one listener per cell and a Cloud Run service publishes one
++    // port. Decision 33.343 serves every cell on that one port, keyed by path,
++    // and the premise of the old test is gone with the per-cell listeners. What
++    // it protected is kept and made stricter: the cell list may reach a
++    // workload only together with the keyed mode, only on the API, only
++    // through the one local that is gated on provisioned nodes, and the node's
++    // peer is only ever an https run.app centre with its token as a file, never
++    // an addressed or plaintext peer a Cloud Run service cannot publish.
++    let mut named_a_cell_list = Vec::new();
+     for (name, body) in catalogue_workloads() {
+-        let set = variables_an_entry_sets(&body);
+-        assert!(
+-            !set.contains("QIP_MESH_CELLS"),
+-            "{name} sets QIP_MESH_CELLS. The API binds one listener per cell \
+-             on its own port and a Cloud Run service publishes exactly one, so \
+-             this is a listener no node can reach that reads as a mesh."
+-        );
++        let set = variables_an_entry_sets(&body)
++            .union(&variables_merged_from_catalogue_locals(&body))
++            .cloned()
++            .collect::<BTreeSet<_>>();
++        if set.contains("QIP_MESH_CELLS") || set.contains("QIP_MESH_SERVE") {
++            assert_eq!(
++                name, "api",
++                "{name} sets the mesh variables; only the API serves a mesh"
++            );
++            assert!(
++                set.contains("QIP_MESH_CELLS")
++                    && set.contains("QIP_MESH_SERVE")
++                    && set.contains("QIP_MESH_TOKEN_HASHES_FILE"),
++                "{name} sets only part of the keyed spine: {set:?}. A cell list with no keyed \
++                 mode binds one listener per cell on a port Cloud Run never publishes, and \
++                 keyed serving with no token hashes is refused at start"
++            );
++            named_a_cell_list.push(name);
++        }
+     }
+-    let node = variables_the_node_sets();
+-    assert!(
+-        !node.contains("QIP_MESH_PEER"),
+-        "node.env sets QIP_MESH_PEER, so a node would publish every delta into \
+-         a port nothing binds"
++    assert_eq!(
++        named_a_cell_list,
++        ["api".to_string()],
++        "the API is the one workload that serves the keyed mesh"
+     );
+-    let catalogue = read(CATALOGUE);
++    let catalogue = without_comments(&read(CATALOGUE));
++    let local = catalogue
++        .split("  api_mesh_env = ")
++        .nth(1)
++        .and_then(|rest| rest.split("\n\n").next())
++        .expect("catalogue.tf declares local.api_mesh_env");
+     assert!(
+-        catalogue.contains("`QIP_MESH_CELLS` on the API") && catalogue.contains("exactly one port"),
+-        "catalogue.tf no longer says why the mesh is not wired, so the next \
+-         reader will wire it to a port nothing can reach"
++        local.starts_with("var.execution_nodes_enabled ?")
++            && local.contains("QIP_MESH_SERVE = \"keyed\"")
++            && local.contains("QIP_MESH_CELLS = join(\",\", sort(keys(var.execution_nodes)))"),
++        "the keyed mode and its cells are no longer gated on provisioned nodes and named by \
++         them: {local}"
++    );
++    let node_startup = read(NODE_STARTUP);
++    // The two lines are written together and only with a centre: between one
++    // `%{ if mesh_centre_url != "" ~}` and its `%{ endif ~}`, comments aside.
++    let lines: Vec<&str> = node_startup.lines().collect();
++    let peer = lines
++        .iter()
++        .position(|line| *line == "QIP_MESH_PEER=${mesh_centre_url}")
++        .expect("node.env names the centre by the module's mesh_centre_url");
++    let guard = lines[..peer]
++        .iter()
++        .rposition(|line| line.starts_with("%{ if"))
++        .expect("an `if` precedes the node's mesh peer");
++    assert_eq!(
++        lines[guard], "%{ if mesh_centre_url != \"\" ~}",
++        "the node's mesh peer is not guarded by the module's centre"
++    );
++    let rest: Vec<&str> = lines[peer + 1..]
++        .iter()
++        .copied()
++        .take_while(|line| !line.starts_with("%{ endif"))
++        .collect();
++    assert_eq!(
++        rest,
++        ["QIP_MESH_TOKEN_FILE=$RUN_DIR/mesh-token"],
++        "the node's mesh peer and token file are no longer written together, and only with a \
++         centre; one without the other is a node that presents nothing or presents it nowhere"
+     );
+     assert!(
+-        READ_BUT_NOT_SET
+-            .iter()
+-            .any(|(binary, variable, _)| *binary == "qip-api" && *variable == "QIP_MESH_CELLS"),
+-        "the mesh's absence is no longer argued in the allowlist"
++        !node_startup.contains("QIP_MESH_TOKEN=") && !node_startup.contains("QIP_MESH_TOKEN ="),
++        "node.env names a mesh token by value; the token is a file on the tmpfs"
+     );
++    for environment in ENVIRONMENTS {
++        let enabled =
++            tfvars_assignment(environment, "execution_nodes_enabled").as_deref() == Some("true");
++        let mesh_set = run_service_documents(environment)
++            .into_iter()
++            .any(|(_, document)| document.contains("QIP_MESH_SERVE"));
++        assert_eq!(
++            mesh_set, enabled,
++            "{environment}'s API manifest and execution_nodes_enabled disagree about the keyed \
++             spine: it is served exactly where nodes are enabled, and nowhere a node does not \
++             exist to be the token's other end"
++        );
++    }
+ }
+ 
+ #[test]
+@@ -4284,7 +4319,16 @@ fn every_workload_the_infrastructure_declares_has_a_complete_entry_in_the_worklo
+                     .unwrap_or_else(|| panic!("{file} carries no numeric `{key}`"))
+             };
+             let (floor, ceiling) = (bound("minInstanceCount:"), bound("maxInstanceCount:"));
++            // Decision 33.343: the API is one instance while it serves the keyed
++            // spine, which is where the environment enables execution nodes.
++            // The register states its normal model, request-scaled, and the
++            // manifest may differ from it only there and only by being a
++            // singleton.
++            let serves_the_spine = name == "api"
++                && tfvars_assignment(environment, "execution_nodes_enabled").as_deref()
++                    == Some("true");
+             let expected = match (floor, ceiling) {
++                (1, 1) if serves_the_spine => "request-scaled",
+                 (1, 1) => "singleton",
+                 (0, _) => "request-scaled",
+                 _ => panic!(
+diff --git a/docs/ops/runbooks/environment-variables.md b/docs/ops/runbooks/environment-variables.md
+index 8af92e0..9e6222a 100644
+--- a/docs/ops/runbooks/environment-variables.md
++++ b/docs/ops/runbooks/environment-variables.md
+@@ -52,5 +52,8 @@ it is applied, and no runbook asks for a hand edit on a running service.
+ | `QIP_FABRIC_URL` | The event-fabric broker the node produces to, `https://<broker internal address>:9200`, built in `fabric.tf` from the broker's Reflex address and its one port (decisions 33.331, 33.338). Set only when `event_fabric_broker.reflex_access` enables the broker's second interface on the Reflex VPC (decision 33.338), and then it names that interface's address, `https://<host 10 of the broker-access range>:9200`: the node is on Reflex and the broker's Fabric address is unroutable from it. **Set on no node today**: `reflex_access` is null everywhere. Unset, the node says so at start and its spool drains to the tick lake alone. The link is mutual TLS and token-authenticated: neither replaces the other. |
+ | `QIP_FABRIC_PARTITION` | The broker partition the node's outcomes go to; `0` today. Set beside `QIP_FABRIC_URL` and never without it. |
+ | `QIP_FABRIC_TOKEN_FILE` | Path of the node's fabric token on the tmpfs, `$RUN_DIR/fabric-token`, written beside `QIP_FABRIC_URL` and never without it. The token itself is fetched at boot whenever a broker is declared, even while the URL is unset, from the node's own `qip-fabric-token-<node>-<env>` secret, which only the node's account may read. The value is never in node.env (`QIP_FABRIC_TOKEN` is never set on a node). The broker holds only the token's sha256, in its identities file. The secret's first version and the hash line are release acts (`docs/blueprint/lanes/wave1210-release-step.md`); until the version exists the fetch fails and the node does not start. |
++| `QIP_MESH_SERVE` | qip-api, only where execution nodes are enabled (`execution_nodes_enabled`, decision 33.343): `keyed` serves every cell in `QIP_MESH_CELLS` on the API's one Cloud Run port under `/v1/mesh/cells/<cell>/`, with each lane's bearer token checked against that cell's hash before any inbox is read. Unset is one listener per cell, which Cloud Run cannot publish. Any other value stops the process. The API is exactly one instance (min = max = 1) while it serves the spine. `QIP_MESH_CELLS` then names bare cells, one per provisioned node. |
++| `QIP_MESH_TOKEN_HASHES_FILE` | qip-api, with `QIP_MESH_SERVE=keyed`: the file of `<cell> <sha256>` lines, one per served cell and exactly the served cells, mounted from the Secret Manager secret `qip-mesh-token-hashes-<env>` at `/var/run/secrets/qip/mesh-token-hashes/mesh-token-hashes`. Hashes only; the tokens are the nodes' own secrets. Written at release by `scripts/mesh-token-generate.sh`'s output, never by Terraform. |
++| `QIP_MESH_TOKEN_FILE` | qip-edge-node: path of the node's own mesh token on the tmpfs, `$RUN_DIR/mesh-token`, written with `QIP_MESH_PEER` (the centre's `https://<service>-<project number>.<region>.run.app`) and never without it. The token binds this node's lane to its cell: qip-api refuses it on any other cell's path. `QIP_MESH_TOKEN` set directly is refused, so the value is never in the environment. |
+ | `QIP_POLICY_ROLLBACK_PATH` | Path of the operator's policy-rollback request file. Unset is a node with no rollback control. |
+ | `QIP_EXECUTION_NODE_SHADOW` | A marker, not a control: the binary does not read it. What keeps the node off a venue session is the absence of a venue egress rule and a venue-credential binding, both decided in Terraform. |
+diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
+index 3306e57..24a060b 100644
+--- a/infrastructure/gitops/envs/dev/api.yaml
++++ b/infrastructure/gitops/envs/dev/api.yaml
+@@ -41,8 +41,14 @@ spec:
+         tags:
+         - qip-dev-tz-application-identity
+     scaling:
+-      minInstanceCount: 0
+-      maxInstanceCount: 3
++      # Exactly one instance while the API serves the spine (decision
++      # 33.343): a cell's lane inbox lives in the instance's memory, so a
++      # second instance would split one cell's lane across two inboxes. The
++      # grant spool releases on the cell's acknowledgement and republishes to
++      # a replacement instance, which is what makes the one instance
++      # recoverable rather than durable.
++      minInstanceCount: 1
++      maxInstanceCount: 1
+     maxInstanceRequestConcurrency: 80
+     timeout: 300s
+     executionEnvironment: EXECUTION_ENVIRONMENT_GEN2
+@@ -60,6 +66,15 @@ spec:
+         cpuIdle: true
+         startupCpuBoost: true
+       env:
++      # Decision 33.343: the keyed spine, for dev's one cell, with the hash of
++      # that cell's token in a Secret Manager file. Applied with the node
++      # enable, never before it: the hash secret exists only once nodes do.
++      - name: QIP_MESH_CELLS
++        value: newyork-1
++      - name: QIP_MESH_SERVE
++        value: keyed
++      - name: QIP_MESH_TOKEN_HASHES_FILE
++        value: /var/run/secrets/qip/mesh-token-hashes/mesh-token-hashes
+       - name: QIP_ALPACA_API_KEY_ID_FILE
+         value: /var/run/secrets/qip/alpaca-api-key-id/alpaca-api-key-id
+       - name: QIP_ALPACA_API_SECRET_KEY_FILE
+@@ -93,6 +108,8 @@ spec:
+         mountPath: /var/run/secrets/qip/alpaca-api-secret-key
+       - name: capital-envelope-key
+         mountPath: /var/run/secrets/qip/capital-envelope-key
++      - name: mesh-token-hashes
++        mountPath: /var/run/secrets/qip/mesh-token-hashes
+       - name: token-analyst
+         mountPath: /var/run/secrets/qip/token-analyst
+       - name: token-monitor
+@@ -173,6 +190,16 @@ spec:
+           mode: 256
+           versionRef:
+             external: latest
++    - name: mesh-token-hashes
++      secret:
++        secretRef:
++          external: qip-mesh-token-hashes-dev
++        defaultMode: 256
++        items:
++        - path: mesh-token-hashes
++          mode: 256
++          versionRef:
++            external: latest
+     - name: token-analyst
+       secret:
+         secretRef:
+diff --git a/infrastructure/gitops/envs/dev/invokers.yaml b/infrastructure/gitops/envs/dev/invokers.yaml
+index 48b3315..80dd0c2 100644
+--- a/infrastructure/gitops/envs/dev/invokers.yaml
++++ b/infrastructure/gitops/envs/dev/invokers.yaml
+@@ -38,6 +38,21 @@ spec:
+ ---
+ apiVersion: iam.cnrm.cloud.google.com/v1beta1
+ kind: IAMPolicyMember
++metadata:
++  name: qip-dev-api-invoker-qip-exec-newyork-1-dev
++  annotations:
++    cnrm.cloud.google.com/deletion-policy: abandon
++    qip.algorik.ai/why: The execution node newyork-1 calls the API's keyed mesh spine over TLS with an ID token from its own metadata server (decision 33.343); catalogue.tf's api.invokers, from local.api_mesh_invokers. IAM admits the node, and the per-cell mesh token says which cell is asking.
++spec:
++  member: serviceAccount:qip-exec-newyork-1-dev@algorik-qip-dev.iam.gserviceaccount.com
++  role: roles/run.invoker
++  resourceRef:
++    apiVersion: run.cnrm.cloud.google.com/v1beta1
++    kind: RunService
++    name: qip-dev-api
++---
++apiVersion: iam.cnrm.cloud.google.com/v1beta1
++kind: IAMPolicyMember
+ metadata:
+   name: qip-dev-portal-invoker-iap
+   annotations:
+diff --git a/infrastructure/terraform/catalogue.tf b/infrastructure/terraform/catalogue.tf
+index 4bb1bc5..63d69c7 100644
+--- a/infrastructure/terraform/catalogue.tf
++++ b/infrastructure/terraform/catalogue.tf
+@@ -29,13 +29,14 @@
+ #   * `qip-edge-node`. It is the execution node, runs bare under systemd on a
+ #     C3, and is `modules/execution-node`. `modules/cloudrun` refuses the
+ #     `execution` plane by name for that reason.
+-#   * `QIP_MESH_CELLS` on the API. The in-tree mesh binds one listener per
+-#     cell on its own port, and a Cloud Run service exposes exactly one port.
+-#     Unset, `qip-api` builds no mesh and `/api/v1/mesh` answers
+-#     `available: false` — which is the honest state, because no execution
+-#     node exists to speak it. The blueprint's control fabric is Pub/Sub
+-#     (§46.1); wiring the centre-to-node path on this runtime is that work,
+-#     recorded in ADR 0024, and not a port that cannot be published.
++#   * `QIP_MESH_CELLS` on the API, except where execution nodes are enabled
++#     (decision 33.343). The in-tree mesh once bound one listener per cell on
++#     its own port, and a Cloud Run service exposes exactly one port, so it
++#     was unset everywhere. It is now served keyed on that one port
++#     (`QIP_MESH_SERVE=keyed`, `local.api_mesh_env`), only while the nodes
++#     it serves exist: unset, `qip-api` builds no mesh and `/api/v1/mesh`
++#     answers `available: false`, which stays the honest state of every
++#     environment that enables no node.
+ #   * A job. The chart carried no CronJob or Job, so there is none to move.
+ #     The day there is, it is a `RunJob` manifest beside the services and an
+ #     identity from the same module.
+@@ -79,6 +80,43 @@ locals {
+       env_file_variable = "QIP_TLS_TRUST_ROOTS_PATH"
+     }
+   } : {}
++
++  # Decision 33.343 (R12-FABRIC-10077): the mesh spine is served keyed on
++  # qip-api's one Cloud Run port, for exactly the cells whose nodes are
++  # provisioned, and only while they are. `execution_nodes_enabled` is the
++  # flag the node module, the run.app zone and the mesh-token secrets already
++  # follow, so the API serves a lane exactly where a node and its token
++  # exist; false everywhere until the owner flips it, and then the keyed
++  # mode, the cell list and the hash file arrive together or not at all.
++  api_mesh_env = var.execution_nodes_enabled ? {
++    QIP_MESH_SERVE = "keyed"
++    QIP_MESH_CELLS = join(",", sort(keys(var.execution_nodes)))
++  } : {}
++
++  # The per-cell token hashes, one `<cell> <sha256>` line per served cell,
++  # as a Secret Manager secret mounted at a file the API names by path. The
++  # secret holds hashes only; its first version is a release act
++  # (`scripts/mesh-token-generate.sh`), never Terraform's.
++  api_mesh_secret_mounts = var.execution_nodes_enabled ? {
++    mesh-token-hashes = {
++      secret_id         = module.secrets.secret_ids["qip-mesh-token-hashes"]
++      file_name         = "mesh-token-hashes"
++      env_file_variable = "QIP_MESH_TOKEN_HASHES_FILE"
++    }
++  } : {}
++
++  # Each provisioned node's account, as an invoker of the API. IAM admits
++  # the node to Cloud Run and says nothing of which cell is asking; the mesh
++  # token is the second check. Empty with no node. The address is built from
++  # the node module's own account-id rule (`qip-exec-<node>-<environment>`),
++  # never read from `module.execution_node`: that module takes the API's
++  # run.app URL from `module.cloud_run["api"]`, whose `for_each` is this
++  # catalogue, so a read the other way is a cycle Terraform refuses at plan.
++  # `spine_keyed_infrastructure` holds the two spellings equal.
++  api_mesh_invokers = [
++    for node_id, _ in(var.execution_nodes_enabled ? var.execution_nodes : {}) :
++    "serviceAccount:qip-exec-${node_id}-${var.environment}@${var.project_id}.iam.gserviceaccount.com"
++  ]
+ }
+ 
+ locals {
+@@ -370,9 +408,13 @@ locals {
+       # the composition root that constructs it is the change that sets the
+       # variable. The proxy is attached now so that change is one line.
+       egress_proxy = true
+-      invokers = compact([
+-        module.secrets.console_service_account_email == null ? "" : "serviceAccount:${module.secrets.console_service_account_email}",
+-      ])
++      invokers = concat(
++        compact([
++          module.secrets.console_service_account_email == null ? "" : "serviceAccount:${module.secrets.console_service_account_email}",
++        ]),
++        # Decision 33.343: each provisioned node, by its own account.
++        local.api_mesh_invokers,
++      )
+       env = merge(
+         # ADR 0405: the desk mandate's risk tolerance, when the environment
+         # states one. Absent, the binary runs the operator's limits exactly.
+@@ -418,6 +460,8 @@ locals {
+         # Decision 33.342: the ledger reader's link, only while
+         # api_reads_ledger (api-ledger-reads.tf). Empty everywhere today.
+         local.api_ledger_env,
++        # Decision 33.343: the keyed spine, only while nodes are provisioned.
++        local.api_mesh_env,
+       )
+       # The universe every root reads, and whatever optional files the tfvars
+       # named for this workload. A comprehension rather than a bare `merge`
+@@ -441,70 +485,77 @@ locals {
+         ) : name => document
+       }
+       secret_mounts = {
+-        token-operator = {
+-          secret_id         = module.secrets.secret_ids["qip-token-operator"]
+-          file_name         = "token-operator"
+-          env_file_variable = "QIP_TOKEN_OPERATOR_FILE"
+-        }
+-        # There is no token-approver mount. The approver role authorised no
+-        # route in `qip-api`, so this mounted a credential that granted its
+-        # holder exactly what the analyst token granted, in all four
+-        # environments; the binary now refuses to start if either spelling of
+-        # QIP_TOKEN_APPROVER reaches it, so putting the mount back would stop
+-        # the revision rather than quietly restore a dead control.
+-        token-analyst = {
+-          secret_id         = module.secrets.secret_ids["qip-token-analyst"]
+-          file_name         = "token-analyst"
+-          env_file_variable = "QIP_TOKEN_ANALYST_FILE"
+-        }
+-        token-viewer = {
+-          secret_id         = module.secrets.secret_ids["qip-token-viewer"]
+-          file_name         = "token-viewer"
+-          env_file_variable = "QIP_TOKEN_VIEWER_FILE"
+-        }
+-        token-monitor = {
+-          secret_id         = module.secrets.secret_ids["qip-token-monitor"]
+-          file_name         = "token-monitor"
+-          env_file_variable = "QIP_TOKEN_MONITOR_FILE"
+-        }
+-        # The key this process signs capital envelopes with. Every node
+-        # verifies grants against it, so the centre signing with anything
+-        # else produces grants no node accepts.
+-        capital-envelope-key = {
+-          secret_id         = module.secrets.secret_ids["qip-capital-envelope-key"]
+-          file_name         = "capital-envelope-key"
+-          env_file_variable = "QIP_CAPITAL_ENVELOPE_KEY_FILE"
+-        }
+-        # The two halves of the Alpaca market-data credential, as files. The
+-        # shipped manifest names `QIP_ALPACA_API_SECRET_KEY` and its companion
+-        # `QIP_ALPACA_API_KEY_ID`, `qip_core::secret` resolves the `_FILE`
+-        # variant of each, and `GET /registrations` prints the one command that
+-        # fills the slot — `gcloud secrets versions add qip-alpaca-api-secret-key
+-        # --data-file=-`. That command has to name a container that exists, and
+-        # the process has to be able to read what a person puts in it; those are
+-        # the two halves, and `main.tf` holds the first.
+-        #
+-        # No value is created here, ever: Terraform creates the container and a
+-        # person writes the version out of band (ADR 0040,
+-        # docs/operations/registering-a-venue.md). Two consequences, said out
+-        # loud rather than discovered. A mount is not a registration — the
+-        # source stays refused by the licensing gate and by the registration
+-        # gate until the terms are read and a record is committed. And a Cloud
+-        # Run revision cannot start on a secret with no enabled version, so the
+-        # slot must be filled before the manifest beside this reconciles; that
+-        # is the same order the runbook already gives (fill the slot, then
+-        # deploy), and it is why the slots exist rather than appearing on the
+-        # day somebody registers.
+-        alpaca-api-key-id = {
+-          secret_id         = module.secrets.secret_ids["qip-alpaca-api-key-id"]
+-          file_name         = "alpaca-api-key-id"
+-          env_file_variable = "QIP_ALPACA_API_KEY_ID_FILE"
+-        }
+-        alpaca-api-secret-key = {
+-          secret_id         = module.secrets.secret_ids["qip-alpaca-api-secret-key"]
+-          file_name         = "alpaca-api-secret-key"
+-          env_file_variable = "QIP_ALPACA_API_SECRET_KEY_FILE"
+-        }
++        for name, mount in merge(
++          # Decision 33.343: the per-cell token hashes, only while nodes are
++          # provisioned.
++          local.api_mesh_secret_mounts,
++          {
++            token-operator = {
++              secret_id         = module.secrets.secret_ids["qip-token-operator"]
++              file_name         = "token-operator"
++              env_file_variable = "QIP_TOKEN_OPERATOR_FILE"
++            }
++            # There is no token-approver mount. The approver role authorised no
++            # route in `qip-api`, so this mounted a credential that granted its
++            # holder exactly what the analyst token granted, in all four
++            # environments; the binary now refuses to start if either spelling of
++            # QIP_TOKEN_APPROVER reaches it, so putting the mount back would stop
++            # the revision rather than quietly restore a dead control.
++            token-analyst = {
++              secret_id         = module.secrets.secret_ids["qip-token-analyst"]
++              file_name         = "token-analyst"
++              env_file_variable = "QIP_TOKEN_ANALYST_FILE"
++            }
++            token-viewer = {
++              secret_id         = module.secrets.secret_ids["qip-token-viewer"]
++              file_name         = "token-viewer"
++              env_file_variable = "QIP_TOKEN_VIEWER_FILE"
++            }
++            token-monitor = {
++              secret_id         = module.secrets.secret_ids["qip-token-monitor"]
++              file_name         = "token-monitor"
++              env_file_variable = "QIP_TOKEN_MONITOR_FILE"
++            }
++            # The key this process signs capital envelopes with. Every node
++            # verifies grants against it, so the centre signing with anything
++            # else produces grants no node accepts.
++            capital-envelope-key = {
++              secret_id         = module.secrets.secret_ids["qip-capital-envelope-key"]
++              file_name         = "capital-envelope-key"
++              env_file_variable = "QIP_CAPITAL_ENVELOPE_KEY_FILE"
++            }
++            # The two halves of the Alpaca market-data credential, as files. The
++            # shipped manifest names `QIP_ALPACA_API_SECRET_KEY` and its companion
++            # `QIP_ALPACA_API_KEY_ID`, `qip_core::secret` resolves the `_FILE`
++            # variant of each, and `GET /registrations` prints the one command that
++            # fills the slot — `gcloud secrets versions add qip-alpaca-api-secret-key
++            # --data-file=-`. That command has to name a container that exists, and
++            # the process has to be able to read what a person puts in it; those are
++            # the two halves, and `main.tf` holds the first.
++            #
++            # No value is created here, ever: Terraform creates the container and a
++            # person writes the version out of band (ADR 0040,
++            # docs/operations/registering-a-venue.md). Two consequences, said out
++            # loud rather than discovered. A mount is not a registration — the
++            # source stays refused by the licensing gate and by the registration
++            # gate until the terms are read and a record is committed. And a Cloud
++            # Run revision cannot start on a secret with no enabled version, so the
++            # slot must be filled before the manifest beside this reconciles; that
++            # is the same order the runbook already gives (fill the slot, then
++            # deploy), and it is why the slots exist rather than appearing on the
++            # day somebody registers.
++            alpaca-api-key-id = {
++              secret_id         = module.secrets.secret_ids["qip-alpaca-api-key-id"]
++              file_name         = "alpaca-api-key-id"
++              env_file_variable = "QIP_ALPACA_API_KEY_ID_FILE"
++            }
++            alpaca-api-secret-key = {
++              secret_id         = module.secrets.secret_ids["qip-alpaca-api-secret-key"]
++              file_name         = "alpaca-api-secret-key"
++              env_file_variable = "QIP_ALPACA_API_SECRET_KEY_FILE"
++            }
++          },
++        ) : name => mount
+       }
+     }
+ 
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index 414252e..d84ccc8 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -444,6 +444,9 @@ module "secrets" {
+     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
+     values(local.fabric_token_secret_names),
+     values(local.mesh_token_secret_names),
++    # The hashes of those tokens, one file qip-api checks a lane against
++    # (decision 33.343); mounted by `local.api_mesh_secret_mounts`.
++    var.execution_nodes_enabled ? ["qip-mesh-token-hashes"] : [],
+   )
+ 
+   # The venue credential is granted nowhere in this module. Its one reader is
+@@ -860,6 +863,10 @@ module "execution_node" {
+   # flag, so a node without its token is a plan error rather than a node that
+   # boots unable to authenticate its lane.
+   mesh_token_secret_id = module.secrets.secret_ids[local.mesh_token_secret_names[each.key]]
++  # Where the node reaches the centre's keyed spine: qip-api's run.app URL
++  # (decision 33.343), a plain string the cloudrun module computes from the
++  # service name, so no resource of the API is waited on.
++  mesh_centre_url = module.cloud_run["api"].uri
+   zone                 = each.value.zone
+ 
+   # Execution nodes attach to the Reflex network (GCP-009).
+diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
+index a1f2143..d1d7f01 100644
+--- a/infrastructure/terraform/modules/execution-node/main.tf
++++ b/infrastructure/terraform/modules/execution-node/main.tf
+@@ -542,6 +542,8 @@ resource "google_compute_instance_template" "node" {
+       fabric_url                 = try(var.fabric.url, "")
+       fabric_partition           = try(var.fabric.partition, 0)
+       fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
++      mesh_centre_url            = var.mesh_centre_url == null ? "" : var.mesh_centre_url
++      mesh_token_secret_id       = var.mesh_token_secret_id == null ? "" : var.mesh_token_secret_id
+       project_id                 = var.project_id
+       node_id                    = var.node_id
+       region                     = var.region
+@@ -1126,6 +1128,8 @@ resource "google_compute_instance_template" "standby" {
+       fabric_url                 = try(var.fabric.url, "")
+       fabric_partition           = try(var.fabric.partition, 0)
+       fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
++      mesh_centre_url            = var.mesh_centre_url == null ? "" : var.mesh_centre_url
++      mesh_token_secret_id       = var.mesh_token_secret_id == null ? "" : var.mesh_token_secret_id
+       project_id                 = var.project_id
+       node_id                    = var.node_id
+       region                     = var.region
+diff --git a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+index 11ac182..3308ca4 100644
+--- a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+@@ -164,6 +164,18 @@ chown qip-node:qip-node "$RUN_DIR/fabric-token"
+ chmod 0400 "$RUN_DIR/fabric-token"
+ %{ endif ~}
+ 
++# The mesh token (decision 33.343), when the node reaches the centre: to the
++# tmpfs, mode 0400, and named to the binary as a file. It binds this node's
++# lane to its cell, so qip-api refuses it on any other cell's path. Fetched
++# only with a centre to present it to; the value never enters the
++# environment file below.
++%{ if mesh_centre_url != "" ~}
++/usr/local/bin/qip-fetch-secret "${project_id}" "${mesh_token_secret_id}" "$RUN_DIR/mesh-token" \
++  || fail "the mesh token ${mesh_token_secret_id} could not be read; its first version is written at release (decision 33.343), and the node does not poll the centre without it."
++chown qip-node:qip-node "$RUN_DIR/mesh-token"
++chmod 0400 "$RUN_DIR/mesh-token"
++%{ endif ~}
++
+ # --- 2b. the polled halt flag ----------------------------------------------
+ #
+ # §46.2's second kill-switch path, the one that does not ride the mesh. The
+@@ -240,6 +252,13 @@ QIP_FABRIC_URL=${fabric_url}
+ QIP_FABRIC_PARTITION=${fabric_partition}
+ QIP_FABRIC_TOKEN_FILE=$RUN_DIR/fabric-token
+ %{ endif ~}
++%{ if mesh_centre_url != "" ~}
++# Decision 33.343: the centre's keyed spine, over TLS as an IAM invoker, with
++# this cell's token beside it, by file. The pinned Google roots above are
++# what the run.app chain is verified against.
++QIP_MESH_PEER=${mesh_centre_url}
++QIP_MESH_TOKEN_FILE=$RUN_DIR/mesh-token
++%{ endif ~}
+ QIP_HALT_FLAG_PATH=$HALT_DIR/engaged
+ # REFLEX-8071: the sequence to roll the cell's policy away from, read on its
+ # own thread as the flag above is. Absent is no request, so writing the path
+diff --git a/infrastructure/terraform/modules/execution-node/tests/mesh-centre.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/mesh-centre.tftest.hcl
+new file mode 100644
+index 0000000..be263a0
+--- /dev/null
++++ b/infrastructure/terraform/modules/execution-node/tests/mesh-centre.tftest.hcl
+@@ -0,0 +1,109 @@
++# Decision 33.343, planned rather than read: the node's route to the centre.
++#
++# With a centre named, node.env carries `QIP_MESH_PEER` (the API's run.app
++# URL) and `QIP_MESH_TOKEN_FILE`, and the startup script fetches the node's
++# own mesh token to the tmpfs first. Without one the node starts detached, as
++# before, and neither line is written. The module refuses a centre with no
++# token to present to it, and a centre that is not a run.app URL: an addressed
++# or plaintext centre is a peer a Cloud Run service cannot publish.
++#
++# Mutations: write QIP_MESH_PEER outside the `mesh_centre_url` guard (the
++# detached run fails); drop the token-presence validation (the no-token run
++# plans instead of failing); loosen the URL regex to any https host (the
++# non-run.app run plans instead of failing).
++
++mock_provider "google" {}
++
++variables {
++  project_id            = "mesh-centre-plan-harness"
++  environment           = "stage"
++  node_id               = "harness"
++  region                = "us-east4"
++  zone                  = "us-east4-a"
++  network_id            = "projects/mesh-centre-plan-harness/global/networks/harness"
++  subnet_cidr           = "10.0.48.0/24"
++  boot_image            = "projects/mesh-centre-plan-harness/global/images/qip-node-harness"
++  venues                = { "sim" = { cidr = "192.0.2.0/24", port = 443 } }
++  egress_endpoints      = { "gcp" = "http://127.0.0.1:9105" }
++  trust_bundle_path     = "/etc/qip/trust/harness.json"
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++  workload_certificates = {
++    ca_pool              = "projects/harness-project/locations/us-east4/caPools/qip-harness-internal"
++    certificate_template = "projects/harness-project/locations/us-east4/certificateTemplates/qip-harness-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++  region_allocation = "0.25"
++  egress_bootstrap  = "static_resources:\n${join("\n", [for i in range(60) : "  # bootstrap line ${i} keeps this fixture past the one-kilobyte floor the module refuses below"])}\n"
++  machine_type      = "c4-highcpu-8"
++}
++
++run "a_node_with_a_centre_fetches_its_token_to_the_tmpfs_and_names_the_centre_and_the_file" {
++  command = plan
++
++  variables {
++    mesh_token_secret_id = "qip-mesh-token-harness-stage"
++    mesh_centre_url      = "https://qip-stage-api-123456789012.us-east4.run.app"
++  }
++
++  assert {
++    condition = strcontains(
++      google_compute_instance_template.node.metadata["startup-script"],
++      "/usr/local/bin/qip-fetch-secret \"mesh-centre-plan-harness\" \"qip-mesh-token-harness-stage\" \"$RUN_DIR/mesh-token\"",
++    )
++    error_message = "the startup script does not fetch the mesh token to the tmpfs"
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nQIP_MESH_PEER=https://qip-stage-api-123456789012.us-east4.run.app\n",
++        "\nQIP_MESH_TOKEN_FILE=$RUN_DIR/mesh-token\n",
++      ] : strcontains(google_compute_instance_template.node.metadata["startup-script"], line)
++    ])
++    error_message = "node.env does not name the centre and the token's file"
++  }
++
++  assert {
++    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_MESH_TOKEN=")
++    error_message = "node.env carries the mesh token's value; the token reaches the binary as a file only"
++  }
++}
++
++run "a_node_with_no_centre_starts_detached_and_fetches_no_mesh_token" {
++  command = plan
++
++  variables {
++    mesh_token_secret_id = "qip-mesh-token-harness-stage"
++  }
++
++  assert {
++    condition = (
++      !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_MESH_PEER=")
++      && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_MESH_TOKEN_FILE=")
++      && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "$RUN_DIR/mesh-token")
++    )
++    error_message = "a node with no centre names a peer or a token file, or fetches a token nothing presents"
++  }
++}
++
++run "a_centre_with_no_token_to_present_is_refused" {
++  command = plan
++
++  variables {
++    mesh_centre_url = "https://qip-stage-api-123456789012.us-east4.run.app"
++  }
++
++  expect_failures = [var.mesh_centre_url]
++}
++
++run "a_centre_that_is_not_a_run_app_url_is_refused" {
++  command = plan
++
++  variables {
++    mesh_token_secret_id = "qip-mesh-token-harness-stage"
++    mesh_centre_url      = "http://10.0.0.5:8080"
++  }
++
++  expect_failures = [var.mesh_centre_url]
++}
+diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
+index 0d1ce4a..7695390 100644
+--- a/infrastructure/terraform/modules/execution-node/variables.tf
++++ b/infrastructure/terraform/modules/execution-node/variables.tf
+@@ -1247,6 +1247,30 @@ variable "mesh_token_secret_id" {
+   }
+ }
+ 
++variable "mesh_centre_url" {
++  description = <<-EOT
++    The centre's run.app URL (decision 33.343), `https://<service>-<project
++    number>.<region>.run.app`, or null for none. When set, node.env names it
++    as `QIP_MESH_PEER` and the node's own mesh token is fetched to the tmpfs
++    and named as `QIP_MESH_TOKEN_FILE`, never as a value. Requires
++    `mesh_token_secret_id`: a node with a centre and no token would present
++    nothing, and the binary refuses to start without it. Null keeps the node
++    detached, as before, which ADR 0008 makes a legitimate state.
++  EOT
++  type        = string
++  default     = null
++
++  validation {
++    condition     = var.mesh_centre_url == null ? true : can(regex("^https://[a-z0-9-]+\\.[a-z0-9-]+\\.run\\.app$", var.mesh_centre_url))
++    error_message = "mesh_centre_url is https://<service>-<project-number>.<region>.run.app with no path or port: the centre is reached through Google's front end over TLS as an IAM invoker, and a plaintext or addressed centre is refused outside local."
++  }
++
++  validation {
++    condition     = var.mesh_centre_url == null ? true : var.mesh_token_secret_id != null
++    error_message = "mesh_centre_url is set and mesh_token_secret_id is null; the node would name a centre with no token to present to it."
++  }
++}
++
+ variable "fabric" {
+   description = <<-EOT
+     The event-fabric broker this node produces to, or null for none. Set only
+diff --git a/infrastructure/workload-register.json b/infrastructure/workload-register.json
+index 2fda307..8da75a8 100644
+--- a/infrastructure/workload-register.json
++++ b/infrastructure/workload-register.json
+@@ -19,7 +19,7 @@
+         },
+         {
+           "peer": "execution nodes, over the cell mesh",
+-          "protocol": "the in-tree HTTP/1.1 mesh (ADR 0011); unwired, because QIP_MESH_CELLS is unset and no listener is built (catalogue.tf header)"
++          "protocol": "the in-tree HTTP/1.1 mesh (ADR 0011) served keyed on the API's one port while execution nodes are enabled (decision 33.343: QIP_MESH_SERVE, QIP_MESH_CELLS, catalogue.tf); unwired, and no listener built, in every environment that enables none"
+         }
+       ],
+       "scaling": {
+@@ -128,7 +128,7 @@
+       "upstream": [
+         {
+           "peer": "the centre: signed policy payloads, capital envelopes and halts",
+-          "protocol": "the in-tree HTTP/1.1 mesh, polled by the node (ADR 0011); unwired while QIP_MESH_CELLS is unset on the API"
++          "protocol": "the in-tree HTTP/1.1 mesh, polled by the node (ADR 0011) at the API's run.app URL over TLS with an ID token and the cell's mesh token (decision 33.343); unwired while the node's centre URL is unset"
+         },
+         {
+           "peer": "the venue feed",
+diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
+index 35d1961..6870f2f 100644
+--- a/scripts/agent-guard-pins/infra.yml.txt
++++ b/scripts/agent-guard-pins/infra.yml.txt
+@@ -600,7 +600,7 @@
+             qip-token-monitor qip-token-operator qip-session-secret"
+           owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
+             qip-market-data-key qip-quantum-token qip-venue-credential \
+-            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
++            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
+ 
+           # Report, never write. An empty owner slot is not an error here —
+           # the infrastructure applied correctly — but it is the reason a

@@ -2700,3 +2700,16 @@ reviewer refused.
   - It moves one hunk between two rows. No grade changes on its account.
 
   Review: none needed. Rows: R12-DATA-8127, R12-FABRIC-10156.
+
+- **33.383** `qip-api` runs as a single instance (minimum and maximum one)
+  only in an environment whose execution nodes are enabled. This adopts
+  lane B130's proposal.
+  - The keyed mesh spine serves every cell from one `qip-api` process. A
+    second instance would split the cells' sessions between processes.
+  - No environment enables execution nodes today, so no service scales
+    differently on this decision's account.
+  - A singleton in all four environments would be a cost decision for the
+    owner. It is not taken here.
+
+  Review: none needed. It changes nothing that is deployed.
+  Rows: R12-FABRIC-10077.
