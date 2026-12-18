@@ -97,7 +97,7 @@ index 2be620d..eae91ee 100644
      if !runs_the_matrix {
          return None;
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 9b34dcb..85a5de8 100644
+index 305550f..12721e8 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 @@ -7110,8 +7110,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
@@ -112,7 +112,7 @@ index 9b34dcb..85a5de8 100644
          "check-dependencies.sh",
          "cargo audit",
 diff --git a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
-index 89d8513..15ccaf9 100644
+index 89d8513..16780ad 100644
 --- a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 @@ -354,11 +354,11 @@ fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
@@ -138,7 +138,7 @@ index 89d8513..15ccaf9 100644
          }),
          "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
      );
-@@ -638,9 +638,234 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
+@@ -638,9 +638,344 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
      assert!(
          lines.iter().any(|line| {
              line.starts_with(
@@ -157,9 +157,17 @@ index 89d8513..15ccaf9 100644
 +/// The cargo subcommands that resolve dependencies and so need `--locked`.
 +/// `fmt`, `audit`, `deny` and `cyclonedx` are not here: they read a lockfile
 +/// or a source tree and do not resolve anything, and `--locked` is not a flag
-+/// of theirs.
-+const RESOLVING_SUBCOMMANDS: [&str; 9] = [
-+    "build", "test", "clippy", "run", "check", "bench", "doc", "install", "nextest",
++/// of theirs. `update` is not here either, for the opposite reason: it exists
++/// to rewrite the lockfile, so the scan refuses any use of it outright rather
++/// than asking for a flag it cannot honour.
++///
++/// Scope: the workflows, the Dockerfile, and every `scripts/*.sh` a workflow
++/// names. The Makefile's developer targets (`make check` and friends) are out
++/// of scope: no workflow runs `make`, and they are what a person types
++/// locally, where re-resolving is the point of editing a manifest.
++const RESOLVING_SUBCOMMANDS: [&str; 12] = [
++    "build", "test", "clippy", "run", "check", "bench", "doc", "install", "nextest", "metadata",
++    "fetch", "vendor",
 +];
 +
 +/// Every `cargo` invocation in a workflow or Dockerfile that resolves
@@ -211,18 +219,42 @@ index 89d8513..15ccaf9 100644
 +            .replace("||", "\n")
 +            .replace(['|', ';', '(', ')'], "\n");
 +        for segment in spaced.lines() {
-+            let tokens: Vec<&str> = segment.split_whitespace().collect();
++            // Quotes are stripped so `bash -c "cargo build"` is read as the
++            // command it runs, not as a word that merely resembles one.
++            let tokens: Vec<&str> = segment
++                .split_whitespace()
++                .map(|token| token.trim_matches(|c| c == '"' || c == '\''))
++                .collect();
 +            let Some(start) = tokens.iter().position(|token| *token == "cargo") else {
 +                continue;
 +            };
 +            let mut rest = tokens[start + 1..].iter().copied().peekable();
-+            // `cargo +nightly build`: a toolchain override is not the subcommand.
-+            while rest.peek().is_some_and(|token| token.starts_with('+')) {
-+                rest.next();
++            // Everything cargo accepts before the subcommand: a toolchain
++            // override (`+nightly`), global flags (`-q`, `--offline`,
++            // `--locked`), and the global options that take the next token as
++            // their value. `--locked` given here locks the whole invocation.
++            let mut leading_locked = false;
++            while let Some(token) = rest.peek().copied() {
++                if token.starts_with('+') || token.starts_with('-') {
++                    rest.next();
++                    leading_locked |= token == "--locked";
++                    if matches!(token, "--config" | "-Z" | "-C" | "--color") {
++                        rest.next();
++                    }
++                } else {
++                    break;
++                }
 +            }
 +            let Some(subcommand) = rest.next() else {
 +                continue;
 +            };
++            if subcommand == "update" {
++                // `cargo update` exists to rewrite the lockfile and takes no
++                // meaningful `--locked`: any use in CI is a deliberate
++                // re-resolve, which is refused outright.
++                unlocked.push(segment.trim().to_string());
++                continue;
++            }
 +            if !RESOLVING_SUBCOMMANDS.contains(&subcommand) {
 +                continue;
 +            }
@@ -231,7 +263,7 @@ index 89d8513..15ccaf9 100644
 +            if subcommand == "nextest" && before_separator.first() != Some(&"run") {
 +                continue;
 +            }
-+            if !before_separator.contains(&"--locked") {
++            if !leading_locked && !before_separator.contains(&"--locked") {
 +                unlocked.push(segment.trim().to_string());
 +            }
 +        }
@@ -270,6 +302,26 @@ index 89d8513..15ccaf9 100644
 +            }
 +        }
 +    }
++    // The scripts the workflows run are CI too.
++    let mut scripts: Vec<String> = Vec::new();
++    for file in &files {
++        for word in read(file).split(|c: char| !(c.is_ascii_alphanumeric() || "/._-".contains(c))) {
++            if word.starts_with("scripts/")
++                && word.ends_with(".sh")
++                && !scripts.iter().any(|known| known == word)
++                && repo_root().join(word).is_file()
++            {
++                scripts.push(word.to_string());
++            }
++        }
++    }
++    assert!(
++        scripts
++            .iter()
++            .any(|name| name == "scripts/check-dependencies.sh"),
++        "premise: the workflows' scripts were found, got {scripts:?}"
++    );
++    files.extend(scripts);
 +    let mut unlocked = Vec::new();
 +    for file in &files {
 +        for command in unlocked_cargo_invocations(&read(file)) {
@@ -307,7 +359,8 @@ index 89d8513..15ccaf9 100644
 +/// forever, so each shape is a case here.
 +///
 +/// Mutation: make the scan ignore tokens after `&&` (drop the `&&` replace) or
-+/// stop joining `\` continuations; the matching case below fails.
++/// stop joining `\` continuations; skip the `+toolchain` / option tokens;
++/// stop stripping quotes. The matching case below fails each.
 +#[test]
 +fn the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms() {
 +    let found = |text: &str| unlocked_cargo_invocations(text).len();
@@ -367,6 +420,63 @@ index 89d8513..15ccaf9 100644
 +        found("      - run: cargo fmt --all --check"),
 +        0,
 +        "fmt resolves nothing"
++    );
++    assert_eq!(
++        found("      - run: cargo -q build"),
++        1,
++        "a global flag before the subcommand"
++    );
++    assert_eq!(
++        found("      - run: cargo --offline test"),
++        1,
++        "a long global flag"
++    );
++    assert_eq!(
++        found("      - run: bash -c \"cargo build\""),
++        1,
++        "a build inside bash -c, behind a quote"
++    );
++    assert_eq!(
++        found("      - run: bash -c 'cargo build --locked'"),
++        0,
++        "locked inside quotes"
++    );
++    assert_eq!(
++        found("      - run: cargo +nightly build"),
++        1,
++        "a toolchain override"
++    );
++    assert_eq!(
++        found("      - run: cargo +nightly build --locked"),
++        0,
++        "locked after +toolchain"
++    );
++    assert_eq!(
++        found("      - run: cargo --locked build"),
++        0,
++        "--locked before the subcommand locks it"
++    );
++    assert_eq!(
++        found("      - run: cargo --config net.offline=true build"),
++        1,
++        "--config's value is not the subcommand"
++    );
++    assert_eq!(
++        found("      - run: cargo -Z unstable-options build"),
++        1,
++        "-Z's value is not the subcommand"
++    );
++    assert_eq!(found("      - run: cargo metadata"), 1, "metadata resolves");
++    assert_eq!(
++        found("      - run: cargo fetch --locked"),
++        0,
++        "fetch locked"
++    );
++    assert_eq!(found("      - run: cargo vendor"), 1, "vendor resolves");
++    assert_eq!(
++        found("      - run: cargo update"),
++        1,
++        "update is refused outright"
 +    );
 +    assert_eq!(
 +        found("      - run: cargo audit --version >/dev/null 2>&1 || cargo install cargo-audit"),
