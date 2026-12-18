@@ -42,6 +42,7 @@ order-entry acknowledgement.
 | `region-isolation` | SIGSTOP `qip-fabricd` — the link to the centre hangs rather than refuses | the cell keeps deciding locally and does not halt; the broker answers again on SIGCONT with what it had | RTO 10 s, RPO 0 |
 | `stale-policy` | the cell's polled control wire (the halt flag's directory) vanishes, as a lost mount would | the cell treats the stale wire as engaged and halts (§46.2), and runs again once the wire reads | RTO 10 s |
 | `frozen-sink` | SIGSTOP `qip-ledgerd`, the P1 outcomes stream's consumer, while `qip event-fabric produce` loads P0, P1 and P2 at stated rates (R12-RES-10153) | P0 and P1 keep being admitted with zero refusals of either over the whole drill; only the P2 producer driven past its own byte quota is throttled (`quota`); `qip-fabricd`'s peak resident set stays under 64 MiB; the resumed ledger commits again and is back within 4 batches of the P1 high watermark | RTO 10 s, RPO 0 on the P1 stream, memory ceiling 65536 KiB |
+| `independent-lane-deploy` | none injected: `qip-edge-node` is started alone — no broker, no fast brain, no deep brain — and is given no endpoint for one (R12-COVERAGE-7149) | the node runs passes and is not halted before, across and after a marker asserting the cognitive lane is absent. The post-deploy twin, `scripts/game-day/node-independence.mjs`, runs the same checks against newyork-1's loopback health port once it exists | RTO 5 s |
 
 ## Critical components with no drill yet (R12-RES-10186)
 

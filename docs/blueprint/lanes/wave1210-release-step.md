@@ -712,6 +712,7 @@ docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
+docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1169,3 +1170,170 @@ custody-halt drill.
 Untouched. The patch changes how the spine is addressed and authenticated; grants,
 policy, halts and hedges are still accepted only by the cell's own `verify_with`.
 
+
+## R12-LEDGER-5010: the operator funding route (lane B25)
+
+`Platform::fund_user` had no caller outside tests, so the mandate
+subscription it queues for the ledger (ADR 0153 decision 4) was a producer
+nothing ran. The kernel now has `Platform::fund_user_as`, which an operator's
+authority reaches and which journals the authorising person
+(`FundingAuthorisedEntry`). The route that calls it changes
+`apps/qip-api/src`, which no agent role edits (33.333), so a person applies
+`docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`.
+It adds `POST /ledger/users/:user/funding`, an attested capital-class act (the
+same ADR 0120 key as the capital grant), refused for a bearer token alone. It
+also raises the two route-guard counts in `tests/api.rs` that name the
+attested routes (2 to 3) and gives the funding route its call in
+`OPERATOR_CALLS`.
+
+- Order: independent of every other patch in this register. It edits
+  `routes.rs`, `ledger_views.rs`, `tests/api.rs` and `tests/mesh.rs` only.
+- The route is useful once step "Operator key enrolment" above has run. Until
+  then it refuses, as every attested route does.
+- Not built: a transfer between books, venues or regions. Nothing in the tree
+  observes one (`qip-capital-fabric` has no execution engine, ADR 0021), so
+  the ledger has no transfer to book. See lane B25's `decisions_proposed`.
+
+## R12-LEDGER-8141: signed ledger exports to the locked bucket (lane B27)
+
+`docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch` changes
+`backend/crates/apps/qip-ledgerd/src` (decision 33.333 leaves an app's source to
+a patch): a new `export.rs` (the job, the signed manifest, `replay_balances`),
+the `QIP_LEDGER_EXPORT_BUCKET` / `QIP_LEDGER_EXPORT_KEY_FILE` /
+`QIP_LEDGER_EXPORT_INTERVAL_SECS` settings, the loop started beside the
+consumers, and its tests in `tests/store.rs` and `config.rs`. Proven in a
+scratch worktree: `git apply --check` exits 0 on this branch, and
+`cargo test -p qip-ledgerd --no-fail-fast` passes with it applied.
+
+Order: it is independent of every protected patch and applies on any tree that
+holds `apps/qip-ledgerd`. It does nothing until the deployment sets the three
+variables, so it is safe to apply before the ledgerd deploy (33.17/33.169).
+
+Acts that remain for the release step, none of them in this patch:
+
+1. A `retention-locked` bucket for exports, owned by the ledger and not a
+   prefix of the evidence bucket (decision 33.362). Its lock matches the
+   evidence bucket's seven years. This is an infrastructure change still to
+   be built.
+2. A Secret Manager secret for the signing key, mounted as a file and named in
+   `QIP_LEDGER_EXPORT_KEY_FILE` by `modules/ledgerd`'s startup script, and the
+   bucket name in `QIP_LEDGER_EXPORT_BUCKET`.
+3. The ledger service account's `objectCreator` on that bucket and no more:
+   the job writes with create-if-absent and never deletes.
+
+Post-deploy check (read-only, runs only against the deployment): list
+`ledger-exports/manifest-` in the bucket, fetch the newest manifest and its
+body, and verify with the auditor's `replay_balances` under the key that the
+body's SHA-256 equals the signed digest and that the replayed balances equal
+`GET /api/v1/ledger/trial-balance` read at the chain position the manifest records.
+
+## Lane B132: six rows that a reader refuted (decisions 33.13, 33.143, 33.153, 33.169, 33.174, 33.192)
+
+Everything below is read-only or a patch; no step here applies, deploys or
+enables anything. Order within the lane matters in two places, stated.
+
+### R12-ARCH-9071: what stands in for "owner approval on the head SHA"
+
+`l6-arch-9071-protected.patch` is **already applied** (`scripts/agent-policy.json`
+lists the four guard suites in `protected_paths.globs`, and
+`scripts/agent-guard.test.mjs` holds the list equal to CODEOWNERS). It is not a
+release carry and no 33.x list needs it. What is left to carry is
+`wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch`, on the
+workflow sequence above: it adds a `workflow_dispatch` trigger and the job
+`guard-suite refusal self-check` to `agent-boundary.yml`.
+
+The two things the requirement's check is read from, named exactly:
+
+1. **The review**: an `APPROVED` review by a login with `write`, `maintain` or
+   `admin` permission on `droderiquesit/quantum-ai-platform`, whose `commit_id`
+   equals the pull request's head SHA, on the pull request that carries a
+   change to any of the four guard suites. That is what `agent-guard.mjs`'s
+   `approvedByAPerson` counts, and what the boundary job reads.
+2. **The run**: the `agent boundary` workflow's run on that pull request, job
+   `agent boundary` concluding `success` on the same head SHA, **and** the
+   same workflow's job `guard-suite refusal self-check` concluding `success`
+   (on that run, or on a `workflow_dispatch` run from the Actions tab). The
+   second job is what proves, with no pull request staged, that an unapproved
+   agent change to each guard suite is refused: it fails if the policy stops
+   protecting any of them.
+
+Release-step acts: apply the patch; dispatch `agent boundary` once and quote
+its run URL and the two job conclusions in the row. Nothing else.
+
+### R12-COVERAGE-7149 and R12-COVERAGE-7184: post-deploy checks (decisions 33.192, 33.169)
+
+Run after the node and the ledger machine exist. All read; none writes.
+
+```
+node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<health port>
+node scripts/game-day/ambient-storm.mjs --deepbrain http://127.0.0.1:<p1> \
+  --node http://127.0.0.1:<p2> --ledger http://127.0.0.1:<p3> --window-ms 600000
+scripts/post-deploy/verify-node-disk.sh   # PROJECT, REGION, ENVIRONMENT set
+```
+
+Each address is loopback: `gcloud run services proxy qip-dev-deepbrain` for the
+deep brain, an IAP tunnel to the node's health port. The ledger machine serves
+`/metrics` only behind mutual TLS (ADR 0112), so `--ledger` needs a local
+forwarder that presents the workload certificate; until one is committed that
+check is the part of R12-COVERAGE-7184 that cannot run. The window must cover
+at least one deep-brain sweep (`QIP_CYCLE_INTERVAL_SECONDS`, 300 in dev).
+
+### Patches this lane adds, and where each goes
+
+- `wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch`: a new test file only;
+  apply **after** `wave1204-B12-R12-FINOPS-8040-protected.patch`, whose
+  `image.yml` change the test reads. Alone on the current tree the test would
+  fail, which is why it is a patch and not a commit.
+- `wave1204-B132-R12-GCP-8035-prod-regions-protected.patch`: prod tfvars and
+  the ADR 0035 status line; applies alone.
+- `wave1204-B132-R12-GCP-8035-prod-guard-protected.patch` (the `infrastructure.rs`
+  guard and its `release_step_patches.rs` assertion): apply **after**
+  `wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`, whose guard hunk it
+  extends; it does not apply to the tree before it. Apply both GCP-8035 patches
+  in one release: between them the guard and the tfvars disagree.
+- `wave1204-B132-adr-specialist-brain-decomposition.md` and
+  `wave1204-B132-adr-prod-execution-regions.md`: ADR drafts; the orchestrator
+  claims the numbers, then the `docs/adr/README.md` index rows and the status
+  lines are the protected part.
+- `l6-node-prereqs-protected` (named without its suffix, as the list above does) is obsolete: its hunks (the trust roots,
+  `artefact_signing` and `certificate_authority` lines) are already in dev's
+  tfvars, and it no longer applies.
+
+## Lane B29: the qip-edge-node cell configuration (R12-GOV-6120, R12-EXEC-1067)
+
+Two patches change `apps/qip-edge-node/src`, which no agent role edits
+(33.333), so a person applies them here, in this order, from the repository
+root:
+
+1. `git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch`
+   (decision 33.366). Adds `product_classes`: the class of every instrument in
+   `data/datasets/universe.json`, embedded at compile time, and the switch that
+   makes the cell refuse an envelope stating no authority bounds. An
+   instrument the catalogue does not list is refused under `envelope_product`.
+   Then `cargo test -p qip-edge-node --test product_classes`.
+2. `git apply docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch`
+   (decision 33.365). Arms `CellConfig::with_book_ownership_required` in the
+   node's cell configuration. It is written against the tree step 1 leaves
+   (both edit `main.rs`'s `cell_configuration` and `lib.rs`), so it does not
+   apply alone. Then `cargo test -p qip-edge-node --test book_ownership`.
+
+- Order: after the kernel and cell changes lane B29 put in the tree
+  (the issuer states the authority block; the cell gate exists), and
+  **step 2 after the `qip-api` `pending_policy` producer of the `books` slot
+  is applied** (not built: lane B29's remaining item). Armed before that
+  producer, the node holds no `books` slot and may only reduce a position, so
+  it opens nothing. The release step that applies step 2 without the producer
+  has chosen a node that does not open positions.
+- Step 1 changes the node's configuration digest (`config_digest`), so a
+  session recorded before it is refused by `replay-manifests` as a different
+  configuration.
+- The catalogue is read from the build, not a mounted path: the image must be
+  built from a tree holding `data/datasets/universe.json`. No environment
+  variable is added, so `manifest_wiring` needs no exception.
+- `docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch` is superseded
+  (decision 33.364) and is not applied: the lineage walk joins on the order id
+  and journal sequence the records already carry.
+- The composition root that should call `Platform::declare_treasury` is
+  `qip-api` (it owns the `Platform` whose `issue_region_shares` the mesh
+  policy producer drives); until it does, the reserve floor is undeclared and
+  no liquidity claim is made (decision 33.363). Its patch is not written.

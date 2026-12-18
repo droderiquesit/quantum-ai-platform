@@ -1,0 +1,357 @@
+{
+  "lane": "B27",
+  "branch": "wave1204-B27",
+  "base": "0b0937bab",
+  "rows": [
+    {
+      "id": "R12-RISK-4096",
+      "claim": "STILL-PARTIAL",
+      "reason": "The borrow half stays fail-closed (Platform::short_without_borrow in submit_order). The quote-presence gate the 2026-10-31 ruling orders was built in full and then withheld: it refused 134 kernel tests across 20 files (and 22 unit tests in src), because the fixtures submit orders on instruments with no price in the snapshot. A control that turns the tree red cannot ship half-seeded, and seeding every fixture is a sweep this lane did not finish. The built gate, its refusal and its journaling are saved as a diff so the next lane starts from a working control.",
+      "code": [
+        "docs/blueprint/lanes/wave1204-B27-R12-RISK-4096-quote-gate.wip.diff: Platform::order_without_quote, refuse_for_quote, QUOTE_CONTROL, called in submit_released after short_without_borrow (NOT applied to the tree)"
+      ],
+      "caller": "None in the tree: the gate is not applied. In the diff it sits in Platform::submit_released, which every submission passes.",
+      "tests": [],
+      "mutations": [],
+      "commands": [
+        {
+          "run": "cargo test -p qip-kernel --no-fail-fast with the gate applied",
+          "result": "134 tests FAILED (list in docs/blueprint/lanes/wave1204-B27-R12-RISK-4096-refused-fixtures.txt); gate then reverted, tree green"
+        }
+      ],
+      "remaining": "Seed an observed price (a bar or quote) in the 134 listed fixtures (20 integration files plus platform::decide_tests, desk_ledger::tests, liquidity_ladder_tests, rule_*_tests in platform.rs), then apply the diff and add an_order_on_an_instrument_with_no_live_quote_is_refused with a mutation that skips it. Event-contract, FX, repo and other classes that price from the simulated print also need a snapshot price or an explicit ruling. The borrow source waits on an ADR 0157 licence.",
+      "waits_on": "a fixture-seeding lane; ADR 0157 licensed borrow source (owner)",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        {
+          "decision": "What counts as an observed price for the quote gate: a quote, a trade, or the close of a bar in the snapshot (the built reading), or a quote only.",
+          "reason": "The 2026-10-31 ruling says 'quote' and 'presence only'. Every kernel fixture feeds bars, so a quote-only reading refuses the whole tape and production's bar-fed instruments. The most restrictive reading that leaves a bar-fed desk running is built in the diff.",
+          "effect": "Tightens; refuses an order that was admitted."
+        }
+      ]
+    },
+    {
+      "id": "R12-RISK-4116",
+      "claim": "STILL-PARTIAL",
+      "reason": "The measured part holds and is tested: the generated joint world loses more of equity than the worst standard_library scenario on a single-position book and on a two-long book. The measurement also REFUTES the row's wider claim: the applied generated worlds synthetic-1 and synthetic-2 lose 0.089/0.075 (single) and 0.175/0.188 (two longs) of equity against the library's worst 0.121 and 0.241, so on these books they are inside the library's range, not outside it. Raising SYNTHETIC_AMPLIFICATION would raise the survival reserve; that is a capital-control change this lane did not make. The joint-tail reserve switch still has no composition-root caller (owner question).",
+      "code": [
+        "backend/crates/runtime/qip-kernel/tests/stress.rs: stressed(), the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_single_and_a_capped_long_book"
+      ],
+      "caller": "Platform::run_cycle -> SIMULATE stage -> stress_the_book -> qip_survival::tail::joint_world (advisory_worlds), read by the test through Platform::stress_report.",
+      "tests": [
+        "qip-kernel::stress::the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_single_and_a_capped_long_book"
+      ],
+      "mutations": [
+        {
+          "change": "qip-survival tail.rs synthetic_joint: pair terms dropped (`let _ = (magnitude, a, b);`)",
+          "failed": "stress.rs:1775 capped long pair: the joint world loses 0.2273 of equity, inside the library's worst 0.2414",
+          "restored": true
+        }
+      ],
+      "commands": [
+        {
+          "run": "cargo test -p qip-kernel --test stress --no-fail-fast",
+          "result": "test result: ok. 31 passed; 0 failed; 0 ignored"
+        }
+      ],
+      "remaining": "synthetic-1 and synthetic-2 are not outside the library on single and capped-long books (numbers above). The joint-tail reserve switch Platform::set_joint_tail_reserve_applied has no composition-root caller.",
+      "waits_on": "owner rulings in decisions_proposed",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        {
+          "decision": "Raise the lower bound of SYNTHETIC_AMPLIFICATION (qip-survival tail.rs) so synthetic-1/-2 exceed the worst library scenario on single-position and capped-long books, or declare 'outside the library' to mean the joint world only.",
+          "reason": "Measured: synthetic-1/-2 lose 0.075-0.188 of equity against the library's 0.121-0.241 on the two books. The first draft of the test asserted all three worlds and failed.",
+          "effect": "Raising the bound tightens the survival reserve (more capital withheld); it eases nothing."
+        },
+        {
+          "decision": "Whether a composition root applies the joint-tail reserve (Platform::set_joint_tail_reserve_applied).",
+          "reason": "The tail module documents that applying it raises withheld capital and awaits the owner; no root calls it. Applying it is the most restrictive reading; withholding it is the status quo.",
+          "effect": "Tightens if applied."
+        }
+      ]
+    },
+    {
+      "id": "R12-RISK-4121",
+      "claim": "COMPLETE",
+      "reason": "The check: a stress test of the paper book in the counterparty-failure world shows equity above the survival floor or triggers a recorded capital/hedge response, and removing the response fails it. Built and tested through the cycle's own DECIDE: (1) DECIDE now journals every tail world it judged the book against with its loss and verdict, survivors included (TailResponse.priced, SizingBudget::tail_verdicts, on the DECIDE detail line), so 'the book survives counterparty failure' is a recorded line and not an inference from an empty list; (2) the 1.1x levered book is refused by the survival gate (survival-gross) and the refusal is on the outcome chain, no position left: that refusal is the recorded capital response, since 1.1 x 0.20 loss-given-default exceeds the platform's 0.20 tolerance; (3) the counterparty-failure world charges gross, so a short fails it exactly as the long does. Removing the gate or the verdict line fails the named tests. A honest limit: the failing branch cannot be reached by a paper book at the platform's own tolerance because the gate refuses the order that would reach it; the response proven is the gate's refusal.",
+      "code": [
+        "backend/crates/services/qip-survival/src/survival.rs: TailResponse.priced, tail_response, SizingBudget::tail_verdicts",
+        "backend/crates/runtime/qip-kernel/src/platform.rs: construct_from extends the DECIDE detail with sizing.tail_verdicts()"
+      ],
+      "caller": "Platform::run_cycle -> stage_decide -> construct_from -> SurvivalGovernor::size -> SizingBudget (tail_verdicts onto the journaled DECIDE detail); orders -> submit_released -> the installed survival-gross limit.",
+      "tests": [
+        "qip-kernel::stress::decide_journals_every_priced_tail_world_with_its_loss_and_verdict",
+        "qip-kernel::stress::a_one_point_one_x_book_is_refused_by_the_survival_gate_and_the_refusal_is_the_recorded_response",
+        "qip-kernel::stress::the_counterparty_failure_world_charges_a_short_book_as_it_charges_the_long",
+        "qip-kernel::stress::a_cycle_sizing_beside_a_book_whose_worst_world_is_counterparty_failure_records_that_world_as_survived (existing)"
+      ],
+      "mutations": [
+        {
+          "change": "platform.rs: `capped.extend(sizing.tail_verdicts())` replaced by `let _ = sizing.tail_verdicts();`",
+          "failed": "stress.rs:1803 DECIDE's detail names no tail verdicts",
+          "restored": true
+        },
+        {
+          "change": "survival_limit.rs install_survival_limit: early `return Ok(limits);`",
+          "failed": "a_one_point_one_x_book...: stress.rs:1862 a book at 1.1x equity was admitted; a_cycle_sizing_beside...: premise 'gross above equity is refused' failed",
+          "restored": true
+        },
+        {
+          "change": "tail.rs worlds: gross summed `*notional` instead of `notional.abs()`",
+          "failed": "stress.rs:1917 a short book of equal gross loses -0.12, the long 0.12",
+          "restored": true
+        }
+      ],
+      "commands": [
+        {
+          "run": "cargo test -p qip-kernel --test stress --no-fail-fast",
+          "result": "test result: ok. 31 passed; 0 failed; 0 ignored"
+        },
+        {
+          "run": "cargo test -p qip-kernel --no-fail-fast",
+          "result": "1512 passed; 0 failed across every binary, exit 0"
+        },
+        {
+          "run": "cargo test -p qip-survival --no-fail-fast",
+          "result": "46 passed; 0 failed"
+        }
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-LEDGER-5006",
+      "claim": "STILL-PARTIAL",
+      "reason": "No new build by this lane. Lane B28's record (branch wave1204-B28 at 5d23785e, not merged into the integration head this lane branched from) builds both halves decision 33.346 asks for, with seven mutations recorded; this lane did not re-run its tests. What B28 names as remaining is a deployment (33.14 fabric broker, 33.17/33.169 ledgerd deploy and bake), a ledgerd boot-image bake recipe, and a committed PrivateAsset record that decision 33.346 rules is not to be added (ADR 0155 d19). The bake recipe is an image.yml/.github change and a second bake recipe, left to the 33.169 release step by B28; nothing a lane may build in the tree is left.",
+      "code": [],
+      "caller": "See B28's record.",
+      "tests": [],
+      "mutations": [],
+      "commands": [],
+      "remaining": "The deploy, the ledgerd boot-image bake recipe, and the producer path to a deployed ledgerd (B28 round 8).",
+      "waits_on": "33.14 and 33.17/33.169; B28's branch reaching the integration head",
+      "release_step_acts": [],
+      "post_deploy_check": "B28's: GET <ledgerd>:8090/api/v1/ledger/obligations?unit=USD&as_of=<now> from inside the ledger trust zone returns pending_payables above zero after a desk purchase and zero after the venue's Settled.",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-LEDGER-5022",
+      "claim": "DEPLOY-READY",
+      "reason": "The classification said 'acted on' was unmet and named the carrier as missing. The tree has since gained it (decision 33.341): qip-ledgerd outboxes each custody break's halt, qip-api's routes.rs calls halt_intake::carry to pull the outbox over the read API, send each halt to its cell, and acknowledge only the ones the mesh carried. This lane verified the chain end to end and mutation-verified the comparison: a seeded ledger/venue divergence is one journaled, counted break and queues one durable halt; an agreeing statement records none; the acceptance suite drives a break to a signed P0 halt on the cell. Disabling the comparison fails three ledgerd tests. What remains is the ledgerd deploy (33.17/33.169, waiting on the owner's store decision) and qip-api's ledger URL.",
+      "code": [
+        "backend/crates/apps/qip-ledgerd/src/store.rs: LedgerStore::apply (compare_custody in the chain-advancing batch), reconcile_custody, pending_custody_halts, acknowledge_custody_halt",
+        "backend/crates/apps/qip-ledgerd/src/read_api.rs: /api/v1/ledger/custody-halts and its ack route",
+        "backend/crates/apps/qip-api/src/halt_intake.rs: carry"
+      ],
+      "caller": "qip-ledgerd consumer -> LedgerStore::apply -> compare_custody -> custody_halt/ outbox; qip-api routes.rs -> halt_intake::carry -> LedgerObligationsReader::pending_custody_halts -> MeshBackbone::halt_cell -> acknowledge_custody_halt.",
+      "tests": [
+        "qip-ledgerd::store::a_seeded_divergence_between_the_venue_statement_and_the_ledger_is_one_journaled_break_counted_by_direction_and_never_an_adjustment",
+        "qip-ledgerd::store::a_custody_break_queues_a_durable_halt_that_an_acknowledgement_withdraws_without_deleting_it",
+        "qip-ledgerd::store::the_venues_cash_balance_is_compared_with_the_cells_cash_and_a_difference_is_a_cash_break_counted_by_direction",
+        "qip-acceptance::custody_reconciliation::a_custody_break_halts_the_cell_through_a_signed_p0_halt_and_an_agreeing_statement_does_not",
+        "qip-api::mesh::custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carried_are_acknowledged"
+      ],
+      "mutations": [
+        {
+          "change": "(scratch worktree) store.rs: `breaks.clear()` after both compare_custody calls (apply and reconcile_custody)",
+          "failed": "store.rs:1932 a_seeded_divergence...; store.rs:2436 a_custody_break_queues_a_durable_halt...; the_venues_cash_balance_is_compared... FAILED",
+          "restored": true
+        }
+      ],
+      "commands": [
+        {
+          "run": "cargo test -p qip-acceptance --test custody_reconciliation",
+          "result": "test result: ok. 4 passed; 0 failed; 0 ignored"
+        },
+        {
+          "run": "(scratch worktree) cargo test -p qip-ledgerd --test store custody",
+          "result": "test result: ok. 6 passed; 0 failed (after restore)"
+        }
+      ],
+      "remaining": "",
+      "waits_on": "33.17/33.169 ledgerd deploy (owner's store decision); qip-api ledger URL wiring",
+      "release_step_acts": [
+        "Deploy qip-ledgerd under 33.17/33.169 with the Spanner store, and give qip-api the ledger URL so halt_intake::carry has a ledger to pull from"
+      ],
+      "post_deploy_check": null,
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-LEDGER-8138",
+      "claim": "STILL-PARTIAL",
+      "reason": "Built: (1) Platform::observe_ledger_reading takes a qip-ledgerd reading only at or past the last acknowledged ship's chain position, refuses one behind it or naming no position while a ship is acknowledged, keeps the reading already held on refusal, and tags the held reading's source (LedgerReadingSource::QipLedgerd, or Untagged through the unchecked observe_ledger_obligations); (2) four derived-copy detectors in qip-acceptance derived_copies.rs: a renamed mesh crate, the warehouse staging prefix outside its sink's crate, Pub/Sub and Dataflow hosts, and the Memorystore client outside qip-storage, each run against a seeded fixture and each mutation-fired. Not built: a production caller of observe_ledger_reading (qip-api's ledger_obligations reader does not carry the ledger's applied desk-chain position, an apps/qip-api change that is a patch under 33.333), and the mutation-verification of the 2026-11-14 derived_copies tests that predate this lane.",
+      "code": [
+        "backend/crates/runtime/qip-kernel/src/platform.rs: observe_ledger_reading, ledger_obligations_source, LedgerReadingSource",
+        "backend/crates/tests/qip-acceptance/tests/derived_copies.rs: aliases_the_mesh_crate, names_the_warehouse_staging, reaches_pubsub_or_dataflow, names_the_redis_client"
+      ],
+      "caller": "Detectors: run over every production source by the acceptance test. observe_ledger_reading: no production caller yet; the qip-api reader and a ledgerd read-API field carrying the applied desk position are the missing half.",
+      "tests": [
+        "qip-kernel::ledger_reading_lag::a_ledger_reading_behind_the_last_acknowledged_ship_is_refused_and_one_at_or_past_it_is_taken_and_tagged",
+        "qip-kernel::ledger_reading_lag::with_no_ship_acknowledged_a_ledger_reading_is_taken_whatever_position_it_names",
+        "qip-acceptance::derived_copies::no_production_source_aliases_the_mesh_crate_names_the_staging_prefix_calls_pubsub_or_dataflow_or_names_the_redis_client"
+      ],
+      "mutations": [
+        {
+          "change": "platform.rs: `applied >= acknowledged` -> `applied + 1 >= acknowledged`",
+          "failed": "ledger_reading_lag.rs:142 a ledger that applied only position 0 of an acknowledged 1 was read",
+          "restored": true
+        },
+        {
+          "change": "platform.rs: the None-position refusal arm removed",
+          "failed": "ledger_reading_lag.rs:146 a reading naming no position was read beside an acknowledged ship",
+          "restored": true
+        },
+        {
+          "change": "unreferenced kernel src file holding `use qip_mesh as m;`",
+          "failed": "production sources rename the mesh crate ... [zz_mutation.rs]",
+          "restored": true
+        },
+        {
+          "change": "same file holding `warehouse-staging/` literal",
+          "failed": "production sources outside the warehouse sink name its staging prefix",
+          "restored": true
+        },
+        {
+          "change": "same file holding `pubsub.googleapis.com`",
+          "failed": "production sources call Pub/Sub or Dataflow",
+          "restored": true
+        },
+        {
+          "change": "same file holding `qip_storage::redis::RedisKeyValueStore`",
+          "failed": "production sources outside qip-storage name the Memorystore client",
+          "restored": true
+        }
+      ],
+      "commands": [
+        {
+          "run": "cargo test -p qip-kernel --test ledger_reading_lag",
+          "result": "test result: ok. 2 passed; 0 failed; 0 ignored"
+        },
+        {
+          "run": "cargo test -p qip-acceptance --test derived_copies",
+          "result": "test result: ok. 5 passed; 0 failed; 0 ignored"
+        }
+      ],
+      "remaining": "A production caller: qip-api's ledger obligations reader passing the applied desk-chain position (and the ledgerd read API exposing it) into Platform::observe_ledger_reading, as a patch for apps/qip-api and apps/qip-ledgerd. Mutation-verification of the 2026-11-14 derived_copies tests.",
+      "waits_on": "an apps patch (decision 33.333) for qip-api and qip-ledgerd",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-LEDGER-8141",
+      "claim": "STILL-PARTIAL",
+      "reason": "Built and proven in a scratch worktree, delivered as a patch (qip-ledgerd is an app, decision 33.333): ExportJob exports the state, verifies it against the refold of the history, compares with the newest manifest (refuses a ledger that has gone backwards and a clock that has), and writes the body and an HMAC-signed manifest with create-if-absent so nothing is ever replaced; manifests chain by the previous manifest's SHA-256; replay_balances rebuilds the balances from the store and the key alone and refuses a replaced body or another key; a loop started beside the consumers runs it on QIP_LEDGER_EXPORT_INTERVAL_SECS; the signing key is read only from a mounted file (a key in the environment is refused). The patch is NOT applied to this tree, and no bucket, secret or mount exists: the Terraform half (a retention-locked bucket, the key secret, the module wiring) is not built, so nothing writes to a locked GCS bucket yet. The watermark-chain comparison is partial: the manifest records the ledger's current watermark signature but does not walk the sharded watermark index.",
+      "code": [
+        "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch: qip-ledgerd src/export.rs (ExportJob, ExportManifest, replay_balances, spawn_export_loop), src/config.rs (ExportSettings, EXPORT_* variables), src/lib.rs (loop started in start_with_link), tests/store.rs"
+      ],
+      "caller": "qip-ledgerd lib.rs start_with_link -> export::spawn_export_loop -> ExportJob::export_once -> CloudStorageBlobStore::put_if_absent (the bucket named by QIP_LEDGER_EXPORT_BUCKET). With the patch applied.",
+      "tests": [
+        "qip-ledgerd::store::an_export_lands_in_the_blob_store_and_replays_to_the_balances_the_history_folds_to",
+        "qip-ledgerd::store::a_ledger_that_has_gone_backwards_does_not_sign_over_a_later_export",
+        "qip-ledgerd::store::an_export_job_with_no_signing_key_is_refused",
+        "qip-ledgerd::store::the_export_loop_writes_an_export_on_its_own_and_stops_when_told",
+        "qip-ledgerd::config::tests::the_export_settings_need_a_key_file_and_refuse_a_key_in_the_environment",
+        "qip-ledgerd::store::an_export_verifies_against_the_replayed_history_and_a_tampered_or_stale_one_is_refused (existing)"
+      ],
+      "mutations": [
+        {
+          "change": "export.rs: both put_if_absent results ignored",
+          "failed": "store.rs:2752 an export was written over an existing one",
+          "restored": true
+        },
+        {
+          "change": "export.rs replay_balances: digest comparison disabled",
+          "failed": "store.rs:2742 a replaced body replayed",
+          "restored": true
+        },
+        {
+          "change": "export.rs export_once: the gone-backwards refusal disabled",
+          "failed": "store.rs:2779 a ledger behind the newest export signed over it",
+          "restored": true
+        },
+        {
+          "change": "export.rs spawn_export_loop: export_once replaced by an error",
+          "failed": "store.rs:2816 the loop exported once at its first tick; left: 0",
+          "restored": true
+        },
+        {
+          "change": "config.rs: direct EXPORT_KEY refusal disabled",
+          "failed": "config.rs:986 a signing key in the environment was accepted",
+          "restored": true
+        }
+      ],
+      "commands": [
+        {
+          "run": "git apply --check docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+          "result": "exit 0 (APPLY-CHECK-OK)"
+        },
+        {
+          "run": "(patch applied in scratch worktree, own target dir) cargo test -p qip-ledgerd --no-fail-fast",
+          "result": "every binary 0 failed; 96 passed in total including lib 24, store 42, fabric 12"
+        },
+        {
+          "run": "(patch applied in scratch worktree) cargo clippy -p qip-ledgerd --all-targets -- -D warnings",
+          "result": "no warnings"
+        }
+      ],
+      "remaining": "Apply the patch. Build the Terraform half: a retention-locked bucket for ledger exports (modules/evidence builds one), a Secret Manager secret for the signing key mounted as a file, the ledgerd module's startup script setting QIP_LEDGER_EXPORT_BUCKET and QIP_LEDGER_EXPORT_KEY_FILE, objectCreator for the ledger's service account. Walk the sharded watermark index in the chain comparison. Mutation-verify the older export_state/verify_export tests (a mutation `verify_export` returning Ok first was not re-run here).",
+      "waits_on": "release-step apply of the patch; the owner's infrastructure decision for the bucket and secret; 33.17/33.169 ledgerd deploy",
+      "release_step_acts": [
+        "Apply wave1204-B27-R12-LEDGER-8141-export-job.patch (apps/qip-ledgerd, decision 33.333)",
+        "Declare the locked bucket, the key secret and the module wiring (see wave1210-release-step.md, R12-LEDGER-8141 section)"
+      ],
+      "post_deploy_check": "Not committed as a script. Described in wave1210-release-step.md: list ledger-exports/manifest- in the bucket, replay_balances the newest under the key, compare with the trial-balance route at the recorded chain position.",
+      "decisions_proposed": [
+        {
+          "decision": "Where signed ledger exports live: the evidence module's retention-locked bucket under a ledger-exports/ prefix, or a second locked bucket owned by the ledger.",
+          "reason": "The job writes through the BlobStore trait and needs only a bucket name. Reusing the evidence bucket shares a seven-year lock; a second bucket separates the ledger's retention and IAM.",
+          "effect": "Neither eases a control; a separate bucket is the more restrictive IAM reading."
+        }
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "gate": "cargo fmt --all --check",
+      "result": "exit 0 (FMT-OK) in the main tree; the scratch worktree's patched ledgerd files were not run through the workspace fmt gate"
+    },
+    {
+      "gate": "cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "Finished `dev` profile; exit=0, zero warnings (main tree, patch not applied)"
+    },
+    {
+      "gate": "cargo test -p qip-kernel --no-fail-fast",
+      "result": "1512 passed; 0 failed across every binary, exit=0"
+    },
+    {
+      "gate": "cargo test -p qip-survival --no-fail-fast",
+      "result": "46 passed; 0 failed, exit=0"
+    },
+    {
+      "gate": "cargo test -p qip-acceptance --no-fail-fast",
+      "result": "12 batches of up to 25 suites each (a single run filled the disk: 277 test binaries; each batch's qip-acceptance artefacts were cleaned after it), every batch exit 0: 1987 passed; 0 failed; 0 ignored across 277 test binaries; compliance_proof.rs: 8 passed; 0 failed; security.rs: test result: ok. 29 passed; 0 failed"
+    },
+    {
+      "gate": "patched scratch tree: cargo test -p qip-ledgerd --no-fail-fast",
+      "result": "96 passed; 0 failed across every binary"
+    },
+    {
+      "gate": "./scripts/check-dependencies.sh",
+      "result": "42 third-party package(s), all permitted"
+    },
+    {
+      "gate": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+    },
+    {
+      "gate": "paper boundary",
+      "result": "Intact. Terraform variables.tf refuses the live autonomy levels, AutonomyLevel::deployable stops qip-api/qip-fastbrain/qip-deepbrain on one, and qip-edge's Cell has no non-paper constructor with qip-cost-router's Determinism::Required arm returning a type that names no model rung: none touched; nothing here places an order, and every fill in the tests is paper."
+    }
+  ]
+}
