@@ -709,6 +709,7 @@ docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch

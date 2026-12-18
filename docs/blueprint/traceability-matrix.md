@@ -11,7 +11,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 
 | Measure | Count | Share of applicable |
 |---|---|---|
-| Blueprint completion (COMPLETE) | 603 | 39.7% |
+| Blueprint completion (COMPLETE) | 604 | 39.8% |
 | Implemented (behaviour exists in code) | 1378 | 90.8% |
 | Tested (a named test demonstrates it) | 1295 | 85.3% |
 | Integrated (reached from a composition root) | 953 | 62.8% |
@@ -20,9 +20,9 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 
 | Status | Requirements |
 |---|---|
-| COMPLETE | 603 |
+| COMPLETE | 604 |
 | DEPLOY-READY | 33 |
-| PARTIAL | 792 |
+| PARTIAL | 791 |
 | MISSING | 58 |
 | BLOCKED | 31 |
 | NEEDS-VALIDATION | 1 |
@@ -48,7 +48,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | [REASON](#reason) | 41 | 20 | 0 | 21 | 0 | 0 | 0 | 40 | 40 | 0 |
 | [AMBIENT](#ambient) | 48 | 31 | 0 | 17 | 0 | 0 | 0 | 48 | 47 | 9 |
 | [AGENCY](#agency) | 69 | 49 | 0 | 13 | 0 | 7 | 0 | 63 | 62 | 0 |
-| [MODEL](#model) | 81 | 34 | 1 | 43 | 2 | 1 | 0 | 78 | 74 | 0 |
+| [MODEL](#model) | 81 | 35 | 1 | 42 | 2 | 1 | 0 | 78 | 74 | 0 |
 | [QUANT](#quant) | 78 | 29 | 0 | 25 | 24 | 0 | 0 | 54 | 54 | 0 |
 | [EXPAND](#expand) | 68 | 32 | 0 | 35 | 1 | 0 | 0 | 66 | 65 | 3 |
 | [EVENT](#event) | 11 | 1 | 0 | 10 | 0 | 0 | 0 | 11 | 11 | 0 |
