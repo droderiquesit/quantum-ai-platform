@@ -11650,3 +11650,34 @@ fn the_tax_aware_agents_lines_sum_to_the_allocation_less_the_short_term_gain() -
     assert_eq!(sum, allocated - gain);
     Ok(())
 }
+
+#[test]
+fn every_grant_the_platform_issues_states_the_authority_block_of_its_universe() -> Result<()> {
+    // R12-GOV-6120 (ADR 0155 section 6, step one). A grant signed without the
+    // block cannot later be refused product or function it does not name, so
+    // the issuer states it before any cell is armed to require it. The
+    // classes are the universe's own, the functions the paper cell's two, and
+    // the leverage the exposure terms' default: one figure, not two.
+    let mut platform = platform()?;
+    let id = strategy();
+    register(platform.central_mut(), &id, CELL)?;
+    walk_to(platform.central_mut(), &id, GateStage::Pilot)?;
+    let issued = issue(platform.central_mut(), &id, CELL, start())?;
+    let bounds = issued
+        .envelope()
+        .bounds()
+        .expect("the grant states no authority block");
+    assert_eq!(bounds.product_classes, vec!["equity".to_string()]);
+    assert_eq!(
+        bounds.regulated_functions,
+        vec!["order_taking".to_string(), "routing".to_string()]
+    );
+    assert_eq!(
+        bounds.max_leverage,
+        qip_capital::envelope::ExposureTerms::default().max_leverage
+    );
+    // No instrument, no class: an empty universe states nothing, not an
+    // empty list that the constructor would refuse.
+    assert!(Platform::authority_bounds_for(&Universe::new())?.is_none());
+    Ok(())
+}

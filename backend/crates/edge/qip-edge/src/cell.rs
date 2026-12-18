@@ -10629,6 +10629,28 @@ impl Cell {
                         &used,
                     )
                 });
+                // ADR 0155 section 6, step three (R12-GOV-6120): the desk's
+                // envelope meets the authority bounds a directional order's
+                // does. A cycle leg is sent as routing, the mode `send`
+                // derives for it, so a grant that names order taking only
+                // refuses the cycle whole rather than let the desk perform a
+                // function nobody signed for.
+                let verdict = verdict.or_else(|| {
+                    self.desk.as_ref().and_then(|installed| {
+                        let desk = &installed.desk;
+                        let mut used = desk.utilisation().clone();
+                        used.gross_committed += pending;
+                        authority_verdict(
+                            self.config.authority_bounds_required,
+                            &self.config.product_classes,
+                            desk.envelope(),
+                            &intent.object_id,
+                            Some(notional),
+                            &used,
+                            qip_execution_engine::modes::ExecutionMode::Routing,
+                        )
+                    })
+                });
                 match verdict {
                     Some((gate, reason)) => {
                         self.refuse(report, gate, &reason, now);

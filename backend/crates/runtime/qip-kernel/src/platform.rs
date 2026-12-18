@@ -7158,6 +7158,7 @@ impl Platform {
         // listed from this instant: the earliest this process can say it
         // knew the name. A listing date the catalogue does not carry is not
         // invented here.
+        let authority = Self::authority_bounds_for(&universe)?;
         let mut universe_history = UniverseHistory::new();
         for object in universe.iter() {
             universe_history.list(object.object_id.clone(), object.symbol.clone(), now)?;
@@ -7347,6 +7348,11 @@ impl Platform {
             config.central.clone(),
         )?;
         central.attach_metrics(Arc::clone(&telemetry.metrics));
+        // R12-GOV-6120 (ADR 0155 section 6, step one): the issuer states the
+        // authority block in every grant it signs, before any cell is armed
+        // to require one. An empty universe states none rather than an
+        // empty class list, which `AuthorityBounds::new` refuses by design.
+        central.set_authority_bounds(authority);
 
         // The finder is configured for the usage the platform actually intends.
         // `Usage::Trade` is the strictest of the four, so a source registered
@@ -8535,6 +8541,39 @@ impl Platform {
             Some(summaries.join("; "))
         };
         (summary, problems)
+    }
+
+    /// The authority block the issuer states in every grant (R12-GOV-6120,
+    /// ADR 0155 sections B and 6). Leverage is the exposure terms' own
+    /// default, so the two claims about one ratio are one figure; product
+    /// classes are the asset classes of the instruments the universe lists,
+    /// spelled `AssetClass::as_str`; regulated functions are the execution
+    /// modes a paper cell derives (`Cell::send` derives order taking and
+    /// routing only), so a grant never authorises a function the paper
+    /// simulator cannot perform. `None` for an empty universe: no class is
+    /// not a class.
+    pub fn authority_bounds_for(
+        universe: &Universe,
+    ) -> Result<Option<qip_contracts::capital::AuthorityBounds>> {
+        let classes: std::collections::BTreeSet<String> = universe
+            .iter()
+            .map(|object| object.instrument_type.asset_class().as_str().to_string())
+            .collect();
+        if classes.is_empty() {
+            return Ok(None);
+        }
+        let functions = [
+            qip_execution_engine::modes::ExecutionMode::OrderTaking,
+            qip_execution_engine::modes::ExecutionMode::Routing,
+        ]
+        .map(|mode| mode.as_str().to_string())
+        .to_vec();
+        qip_contracts::capital::AuthorityBounds::new(
+            qip_capital::envelope::ExposureTerms::default().max_leverage,
+            classes.into_iter().collect(),
+            functions,
+        )
+        .map(Some)
     }
 
     /// Produce one cell's cycle whitelist and journal what was produced.
