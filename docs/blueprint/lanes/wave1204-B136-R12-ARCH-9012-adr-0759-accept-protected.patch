@@ -1,0 +1,32 @@
+diff --git a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
+index 6911299..cb85d63 100644
+--- a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
++++ b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
+@@ -1,11 +1,10 @@
+ # ADR 0759: The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split
+ 
+-- **Status**: Proposed 2026-12-18, for the owner. Drafted by wave 1204
+-  lane B132 and numbered by the orchestrator under decision 33.370
+-  (2026-12-18). Proposed for acceptance under decision 33.13
+-  (2026-12-10, "Accept ADR splitting cognitive services out of qip-kernel").
+-  The accepted status line and the index row in `docs/adr/README.md` are the
+-  protected patch at release; this lane does not allocate the number.
++- **Status**: Accepted under decision 33.13 (2026-12-10, "Accept ADR
++  splitting cognitive services out of qip-kernel"), applied at the release
++  step. Drafted by wave 1204 lane B132 and numbered by the orchestrator under
++  decision 33.370 (2026-12-18); accepted by the protected patch
++  `wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch`.
+ - **Date**: 2026-12-18
+ - **Supersedes**: nothing.
+ - **Related**: ADR 0091 (the planes are binaries composed from library
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index b61232e..9b9790e 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -380,5 +380,5 @@ both did it.
+ | [0725](0725-an-ambient-brain-covers-a-scope-only-through-a-finding-the-deep-brain-composes-from-its-sweep-the-brain-registry-records-and-does-not-cover-and-the-desks-scopes-keep-their-tests.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — An ambient brain covers a scope only through a finding the deep brain composes from its sweep; the brain registry records and does not cover; the desk's scopes keep their tests |
+ | [0747](0747-a-blind-spot-halves-the-graded-weight-the-self-model-states-its-uncertainty-and-the-capability-boundary-is-drawn-per-instrument.md) | *Proposed 2026-11-28, for the owner* — A blind spot halves the graded weight, the self-model states its uncertainty and journals it as a change record, and the capability boundary is drawn per instrument |
+ | [0748](0748-on-memory-storage-the-fast-brains-log-is-bounded-at-a-quarter-of-its-container-and-replays-from-a-checkpoint-not-from-genesis.md) | *Proposed 2026-11-28, for the owner* — On memory storage the fast brain's log is bounded at a quarter of its container (512 MiB of 2 GiB), releases its oldest records as whole ranges, and replays from a checkpoint, not from genesis |
+-| [0759](0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md) | *Proposed 2026-12-18, for the owner* — The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split |
++| [0759](0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md) | *Accepted* under decision 33.13 — The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split |
+ | [0760](0760-production-declares-two-disabled-shadow-execution-regions-and-holds-the-third-amending-adr-0035-for-prod-only.md) | *Proposed 2026-12-18, for the owner* — Production declares two disabled shadow execution regions and holds the third, amending ADR 0035 for prod only |
