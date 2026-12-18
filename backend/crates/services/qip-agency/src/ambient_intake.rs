@@ -323,6 +323,7 @@ impl AmbientIntake {
                 )]),
                 permitted_jurisdictions: vec![config.jurisdiction.clone()],
                 conduct_rules: MANDATORY_RULES.iter().map(|r| (*r).to_string()).collect(),
+                externality_findings: Vec::new(),
             },
             tools: vec![ToolRegistration {
                 tool: DRAFT_TOOL.to_string(),

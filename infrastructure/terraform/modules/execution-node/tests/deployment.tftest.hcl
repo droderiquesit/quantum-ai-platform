@@ -64,6 +64,22 @@ run "a_value_that_would_write_a_second_line_into_node_env_is_refused" {
   expect_failures = [var.environment]
 }
 
+# R12-RISK-4101 (ADR 0155 section 14): the node names its build identity file,
+# and the script refuses to start on an image that does not carry it.
+run "the_node_is_given_its_build_identity_file_and_refuses_an_image_without_it" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_BUILD_IDENTITY_FILE=/etc/qip/build-identity\n")
+    error_message = "node.env does not carry QIP_BUILD_IDENTITY_FILE, so a build set could never be compared with this node's build."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "[ -r /etc/qip/build-identity ] || fail")
+    error_message = "the startup script does not stop on an image without the build identity file."
+  }
+}
+
 # Items 10 and 12: the node verifies against the baked trust bundle, speaks
 # mutual TLS on a CA Service workload certificate, and holds no shared key —
 # neither fetched nor named.

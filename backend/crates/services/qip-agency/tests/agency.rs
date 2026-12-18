@@ -509,7 +509,7 @@ use qip_agency::autonomy::{ActionPolicy, Authority, WIDEN_AUTHORITY};
 use qip_agency::causal::{Direction, Objective, Scenario, StructuralLink, StructuralModelDecl};
 use qip_agency::conduct_brain::{
     CommunicationDraft, ConductPolicy, Disclosure, EvidenceCitation, EvidenceDecl,
-    EvidenceManifest, HoldingsList, POSITION_DISCLOSURE,
+    EvidenceManifest, ExternalityFinding, HoldingsList, POSITION_DISCLOSURE,
 };
 use qip_agency::engine::{
     Adapter, Alternative, Decision, EdgeDecl, Execution, Gated, Governance, LearningOutcome,
@@ -1009,6 +1009,7 @@ fn guard_decl() -> GuardDecl {
                 .iter()
                 .map(|r| r.to_string())
                 .collect(),
+            externality_findings: Vec::new(),
         },
         tools: vec![ToolRegistration {
             max_actions_per_window: 10,
@@ -2112,6 +2113,97 @@ fn a_candidate_is_simulated_once_per_model_and_per_scenario_the_composition_root
     assert!(err.to_string().contains("already declares"), "{err}");
 }
 
+// ---- R12-RISK-4103: overclaiming and externality, through the engine's guard -----
+
+fn confident_manifest(confidence_bps: Option<i64>) -> Arc<EvidenceManifest> {
+    Arc::new(
+        EvidenceManifest::new(vec![EvidenceDecl {
+            id: "spread-series-1".into(),
+            source_id: "venue-feed".into(),
+            statement: SPREAD_STATEMENT.into(),
+            confidence_bps,
+        }])
+        .unwrap(),
+    )
+}
+
+/// Runs the desk's request through a guard and returns whether the adapter
+/// was called and the withheld reason, if any.
+fn run_guarded(decl: GuardDecl, manifest: Option<Arc<EvidenceManifest>>) -> (usize, String) {
+    let policy = narrow();
+    let mut guard = ActionGuard::from_decl(decl).unwrap();
+    if let Some(manifest) = manifest {
+        guard = guard.with_evidence(manifest);
+    }
+    let mut plain = request();
+    plain.guards = None;
+    let mut adapter = Counting::default();
+    let report = run_with(plain, Some(&policy), Some(&mut guard), &mut adapter).unwrap();
+    let reason = match report.outcome {
+        Outcome::Executed(_) => String::new(),
+        other => format!("{other:?}"),
+    };
+    (adapter.calls.len(), reason)
+}
+
+#[test]
+fn a_citation_claiming_more_confidence_than_the_platform_recorded_withholds_the_plan_before_any_adapter_call()
+ {
+    // Premise: the citation claims 9000 bps and a record stating 9000 sends.
+    let (calls, reason) = run_guarded(cited_decl(), Some(confident_manifest(Some(9000))));
+    assert_eq!((calls, reason.as_str()), (1, ""), "premise: within is sent");
+    // A record that states no confidence leaves the axis unchecked and sends:
+    // the check refuses only on a recorded bound, never on its absence.
+    let (calls, reason) = run_guarded(cited_decl(), Some(confident_manifest(None)));
+    assert_eq!(
+        (calls, reason.as_str()),
+        (1, ""),
+        "premise: unrecorded sends"
+    );
+
+    let (calls, reason) = run_guarded(cited_decl(), Some(confident_manifest(Some(8999))));
+    assert_eq!(calls, 0, "no adapter call: {reason}");
+    assert!(
+        reason.contains("overclaiming") && reason.contains("above the 8999 bps"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_draft_naming_a_subject_with_a_recorded_externality_is_withheld_unless_it_carries_the_disclosure()
+ {
+    let finding = |subject: &str| ExternalityFinding {
+        subject: subject.into(),
+        externality: "thin-book participants widen their quotes".into(),
+        reason: "operator review of venue-a, recorded".into(),
+    };
+    let mut decl = guard_decl();
+    decl.conduct.externality_findings = vec![finding("venue-a")];
+    let (calls, reason) = run_guarded(decl, None);
+    assert_eq!(calls, 0, "no adapter call: {reason}");
+    assert!(
+        reason.contains("externality") && reason.contains("thin-book participants"),
+        "{reason}"
+    );
+
+    // Premise-and-contrast: the same finding, the draft carrying the
+    // disclosure with text, is sent; so is a draft naming another subject.
+    let mut decl = guard_decl();
+    decl.conduct.externality_findings = vec![finding("venue-a")];
+    decl.communications
+        .get_mut("quoter")
+        .unwrap()
+        .disclosures
+        .push(Disclosure {
+            kind: "externality".into(),
+            text: "Quoting here may widen thin-book participants' quotes".into(),
+        });
+    assert_eq!(run_guarded(decl, None).0, 1, "disclosed is sent");
+    let mut decl = guard_decl();
+    decl.conduct.externality_findings = vec![finding("venue-z")];
+    assert_eq!(run_guarded(decl, None).0, 1, "another subject is sent");
+}
+
 // ---- R12-AGENCY-1056 / 1057: citations resolved against the platform's record -----
 
 const SPREAD_STATEMENT: &str = "quoted spreads on venue-a are wider than the desk target";
@@ -2122,6 +2214,7 @@ fn spread_manifest(source: &str) -> Arc<EvidenceManifest> {
             id: "spread-series-1".into(),
             source_id: source.into(),
             statement: SPREAD_STATEMENT.into(),
+            confidence_bps: None,
         }])
         .unwrap(),
     )
@@ -2210,6 +2303,7 @@ fn an_evidence_manifest_refuses_a_blank_or_repeated_record() {
         id: id.into(),
         source_id: source.into(),
         statement: statement.into(),
+        confidence_bps: None,
     };
     assert!(
         EvidenceManifest::new(vec![record("a", "s", "x")]).is_ok(),
