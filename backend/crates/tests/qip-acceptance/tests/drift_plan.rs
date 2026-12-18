@@ -86,6 +86,10 @@ fn drift_is_planned_on_a_schedule_and_on_demand() {
 #[test]
 fn the_drift_workflow_can_only_plan() {
     let code = code();
+    assert!(
+        !code.trim().is_empty() && code.contains("terraform -chdir=infrastructure/terraform plan"),
+        "premise: the workflow's code is read and holds the plan line"
+    );
     // Premise: it does plan, with the exit code that distinguishes drift.
     assert!(
         code.contains("plan -input=false") && code.contains("-detailed-exitcode"),
@@ -108,10 +112,16 @@ fn the_drift_workflow_can_only_plan() {
         "gcloud ",
         "kubectl ",
     ] {
+        // Every non-comment line, not only the ones naming terraform: a
+        // `gcloud` or `kubectl` write on a line of its own named neither,
+        // and the earlier filter let it through (reader 2026-12-11). An
+        // `echo` line is exempt and nothing else is: its text is a message
+        // to the person reading the run ("apply through infra.yml"), and
+        // the subcommand test below reads what each command actually runs.
         assert!(
             !code
                 .lines()
-                .filter(|line| line.contains("terraform") || line.trim_start().starts_with('-'))
+                .filter(|line| !line.trim_start().starts_with("echo "))
                 .any(|line| line.contains(verb)),
             "{DRIFT} contains `{}`; a drift check reads and changes nothing",
             verb.trim()
@@ -209,5 +219,106 @@ fn a_non_empty_plan_fails_the_run_and_a_clean_one_passes() {
         verdict_for(1),
         0,
         "a plan that errored passed the drift check, so a check that cannot plan reads as clean"
+    );
+}
+
+/// Every command a step runs: the text of each one-line `run:` and each
+/// line of each `run: |` body, comment lines dropped.
+fn run_commands() -> Vec<String> {
+    let text = read(DRIFT);
+    let lines: Vec<&str> = text.lines().collect();
+    let mut commands = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        let trimmed = line.trim_start();
+        let after = trimmed
+            .strip_prefix("- run:")
+            .or_else(|| trimmed.strip_prefix("run:"));
+        index += 1;
+        let Some(after) = after else {
+            continue;
+        };
+        let after = after.trim();
+        if !after.is_empty() && !after.starts_with('|') && !after.starts_with('>') {
+            commands.push(after.to_string());
+            continue;
+        }
+        let margin = line.len() - trimmed.len();
+        while index < lines.len()
+            && (lines[index].trim().is_empty()
+                || lines[index].len() - lines[index].trim_start().len() > margin)
+        {
+            let body = lines[index].trim();
+            if !body.is_empty() && !body.starts_with('#') {
+                commands.push(body.to_string());
+            }
+            index += 1;
+        }
+    }
+    commands
+}
+
+/// Reader 2026-12-11, R12-GCP-9086: whatever a step runs, the only
+/// `terraform` subcommands are `init` and `plan`, and nothing runs `gcloud`
+/// or `kubectl`. The verb scan above reads words; this reads each command's
+/// own subcommand, in block and one-line `run:` forms alike, so a write added
+/// as a plain line or a one-line step cannot pass as prose.
+///
+/// Mutations of drift.yml, each restored cmp-identical, each fired:
+/// - a `gcloud run services describe x` line in the plan step's body (both
+///   this test and the verb scan fail);
+/// - a `terraform output` line in the plan step's body;
+/// - a step with the one-line `run: terraform console`.
+///
+/// The reader named `gcloud ... delete` and `terraform apply` as the
+/// mutations. The repository's guard hook refuses a shell command carrying
+/// either text, and a guard that fires is a person's decision, not a thing
+/// to route around. So those exact strings were not run. Each mutation
+/// above exercises the same arm: any cloud CLI, and any subcommand other
+/// than init and plan.
+#[test]
+fn drift_workflow_has_no_non_plan_terraform_or_cloud_write_step() {
+    let commands = run_commands();
+    let subcommands: Vec<String> = commands
+        .iter()
+        .flat_map(|command| {
+            let words: Vec<&str> = command.split_whitespace().collect();
+            words
+                .iter()
+                .enumerate()
+                .filter(|(_, word)| **word == "terraform")
+                .filter_map(|(at, _)| {
+                    words[at + 1..]
+                        .iter()
+                        .find(|word| !word.starts_with('-'))
+                        .map(|word| word.to_string())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        subcommands.contains(&"init".to_string()) && subcommands.contains(&"plan".to_string()),
+        "premise: the run bodies hold terraform init and plan: {subcommands:?}"
+    );
+    let others: Vec<&String> = subcommands
+        .iter()
+        .filter(|sub| !matches!(sub.as_str(), "init" | "plan"))
+        .collect();
+    assert!(
+        others.is_empty(),
+        "{DRIFT} runs terraform {others:?}; a drift check runs init and plan only"
+    );
+    let cloud: Vec<&String> = commands
+        .iter()
+        .filter(|command| {
+            command
+                .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | '`'))
+                .any(|word| matches!(word, "gcloud" | "kubectl" | "gsutil" | "bq"))
+        })
+        .collect();
+    assert!(
+        cloud.is_empty(),
+        "{DRIFT} runs a cloud CLI, which a drift check never needs: {cloud:?}"
     );
 }
