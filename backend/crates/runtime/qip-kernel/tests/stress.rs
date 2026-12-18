@@ -1141,6 +1141,45 @@ fn a_distribution_shift_the_cycle_measured_narrows_the_sizing_budget() -> Result
     Ok(())
 }
 
+/// R12-RISK-4112: the dissent recorded for a thesis narrows the construction
+/// that sizes it and is forgotten once it has, so a later construction over
+/// the same hypothesis id is not narrowed by a panel from a cycle ago. The
+/// grant reads what the last construction took (`last`), not the signal, so
+/// nothing in the grant tests notices a signal that is never forgotten.
+///
+/// Mutation: make `ConfidenceSignals::forget_theses` forget nothing; the
+/// second reading still narrows.
+#[test]
+fn dissent_narrows_the_construction_that_sizes_the_thesis_and_is_then_forgotten() -> Result<()> {
+    use qip_kernel::confidence::Trigger;
+    let mut platform = platform()?;
+    let narrowed_by_dissent = |platform: &Platform| -> Result<bool> {
+        Ok(platform
+            .confidence_signals()
+            .decide(&[view("AAA")])?
+            .contractions
+            .iter()
+            .any(|c| c.trigger == Trigger::Disagreement))
+    };
+    assert!(
+        !narrowed_by_dissent(&platform)?,
+        "premise: an undisputed thesis is not narrowed"
+    );
+    platform
+        .confidence_signals_mut()
+        .observe_dissent(&view("AAA").hypothesis_id, 3, 4);
+    assert!(
+        narrowed_by_dissent(&platform)?,
+        "premise: the recorded dissent narrows the thesis"
+    );
+    platform.construct_survival_for_grant(&[view("AAA")], start())?;
+    assert!(
+        !narrowed_by_dissent(&platform)?,
+        "the dissent outlived the construction that sized the thesis"
+    );
+    Ok(())
+}
+
 // --- the confidence and risk lanes act without the forecast's consent ------
 
 /// R12-RISK-10192: "Hedge and Confidence services can reduce or veto strategy
