@@ -241,3 +241,56 @@ run "a_misspelt_execution_zone_is_refused_rather_than_placed" {
 
   expect_failures = [var.zones]
 }
+
+# R12-SEC-9064: the scout zone may have a network of its own. Paired: set, it
+# lands there and nothing else moves; null, it stays on Service; and a scout
+# network that is one of the other three is refused.
+run "a_scout_network_places_only_the_ingestion_discovery_zone" {
+  command = plan
+
+  variables {
+    scout_network_id = "projects/tz-three-networks-harness/global/networks/scout"
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+      "cognition"           = { region = "us-east4", subnet_cidr = "10.90.3.0/24" }
+    }
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.zone["ingestion-discovery"].network == "projects/tz-three-networks-harness/global/networks/scout"
+    error_message = "The ingestion-discovery zone is not on the scout network."
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.zone["cognition"].network == "projects/tz-three-networks-harness/global/networks/service"
+    error_message = "A scout network moved a zone other than ingestion-discovery."
+  }
+}
+
+run "without_a_scout_network_ingestion_discovery_stays_on_service" {
+  command = plan
+
+  variables {
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+    }
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.zone["ingestion-discovery"].network == "projects/tz-three-networks-harness/global/networks/service"
+    error_message = "With no scout network the zone left the Service network."
+  }
+}
+
+run "a_scout_network_that_is_the_service_network_is_refused" {
+  command = plan
+
+  variables {
+    scout_network_id = "projects/tz-three-networks-harness/global/networks/service"
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+    }
+  }
+
+  expect_failures = [var.scout_network_id]
+}
