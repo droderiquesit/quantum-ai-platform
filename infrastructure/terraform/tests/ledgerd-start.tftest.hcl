@@ -91,6 +91,15 @@ run "a_ledger_is_planned_with_every_setting_the_binary_requires" {
     condition     = contains(keys(module.secrets.secret_ids), "qip-fabric-token-ledgerd")
     error_message = "The ledger's own broker-token secret is not created, so its startup fetch has nothing to read."
   }
+
+  # The stream is chosen from the committed catalogue by its QoS class, so a
+  # catalogue edit cannot point the ledger at a stream it does not book. Until
+  # this assertion the run passed with the filter changed to the control
+  # stream's class: nothing pinned which stream the ledger was handed.
+  assert {
+    condition     = local.ledger_fabric_stream == "reflex-outcomes.local"
+    error_message = "The ledger is handed a stream other than the catalogue's one P1 outcomes stream, reflex-outcomes.local."
+  }
 }
 
 run "no_ledger_token_secret_exists_without_a_ledger" {
