@@ -1,0 +1,395 @@
+{
+ "lane": "B132",
+ "branch": "wave1204-B132",
+ "base": "31a52abef",
+ "rows": [
+  {
+   "id": "R12-COVERAGE-7149",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "Paper boundary intact: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are untouched; nothing here places an order. The earlier claim had no independence drill. Now: scenarios/independent-lane-deploy.json starts qip-edge-node alone (no broker, no brain address) and the harness run is `met` (rto_ms=5; recorded in docs/ops/game-days/results/2026-12-18-independent-lane-deploy.json); node-independence.mjs repeats the same running checks against a node's loopback health port and statically refuses any brain endpoint in main.rs, pass.rs or startup.sh.tftpl. l6-node-prereqs-protected is obsolete (its lines are already in dev tfvars; it no longer applies) so that reader item closes by removal, not by regeneration. The reader's 'arch_001' item is met by a new suite, since arch_001_independent_reflex.rs is a guard suite lanes cannot edit.",
+   "code": [
+    "scripts/game-day/scenarios/independent-lane-deploy.json",
+    "scripts/game-day/node-independence.mjs",
+    "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs",
+    "docs/ops/game-days/results/2026-12-18-independent-lane-deploy.json",
+    "docs/ops/game-days/README.md"
+   ],
+   "caller": "harness.mjs run starts the real qip-edge-node binary from the scenario; node-independence.mjs is the post-deploy caller against newyork-1's loopback health port",
+   "tests": [
+    "scripts/game-day/node-independence.spec.mjs (7)",
+    "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs (4)",
+    "scripts/game-day/harness.test.mjs imports the spec"
+   ],
+   "mutations": [
+    {
+     "change": "after > before -> >=",
+     "failed": "a node whose passes stall because it waits on a brain fails; full check",
+     "restored": true
+    },
+    {
+     "change": "halted === 0 -> true",
+     "failed": "a node halted for a missing brain fails",
+     "restored": true
+    },
+    {
+     "change": "comment filter removed from brainReferences",
+     "failed": "the committed node configuration names no brain...",
+     "restored": true
+    },
+    {
+     "change": "unreachable-node status check disabled",
+     "failed": "unreachable node; non-loopback refused",
+     "restored": true
+    },
+    {
+     "change": "unexposed-series detail removed",
+     "failed": "unreachable node and unexposed series (needed an added detail assertion)",
+     "restored": true
+    },
+    {
+     "change": "scenario: judged series renamed qip_edge_work_passes_missing",
+     "failed": "harness verdict missed: series not exposed",
+     "restored": true
+    },
+    {
+     "change": "scenario env gains QIP_DEEPBRAIN_URL",
+     "failed": "the_independence_drill_starts_the_node_alone...",
+     "restored": true
+    },
+    {
+     "change": "startup.sh.tftpl gains QIP_FASTBRAIN_URL",
+     "failed": "the_deployed_node_is_told_no_fast_or_deep_brain_endpoint",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "node --test scripts/game-day/harness.test.mjs scripts/agent-guard.test.mjs",
+     "result": "# pass 121 # fail 0"
+    },
+    {
+     "run": "node scripts/game-day/harness.mjs run --scenario scripts/game-day/scenarios/independent-lane-deploy.json --bin backend/target/debug",
+     "result": "independent-lane-deploy: met (rto_ms=5, rpo_records=null)"
+    }
+   ],
+   "remaining": "Run against a deployed node.",
+   "waits_on": "newyork-1 deployed (decision 33.192, owner)",
+   "release_step_acts": [
+    "Deploy newyork-1 per 33.192 (execution_nodes_enabled flip is the owner's)"
+   ],
+   "post_deploy_check": "node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<health port> (read-only; exit 0 only when passes rise, node not halted, no brain endpoint in config)",
+   "decisions_proposed": [],
+   "notes": "scenarios/broker-loss.json lacks QIP_DEPLOYMENT and its node refuses to start ('QIP_DEPLOYMENT must be set'); frozen-sink.json carries it. Found, not fixed (outside these rows)."
+  },
+  {
+   "id": "R12-COVERAGE-7184",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are untouched; nothing here places an order. Built: ambient-storm.mjs, which reads deep brain, node and ledger /metrics twice and fails on no storm, no work in the window, p99 decision latency over 50 ms, p99.9 ledger commit over 100 ms, a halted node, an unreachable target or a missing series; bounds in ambient-storm-bounds.json, held equal to the committed critical-path SLOs by ambient_game_day.rs (named bounds_are_committed_and_driver_refuses_a_breach). The 33.169 protected patches already exist (wave1204-B80-* and B28) and were not rewritten.",
+   "code": [
+    "scripts/game-day/ambient-storm.mjs",
+    "scripts/game-day/ambient-storm-bounds.json",
+    "backend/crates/tests/qip-acceptance/tests/ambient_game_day.rs"
+   ],
+   "caller": "operator or release step runs the driver against loopback proxies of the deployed services",
+   "tests": [
+    "scripts/game-day/ambient-storm.spec.mjs (10)",
+    "backend/crates/tests/qip-acceptance/tests/ambient_game_day.rs (3)"
+   ],
+   "mutations": [
+    {
+     "change": "storm check made vacuous",
+     "failed": "a window with no ambient work fails",
+     "restored": true
+    },
+    {
+     "change": "total = b.count (not delta)",
+     "failed": "8 tests",
+     "restored": true
+    },
+    {
+     "change": "quantile slackened by 0.002",
+     "failed": "ledger p99.9 boundary",
+     "restored": true
+    },
+    {
+     "change": "first bucket at or above bound instead of last at or below",
+     "failed": "coarse histogram refused",
+     "restored": true
+    },
+    {
+     "change": "work-in-window check removed",
+     "failed": "ran nothing in the window",
+     "restored": true
+    },
+    {
+     "change": "halted check made true",
+     "failed": "a halted node fails",
+     "restored": true
+    },
+    {
+     "change": "missing-storm-series branch removed",
+     "failed": "series not exposed (after adding a detail assertion)",
+     "restored": true
+    },
+    {
+     "change": "EQUIVALENT: first-read unreadable early return removed",
+     "failed": "none; the second read returns the same refusal",
+     "restored": true
+    },
+    {
+     "change": "bounds: reflex bound 50 -> 500; ledger quantile .999 -> .99; SLO 100 -> 150 ms; series renamed; driver `ok: true`",
+     "failed": "ambient_game_day.rs, each",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "node --test scripts/game-day/ambient-storm.spec.mjs",
+     "result": "# pass 10 # fail 0"
+    }
+   ],
+   "remaining": "(1) qip-ledgerd serves /metrics only behind mutual TLS (ADR 0112), so the ledger leg of the driver needs a local forwarder presenting the workload certificate; none is committed. (2) The deep brain has no door an outside caller can push ambient events through, so the driver observes the storm its own sweep produces (window >= one sweep); it cannot inject one. (3) Nothing is deployed: deepbrain/ledgerd/paper node deployment waits on the existing 33.169 and 33.192 patches. (4) A run against the deployment, quoted.",
+   "waits_on": "ledgerd and node deployed (33.169, 33.192); an mTLS metrics path for the ledger",
+   "release_step_acts": [
+    "apply the existing wave1204-B80 and B28 ledgerd patches and the node patch (33.169, 33.192)"
+   ],
+   "post_deploy_check": "node scripts/game-day/ambient-storm.mjs --deepbrain ... --node ... --ledger ... --window-ms 600000 (blocked on remaining 1)",
+   "decisions_proposed": [
+    "Proposed: ledgerd exposes its Prometheus exposition on a loopback-only plaintext port (readiness-free, metrics only) so a post-deploy driver and the Ops Agent can read it without a client certificate. Most restrictive meanwhile: not built; /metrics stays behind mTLS."
+   ]
+  },
+  {
+   "id": "R12-FINOPS-8040",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "Paper boundary intact: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are untouched; nothing here places an order. All four reader items closed. (1) The snapshot schedule attaches from the node's own instance template (disk resource_policies from journal_snapshot_policy, both templates; root passes module.backup.snapshot_schedule_id only in the backup module's region), so no per-disk command is needed. (2) scripts/post-deploy/verify-node-disk.sh asserts hyperdisk-balanced and the environment's journal-snapshots policy on every qip_journal disk, 7 mutation-checked tests. (3) l6-node-prereqs-protected is already in the tree and obsolete. (4) NVME: a test patch applied after the B12 image.yml patch.",
+   "code": [
+    "infrastructure/terraform/modules/execution-node/{main,variables}.tf",
+    "infrastructure/terraform/modules/backup/outputs.tf",
+    "infrastructure/terraform/main.tf",
+    "infrastructure/terraform/outputs.tf",
+    "scripts/post-deploy/verify-node-disk.sh"
+   ],
+   "caller": "module.execution_node in the root passes the schedule to both instance templates; verify-node-disk.sh is the post-deploy caller",
+   "tests": [
+    "modules/execution-node/tests/snapshot.tftest.hcl (4 runs)",
+    "backend/crates/tests/qip-acceptance/tests/node_journal_snapshot.rs (3)",
+    "scripts/post-deploy/verify-node-disk.spec.mjs (7)",
+    "wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch: image_guest_os_features.rs (2) on the patched tree"
+   ],
+   "mutations": [
+    {
+     "change": "template disk resource_policies = []",
+     "failed": "a_schedule_in_the_nodes_region_is_attached...",
+     "restored": true
+    },
+    {
+     "change": "region validation weakened",
+     "failed": "a_schedule_from_another_region_is_refused_at_plan",
+     "restored": true
+    },
+    {
+     "change": "standby disk loses the policy; root passes null; regex weakened",
+     "failed": "the three node_journal_snapshot tests, one each",
+     "restored": true
+    },
+    {
+     "change": "verify script: type check, policy select, env literal, empty-list check, first-disk-only loop",
+     "failed": "one named test each (env literal needed a seventh test)",
+     "restored": true
+    },
+    {
+     "change": "image.yml NVME removed; pin NVME removed (scratch worktree)",
+     "failed": "the_baked_image_declares_nvme...",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "terraform test (infrastructure/terraform)",
+     "result": "Success! 173 passed, 0 failed."
+    },
+    {
+     "run": "terraform test (modules/execution-node)",
+     "result": "Success! 83 passed, 0 failed."
+    },
+    {
+     "run": "terraform validate",
+     "result": "Success! The configuration is valid."
+    }
+   ],
+   "remaining": "Bake and boot on a real node.",
+   "waits_on": "node image rebake and newyork-1 deploy (33.143, 33.192)",
+   "release_step_acts": [
+    "apply wave1204-B12-R12-FINOPS-8040-protected.patch, then wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch",
+    "rebake the node image"
+   ],
+   "post_deploy_check": "PROJECT=... REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh",
+   "decisions_proposed": [],
+   "notes": "A schedule is regional; a node outside the backup module's region gets null and still needs its own regional schedule (disaster-recovery.md and the attachment command are unchanged for that case)."
+  },
+  {
+   "id": "R12-GCP-8035",
+   "claim": "STILL-PARTIAL",
+   "reason": "Paper boundary intact: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are untouched; nothing here places an order. Two of three regions built. Declaring tokyo-1 in asia-northeast1 fails the committed data-residency guard (R12-GOV-10004: infrastructure.rs refuses any tfvars region outside the US/EU set, reproduced in a scratch run), and decision 33.174 itself says no journal data leaves the US without the ADR 0393 d4 review; no ruling reconciles that with 33.153, so the most restrictive reading is built: newyork-1 (us-east4) and london-1 (europe-west2) declared disabled, APAC held.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch (prod tfvars, ADR 0035 status)",
+    "docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-guard-protected.patch (infrastructure.rs guard, release_step_patches.rs assertion; applies after B85)",
+    "docs/blueprint/lanes/wave1204-B132-adr-prod-execution-regions.md",
+    "infrastructure/terraform/tests/prod-execution-regions.tftest.hcl"
+   ],
+   "caller": "the root module's execution_node for_each (declared entries create nothing while the flag is off); the planned harness drives it",
+   "tests": [
+    "tests/prod-execution-regions.tftest.hcl (4 runs, committed)",
+    "patched tree with B85's infra hunk: infrastructure 197, gitops 55, gcp_placement 9 passed"
+   ],
+   "mutations": [
+    {
+     "change": "unconditional for_each; distinct-subnet check; boot_image check; allocation check",
+     "failed": "one named run each",
+     "restored": true
+    },
+    {
+     "change": "prod tfvars: region moved, enabled=true, third node added (patched scratch tree)",
+     "failed": "adr_0035_authorises... each",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check regions patch on HEAD",
+     "result": "ok (alone)"
+    },
+    {
+     "run": "git apply --check guard patch after B85 infrastructure.rs hunk",
+     "result": "ok; fails on HEAD alone by design"
+    }
+   ],
+   "remaining": "APAC region (tokyo-1); ADR numbering and acceptance; a real prod plan.",
+   "waits_on": "a residency ruling for a disabled simulated node outside the US/EU set; orchestrator ADR number; prod project (project_id is 'unprovisioned', and infra.yml/deploy.yml refuse prod)",
+   "release_step_acts": [
+    "number and accept the ADR draft; apply the regions patch, then (after B85) the guard patch, in one release"
+   ],
+   "post_deploy_check": "none possible: prod is refused by both workflows; the committed read is the planned harness, which plans the same declaration under mocked providers",
+   "decisions_proposed": [
+    "Proposed ruling: a prod execution node entry that is disabled, shadow, simulated, with no image and no allocation, holds no data and may be declared outside the US/EU set, but only after a residency review ADR names that region and the guard's exception is written in the same change, scoped to execution_nodes keys. Until then APAC is a held slot.",
+    "Proposed: how a prod plan is read is the planned harness (mocked providers, no credential); a real plan is a person's act after prod is provisioned."
+   ]
+  },
+  {
+   "id": "R12-ARCH-9012",
+   "claim": "DEPLOY-READY",
+   "reason": "Paper boundary intact: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are untouched; nothing here places an order. ADR draft records the three central brains over qip-kernel as the decomposition, no further split, no new cost, reopened only by a later ADR with a measured need, citing the api/fastbrain/deepbrain RunService scaling blocks. cognitive_decomposition.rs makes the inspection repeatable. The lane does not allocate the ADR number, so the index row and Accepted status line cannot be a patch yet (reader item 2 cannot be closed in the tree; the orchestrator numbers the draft, then the protected patch is mechanical).",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B132-adr-specialist-brain-decomposition.md",
+    "backend/crates/tests/qip-acceptance/tests/cognitive_decomposition.rs"
+   ],
+   "caller": "the three catalogue binaries' RunService manifests the suite reads",
+   "tests": [
+    "cognitive_decomposition.rs (3)"
+   ],
+   "mutations": [
+    {
+     "change": "fourth binary in catalogue.tf; identical scaling on all three; [[bin]] renamed in qip-fastbrain",
+     "failed": "one named test each",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test cognitive_decomposition",
+     "result": "test result: ok. 3 passed; 0 failed"
+    }
+   ],
+   "remaining": "",
+   "waits_on": "",
+   "release_step_acts": [
+    "orchestrator numbers the ADR draft; protected patch adds the docs/adr/README.md row and the Accepted status (decision 33.13)",
+    "dev deploy of the base services"
+   ],
+   "post_deploy_check": "existing deploy.yml + apps proof that qip-dev-api, qip-dev-fastbrain, qip-dev-deepbrain are Synced and Healthy",
+   "decisions_proposed": [
+    "Proposed: ADR number to be claimed by the orchestrator for the specialist-brain decomposition draft."
+   ]
+  },
+  {
+   "id": "R12-ARCH-9071",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "Paper boundary intact: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are untouched; nothing here places an order. l6-arch-9071-protected is already applied (policy lists the four guard suites; agent-guard.test.mjs holds them equal to CODEOWNERS) and is in no carry list (grep of wave1210-release-step.md finds none), so item 1 closes by that fact. Item 2: agent-boundary-selfcheck.mjs asks the real judgeChange four questions per CODEOWNERS guard suite (16 rows); a protected patch adds a workflow_dispatch trigger and a job to agent-boundary.yml, and is on the release workflow sequence. Item 3: wave1210-release-step.md now names the review (writer APPROVED on the head SHA) and the run (agent boundary + guard-suite refusal self-check) that stand in for owner approval.",
+   "code": [
+    "scripts/agent-boundary-selfcheck.mjs",
+    "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+    "docs/blueprint/lanes/wave1210-release-step.md"
+   ],
+   "caller": "agent-boundary.yml job guard-suite-refusal (after patch), on every pull request and workflow_dispatch",
+   "tests": [
+    "scripts/agent-boundary-selfcheck.spec.mjs (6)",
+    "patched scratch tree: agent-guard.test.mjs + harness.test.mjs 111 pass; qip-acceptance every_workflow_patch_in_the_release_sequence_keeps_the_pins_true ok"
+   ],
+   "mutations": [
+    {
+     "change": "refusal check vacuous; suite-count premise removed; stale-approval question altered; admit question inverted; reader question altered",
+     "failed": "named tests",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --no-fail-fast --test release_step_patches",
+     "result": "test result: ok. 45 passed; 0 failed"
+    }
+   ],
+   "remaining": "Hosted run.",
+   "waits_on": "patch applied; one dispatch",
+   "release_step_acts": [
+    "apply the patch (on the workflow sequence)",
+    "dispatch agent boundary; quote run URL and both job conclusions"
+   ],
+   "post_deploy_check": "hosted agent boundary run: job 'guard-suite refusal self-check' concludes success",
+   "decisions_proposed": []
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "exit=0, Finished `dev` profile (run before the final blueprint_rules edit; cargo clippy -p qip-acceptance --all-targets -- -D warnings after it: exit=0)"
+  },
+  {
+   "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+   "result": "287 test binaries, every test result line ok: 2022 passed, 0 failed (exit=0). The only crate touched is qip-acceptance (new test files, one list in blueprint_rules.rs); no other crate's source changed"
+  },
+  {
+   "run": "node --test scripts/game-day/harness.test.mjs scripts/agent-guard.test.mjs",
+   "result": "# pass 121 # fail 0"
+  },
+  {
+   "run": "terraform test, infrastructure/terraform",
+   "result": "Success! 173 passed, 0 failed."
+  },
+  {
+   "run": "terraform test, modules/execution-node",
+   "result": "Success! 83 passed, 0 failed."
+  },
+  {
+   "run": "terraform fmt -check -recursive terraform environments; terraform validate",
+   "result": "fmt clean; Success! The configuration is valid."
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "42 third-party package(s), all permitted"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  }
+ ],
+ "notes": [
+  "Paper boundary: three layers untouched (Terraform variables.tf refusal of the three live levels; AutonomyLevel::deployable in qip-api, qip-fastbrain, qip-deepbrain; qip-edge Cell and qip-cost-router Determinism types).",
+  "No dependency added; no std::env outside apps; no apps/*/src, Cargo.lock or data change. Protected paths changed only by patches in docs/blueprint/lanes (all proven with git apply --check in scratch worktrees; two have stated order).",
+  "qip-acceptance blueprint_rules.rs accepted-tooling list extended with reasons for the 7 new non-Rust files.",
+  "l6-arch-9071-protected.patch and l6-node-prereqs-protected.patch are obsolete (already in tree); left in place as history because assessment records cite them."
+ ]
+}

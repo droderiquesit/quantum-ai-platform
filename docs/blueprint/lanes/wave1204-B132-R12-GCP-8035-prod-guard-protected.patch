@@ -55,10 +55,10 @@ index be03e88..01fb453 100644
              assert!(
                  nodes.is_empty(),
 diff --git a/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs b/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs
-index fc63d69..c1ac69a 100644
+index fc63d69..42215b6 100644
 --- a/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/release_step_patches.rs
-@@ -3963,12 +3963,13 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
+@@ -3963,12 +3963,16 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
              == "for_each = var.execution_nodes_enabled ? { for id, node in var.execution_nodes : id => node if !node.held } : {}"),
          "the root's execution_node module does not filter held entries"
      );
@@ -68,10 +68,12 @@ index fc63d69..c1ac69a 100644
      let prod = release.read("infrastructure/environments/prod/terraform.tfvars");
      assert!(
 -        prod.lines()
--            .map(code)
++        !prod
++            .lines()
+             .map(code)
 -            .any(|line| line == "execution_nodes = {}"),
 -        "prod declares a node after the release"
-+        !prod.lines().map(code).any(|line| line.contains("chicago-1")),
++            .any(|line| line.contains("chicago-1")),
 +        "prod declares the second dev node after the release"
      );
      let adr = release.read("docs/adr/0035-one-execution-node-in-shadow-mode.md");

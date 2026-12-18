@@ -32,7 +32,8 @@ fn journal_disk_blocks(text: &str) -> Vec<String> {
             let mut depth = 0i32;
             let mut block = String::new();
             while i < lines.len() {
-                depth += lines[i].matches('{').count() as i32 - lines[i].matches('}').count() as i32;
+                depth +=
+                    lines[i].matches('{').count() as i32 - lines[i].matches('}').count() as i32;
                 block.push_str(lines[i]);
                 block.push('\n');
                 i += 1;
@@ -70,20 +71,34 @@ fn every_labelled_journal_disk_in_the_node_module_carries_the_schedule_from_crea
 #[test]
 fn the_root_hands_each_node_the_backup_modules_schedule_only_in_its_own_region() {
     let root = read("infrastructure/terraform/main.tf");
-    let call = root.split("module \"execution_node\" {").nth(1).expect("the execution_node module call");
+    let call = root
+        .split("module \"execution_node\" {")
+        .nth(1)
+        .expect("the execution_node module call");
     let call = call.split("\nmodule \"").next().expect("the call's body");
     assert!(
         call.contains("journal_snapshot_policy = each.value.region == var.region ? module.backup.snapshot_schedule_id : null"),
         "the node is not given the backup module's schedule, or is given one from another region, which Compute Engine refuses at apply"
     );
     let outputs = read("infrastructure/terraform/modules/backup/outputs.tf");
-    assert!(outputs.contains("output \"snapshot_schedule_id\""), "the backup module exposes no policy id to attach");
+    assert!(
+        outputs.contains("output \"snapshot_schedule_id\""),
+        "the backup module exposes no policy id to attach"
+    );
 }
 
 #[test]
-fn the_variable_refuses_a_schedule_from_another_region_and_the_post_deploy_check_reads_the_real_disk() {
+fn the_variable_refuses_a_schedule_from_another_region_and_the_post_deploy_check_reads_the_real_disk()
+ {
     let variables = read("infrastructure/terraform/modules/execution-node/variables.tf");
-    assert!(variables.contains("regex(\"/regions/${var.region}/\""), "the region validation is gone");
+    assert!(
+        variables.contains("regex(\"/regions/${var.region}/\""),
+        "the region validation is gone"
+    );
     let script = read("scripts/post-deploy/verify-node-disk.sh");
-    assert!(script.contains("hyperdisk-balanced") && script.contains("journal-snapshots") && script.contains("compute disks describe"));
+    assert!(
+        script.contains("hyperdisk-balanced")
+            && script.contains("journal-snapshots")
+            && script.contains("compute disks describe")
+    );
 }

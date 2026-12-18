@@ -27,22 +27,32 @@ fn brain_lines(text: &str) -> Vec<String> {
     text.lines()
         .filter(|line| {
             let t = line.trim_start();
-            !(t.starts_with('#') || t.starts_with("//") || t.starts_with("/*") || t.starts_with('*'))
+            !(t.starts_with('#')
+                || t.starts_with("//")
+                || t.starts_with("/*")
+                || t.starts_with('*'))
         })
         .filter(|line| {
             let lower = line.to_ascii_lowercase();
-            ["fastbrain", "deepbrain", "fast-brain", "deep-brain", "fast_brain", "deep_brain"]
-                .iter()
-                .any(|needle| {
-                    lower.match_indices(needle).any(|(at, _)| {
-                        let before = lower[..at].chars().next_back();
-                        let after = lower[at + needle.len()..].chars().next();
-                        // `qip-deepbrain` and `QIP_DEEPBRAIN_URL` both count: only an
-                        // alphanumeric neighbour makes it part of another word.
-                        !before.is_some_and(|c| c.is_ascii_alphanumeric())
-                            && !after.is_some_and(|c| c.is_ascii_alphanumeric())
-                    })
+            [
+                "fastbrain",
+                "deepbrain",
+                "fast-brain",
+                "deep-brain",
+                "fast_brain",
+                "deep_brain",
+            ]
+            .iter()
+            .any(|needle| {
+                lower.match_indices(needle).any(|(at, _)| {
+                    let before = lower[..at].chars().next_back();
+                    let after = lower[at + needle.len()..].chars().next();
+                    // `qip-deepbrain` and `QIP_DEEPBRAIN_URL` both count: only an
+                    // alphanumeric neighbour makes it part of another word.
+                    !before.is_some_and(|c| c.is_ascii_alphanumeric())
+                        && !after.is_some_and(|c| c.is_ascii_alphanumeric())
                 })
+            })
         })
         .map(str::to_string)
         .collect()
@@ -66,9 +76,15 @@ fn the_deployed_node_is_told_no_fast_or_deep_brain_endpoint() {
     ];
     for file in files {
         let text = read(file);
-        assert!(text.lines().count() > 20, "premise: {file} was read and is not empty");
+        assert!(
+            text.lines().count() > 20,
+            "premise: {file} was read and is not empty"
+        );
         let hits = brain_lines(&text);
-        assert!(hits.is_empty(), "{file} names a cognitive-lane endpoint: {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "{file} names a cognitive-lane endpoint: {hits:?}"
+        );
     }
 }
 
@@ -77,21 +93,43 @@ fn the_independence_drill_starts_the_node_alone_and_without_a_brain_address() {
     let text = read("scripts/game-day/scenarios/independent-lane-deploy.json");
     let scenario: serde_json::Value = serde_json::from_str(&text).expect("the scenario is JSON");
     let processes = scenario["processes"].as_array().expect("processes");
-    assert_eq!(processes.len(), 1, "the drill starts exactly one process: the node");
+    assert_eq!(
+        processes.len(),
+        1,
+        "the drill starts exactly one process: the node"
+    );
     assert_eq!(processes[0]["binary"], "qip-edge-node");
     let env = processes[0]["env"].as_object().expect("env");
-    assert!(env.contains_key("QIP_VENUE_FEED"), "premise: the env block was read");
+    assert!(
+        env.contains_key("QIP_VENUE_FEED"),
+        "premise: the env block was read"
+    );
     for key in env.keys() {
-        assert!(!key.starts_with("QIP_FABRIC"), "{key}: the node is given no broker either, since the broker is the cognitive lane's transport");
+        assert!(
+            !key.starts_with("QIP_FABRIC"),
+            "{key}: the node is given no broker either, since the broker is the cognitive lane's transport"
+        );
     }
     // The scenario's prose says the brains are absent, so only what the node is
     // *given* (its environment) is searched, not the sentence describing it.
     let given = serde_json::to_string_pretty(&processes[0]["env"]).unwrap();
-    assert!(brain_lines(&given).is_empty(), "the node's environment names a brain: {given}");
+    assert!(
+        brain_lines(&given).is_empty(),
+        "the node's environment names a brain: {given}"
+    );
     let during = scenario["during"].as_array().expect("during");
-    let names: Vec<&str> = during.iter().map(|c| c["metric"]["name"].as_str().unwrap_or("")).collect();
-    assert!(names.contains(&"qip_edge_work_passes_total"), "it must judge passes, not liveness: {names:?}");
-    assert!(names.contains(&"qip_edge_halted"), "it must judge that the node is not halted: {names:?}");
+    let names: Vec<&str> = during
+        .iter()
+        .map(|c| c["metric"]["name"].as_str().unwrap_or(""))
+        .collect();
+    assert!(
+        names.contains(&"qip_edge_work_passes_total"),
+        "it must judge passes, not liveness: {names:?}"
+    );
+    assert!(
+        names.contains(&"qip_edge_halted"),
+        "it must judge that the node is not halted: {names:?}"
+    );
 }
 
 #[test]
@@ -102,9 +140,19 @@ fn the_post_deploy_script_and_its_committed_result_exist_and_the_result_is_met()
     let met: Vec<_> = fs::read_dir(&dir)
         .expect("results dir")
         .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().ends_with("-independent-lane-deploy.json"))
-        .map(|e| serde_json::from_str::<serde_json::Value>(&fs::read_to_string(e.path()).unwrap()).unwrap())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .ends_with("-independent-lane-deploy.json")
+        })
+        .map(|e| {
+            serde_json::from_str::<serde_json::Value>(&fs::read_to_string(e.path()).unwrap())
+                .unwrap()
+        })
         .collect();
     assert!(!met.is_empty(), "a recorded run of the drill is committed");
-    assert!(met.iter().any(|r| r["verdict"] == "met"), "the committed run met its checks");
+    assert!(
+        met.iter().any(|r| r["verdict"] == "met"),
+        "the committed run met its checks"
+    );
 }

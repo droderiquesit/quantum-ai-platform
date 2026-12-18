@@ -1,9 +1,9 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/image_guest_os_features.rs b/backend/crates/tests/qip-acceptance/tests/image_guest_os_features.rs
 new file mode 100644
-index 0000000..ff37311
+index 0000000..750d5e5
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/image_guest_os_features.rs
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,62 @@
 +//! R12-FINOPS-8040: the baked node image declares the NVME guest-OS feature.
 +//!
 +//! The execution node boots from Hyperdisk (`boot_disk_type`'s default, and
@@ -21,18 +21,38 @@ index 0000000..ff37311
 +fn feature_list(relative: &str) -> Vec<String> {
 +    let path = qip_acceptance::repository_root().join(relative);
 +    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-+    let lines: Vec<&str> = text.lines().filter(|l| l.contains("--guest-os-features")).collect();
-+    assert_eq!(lines.len(), 1, "premise: exactly one image creation names guest-os features in {relative}: {lines:?}");
-+    let value = lines[0].split("--guest-os-features").nth(1).unwrap().trim().trim_end_matches('\\').trim().trim_matches('"');
++    let lines: Vec<&str> = text
++        .lines()
++        .filter(|l| l.contains("--guest-os-features"))
++        .collect();
++    assert_eq!(
++        lines.len(),
++        1,
++        "premise: exactly one image creation names guest-os features in {relative}: {lines:?}"
++    );
++    let value = lines[0]
++        .split("--guest-os-features")
++        .nth(1)
++        .unwrap()
++        .trim()
++        .trim_end_matches('\\')
++        .trim()
++        .trim_matches('"');
 +    value.split(',').map(str::to_string).collect()
 +}
 +
 +#[test]
 +fn the_baked_image_declares_nvme_beside_the_features_it_already_had() {
-+    for file in [".github/workflows/image.yml", "scripts/agent-guard-pins/image.yml.txt"] {
++    for file in [
++        ".github/workflows/image.yml",
++        "scripts/agent-guard-pins/image.yml.txt",
++    ] {
 +        let features = feature_list(file);
 +        for needed in ["UEFI_COMPATIBLE", "GVNIC", "VIRTIO_SCSI_MULTIQUEUE", "NVME"] {
-+            assert!(features.iter().any(|f| f == needed), "{file}: guest-os features {features:?} lack {needed}");
++            assert!(
++                features.iter().any(|f| f == needed),
++                "{file}: guest-os features {features:?} lack {needed}"
++            );
 +        }
 +    }
 +}
@@ -40,5 +60,9 @@ index 0000000..ff37311
 +#[test]
 +fn nvme_is_matched_as_a_whole_feature_not_a_substring() {
 +    // `NVME_MULTIQUEUE` would satisfy a `contains("NVME")` and is a different feature.
-+    assert!(!["UEFI_COMPATIBLE", "NVME_MULTIQUEUE"].iter().any(|f| *f == "NVME"));
++    assert!(
++        !["UEFI_COMPATIBLE", "NVME_MULTIQUEUE"]
++            .iter()
++            .any(|f| *f == "NVME")
++    );
 +}
