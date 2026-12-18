@@ -53,6 +53,7 @@ fn sample(name: &str) -> &'static str {
         "fabric_stream" => "reflex-outcomes.local",
         "fabric_partitions" => "1",
         "egress_port" => "9101",
+        "metrics_port" => "9202",
         "archive_path" | "internal_ip" => "x",
         other => panic!("the template substitutes `{other}` and this suite has no sample for it"),
     }

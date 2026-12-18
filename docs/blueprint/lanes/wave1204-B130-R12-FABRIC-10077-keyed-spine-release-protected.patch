@@ -737,9 +737,9 @@ diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
 index ba06f198c..87623fa05 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -444,6 +444,9 @@ module "secrets" {
-     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
-     values(local.fabric_token_secret_names),
+@@ -446,6 +446,9 @@ module "secrets" {
+     # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
+     local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
      values(local.mesh_token_secret_names),
 +    # The hashes of those tokens, one file qip-api checks a lane against
 +    # (decision 33.343); mounted by `local.api_mesh_secret_mounts`.
@@ -747,7 +747,7 @@ index ba06f198c..87623fa05 100644
    )
  
    # The venue credential is granted nowhere in this module. Its one reader is
-@@ -860,7 +863,11 @@ module "execution_node" {
+@@ -862,7 +865,11 @@ module "execution_node" {
    # flag, so a node without its token is a plan error rather than a node that
    # boots unable to authenticate its lane.
    mesh_token_secret_id = module.secrets.secret_ids[local.mesh_token_secret_names[each.key]]

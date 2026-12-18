@@ -116,14 +116,17 @@ id -u qip-ledger >/dev/null 2>&1 || { echo "refusing to start: the image has no 
 chown qip-ledger:qip-ledger /etc/qip/fabric-token
 chmod 0400 /etc/qip/fabric-token
 
+# QIP_LEDGER_METRICS_LISTEN (R12-OBS-9162): /metrics alone, plaintext, on
+# loopback. The read API's own /metrics is mutual TLS with a key held in
+# memory only, which no agent on this machine can present; this is the route
+# the Ops Agent below scrapes. The note sits above the heredoc rather than in
+# it: the file below is KEY=value lines only, which is what the binary and
+# ledger_start.rs's parser read.
 cat > /etc/qip/ledgerd.env <<EOF
 QIP_LEDGER_ACCOUNT_ID=${account_id}
 QIP_LEDGER_ARCHIVE_PATH=$archive_path
 QIP_LEDGER_LISTEN_ADDR=$internal_ip:${listen_port}
 QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}
-# R12-OBS-9162: /metrics alone, plaintext, on loopback. The read API's own
-# /metrics is mutual TLS with a key held in memory only, which no agent on
-# this machine can present; this is the route the Ops Agent below scrapes.
 QIP_LEDGER_METRICS_LISTEN=127.0.0.1:${metrics_port}
 QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
 QIP_LEDGER_FABRIC_URL=${fabric_url}
