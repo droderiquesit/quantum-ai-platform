@@ -2515,3 +2515,48 @@ reviewer refused.
 
   Review: none needed. An unknown instrument is refused. Rows:
   R12-GOV-6120.
+
+- **33.367** The APAC prod execution node stays held until a residency review
+  names its region. This narrows 33.153 and adopts lane B132's first
+  proposal for R12-GCP-8035.
+  - 33.153 declared three shadow, simulated prod nodes: newyork-1, london-1
+    and tokyo-1 in asia-northeast1. The R12-GOV-10004 residency guard
+    refuses asia-northeast1. ADR 0393 decision 4 requires a residency
+    review before fabric or journal data leaves the US and EU set. 33.174
+    had already left tranche B, asia-northeast1, out of dev.
+  - Prod's tfvars patch declares newyork-1 and london-1 only.
+  - A node outside the US and EU set may be declared only after a
+    residency review ADR names the region. Any guard exception is scoped
+    to the `execution_nodes` keys that ADR names, and to nothing else.
+  - That review is a legal and regulatory judgement about where data may
+    sit. It is not written here, and no exception is granted. The row's
+    third region waits on it.
+
+  Review: none needed. It refuses a region the guard refuses. Rows:
+  R12-GCP-8035.
+
+- **33.368** Prod plans are read through mocked-provider tests until a prod
+  project exists. This adopts lane B132's second proposal.
+  - `prod-execution-regions.tftest.hcl` plans prod's execution nodes with
+    mocked providers and asserts the regions and their recorded rationale.
+  - A real `terraform plan` against prod needs a provisioned prod project.
+    That is outside this repository, and both workflows refuse prod. That
+    half of the check stays external.
+
+  Review: none needed. Rows: R12-GCP-8035.
+
+- **33.369** `qip-ledgerd`'s `/metrics` stays behind mTLS. A post-deploy
+  reader gets its own client certificate and no plaintext door. This
+  rejects lane B132's fourth proposal, a loopback-only plaintext metrics
+  port, as the less restrictive reading.
+  - A plaintext port, even on loopback, is a second way in that skips the
+    certificate check every other reader passes.
+  - The post-deploy driver reads `/metrics` with a client certificate. It
+    is issued from the ledger's CA and mounted as a file from Secret
+    Manager, like every other credential.
+  - Until that certificate and its mount are built, the ledger leg of
+    R12-COVERAGE-7184's ambient storm has no reader, and the row stays
+    partial.
+
+  Review: none needed. It keeps a control and refuses an easing. Rows:
+  R12-COVERAGE-7184.
