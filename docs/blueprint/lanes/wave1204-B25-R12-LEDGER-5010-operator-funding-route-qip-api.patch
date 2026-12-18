@@ -1,0 +1,401 @@
+diff --git a/backend/crates/apps/qip-api/src/ledger_views.rs b/backend/crates/apps/qip-api/src/ledger_views.rs
+index 1a4c0e3..fd9d326 100644
+--- a/backend/crates/apps/qip-api/src/ledger_views.rs
++++ b/backend/crates/apps/qip-api/src/ledger_views.rs
+@@ -1515,6 +1515,58 @@ impl InvestmentRequestBody {
+     }
+ }
+ 
++/// The body of a funding request (R12-LEDGER-5010): which strategy and how
++/// much, as text. The user is the path's, the operator is the verified key's
++/// and the instant is the server's, so none of them is accepted here.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct FundingBody {
++    pub strategy: String,
++    pub amount: String,
++}
++
++impl FundingBody {
++    const FIELDS: [&'static str; 2] = ["strategy", "amount"];
++
++    pub fn parse(body: &str) -> Result<Self, String> {
++        let value: serde_json::Value = serde_json::from_str(body).map_err(|_| {
++            "the body is not JSON; send {\"strategy\": \"<id>\", \"amount\": \"100.00\"}"
++                .to_string()
++        })?;
++        let Some(object) = value.as_object() else {
++            return Err("the body must be a JSON object carrying a funding".to_string());
++        };
++        if let Some(position) = object
++            .keys()
++            .position(|key| !Self::FIELDS.contains(&key.as_str()))
++        {
++            // Named by position and never quoted, as the investment request's is.
++            return Err(format!(
++                "the body's key at position {} is not one this route reads; a funding reads \
++                 `strategy` and `amount` only",
++                position + 1
++            ));
++        }
++        Ok(Self {
++            strategy: InvestmentRequestBody::text(object, "strategy")?,
++            amount: InvestmentRequestBody::amount(object)?,
++        })
++    }
++}
++
++/// What the funding route answers: the facts the caller sent and the person
++/// who authorised them. The ledger's own record is `Funded` in the journal.
++pub fn funded_body(user: &str, wanted: &FundingBody, operator: &str) -> String {
++    serde_json::json!({
++        "funded": true,
++        "user": user,
++        "strategy": wanted.strategy,
++        "amount": wanted.amount,
++        "authorised_by": operator,
++        "places_an_order": false,
++    })
++    .to_string()
++}
++
+ /// The request as the ledger understood it, echoed back from the ledger's own
+ /// record of the decision rather than from what was posted.
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+index 4a4b6eb..9c98c95 100644
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -534,6 +534,22 @@ pub const ROUTES: &[Route] = &[
+                   nothing and places no order",
+         success: 200,
+     },
++    // R12-LEDGER-5010. The funding path the investment-request route above
++    // deliberately does not chain to: a person whose capital key attested this
++    // exact body puts a user's mandate capital to work at a strategy, through
++    // `Platform::fund_user_as`. It places no order. Before it, `fund_user` had
++    // no caller in any shipped binary and the mandate subscription it queues
++    // for the ledger was a producer nothing ran.
++    Route {
++        method: Method::Post,
++        pattern: "/ledger/users/:user/funding",
++        required_role: Role::Operator,
++        summary: "fund one user's mandate capital into a strategy under an attested capital \
++                  signature — eligibility, product and mandate gates re-run at funding, the \
++                  authorising person journalled, the first funding of a mandate queued as a \
++                  subscription for the ledger; places no order",
++        success: 200,
++    },
+     // The §40.12 "Add capital" writer, as far as ADR 0085 lets it go: an
+     // operator records that a user says a deposit is on its way, and can
+     // record that it is not. Until these two existed `UserLedger::
+@@ -1630,6 +1646,75 @@ impl Api {
+                     ),
+                 }
+             }
++            (Method::Post, "/ledger/users/:user/funding") => {
++                let Some(user) = path_segment(&request.path, 2) else {
++                    return Response::json(404, r#"{"error":"no such route"}"#);
++                };
++                let wanted = match request
++                    .body_as_str()
++                    .map_err(|error| error.message().to_string())
++                    .and_then(crate::ledger_views::FundingBody::parse)
++                {
++                    Ok(wanted) => wanted,
++                    Err(reason) => {
++                        return Response::json(400, crate::registration_views::refusal(&reason));
++                    }
++                };
++                // The funder is the enrolled person whose capital key verified
++                // over this exact body, as on the capital grant. Without an
++                // assertion the bearer path asks for an authentication instant
++                // and is refused, as every signature route has been since
++                // ADR 0065: a standing token does not fund anyone's capital.
++                let operator = if request.header(crate::presence::ASSERTION_HEADER).is_some() {
++                    match self.attest(&platform, request, &principal.subject, now) {
++                        Ok(approval) => crate::presence::operator_identity(&approval),
++                        Err(refusal) => {
++                            return Response::json(
++                                403,
++                                crate::registration_views::refusal(refusal.message()),
++                            );
++                        }
++                    }
++                } else {
++                    match principal.authentication_instant("funding a user's capital") {
++                        Ok(authenticated_at) => {
++                            qip_risk_engine::autonomy::OperatorIdentity::verified(
++                                principal.subject.clone(),
++                                "api-bearer-token",
++                                authenticated_at,
++                            )
++                        }
++                        Err(refusal) => {
++                            return Response::json(
++                                403,
++                                crate::registration_views::refusal(refusal.message()),
++                            );
++                        }
++                    }
++                };
++                let Some(amount) = qip_core::Decimal::parse(&wanted.amount) else {
++                    return Response::json(
++                        400,
++                        crate::registration_views::refusal("`amount` is not a decimal"),
++                    );
++                };
++                match platform.fund_user_as(
++                    &operator,
++                    user,
++                    &qip_contracts::StrategyId::new(&wanted.strategy),
++                    amount,
++                    now,
++                ) {
++                    Ok(()) => Response::json(
++                        200,
++                        crate::ledger_views::funded_body(user, &wanted, operator.subject()),
++                    ),
++                    Err(error) => Response::json(
++                        crate::registration_views::refusal_status(&error),
++                        crate::registration_views::refusal(error.message()),
++                    ),
++                }
++            }
+             (Method::Post, "/ledger/users/:user/expected-inflows") => {
+                 // The user is the path's third segment under the prefix; the
+                 // route matched, so it is present.
+@@ -2891,6 +2976,10 @@ impl Handler for Api {
+     }
+ }
+ 
++/// The instrument a mandate funding's attested intent names: the mandate the
++/// capital leaves, not a tradable instrument.
++const MANDATE_FUNDING_INSTRUMENT: &str = "mandate-funding";
++
+ /// The instrument a redemption notice's attested intent names: the ladder it
+ /// places an outflow on, not a tradable instrument.
+ const REDEMPTION_NOTICE_INSTRUMENT: &str = "liquidity-ladder";
+@@ -2933,10 +3022,28 @@ fn attested_intent(
+             )),
+         };
+     }
++    if let ["ledger", "users", user, "funding"] = segments.as_slice() {
++        // The user is the opportunity; the strategy and amount are bound by
++        // the challenge's MAC over the exact body.
++        return match qip_contracts::action::ExecutableScope::new([
++            MANDATE_FUNDING_INSTRUMENT.to_string()
++        ])
++        .route_with_class(
++            &format!("funding:{user}"),
++            MANDATE_FUNDING_INSTRUMENT,
++            qip_contracts::action::ActionClass::Capital,
++        ) {
++            qip_contracts::action::Routed::Executable(intent) => Ok(intent),
++            qip_contracts::action::Routed::Shadow(_) => Err(qip_core::error::Error::denied(
++                "the mandate funding produced no executable intent",
++            )),
++        };
++    }
+     let ["strategies", strategy, "capital-grants"] = segments.as_slice() else {
+         return Err(qip_core::error::Error::invalid(format!(
+             "`{path}` is not an act that takes an attested approval; only \
+-             {VERSION_PREFIX}/strategies/<strategy>/capital-grants and \
++             {VERSION_PREFIX}/strategies/<strategy>/capital-grants, \
++             {VERSION_PREFIX}/ledger/users/<user>/funding and \
+              {VERSION_PREFIX}/capital/redemption-notices/<notice> do"
+         )));
+     };
+diff --git a/backend/crates/apps/qip-api/tests/api.rs b/backend/crates/apps/qip-api/tests/api.rs
+index ee2c0a4..cd2c3e8 100644
+--- a/backend/crates/apps/qip-api/tests/api.rs
++++ b/backend/crates/apps/qip-api/tests/api.rs
+@@ -433,14 +433,14 @@ fn no_route_dates_an_operator_identity_from_a_value_the_principal_carries() {
+     );
+     // Every route that builds an identity without the refusing accessor
+     // goes through the attested builder, and only the two capital-class
+-    // routes do: the capital grant and the redemption notice.
++    // routes do: the capital grant, the redemption notice and the mandate funding.
+     assert_eq!(
+         routes
+             .matches("crate::presence::operator_identity(")
+             .count(),
+-        2,
+-        "the attested identity is reached from a route other than the capital grant and the \
+-         redemption notice"
++        3,
++        "the attested identity is reached from a route other than the capital grant, the \
++         redemption notice and the mandate funding"
+     );
+ }
+ 
+@@ -2259,6 +2259,11 @@ const OPERATOR_CALLS: &[(Method, &str, &str)] = &[
+         "/ledger/users/user-1/investment-requests",
+         r#"{"strategy":"strat-1","family":"fam-1","currency":"USD","amount":"1000.00","reason":"rebalancing into the family"}"#,
+     ),
++    (
++        Method::Post,
++        "/ledger/users/user-1/funding",
++        r#"{"strategy":"strat-1","amount":"100.00"}"#,
++    ),
+     (
+         Method::Post,
+         "/ledger/users/user-1/expected-inflows",
+diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
+index 8beb7a3..7f072f8 100644
+--- a/backend/crates/apps/qip-api/tests/mesh.rs
++++ b/backend/crates/apps/qip-api/tests/mesh.rs
+@@ -4144,6 +4144,154 @@ mod attested {
+         Ok(())
+     }
+ 
++    /// A rig whose platform holds one enrolled, cleared mandate for `alice`,
++    /// as `main` builds it from the mandate and eligibility settings.
++    fn funding_rig() -> Result<Rig> {
++        use qip_capital::ledger::{
++            DecidedBy, Eligibility, EligibilityTerms, Jurisdiction, Mandate, MandateId,
++            MandateTerms, PermittedFamilies, UserId,
++        };
++        use qip_kernel::config::{UserEligibility, UserMandate};
++        let mandate = Mandate::new(MandateTerms {
++            capital: dec!("1000"),
++            currency: qip_core::Currency::USD,
++            risk_tolerance: Decimal::ONE,
++            permitted_families: PermittedFamilies::Any,
++            liquidity_floor: Decimal::ZERO,
++            exploration_share: Decimal::ZERO,
++            jurisdiction: Jurisdiction::new("GB")?,
++        })?;
++        let eligibility = Eligibility::new(EligibilityTerms {
++            verified_at: start(),
++            can_invest: true,
++            jurisdiction: Jurisdiction::new("GB")?,
++            expires_at: start().saturating_add(Duration::from_days(365)),
++        })?;
++        rig_with(
++            64,
++            PlatformConfig::default()
++                .with_user_mandates(vec![UserMandate {
++                    user: UserId::new("alice")?,
++                    id: MandateId::new("mandate-alice")?,
++                    mandate,
++                }])
++                .with_user_eligibilities(vec![UserEligibility {
++                    user: UserId::new("alice")?,
++                    eligibility,
++                    decided_by: DecidedBy::operator("ops-carol", "oidc")?,
++                }]),
++        )
++    }
++
++    /// R12-LEDGER-5010's missing caller: a user's mandate funded at the
++    /// shipped route by a person whose capital key attested the exact body,
++    /// booked at the user's strategy book and queued as the mandate's
++    /// subscription for the ledger, while a bearer token with no assertion, a
++    /// key enrolled at `operational` and a body carrying a field the route
++    /// does not read each fund nothing. `Platform::fund_user` had no caller in
++    /// any shipped binary until this route.
++    ///
++    /// Mutation: remove the `platform.fund_user_as` call from the route (the
++    /// attested funding answers and books nothing); or the freshness check in
++    /// `Platform::fund_user_as`'s caller path.
++    #[test]
++    fn a_mandate_is_funded_only_on_an_attested_capital_key_and_queues_its_subscription()
++    -> Result<()> {
++        use qip_contracts::ledger_operation::OperationKind;
++        let operational = Authenticator::new("omar.ops");
++        let alice_key = Authenticator::new("alice.chen");
++        let dir = enrol(
++            "funding",
++            &[("operational", &operational), ("capital", &alice_key)],
++        );
++        let centre = funding_rig()?;
++        let platform = centre.platform.clone();
++        let api = centre.api.with_operator_presence(presence(&dir));
++        let path = "/api/v1/ledger/users/alice/funding";
++        let body = r#"{"strategy":"alpha","amount":"100"}"#;
++        let settled = || -> Result<Option<Decimal>> {
++            let guard = platform
++                .lock()
++                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
++            let user = qip_capital::ledger::UserId::new("alice")?;
++            Ok(guard
++                .user_ledger()
++                .balance(
++                    &user,
++                    &qip_contracts::signal::StrategyId::new("alpha"),
++                    qip_core::Currency::USD,
++                )
++                .map(qip_capital::ledger::CashBalance::settled))
++        };
++        let subscriptions = || -> Result<Vec<OperationKind>> {
++            Ok(platform
++                .lock()
++                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
++                .pending_desk_operations()
++                .iter()
++                .map(|operation| operation.kind.clone())
++                .filter(|kind| matches!(kind, OperationKind::MandateSubscription { .. }))
++                .collect())
++        };
++        assert_eq!(settled()?, None, "premise: nothing is funded");
++        assert!(
++            subscriptions()?.is_empty(),
++            "premise: nothing is subscribed"
++        );
++
++        // A bearer token alone: the presence sentence, nothing funded.
++        let mut bare = request(Method::Post, path);
++        bare.body = body.as_bytes().to_vec();
++        let response = api.handle(&bare);
++        assert_eq!(response.status, 403);
++        assert!(
++            body_json(&response)?
++                .to_string()
++                .contains("a standing bearer token cannot carry it")
++        );
++
++        // An operational key: verifies, refused on authority, nothing funded.
++        let response = attested_act(&api, &operational, path, body)?;
++        let refusal = body_json(&response)?.to_string();
++        assert_eq!(response.status, 403, "{refusal}");
++        assert!(
++            refusal.contains("requires authority level capital"),
++            "{refusal}"
++        );
++        assert_eq!(settled()?, None, "a refused funding booked something");
++        assert!(subscriptions()?.is_empty());
++
++        // A field the route does not read: refused before anyone is asked.
++        let response = attested_act(
++            &api,
++            &alice_key,
++            path,
++            r#"{"strategy":"alpha","amount":"100","approver":"someone"}"#,
++        )?;
++        assert_eq!(response.status, 400, "{}", body_json(&response)?);
++        assert_eq!(settled()?, None);
++
++        // A capital key: funded, in the attested person's name, and the
++        // mandate's subscription is queued for the ledger.
++        let response = attested_act(&api, &alice_key, path, body)?;
++        let json = body_json(&response)?;
++        assert_eq!(response.status, 200, "{json}");
++        assert_eq!(text(&json, "authorised_by"), "alice.chen");
++        assert_eq!(settled()?, Some(dec!("100")));
++        let queued = subscriptions()?;
++        assert_eq!(queued.len(), 1, "{queued:?}");
++        let OperationKind::MandateSubscription {
++            mandate, amount, ..
++        } = &queued[0]
++        else {
++            unreachable!("filtered to subscriptions above");
++        };
++        assert_eq!(mandate, "mandate-alice");
++        assert_eq!(*amount, dec!("100"));
++        let _ = std::fs::remove_dir_all(&dir);
++        Ok(())
++    }
++
+     fn request_to(_api: &Api, path: &str) -> Request {
+         request(Method::Post, path)
+     }
