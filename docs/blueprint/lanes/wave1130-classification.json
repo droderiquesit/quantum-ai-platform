@@ -5624,11 +5624,11 @@
   {
    "id": "R12-GOV-6127",
    "class": "BUILD",
-   "reason": "Not built in this lane. Lane B21's docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch, which makes grant: a corroborator so a price-only arbitrage opening leg is refused (33.165), still passes git apply --check at this lane's base. Applying it requires re-pointing about 17 qip-edge tests by 33.165's rule, and the reprice token and hypothesis resolution in Platform::submit_order remain; together they exceed this lane's remaining budget. Any change there may only refuse more. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "work": "Apply B21's patch; re-point the opening-leg admission tests to assert the ruled refusal by its delimited reason and drive downstream tests from a fixture whose opening leg carries an existing anchor, naming any lost coverage; mutation-verify each changed test; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
+   "reason": "Not closed. B21's patch (git apply --check passes) was applied to cell.rs and qip-edge tests run: 56 tests fail across 10 test targets (not the 17 decision 33.165 counted), because every arbitrage cycle found from the cell's own books carries only grant: and book: grounds, both Corroborates after the patch, and no signal, disposition or journaled-failure anchor exists for it. Re-pointing them honestly means either deleting cycle coverage or inventing an anchor, which 33.165 forbids. The patch was reverted (git apply -R); no code changed. The most restrictive reading is already what the patch is; it is left unapplied until the fixture question is ruled. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "work": "Decide the anchor for a book-found cycle (proposed above); apply B21's patch; re-point or re-drive 56 tests in 10 targets with mutations; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
    "size": "M",
-   "waits_on": "A build lane.",
-   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)",
+   "waits_on": "An orchestrator ruling on the anchor, then a build lane.",
+   "reclassified": "2026-12-18, wave 1204 lane B83 (23469e182)",
    "class_before_decision_33": "OWNER"
   },
   {
@@ -9260,11 +9260,11 @@
   {
    "id": "R12-RISK-4101",
    "class": "BUILD",
-   "reason": "Not started in this lane. The classification's work (an ADR for the credential-expiry gauge and halt, QIP_BUILD_IDENTITY_FILE writing in the node template, an acceptable_builds producer, and l1-risk-4101-build-set-protected.patch for image.yml under 33.254) is several pieces across qip-kernel, qip-edge, the execution-node template and a .github workflow, larger than this lane's remaining budget after the other rows. No l1-risk-4101-build-set-protected.patch exists under docs/blueprint/lanes. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "waits_on": "A build lane; then the 33.254 independent reader of the image.yml patch.",
+   "reason": "Closed in the tree: the node's startup script now requires /etc/qip/build-identity and sets QIP_BUILD_IDENTITY_FILE (qip-edge-node already reads it and stops if unreadable); and the credential-expiry design is recorded as an unnumbered ADR draft. The credential gauge/halt, the centre's acceptable_builds producer and the image.yml patch are not built. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "waits_on": "A build lane for (1) and (2); the 33.254 reader for (3).",
    "class_before_decision_33": "OWNER",
-   "work": "ADR (credential expiry gauge and halt under source credential, 33.253); qip_edge_halted{source=credential} gauge and halt; startup.sh.tftpl writes QIP_BUILD_IDENTITY_FILE; centre populates PolicyPayload::acceptable_builds; image.yml build-set protected patch and its independent reader (33.254).",
-   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)"
+   "work": "(1) qip_edge_halted{source=credential} gauge and halt need a new signed policy item (wire and signing-string change) per the ADR draft; (2) the centre producing PolicyPayload::acceptable_builds; (3) image.yml baking /etc/qip/build-identity: protected patch l1-risk-4101-build-set-protected.patch and its independent reader (33.254), not written.",
+   "reclassified": "2026-12-18, wave 1204 lane B83 (23469e182)"
   },
   {
    "id": "R12-RISK-4103",

@@ -2891,3 +2891,41 @@ reviewer refused.
   each applied.
 
   Review: none needed. Rows: R12-LEDGER-10179.
+
+- **33.401** A book-found arbitrage cycle is anchored by a signal the
+  desk journals for it, `signal:{sequence}`, and each opening leg cites
+  that signal. Until now such a cycle carried only `grant:` and `book:`
+  grounds, so no non-price anchor existed and B21's patch failed 56
+  `qip-edge` tests in 10 targets. The downstream tests drive from a
+  fixture that journals the signal. This replaces the "17 tests" in
+  33.165. B21's patch stays unapplied until the build lane that adds the
+  signal lands.
+
+  Review: none needed. Rows: R12-GOV-6127.
+
+- **33.402** The conduct gate's evaluation now runs nine checks. The test
+  that asserted seven asserts nine and names the original seven, so a
+  dropped check still fails it by name.
+
+  Review: none needed. Rows: R12-RISK-4103.
+
+- **33.403** The model gateway's audit names the request, not the
+  caller. Cloud Run's invoker check is what authenticates, and the
+  service does not read the token. That holds only while the invoker
+  list is the fleet worker alone. Adding a second invoker requires the
+  service to read and record the caller's identity in the same change.
+
+  Review: none needed. Rows: R12-SEC-9078.
+
+- **33.404** The execution node's build identity file is the literal
+  path `/etc/qip/build-identity`, not a module variable. One path the
+  image and the startup script both name cannot drift between them.
+
+  Review: none needed. Rows: R12-RISK-4101.
+
+- **33.405** The overclaiming bound is the operator's recorded
+  confidence, never the requester's own figure. A request with no
+  recorded confidence is reported as unchecked, not passed (the 33.255
+  reading).
+
+  Review: none needed. Rows: R12-RISK-4103.
