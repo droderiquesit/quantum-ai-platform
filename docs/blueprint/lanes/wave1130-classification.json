@@ -470,7 +470,7 @@
    "id": "R12-ARCH-9012",
    "class": "BUILD",
    "reason": "Decision 33 (33.13), 2026-12-10: Accepted ADR naming the three central brains as the decomposition (patch at release) and the dev deploy of the base services, after which the row closes.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "Accepted ADR naming the three central brains as the decomposition (patch at release) and the dev deploy of the base services, after which the row closes.",
@@ -485,6 +485,21 @@
      "Say in the row which post-deploy check closes it (the dev deploy of the base services) and that it can run on committed config"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r76": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "aba413be0",
+    "build_work": [
+     "Write docs/blueprint/lanes/wave1204-B132-R12-ARCH-9012-adr-0759-accept-protected.patch: change docs/adr/0759-*.md Status from Proposed to Accepted (decision 33.13) and the docs/adr/README.md:383 row from '*Proposed 2026-12-18, for the owner*' to the accepted wording. Run git apply --check against the tree.",
+     "Add the patch to the release-step list for 33.13 in docs/blueprint/lanes/wave1210-release-step.md and to whichever release_step_patches.rs test enumerates ADR patches.",
+     "Add a test to cognitive_decomposition.rs, e.g. the_adr_for_the_decomposition_names_all_three_brains_and_is_indexed, asserting docs/adr/0759 names qip-api, qip-fastbrain and qip-deepbrain and the README row exists. Mutation-verify it by dropping one brain name.",
+     "Harden catalogue_binaries() so a `binary=\"x\"` or one-line map form is also counted, or assert the number of `binary` occurrences in catalogue.tf equals the parsed count."
+    ],
+    "release_step_acts": [
+     "apply the not-yet-written ADR 0759 acceptance patch",
+     "dev deploy of the base services; Synced/Healthy check on the three dev services"
+    ]
    }
   },
   {
@@ -516,7 +531,7 @@
    "id": "R12-ARCH-9071",
    "class": "BUILD",
    "reason": "Decision 33 (row ruling), 2026-12-10: Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "EXTERNAL",
    "candidate": "release",
    "work": "Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
@@ -529,6 +544,20 @@
      "Name in wave1210-release-step.md the exact review and run that stand in for 'owner approval on head SHA', so only release-step acts remain"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r76": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "aba413be0",
+    "build_work": [
+     "Add a qip-acceptance test (e.g. in cicd_governance.rs or branch_rules.rs): after applying the selfcheck patch to a scratch copy, agent-boundary.yml has `workflow_dispatch:` in `on:`, a job with name `guard-suite refusal self-check`, and a run step `node scripts/agent-boundary-selfcheck.mjs`. The `boundary` job must keep the name `agent boundary`, which branch_rules.rs:86-104 pins. Mutation-verify by deleting each of the three from the patch.",
+     "Add a spec test in agent-boundary-selfcheck.spec.mjs that stubs judgeChange or the policy so a reader's approval is admitted for one suite. It must show `held` is false and the problem names `approval from a reader`. This closes the adjacent-mutation gap, because the existing tests only mutate policy globs.",
+     "Pin that the hosted job exits non-zero on failure: assert main() returns 1 when `held` is false, as in the existing exit test, and assert the workflow step has no `continue-on-error`."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (on the workflow sequence)",
+     "workflow_dispatch of 'agent boundary'; quote the run URL and the conclusion of job 'guard-suite refusal self-check'"
+    ]
    }
   },
   {
@@ -2082,7 +2111,7 @@
    "reason": "Decision 33 (33.192), 2026-12-10: Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "work": "Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -2094,6 +2123,17 @@
      "Add a post-deploy script (scripts/game-day/node-independence.mjs) with a test in scripts/game-day/harness.test.mjs that fails when qip-edge-node needs a deepbrain or fastbrain endpoint to pass",
      "Regenerate l6-node-prereqs-protected.patch against current dev tfvars so it passes git apply --check, or fold it into the node patch",
      "Record the independence acceptance as a named test in qip-acceptance (arch_001_independent_reflex.rs) tied to the deployed unit"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r76": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "aba413be0",
+    "build_work": [
+     "Widen NODE_CONFIG_FILES in scripts/game-day/node-independence.mjs to glob every backend/crates/apps/qip-edge-node/src/**/*.rs plus qip-edge-node/Cargo.toml (no qip-fastbrain/qip-deepbrain dependency), and add the same glob + Cargo.toml scan to independent_lane_deploy.rs::the_deployed_node_is_told_no_fast_or_deep_brain_endpoint",
+     "Add node-independence.spec.mjs cases: brain URL read in mesh.rs-style file, one-line `env::var(\"QIP_DEEP_BRAIN_URL\")`, and Cargo dependency, each must fail judgeStatic (mutate glob to 3 files, confirm fail)",
+     "Fix wave1210-release-step.md:1198 to give a reachable path: `gcloud compute ssh newyork-1 --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>` (port 22 only), and add a test pinning that text to the firewall rule"
     ],
     "release_step_acts": []
    }
@@ -4419,7 +4459,7 @@
    "reason": "Decision 33 (33.143, 33.192), 2026-12-10: Apply image.yml patch, rebake, prove Hyperdisk boot and the backup schedule on a real node.",
    "work": "Apply image.yml patch, rebake, prove Hyperdisk boot and the backup schedule on a real node.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -4431,6 +4471,18 @@
      "Add scripts/ops/verify-node-disk.sh (or an infra.yml post-up step) that runs gcloud compute disks describe and asserts type hyperdisk-balanced and that the journal-snapshots policy is in resourcePolicies; add a test that mutation-checks it",
      "Fix l6-node-prereqs-protected.patch so it applies; the node cannot boot a baked image without the CA pool and trust bundle",
      "Add a gcp_placement acceptance test asserting the NVME feature is in image.yml so dropping it is caught"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r76": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "aba413be0",
+    "build_work": [
+     "In scripts/post-deploy/verify-node-disk.sh select only the node's disks: add a label the node template sets (e.g. component=execution-node in modules/execution-node/main.tf:471 and :1094) and filter `labels.component=execution-node AND labels.qip_journal=true`",
+     "Add verify-node-disk.spec.mjs case: a pd-balanced ledger-archive disk and a broker disk with qip_journal=true alongside a good node disk must exit 0; mutate the filter away and confirm failure",
+     "Add a qip-acceptance node_journal_snapshot.rs assertion that the label the script filters on is set in both node disk blocks",
+     "Or alternatively attach the schedule to ledgerd and broker disks and make them hyperdisk (needs ADR; larger scope)"
     ],
     "release_step_acts": []
    }
@@ -5335,8 +5387,19 @@
    "reason": "Slices one and three of ADR 0155 section 6 are built; slice two (the node) is not. Slice one: Platform assembly states the AuthorityBounds the issuer signs into every grant: leverage from the exposure terms' own default, product classes from the universe's instruments (AssetClass::as_str), regulated functions order_taking and routing (the two modes a paper cell derives and qip-edge-node enables). Slice three: Cell::admit_leg now meets authority_verdict under mode routing, so a desk granted order taking only can no longer send a routing cycle. Slice two is a qip-edge-node src change: build the catalogue class map and arm with_authority_bounds_required.",
    "work": "Slice two: qip-edge-node builds the product-class map from the committed catalogue (data/datasets/universe.json) for every instrument it may trade and arms CellConfig::with_authority_bounds_required in assemble_with_risk. A patch under docs/blueprint/lanes proven in a scratch worktree; not written in this lane.",
    "size": "L",
-   "waits_on": "A qip-edge-node src patch (decision 33.333), ordered after this lane's kernel change so the issuer states the block before the cell requires it.",
-   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)"
+   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)",
+   "reader_2026_12_18_r76": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "aba413be0",
+    "build_work": [
+     "Make the catalogue reachable in the build stage without a protected Dockerfile surprise: either add to infrastructure/docker/Dockerfile before 'COPY backend/ .' a 'COPY data/datasets/universe.json /data/datasets/universe.json' (so the 5-up include_str resolves from /src/crates/apps/qip-edge-node/src), or rewrite the patch so product_classes.rs includes a path under backend/ (and add a drift test that backend copy equals data/datasets/universe.json). Regenerate the patch and re-run git apply --check.",
+     "Add a qip-acceptance test (e.g. in the docker/cicd suite) asserting every include_str!/include_bytes! outside backend/ in a built crate has a matching COPY in infrastructure/docker/Dockerfile, so the image build cannot diverge from the cargo-test tree again.",
+     "Correct wave1210-release-step.md Lane B29 note so it names the actual Dockerfile change, and list that Dockerfile edit as a protected release-step change with its patch file if infrastructure/ is protected."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-GOV-6125",
