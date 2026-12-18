@@ -1032,9 +1032,11 @@
   {
    "id": "R12-CAPITAL-9047",
    "class": "BUILD",
-   "reason": "qip_capital::coordinator::settle and CentralPlane::grant_manifests are built and mutation-verified (ADR 0230). CentralPlane::set_coordinator_claims (central/plane.rs:2077) has no non-test caller, so production settles only the plan's own allocation lines. The settlement is recorded and read by nothing: manifests ship unchanged.",
-   "work": "Feed funding, liquidity and collateral claims into set_coordinator_claims from a production path. Make the shipped grant manifests read the settlement. Add mutation-verified tests through the root.",
-   "size": "L"
+   "reason": "The coordinator is now fed from a production path and the shipped manifests read its settlement, for the liquidity claim only. Platform::issue_region_shares (the call qip-api's mesh policy producer makes every cycle) hands the plane the treasury's declared reserve floor; the plane claims it as one liquidity proposal per shipped cell, pro rata to the gross each cell's manifest names, truncated to a cent so the claims never sum past the floor; the coordinator settles it first in the waterfall; and grant_manifests then narrows each shipped manifest to the leading grants that fit in what the non-allocation claims left. Only narrows, by whole grants; an undeclared or zero floor moves nothing. Funding and collateral claims are still handed over by nobody: no per-cell source for either exists in the tree.",
+   "work": "Funding and collateral claims into set_coordinator_claims from a production path (no per-cell funding or collateral figure exists to hand over); a composition root that calls declare_treasury (an apps change, patch).",
+   "size": "L",
+   "waits_on": "Owner/orchestrator ruling on the per-cell source of funding and collateral claims (decisions_proposed 1); a qip-api/qip-deepbrain patch declaring the treasury floor.",
+   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)"
   },
   {
    "id": "R12-CAPITAL-9051",
@@ -3364,9 +3366,11 @@
   {
    "id": "R12-EXEC-1067",
    "class": "BUILD",
-   "reason": "ADR 0136 (accepted 2026-10-18) decides the design: one owning cell per venue-instrument book through a signed policy slot. None of it exists. grep finds no BookOwnership anywhere in backend, and wave1129-decisions.json (R12-REFLEX-9180) says the slot, cell refusal and one-owner check 'none of which exist today'. Only per-cell netting exists (qip-edge cell.rs net).",
-   "work": "Build ADR 0136's BookOwnership type and books policy slot, the cell's refusal gate with the stale-slot reduce-only rule, withdrawal on loss and the centre's overlap check. Add a test that drives a cross-cell wash pattern and asserts refusal, mutation-verified.",
-   "size": "L"
+   "reason": "ADR 0136's cell half and the centre's overlap check are built; the producer and the arming are not. Built: the additive `books` policy slot (BookKey, BookOwnership, PolicyItem::Books, off the wire while unproduced so older digests hold); CellConfig::with_book_ownership_required; the gate (a fresh slot that does not name the book refuses outright, an unproduced or stale slot admits only an order that reduces a held position net of what is already resting), refused into the report at intent_for and admit_leg so other books still trade, with Cell::send as backstop; withdrawal of resting orders on a book the next fresh payload removes (silence withdraws nothing, ADR 0008); and BookAssignment, which refuses a book given to two cells before any payload is built. Not built: the centre producing the slot in qip-api's pending_policy and qip-edge-node arming the switch, both apps src.",
+   "work": "qip-api pending_policy producing payload.books from a BookAssignment (with the refusal journaled); qip-edge-node arming with_book_ownership_required in assemble_with_risk; both are apps/*/src patches proven in a scratch worktree. A metric/alert for the new gate is not added.",
+   "size": "L",
+   "waits_on": "Ruling on the assignment policy (decisions_proposed 1); the two apps patches.",
+   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)"
   },
   {
    "id": "R12-EXEC-1168",
@@ -5326,9 +5330,11 @@
   {
    "id": "R12-GOV-6120",
    "class": "BUILD",
-   "reason": "2026-11-29 decision 12 settles the figures. The cell half is built with recorded mutations. The issuer does not state the block: CentralPlane::set_authority_bounds (plane.rs:2048) has no production caller. No app calls with_product_class or with_authority_bounds_required, and admit_leg is not checked against the block.",
-   "work": "Build three slices in ADR 0155 section 6 order, each with a mutation-verified test. First, the issuer states AuthorityBounds from envelope max_leverage, universe.json classes and paper ExecutionModes. Second, qip-edge-node builds the catalogue class map and arms with_authority_bounds_required. Third, admit_leg is checked against the block.",
-   "size": "L"
+   "reason": "Slices one and three of ADR 0155 section 6 are built; slice two (the node) is not. Slice one: Platform assembly states the AuthorityBounds the issuer signs into every grant: leverage from the exposure terms' own default, product classes from the universe's instruments (AssetClass::as_str), regulated functions order_taking and routing (the two modes a paper cell derives and qip-edge-node enables). Slice three: Cell::admit_leg now meets authority_verdict under mode routing, so a desk granted order taking only can no longer send a routing cycle. Slice two is a qip-edge-node src change: build the catalogue class map and arm with_authority_bounds_required.",
+   "work": "Slice two: qip-edge-node builds the product-class map from the committed catalogue (data/datasets/universe.json) for every instrument it may trade and arms CellConfig::with_authority_bounds_required in assemble_with_risk. A patch under docs/blueprint/lanes proven in a scratch worktree; not written in this lane.",
+   "size": "L",
+   "waits_on": "A qip-edge-node src patch (decision 33.333), ordered after this lane's kernel change so the issuer states the block before the cell requires it.",
+   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)"
   },
   {
    "id": "R12-GOV-6125",
@@ -5599,9 +5605,11 @@
   {
    "id": "R12-LEDGER-5014",
    "class": "BUILD",
-   "reason": "The blocker in 2026-10-31 decision 26 is cleared: ADR 0429 (accepted 2026-11-12) defines how a fabric topic moves schema version. The chain_opened slice is still unapplied (docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch). SourceEvent in qip-contracts ledger.rs has no chain_opened field, and no walk test goes ledger -> fill -> order -> ChainOpened -> intent and back through settlement.",
-   "work": "Land the chain_opened slice under ADR 0429: version bumps of reflex.journal_recorded and reflex.outcome_recorded across lock, bindings, broker and consumers. Then add the two-way lineage walk test including the Settled hop, mutation-verified by dropping order_id/chain_opened.",
-   "size": "L"
+   "reason": "The row's check is met in the tree and tested: from a ledger event the walk recovers the order, the journal entry and the originating intent, in both directions, including the Settled hop, and dropping order_id breaks it. It is not claimed COMPLETE because no deployed binary calls the walk: it is a reader function over the two records, and an operator-facing caller (a qip-cli subcommand) is a backend/crates/apps change. The classification's ADR 0429 version move was not needed: ChainOpened already carries order_id and the originating signals, so a chain_opened field on Filled would be a second claim for one fact.",
+   "work": "An operator-facing caller (qip-cli `ledger lineage`, or an api route) reading the spooled P2 journal; patch required (apps src).",
+   "size": "L",
+   "waits_on": "A patch to backend/crates/apps/qip-cli/src, ordered in the release_step_patches register.",
+   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)"
   },
   {
    "id": "R12-LEDGER-5018",
