@@ -8832,6 +8832,197 @@
      ]
     }
    ]
+  },
+  "callers:B136-r79": {
+   "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+   "note": "Lane B136's first round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/game-day/node-independence.mjs:34-60 walks every src/**/*.rs plus Cargo.toml and startup.sh.tftpl; I ran judgeStatic on the tree: 45 files, 0 failures",
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:79-95 alias_lines list is cognition/cognitive/slow_lane/slow-lane/slowlane only; node-independence.mjs:76 ALIAS also refuses a bare `brain` word and `QIP_BRAIN`. The Rust gate is a second decoder that admits `QIP_BRAIN_URL` in any node module while the JS script refuses it",
+      "backend/crates/apps/qip-edge-node/src/main.rs:1667 health binds 0.0.0.0, so the ssh -L forward to 127.0.0.1 works; execution-node/main.tf:918 iap_ssh admits tcp:22 only; startup.sh.tftpl:253 sets QIP_VENUE_FEED=simulated so passes run",
+      "terraform/environments/dev/terraform.tfvars:305 execution_nodes_enabled = false; deploy is decision 33.192 (release-step.md:155)"
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs: make alias_lines match node-independence.mjs ALIAS: add a whole-token match for `brain`/`brains` and for `QIP_BRAIN`; or better generate both from one committed list (e.g. scripts/game-day/node-independence-tokens.json read by the JS and the Rust test)",
+      "Add test `the_rust_scan_and_the_node_script_refuse_the_same_aliases` in independent_lane_deploy.rs: feed `let v = std::env::var(\"QIP_BRAIN_URL\");` and `let b = \"brain-host:8080\";` through alias_lines and assert both are caught, mutation: drop the new token and confirm failure",
+      "Mutation-verify adjacent: append `const X: &str = \"QIP_BRAIN_URL\";` to a node src module and confirm the Rust test fails (today only the JS check, run at release, would)"
+     ],
+     "release_step_acts": [
+      "Deploy newyork-1 (33.192: tfvars execution_nodes_enabled, infra.yml up)",
+      "Run node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP ssh forward"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/harness.test.mjs"
+     ]
+    },
+    {
+     "id": "R12-FINOPS-8040",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/verify-node-disk.sh:34-37 filters labels.qip_journal=true AND labels.component=execution-node AND zone:${REGION}-",
+      "infrastructure/terraform/modules/execution-node/main.tf:474 and :1097 both disk blocks set component=execution-node; :479 and :1102 attach resource_policies from var.journal_snapshot_policy",
+      "infrastructure/terraform/main.tf:875 passes module.backup.snapshot_schedule_id when node region == var.region; dev region us-east4 == newyork-1 us-east4 (tfvars:70,261); modules/backup/main.tf:30,68 names the policy qip-dev-journal-snapshots, which the script's jq matches",
+      "check is wired into harness.test.mjs imports (verify-node-disk.spec.mjs) which ci.yml:743 runs; node_journal_snapshot.rs:98-126 pins label and script"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Deploy newyork-1 under 33.192 (infra.yml up) so the labelled disk exists",
+      "Run PROJECT=algorik-qip-dev REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh"
+     ],
+     "tests_to_run": [
+      "terraform fmt -check and terraform test in infrastructure/terraform/modules/execution-node (lane did not run them)"
+     ],
+     "note": "Terraform half unverified by the lane; the label edit is trivial HCL."
+    },
+    {
+     "id": "R12-ARCH-9012",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch: rc=0 on b15b585e6",
+      "Patch flips docs/adr/0759-*.md Status to Accepted under 33.13 and docs/adr/README.md 0759 row to *Accepted*; ADR draft exists and already has `## What it costs` (0759:76)",
+      "release-step.md:35 registers the patch under 33.13; release_step_patches.rs:7005 scratch-applies it and asserts both flips",
+      "cognitive_decomposition.rs:84-190 pins catalogue binaries = three brains, each RunService with own scaling (infrastructure/gitops/envs/dev/{api,fastbrain,deepbrain}.yaml exist), binary_keys scans every declaration form; ADR 0759 Check section names the dev deploy proof"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test cognitive_decomposition --test release_step_patches --test documentation"
+     ]
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch: rc=0; it is in the workflow-sequence list (release-step.md:~708) that an acceptance test applies in order",
+      "Patch adds workflow_dispatch, `if: github.event_name != 'workflow_dispatch'` on the boundary job, and job `guard-suite refusal self-check` running `node scripts/agent-boundary-selfcheck.mjs` with no continue-on-error; job `agent boundary` name kept",
+      "I ran node scripts/agent-boundary-selfcheck.mjs on the tree: held true, problems [], rc=0; CODEOWNERS names four guard suites (lines 28-31); script imports only agent-guard.mjs inside scripts/ which the sparse checkout carries",
+      "selfcheck.spec.mjs is imported by scripts/game-day/harness.test.mjs:30, which ci.yml:743 runs; release_step_patches.rs:7048 scratch-applies the patch and asserts the pieces",
+      "release-step.md:1156-1190 names the review and run that stand in for owner approval"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+      "Dispatch agent-boundary.yml once and quote the run URL and the self-check job conclusion"
+     ],
+     "tests_to_run": [
+      "node --test scripts/game-day/harness.test.mjs",
+      "cargo test -p qip-acceptance --test release_step_patches --test branch_rules"
+     ]
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "REFUTED",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch: rc=0; infrastructure/docker/Dockerfile:80 COPY data/datasets/universe.json /data/datasets/universe.json precedes COPY backend/ . at :81; data/datasets/universe.json is tracked; no .dockerignore",
+      "Patch main.rs hunk calls with_catalogue_authority in cell_configuration, so the arm is reached by the node binary on every start",
+      "release_step_patches.rs:7096-7110 include_literals only matches `include_str!(\"` / `include_bytes!(\"` with the literal on the same line, immediately after the paren. rustfmt wraps a long path as `include_str!(\\n    \"..\"\\n)`, and `include_str!( \"..\" )`, raw strings and `include!` also evade, so an uncopied include in another code shape passes every_include_reaching_outside_backend_has_a_copy_in_the_build_stage",
+      "Mutation covered only the COPY line, not the scan shape; no image build was run (lane says so)"
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs include_literals: scan the whole file text, not line by line; accept whitespace/newlines between `(` and the literal, `r\"...\"`/`r#\"...\"#` raw strings, and `include!`; refuse (fail naming the file) any include_str/include_bytes/include! whose argument is not a single string literal (concat!, env!)",
+      "Add test `the_include_scan_sees_a_wrapped_a_spaced_and_a_raw_include` feeding `include_str!(\\n    \"../../../../../data/x.json\"\\n)`, `include_str!( \"../../../../../data/x.json\" )` and `include_str!(r\"...\")` and asserting each is found; mutation: revert to the line scan and confirm failure",
+      "Mutation-verify the dest side too: change the Dockerfile COPY dest to /data/universe.json and confirm uncopied_includes reports it"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch, then cargo test -p qip-edge-node --test product_classes",
+      "deploy.yml image build of qip-edge-node"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ]
+    }
+   ]
+  },
+  "tests:B136-r79": {
+   "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FINOPS-8040",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/verify-node-disk.spec.mjs: first test admits healthy disk (premise); case 'pd-balanced ledger disk and broker disk beside good node disk exit 0' plus 'only ledger disk -> nothing to prove, exit 1'; stub gcloud honours the label terms of --filter; each test names its mutation",
+      "scripts/post-deploy/verify-node-disk.sh:35 filter 'labels.qip_journal=true AND labels.component=execution-node AND zone:${REGION}-'",
+      "backend/crates/tests/qip-acceptance/tests/node_journal_snapshot.rs both_node_journal_disk_blocks_carry_the_component_label_...: asserts >=2 blocks first, each has component = \"execution-node\", script contains the full two-label filter, ledgerd and broker labels exist (premise)",
+      "infrastructure/terraform/modules/execution-node/main.tf:474 and :1097 set component=execution-node; ledgerd/main.tf:66 and event-fabric-broker/main.tf:60,88 carry other component values",
+      "policy name qip-${env}-journal-snapshots matches backup/main.tf:30,68 (name = \"qip-<env>-journal\" + \"-snapshots\")",
+      "lane record docs/blueprint/lanes/wave1204-B136.json names mutations: AND clause removed -> spec cases 8,9 fail; label removed from disk block -> Rust test fails",
+      "spec registered in scripts/game-day/harness.test.mjs:28 and blueprint_rules.rs:212",
+      "dropping the qip_journal term alone is caught by the Rust substring assertion, not by the spec; zone: term is not exercised by the stub (low risk)",
+      "check can run only after release 33.192 deploys the node (dev execution_nodes_enabled=false at dev/terraform.tfvars:305), a deploy act named in wave1210-release-step.md:155,1197"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "33.192 deploy node newyork-1 via infra.yml up, then PROJECT=algorik-qip-dev REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh"
+     ],
+     "tests_to_run": [
+      "node --test scripts/post-deploy/verify-node-disk.spec.mjs",
+      "cargo test -p qip-acceptance --test node_journal_snapshot",
+      "node --test scripts/game-day/harness.test.mjs"
+     ],
+     "note": "Tests present and mutation-evidenced. Optional hardening: spec case with zone in another region and a node disk missing qip_journal."
+    },
+    {
+     "id": "R12-ARCH-9012",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch flips ADR 0759 Status and README row 380 together; git apply --check passes on b15b585 copies of both files (checked in scratch)",
+      "release_step_patches.rs:7005 adr_0759_acceptance_patch_flips_status_and_index_together: premise 0759 file exists, asserts Status starts 'Accepted' and no 'Proposed 2026-12-18', index row has *Accepted* and no *Proposed; Scratch::applying asserts the patch applies",
+      "ADR 0759 already has '## What it costs' (line 76) so the patch need not add it; the '33.13' and '## What it costs' assertions in the patch test are non-discriminating but harmless, since the Status and row assertions carry the flip",
+      "cognitive_decomposition.rs: catalogue set == {qip-api,qip-fastbrain,qip-deepbrain} with non-empty premise; binary_keys parser test covers 5 declaration forms plus comment and prose exclusion; keys==names test; each_brain RunService test requires >=2 distinct scaling tuples; adr_0759_names_the_three_brains_and_the_index_lists_it",
+      "registered at wave1210-release-step.md:35 (33.13)",
+      "mutations in lane record: un-backticked qip-fastbrain, quoted-key handling removed, README row left Proposed: each failed the intended test",
+      "known limit: the fourth-service guard reads only catalogue.tf; a RunService yaml added under infrastructure/gitops/envs/dev (portal, openobserve already exist) is not counted. Pre-existing and outside this row's check"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch (decision 33.13)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test cognitive_decomposition",
+      "cargo test -p qip-acceptance --test release_step_patches adr_0759_acceptance_patch_flips_status_and_index_together",
+      "cargo test -p qip-acceptance --test documentation every_decision_record_states_what_it_costs"
+     ],
+     "note": "Tests adequate for the row."
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/agent-boundary-selfcheck.spec.mjs is adequate on the script: premise test (4 suites, 16 rows, 12 refused and 4 admitted), judge-injection test for a reader approval, main returns 1 when held is false, CODEOWNERS with no suites fails; registered at harness.test.mjs:30",
+      "release_step_patches.rs:7048 the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open asserts only: workflow_dispatch under on:, the string 'name: agent boundary', the job's run line, and no line starting with 'continue-on-error'",
+      "gap, mutation survives: the patch gives the pinned `agent boundary` job `if: github.event_name != 'workflow_dispatch'` and no test pins it. Changing it to `if: false` skips the required check, which reports as passing, and nothing fails (branch_rules.rs:86-104 pins only the name)",
+      "gap, mutation survives: no assertion that the self-check job or its run step has no `if:`, so `if: false` on guard-suite-refusal keeps every assertion green while the job never runs",
+      "gap, scan evaded: the continue-on-error scan uses trim_start().starts_with, so a first-key list item `- continue-on-error: true` or a flow-style step mapping is not seen",
+      "the block extraction assumes a 2-space job indent; no assertion that the checkout reads the default branch or that a needs/permissions change is refused",
+      "the hosted dispatch run is an owner release act and is correctly listed, but the test is what proves the patched file cannot silently disable the job"
+     ],
+     "build_work": [
+      "In release_step_patches.rs the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open, parse the patched agent-boundary.yml per job and assert guard-suite-refusal has no `if:` at job or step level, no `needs:`, and its checkout step sets ref to github.event.repository.default_branch",
+      "In the same test assert the `agent boundary` job's `if:` equals exactly `github.event_name != 'workflow_dispatch'` and that it has no other `if:`",
+      "Replace the starts_with('continue-on-error') scan with a scan that strips a leading `- ` and also matches `continue-on-error` anywhere inside a flow-style `{ ... }` mapping, or search the whole text for the token; add a unit test feeding `- continue-on-error: true`, `{ run: x, continue-on-error: true }` and `if: false` and requiring each to be flagged",
+      "Mutation-verify: set `if: false` on each of the two jobs in the patch and confirm the test fails, then restore byte-for-byte",
+      "Record the mutations in docs/blueprint/lanes/wave1204-*.json"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for the run as evidence"
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs",
+      "cargo test -p qip-acceptance --test release_step_patches the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open",
+      "cargo test -p qip-acceptance --test branch_rules every_required_check_is_a_job_this_repository_runs",
+      "cargo test -p qip-acceptance --test cicd_governance the_human_release_pipeline_never_depends_on_the_autonomous_development_plane"
+     ],
+     "note": "The script and its spec are sound. The workflow-patch test lets the job or the required check be disabled by an `if:` and lets a continue-on-error shape through."
+    }
+   ]
   }
  }
 }

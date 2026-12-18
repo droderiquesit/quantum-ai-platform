@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 627,
-  "DEPLOY-READY": 37,
+  "BUILD": 625,
+  "DEPLOY-READY": 39,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -468,12 +468,12 @@
   },
   {
    "id": "R12-ARCH-9012",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.13), 2026-12-10: Accepted ADR naming the three central brains as the decomposition (patch at release) and the dev deploy of the base services, after which the row closes.",
-   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-18 (reader pass on lane B136's first round, callers and tests lenses both upheld). Orchestrator checks on 4c2be8784a7ede9bccc4965150f38aa83bf6140a: the release-patch replica printed factory_mount ok and 27 tfvars patches chained with none stale; git apply --check of the ARCH-9012 ADR 0759 patch passed.",
+   "waits_on": "deployment: git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch (decision 33.13)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Accepted ADR naming the three central brains as the decomposition (patch at release) and the dev deploy of the base services, after which the row closes.",
+   "work": "git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch (decision 33.13)",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -500,6 +500,12 @@
      "apply the not-yet-written ADR 0759 acceptance patch",
      "dev deploy of the base services; Synced/Healthy check on the three dev services"
     ]
+   },
+   "reclassified": "2026-12-18, reader pass on lane B136's first round (callers and tests lenses upheld)",
+   "reader_2026_12_18_r79": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101"
    }
   },
   {
@@ -531,7 +537,7 @@
    "id": "R12-ARCH-9071",
    "class": "BUILD",
    "reason": "Decision 33 (row ruling), 2026-12-10: Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
-   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r79 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "EXTERNAL",
    "candidate": "release",
    "work": "Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
@@ -557,6 +563,21 @@
     "release_step_acts": [
      "apply wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (on the workflow sequence)",
      "workflow_dispatch of 'agent boundary'; quote the run URL and the conclusion of job 'guard-suite refusal self-check'"
+    ]
+   },
+   "reader_2026_12_18_r79": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+    "build_work": [
+     "In release_step_patches.rs the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open, parse the patched agent-boundary.yml per job and assert guard-suite-refusal has no `if:` at job or step level, no `needs:`, and its checkout step sets ref to github.event.repository.default_branch",
+     "In the same test assert the `agent boundary` job's `if:` equals exactly `github.event_name != 'workflow_dispatch'` and that it has no other `if:`",
+     "Replace the starts_with('continue-on-error') scan with a scan that strips a leading `- ` and also matches `continue-on-error` anywhere inside a flow-style `{ ... }` mapping, or search the whole text for the token; add a unit test feeding `- continue-on-error: true`, `{ run: x, continue-on-error: true }` and `if: false` and requiring each to be flagged",
+     "Mutation-verify: set `if: false` on each of the two jobs in the patch and confirm the test fails, then restore byte-for-byte",
+     "Record the mutations in docs/blueprint/lanes/wave1204-*.json"
+    ],
+    "release_step_acts": [
+     "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for the run as evidence"
     ]
    }
   },
@@ -2172,7 +2193,7 @@
    "reason": "Decision 33 (33.192), 2026-12-10: Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "work": "Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r79 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -2197,6 +2218,20 @@
      "Fix wave1210-release-step.md:1198 to give a reachable path: `gcloud compute ssh newyork-1 --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>` (port 22 only), and add a test pinning that text to the firewall rule"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r79": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+    "build_work": [
+     "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs: make alias_lines match node-independence.mjs ALIAS: add a whole-token match for `brain`/`brains` and for `QIP_BRAIN`; or better generate both from one committed list (e.g. scripts/game-day/node-independence-tokens.json read by the JS and the Rust test)",
+     "Add test `the_rust_scan_and_the_node_script_refuse_the_same_aliases` in independent_lane_deploy.rs: feed `let v = std::env::var(\"QIP_BRAIN_URL\");` and `let b = \"brain-host:8080\";` through alias_lines and assert both are caught, mutation: drop the new token and confirm failure",
+     "Mutation-verify adjacent: append `const X: &str = \"QIP_BRAIN_URL\";` to a node src module and confirm the Rust test fails (today only the JS check, run at release, would)"
+    ],
+    "release_step_acts": [
+     "Deploy newyork-1 (33.192: tfvars execution_nodes_enabled, infra.yml up)",
+     "Run node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP ssh forward"
+    ]
    }
   },
   {
@@ -4563,12 +4598,12 @@
   },
   {
    "id": "R12-FINOPS-8040",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.143, 33.192), 2026-12-10: Apply image.yml patch, rebake, prove Hyperdisk boot and the backup schedule on a real node.",
-   "work": "Apply image.yml patch, rebake, prove Hyperdisk boot and the backup schedule on a real node.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-18 (reader pass on lane B136's first round, callers and tests lenses both upheld). Orchestrator checks on 4c2be8784a7ede9bccc4965150f38aa83bf6140a: the release-patch replica printed factory_mount ok and 27 tfvars patches chained with none stale; git apply --check of the ARCH-9012 ADR 0759 patch passed.",
+   "work": "33.192 deploy node newyork-1 via infra.yml up, then PROJECT=algorik-qip-dev REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B12 (f4f5d2b)",
+   "waits_on": "deployment: 33.192 deploy node newyork-1 via infra.yml up, then PROJECT=algorik-qip-dev REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh",
+   "reclassified": "2026-12-18, reader pass on lane B136's first round (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -4593,6 +4628,11 @@
      "Or alternatively attach the schedule to ledgerd and broker disks and make them hyperdisk (needs ADR; larger scope)"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r79": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101"
    }
   },
   {
@@ -5495,7 +5535,7 @@
    "reason": "Slices one and three of ADR 0155 section 6 are built; slice two (the node) is not. Slice one: Platform assembly states the AuthorityBounds the issuer signs into every grant: leverage from the exposure terms' own default, product classes from the universe's instruments (AssetClass::as_str), regulated functions order_taking and routing (the two modes a paper cell derives and qip-edge-node enables). Slice three: Cell::admit_leg now meets authority_verdict under mode routing, so a desk granted order taking only can no longer send a routing cycle. Slice two is a qip-edge-node src change: build the catalogue class map and arm with_authority_bounds_required.",
    "work": "Slice two: qip-edge-node builds the product-class map from the committed catalogue (data/datasets/universe.json) for every instrument it may trade and arms CellConfig::with_authority_bounds_required in assemble_with_risk. A patch under docs/blueprint/lanes proven in a scratch worktree; not written in this lane.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_18_r76 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r79 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)",
    "reader_2026_12_18_r76": {
     "callers": "REFUTED",
@@ -5507,6 +5547,20 @@
      "Correct wave1210-release-step.md Lane B29 note so it names the actual Dockerfile change, and list that Dockerfile edit as a protected release-step change with its patch file if infrastructure/ is protected."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r79": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+    "build_work": [
+     "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs include_literals: scan the whole file text, not line by line; accept whitespace/newlines between `(` and the literal, `r\"...\"`/`r#\"...\"#` raw strings, and `include!`; refuse (fail naming the file) any include_str/include_bytes/include! whose argument is not a single string literal (concat!, env!)",
+     "Add test `the_include_scan_sees_a_wrapped_a_spaced_and_a_raw_include` feeding `include_str!(\\n    \"../../../../../data/x.json\"\\n)`, `include_str!( \"../../../../../data/x.json\" )` and `include_str!(r\"...\")` and asserting each is found; mutation: revert to the line scan and confirm failure",
+     "Mutation-verify the dest side too: change the Dockerfile COPY dest to /data/universe.json and confirm uncopied_includes reports it"
+    ],
+    "release_step_acts": [
+     "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch, then cargo test -p qip-edge-node --test product_classes",
+     "deploy.yml image build of qip-edge-node"
+    ]
    }
   },
   {
