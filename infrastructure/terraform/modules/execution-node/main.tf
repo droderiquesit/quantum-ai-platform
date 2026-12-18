@@ -469,6 +469,11 @@ resource "google_compute_instance_template" "node" {
     # `labels.qip_journal=true`. An unlabelled disk is a journal nothing
     # snapshots.
     labels = merge(var.labels, { qip_journal = "true" })
+
+    # R12-FINOPS-8040: the snapshot schedule is attached by the group when it
+    # creates the disk, not by a command run afterwards, so no replaced node is
+    # ever uncovered between its first boot and somebody remembering.
+    resource_policies = var.journal_snapshot_policy == null ? [] : [var.journal_snapshot_policy]
   }
 
   network_interface {
@@ -1087,6 +1092,11 @@ resource "google_compute_instance_template" "standby" {
     disk_size_gb = 100
 
     labels = merge(var.labels, { qip_journal = "true" })
+
+    # R12-FINOPS-8040: the snapshot schedule is attached by the group when it
+    # creates the disk, not by a command run afterwards, so no replaced node is
+    # ever uncovered between its first boot and somebody remembering.
+    resource_policies = var.journal_snapshot_policy == null ? [] : [var.journal_snapshot_policy]
   }
 
   network_interface {
