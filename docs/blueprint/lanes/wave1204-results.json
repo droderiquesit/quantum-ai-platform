@@ -4139,6 +4139,27 @@
     "rows": 8,
     "complete": 1
    }
+  },
+  {
+   "round": 85,
+   "finished": "2026-12-18",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "eafe3a8c3"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "final_claim": "RELEASE-STEP-ONLY: every build act is done and proven in a scratch chain; what remains are release acts, plus three honest limits below. Not DEPLOY-READY by the brief's strict test, because terraform did not run (not installed) and three pre-existing suites fail on a fully landed chain."
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }
