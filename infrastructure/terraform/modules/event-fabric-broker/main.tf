@@ -129,6 +129,7 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       qip_fabricd_config         = base64encode(var.qip_fabricd_config)
       qip_storage_journal_device = var.qip_storage_journal_device
       broker_port                = var.broker_port
+      health_port                = var.health_port
       deployment                 = var.deployment
       region                     = var.region
       cas_ca_pool                = var.workload_certificates.ca_pool
