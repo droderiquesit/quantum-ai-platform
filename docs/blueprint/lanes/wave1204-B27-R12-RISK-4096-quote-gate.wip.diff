@@ -1,0 +1,88 @@
+diff --git a/backend/crates/runtime/qip-kernel/src/platform.rs b/backend/crates/runtime/qip-kernel/src/platform.rs
+index d7f3e41..0344a67 100644
+--- a/backend/crates/runtime/qip-kernel/src/platform.rs
++++ b/backend/crates/runtime/qip-kernel/src/platform.rs
+@@ -1969,6 +1969,10 @@ const WALLET_HALT_CONTROL: &str = "wallet-halt";
+ /// The control name a short refused for want of a borrow is journaled under.
+ const BORROW_CONTROL: &str = "borrow-availability";
+ 
++/// The control name an order on an instrument the market snapshot holds no
++/// price for is journaled under (R12-RISK-4096).
++const QUOTE_CONTROL: &str = "quote-availability";
++
+ /// How old a borrow reading may be when a short is judged against it.
+ /// Locate availability moves intraday; a day-old reading is the oldest one
+ /// that is not a guess, so an older one is treated as no reading at all.
+@@ -28177,6 +28181,31 @@ impl Platform {
+         }
+     }
+ 
++    /// Why this order's instrument has no observed price in the market
++    /// snapshot, or `None` when it has one (R12-RISK-4096, owner ruling
++    /// 2026-10-31). **Presence only**: a freshness bound would be a new
++    /// threshold needing its own argued record. A price is a quote, a trade
++    /// or a bar: the snapshot's own `reference_price`, or the close of the
++    /// last bar a bar-fed tape holds. Nothing is defaulted: an instrument
++    /// with none is refused rather than priced at its arrival price.
++    pub fn order_without_quote(&self, order: &Order) -> Option<String> {
++        let priced = self
++            .market
++            .read()
++            .snapshot
++            .get(&ObjectId::from_string(order.object_id.as_str()))
++            .is_some_and(|state| state.reference_price().is_some() || !state.bars.is_empty());
++        if priced {
++            return None;
++        }
++        Some(format!(
++            "no quote, trade or bar for {} is in the market snapshot; an order on an \
++             instrument nobody has priced is sized and limited against a number nobody \
++             observed",
++            order.object_id.as_str()
++        ))
++    }
++
+     /// Whether the twin's fills at `venue` have been persistently wrong
+     /// (R12-RES-7104): at least [`TWIN_MISFIT_MIN_OBSERVATIONS`] observed and
+     /// a calibrated bias of [`TWIN_MISFIT_BIAS_BPS`] or more either way. A
+@@ -28589,6 +28618,11 @@ impl Platform {
+         if let Some(reason) = self.short_without_borrow(&order, now) {
+             return self.refuse_for_borrow(&order, reason, now);
+         }
++        // R12-RISK-4096: an order on an instrument nothing has priced is
++        // sized, limited and filled against a number nobody observed.
++        if let Some(reason) = self.order_without_quote(&order) {
++            return self.refuse_for_quote(&order, reason, now);
++        }
+         // R12-RISK-3022: the pre-trade check is routed through the cost router
+         // as a decision that must be deterministic, and the order does not go
+         // further without that routing. `Router::determine` returns a type that
+@@ -28826,6 +28860,28 @@ impl Platform {
+         Err(Error::denied(reason))
+     }
+ 
++    /// Refuse an order for want of any observed price, counted and journaled
++    /// under [`QUOTE_CONTROL`] exactly as the borrow refusal is.
++    fn refuse_for_quote(&mut self, order: &Order, reason: String, now: Timestamp) -> Result<()> {
++        let correlation = self.correlation_for(now);
++        self.telemetry
++            .metrics
++            .count(names::ORDERS_REFUSED, labels([("control", QUOTE_CONTROL)]));
++        let _ = self.capture(
++            now,
++            &correlation,
++            order.object_id.clone(),
++            Action::Rejected {
++                order_id: order.order_id.clone(),
++                gate: QUOTE_CONTROL.to_string(),
++                reason: reason.clone(),
++            },
++            RealisedOutcome::nothing_happened(now),
++            reason.clone(),
++        );
++        Err(Error::denied(reason))
++    }
++
+     /// Where the private position behind `commitment` stands on its own
+     /// lifecycle (R12-ASSET-1015), derived from what the commitment book
+     /// records rather than kept beside it, so a resumed process reads the

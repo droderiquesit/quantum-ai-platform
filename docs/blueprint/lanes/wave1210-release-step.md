@@ -1116,3 +1116,36 @@ attested routes (2 to 3) and gives the funding route its call in
 - Not built: a transfer between books, venues or regions. Nothing in the tree
   observes one (`qip-capital-fabric` has no execution engine, ADR 0021), so
   the ledger has no transfer to book. See lane B25's `decisions_proposed`.
+
+## R12-LEDGER-8141: signed ledger exports to the locked bucket (lane B27)
+
+`docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch` changes
+`backend/crates/apps/qip-ledgerd/src` (decision 33.333 leaves an app's source to
+a patch): a new `export.rs` (the job, the signed manifest, `replay_balances`),
+the `QIP_LEDGER_EXPORT_BUCKET` / `QIP_LEDGER_EXPORT_KEY_FILE` /
+`QIP_LEDGER_EXPORT_INTERVAL_SECS` settings, the loop started beside the
+consumers, and its tests in `tests/store.rs` and `config.rs`. Proven in a
+scratch worktree: `git apply --check` exits 0 on this branch, and
+`cargo test -p qip-ledgerd --no-fail-fast` passes with it applied.
+
+Order: it is independent of every protected patch and applies on any tree that
+holds `apps/qip-ledgerd`. It does nothing until the deployment sets the three
+variables, so it is safe to apply before the ledgerd deploy (33.17/33.169).
+
+Acts that remain for the release step, none of them in this patch:
+
+1. A `retention-locked` bucket for exports, owned by the ledger and not a
+   prefix of the evidence bucket (decision 33.362). Its lock matches the
+   evidence bucket's seven years. This is an infrastructure change still to
+   be built.
+2. A Secret Manager secret for the signing key, mounted as a file and named in
+   `QIP_LEDGER_EXPORT_KEY_FILE` by `modules/ledgerd`'s startup script, and the
+   bucket name in `QIP_LEDGER_EXPORT_BUCKET`.
+3. The ledger service account's `objectCreator` on that bucket and no more:
+   the job writes with create-if-absent and never deletes.
+
+Post-deploy check (read-only, runs only against the deployment): list
+`ledger-exports/manifest-` in the bucket, fetch the newest manifest and its
+body, and verify with the auditor's `replay_balances` under the key that the
+body's SHA-256 equals the signed digest and that the replayed balances equal
+`GET /api/v1/ledger/trial-balance` read at the chain position the manifest records.
