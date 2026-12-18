@@ -2747,3 +2747,29 @@ reviewer refused.
 
   Review: none needed. It is the fail-closed reading of an existing
   control. Rows: R12-RISK-4114.
+
+- **33.386** The release-standing check reaches `qip-api` as a Kargo
+  verification Job, not a bare HTTP step. This settles the identity path
+  that reader round 78 left open on R12-OBS-9156.
+  - The Job runs under a Kubernetes service account bound by Workload
+    Identity to a Google service account. That account holds
+    `run.invoker` on `qip-api` and nothing else.
+  - The Job sends the identity token as `X-Serverless-Authorization`
+    beside the existing bearer token. Ingress stays internal. No
+    `allUsers` invoker is granted, and a test refuses one.
+  - The bearer token is the existing Monitor credential (33.379). A
+    committed ExternalSecret, or a runbook step a test pins, carries it
+    into the Kargo Secret.
+
+  Review: none needed. It adds one invoker grant, scoped to one service.
+  Rows: R12-OBS-9156.
+
+- **33.387** The ledger's SLO check reads the Cloud Monitoring series
+  the Ops Agent writes (`prometheus.googleapis.com/qip_ledger_*`). It does
+  not read OpenObserve. This settles the collection path that reader round
+  78 left open on R12-OBS-9162, and it follows 33.378.
+  - The ledger sets no `QIP_OPENOBSERVE_URL` in any environment. A check
+    that queries OpenObserve would fail every series on committed
+    configuration.
+
+  Review: none needed. Rows: R12-OBS-9162.

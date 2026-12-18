@@ -2927,7 +2927,7 @@
    "id": "R12-DATA-8014",
    "class": "BUILD",
    "reason": "Decision 33 (33.121), 2026-12-10: Code exists. After the enable_spanner patch and a deploy, run the real SourceManifestRegistry round trip.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "Code exists. After the enable_spanner patch and a deploy, run the real SourceManifestRegistry round trip.",
@@ -2939,6 +2939,18 @@
      "Write the protected patch under docs/blueprint/lanes/ (dev/test/stage/prod tfvars enable_spanner, ledgerd, event_fabric_broker, trust_zones[ledger], variables.tf max PU 1000) and confirm it passes git apply --check.",
      "Write the Spanner ADR draft and the 0035/0684 superseding drafts (33.121) and index row text.",
      "Add a runnable post-deploy round-trip check (CLI subcommand or ignored live test with documented invocation) that registers then looks up a manifest against the real instance; the double alone does not prove it."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "Write a protected patch setting QIP_MANIFEST_SPANNER_PROJECT/INSTANCE/DATABASE on the deep brain (catalogue.tf env entry gated on enable_spanner, or dev tfvars), deleting the three READ_BUT_NOT_SET entries in manifest_wiring.rs in the same patch.",
+     "Write the registry table DDL on the positions (or named) database (modules/data ddl) so qip source-manifest round-trip has a table to write, and test it against the manifest_registry.rs column names.",
+     "Re-run qip-deepbrain and qip-cli integration tests with the apps patch applied and record test result: lines.",
+     "Make the post-deploy proof runnable: state where qip source-manifest round-trip runs (inside the VPC, identity) in a script under scripts/post-deploy/ with a pinning test."
     ],
     "release_step_acts": []
    }
@@ -3046,7 +3058,7 @@
    "reason": "Decision 33 (33.95), 2026-12-10: Table and acceptance test exist. Release: Cloud Storage patch, dev apply, read the plan, then run one load of resolved_outcomes and confirm the row count.",
    "work": "Table and acceptance test exist. Release: Cloud Storage patch, dev apply, read the plan, then run one load of resolved_outcomes and confirm the row count.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B07 (eb64c41)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -3059,6 +3071,22 @@
      "Provide a runnable load check for resolved_outcomes row count (script or runbook command in docs/ops/runbooks) that works on the committed dev configuration, and confirm main.rs:1014 ships a ship() caller that actually runs on dev env inputs."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "In warehouse_isolation.rs make the bq and gcloud stubs record argv to a file and assert bq's SQL names `${PROJECT}.qip_dev_research.resolved_outcomes` and gcloud's arg is gs://qip-dev-segments-us-east4/warehouse-staging/resolved_outcomes/; add cases for MIN_ROWS=0 and ENVIRONMENT='Dev;x' refused",
+     "In warehouse_isolation.rs also assert backend/crates/apps/qip-edge-node/Cargo.toml and edge crates' Cargo.toml name neither qip-deepbrain nor a bigquery/warehouse dependency",
+     "Add acceptance test (infrastructure.rs or manifest_wiring.rs) reading the dev tfvars with the B80 patch text applied in memory, asserting enable_bigquery && enable_cloud_storage so deepbrain_warehouse is non-null; update or end the manifest_wiring.rs:1554 entry in the same patch if it asserts no environment names the target",
+     "Fix warehouse-load.sh header (post_deploy_scripts claim) and document the 7-day staging expiry; record the argv/prefix mutations and cmp-restore in the lane JSON"
+    ],
+    "release_step_acts": [
+     "apply wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch (git apply --check against the tree first)",
+     "terraform plan then dev apply",
+     "run scripts/post-deploy/warehouse-load.sh within 7 days of a load"
+    ]
    }
   },
   {
@@ -3907,7 +3935,7 @@
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
    "reason": "Decision 33 (33.126), 2026-12-10: Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
-   "waits_on": "build lane (33.343 item 14), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
    "work": "33.343 items 1-13 are built and merged (527446b4a): restart-proof inbox, keyed lanes, release on acknowledgement, the run.app zone and mesh-token secrets off, ADR 0757 drafted, and the three apps patches (wave1204-ORCH-R12-FABRIC-10077-*.patch) proven in a scratch tree. Item 14 remains: the protected manifest and catalogue patch (QIP_MESH_SERVE=keyed, one qip-api instance, node invokers, hash-file mount) and the committed command that generates each cell's mesh token and hash. Then readers.",
@@ -3946,6 +3974,25 @@
      "Name a post-deploy check that can run on committed config. None exists today because no node is deployed."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "Rebase wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch onto a tree with the three ORCH patches applied, so that git apply --check passes after them. The failing hunks are halt_intake.rs:89 and qip-api/tests/mesh.rs:4114. Add a release_step_series test that applies it after ORCH_KEYED_MESH, ORCH_CUSTODY_ACK and ORCH_NODE_LINK.",
+     "Fix the release_step_patches (14) and release_step_series (4) failures on the landed chain, so the full chain applies and passes. Reordering the chain is an alternative to rebasing.",
+     "Make ledger_reads_flip::the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order apply the seed-list patch in order, not by reverse. Do not retire the check. Fix it in the series test so the suite is green on the landed chain.",
+     "Run terraform fmt -check, terraform validate and the tests in modules/execution-node, including mesh-centre.tftest.hcl, in the tree. Record the output.",
+     "Add a test that the post-deploy mesh-spine.sh node/project/watch steps can run on the committed dev configuration after the flip. The script must not assume a policy publisher that is not running."
+    ],
+    "release_step_acts": [
+     "Only after the build work: apply the patch chain, then the B130 keyed-spine patch.",
+     "Number and accept ADR 0757.",
+     "Add the first versions of the qip-mesh-token and qip-mesh-token-hashes secrets.",
+     "terraform plan and apply with execution_nodes_enabled false, then true.",
+     "Run mesh-spine.sh post-deploy."
+    ]
    }
   },
   {
@@ -7030,7 +7077,7 @@
    "id": "R12-MODEL-3089",
    "class": "BUILD",
    "reason": "Decision 33 (33.185), 2026-12-10: The ruling meets the last clause; reword the requirement text to the capacity reading and record it in the register.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
    "work": "Done 2026-12-18 (B133): the register (assessment/R12-M3.json, traceability-matrix.md) records COMPLETE on the 33.185 capacity reading; requirements.md text is unchanged, as 33.185 requires.",
@@ -7041,6 +7088,17 @@
      "Edit docs/blueprint/assessment/R12-M3.json R12-MODEL-3089: status COMPLETE, gap cleared, cite 33.185 reading + tournament.rs:1908 test + MAX_FORECASTERS 4096 as inspection evidence.",
      "Mirror in docs/blueprint/traceability-matrix.md:1059 and the register; do NOT reword requirements.md:1100 (33.185 forbids).",
      "Fix row 'work' text to match 33.185 (leave requirement text unchanged)."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "Edit docs/blueprint/assessment/R12-M3.json R12-MODEL-3089: status COMPLETE, rewrite gap to cite decision 33.185 and the capacity test; leave requirements.md:1100 unchanged; re-render traceability-matrix.md via qip blueprint render",
+     "Add test in qip-learning-engine/src/tournament.rs: a_tournament_at_max_forecasters_refuses_the_next_admission_and_admits_after_one_expires (admit MAX_FORECASTERS, assert premise len==MAX_FORECASTERS, assert the next admit is Err denied, expire one and assert admit succeeds)",
+     "Record the mutation actually run (collapse submit to one forecast per question; set MAX_FORECASTERS below 4096) with the failing assertion in the lane JSON, and restore with cmp"
     ],
     "release_step_acts": []
    }
@@ -7448,7 +7506,7 @@
    "id": "R12-OBS-9146",
    "class": "BUILD",
    "reason": "Decision 33 (33.121), 2026-12-10: The series is built and mutation-verified. It moves on a deployed qip-fabricd with QIP_EVENT_FABRIC_MANAGED_LOG=spanner after the Spanner patch.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "The series is built and mutation-verified. It moves on a deployed qip-fabricd with QIP_EVENT_FABRIC_MANAGED_LOG=spanner after the Spanner patch.",
@@ -7460,6 +7518,18 @@
      "Write ADR drafts under docs/blueprint/lanes/: Spanner ledger store/managed log acceptance and superseding records for ADR 0035 and ADR 0684 backup figure",
      "Add a committed scrape path for qip-fabricd /metrics (broker VM Ops Agent receiver in the broker startup template) plus an acceptance test that the receiver names the health port",
      "Write a post-deploy check script/test that reads qip_event_fabric_quorum_ack_ms from the deployed broker and can run on the dev config"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "Write the managed-log database resource (infrastructure/event-fabric/spanner.ddl on the modules/data instance), the broker service-account grant and broker egress (R12-FABRIC-7136 a-c).",
+     "Write a protected patch that replaces the OWNER-FILLS spanner_database in dev tfvars with the real projects/<p>/instances/<i>/databases/<d> path, and applies after wave1204-B28-R12-FABRIC-8076-quorum-protected.patch.",
+     "Name the producer that feeds the dev quorum so committed_acks() in fabric-quorum.sh grows in its window (a QIP_FABRIC endpoint on a deployed dev producer).",
+     "Run terraform test and validate on modules/event-fabric-broker (a_health_port_equal_to_the_broker_port_is_refused and the rendered-script run)."
     ],
     "release_step_acts": []
    }
@@ -7504,7 +7574,7 @@
    "reason": "Decision 33 (33.204, 33.205), 2026-12-10: Deploy qip-api, write its address into the dev Stage releaseStandingURL, create the Secret in Secret Manager.",
    "work": "Deploy qip-api, write its address into the dev Stage releaseStandingURL, create the Secret in Secret Manager.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -7517,6 +7587,18 @@
      "Add a qip-acceptance gitops test that the committed dev Stage sets a non-empty releaseStandingURL and that the Secret manifest exists and is mounted as a file, not an environment variable",
      "Write a post-deploy check that can run on committed config, such as a workflow_dispatch step or qip-cli command that GETs the deployed /api/v1/release/kernel and expects 200 and /portfolio, and a spent-budget 409 case",
      "Resolve the ADR 0093 suspension of the Kargo control plane (or state in an ADR that the Stage check waits for it) so the Stage evaluates the http step on a committed configuration"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "Choose and build the identity path: a VPC-only route or authenticating proxy that adds X-Serverless-Authorization, or an invoker for the Kargo service account, in infrastructure/gitops/envs/dev (invokers.yaml) with a gitops.rs test that no allUsers invoker exists.",
+     "Commit the glue that makes the Kargo Secret qip-release-standing carry the value qip-api's QIP_TOKEN_MONITOR_FILE accepts (ExternalSecret manifest or written runbook step), with a gitops test.",
+     "Add a test driving the releasetask.yaml header set against the front-end requirement so a bearer-only step fails it.",
+     "Resume of the Kargo control plane (ADR 0093) remains a release act afterwards."
     ],
     "release_step_acts": []
    }
@@ -7565,7 +7647,7 @@
    "id": "R12-OBS-9162",
    "class": "BUILD",
    "reason": "Decision 33 (33.169), 2026-12-10: Deploy qip-ledgerd; show the ledger SLO series scraped; shared bake item.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "Deploy qip-ledgerd; show the ledger SLO series scraped; shared bake item.",
@@ -7577,6 +7659,18 @@
      "Add a collection path for qip-ledgerd /metrics (Cloud Run collector is refused per NOT-SCRAPED.md, so choose a committed alternative or OTLP drain in qip-ledgerd) with a test that the series reaches the exporter",
      "Add an ADR 0720 acceptance draft/patch (status Proposed to Accepted) as a protected patch",
      "Write a post-deploy check that reads qip_ledger_lag_checks_total from the deployed ledgerd and runs on the committed dev configuration"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r78": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+    "build_work": [
+     "Change scripts/post-deploy/ledger-slo.sh to read the Cloud Monitoring prometheus.googleapis.com/qip_ledger_* series the Ops Agent receiver writes, or add a patch setting QIP_OPENOBSERVE_URL/ORG/credential file on the ledgerd template. Update post_deploy_scripts::the_ledger_slo_post_deploy_check_asks_for_the_series_the_objectives_use_and_fails_on_a_missing_one to match.",
+     "Add a test that the chosen collection path is configured on the committed ledgerd module (template env line or receiver) for all four ledger_objectives() series.",
+     "Fill dev ledgerd boot_image (OWNER-FILLS) via a bake workflow dispatch, or state the bake as the release act with its dispatch input.",
+     "Run terraform test on modules/ledgerd (not run) and mutation-verify slo_export against a second decoder shape."
     ],
     "release_step_acts": []
    }
