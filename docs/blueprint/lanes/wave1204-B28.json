@@ -1368,6 +1368,134 @@
    "remaining": "The scout stage's deployment under R12-DATA-8112: the scout job, its identity, bucket, egress routes and schedule, and the deep brain reading the bucket into Platform::absorb_scouted (apps/*/src, person-only).",
    "waits_on": "R12-DATA-8112",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change is research-plane parsing and the world model, and reaches no order path."
+  },
+  {
+   "id": "R12-LEDGER-10163",
+   "claim": "STILL-PARTIAL",
+   "reason": "Both build_work items are done. (1) The enable_spanner dev patch is B80's wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, which applies in the release chain (node-enable, EXEC-5075, B23 broker, B80 ledgerd, B80 enable-spanner). (2) The phase-4 exit test's deployed half is now in the tree: B80's check-held-crate patch is applied, landing scripts/game-day/ledger-spanner-check.mjs, its spec and its blueprint_rules entry. It reads instance, isolation, committed, fenced and refused under the caller's credential, and exits 0 only when all five hold. It was not run against the dev project from this lane: that reaches a cloud project this lane has no mandate to read, and dev holds no ledger for it to find. The row stays partial on the deployment: the Spanner egress route, a broker for the ledger to read, and the ledgerd bake.",
+   "code": [
+    "scripts/game-day/ledger-spanner-check.mjs",
+    "scripts/game-day/ledger-spanner-check.spec.mjs",
+    "scripts/game-day/harness.test.mjs",
+    "backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs"
+   ],
+   "commits": [
+    "33e8055a"
+   ],
+   "tests": [
+    "node scripts/game-day/harness.test.mjs (ledger-spanner-check.spec.mjs)",
+    "qip-acceptance::blueprint_rules"
+   ],
+   "tests_to_run": [
+    "node scripts/game-day/harness.test.mjs",
+    "cd backend && cargo test -p qip-acceptance --test blueprint_rules"
+   ],
+   "mutations": [
+    {
+     "change": "ledger-spanner-check.mjs EXPECTED.processingUnits 1000 -> 3000",
+     "failed": "2 spec tests: the instance check ... and the record holds only when all five checks hold",
+     "restored": true
+    },
+    {
+     "change": "EXPECTED.fenceKey renamed",
+     "failed": "survived: the spec reads the same constant, so the fence key is pinned by qip-ledgerd's KEY_WRITER comment only",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "node scripts/game-day/harness.test.mjs",
+     "result": "# tests 47 # pass 47 # fail 0"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test blueprint_rules",
+     "result": "test result: ok. 3 passed; 0 failed"
+    }
+   ],
+   "post_deploy_check": "node scripts/game-day/ledger-spanner-check.mjs --project <dev> --environment dev --since <instant before the refused-start drill>; exits 0 only when instance, isolation, committed, fenced and refused all hold (docs/ops/game-days/ledger-spanner.md).",
+   "deploy_step": "33.121 and 33.17/33.169.",
+   "waits_on": "33.121, 33.17/33.169, and the Spanner egress route (docs/ops/game-days/ledger-spanner.md)",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the changes are patches, a read-only check and tests."
+  },
+  {
+   "id": "R12-LEDGER-5013",
+   "claim": "STILL-PARTIAL",
+   "reason": "Each build_work item points at a patch that exists, now proven to chain. (1) Deploy matrix: wave1204-B28-ledgerd-deploy-image-protected.patch, regenerated to apply after 33.14's broker patch, which adds its own matrix entry and exclusion edits beside it, and after B80's ledgerd block. The image.yml bake is not an entry but a second recipe; it is left to 33.169. (2) Dev tfvars: ledgerd and trust_zones[\"ledger\"] come from B80's ledgerd patch, enable_spanner from B80's enable-spanner patch, the fabric broker from B23's event-fabric-broker patch and QIP_LEDGERD_URL from B23's CAPITAL-4086 ledger-reads patch. git apply --check passes in sequence: node-enable, EXEC-5075, B23 broker, B80 ledgerd, B80 enable-spanner, B23 ledger-reads, B28 deploy. (3) ADR: B81's draft wave1204-B81-adr-ledgerd-deployed-store.md is the 33.169 store record and names this row; the orchestrator numbers it. It stays partial until the release applies the chain and bakes the image.",
+   "commits": [
+    "33e8055a"
+   ],
+   "tests": [
+    "qip-acceptance::release_step_patches (the patch applies on its predecessors, tfvars fmt-aligned)",
+    "qip-acceptance::infrastructure on the patched tree"
+   ],
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-acceptance --test release_step_patches"
+   ],
+   "mutations": [
+    {
+     "change": "release_step_patches: drop the B28 deploy patch's predecessor arm",
+     "failed": "the patch reads as stale (seen while sequencing, before the arm was written)",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "git apply --check, in sequence, on a scratch tree",
+     "result": "ok for all seven patches"
+    },
+    {
+     "run": "worktree with the chain applied: cargo test -p qip-acceptance --test infrastructure --test event_fabric_infrastructure",
+     "result": "197 passed; 13 passed; 0 failed"
+    }
+   ],
+   "deploy_step": "33.14 then 33.17/33.169, in the chain order above; the owner bakes qip-ledgerd and fills boot_image.",
+   "post_deploy_check": "As R12-LEDGER-5006.",
+   "waits_on": "33.14, 33.17/33.169",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the changes are patches, a read-only check and tests."
+  },
+  {
+   "id": "R12-FABRIC-8076",
+   "claim": "STILL-PARTIAL",
+   "reason": "(1) The 33.121 quorum hunk is docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch: additional_zones us-east4-b/c, additional_addresses 10.0.36.11/12, and managed_log in dev's broker block. It applies after node-enable, EXEC-5075, B23's broker, token and reflex patches, and release_step_patches holds that order. enable_spanner is B80's patch, not repeated. managed_log.spanner_database is an OWNER-FILLS placeholder the module's validation refuses: no Terraform creates the managed log's database, its grant or the broker's Spanner egress. Those are R12-FABRIC-7136 (a)-(c), lane B85's, and this lane did not take them. (2) scripts/post-deploy/fabric-quorum.sh, named in 33.121. It finds the one serving leader, reads its committed quorum acks and counts fabric_batches rows over a window, and fails if an ack has no row behind it. It watches rather than produces, because `qip event-fabric produce` is loopback-plaintext only. (3) Broker count and pricing are not settled here: 33.123 prices a broker at USD 190/month (three: USD 570), and the count is 33.121 item 3, the owner's. Finding for B23's broker template: qip-fabricd requires QIP_EVENT_FABRIC_HEALTH_LISTEN, and modules/event-fabric-broker/startup.sh.tftpl does not write it, so a deployed broker would refuse to start. Not fixed here; the script takes the address as a required input rather than guessing it.",
+   "code": [
+    "scripts/post-deploy/fabric-quorum.sh",
+    "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch"
+   ],
+   "tests": [
+    "qip-acceptance::post_deploy_scripts::the_quorum_post_deploy_check_reads_only_series_and_tables_the_broker_uses",
+    "qip-acceptance::post_deploy_scripts::the_quorum_check_passes_only_when_every_acknowledgement_follows_a_commit",
+    "qip-acceptance::release_step_patches (the quorum patch on its predecessors)"
+   ],
+   "tests_to_run": [
+    "cd backend && cargo test -p qip-acceptance --test post_deploy_scripts quorum",
+    "cd backend && cargo test -p qip-acceptance --test release_step_patches"
+   ],
+   "mutations": [
+    {
+     "change": "fabric-quorum.sh: -le to -ge",
+     "failed": "post_deploy_scripts.rs:393 six acks over five rows passed",
+     "restored": true
+    },
+    {
+     "change": "fabric-quorum.sh: BATCH_TABLE fabric_batch",
+     "failed": "post_deploy_scripts.rs:304 qip-fabricd writes no batch into fabric_batch",
+     "restored": true
+    },
+    {
+     "change": "fabric-quorum.sh: SERVING_METRIC renamed",
+     "failed": "post_deploy_scripts.rs:297 (and the stub run finds no leader)",
+     "restored": true
+    },
+    {
+     "change": "release_step_patches: the quorum patch's predecessor arm renamed",
+     "failed": "the quorum patch applies neither forward nor in reverse: stale",
+     "restored": true
+    }
+   ],
+   "deploy_step": "R12-FABRIC-7136 (a)-(c), then 33.121 with this patch, the owner's broker count, and the database name pasted into managed_log.",
+   "post_deploy_check": "scripts/post-deploy/fabric-quorum.sh with PROJECT, REGION, SPANNER_INSTANCE, SPANNER_DATABASE, BROKERS, HEALTH_ADDR set.",
+   "waits_on": "R12-FABRIC-7136 (a)-(c) (lane B85); owner broker count (33.121 item 3); the broker template's health listener",
+   "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the changes are patches, a read-only check and tests."
   }
  ],
  "gates": [

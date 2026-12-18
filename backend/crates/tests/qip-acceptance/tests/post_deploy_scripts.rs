@@ -273,3 +273,142 @@ fn the_plaintext_probe_bytes_in_the_script_are_the_bytes_the_mtls_test_sends() {
         "every other reply does not fail the check: {arms:?}"
     );
 }
+
+/// R12-FABRIC-8076: the quorum check reads only names qip-fabricd uses: the
+/// two series it records (the observability constants, histogram `_count`
+/// for the ack latency) and the managed log's batch table its own SQL
+/// writes. A check reading a series nobody records fails for the wrong
+/// reason forever, which is the peer-mesh record's history.
+///
+/// Mutation: rename the batch table in the script — the table assertion
+/// fails; rename the serving gauge — the series assertion fails.
+#[test]
+fn the_quorum_post_deploy_check_reads_only_series_and_tables_the_broker_uses() {
+    use qip_observability::metrics::names;
+    let script = read("scripts/post-deploy/fabric-quorum.sh");
+    let value = |name: &str| {
+        script
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}=\"")))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {name}"))
+            .to_string()
+    };
+    assert_eq!(value("SERVING_METRIC"), names::EVENT_FABRIC_SERVING);
+    assert_eq!(
+        value("ACK_METRIC"),
+        format!("{}_count", names::EVENT_FABRIC_QUORUM_ACK_MS)
+    );
+    let spanner = read("backend/crates/apps/qip-fabricd/src/spanner.rs");
+    let table = value("BATCH_TABLE");
+    assert!(
+        spanner.contains(&format!("INSERT INTO {table} (")),
+        "qip-fabricd writes no batch into {table}"
+    );
+    let recorder = read("backend/crates/apps/qip-fabricd/src/telemetry.rs");
+    assert!(
+        recorder.contains("names::EVENT_FABRIC_QUORUM_ACK_MS")
+            && recorder.contains("(\"outcome\", outcome)")
+            && read("backend/crates/apps/qip-fabricd/src/quorum.rs").contains("\"committed\""),
+        "qip-fabricd records no quorum ack under outcome=committed"
+    );
+}
+
+/// The quorum check's judgement, run on a stub `gcloud`: it passes when every
+/// committed acknowledgement in the window is matched by a batch row, and
+/// fails, naming the cause, when the leader acknowledged more than Spanner
+/// committed, when no broker leads, and when nothing flowed.
+///
+/// Mutation: change the comparison to `-ge` — the ack-before-commit case
+/// passes and the second assertion fails.
+#[test]
+fn the_quorum_check_passes_only_when_every_acknowledgement_follows_a_commit() {
+    let dir = std::env::temp_dir().join(format!("qip-quorum-check-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // The stub answers `compute ssh` with a metrics body whose committed-ack
+    // count is the next of ACKS, and `spanner` with the next of ROWS; the
+    // serving gauge is 1 on instances named in LEADERS.
+    let stub = dir.join("gcloud");
+    std::fs::write(
+        &stub,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+next() { local file="$STUB_DIR/$1" n; n=$(cat "$file" 2>/dev/null || echo 0); echo $((n + 1)) > "$file"; echo "$2" | cut -d, -f$((n + 1)); }
+if [ "$1 $2" = "compute ssh" ]; then
+  instance="$3"
+  case " $LEADERS " in *" $instance "*) s=1 ;; *) s=0 ;; esac
+  echo "qip_event_fabric_serving{stream=\"p1_outcomes\"} $s"
+  if [ "$s" = 1 ]; then
+    a=$(next acks "$ACKS")
+    echo "qip_event_fabric_quorum_ack_ms_count{class=\"p1_outcomes\",outcome=\"committed\"} $a"
+    echo "qip_event_fabric_quorum_ack_ms_count{class=\"p1_outcomes\",outcome=\"fenced\"} 99"
+  fi
+elif [ "$1" = spanner ]; then
+  next rows "$ROWS"
+else
+  exit 3
+fi
+"#,
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", stub.to_str().unwrap()])
+        .status()
+        .unwrap();
+    let run = |leaders: &str, acks: &str, rows: &str| {
+        for counter in ["acks", "rows"] {
+            let _ = std::fs::remove_file(dir.join(counter));
+        }
+        let output = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/fabric-quorum.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("STUB_DIR", &dir)
+            .env("LEADERS", leaders)
+            .env("ACKS", acks)
+            .env("ROWS", rows)
+            .env("PROJECT", "p")
+            .env("REGION", "us-east4")
+            .env("SPANNER_INSTANCE", "i")
+            .env("SPANNER_DATABASE", "d")
+            .env("BROKERS", "z-a:b0 z-b:b1 z-c:b2")
+            .env("HEALTH_ADDR", "127.0.0.1:9201")
+            .env("WINDOW_SECONDS", "0")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    // The leader's two reads come after its discovery read, so ACKS holds
+    // three values: discovery, before, after.
+    let (code, out) = run("b1", "10,10,15", "40,45");
+    assert_eq!(code, Some(0), "five acks over five rows: {out}");
+    let (code, out) = run("b1", "10,10,16", "40,45");
+    assert_eq!(code, Some(1), "six acks over five rows passed: {out}");
+    assert!(
+        out.contains("an acknowledgement preceded its commit"),
+        "{out}"
+    );
+    let (code, out) = run("", "0", "0");
+    assert!(
+        code == Some(1) && out.contains("the quorum has no leader"),
+        "{out}"
+    );
+    let (code, out) = run("b1", "10,10,10", "40,40");
+    assert!(
+        code == Some(1) && out.contains("acknowledged nothing"),
+        "{out}"
+    );
+    let (code, out) = run("b0 b2", "1,1,1", "1,1");
+    assert!(
+        code == Some(1) && out.contains("two brokers report serving"),
+        "{out}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
