@@ -335,7 +335,7 @@
     },
     {
       "gate": "cargo test -p qip-acceptance --no-fail-fast",
-      "result": "ACCEPTANCE_RESULT_PLACEHOLDER"
+      "result": "12 batches of up to 25 suites each (a single run filled the disk: 277 test binaries; each batch's qip-acceptance artefacts were cleaned after it), every batch exit 0: 1987 passed; 0 failed; 0 ignored across 277 test binaries; compliance_proof.rs: 8 passed; 0 failed; security.rs: test result: ok. 29 passed; 0 failed"
     },
     {
       "gate": "patched scratch tree: cargo test -p qip-ledgerd --no-fail-fast",
