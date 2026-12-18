@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
-index 5939595..5a954ff 100644
+index 593959509..5a954ff76 100644
 --- a/.github/workflows/infra.yml
 +++ b/.github/workflows/infra.yml
 @@ -786,7 +786,7 @@ jobs:
@@ -12,7 +12,7 @@ index 5939595..5a954ff 100644
            # Report, never write. An empty owner slot is not an error here —
            # the infrastructure applied correctly — but it is the reason a
 diff --git a/backend/crates/tests/qip-acceptance/tests/console_route.rs b/backend/crates/tests/qip-acceptance/tests/console_route.rs
-index 45cf5a8..83fd587 100644
+index 45cf5a846..83fd587d7 100644
 --- a/backend/crates/tests/qip-acceptance/tests/console_route.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/console_route.rs
 @@ -469,6 +469,34 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
@@ -51,7 +51,7 @@ index 45cf5a8..83fd587 100644
              assert_eq!(
                  on_api.len(),
 diff --git a/backend/crates/tests/qip-acceptance/tests/gitops.rs b/backend/crates/tests/qip-acceptance/tests/gitops.rs
-index eba58f5..4252bc5 100644
+index 20d2fff87..f7603ad8b 100644
 --- a/backend/crates/tests/qip-acceptance/tests/gitops.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/gitops.rs
 @@ -1347,9 +1347,15 @@ fn catalogue_secret_mounts(body: &str) -> Vec<(String, String, String)> {
@@ -108,7 +108,7 @@ index eba58f5..4252bc5 100644
                  assert_eq!(
                      actual, expected,
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index 53ad3c3..4e13ed5 100644
+index 59145a264..163eceadc 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 @@ -1414,33 +1414,24 @@ const A_SEED_IS_DERIVED_NOT_DEPLOYED: &str = "The seed is derived from the \
@@ -163,7 +163,7 @@ index 53ad3c3..4e13ed5 100644
  
  /// The OpenObserve drain (ADR 0028), which nothing has vendored or applied
  /// yet.
-@@ -1708,13 +1699,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+@@ -1724,13 +1715,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
          "QIP_REPLAY_CONTROL_ARCHIVE",
          THE_REPLAY_ARCHIVE_IS_NAMED_BY_THE_OPERATOR_WHO_REPLAYS,
      ),
@@ -177,7 +177,7 @@ index 53ad3c3..4e13ed5 100644
      // qip-api's and the deep brain's desks ship their fills through the same
      // shared shipper (`qip_desk_ship::build`) on their own chains, reading the
      // same fabric and link variables for the same reasons as the fast brain's
-@@ -1916,34 +1900,16 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+@@ -1932,34 +1916,16 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
          "QIP_HF_TOKEN",
          NO_ENVIRONMENT_NAMES_A_MODEL_UNTIL_ITS_TERMS_ARE_READ,
      ),
@@ -215,7 +215,7 @@ index 53ad3c3..4e13ed5 100644
      ),
      (
          "qip-api",
-@@ -2194,11 +2160,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+@@ -2210,11 +2176,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
          "QIP_MESH_SEED",
          A_SEED_IS_DERIVED_NOT_DEPLOYED,
      ),
@@ -227,7 +227,7 @@ index 53ad3c3..4e13ed5 100644
      (
          "qip-edge-node",
          "QIP_VENUE_ADAPTER",
-@@ -3345,6 +3306,19 @@ fn a_workloads_rendered_manifest_mounts_exactly_the_secrets_its_catalogue_entry_
+@@ -3361,6 +3322,19 @@ fn a_workloads_rendered_manifest_mounts_exactly_the_secrets_its_catalogue_entry_
                   deployment the source of truth does not describe"
              );
          };
@@ -247,7 +247,7 @@ index 53ad3c3..4e13ed5 100644
          assert_eq!(
              manifest_secrets, entry_secrets,
              "envs/{env}/{name}.yaml and the catalogue disagree about which secrets `{name}` is \
-@@ -3548,40 +3522,101 @@ fn the_bearer_tokens_a_deployment_mounts_are_exactly_the_roles_the_route_table_r
+@@ -3564,40 +3538,101 @@ fn the_bearer_tokens_a_deployment_mounts_are_exactly_the_roles_the_route_table_r
  }
  
  #[test]
@@ -376,7 +376,7 @@ index 53ad3c3..4e13ed5 100644
  }
  
  #[test]
-@@ -4284,7 +4319,16 @@ fn every_workload_the_infrastructure_declares_has_a_complete_entry_in_the_worklo
+@@ -4300,7 +4335,16 @@ fn every_workload_the_infrastructure_declares_has_a_complete_entry_in_the_worklo
                      .unwrap_or_else(|| panic!("{file} carries no numeric `{key}`"))
              };
              let (floor, ceiling) = (bound("minInstanceCount:"), bound("maxInstanceCount:"));
@@ -394,7 +394,7 @@ index 53ad3c3..4e13ed5 100644
                  (0, _) => "request-scaled",
                  _ => panic!(
 diff --git a/docs/ops/runbooks/environment-variables.md b/docs/ops/runbooks/environment-variables.md
-index 8af92e0..9e6222a 100644
+index 8af92e06e..9e6222a02 100644
 --- a/docs/ops/runbooks/environment-variables.md
 +++ b/docs/ops/runbooks/environment-variables.md
 @@ -52,5 +52,8 @@ it is applied, and no runbook asks for a hand edit on a running service.
@@ -407,7 +407,7 @@ index 8af92e0..9e6222a 100644
  | `QIP_POLICY_ROLLBACK_PATH` | Path of the operator's policy-rollback request file. Unset is a node with no rollback control. |
  | `QIP_EXECUTION_NODE_SHADOW` | A marker, not a control: the binary does not read it. What keeps the node off a venue session is the absence of a venue egress rule and a venue-credential binding, both decided in Terraform. |
 diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
-index 3306e57..24a060b 100644
+index 3306e5701..24a060b2b 100644
 --- a/infrastructure/gitops/envs/dev/api.yaml
 +++ b/infrastructure/gitops/envs/dev/api.yaml
 @@ -41,8 +41,14 @@ spec:
@@ -470,7 +470,7 @@ index 3306e57..24a060b 100644
        secret:
          secretRef:
 diff --git a/infrastructure/gitops/envs/dev/invokers.yaml b/infrastructure/gitops/envs/dev/invokers.yaml
-index 48b3315..80dd0c2 100644
+index 48b331538..80dd0c24e 100644
 --- a/infrastructure/gitops/envs/dev/invokers.yaml
 +++ b/infrastructure/gitops/envs/dev/invokers.yaml
 @@ -38,6 +38,21 @@ spec:
@@ -496,7 +496,7 @@ index 48b3315..80dd0c2 100644
    name: qip-dev-portal-invoker-iap
    annotations:
 diff --git a/infrastructure/terraform/catalogue.tf b/infrastructure/terraform/catalogue.tf
-index 4bb1bc5..63d69c7 100644
+index 4bb1bc516..63d69c7da 100644
 --- a/infrastructure/terraform/catalogue.tf
 +++ b/infrastructure/terraform/catalogue.tf
 @@ -29,13 +29,14 @@
@@ -734,7 +734,7 @@ index 4bb1bc5..63d69c7 100644
      }
  
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index 414252e..d84ccc8 100644
+index ba06f198c..87623fa05 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
 @@ -444,6 +444,9 @@ module "secrets" {
@@ -747,22 +747,24 @@ index 414252e..d84ccc8 100644
    )
  
    # The venue credential is granted nowhere in this module. Its one reader is
-@@ -860,6 +863,10 @@ module "execution_node" {
+@@ -860,7 +863,11 @@ module "execution_node" {
    # flag, so a node without its token is a plan error rather than a node that
    # boots unable to authenticate its lane.
    mesh_token_secret_id = module.secrets.secret_ids[local.mesh_token_secret_names[each.key]]
+-  zone                 = each.value.zone
 +  # Where the node reaches the centre's keyed spine: qip-api's run.app URL
 +  # (decision 33.343), a plain string the cloudrun module computes from the
 +  # service name, so no resource of the API is waited on.
 +  mesh_centre_url = module.cloud_run["api"].uri
-   zone                 = each.value.zone
++  zone            = each.value.zone
  
    # Execution nodes attach to the Reflex network (GCP-009).
+   network_id  = module.network.reflex_network_id
 diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
-index a1f2143..d1d7f01 100644
+index b9099e61a..0f6b724d6 100644
 --- a/infrastructure/terraform/modules/execution-node/main.tf
 +++ b/infrastructure/terraform/modules/execution-node/main.tf
-@@ -542,6 +542,8 @@ resource "google_compute_instance_template" "node" {
+@@ -547,6 +547,8 @@ resource "google_compute_instance_template" "node" {
        fabric_url                 = try(var.fabric.url, "")
        fabric_partition           = try(var.fabric.partition, 0)
        fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
@@ -771,7 +773,7 @@ index a1f2143..d1d7f01 100644
        project_id                 = var.project_id
        node_id                    = var.node_id
        region                     = var.region
-@@ -1126,6 +1128,8 @@ resource "google_compute_instance_template" "standby" {
+@@ -1136,6 +1138,8 @@ resource "google_compute_instance_template" "standby" {
        fabric_url                 = try(var.fabric.url, "")
        fabric_partition           = try(var.fabric.partition, 0)
        fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
@@ -781,7 +783,7 @@ index a1f2143..d1d7f01 100644
        node_id                    = var.node_id
        region                     = var.region
 diff --git a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
-index 11ac182..3308ca4 100644
+index 11ac18248..3308ca45b 100644
 --- a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
 +++ b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
 @@ -164,6 +164,18 @@ chown qip-node:qip-node "$RUN_DIR/fabric-token"
@@ -819,7 +821,7 @@ index 11ac182..3308ca4 100644
  # own thread as the flag above is. Absent is no request, so writing the path
 diff --git a/infrastructure/terraform/modules/execution-node/tests/mesh-centre.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/mesh-centre.tftest.hcl
 new file mode 100644
-index 0000000..be263a0
+index 000000000..be263a0ad
 --- /dev/null
 +++ b/infrastructure/terraform/modules/execution-node/tests/mesh-centre.tftest.hcl
 @@ -0,0 +1,109 @@
@@ -933,10 +935,10 @@ index 0000000..be263a0
 +  expect_failures = [var.mesh_centre_url]
 +}
 diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
-index 0d1ce4a..7695390 100644
+index 45f253964..e1fa4b92d 100644
 --- a/infrastructure/terraform/modules/execution-node/variables.tf
 +++ b/infrastructure/terraform/modules/execution-node/variables.tf
-@@ -1247,6 +1247,30 @@ variable "mesh_token_secret_id" {
+@@ -1277,6 +1277,30 @@ variable "mesh_token_secret_id" {
    }
  }
  
@@ -968,7 +970,7 @@ index 0d1ce4a..7695390 100644
    description = <<-EOT
      The event-fabric broker this node produces to, or null for none. Set only
 diff --git a/infrastructure/workload-register.json b/infrastructure/workload-register.json
-index 2fda307..8da75a8 100644
+index 2fda307fb..8da75a832 100644
 --- a/infrastructure/workload-register.json
 +++ b/infrastructure/workload-register.json
 @@ -19,7 +19,7 @@
@@ -990,7 +992,7 @@ index 2fda307..8da75a8 100644
          {
            "peer": "the venue feed",
 diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
-index 35d1961..6870f2f 100644
+index 35d196136..6870f2faf 100644
 --- a/scripts/agent-guard-pins/infra.yml.txt
 +++ b/scripts/agent-guard-pins/infra.yml.txt
 @@ -600,7 +600,7 @@
