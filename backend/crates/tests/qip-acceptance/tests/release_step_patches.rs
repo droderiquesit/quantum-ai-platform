@@ -6859,6 +6859,12 @@ fn adr_0759_acceptance_patch_flips_status_and_index_together() {
         "after the patch the record is not Accepted: {status}"
     );
     assert!(adr.contains("33.13"), "the acceptance names decision 33.13");
+    // documentation.rs refuses any record without this heading; the drafted
+    // record lacked it, so the patch that accepts it supplies it.
+    assert!(
+        adr.contains("## What it costs"),
+        "the accepted record states no cost, which documentation.rs refuses"
+    );
     let index = release.read("docs/adr/README.md");
     let row = index
         .lines()

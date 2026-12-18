@@ -1,5 +1,5 @@
 diff --git a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
-index 6911299..cb85d63 100644
+index 6911299..e48e455 100644
 --- a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
 +++ b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
 @@ -1,11 +1,10 @@
@@ -19,6 +19,23 @@ index 6911299..cb85d63 100644
  - **Date**: 2026-12-18
  - **Supersedes**: nothing.
  - **Related**: ADR 0091 (the planes are binaries composed from library
+@@ -73,6 +72,16 @@ post-deploy check is the existing `deploy.yml` + `apps` proof that
+ `qip-dev-api`, `qip-dev-fastbrain` and `qip-dev-deepbrain` are Synced and
+ Healthy, which reads the committed manifests above and needs no new script.
+ 
++## What it costs
++
++Three deployed binaries (`qip-api`, `qip-fastbrain`, `qip-deepbrain`) each
++carry their own scaling, image, attestation and health surface, and all three
++link `qip-kernel`, so a kernel change rebuilds and redeploys all three. No
++fourth service is split out: a further split needs its own ADR, and the
++catalogue test fails until it has one. The cost of that refusal is that a
++service which would scale differently stays inside a brain until the record
++that justifies moving it is written.
++
+ ## What would make this wrong
+ 
+ A brain that cannot keep its bounds at its settings above (the fast brain's
 diff --git a/docs/adr/README.md b/docs/adr/README.md
 index b61232e..9b9790e 100644
 --- a/docs/adr/README.md
