@@ -416,3 +416,129 @@ fn a_cell_that_loses_its_slot_may_only_reduce_what_it_holds() {
         "the sale reduced the position"
     );
 }
+
+/// A venue that takes every order and fills none: what it is sent rests, and
+/// it can take an order back.
+#[derive(Debug, Default)]
+struct RestingVenue {
+    open: BTreeMap<String, Decimal>,
+    cancelled: Vec<String>,
+}
+
+impl Placer for RestingVenue {
+    fn is_simulated(&self) -> bool {
+        true
+    }
+
+    fn place(
+        &mut self,
+        order_id: &str,
+        _object_id: &ObjectId,
+        _venue: &VenueId,
+        _side: BookSide,
+        quantity: Decimal,
+        _price: Decimal,
+        _at: Timestamp,
+    ) -> Result<()> {
+        self.open.insert(order_id.to_string(), quantity);
+        Ok(())
+    }
+
+    fn can_cancel(&self) -> bool {
+        true
+    }
+
+    fn cancel(
+        &mut self,
+        order_id: &str,
+        _object_id: &ObjectId,
+        _venue: &VenueId,
+        _at: Timestamp,
+    ) -> Result<Decimal> {
+        let remaining = self
+            .open
+            .remove(order_id)
+            .expect("the venue holds the order");
+        self.cancelled.push(order_id.to_string());
+        Ok(remaining)
+    }
+}
+
+/// A second payload for `london-1`, sequence 2, stating `books` when given.
+fn next_policy(at: Timestamp, books: Option<BookOwnership>) -> VerifiedPolicy {
+    let mut payload = PolicyPayload::unproduced(2, "london-1", at);
+    payload.belief_priors = Slot::produced(
+        BeliefPriors {
+            priors: BTreeMap::new(),
+        },
+        at,
+    );
+    payload.causal_digest = Slot::produced(
+        CausalDigest {
+            active_edges: Vec::new(),
+        },
+        at,
+    );
+    payload.episodic_digest = Slot::produced(
+        EpisodicDigest {
+            digest: "d".to_string(),
+            episodes: 0,
+        },
+        at,
+    );
+    if let Some(books) = books {
+        payload.books = Slot::produced(books, at);
+    }
+    VerifiedPolicy::verify(
+        payload.signed(POLICY_KEY).unwrap(),
+        POLICY_KEY,
+        "london-1",
+        at,
+    )
+    .unwrap()
+}
+
+#[test]
+fn resting_orders_on_a_book_the_next_payload_removes_are_withdrawn_and_silence_withdraws_nothing() {
+    let rest = |cell: &mut Cell| {
+        let mut venue = RestingVenue::default();
+        let _ = cell.work(t(10), &mut venue);
+        assert_eq!(venue.open.len(), 1, "premise: the owner's order rests");
+        venue
+    };
+    let other = BookKey::new(VenueId::new("XNYS"), acme());
+    let owning_acme = || Some(owning(&[acme_book()]));
+
+    // The next payload names a different book: ACME at XLON is lost.
+    let mut cell = cell_with("london-1", true, SignalKind::Enter, owning_acme(), t(5)).unwrap();
+    let mut venue = rest(&mut cell);
+    cell.apply_policy(next_policy(t(20), Some(owning(&[other]))), t(20))
+        .unwrap();
+    let withdrawn = cell.withdraw_expired(&mut venue, t(21));
+    assert_eq!(
+        withdrawn.len(),
+        1,
+        "the order on the lost book was not withdrawn"
+    );
+    assert_eq!(venue.cancelled, withdrawn);
+    assert!(venue.open.is_empty());
+
+    // The next payload states no books at all: nothing was reassigned, so a
+    // cell the centre has gone quiet on keeps what it rests (ADR 0008).
+    let mut cell = cell_with("london-1", true, SignalKind::Enter, owning_acme(), t(5)).unwrap();
+    let mut venue = rest(&mut cell);
+    cell.apply_policy(next_policy(t(20), None), t(20)).unwrap();
+    assert!(cell.withdraw_expired(&mut venue, t(21)).is_empty());
+    assert_eq!(
+        venue.open.len(),
+        1,
+        "silence withdrew an order the centre never took away"
+    );
+
+    // The next payload still names the book: also nothing.
+    let mut cell = cell_with("london-1", true, SignalKind::Enter, owning_acme(), t(5)).unwrap();
+    let mut venue = rest(&mut cell);
+    cell.apply_policy(next_policy(t(20), owning_acme()), t(20))
+        .unwrap();
+    assert!(cell.withdraw_expired(&mut venue, t(21)).is_empty());
+}

@@ -8506,6 +8506,13 @@ impl Cell {
         // venue's failure left its orders to be filled by a market the cell
         // could no longer see while every other venue traded on.
         let stranded = self.stranded_at_failed_venues(gateway.can_cancel(), now);
+        // ADR 0136 decision 4: what rests on a book a fresh `books` slot no
+        // longer names is withdrawn, so a handover never leaves two cells
+        // resting on one book. Only on the payload that *removes* the book:
+        // a slot that is merely stale or absent says nothing was reassigned,
+        // and withdrawing on silence would stop a cell the centre cannot
+        // reach from working inside its envelope (ADR 0008).
+        let lost = self.resting_on_lost_books(gateway.can_cancel(), now);
         let due: Vec<String> = self
             .working
             .values()
@@ -8515,11 +8522,55 @@ impl Cell {
                         .order
                         .expires_at
                         .is_some_and(|expires_at| expires_at <= now)
-                        || stranded.contains(&working.order.venue))
+                        || stranded.contains(&working.order.venue)
+                        || lost.contains(&working.order.order_id))
             })
             .map(|working| working.order.order_id.clone())
             .collect();
         self.withdraw_all(due, gateway, now)
+    }
+
+    /// The resting orders on books the applied policy's fresh `books` slot
+    /// does not name (ADR 0136 decision 4). Empty unless the cell is armed
+    /// and the slot is fresh and produced. A gateway with no cancel path is
+    /// never handed a resting order (`Placer::can_cancel`), so there is
+    /// nothing to withdraw and nothing to say.
+    fn resting_on_lost_books(&mut self, can_cancel: bool, now: Timestamp) -> BTreeSet<String> {
+        if !can_cancel || !self.config.book_ownership_required {
+            return BTreeSet::new();
+        }
+        let Some(owned) = self.books(now) else {
+            return BTreeSet::new();
+        };
+        let lost: BTreeSet<String> = self
+            .working
+            .values()
+            .filter(|working| working.order.closed.is_none())
+            .filter(|working| {
+                !owned.books.contains(&qip_contracts::policy::BookKey::new(
+                    working.order.venue.clone(),
+                    working.order.object_id.clone(),
+                ))
+            })
+            .map(|working| working.order.order_id.clone())
+            .collect();
+        if lost.is_empty() {
+            return lost;
+        }
+        let reason = format!(
+            "{} resting order(s) are on books the centre's fresh policy no longer assigns this \
+             cell, so they are withdrawn: another cell may now own those books",
+            lost.len()
+        );
+        self.metrics.refusal(GATE_BOOK_OWNERSHIP);
+        self.journal.record(
+            Decision::Refused {
+                gate: GATE_BOOK_OWNERSHIP.to_string(),
+                reason,
+            },
+            now,
+        );
+        lost
     }
 
     /// The failed venues whose resting orders this pass should withdraw.
