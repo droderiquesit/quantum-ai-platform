@@ -2277,6 +2277,9 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
 
+/// The producer on every operator-nonce record (ADR 0120 decision 6).
+const OPERATOR_NONCE_ORIGIN: &str = "kernel/operator-nonce";
+
 /// The producer on every funding-authorisation record (R12-LEDGER-5010),
 /// told apart from the other records that share [`Topic::ComplianceEvaluated`].
 const FUNDING_AUTHORISATION_ORIGIN: &str = "kernel/funding-authorisation";
@@ -5781,6 +5784,26 @@ impl EventBody for RedemptionNoticeEntry {
     /// A decision about what the book is told it owes, in the Decide group the
     /// log never evicts; told apart from its neighbours by
     /// [`REDEMPTION_NOTICE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// A challenge nonce an operator's attested act spent (ADR 0120 decision 6).
+/// Journalled before the act it authorises runs, so a restart reads the spent
+/// set back from the log and refuses the same challenge a second time: the
+/// verifier keeps the set in memory, and a replay inside a challenge's
+/// 120-second life would otherwise be accepted by a process that restarted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperatorNonceSpentEntry {
+    /// The 16-byte nonce, hex.
+    pub nonce: String,
+    /// The enrolled person whose assertion spent it.
+    pub subject: String,
+}
+
+impl EventBody for OperatorNonceSpentEntry {
+    /// A decision about who may act, in the Decide group the log never
+    /// evicts; told apart from its neighbours by [`OPERATOR_NONCE_ORIGIN`].
     const TOPIC: Topic = Topic::ComplianceEvaluated;
     const SCHEMA_VERSION: u32 = 1;
 }
@@ -9446,6 +9469,49 @@ impl Platform {
                 book.cash(currency)
                     .is_some_and(|cash| cash.settled().is_positive())
             })
+    }
+
+    /// Journal that `subject`'s assertion spent the challenge `nonce`, before
+    /// the act it authorises runs. A journal that will not take the record
+    /// refuses, and the act does not happen: an unrecorded spend is a replay
+    /// the next restart would allow.
+    pub fn record_operator_nonce_spent(
+        &mut self,
+        nonce: [u8; 16],
+        subject: &str,
+        now: Timestamp,
+    ) -> Result<()> {
+        self.journal_record(
+            OperatorNonceSpentEntry {
+                nonce: qip_core::hash::to_hex(&nonce),
+                subject: subject.to_string(),
+            },
+            OPERATOR_NONCE_ORIGIN,
+            now,
+        )
+    }
+
+    /// Every challenge nonce an attested act has spent, read back from the
+    /// event log: what a restarted process hands the verifier before it
+    /// serves anything. A record that does not decode stops the read rather
+    /// than leaving a nonce unspent.
+    pub fn spent_operator_nonces(&self) -> Result<Vec<[u8; 16]>> {
+        let mut spent = Vec::new();
+        for event in self.event_log.events().filter(|event| {
+            event.topic == OperatorNonceSpentEntry::TOPIC
+                && event.lineage.producer == OPERATOR_NONCE_ORIGIN
+        }) {
+            let entry = StreamEnvelope::from_frame(event)
+                .and_then(|envelope| envelope.decode::<OperatorNonceSpentEntry>())?
+                .body;
+            let bytes = qip_core::hash::from_hex(&entry.nonce)
+                .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
+                .ok_or_else(|| {
+                    Error::schema("an operator-nonce record holds a nonce that is not 16 hex bytes")
+                })?;
+            spent.push(bytes);
+        }
+        Ok(spent)
     }
 
     /// [`Self::fund_user`] on an operator's authority: the funding path a
