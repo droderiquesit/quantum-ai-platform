@@ -3920,8 +3920,7 @@ mod attested {
     /// `ConfidenceSignals::decide_for_grant`; the mismatched grant is issued
     /// at the calm figure.
     #[test]
-    fn a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues() -> Result<()>
-    {
+    fn a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues() -> Result<()> {
         use qip_kernel::MarketRegime;
         use qip_kernel::confidence::REGIME_MISMATCH;
         let (calm, _) = attested_grant_after("regime-calm", |platform| {
@@ -3933,11 +3932,9 @@ mod attested {
         );
 
         let (away, record) = attested_grant_after("regime-away", |platform| {
-            platform.confidence_signals_mut().observe_calibration(
-                0.0,
-                60,
-                [MarketRegime::Crisis],
-            );
+            platform
+                .confidence_signals_mut()
+                .observe_calibration(0.0, 60, [MarketRegime::Crisis]);
             construct(platform, MarketRegime::Trending);
         })?;
         assert_eq!(
