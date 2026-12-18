@@ -140,12 +140,12 @@ index 7a26fc4..3317be9 100644
      /// through the function `main` calls rather than the kernel's parser
      /// beside it: a test of the parser alone passes with the root's call
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index 1598ca2..307c413 100644
+index 900c102..61fd9c0 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-@@ -1510,6 +1510,16 @@ const NO_OPERATOR_KEY_IS_ENROLLED: &str = "qip-api verifies an operator's \
-      the process. The entry ends when a person's key is enrolled and the \
-      catalogue sets the four from root variables and a mounted challenge key.";
+@@ -1510,6 +1510,16 @@ const THE_CHALLENGE_KEY_IS_MOUNTED_ONLY_BEHIND_THE_PRESENCE_SWITCH: &str = "qip-
+      The entry ends when an environment turns the switch on and its rendered \
+      manifest mounts the key.";
  
 +/// R12-CAPITAL-9047 (decision 33.363): the treasury's reserve floor.
 +const NO_TREASURY_RESERVE_FLOOR_IS_DECLARED: &str = "qip-api declares the treasury's \
@@ -160,9 +160,9 @@ index 1598ca2..307c413 100644
  const NO_FABRIC_IS_DEPLOYED_FOR_THE_DESK_TO_SHIP_TO: &str = "The fast brain ships \
       the desk's booked fills to a `qip-fabricd` partition when one is named, and \
       no environment runs a fabric broker a Cloud Run service can reach \
-@@ -1605,6 +1615,11 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
-         "QIP_WEBAUTHN_ORIGIN",
-         NO_OPERATOR_KEY_IS_ENROLLED,
+@@ -1594,6 +1604,11 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_OPERATOR_CHALLENGE_KEY",
+         THE_CHALLENGE_KEY_IS_MOUNTED_ONLY_BEHIND_THE_PRESENCE_SWITCH,
      ),
 +    (
 +        "qip-api",
