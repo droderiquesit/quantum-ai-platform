@@ -1196,7 +1196,12 @@ scripts/post-deploy/verify-node-disk.sh   # PROJECT, REGION, ENVIRONMENT set
 ```
 
 Each address is loopback: `gcloud run services proxy qip-dev-deepbrain` for the
-deep brain, an IAP tunnel to the node's health port. The ledger machine serves
+deep brain; for the node, an SSH port forward through IAP, because the node's
+IAP firewall rule (`iap_ssh` in `modules/execution-node/main.tf`) admits tcp:22
+only and a tunnel straight to the health port would be refused:
+`gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>`
+(the health port is `var.health_port`, 8080 by default), then
+`--node http://127.0.0.1:<p>`. The ledger machine serves
 `/metrics` only behind mutual TLS (ADR 0112), so `--ledger` needs a local
 forwarder that presents the workload certificate; until one is committed that
 check is the part of R12-COVERAGE-7184 that cannot run. The window must cover
