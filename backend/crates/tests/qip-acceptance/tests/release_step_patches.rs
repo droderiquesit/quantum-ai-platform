@@ -85,10 +85,14 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN])
         }
-        // R12-LEDGER-5006/R12-DATA-9185 (lane B28): the ledgerd deploy patch
-        // replaces the `boot_image` line inside the `ledgerd` block B80's
-        // patch adds, so it applies only on the tree B80 leaves (33.17).
-        "wave1204-B28-ledgerd-deploy-image-protected.patch" => Some(&[LEDGERD_DEV]),
+        // R12-LEDGER-5006/R12-DATA-9185/R12-LEDGER-5013 (lane B28): the
+        // ledgerd deploy patch adds its matrix entry and exclusion edits
+        // after the broker's (33.14), and replaces the `boot_image` line
+        // inside the `ledgerd` block B80's patch adds (33.17), so it applies
+        // only on the tree those leave, in that order.
+        "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
+        }
         _ => None,
     }
 }

@@ -1,30 +1,28 @@
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efcc..7ad9f8e1 100644
+index 12c189d..c7a9e2c 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
-@@ -482,6 +482,12 @@ jobs:
-   # One image per deployed artefact. Four of the five are workspace binaries
-   # built from the one Dockerfile, so those four cannot drift apart.
+@@ -488,6 +488,10 @@ jobs:
+   # Cloud Run, so its image is the input to the bake and nothing deploys it
+   # as a service.
    #
-+  # `qip-ledgerd` joins `qip-edge-node` as an attested artefact a boot image
-+  # is contracted to be built from (decision 33.169, R12-ARCH-7135): the
-+  # ledger writer runs bare under systemd on the machine `modules/ledgerd`
-+  # creates, never on Cloud Run, so its image is the input to the bake and
-+  # nothing deploys it as a service.
++  # `qip-ledgerd` joins them on the same terms (decision 33.169,
++  # R12-ARCH-7135): the ledger writer runs bare under systemd on the machine
++  # `modules/ledgerd` creates, never on Cloud Run.
 +  #
    # The workspace builds seven binaries and this matrix names four of them.
    # Which ones deploy, and why the others do not, is decided in
    # docs/adr/0010-what-gets-deployed.md rather than here — a reason living only
-@@ -530,6 +536,7 @@ jobs:
-           - qip-fastbrain
+@@ -537,6 +541,7 @@ jobs:
            - qip-deepbrain
            - qip-edge-node
+           - qip-fabricd
 +          - qip-ledgerd
            - qip-portal
          # How each image is built, where it differs from the default.
          #
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 73e9e65e..c1ceb055 100644
+index ba213f9..216408e 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 @@ -9084,14 +9084,6 @@ const NOT_A_WORKLOAD: &[(&str, &str)] = &[
@@ -42,9 +40,9 @@ index 73e9e65e..c1ceb055 100644
  ];
  
  /// Binaries the workspace builds that the pipeline deliberately builds no image
-@@ -9123,16 +9115,6 @@ const NOT_IN_THE_IMAGE_MATRIX: &[(&str, &str, &str)] = &[
-          placement waits on ADR 0099 C8. See \
-          docs/adr/0010-what-gets-deployed.md",
+@@ -9114,16 +9106,6 @@ const NOT_IN_THE_IMAGE_MATRIX: &[(&str, &str, &str)] = &[
+         "an operator's tool, run by a person against a deployment rather than \
+          scheduled in one",
      ),
 -    (
 -        "qip-ledgerd",
@@ -52,17 +50,19 @@ index 73e9e65e..c1ceb055 100644
 -        "ADR 0100 assigns the ledger's role, but its composition-root \
 -         modules are doc-only stubs and the binary refuses to start; an \
 -         image built from it would ship a process that exits the instant \
--         Cloud Run started it. Excluded for the same reason as qip-fabricd, \
--         while GCP placement waits on ADR 0099 C8. See \
+-         Cloud Run started it. Excluded while GCP placement waits on ADR \
+-         0099 C8. See \
 -         docs/adr/0010-what-gets-deployed.md",
 -    ),
  ];
  
  /// Images `deploy.yml` builds that are not workspace binaries: the crate
-@@ -9240,6 +9222,24 @@ fn node_binary() -> String {
-         .expect("the node's unit names the binary it runs")
- }
+@@ -9250,8 +9232,26 @@ fn broker_binary() -> String {
+ const BROKER_STARTUP: &str =
+     "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl";
  
+-/// Every binary something deploys: the catalogue's services, the node and
+-/// the event-fabric broker.
 +/// The binary the ledger's machine runs (decision 33.169). Its systemd unit
 +/// is baked into the boot image with the binary, so the startup script does
 +/// not write it; the script restarts it by name, and that name is the binary
@@ -81,50 +81,52 @@ index 73e9e65e..c1ceb055 100644
 +
 +const LEDGER_STARTUP: &str = "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl";
 +
- /// Every binary something deploys: the catalogue's services and the node.
++/// Every binary something deploys: the catalogue's services, the node, the
++/// event-fabric broker and the ledger.
  fn deployed_binaries() -> Vec<String> {
      let mut deployed: Vec<String> = catalogue_workloads()
-@@ -9247,6 +9247,7 @@ fn deployed_binaries() -> Vec<String> {
-         .map(|(_, body)| catalogue_field(body, "binary"))
+         .iter()
+@@ -9259,6 +9259,7 @@ fn deployed_binaries() -> Vec<String> {
          .collect();
      deployed.push(node_binary());
+     deployed.push(broker_binary());
 +    deployed.push(ledger_binary());
      deployed.sort();
      deployed.dedup();
      deployed
 diff --git a/docs/adr/0010-what-gets-deployed.md b/docs/adr/0010-what-gets-deployed.md
-index 35568ff7..9922815c 100644
+index 6552cf6..2a43fbe 100644
 --- a/docs/adr/0010-what-gets-deployed.md
 +++ b/docs/adr/0010-what-gets-deployed.md
 @@ -18,7 +18,7 @@ in a build matrix.
  | `qip-cli` | `qip` | **no** | an operator's tool, run by a person |
  | `qip-web` | *none* | **no** | not a binary — a library `qip-api` links and renders from |
- | `qip-fabricd` | `qip-fabricd` | **no** | event fabric broker (ADR 0100); GCP placement is undecided (ADR 0099 C8) |
+ | `qip-fabricd` | `qip-fabricd` | yes (decision 33.14) | event fabric broker (ADR 0100); an attested artefact the broker's boot image is baked from, run under systemd on the machine `fabric.tf` creates, as `qip-edge-node` is on the node |
 -| `qip-ledgerd` | `qip-ledgerd` | **no** | ledger writer (ADR 0100); composition root unfinished, and GCP placement is undecided (ADR 0099 C8) |
 +| `qip-ledgerd` | `qip-ledgerd` | yes (decision 33.169) | ledger writer (ADR 0100); an attested artefact the ledger's boot image is baked from, run under systemd on the machine `modules/ledgerd` creates, as `qip-edge-node` is on the node |
  
  Deployed means all three of: an entry in the image matrix in
  `.github/workflows/deploy.yml`, a manifest in
-@@ -184,3 +184,13 @@ here, in a record someone reads on purpose, rather than only in a `const`.
-   account, and leaving it on `NOT_A_WORKLOAD` / `NOT_IN_THE_IMAGE_MATRIX` past
-   that point is the exclusion list becoming a place to hide, which this
-   record's own `## What it costs` already names as the risk to watch.
+@@ -193,3 +193,13 @@ tfvars), so the question this record left open for it — where it runs — has
+ an answer, and the answer is the `qip-edge-node` shape: an attested
+ artefact a boot image is baked from, run bare under systemd, never a Cloud
+ Run service. `qip-ledgerd` stays excluded on its own terms.
 +
-+## Amendment (2026-12-13, decision 33.169)
++## Amendment (2026-12-18, decision 33.169)
 +
-+`qip-ledgerd` enters the image matrix. Its composition root serves (it reads
-+configuration, proves its store writable and binds its read API before it
-+reports ready), and decision 33.169 places it on one Compute Engine machine
-+in dev's `ledger` zone (`ledgerd` in dev's tfvars), so both conditions this
-+record named have been met. The shape is `qip-edge-node`'s: an attested
-+artefact a boot image is baked from, run bare under systemd, never a Cloud
-+Run service.
++`qip-ledgerd` enters the image matrix beside `qip-fabricd`. Its composition
++root serves (it reads configuration, proves its store writable and binds
++its read API before it reports ready), and decision 33.169 places it on one
++Compute Engine machine in dev's `ledger` zone (`ledgerd` in dev's tfvars), so
++both conditions this record named have been met. The shape is
++`qip-edge-node`'s: an attested artefact a boot image is baked from, run bare
++under systemd, never a Cloud Run service.
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 2a7133e9..fcbae9cc 100644
+index 16b2ba0..fc86f67 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -312,14 +312,16 @@ certificate_authority = { location = "us-east4", organization = "Algorik" }
- execution_nodes_enabled = false
+@@ -369,14 +369,16 @@ certificate_authority = { location = "us-east4", organization = "Algorik" }
+ execution_nodes_enabled = true
  
  # qip-ledgerd, the ledger writer (ADR 0100 §2, decision 33.169), committing to
 -# the Spanner instance above. `boot_image` names an image that does not exist
