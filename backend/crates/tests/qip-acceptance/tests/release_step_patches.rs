@@ -6906,6 +6906,44 @@ fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
         lines.iter().any(|l| l.trim() == "name: agent boundary"),
         "the boundary job lost the name branch_rules.rs pins"
     );
+    let jobs = workflow_jobs(&text);
+    let boundary = jobs
+        .iter()
+        .find(|(id, _)| id == "boundary")
+        .map(|(_, body)| body)
+        .expect("the `boundary` job survives");
+    let selfcheck = jobs
+        .iter()
+        .find(|(id, _)| id == "guard-suite-refusal")
+        .map(|(_, body)| body)
+        .expect("the patch adds the `guard-suite-refusal` job");
+    // The pinned job is skipped on a dispatch and on nothing else: its only `if:`
+    // is the one condition, so it cannot be made to skip on a pull request.
+    let boundary_ifs: Vec<&str> = boundary
+        .iter()
+        .map(|l| l.trim().trim_start_matches("- "))
+        .filter(|l| l.starts_with("if:"))
+        .collect();
+    assert_eq!(
+        boundary_ifs,
+        vec!["if: github.event_name != 'workflow_dispatch'"],
+        "the `agent boundary` job must carry exactly the dispatch exemption"
+    );
+    // The self-check cannot be skipped or deferred: no `if:` at job or step
+    // level, no `needs:`, and it checks out the default branch, which a pull
+    // request cannot edit.
+    for line in selfcheck.iter().map(|l| l.trim().trim_start_matches("- ")) {
+        assert!(
+            !line.starts_with("if:") && !line.starts_with("needs:"),
+            "the self-check job can be skipped or reordered by: {line}"
+        );
+    }
+    assert!(
+        selfcheck
+            .iter()
+            .any(|l| l.trim() == "ref: ${{ github.event.repository.default_branch }}"),
+        "the self-check does not check out the default branch"
+    );
     // The self-check job: its name, and a block holding the run step.
     let name_at = lines
         .iter()
@@ -6922,12 +6960,81 @@ fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
             .any(|l| l.trim() == "run: node scripts/agent-boundary-selfcheck.mjs"),
         "the job does not run the self-check script: {block:?}"
     );
-    assert!(
-        !text
-            .lines()
-            .any(|l| l.trim_start().starts_with("continue-on-error")),
-        "a continue-on-error would let the self-check fail without failing the run"
+    assert_eq!(
+        fail_open_findings(&text),
+        Vec::<String>::new(),
+        "the workflow can fail open"
     );
+}
+
+/// The jobs of a workflow as (id, body lines): a job header is a line indented
+/// exactly two spaces that is a key, below `jobs:`.
+fn workflow_jobs(text: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut in_jobs = false;
+    for line in text.lines() {
+        if line.trim_end() == "jobs:" {
+            in_jobs = true;
+            continue;
+        }
+        if !in_jobs {
+            continue;
+        }
+        let header = line.starts_with("  ")
+            && !line.starts_with("   ")
+            && !line.trim_start().starts_with('#')
+            && line.trim_end().ends_with(':');
+        if header {
+            out.push((line.trim().trim_end_matches(':').to_string(), Vec::new()));
+        } else if let Some((_, body)) = out.last_mut() {
+            body.push(line.to_string());
+        }
+    }
+    out
+}
+
+/// What would let a job pass without running: a `continue-on-error` in any
+/// spelling (block key, a `- ` list item, inside a flow `{ ... }` mapping — so
+/// the token is searched for on the code part of every line, not at its start)
+/// and an `if:` that is the constant false.
+fn fail_open_findings(text: &str) -> Vec<String> {
+    let mut findings = Vec::new();
+    for line in text.lines() {
+        let code = line.split(" #").next().unwrap_or(line);
+        if code.trim_start().starts_with('#') {
+            continue;
+        }
+        if code.contains("continue-on-error") {
+            findings.push(format!("continue-on-error: {}", line.trim()));
+        }
+        let t = code.trim().trim_start_matches("- ");
+        if let Some(value) = t.strip_prefix("if:") {
+            let v = value
+                .trim()
+                .trim_start_matches("${{")
+                .trim_end_matches("}}")
+                .trim();
+            if v == "false" || v == "'false'" || v == "\"false\"" {
+                findings.push(format!("a constant-false condition: {}", line.trim()));
+            }
+        }
+    }
+    findings
+}
+
+#[test]
+fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
+    for bad in [
+        "      - continue-on-error: true",
+        "      - { run: x, continue-on-error: true }",
+        "    continue-on-error: true",
+        "    if: false",
+        "    if: ${{ false }}",
+    ] {
+        assert_eq!(fail_open_findings(bad).len(), 1, "not flagged: {bad}");
+    }
+    assert!(fail_open_findings("    # a continue-on-error would hide it").is_empty());
+    assert!(fail_open_findings("    if: github.event_name != 'workflow_dispatch'").is_empty());
 }
 
 /// Every `include_str!`/`include_bytes!` literal in a crate's `src/`, as
