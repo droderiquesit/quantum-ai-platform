@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 628,
-  "DEPLOY-READY": 36,
+  "BUILD": 627,
+  "DEPLOY-READY": 37,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1087,13 +1087,13 @@
   },
   {
    "id": "R12-CICD-10046",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.42, 33.47), 2026-12-10: ADR with the USD 10 ceiling and secondary_region = us-central1 in dev tfvars at release; the replica code and tests exist.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-18 (reader pass on lane B131's first round, callers and tests lenses both upheld). Orchestrator checks on 21afb476d5c89669efdaa346fdfb848d3a627229: the release-patch replica printed factory_mount ok and 27 tfvars patches chained with none stale; ADR 0761 is numbered under 33.373 with its two required headings.",
+   "waits_on": "deployment: number and accept the ADR draft wave1204-B131-adr-secondary-registry-ceiling.md (33.287, 33.47); apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch (33.42); review the infra.yml plan showing the us-central1 replica, then a person applies and dispatches deploy",
    "size": "S",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "ADR with the USD 10 ceiling and secondary_region = us-central1 in dev tfvars at release; the replica code and tests exist.",
+   "work": "number and accept the ADR draft wave1204-B131-adr-secondary-registry-ceiling.md (33.287, 33.47); apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch (33.42); review the infra.yml plan showing the us-central1 replica, then a person applies and dispatches deploy",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1103,6 +1103,12 @@
      "Retire or regenerate l6-res-9177-secondary-registry.patch so the release step has no non-applying patch (or state it is already in tree and the only remaining protected edit is the dev tfvars secondary_region = \"us-central1\")."
     ],
     "release_step_acts": []
+   },
+   "reclassified": "2026-12-18, reader pass on lane B131's first round (callers and tests lenses upheld)",
+   "reader_2026_12_18_r77": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "21afb476d5c89669efdaa346fdfb848d3a627229"
    }
   },
   {
@@ -1111,7 +1117,7 @@
    "reason": "Decision 33 (33.41), 2026-12-10: A deploy run showing every digest attested; held for the owner's deploy.",
    "work": "A deploy run showing every digest attested; held for the owner's deploy.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1122,6 +1128,19 @@
      "Write docs/blueprint/lanes/wave1210-R12-CICD-9108-protected.patch adding a deploy.yml step that generates an in-tree SLSA provenance statement per pushed digest, attaches it with gcloud (Artifact Analysis), reads it back, fails the deploy on error, plus SBOM attach.",
      "Add gitops.rs test (name e.g. every_pushed_digest_is_attached_provenance_and_the_step_cannot_be_dropped) that fails if the step, its read-back, or its needs wiring is removed; cover one-line/aliased forms; mutation-verify including adjacent needs/if edits.",
      "Confirm git apply --check passes against current deploy.yml."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r77": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+    "build_work": [
+     "Write a Terraform change (modules/binaryauthorization/main.tf or modules/cicd) granting var.ci_service_account notes.attacher on a google_container_analysis_note named qip-build-provenance (or the IAM-on-existing-note resource), plus whatever roles `gcloud artifacts sbom load` needs (name them), as a protected patch under docs/blueprint/lanes/; extend infrastructure.rs with a test that the grant exists, is note-scoped, and that no notes.create or admin role goes to the CI account (mutation: widen to project-wide notes.editor)",
+     "Either replace `gcloud artifacts sbom load` with a call whose required permissions are documented and covered by that grant, or amend decision 33.372 to say the CI identity may create the SBOM note; record which in owner-decisions",
+     "Change the step's GCP_PROJECT to the build project (add a build_project output to the identity step in deploy.yml) so image, note and occurrences share one project; add a deploy_provenance test pinning it",
+     "Add a test that every permission attach.sh and verify-attached.sh need (notes.get, occurrences.list, occurrences.create) is held by the CI account in Terraform",
+     "Re-run git apply --check in sequence order after the revised patch"
     ],
     "release_step_acts": []
    }
@@ -1141,7 +1160,7 @@
    "reason": "Decision 33 (33.41, 33.48), 2026-12-10: Apply l9-CICD-10117.patch and deploy.",
    "work": "Apply l9-CICD-10117.patch and deploy.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1154,6 +1173,20 @@
      "Only then the release act is the owner deploy run showing the reproducibility step green."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r77": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+    "build_work": [
+     "Add to deploy_provenance.rs a test `two_portal_builds_differing_only_in_mode_or_type_are_refused`. In the second tree chmod /app/portal/server.js to 0755, then replace a file with a directory. Assert exit 1 and the stderr text `differs in type or mode`. Mutation: delete the `stat -c` comparison arm in compare-image-trees.sh.",
+     "Add `a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused`. Use relative targets that exist in both trees. Assert `is a symlink to two different targets`. Mutation: delete the readlink comparison.",
+     "Add `two_empty_trees_are_refused_as_compared_nothing`. Use trees holding only the four listed files, with an exceptions list naming them. Assert exit 1 and `the comparison compared nothing`. Mutation: delete the `compared -eq 0` block.",
+     "Optionally add an exceptions-list case with a glob (`/app/portal/.next/*`) and CRLF line endings. Assert both are refused."
+    ],
+    "release_step_acts": [
+     "owner deploy run showing the portal-reproducibility step green (deploy workflow dispatch of committed code)"
+    ]
    }
   },
   {
@@ -1657,7 +1690,7 @@
    "reason": "Decision 33 (33.60), 2026-12-10: Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
    "work": "Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
    "size": "S",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1670,13 +1703,28 @@
      "Re-run git apply --check on the revised patch."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_18_r77": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+    "build_work": [
+     "In the patch's pipeline_scripts.rs, change `unlocked_cargo_invocations`: strip `\"` and `'` from tokens before matching `cargo`, and skip any leading `-`/`--` option tokens (and `--config`/`-Z` values) before reading the subcommand.",
+     "Add cases to `the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms`: `cargo -q build`, `cargo --offline test`, `bash -c \"cargo build\"`, `cargo +nightly build`, and `cargo --locked build` (expect 0). Mutation-verify the +toolchain skip, the quote strip and the option skip.",
+     "Add `metadata`, `fetch`, `update` and `vendor` to RESOLVING_SUBCOMMANDS, or state in the test doc why they are excluded.",
+     "Either scan the Makefile and scripts/*.sh that workflows invoke, or write in the test doc that they are out of scope.",
+     "Regenerate the patch and re-run `git apply --check`."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60, in the workflow-sequence list), then a ci run"
+    ]
    }
   },
   {
    "id": "R12-CICD-9101",
    "class": "BUILD",
    "reason": "Decision 33 (33.45, 33.61), 2026-12-10: Patch main-integrity.json with the two partition contexts and POST the rulesets as repository admin at release.",
-   "waits_on": "build lane, then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "Patch main-integrity.json with the two partition contexts and POST the rulesets as repository admin at release.",
@@ -1689,6 +1737,19 @@
      "Add a test in backend/crates/tests/qip-acceptance/tests/branch_rules.rs asserting every ci.yml matrix test context is in main-integrity.json. Mutation-check it by deleting one context from the ruleset",
      "Make rules.yml read the contexts from the ruleset (it already does), and check its output against ci.yml names",
      "Record in the row where the four fuzz tests run, so the post-deploy check names a run that can exist"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_18_r77": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+    "build_work": [
+     "Rewrite wave1204-B131-R12-CICD-9101-partition-contexts.patch so main-integrity.json holds the three GitHub-truncated names: `test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke...`, `test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-m...`, `test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --e...` (each exactly 100 chars)",
+     "In the patch's branch_rules.rs change partition_context() to apply GitHub's rule: if the name exceeds 100 chars keep the first 97 and append `...`; add a test that every committed required context is <= 100 chars",
+     "Mutation-verify beyond deletion: revert one context to its untruncated spelling and confirm every_partition_of_the_ci_test_job_is_a_required_check_of_main fails; also mutate the 97/100 constant",
+     "Run git apply --check on the revised patch and re-run branch_rules and fuzz_gate",
+     "Keep each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main but compare the truncated context"
     ],
     "release_step_acts": []
    }
@@ -9054,7 +9115,18 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_18_r74 build_work), then reader lane; then deployment (ready to release)"
+   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
+   "reader_2026_12_18_r77": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+    "build_work": [
+     "Decide where the grant is issued versus where the shift is measured. Either give qip-api's Platform a committed input for price_history (e.g. a committed tape/connector configuration for qip-api in an environment's tfvars plus a caller that POSTs /cycle), or carry the brain's distribution reading to qip-api over an existing link. Add a test that fails if qip-api's committed configuration yields an empty price_history before a grant, e.g. in qip-acceptance manifest_wiring.rs or terraform_contract.rs.",
+     "Run and record two mutations on the tree as it stands. First, delete contractions.extend(worst_ood) at qip-survival/src/confidence.rs:539 and confirm both an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues and a_cycle_observed_shift_narrows_the_attested_grant fail. Second, delete the observe_distribution call at qip-kernel/src/platform.rs:18038 and confirm a_cycle_observed_shift_narrows_the_attested_grant fails while the route-injection test still passes.",
+     "Re-issue the spent-nonce-journal patch so it applies on the tree after the funding patch, or state the funding patch as a prerequisite in the lane record. Re-run git apply --check with both applied in order."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-RISK-4115",

@@ -8423,6 +8423,214 @@
      "note": "Script, patch and post-deploy check are sound and the check can run on committed config. The refutation is limited to the missing pin test on the patched workflow."
     }
    ]
+  },
+  "callers:B131-r77": {
+   "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+   "note": "Lane B131's first round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch: git apply --check clean on 21afb476; also applies in order as item 4 of the workflow-sequence list (wave1210-release-step.md ~line 700); the full 19-patch sequence applied in a scratch copy outside the repo",
+      "After the patch every resolving cargo call in ci.yml, deploy.yml, model-pack-publish.yml, infra.yml and infrastructure/docker/Dockerfile:105 carries --locked; only `cargo nextest --version` (ci.yml:175,183) remains, which the scanner exempts",
+      "No other patch in the sequence adds an unlocked cargo line to a workflow (checked the + lines of every sequence patch)",
+      "Scanner test in the patch (pipeline_scripts.rs unlocked_cargo_invocations) joins backslash and `>-` continuations, splits on && || | ;, ignores flags after a bare --, and scans every .github/workflows/*.yml plus the Dockerfile; shape test the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms",
+      "Pinned-string tests (event_fabric_schema_lock.rs, fuzz_gate.rs, infrastructure.rs, pipeline_scripts.rs, prod_guard.rs) are updated in the same patch; no other test in the tree pins the old unlocked strings",
+      "Decision 33.60 (owner-decisions-2026-12-10.md:181; release-step.md:62) names this patch",
+      "Nit, not blocking: scanner tokenises on whitespace, so a quoted form such as bash -c 'cargo build' would evade; no such form exists in the tree"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch in sequence position 4 (33.60)",
+      "run ci"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "UPHELD",
+     "evidence": [
+      ".github/reproducibility/compare-image-trees.sh and portal-exceptions.txt are in the tree at 21afb476; deploy.yml:1079-1106 step 'a second build of the portal differs only in its per-build secrets' calls the script; it runs when where=='runner', and dev tfvars:340 has cloud_build_private_pool_enabled = false, so it runs on committed config",
+      "l9-CICD-10117.patch fails apply --check because every hunk is already in the tree; release-step.md:55 (33.48) records that nothing remains to apply",
+      "deploy_provenance.rs:4262 an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused is in the tree; it drives the real script over two-paths-on-one-line, trailing comment, .., //, trailing slash, relative, duplicate, symlink and directory cases, with a control run that the committed list passes on the same fixture",
+      "The script refuses each shape itself (plain-path case arm, duplicate check, -L and ! -f check)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "owner deploy dispatch (33.41); read the portal-reproducibility step result"
+     ]
+    },
+    {
+     "id": "R12-CICD-10046",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B131-R12-CICD-10046-dev-secondary-region.patch: apply --check clean; sets dev secondary_region = \"us-central1\" with USD 10 per month beside it, and renames the pinning test to dev-only",
+      "dev region is us-east4 (dev tfvars:70), so variables.tf:2168 'secondary_region != region' holds; us-central1 passes the regex and is_us_or_eu_location; folder policy default admits in:us-locations (foundation/variables.tf:235)",
+      "modules/registry/secondary.tf in tree: immutable tags, own key ring and key, dry-run cleanup, writer-only CI grant; infrastructure.rs:7863-7943 test covers it",
+      "deploy.yml:688-710 reads secondary_region from BUILD_ENVIRONMENT=dev tfvars (deploy.yml:98) and builds secondary_registry; the copy step runs when it is set",
+      "ADR draft docs/blueprint/lanes/wave1204-B131-adr-secondary-registry-ceiling.md exists; numbered docs/adr/0761-...md (Proposed) with README.md:382 row under decision 33.373; the Accepted line remains a release act (33.287, 33.47)",
+      "l6-res-9177 patch no longer applies and is listed as superseded history (release-step.md ~733); no remaining hunk"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "accept ADR 0761 (Accepted line, 33.47/33.287)",
+      "apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch (33.42)",
+      "infra.yml plan reviewed, then up (terraform not run by the lane)",
+      "owner deploy dispatch; the copy step reads the digest back from the replica"
+     ]
+    },
+    {
+     "id": "R12-CICD-9101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch adds the full untruncated contexts, e.g. `test (core, --workspace --exclude qip-acceptance ... --exclude qip-data-finder)` (412 chars), runtime (141) and nodes (138), to .github/rulesets/main-integrity.json",
+      "docs/blueprint/branch-disposition-2026-11-16.md:88-105: GitHub stores a check-run name to 100 characters and cuts the rest with a literal `...`; the three long test names are reported as `test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke...` (exactly 100 chars). Requiring the untruncated name 'is simply never satisfied' and main stays blocked with every check green; this happened on 2026-11-16",
+      "The patch's branch_rules tests build the same untruncated string (partition_context = format!(\"test ({partition}, {packages})\")) from ci.yml, and rules.yml compares committed contexts to live rules, so every committed test and the post-deploy check pass while the ruleset blocks all merges",
+      "Computed from ci.yml matrix (lines ~103-109): first 97 chars + `...` gives exactly the three strings at branch-disposition-2026-11-16.md:96-98",
+      "Patch applies cleanly and decision 33.371 is recorded, so only the context strings are wrong"
+     ],
+     "build_work": [
+      "Rewrite wave1204-B131-R12-CICD-9101-partition-contexts.patch so main-integrity.json holds the three GitHub-truncated names: `test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke...`, `test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-m...`, `test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --e...` (each exactly 100 chars)",
+      "In the patch's branch_rules.rs change partition_context() to apply GitHub's rule: if the name exceeds 100 chars keep the first 97 and append `...`; add a test that every committed required context is <= 100 chars",
+      "Mutation-verify beyond deletion: revert one context to its untruncated spelling and confirm every_partition_of_the_ci_test_job_is_a_required_check_of_main fails; also mutate the 97/100 constant",
+      "Run git apply --check on the revised patch and re-run branch_rules and fuzz_gate",
+      "Keep each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main but compare the truncated context"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test branch_rules --test fuzz_gate"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "REFUTED",
+     "evidence": [
+      "wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch applies cleanly last in the workflow sequence; the step sits in the images job after the sign and replica-copy steps",
+      "attach.sh POSTs a BUILD occurrence naming note projects/<p>/notes/qip-build-provenance. Terraform grants the CI service account notes.attacher only on the attestation note (modules/binaryauthorization/main.tf:146-150) plus project-wide occurrences.editor (:183). qip-build-provenance appears in no .tf file, so no committed code grants attachOccurrence on the note decision 33.372 describes; the lane leaves it as 'confirm ... grant only the missing one', which is unwritten Terraform",
+      "`gcloud artifacts sbom load` (attach.sh) has flags and permissions the lane says it did not verify; it needs rights beyond occurrences.editor, which collides with 33.372 ('no right to create notes'). Nothing in the tree resolves this",
+      "The step uses GCP_PROJECT = steps.identity.outputs.project (target project) while the image and the note ('in the build project') live in the build project; the two are equal only for dev, because test, stage and prod tfvars are 'unprovisioned'",
+      "verify-attached.sh also runs inside the step, so a missing grant fails the first dev deploy; no committed configuration is known to let the step succeed",
+      "Tests run attach.sh against a fake gcloud/curl only (the lane's own admission), so the permission and API-shape gap is untested"
+     ],
+     "build_work": [
+      "Write a Terraform change (modules/binaryauthorization/main.tf or modules/cicd) granting var.ci_service_account notes.attacher on a google_container_analysis_note named qip-build-provenance (or the IAM-on-existing-note resource), plus whatever roles `gcloud artifacts sbom load` needs (name them), as a protected patch under docs/blueprint/lanes/; extend infrastructure.rs with a test that the grant exists, is note-scoped, and that no notes.create or admin role goes to the CI account (mutation: widen to project-wide notes.editor)",
+      "Either replace `gcloud artifacts sbom load` with a call whose required permissions are documented and covered by that grant, or amend decision 33.372 to say the CI identity may create the SBOM note; record which in owner-decisions",
+      "Change the step's GCP_PROJECT to the build project (add a build_project output to the identity step in deploy.yml) so image, note and occurrences share one project; add a deploy_provenance test pinning it",
+      "Add a test that every permission attach.sh and verify-attached.sh need (notes.get, occurrences.list, occurrences.create) is held by the CI account in Terraform",
+      "Re-run git apply --check in sequence order after the revised patch"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance --test infrastructure --test pipeline_waivers"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r77": {
+   "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch applies clean to the tree (git apply --cached --check on a temp index, no output): docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch",
+      "The scanner and its two tests exist only inside the patch (pipeline_scripts.rs hunk, patch lines ~114-376). The tree's pipeline_scripts.rs has `--locked` only at the release-build line (:365).",
+      "Scanner `unlocked_cargo_invocations` takes the token after `cargo` as the subcommand, skipping only `+toolchain`. `cargo -q build`, `cargo --offline build` or `cargo --config k=v test` give a subcommand not in RESOLVING_SUBCOMMANDS and are skipped, so they evade.",
+      "A quoted cargo (`bash -c \"cargo build\"`, `run: \"cargo build\"`) gives the token `\"cargo`, which never equals `cargo`, so it evades.",
+      "Shape cases cover continued, &&, folded, trailing `--`, nextest --version, comment, fmt and `||`. None covers a leading global flag, a quoted command, the `+toolchain` skip or `cargo-nextest`. Mutating those arms would survive.",
+      "RESOLVING_SUBCOMMANDS omits metadata, fetch, update, tree, vendor, package and publish, which also resolve.",
+      "The Makefile (:52,55,77,80,83) and scripts/count-tests.sh:24 run unlocked cargo and are not scanned. The claim only covers workflows and the Dockerfile, but nothing says so.",
+      "Mutation evidence is recorded in the lane record only. The test doc comments name the mutations, but the run is not in the tree."
+     ],
+     "build_work": [
+      "In the patch's pipeline_scripts.rs, change `unlocked_cargo_invocations`: strip `\"` and `'` from tokens before matching `cargo`, and skip any leading `-`/`--` option tokens (and `--config`/`-Z` values) before reading the subcommand.",
+      "Add cases to `the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms`: `cargo -q build`, `cargo --offline test`, `bash -c \"cargo build\"`, `cargo +nightly build`, and `cargo --locked build` (expect 0). Mutation-verify the +toolchain skip, the quote strip and the option skip.",
+      "Add `metadata`, `fetch`, `update` and `vendor` to RESOLVING_SUBCOMMANDS, or state in the test doc why they are excluded.",
+      "Either scan the Makefile and scripts/*.sh that workflows invoke, or write in the test doc that they are out of scope.",
+      "Regenerate the patch and re-run `git apply --check`."
+     ],
+     "tests_to_run": [
+      "git -C <repo> apply --check docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch",
+      "cargo test -p qip-acceptance --test pipeline_scripts --no-fail-fast  (after applying the patch on a scratch copy)",
+      "cargo test -p qip-acceptance --test prod_guard --no-fail-fast  (after applying the patch)",
+      "cargo test -p qip-acceptance --test fuzz_gate --test event_fabric_schema_lock --no-fail-fast  (after applying the patch)"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60, in the workflow-sequence list), then a ci run"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Script, list and tests are in the tree: .github/reproducibility/compare-image-trees.sh, portal-exceptions.txt, and deploy_provenance.rs:4262 `an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused`. The latter runs the real script, asserts the unmodified list is admitted first (premise), then covers 8 spelling cases plus a directory. Its doc comment names the mutations.",
+      "Wiring is tested at deploy_provenance.rs:1216. Admit, unlisted-diff, listed-missing and extra-file cases are at :1261, :1273, :1293 and :1321.",
+      "l9-CICD-10117.patch fails `git apply --cached --check` here (compare-image-trees.sh and portal-exceptions.txt already exist, and the deploy.yml hunk fails at :935). The release register wave1210-release-step.md:55 (33.48) says nothing remains to apply, which matches.",
+      "The script has comparison arms that no test reaches. grep of deploy_provenance.rs for 'differs in type', 'symlink to two' and 'compared nothing' finds nothing. Untested arms: `stat -c '%F %a'` type/mode mismatch (script, comparison loop), the `readlink` target comparison, and the `compared -eq 0` empty-comparison guard. Mutating any of them survives, which is refutation way 4.",
+      "The lane's mutation list names alias, duplicate, symlink, regular-file and absolute-path arms only, so these three were never mutated."
+     ],
+     "build_work": [
+      "Add to deploy_provenance.rs a test `two_portal_builds_differing_only_in_mode_or_type_are_refused`. In the second tree chmod /app/portal/server.js to 0755, then replace a file with a directory. Assert exit 1 and the stderr text `differs in type or mode`. Mutation: delete the `stat -c` comparison arm in compare-image-trees.sh.",
+      "Add `a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused`. Use relative targets that exist in both trees. Assert `is a symlink to two different targets`. Mutation: delete the readlink comparison.",
+      "Add `two_empty_trees_are_refused_as_compared_nothing`. Use trees holding only the four listed files, with an exceptions list naming them. Assert exit 1 and `the comparison compared nothing`. Mutation: delete the `compared -eq 0` block.",
+      "Optionally add an exceptions-list case with a glob (`/app/portal/.next/*`) and CRLF line endings. Assert both are refused."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance an_exceptions_list_spelled --no-fail-fast",
+      "cargo test -p qip-acceptance --test deploy_provenance portal --no-fail-fast",
+      "cargo test -p qip-acceptance --test deploy_provenance deploy_rebuilds_the_portal --no-fail-fast"
+     ],
+     "release_step_acts": [
+      "owner deploy run showing the portal-reproducibility step green (deploy workflow dispatch of committed code)"
+     ]
+    },
+    {
+     "id": "R12-CICD-10046",
+     "verdict": "UPHELD",
+     "evidence": [
+      "secondary.tf is in the tree with immutable tags, its own CMEK, dry-run cleanup and a writer grant only (infrastructure/terraform/modules/registry/secondary.tf).",
+      "infrastructure.rs:7888-7945 reads secondary.tf with comments stripped. It asserts the premise (the repository resource exists), then immutable_tags, kms_key_name, cleanup_policy_dry_run, the forbidden-role/DELETE list, and the exact two `role =` lines.",
+      "The patch wave1204-B131-R12-CICD-10046-dev-secondary-region.patch applies clean (git apply --cached --check on a temp index, no output). It renames the root-wiring test to `only_dev_names_a_secondary_registry_region_and_the_root_passes_the_setting_to_the_registry`, asserts dev = \"us-central1\" and the others null, and requires \"USD 10 per month\" in dev's tfvars. Its doc comment names the mutations: test region set, dev changed or null, ceiling text deleted.",
+      "dev region is us-east4 (dev/terraform.tfvars:70), so us-central1 is not refused by the tftest `a_secondary_region_equal_to_the_primary_stops_the_plan`. us-central1 is inside the US/EU location set test at infrastructure.rs:17345-17356.",
+      "Terraform harness tests exist in the tree: modules/registry/tests/secondary.tftest.hcl and infrastructure/terraform/tests/secondary-registry.tftest.hcl. Both use us-west1, not us-central1. Neither is shown to have run.",
+      "The ADR draft exists: docs/blueprint/lanes/wave1204-B131-adr-secondary-registry-ceiling.md, with the number left for the orchestrator (decision 33.287), and decisions 33.42/33.47 are in the register. The claim text says `ADR 0761 numbered under 33.373`, but no such ADR or 33.373 line is in docs/adr or the release register at this commit, so that number is not in the tree.",
+      "Not run by the lane: terraform test and plan with us-central1. That is the infra.yml plan review in the release step, not missing build work."
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure image_registry_is_not_world_readable --no-fail-fast",
+      "cargo test -p qip-acceptance --test infrastructure only_dev_names_a_secondary_registry_region --no-fail-fast  (after applying the tfvars patch)",
+      "terraform test in infrastructure/terraform/modules/registry (tests/secondary.tftest.hcl)",
+      "terraform test in infrastructure/terraform (tests/secondary-registry.tftest.hcl)"
+     ],
+     "release_step_acts": [
+      "number and accept the ADR draft wave1204-B131-adr-secondary-registry-ceiling.md (33.287, 33.47)",
+      "apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch (33.42)",
+      "review the infra.yml plan showing the us-central1 replica, then a person applies and dispatches deploy"
+     ],
+     "note": "Tests are in the tree and mutation-verified per doc comments. The only caveat is that terraform has not run against us-central1."
+    }
+   ]
+  },
+  "callers:B25-r77": {
+   "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+   "note": "Lane B25's second round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches: LEDGER-5010 funding patch applies alone, GOV-6125 wiring patch (protected) applies alone. Nonce-journal patch fails alone with 'patch failed: backend/crates/apps/qip-api/src/routes.rs:1666' and 'tests/mesh.rs:4386'. It applies only after the funding patch is applied first (checked in a scratchpad copy). Release-step doc docs/blueprint/lanes/wave1210-release-step.md:1278-1282 states that order.",
+      "Tree now holds route test mesh.rs:3844 and cycle-driven test mesh.rs:4111 a_cycle_observed_shift_narrows_the_attested_grant, so the earlier test-gap is closed in code. The lane record cites neither the cycle test nor a mutation run. The OOD mutation (confidence.rs:539 contractions.extend(worst_ood)) is 'cited, not run' by the lane's own record. The adjacent mutation (stop platform.rs:18038 observe_distribution feeding the governor) is not recorded as run.",
+      "Input to the OOD arm: platform.rs:18038 observe_distribution runs only inside a cycle, over self.price_history (platform.rs:18024). qip-api builds a feed only when QIP_CONNECTOR_SOURCE/BASE_URL or a tape path is set (qip-api/src/feed.rs:128 parse; main.rs:230). catalogue.tf:578 sets them only if var.market_data_connector != null. Comment at catalogue.tf:572-576 says every environment runs without one, and no committed tfvars sets it. On any committed configuration qip-api senses nothing, price_history stays empty, and the attested grant is never OOD-narrowed in the process that issues it (arm 3).",
+      "Lane's remaining act (key enrolment + four settings) is a valid release-step act but does not feed the arm. No committed caller POSTs /cycle on qip-api with a feed. The brains run their own cycles in separate processes, so record and evaluate sit in different binaries."
+     ],
+     "build_work": [
+      "Decide where the grant is issued versus where the shift is measured. Either give qip-api's Platform a committed input for price_history (e.g. a committed tape/connector configuration for qip-api in an environment's tfvars plus a caller that POSTs /cycle), or carry the brain's distribution reading to qip-api over an existing link. Add a test that fails if qip-api's committed configuration yields an empty price_history before a grant, e.g. in qip-acceptance manifest_wiring.rs or terraform_contract.rs.",
+      "Run and record two mutations on the tree as it stands. First, delete contractions.extend(worst_ood) at qip-survival/src/confidence.rs:539 and confirm both an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues and a_cycle_observed_shift_narrows_the_attested_grant fail. Second, delete the observe_distribution call at qip-kernel/src/platform.rs:18038 and confirm a_cycle_observed_shift_narrows_the_attested_grant fails while the route-injection test still passes.",
+      "Re-issue the spent-nonce-journal patch so it applies on the tree after the funding patch, or state the funding patch as a prerequisite in the lane record. Re-run git apply --check with both applied in order."
+     ]
+    }
+   ]
   }
  }
 }
