@@ -234,8 +234,8 @@
       "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.97s (zero warnings)"
     },
     {
-      "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (before the guard-pin and sequence fixes)",
-      "result": "248 test binaries, 1713 passed, 4 failed: 3 mine (egress every_rendering..., identity_separation the_fabric_token..., infrastructure two pins, plus release_step_patches workflow sequence) fixed in b876d05 and the release-step doc; see next line"
+      "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (second full run, after the three guard-pin fixes, before the sequence entry)",
+      "result": "248 test binaries, 1713 passed, 4 failed: release_step_patches::every_workflow_patch_in_the_release_sequence_keeps_the_pins_true (mine: the bake patch was not on the sequence; fixed after) and three that fail identically at base (next lines). The first full run, before the pin fixes, also failed egress::every_rendering_derives_from_the_single_committed_bootstrap, identity_separation::the_fabric_token_is_read_by_the_node_alone and infrastructure two pins; all four were mine and are fixed."
     },
     {
       "run": "cargo test -p qip-acceptance --test ledger_start --test egress --test identity_separation --test infrastructure --test release_step_patches (after fixes)",
