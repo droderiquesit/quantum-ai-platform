@@ -97,9 +97,13 @@ run "no_connectivity_test_is_planned_while_no_broker_or_ledger_is_declared" {
     error_message = "Premise: this run declares neither machine."
   }
 
+  # R12-SEC-10013 (reader r72): the API is on even here, with broker and
+  # ledgerd null, because the crawler probe tests from Cloud Run revisions
+  # that exist in every environment. Fails if the root gates it on the two
+  # machines again, which left dev's probe needing a hand-run enable.
   assert {
-    condition     = !contains(keys(module.services.enabled), "networkmanagement.googleapis.com")
-    error_message = "The Network Management API is enabled in an environment that declares no connectivity test."
+    condition     = var.event_fabric_broker == null && var.ledgerd == null && contains(keys(module.services.enabled), "networkmanagement.googleapis.com")
+    error_message = "The Network Management API is not enabled with broker and ledgerd null; the crawler probe in this environment would need a hand-run enable."
   }
 
   assert {

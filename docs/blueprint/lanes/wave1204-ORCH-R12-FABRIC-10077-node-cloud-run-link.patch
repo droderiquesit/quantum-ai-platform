@@ -1,0 +1,866 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index 428b9a354..9d993b4d3 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -77,7 +77,7 @@ use qip_edge_node::gateway::{NodeGateway, SETTLEMENT_VARIABLE, parse_settlement}
+ use qip_edge_node::halt::{FLAG_VARIABLE, HaltFlag};
+ use qip_edge_node::health::{self, HealthSnapshot};
+ use qip_edge_node::mesh::MeshWorker;
+-use qip_edge_node::mesh::{MeshLink, MeshSettings, PEER_VARIABLE};
++use qip_edge_node::mesh::{CentreLink, MeshLink, MeshSettings, PEER_VARIABLE};
+ use qip_edge_node::mirror::StoreMirror;
+ use qip_edge_node::outbox::{
+     FABRIC_URL_VARIABLE, FabricSettings, PASS_INTERVAL, SPOOL_BUDGET_BYTES, journal_bound,
+@@ -234,8 +234,10 @@ struct NodeConfig {
+     storage: StorageSettings,
+     /// Where the central plane is, when there is one. `None` is a cell running
+     /// detached, which ADR 0008 makes a legitimate state rather than a
+-    /// misconfiguration — see `qip_edge_node::mesh`.
+-    mesh: Option<MeshSettings>,
++    /// misconfiguration — see `qip_edge_node::mesh`. Resolved against the
++    /// deployment here, so a plaintext centre outside a local deployment
++    /// stops the node before anything is opened (decision 33.343).
++    mesh: Option<CentreLink>,
+     /// The second halt wire, when the deployment has mounted one. `None` is
+     /// a node with the broadcast halt alone, which is named in the list of
+     /// production requirements rather than silently accepted — see
+@@ -414,7 +416,11 @@ impl NodeConfig {
+         let storage = StorageSettings::from_env(&|name| std::env::var(name).ok())
+             .and_then(StorageSettings::require_authoritative)
+             .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+-        let mesh = MeshSettings::from_env(&cell_id, &region)?;
++        let mesh = MeshSettings::from_env(&cell_id, &region)?
++            .map(|settings| {
++                CentreLink::resolve(settings, deployment, &|name| std::env::var(name).ok())
++            })
++            .transpose()?;
+         // Set but unusable is refused; unset is a node without the second
+         // wire, which is allowed and announced.
+         let halt_flag = match std::env::var(FLAG_VARIABLE) {
+@@ -1148,9 +1154,17 @@ fn run() -> Result<()> {
+     // parse its peer address fails as a configuration error rather than as a
+     // process that reported healthy and then never spoke to the centre.
+     let link = match &config.mesh {
+-        Some(settings) => {
+-            let link = MeshLink::connect(settings, trust.clone(), Arc::clone(&clock))?;
+-            println!("qip-edge-node: mesh peer {}", link.peer());
++        Some(centre) => {
++            let link = MeshLink::connect_to_centre(centre, trust.clone(), Arc::clone(&clock))?;
++            println!(
++                "qip-edge-node: mesh peer {} ({})",
++                link.peer(),
++                if centre.is_cloud_run() {
++                    "Cloud Run invoker, keyed lane"
++                } else {
++                    "plaintext, local"
++                }
++            );
+             Some(link)
+         }
+         None => None,
+diff --git a/backend/crates/apps/qip-edge-node/src/mesh.rs b/backend/crates/apps/qip-edge-node/src/mesh.rs
+index d4e4ed436..d1baed548 100644
+--- a/backend/crates/apps/qip-edge-node/src/mesh.rs
++++ b/backend/crates/apps/qip-edge-node/src/mesh.rs
+@@ -40,22 +40,60 @@
+ //! crashing and throwing that fact away. Neither is the right answer for a
+ //! process whose job is to keep trading inside a bound somebody already
+ //! approved.
++//!
++//! # Reaching a centre on Cloud Run (decision 33.343)
++//!
++//! The centre serves every cell's lane on qip-api's one Cloud Run port, under
++//! `/v1/mesh/cells/<cell>/`. A node reaches it as an IAM invoker, which is ADR
++//! 0112's row for a call into Cloud Run, made from this process rather than
++//! through a sidecar. [`CentreLink::resolve`] decides how, from the peer's
++//! scheme and the deployment, before anything is opened:
++//!
++//! - `http://` is admitted only where [`Deployment::permits_plaintext_links`]
++//!   says so, which is a local deployment. Anywhere else the node refuses to
++//!   start: a plaintext link to the centre carries capital and halts over a
++//!   wire that authenticates nobody, and quietly sending them that way is the
++//!   failure the deployment name exists to stop.
++//! - `https://` builds a Cloud Run invoker link: TLS pinned to the roots in
++//!   `QIP_GOOGLE_TLS_ROOTS_PATH`, an ID token for the peer's origin from this
++//!   machine's metadata server, and the cell's own mesh token, read on every
++//!   request from the file `QIP_MESH_TOKEN_FILE` names. The token is what
++//!   binds this node to its lane; IAM only admits it to the service. A token
++//!   set directly in the environment is refused, because a key in the
++//!   environment is a key in every child process and crash dump.
++//!
++//! Only the Cloud Run link names its lane. A plaintext link sends no token,
++//! and a keyed centre refuses a lane request without one, so a local node
++//! keeps the unkeyed routes an addressed centre answers.
++//!
++//! # One read of the inbox per tick
++//!
++//! Capital and policy share one inbox at the centre, and they are read once
++//! per tick through [`SharedRead`]. Two downlinks each polling for themselves
++//! held two cursors on that one inbox, and a policy poll acknowledged past
++//! grants the capital downlink had not read yet; one read hands both halves
++//! the same frames and acknowledges only what both were handed.
+ 
+ use std::sync::Arc;
+ 
+ use crate::arbitrage::ArbitrageInstaller;
+ use crate::strategies::StrategyInstaller;
++use qip_core::deployment::Deployment;
+ use qip_core::error::{Error, Result};
+ use qip_core::{Clock, Timestamp};
+ use qip_edge::TrustRoot;
+ use qip_edge::cell::{Cell, WorkReport};
+ use qip_edge::mesh::{
+-    CapitalDownlink, CellStateDelta, CellUplink, Dispatch, DownlinkBatch, DownlinkConfig,
+-    DownlinkStats, PolicyBatch, PolicyDownlink, PolicyDownlinkStats, UplinkConfig, UplinkStats,
++    CellStateDelta, CellUplink, Dispatch, DownlinkBatch, DownlinkConfig, DownlinkStats,
++    PolicyBatch, PolicyDownlinkStats, SharedRead, UplinkConfig, UplinkStats,
+ };
+ use qip_transport::breaker::BreakerState;
++use qip_transport::cas::GOOGLE_TLS_ROOTS_VARIABLE;
++use qip_transport::event_fabric::auth::BearerToken;
++use qip_transport::mesh::{CellTokenFile, MeshSecurity};
+ use qip_transport::retry::{Sleeper, ThreadSleeper};
+-use qip_transport::{ClientLimits, MemoryDeadLetters, MeshConfig, RetryPolicy};
++use qip_transport::rustls::ClientConfig;
++use qip_transport::{ClientLimits, MemoryDeadLetters, MeshConfig, RetryPolicy, tls};
+ use std::sync::Mutex;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError};
+@@ -64,6 +102,10 @@ use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError};
+ pub const PEER_VARIABLE: &str = "QIP_MESH_PEER";
+ /// The environment variable overriding the derived jitter seed.
+ pub const SEED_VARIABLE: &str = "QIP_MESH_SEED";
++/// The cell's mesh token (decision 33.343), read only through its `_FILE`
++/// form: the file the execution node's startup script fetched from Secret
++/// Manager to tmpfs. Set directly, it is refused.
++pub const MESH_TOKEN_VARIABLE: &str = "QIP_MESH_TOKEN";
+ 
+ /// How many dead letters a node keeps in memory.
+ ///
+@@ -116,12 +158,172 @@ impl MeshSettings {
+         }))
+     }
+ 
+-    fn mesh_config(&self, name: &str) -> MeshConfig {
+-        MeshConfig::new(format!("{name}:{}", self.cell), &self.peer)
++    /// One half's transport settings under `security`.
++    ///
++    /// The lane is named only for a Cloud Run invoker link, whose cell token
++    /// binds it to one lane and which the transport refuses to build without
++    /// one. A plaintext link presents no token, so the lane would only send it
++    /// to a path a keyed centre refuses and an addressed centre does not
++    /// serve.
++    fn mesh_config(&self, name: &str, security: &MeshSecurity) -> MeshConfig {
++        let config = MeshConfig::new(format!("{name}:{}", self.cell), &self.peer)
+             .with_seed(self.seed)
+             .with_retry(RetryPolicy::default())
+-            .with_limits(centre_limits())
++            .with_limits(centre_limits());
++        if security.is_cloud_run_invoker() {
++            config.with_lane(&self.cell).with_security(security.clone())
++        } else {
++            config
++        }
++    }
++}
++
++/// How this node reaches the centre: its settings, and the one way of
++/// sending them the deployment admits, decided at start-up.
++#[derive(Clone, Debug)]
++pub struct CentreLink {
++    settings: MeshSettings,
++    route: CentreRoute,
++}
++
++/// The two ways a node may reach the centre.
++#[derive(Clone, Debug)]
++enum CentreRoute {
++    /// `http`, to a centre serving one cell per address. Local only.
++    Plaintext,
++    /// `https`, as a Cloud Run invoker. The roots are loaded and the token
++    /// file proved readable here; the ID token source is built when the link
++    /// is, because it runs on the node's clock.
++    CloudRun {
++        tls: Arc<ClientConfig>,
++        audience: String,
++        cell_token: CellTokenFile,
++    },
++}
++
++impl CentreLink {
++    /// Decide how `settings.peer` is reached in `deployment`, reading the
++    /// roots path and the mesh token file through `lookup`.
++    ///
++    /// Refuses, before anything is opened:
++    /// - an `http://` peer in any deployment but a local one;
++    /// - an `https://` peer without `QIP_GOOGLE_TLS_ROOTS_PATH`, or whose
++    ///   roots file does not hold a usable certificate;
++    /// - an `https://` peer without `QIP_MESH_TOKEN_FILE`, or whose file does
++    ///   not hold a well-formed token now — a link that would only discover
++    ///   on its first request that it cannot present its cell's token would
++    ///   report healthy while no request could be sent;
++    /// - `QIP_MESH_TOKEN` set directly, in any deployment;
++    /// - any other scheme, or an `https://` peer with no host.
++    pub fn resolve(
++        settings: MeshSettings,
++        deployment: Deployment,
++        lookup: &dyn Fn(&str) -> Option<String>,
++    ) -> Result<Self> {
++        let set = |name: &str| lookup(name).filter(|value| !value.trim().is_empty());
++        if set(MESH_TOKEN_VARIABLE).is_some() {
++            return Err(Error::invalid(format!(
++                "configuration: {MESH_TOKEN_VARIABLE} is set directly, and a token in the \
++                 environment is readable by every child process and in every crash dump; mount \
++                 it as a file and name the file in {MESH_TOKEN_VARIABLE}{}",
++                qip_core::secret::FILE_SUFFIX
++            )));
++        }
++        let scheme = settings
++            .peer
++            .split_once("://")
++            .map(|(scheme, _)| scheme.to_ascii_lowercase());
++        let route = match scheme.as_deref() {
++            Some("http") => {
++                if !deployment.permits_plaintext_links() {
++                    return Err(Error::invalid(format!(
++                        "configuration: {PEER_VARIABLE}={} is plaintext, and a {deployment} \
++                         deployment never reaches the centre in the clear: capital, policy and \
++                         halts would cross a wire that authenticates nobody. Give the centre as \
++                         https://<service>.run.app, which is reached as a Cloud Run invoker \
++                         (decision 33.343, ADR 0112)",
++                        settings.peer
++                    )));
++                }
++                CentreRoute::Plaintext
++            }
++            Some("https") => {
++                let audience = origin(&settings.peer)?;
++                let roots_path = set(GOOGLE_TLS_ROOTS_VARIABLE).ok_or_else(|| {
++                    Error::invalid(format!(
++                        "configuration: {PEER_VARIABLE}={} is reached over TLS, and \
++                         {GOOGLE_TLS_ROOTS_VARIABLE} names no roots file to pin it to",
++                        settings.peer
++                    ))
++                })?;
++                let roots = tls::read(
++                    std::path::Path::new(roots_path.trim()),
++                    "Google TLS roots for the centre",
++                )?;
++                let tls = tls::server_authenticated_client(&roots)?;
++                let token_variable =
++                    format!("{MESH_TOKEN_VARIABLE}{}", qip_core::secret::FILE_SUFFIX);
++                let token_path = set(&token_variable).ok_or_else(|| {
++                    Error::invalid(format!(
++                        "configuration: {PEER_VARIABLE}={} is a keyed centre, which answers a \
++                         lane only to that cell's mesh token, and {token_variable} names no \
++                         token file",
++                        settings.peer
++                    ))
++                })?;
++                let token_path = token_path.trim().to_string();
++                BearerToken::resolve(MESH_TOKEN_VARIABLE, None, Some(token_path.clone())).map_err(
++                    |error| Error::invalid(format!("configuration: {}", error.message())),
++                )?;
++                CentreRoute::CloudRun {
++                    tls,
++                    audience,
++                    cell_token: CellTokenFile::new(MESH_TOKEN_VARIABLE, token_path),
++                }
++            }
++            _ => {
++                return Err(Error::invalid(format!(
++                    "configuration: {PEER_VARIABLE}={} is neither http:// (local only) nor \
++                     https://",
++                    settings.peer
++                )));
++            }
++        };
++        Ok(Self { settings, route })
++    }
++
++    pub const fn settings(&self) -> &MeshSettings {
++        &self.settings
++    }
++
++    /// Whether the node reaches the centre as a Cloud Run invoker.
++    pub const fn is_cloud_run(&self) -> bool {
++        matches!(self.route, CentreRoute::CloudRun { .. })
+     }
++
++    /// The audience the node's ID tokens are minted for, when it reaches
++    /// the centre as a Cloud Run invoker.
++    pub fn audience(&self) -> Option<&str> {
++        match &self.route {
++            CentreRoute::CloudRun { audience, .. } => Some(audience),
++            CentreRoute::Plaintext => None,
++        }
++    }
++}
++
++/// `https://host[:port]` out of an https peer: what Cloud Run compares an
++/// ID token's audience with. A path on the peer is the route's business,
++/// and the transport replaces it.
++fn origin(peer: &str) -> Result<String> {
++    let rest = peer.split_once("://").map_or(peer, |(_, rest)| rest);
++    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
++    if authority.is_empty() || authority.contains('@') {
++        return Err(Error::invalid(format!(
++            "configuration: {PEER_VARIABLE}={peer} names no host to address, or carries \
++             credentials in the address; give https://<service>.run.app"
++        )));
++    }
++    Ok(format!("https://{}", authority.to_ascii_lowercase()))
+ }
+ 
+ /// The largest answer the centre may give one poll or publish, in bytes
+@@ -248,10 +450,10 @@ pub struct MeshHealth {
+ pub struct MeshLink {
+     peer: String,
+     uplink: CellUplink,
+-    downlink: CapitalDownlink,
+-    /// The policy half. Same inbox as capital — each downlink ignores the
+-    /// other's topics — so one deployment variable serves both.
+-    policy: PolicyDownlink,
++    /// Capital and policy, read once per tick from the inbox they share.
++    /// Each downlink inside ignores the other's topics, so one deployment
++    /// variable serves both, and one read means one cursor.
++    inbox: SharedRead,
+ }
+ 
+ impl MeshLink {
+@@ -289,18 +491,65 @@ impl MeshLink {
+         )
+     }
+ 
+-    /// The same with the root and the sleeper supplied.
++    /// The same with the root and the sleeper supplied, in plaintext to an
++    /// addressed centre.
+     pub fn connect_trusted_with(
+         settings: &MeshSettings,
+         trust: TrustRoot,
+         clock: Arc<dyn Clock>,
+         sleeper: Arc<dyn Sleeper>,
++    ) -> Result<Self> {
++        Self::connect_secured_with(settings, MeshSecurity::Plaintext, trust, clock, sleeper)
++    }
++
++    /// The link [`CentreLink::resolve`] decided on, with a real sleeper.
++    ///
++    /// For a Cloud Run centre this builds the ID token source for the
++    /// resolved audience; it fetches nothing until the first request, so a
++    /// metadata server that is not answering yet costs a failed poll, not a
++    /// node that will not start.
++    pub fn connect_to_centre(
++        centre: &CentreLink,
++        trust: TrustRoot,
++        clock: Arc<dyn Clock>,
++    ) -> Result<Self> {
++        let security = match &centre.route {
++            CentreRoute::Plaintext => MeshSecurity::Plaintext,
++            CentreRoute::CloudRun {
++                tls,
++                audience,
++                cell_token,
++            } => MeshSecurity::CloudRunInvoker {
++                tls: Arc::clone(tls),
++                identity: Arc::new(qip_storage::gcp::MetadataIdentityTokens::new(
++                    audience.clone(),
++                    Arc::clone(&clock),
++                )?),
++                cell_token: cell_token.clone(),
++            },
++        };
++        Self::connect_secured_with(
++            &centre.settings,
++            security,
++            trust,
++            clock,
++            Arc::new(ThreadSleeper),
++        )
++    }
++
++    /// The same with the security, the root and the sleeper supplied.
++    pub fn connect_secured_with(
++        settings: &MeshSettings,
++        security: MeshSecurity,
++        trust: TrustRoot,
++        clock: Arc<dyn Clock>,
++        sleeper: Arc<dyn Sleeper>,
+     ) -> Result<Self> {
+         let uplink = CellUplink::connect(
+             UplinkConfig::new(
+                 &settings.cell,
+                 &settings.region,
+-                settings.mesh_config("uplink"),
++                settings.mesh_config("uplink", &security),
+             )
+             .with_breaker(
+                 qip_transport::breaker::BreakerPolicy::default(),
+@@ -310,25 +559,16 @@ impl MeshLink {
+             Arc::clone(&sleeper),
+             Box::new(MemoryDeadLetters::new(DEAD_LETTER_CAPACITY)),
+         )?;
+-        let downlink = CapitalDownlink::connect_trusted(
+-            DownlinkConfig::new(&settings.cell, settings.mesh_config("downlink")).with_breaker(
+-                qip_transport::breaker::BreakerPolicy::default(),
+-                // Offset so the two halves of one link do not draw the same
+-                // cooldown: the uplink and the downlink address the same peer
+-                // and would otherwise probe it on the same millisecond.
+-                settings.seed.wrapping_add(1),
+-            ),
+-            trust.clone(),
+-            Arc::clone(&clock),
+-            Arc::clone(&sleeper),
+-        )?;
+-        let policy = PolicyDownlink::connect_trusted(
+-            DownlinkConfig::new(&settings.cell, settings.mesh_config("downlink")).with_breaker(
+-                qip_transport::breaker::BreakerPolicy::default(),
+-                // A third offset for the third consumer of the same peer, for
+-                // the same reason the second got one.
+-                settings.seed.wrapping_add(2),
+-            ),
++        let inbox = SharedRead::connect(
++            DownlinkConfig::new(&settings.cell, settings.mesh_config("downlink", &security))
++                .with_breaker(
++                    qip_transport::breaker::BreakerPolicy::default(),
++                    // Offset so the two halves of one link do not draw the
++                    // same cooldown: the uplink and the read address the same
++                    // peer and would otherwise probe it on the same
++                    // millisecond.
++                    settings.seed.wrapping_add(1),
++                ),
+             trust,
+             clock,
+             sleeper,
+@@ -336,8 +576,7 @@ impl MeshLink {
+         Ok(Self {
+             peer: settings.peer.clone(),
+             uplink,
+-            downlink,
+-            policy,
++            inbox,
+         })
+     }
+ 
+@@ -348,8 +587,8 @@ impl MeshLink {
+     pub fn health(&self) -> MeshHealth {
+         MeshHealth {
+             uplink: self.uplink.stats(),
+-            downlink: self.downlink.stats(),
+-            policy: self.policy.stats(),
++            downlink: self.inbox.capital_stats(),
++            policy: self.inbox.policy_stats(),
+             circuit: self.uplink.circuit(),
+         }
+     }
+@@ -420,24 +659,21 @@ impl MeshLink {
+         tick
+     }
+ 
+-    /// Poll both downlinks and return what arrived, applying nothing.
++    /// Read the inbox once for both downlinks and return what arrived,
++    /// applying nothing.
+     ///
+     /// The network half of a tick, split from [`apply_inbound`] so that it
+-    /// can run on a thread of its own: each poll is a blocking HTTP call
++    /// can run on a thread of its own: the read is a blocking HTTP call
+     /// with its own retry ladder, and on the thread that runs `Cell::work`
+     /// an unreachable centre stopped the cell deciding for the length of
+     /// that ladder — which is the outage ADR 0008 says a cell must keep
+-    /// trading through.
++    /// trading through. One read, not one per downlink: see the module
++    /// documentation for the grants two cursors lost.
+     pub fn poll_inbound(&mut self, now: Timestamp) -> MeshInbound {
++        let read = self.inbox.poll(now);
+         MeshInbound {
+-            capital: self
+-                .downlink
+-                .poll(now)
+-                .map_err(|error| error.message().to_string()),
+-            policy: self
+-                .policy
+-                .poll(now)
+-                .map_err(|error| error.message().to_string()),
++            capital: read.capital.map_err(|error| error.message().to_string()),
++            policy: read.policy.map_err(|error| error.message().to_string()),
+         }
+     }
+ 
+@@ -456,7 +692,7 @@ impl MeshLink {
+     }
+ }
+ 
+-/// What one poll of both downlinks brought back, verified and not yet
++/// What one read for both downlinks brought back, verified and not yet
+ /// applied. Built only by [`MeshLink::poll_inbound`] and consumed only by
+ /// [`apply_inbound`], so a grant reaches the cell through the same routing
+ /// whichever thread polled it.
+diff --git a/backend/crates/apps/qip-edge-node/tests/mesh.rs b/backend/crates/apps/qip-edge-node/tests/mesh.rs
+index 1e1e1bbb4..5b12cd822 100644
+--- a/backend/crates/apps/qip-edge-node/tests/mesh.rs
++++ b/backend/crates/apps/qip-edge-node/tests/mesh.rs
+@@ -623,3 +623,346 @@ fn a_centre_answer_larger_than_the_bound_is_refused_before_it_is_read_and_the_ce
+     assert_eq!(cell.deployed_strategies(), vec!["mean-reversion-1"]);
+     Ok(())
+ }
++
++// --- reaching a centre on Cloud Run (decision 33.343) -------------------------
++
++use qip_core::deployment::Deployment;
++use qip_edge_node::mesh::{CentreLink, MESH_TOKEN_VARIABLE, MeshWorker, apply_inbound};
++use std::collections::BTreeMap;
++
++/// The pinned Google roots the execution image carries. Read by the test at
++/// run time, as `qip-tls`'s own test does; the node is only asked to load
++/// them, so their content matters only in being a usable root set.
++fn google_roots() -> std::path::PathBuf {
++    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
++        .join("../../../../infrastructure/trust/google-roots.pem")
++}
++
++/// A mesh token file for this test alone, in a directory of its own.
++fn mesh_token_file(test: &str, token: &str) -> Result<std::path::PathBuf> {
++    let dir =
++        std::env::temp_dir().join(format!("qip-edge-node-mesh-{}-{test}", std::process::id()));
++    std::fs::create_dir_all(&dir).map_err(|error| Error::io(error.to_string()))?;
++    let path = dir.join("mesh-token");
++    std::fs::write(&path, token).map_err(|error| Error::io(error.to_string()))?;
++    Ok(path)
++}
++
++const TOKEN_FILE_VARIABLE: &str = "QIP_MESH_TOKEN_FILE";
++const CLOUD_RUN_CENTRE: &str = "https://qip-api-dev.a.run.app";
++
++fn lookup_in(values: &BTreeMap<String, String>) -> impl Fn(&str) -> Option<String> + '_ {
++    move |name| values.get(name).cloned()
++}
++
++#[test]
++fn a_node_outside_local_refuses_a_plaintext_centre() -> Result<()> {
++    // Decision 33.343: a plaintext peer is refused outside local. A node
++    // that accepted `http://` in dev, test, stage or prod would send its
++    // cell's state up and take capital and halts down over a wire that
++    // authenticates nobody, and nothing on the node would say so.
++    //
++    // The premise first: the same address in a local deployment is
++    // admitted, as the plaintext route to an addressed centre — or every
++    // refusal below could be the resolver refusing everything.
++    let peer = "http://127.0.0.1:9";
++    let local = CentreLink::resolve(settings(peer), Deployment::Local, &|_| None)?;
++    assert!(
++        !local.is_cloud_run(),
++        "premise: a local plaintext centre was not resolved as plaintext"
++    );
++    for deployment in [
++        Deployment::Dev,
++        Deployment::Test,
++        Deployment::Stage,
++        Deployment::Prod,
++    ] {
++        let refused = CentreLink::resolve(settings(peer), deployment, &|_| None);
++        let Err(error) = refused else {
++            panic!("a {deployment} node accepted a plaintext centre: {refused:?}");
++        };
++        assert!(
++            error.message().contains("is plaintext")
++                && error
++                    .message()
++                    .contains(&format!("a {deployment} deployment")),
++            "a {deployment} node refused a plaintext centre for another reason: {}",
++            error.message()
++        );
++    }
++    Ok(())
++}
++
++#[test]
++fn a_cloud_run_centre_needs_pinned_roots_and_the_cells_token_as_a_file() -> Result<()> {
++    // The node's two credentials for a keyed centre are an ID token it
++    // mints on its own metadata server and the cell's mesh token, which only
++    // this node's service account may read. Each requirement below is
++    // refused at start-up rather than discovered on the first request: a
++    // node that started without its token would report healthy while every
++    // poll it sent was refused.
++    let roots = google_roots();
++    assert!(
++        roots.is_file(),
++        "premise: the pinned Google roots are not at {}",
++        roots.display()
++    );
++    let token = mesh_token_file("cloud-run", "london-1-mesh-token-for-node-tests-only")?;
++    let complete: BTreeMap<String, String> = [
++        (
++            qip_transport::cas::GOOGLE_TLS_ROOTS_VARIABLE.to_string(),
++            roots.display().to_string(),
++        ),
++        (TOKEN_FILE_VARIABLE.to_string(), token.display().to_string()),
++    ]
++    .into_iter()
++    .collect();
++
++    // Everything present: a Cloud Run route whose ID tokens are minted for
++    // the service's origin, whatever path the peer was written with.
++    let centre = CentreLink::resolve(
++        settings(&format!("{CLOUD_RUN_CENTRE}/v1/mesh/")),
++        Deployment::Dev,
++        &lookup_in(&complete),
++    )?;
++    assert!(
++        centre.is_cloud_run(),
++        "an https centre was not reached as a Cloud Run invoker"
++    );
++    assert_eq!(centre.audience(), Some(CLOUD_RUN_CENTRE));
++
++    let refusal = |values: &BTreeMap<String, String>| -> String {
++        match CentreLink::resolve(
++            settings(CLOUD_RUN_CENTRE),
++            Deployment::Dev,
++            &lookup_in(values),
++        ) {
++            Ok(link) => format!("ACCEPTED {link:?}"),
++            Err(error) => error.message().to_string(),
++        }
++    };
++
++    let mut no_roots = complete.clone();
++    no_roots.remove(qip_transport::cas::GOOGLE_TLS_ROOTS_VARIABLE);
++    let message = refusal(&no_roots);
++    assert!(
++        message.contains(qip_transport::cas::GOOGLE_TLS_ROOTS_VARIABLE)
++            && !message.starts_with("ACCEPTED"),
++        "a Cloud Run centre was accepted with no roots to pin it to: {message}"
++    );
++
++    let mut no_token = complete.clone();
++    no_token.remove(TOKEN_FILE_VARIABLE);
++    let message = refusal(&no_token);
++    assert!(
++        message.contains(TOKEN_FILE_VARIABLE) && !message.starts_with("ACCEPTED"),
++        "a keyed centre was accepted with no mesh token file: {message}"
++    );
++
++    let mut unreadable = complete.clone();
++    unreadable.insert(
++        TOKEN_FILE_VARIABLE.to_string(),
++        token.with_file_name("absent").display().to_string(),
++    );
++    let message = refusal(&unreadable);
++    assert!(
++        message.starts_with("configuration:") && !message.starts_with("ACCEPTED"),
++        "a mesh token file nobody can read was accepted: {message}"
++    );
++
++    let mut direct = complete.clone();
++    direct.insert(
++        MESH_TOKEN_VARIABLE.to_string(),
++        "london-1-mesh-token-for-node-tests-only".to_string(),
++    );
++    let message = refusal(&direct);
++    assert!(
++        message.contains("set directly") && !message.starts_with("ACCEPTED"),
++        "a mesh token in the environment was accepted: {message}"
++    );
++    Ok(())
++}
++
++#[test]
++fn a_node_reaching_a_cloud_run_centre_builds_its_link_on_its_cells_lane() -> Result<()> {
++    // The centre answers one cell's lane to that cell's token, and the
++    // transport refuses to build a Cloud Run invoker link that names no
++    // lane. So a link that builds is a link addressed to this cell's lane,
++    // and building it touches no network: the ID token is minted on the
++    // first request, not here.
++    let token = mesh_token_file("lane", "london-1-mesh-token-for-node-tests-only")?;
++    let values: BTreeMap<String, String> = [
++        (
++            qip_transport::cas::GOOGLE_TLS_ROOTS_VARIABLE.to_string(),
++            google_roots().display().to_string(),
++        ),
++        (TOKEN_FILE_VARIABLE.to_string(), token.display().to_string()),
++    ]
++    .into_iter()
++    .collect();
++    let centre = CentreLink::resolve(
++        settings(CLOUD_RUN_CENTRE),
++        Deployment::Stage,
++        &lookup_in(&values),
++    )?;
++    assert!(
++        centre.is_cloud_run(),
++        "premise: the centre is a Cloud Run service"
++    );
++    let link =
++        MeshLink::connect_to_centre(&centre, qip_edge::TrustRoot::shared_key(KEY)?, clock())?;
++    assert_eq!(link.peer(), CLOUD_RUN_CENTRE);
++    Ok(())
++}
++
++#[test]
++fn a_tick_reads_the_centres_inbox_once_for_capital_and_policy() -> Result<()> {
++    // Decision 33.343's second defect: capital and policy kept a cursor each
++    // on one inbox, so a policy poll could acknowledge past a grant the
++    // capital half had not read. One read per tick is the fix, and it is
++    // visible on the wire: a tick is one read and one publish.
++    let inbox = MeshInbox::new("central", 64, 256)?;
++    let server = MeshServer::spawn(MeshEndpoint::new(inbox))?;
++    let mut centre = centre_publisher(&server.url())?;
++    let renewal = signed_envelope("mean-reversion-1", "2000", 7_200)?;
++    centre.publish_frame(grant_frame(&renewal, "EVT-ONE-READ", t(20))?, t(20))?;
++    let before = server.served();
++    assert_eq!(
++        before, 1,
++        "premise: the centre's own publish was one request"
++    );
++
++    let mut cell = deployed_cell(3_600)?;
++    let mut node_link = link(&server.url())?;
++    let tick = node_link.exchange(&mut cell, &WorkReport::default(), t(30));
++    assert_eq!(
++        tick.renewed,
++        vec!["mean-reversion-1".to_string()],
++        "premise: the read carried the grant: {tick:?}"
++    );
++    assert!(tick.policy_poll_error.is_none(), "{tick:?}");
++    assert_eq!(
++        server.served() - before,
++        2,
++        "a tick did not make exactly one read and one publish"
++    );
++    Ok(())
++}
++
++/// A centre whose front end refuses this node's identity: every request is
++/// answered 403, as Cloud Run answers an invoker IAM does not admit.
++fn refusing_centre() -> Result<(String, Arc<AtomicUsize>)> {
++    let listener =
++        TcpListener::bind("127.0.0.1:0").map_err(|error| Error::io(error.to_string()))?;
++    let address = listener
++        .local_addr()
++        .map_err(|error| Error::io(error.to_string()))?;
++    let refused = Arc::new(AtomicUsize::new(0));
++    let counter = Arc::clone(&refused);
++    std::thread::spawn(move || {
++        for stream in listener.incoming().flatten() {
++            let Ok(clone) = stream.try_clone() else {
++                continue;
++            };
++            let mut reader = BufReader::new(clone);
++            let mut length = 0usize;
++            loop {
++                let mut line = String::new();
++                match reader.read_line(&mut line) {
++                    Ok(0) | Err(_) => break,
++                    Ok(_) => {}
++                }
++                let line = line.trim_end();
++                if line.is_empty() {
++                    break;
++                }
++                if let Some((name, value)) = line.split_once(':')
++                    && name.trim().eq_ignore_ascii_case("content-length")
++                {
++                    length = value.trim().parse().unwrap_or(0);
++                }
++            }
++            let mut body = vec![0u8; length];
++            let _ = reader.read_exact(&mut body);
++            let answer = br#"{"error":"the caller is not an invoker of this service"}"#;
++            let mut out = format!(
++                "HTTP/1.1 403 Forbidden\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
++                answer.len()
++            )
++            .into_bytes();
++            out.extend_from_slice(answer);
++            let mut stream = stream;
++            let _ = stream.write_all(&out);
++            let _ = stream.flush();
++            counter.fetch_add(1, Ordering::SeqCst);
++        }
++    });
++    Ok((format!("http://{address}"), refused))
++}
++
++#[test]
++fn a_centre_that_refuses_the_nodes_identity_leaves_the_cell_trading_inside_its_envelope()
++-> Result<()> {
++    // ADR 0008 under 33.343's failure: IAM refuses the node, or the centre
++    // refuses its token. Neither is a reason for the cell to stop. The worker
++    // must keep ticking — reporting each refused read — and the cell must
++    // keep the strategy and the envelope it already holds.
++    let (peer, refused) = refusing_centre()?;
++    let worker = MeshWorker::spawn(
++        link(&peer)?,
++        None,
++        clock(),
++        std::time::Duration::from_millis(5),
++        8,
++    )?;
++    let mut cell = deployed_cell(3_600)?;
++    let mut ticks = Vec::new();
++    let started = std::time::Instant::now();
++    while ticks.len() < 4 && started.elapsed() < std::time::Duration::from_secs(10) {
++        for inbound in worker.take_inbound() {
++            ticks.push(apply_inbound(&mut cell, inbound, t(30), None, None));
++        }
++        std::thread::sleep(std::time::Duration::from_millis(5));
++    }
++    assert!(
++        refused.load(Ordering::SeqCst) > 0,
++        "premise: the centre never refused a request, so this proves nothing about a refusal"
++    );
++    assert!(
++        ticks.len() >= 4,
++        "the worker stopped handing reads across after the centre refused it: {} reads",
++        ticks.len()
++    );
++    // Nothing a refused read carried reached the cell. After the breaker
++    // opens, a read is not sent at all and reports the open circuit rather
++    // than a failure, so only the reads that went out carry an error.
++    for tick in &ticks {
++        assert!(
++            tick.renewed.is_empty()
++                && tick.policies.is_empty()
++                && tick.hedges.is_empty()
++                && tick.halts == 0,
++            "a refused read installed something: {tick:?}"
++        );
++    }
++    let first = ticks.first();
++    assert!(
++        first.is_some_and(|tick| {
++            tick.poll_error
++                .as_deref()
++                .is_some_and(|error| error.contains("403"))
++                && tick
++                    .policy_poll_error
++                    .as_deref()
++                    .is_some_and(|error| error.contains("403"))
++        }),
++        "the first read did not report the centre's 403 to both halves: {first:?}"
++    );
++    assert!(!cell.is_halted(), "a refused identity halted the cell");
++    assert_eq!(
++        cell.deployed_strategies(),
++        vec!["mean-reversion-1"],
++        "a refused identity took the cell's strategy away"
++    );
++    Ok(())
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 9b46ff3cd..5e5bcb34c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1652,6 +1652,13 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_REPLAY_CONTROL_ARCHIVE",
+         THE_REPLAY_ARCHIVE_IS_NAMED_BY_THE_OPERATOR_WHO_REPLAYS,
+     ),
++    // Read as the name of the token whose `_FILE` form the node presents to
++    // a keyed centre, and refused when set directly.
++    (
++        "qip-edge-node",
++        "QIP_MESH_TOKEN",
++        THE_KEYED_SPINE_AWAITS_ITS_RELEASE,
++    ),
+     // qip-api's and the deep brain's desks ship their fills through the same
+     // shared shipper (`qip_desk_ship::build`) on their own chains, reading the
+     // same fabric and link variables for the same reasons as the fast brain's

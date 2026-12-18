@@ -832,3 +832,526 @@ fn the_inbox_speaks_the_same_wire_format_a_publisher_writes() -> Result<()> {
     );
     Ok(())
 }
+
+// --- a centre that restarts (R12-FABRIC-10077, decision 33.343) ---------
+
+/// A cell halt as the centre's spine carries it down: the topic is what
+/// matters here, because a halt lost on a restart is a cell that keeps
+/// trading after the desk stopped it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct CellHalt {
+    cell: String,
+    issued: u64,
+}
+
+impl EventBody for CellHalt {
+    const TOPIC: Topic = Topic::KillSwitchEngaged;
+    const SCHEMA_VERSION: u32 = 1;
+
+    fn idempotency_key(&self) -> Option<String> {
+        Some(format!("halt:{}:{}", self.cell, self.issued))
+    }
+}
+
+fn halt_frame(cell: &str, issued: u64, known_at: Timestamp) -> Result<AnyEvent> {
+    Envelope::new(
+        qip_core::Id::from_string(format!("EVTHALT{cell}{issued:0>16}")),
+        known_at,
+        known_at,
+        qip_core::Lineage::root(
+            qip_core::CorrelationId::from_string(format!("CORHALT{cell}{issued:0>16}")),
+            "qip-transport-tests",
+        ),
+        CellHalt {
+            cell: cell.to_string(),
+            issued,
+        },
+    )
+    .erase()
+}
+
+fn offer(inbox: &MeshInbox, event: AnyEvent) -> Admission {
+    inbox.accept(&MeshMessage {
+        key: event.dedup_key(),
+        attempt: 1,
+        frame: event,
+    })
+}
+
+/// A loopback server whose endpoint can be replaced while its address stays
+/// the same: a centre that restarts behind one stable name, which is what a
+/// Cloud Run revision restart looks like from the cell's side.
+struct RestartableServer {
+    address: String,
+    stop: Arc<AtomicBool>,
+    current: Arc<std::sync::Mutex<MeshEndpoint>>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl RestartableServer {
+    fn spawn(endpoint: MeshEndpoint) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
+        let address = listener.local_addr().expect("a local address").to_string();
+        listener.set_nonblocking(true).expect("pollable listener");
+        let stop = Arc::new(AtomicBool::new(false));
+        let current = Arc::new(std::sync::Mutex::new(endpoint));
+        let thread_stop = stop.clone();
+        let thread_current = current.clone();
+        let handle = std::thread::spawn(move || {
+            while !thread_stop.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
+                        let endpoint = thread_current
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .clone();
+                        serve_one(stream, &endpoint, false);
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        Self {
+            address,
+            stop,
+            current,
+            handle: Some(handle),
+        }
+    }
+
+    /// The process behind the address is replaced by a new incarnation
+    /// holding `endpoint`. Nothing of the old inbox survives, as nothing
+    /// survives an instance that Cloud Run recycled.
+    fn restart_with(&self, endpoint: MeshEndpoint) {
+        *self.current.lock().unwrap_or_else(|p| p.into_inner()) = endpoint;
+    }
+
+    fn url(&self) -> String {
+        format!("http://{}", self.address)
+    }
+}
+
+impl Drop for RestartableServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// The restart defect 33.343 names first. A centre's inbox numbered its
+/// frames from 1 in every incarnation, and a cell's subscriber keeps the
+/// cursor it reached against the previous one. After a restart, the next
+/// poll acknowledged the new incarnation's first frames before it had ever
+/// been shown them, and the inbox discarded them. The first frame after a
+/// restart is exactly the one most likely to be a halt, because a halt is
+/// what an operator issues when something went wrong.
+///
+/// Run against `MeshInbox::new` before `with_floor` existed, this failed at
+/// the halt assertion with no frame returned at all. Mutation: make
+/// `with_floor` start its position at 0 (ignore the floor) and the halt is
+/// discarded again; this fails.
+#[test]
+fn an_inbox_reopened_after_a_restart_is_not_emptied_by_the_previous_incarnations_cursor()
+-> Result<()> {
+    let previous = MeshInbox::new("london-1-capital", 64, 256)?;
+    for sequence in 1..=3u64 {
+        assert!(matches!(
+            offer(&previous, frame("centre", sequence, at(sequence as i64))?),
+            Admission::Accepted(_)
+        ));
+    }
+    let server = RestartableServer::spawn(MeshEndpoint::new(previous));
+    let mut subscriber = RemoteSubscriber::new(
+        MeshConfig::new("london-1-downlink", server.url()).with_retry(ladder()),
+        Arc::new(RecordingSleeper::new()) as Arc<dyn Sleeper>,
+    )?;
+    assert_eq!(subscriber.poll(at(50))?.len(), 3);
+    let cursor = subscriber.watermark().map(|w| w.position).unwrap_or(0);
+    assert!(
+        cursor >= 3,
+        "premise: the subscriber's cursor reached at least 3 against the previous incarnation, \
+         got {cursor}"
+    );
+
+    // The centre restarts. Its new incarnation is opened at a known instant
+    // and the first thing it is handed for this cell is a halt, followed by
+    // as many other frames as the old cursor covers.
+    let reopened = MeshInbox::with_floor("london-1-capital", 64, 256, at(1_000).as_nanos())?;
+    assert!(matches!(
+        offer(&reopened, halt_frame("london-1", 1, at(1_100))?),
+        Admission::Accepted(_)
+    ));
+    for sequence in 4..=5u64 {
+        assert!(matches!(
+            offer(&reopened, frame("centre", sequence, at(1_100))?),
+            Admission::Accepted(_)
+        ));
+    }
+    server.restart_with(MeshEndpoint::new(reopened.clone()));
+
+    let delivered = subscriber.poll(at(2_000))?;
+    assert!(
+        delivered
+            .iter()
+            .any(|event| event.topic == Topic::KillSwitchEngaged),
+        "the new incarnation's halt was discarded by the previous incarnation's cursor; the cell \
+         would keep trading: {} frame(s) returned",
+        delivered.len()
+    );
+    assert_eq!(
+        delivered.len(),
+        3,
+        "every frame of the new incarnation must reach the cell"
+    );
+    Ok(())
+}
+
+/// The second line behind the floor. An acknowledgement above anything the
+/// inbox ever assigned cannot be about its frames, because none existed; it
+/// is a cursor carried from somewhere else, and honouring it discards frames
+/// nobody was shown. It is ignored and counted, and it does not move what
+/// [`MeshInbox::acknowledged_through`] reports, which a sender waits on
+/// before it forgets a grant.
+///
+/// Mutation: apply the acknowledgement regardless (drop the
+/// `acknowledged > state.position` arm in `MeshInbox::read`) and the pending
+/// frames are discarded; this fails.
+#[test]
+fn an_acknowledgement_above_the_highest_position_is_ignored_and_counted() -> Result<()> {
+    let inbox = MeshInbox::new("london-1-capital", 64, 256)?;
+    for sequence in 1..=2u64 {
+        assert!(matches!(
+            offer(&inbox, frame("centre", sequence, at(sequence as i64))?),
+            Admission::Accepted(_)
+        ));
+    }
+    assert_eq!(inbox.depth(), 2, "premise: two frames are held");
+    assert_eq!(inbox.acknowledged_through(), 0);
+
+    let carried = 7;
+    assert!(inbox.has_pending(carried, Timestamp::MAX));
+    let response = inbox.read(carried, Timestamp::MAX, 100);
+    assert_eq!(
+        response.frames.len(),
+        2,
+        "an acknowledgement of positions this inbox never assigned discarded what it holds"
+    );
+    assert_eq!(inbox.depth(), 2);
+    assert_eq!(inbox.stats().ignored_acknowledgements, 1);
+    assert_eq!(inbox.stats().acknowledged, 0);
+    assert_eq!(
+        inbox.acknowledged_through(),
+        0,
+        "an ignored acknowledgement must not read as the far side having taken anything"
+    );
+
+    // An acknowledgement inside what was assigned is still honoured.
+    let response = inbox.read(1, Timestamp::MAX, 100);
+    assert_eq!(response.frames.len(), 1);
+    assert_eq!(inbox.stats().acknowledged, 1);
+    assert_eq!(inbox.acknowledged_through(), 1);
+    Ok(())
+}
+
+/// A floor is an instant, and an instant before the epoch is a broken
+/// clock. Clamping it to zero would rebuild exactly the inbox the floor
+/// exists to replace. Mutation: clamp a negative floor to 0 instead of
+/// refusing it; this fails.
+#[test]
+fn an_inbox_floor_before_the_epoch_is_refused_and_a_floor_starts_the_positions() -> Result<()> {
+    assert!(MeshInbox::with_floor("london-1-capital", 8, 8, -1).is_err());
+
+    let opened = at(1_000).as_nanos();
+    let inbox = MeshInbox::with_floor("london-1-capital", 8, 8, opened)?;
+    assert_eq!(inbox.floor(), opened as u64);
+    assert_eq!(inbox.acknowledged_through(), opened as u64);
+    assert_eq!(
+        offer(&inbox, frame("centre", 1, at(1))?),
+        Admission::Accepted(opened as u64 + 1)
+    );
+    assert_eq!(MeshInbox::new("unkeyed", 8, 8)?.floor(), 0);
+    Ok(())
+}
+
+/// A lane path is the one place a cell's name decides which inbox a request
+/// reaches, so a name that could climb out of its lane (`../x`), that no node
+/// can carry (`A`, a 30-character name) or that is empty is refused, by the
+/// path builder and by the publisher and subscriber built over it.
+///
+/// Mutation: drop the grammar check in `lane_path` (accept any name); this
+/// fails at the first refusal.
+#[test]
+fn a_lane_path_names_its_cell_and_refuses_a_name_outside_the_node_grammar() -> Result<()> {
+    use qip_transport::mesh::{CELLS_PREFIX, Leaf, lane_path, split_lane_path};
+
+    assert_eq!(
+        lane_path("london-1", Leaf::Poll)?,
+        "/v1/mesh/cells/london-1/poll"
+    );
+    assert_eq!(
+        lane_path("london-1", Leaf::Publish)?,
+        "/v1/mesh/cells/london-1/publish"
+    );
+    assert_eq!(
+        lane_path("london-1", Leaf::Health)?,
+        "/v1/mesh/cells/london-1/health"
+    );
+    let longest = format!("a{}9", "b".repeat(26));
+    assert_eq!(longest.len(), 28);
+    assert!(lane_path(&longest, Leaf::Poll).is_ok());
+
+    let thirty = "a".repeat(30);
+    for bad in [
+        "../x",
+        "A",
+        "",
+        thirty.as_str(),
+        "ab",
+        "london-",
+        "1london",
+        "london_1",
+        "london-1/poll",
+        "london%2f1",
+    ] {
+        assert!(
+            lane_path(bad, Leaf::Poll).is_err(),
+            "{bad:?} was accepted as a lane"
+        );
+        assert!(
+            split_lane_path(&format!("{CELLS_PREFIX}{bad}/poll")).is_none(),
+            "{bad:?} was split out of a target as a lane"
+        );
+        assert!(
+            MeshPublisher::new(
+                MeshConfig::new("uplink", "http://127.0.0.1:9").with_lane(bad),
+                Arc::new(ManualClock::new(at(0))) as Arc<dyn Clock>,
+                Arc::new(RecordingSleeper::new()) as Arc<dyn Sleeper>,
+                Box::new(MemoryDeadLetters::new(4)),
+            )
+            .is_err(),
+            "a publisher was built on the lane {bad:?}"
+        );
+        assert!(
+            RemoteSubscriber::new(
+                MeshConfig::new("downlink", "http://127.0.0.1:9").with_lane(bad),
+                Arc::new(RecordingSleeper::new()) as Arc<dyn Sleeper>,
+            )
+            .is_err(),
+            "a subscriber was built on the lane {bad:?}"
+        );
+    }
+
+    assert_eq!(
+        split_lane_path("/v1/mesh/cells/london-1/poll?x=1"),
+        Some(("london-1", Leaf::Poll))
+    );
+    for not_a_lane in [
+        "/v1/mesh/poll",
+        "/v1/mesh/cells/london-1",
+        "/v1/mesh/cells/london-1/",
+        "/v1/mesh/cells/london-1/other",
+        "/v1/mesh/cells/london-1/poll/extra",
+        "/api/v1/mesh/cells/london-1/poll",
+    ] {
+        assert!(
+            split_lane_path(not_a_lane).is_none(),
+            "{not_a_lane} was read as a lane"
+        );
+    }
+    Ok(())
+}
+
+/// A loopback server that serves keyed lanes, one inbox per cell, and
+/// records the target of every request it receives. A target that names no
+/// configured lane is answered 404 and reaches no inbox.
+struct LaneServer {
+    address: String,
+    stop: Arc<AtomicBool>,
+    targets: Arc<std::sync::Mutex<Vec<String>>>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl LaneServer {
+    fn spawn(lanes: std::collections::BTreeMap<String, MeshEndpoint>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
+        let address = listener.local_addr().expect("a local address").to_string();
+        listener.set_nonblocking(true).expect("pollable listener");
+        let stop = Arc::new(AtomicBool::new(false));
+        let targets = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let thread_stop = stop.clone();
+        let thread_targets = targets.clone();
+        let handle = std::thread::spawn(move || {
+            while !thread_stop.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
+                        serve_lane(stream, &lanes, &thread_targets);
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        Self {
+            address,
+            stop,
+            targets,
+            handle: Some(handle),
+        }
+    }
+
+    fn url(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    fn targets(&self) -> Vec<String> {
+        self.targets
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+}
+
+impl Drop for LaneServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn serve_lane(
+    mut stream: TcpStream,
+    lanes: &std::collections::BTreeMap<String, MeshEndpoint>,
+    targets: &std::sync::Mutex<Vec<String>>,
+) {
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(clone) => clone,
+        Err(_) => return,
+    });
+    let mut line = String::new();
+    if reader.read_line(&mut line).is_err() {
+        return;
+    }
+    let mut parts = line.split_whitespace();
+    let Some(method) = parts.next().and_then(Method::parse) else {
+        return;
+    };
+    let Some(target) = parts.next().map(str::to_string) else {
+        return;
+    };
+    let mut length = 0usize;
+    loop {
+        let mut header = String::new();
+        match reader.read_line(&mut header) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => return,
+        }
+        let header = header.trim_end();
+        if header.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = header.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0u8; length];
+    if length > 0 && reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    targets
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .push(target.clone());
+
+    let response = match qip_transport::mesh::split_lane_path(&target)
+        .and_then(|(cell, leaf)| lanes.get(cell).map(|endpoint| (endpoint, leaf)))
+    {
+        Some((endpoint, leaf)) => endpoint.handle(method, leaf.unkeyed_path(), &body),
+        None => qip_transport::EndpointResponse {
+            status: 404,
+            body: br#"{"error":"no such lane"}"#.to_vec(),
+        },
+    };
+    let mut out = format!(
+        "HTTP/1.1 {} OK\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+        response.status,
+        qip_transport::EndpointResponse::CONTENT_TYPE,
+        response.body.len()
+    )
+    .into_bytes();
+    out.extend_from_slice(&response.body);
+    let _ = stream.write_all(&out);
+    let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+}
+
+/// A centre serving every cell on one port can tell the lanes apart only by
+/// path, because the mesh client replaces the path of the peer it is given.
+/// So a laned publisher and subscriber must build their own cell's keyed
+/// path, and nothing else: every request the server saw names
+/// `/v1/mesh/cells/london-1/`, the delta lands in london-1's inbox and no
+/// other, and the poll returns london-1's frame.
+///
+/// Mutation: build the subscriber's URL with `POLL_PATH` again (ignore the
+/// lane in `RemoteSubscriber::new`); the poll reaches no lane, is answered
+/// 404, and this fails.
+#[test]
+fn a_laned_publisher_and_subscriber_address_only_their_own_cells_paths() -> Result<()> {
+    let london = MeshInbox::new("london-1", 64, 256)?;
+    let tokyo = MeshInbox::new("tokyo-1", 64, 256)?;
+    assert!(matches!(
+        offer(&london, frame("centre", 1, at(1))?),
+        Admission::Accepted(_)
+    ));
+    let lanes = std::collections::BTreeMap::from([
+        ("london-1".to_string(), MeshEndpoint::new(london.clone())),
+        ("tokyo-1".to_string(), MeshEndpoint::new(tokyo.clone())),
+    ]);
+    let server = LaneServer::spawn(lanes);
+
+    let mut publisher = MeshPublisher::new(
+        MeshConfig::new("uplink:london-1", server.url())
+            .with_lane("london-1")
+            .with_retry(ladder()),
+        Arc::new(ManualClock::new(at(900))) as Arc<dyn Clock>,
+        Arc::new(RecordingSleeper::new()) as Arc<dyn Sleeper>,
+        Box::new(MemoryDeadLetters::new(16)),
+    )?;
+    publisher.publish_frame(frame("us-east", 9, at(10))?, at(20))?;
+
+    let mut subscriber = RemoteSubscriber::new(
+        MeshConfig::new("downlink:london-1", server.url())
+            .with_lane("london-1")
+            .with_retry(ladder()),
+        Arc::new(RecordingSleeper::new()) as Arc<dyn Sleeper>,
+    )?;
+    let frames = subscriber.poll(at(50))?;
+
+    let targets = server.targets();
+    assert_eq!(
+        targets,
+        vec![
+            "/v1/mesh/cells/london-1/publish".to_string(),
+            "/v1/mesh/cells/london-1/poll".to_string(),
+        ],
+        "a laned link addressed a path outside its own lane"
+    );
+    // The delta joined london-1's own inbox: the frame already held, then
+    // the publish.
+    assert_eq!(frames.len(), 2);
+    assert_eq!(tokyo.depth(), 0, "a delta reached another cell's lane");
+    Ok(())
+}

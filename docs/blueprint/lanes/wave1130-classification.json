@@ -896,7 +896,7 @@
    "work": "Release acts only: SEC-10054's pool applied, 33.17's ledger deployed with B28's custody-halt outbox routes, then the release step in wave1204-B23-R12-CAPITAL-4086-release-step.md (fill, apply with the plan shown, seed the roots slot, ship the manifest on a new revision).",
    "size": "M",
    "waits_on": "R12-LEDGER-10041, R12-ARCH-7135 and R12-FABRIC-9182 (the ledger itself), SEC-10054 (the pool whose roots the mount carries), and B28 applying the R12-LEDGER-10185 ledger patch",
-   "reclassified": "2026-12-13, wave 1204 lane B23 (6bf80c5a)",
+   "reclassified": "2026-12-18, wave 1204 lane B23 (cfa05b38)",
    "reader_2026_12_11_b23p2": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -2241,7 +2241,7 @@
    "work": "R12-WORLD-9035 (journal WorldBranch records), R12-WORLD-9037 (a shipped caller of business_twin), and an acceptance suite proving the composite, with the constituents enumerated. On the committed configuration no quote feed reaches a deployed kernel until a connector is enabled, so the traces are empty there and the fused state records zero traced pairs.",
    "size": "XL",
    "waits_on": "the two constituent rows",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-COVERAGE-7179",
@@ -2845,7 +2845,7 @@
    "work": "The scout stage's deployment under R12-DATA-8112: the scout job, its identity, bucket, egress routes and schedule, and the deep brain reading the bucket into Platform::absorb_scouted (apps/*/src, person-only).",
    "size": "L",
    "waits_on": "R12-DATA-8112",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-DATA-8122",
@@ -3745,10 +3745,10 @@
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
    "reason": "Decision 33 (33.126), 2026-12-10: Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
-   "waits_on": "build lane (the reader_2026_12_12_r57 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (33.343 item 14), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
-   "work": "Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
+   "work": "33.343 items 1-13 are built and merged (527446b4a): restart-proof inbox, keyed lanes, release on acknowledgement, the run.app zone and mesh-token secrets off, ADR 0757 drafted, and the three apps patches (wave1204-ORCH-R12-FABRIC-10077-*.patch) proven in a scratch tree. Item 14 remains: the protected manifest and catalogue patch (QIP_MESH_SERVE=keyed, one qip-api instance, node invokers, hash-file mount) and the committed command that generates each cell's mesh token and hash. Then readers.",
    "reader_2026_12_11": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -4103,8 +4103,8 @@
   {
    "id": "R12-FABRIC-8076",
    "class": "BUILD",
-   "reason": "Same gap as R12-FABRIC-7136: no managed-log database, grant or broker egress exists, so a deployed broker cannot commit to Spanner and no post-deploy check showing quorum after a Spanner commit can run.",
-   "waits_on": "lane work in R12-FABRIC-7136; orchestrator broker count",
+   "reason": "(1) The 33.121 quorum hunk is docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch: additional_zones us-east4-b/c, additional_addresses 10.0.36.11/12, and managed_log in dev's broker block. It applies after node-enable, EXEC-5075, B23's broker, token and reflex patches, and release_step_patches holds that order. enable_spanner is B80's patch, not repeated. managed_log.spanner_database is an OWNER-FILLS placeholder the module's validation refuses: no Terraform creates the managed log's database, its grant or the broker's Spanner egress. Those are R12-FABRIC-7136 (a)-(c), lane B85's, and this lane did not take them. (2) scripts/post-deploy/fabric-quorum.sh, named in 33.121. It finds the one serving leader, reads its committed quorum acks and counts fabric_batches rows over a window, and fails if an ack has no row behind it. It watches rather than produces, because `qip event-fabric produce` is loopback-plaintext only. (3) Broker count and pricing are not settled here: 33.123 prices a broker at USD 190/month (three: USD 570), and the count is 33.121 item 3, the owner's. Finding for B23's broker template: qip-fabricd requires QIP_EVENT_FABRIC_HEALTH_LISTEN, and modules/event-fabric-broker/startup.sh.tftpl does not write it, so a deployed broker would refuse to start. Not fixed here; the script takes the address as a required input rather than guessing it.",
+   "waits_on": "R12-FABRIC-7136 (a)-(c) (lane B85); owner broker count (33.121 item 3); the broker template's health listener",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "R12-FABRIC-7136's (a)-(d), then a post-deploy check that produces to P0 and reads the acknowledged offset back from the Spanner row.",
@@ -4118,7 +4118,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-FABRIC-8077",
@@ -5341,13 +5341,13 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch (qip-edge-node writer.rs and the cycle_ledger acceptance assertion) once the lane holding qip-edge-node can take it and the ADR draft is numbered. Not built: a node -> broker -> ledgerd test of a two-region cycle with a hedge (the existing cycle_ledger suite is one cell, spool to store, broker not reached); verdicts are reported, not counted or carried to a halt.",
    "size": "L",
    "waits_on": "orchestrator: the ADR draft and the qip-edge-node patch (lanes B23/B83 hold qip-edge-node)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-LEDGER-10163",
    "class": "BUILD",
-   "reason": "The exit test is now named: each phase-4 deliverable mapped to its in-tree test and to the deployed check. The deployed half cannot pass on any committed configuration for R12-LEDGER-10041's reasons.",
-   "waits_on": "As R12-LEDGER-10041.",
+   "reason": "Both build_work items are done. (1) The enable_spanner dev patch is B80's wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, which applies in the release chain (node-enable, EXEC-5075, B23 broker, B80 ledgerd, B80 enable-spanner). (2) The phase-4 exit test's deployed half is now in the tree: B80's check-held-crate patch is applied, landing scripts/game-day/ledger-spanner-check.mjs, its spec and its blueprint_rules entry. It reads instance, isolation, committed, fenced and refused under the caller's credential, and exits 0 only when all five hold. It was not run against the dev project from this lane: that reaches a cloud project this lane has no mandate to read, and dev holds no ledger for it to find. The row stays partial on the deployment: the Spanner egress route, a broker for the ledger to read, and the ledgerd bake.",
+   "waits_on": "33.121, 33.17/33.169, and the Spanner egress route (docs/ops/game-days/ledger-spanner.md)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "The deployed half of the exit test. No route from the ledger machine to spanner.googleapis.com: infrastructure/egress/envoy.yaml has no Spanner listener, the ledger machine runs no proxy, so modules/ledgerd writes no QIP_GCP_ENDPOINT and qip-ledgerd refuses to start (restrictive). Adding the host moves qip-acceptance's egress suite (another lane's crate); decision 33.130's per-instance bootstrap is the analogue. No fabric for the ledger to read: QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS are required by qip-ledgerd/src/config.rs and no environment declares event_fabric_broker. No qip-ledgerd boot image (R12-LEDGER-7009) and no workflow entry for one. The post-deploy check is in a held-crate patch (qip-acceptance blueprint_rules entry).",
@@ -5360,7 +5360,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B80 (c0dc3146b)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-LEDGER-10179",
@@ -5390,7 +5390,7 @@
    "work": "Apply docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch (gateway custody_holdings states cash; acceptance assertion). Build the custody_break carrier: an HTTP HaltSink in qip-ledgerd to an authenticated qip-api intake that signs and broadcasts (qip-api is held by another lane; PartitionWorker::with_halt_sink has no production caller). Fee custody (the ledger books no venue cost). CustodyMovement postings and an authoritative deployed store remain as the register says.",
    "size": "L",
    "waits_on": "the lane holding qip-edge-node (patch) and qip-api (halt intake)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (7b35e8ce)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-LEDGER-1164",
@@ -5429,11 +5429,11 @@
   {
    "id": "R12-LEDGER-5006",
    "class": "BUILD",
-   "reason": "The ledger half of the check is built. A qip-ledgerd test applies the operation PrivateCommitmentMade carries (OperationKind::Commitment, Commit then Draw) and reads the undrawn commitment and the obligation back from LedgerStore::events(). Dropping the Commit posting, or the Draw's commitment leg, fails it. The row stays partial on two clauses the classification names. Pending payables have no producer. The committed catalogue holds no PrivateAsset record, so Platform::queue_private_commitments gets no input on the committed configuration (decision 23).",
-   "work": "A producer for pending payables. A committed catalogue PrivateAsset record, so the kernel's commitment producer has input on the committed configuration.",
+   "reason": "Both halves decision 33.346 asks for are built. (1) Commitment: an acceptance suite builds a universe holding one PrivateAsset fund (400,000 committed), assembles the real Platform, takes the Commitment operation queue_private_commitments queued, applies it to a real LedgerStore and reads the undrawn commitment and the obligation back from the ledger's balances and from the events it folded them from. (2) Pending payable: LedgerObligations::pending_payables reads the in_settlement credit balances, the cash a filled purchase owes at a venue that settles on a cycle; it is 80 after the fill and zero after the venue's Settled moves the cash, and a sale's unsettled proceeds are not counted. It is neither a fee nor tax. Its date is the settlement_date on the cell's Settled record, which the cell derives from the venue's SettlementConvention; the ledger keeps no second claim about that day. Under ADR 0155 d19 no committed catalogue change is made, so on the committed configuration the producer still has no PrivateAsset input until one is catalogued.",
+   "work": "The deploy itself, a ledgerd boot-image bake recipe, and a committed PrivateAsset record (owner choice under ADR 0155 d19).",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-13, wave 1204 lane B28 (ff0e2ea1f)",
+   "waits_on": "33.14 (fabric broker) and 33.17/33.169 (ledgerd deploy and bake)",
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)",
    "reader_2026_12_13_r69": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5495,8 +5495,8 @@
   {
    "id": "R12-LEDGER-5013",
    "class": "BUILD",
-   "reason": "The property is met and mutation-proven in qip-ledgerd's store, and it is reached from qip-ledgerd's composition root. The global journal does not run on any committed environment, and the release step cannot make it run as committed. modules/ledgerd omits five variables LedgerConfig::parse requires, the broker's partition count is unstated, and the image patch belongs to R12-ARCH-7135. A post-deploy check written today could not run.",
-   "waits_on": "R12-ARCH-7135 (lane B109, 33.17/33.134/33.169) and R12-FABRIC-9182 (33.138).",
+   "reason": "Each build_work item points at a patch that exists, now proven to chain. (1) Deploy matrix: wave1204-B28-ledgerd-deploy-image-protected.patch, regenerated to apply after 33.14's broker patch, which adds its own matrix entry and exclusion edits beside it, and after B80's ledgerd block. The image.yml bake is not an entry but a second recipe; it is left to 33.169. (2) Dev tfvars: ledgerd and trust_zones[\"ledger\"] come from B80's ledgerd patch, enable_spanner from B80's enable-spanner patch, the fabric broker from B23's event-fabric-broker patch and QIP_LEDGERD_URL from B23's CAPITAL-4086 ledger-reads patch. git apply --check passes in sequence: node-enable, EXEC-5075, B23 broker, B80 ledgerd, B80 enable-spanner, B23 ledger-reads, B28 deploy. (3) ADR: B81's draft, numbered ADR 0758 under decision 33.358 (docs/adr/0758-qip-ledgerd-is-deployed-on-dev-against-the-decided-spanner-store-with-one-settlement-statement-shared-by-the-node-and-the-ledger.md), is the 33.169 store record and names this row. It stays partial until the release applies the chain and bakes the image.",
+   "waits_on": "33.14, 33.17/33.169",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "The ledger must start and consume on a committed environment: modules/ledgerd must write QIP_LEDGER_ENVIRONMENT, QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM, QIP_LEDGER_FABRIC_PARTITIONS and the Spanner names (draft ADR proposal B), with a guard like manifest_wiring's required-variable walk. The broker needs a partition count. The deploy.yml/image.yml patch needs ADR 0010 and infrastructure.rs's qip-ledgerd exclusion entries changed with it. Then come the release-step acts: dev tfvars ledgerd, trust_zones[\"ledger\"] and enable_spanner (33.169). The post-deploy check is drafted in the ADR's 'Post-deploy checks' section.",
@@ -5510,7 +5510,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B81 (f62a94cb3)"
+   "reclassified": "2026-12-18, wave 1204 lane B28 (5d23785e)"
   },
   {
    "id": "R12-LEDGER-5014",
@@ -8633,7 +8633,7 @@
    "reason": "Two of the three code gaps the round-82 note and the classification name are closed: the kernel walks now root every function that mints its gate inline (Platform::submit_released and install_breadth among them), and the copy/decode scan reaches every production type holding a witness, found by what it holds. The field-taint scan is not widened, and ground (a), the mesh halt reached only through qip-api's mesh, still waits on a configured cell.",
    "work": "Widen the field-taint scan to advice passed through a helper's return, a collection, a conditional assignment, a destructured self and a &mut handoff (not attempted in this lane). Ground (a): CentralPlane::ingest's gated halt is reached in production only through qip-api's mesh, which no committed environment configures.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r72 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
    "reader_2026_12_13_r68": {
     "callers": "REFUTED",
@@ -8655,6 +8655,17 @@
      "Add fixture cases in the field-scan test for each new name, e.g. 'self.f.extend_from_slice(&advice);' and 'self.f.entry(k).and_modify(|v| *v = advice);', each expected held, plus a mutation removing each name from the list that must fail.",
      "Handle 'append' for non-log fields: allow only on the named event-log field, or type-scope the scan so append on any other self field counts as a store; add fixture and mutation.",
      "Add a negative fixture that a 'self.f.fill(x)' on an honest field not fed by advice stays admitted, so the widening is proven not to taint everything."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_13_r72": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "0b0937bab",
+    "build_work": [
+     "order_route_risk_gate.rs: add clone_from_slice, copy_within, insert_entry, try_insert, extend_one, push_within_capacity, store and write_str to FIELD_STORES (keep it sorted). Add fixture cases to the_field_scan_follows_slice_stores_and_modify_and_append_but_not_the_journal_or_an_honest_fill, each 'held'. Add one mutation per name (remove it from the list, test must fail).",
+     "Add a fixture for a store reached through a deref-assign, '*self.f.get_mut(k).unwrap() = advice;' and 'self.f.lock().unwrap().push(advice)', and a std::mem::swap(&mut self.f, &mut advice_local) case, each expected held. Mutate the scan to ignore each shape.",
+     "Replace the open-ended name list with a closed rule: any method call on a self field that receives a tainted argument counts as a store unless the method is on a named read-only allow-list (get, contains, iter, len, is_empty, ...). Keep the negative fixture for an honest self.f.fill(book)."
     ],
     "release_step_acts": []
    }
@@ -8905,7 +8916,7 @@
    "reason": "Every agent and crawler egress rule now writes a firewall log, allowed or denied, and a guard refuses an unlogged one in any form; the fleet declares a runnable probe (a needed path expected reachable, a direct route expected unreachable). Nothing is applied, and the crawler half has no probe a configuration can name, because the crawler runs as a Cloud Run revision the manifests own.",
    "work": "A runnable probe for the crawler half: the scout workloads are Cloud Run revisions the manifests own, so no Terraform module can name them as a connectivity-test source (infrastructure/terraform/main.tf says so above local.connectivity_tests), and the zone rules apply by tag, so a test from a bare address in the zone subnet would analyse a path no rule governs. Apply of both roots and of the Envoy sidecar, with run URLs.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_13_r69 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_13_r72 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
    "reader_2026_12_13_r68": {
     "callers": "REFUTED",
@@ -8930,6 +8941,18 @@
      "Add 33.352 to the decision list and to the cost table in docs/blueprint/lanes/wave1210-release-step.md (row: | 33.352 | crawler egress probe | USD 5 per month in dev | R12-SEC-10013 |), and a test in qip-acceptance crawler_egress_probe.rs asserting the table row names USD 5 and the decision number; mutate by deleting the row.",
      "State in the row that the probe is a post-deploy check whose preconditions (fleet root, up, deploy.yml, apps) are themselves unapplied release acts, and list them as release_step_acts, so the check is not read as runnable today.",
      "Extend crawler_egress_probe.rs to assert every committed RunService with qip-egress under every env dir is discovered by the script's grep shape (one-line or reordered 'name:' forms evade '^    - name: qip-egress$'), with a fixture for an alias form."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_13_r72": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "0b0937bab",
+    "build_work": [
+     "infrastructure/terraform/main.tf:216: change enable_connectivity_tests to also be true when the crawler probe output is in use (or add a bool var crawler_egress_probe_enabled, true in dev/test/stage tfvars), so modules/services/main.tf:120 enables networkmanagement.googleapis.com on apply. No hand gcloud step.",
+     "Add a terraform test in infrastructure/terraform/tests/connectivity-tests.tftest.hcl, 'the_network_management_api_is_enabled_for_the_crawler_probe_without_a_broker_or_ledger', asserting the API is in the services set with event_fabric_broker=null and ledgerd=null. Mutate by reverting the condition and confirm it fails.",
+     "In crawler_egress_probe.rs add a test that reads the dev tfvars and main.tf and refuses the release-step register if it tells a person to run 'gcloud services enable'. Remove that precondition text from wave1210-release-step.md:1034-1037 once Terraform does it.",
+     "Then the release acts are only: owner apply of infrastructure/fleet, infra.yml up, deploy.yml, infra.yml apps for dev, then the probe."
     ],
     "release_step_acts": []
    }
@@ -9538,7 +9561,7 @@
    "work": "Release acts, under decision 33.338, and one code item (below): apply the perimeter patches in their release order (node-enable-newyork-1, EXEC-5075, the event-fabric broker patch, wave1204-B23-R12-SEC-9128-fabric-token-protected.patch, then wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch); bake qip-fabricd through the broker-bake patch's image-broker.yml; write each node's fabric-token version and the broker's identities hash line; apply; then the evidence run (scripts/cas-leaf-evidence.sh) over the applied node-to-broker hop on the Reflex interface. Number the ADR draft wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md. The earlier '(c) the execution zone under decision 33.332' is withdrawn by 33.338. Round 53 found one item that is code, not a release act: the broker's template binds its protocol listener (QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}) to network-interfaces/0, the Fabric interface, and qip-fabricd binds that one address, so nothing listens on the Reflex address 10.67.16.10 that the node's QIP_FABRIC_URL and the evidence run need (round_53.open).",
    "size": "S",
    "waits_on": "deployment (release acts), and the broker listening on its Reflex address (code; round_53.open)",
-   "reclassified": "2026-12-13, wave 1204 lane B23 (6bf80c5a)",
+   "reclassified": "2026-12-18, wave 1204 lane B23 (cfa05b38)",
    "reader_2026_12_11_b23p1": {
     "callers": "REFUTED",
     "tests": "not reached",

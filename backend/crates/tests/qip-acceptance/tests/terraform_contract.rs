@@ -1414,3 +1414,87 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
         .expect("premise: ship() uploads the staged file");
     assert!(guard < upload, "the guard runs after the upload");
 }
+
+/// R12-LEDGER-5006, r69 callers reader: the deployed ledger is told which
+/// venues settle on a cycle, under the variable the binary reads, and the
+/// default names exactly the venues the committed producers stamp their
+/// fills with. Without the line a deployed ledger books every fill's cash at
+/// once, so a purchase never reads as a pending payable; with a default
+/// naming venues no fill carries, the same. The first draft of this default
+/// named the universe's listing codes, and the desk fills at
+/// `simulated-venue`, so it would have shipped a line that matched nothing.
+///
+/// The rendered script is checked by the module's own tftest
+/// (`the_ledger_is_told_the_venues_that_settle_on_a_cycle`); this holds the
+/// committed sources that render it to the binary and the producers.
+///
+/// Mutations, each restored byte-for-byte: drop the template line — the
+/// first assertion fails; drop the `templatefile` binding — the second
+/// fails; take `simulated-venue` out of the default — the producer
+/// assertion fails.
+#[test]
+fn the_ledger_is_told_the_venues_the_committed_producers_fill_at() {
+    use qip_execution_engine::broker::{Broker, SimulatedBroker};
+    let module = terraform_root().join("modules/ledgerd");
+    let read = |name: &str| {
+        std::fs::read_to_string(module.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let variable = qip_ledgerd::config::SETTLEMENT_CYCLE_VENUES;
+    assert!(
+        read("startup.sh.tftpl")
+            .lines()
+            .any(|line| line == format!("{variable}=${{settlement_cycle_venues}}")),
+        "the ledger's startup script does not write {variable}"
+    );
+    assert!(
+        without_comments(&read("main.tf"))
+            .contains("settlement_cycle_venues  = join(\",\", var.settlement_cycle_venues)"),
+        "main.tf does not render the module's settlement_cycle_venues into the script"
+    );
+    let variables = without_comments(&read("variables.tf"));
+    let block = variables
+        .split("variable \"settlement_cycle_venues\"")
+        .nth(1)
+        .expect("the module declares settlement_cycle_venues");
+    let default: BTreeSet<String> = block
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("default"))
+        .expect("settlement_cycle_venues has a default")
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect();
+    // The producers: the desk's broker, and every venue key dev's execution
+    // nodes declare.
+    let mut producers = BTreeSet::from([SimulatedBroker::new(
+        qip_execution_engine::broker::SimulationSettings::default(),
+        0,
+    )
+    .name()
+    .to_string()]);
+    let tfvars = without_comments(
+        &std::fs::read_to_string(
+            repository_root().join("infrastructure/environments/dev/terraform.tfvars"),
+        )
+        .expect("dev's tfvars"),
+    );
+    let mut in_venues = false;
+    for line in tfvars.lines().map(str::trim) {
+        if line.starts_with("venues = {") {
+            in_venues = true;
+        } else if in_venues && line == "}" {
+            in_venues = false;
+        } else if in_venues && let Some(key) = line.split('"').nth(1) {
+            producers.insert(key.to_string());
+        }
+    }
+    assert!(
+        producers.len() >= 2,
+        "premise: the desk's broker and at least one node venue: {producers:?}"
+    );
+    assert_eq!(
+        default, producers,
+        "the ledger's settlement-cycle venues are not the venues the committed producers fill at"
+    );
+}

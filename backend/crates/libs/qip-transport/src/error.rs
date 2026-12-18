@@ -43,6 +43,10 @@ pub enum TransportError {
     Protocol { detail: String },
     /// The request never completed.
     Http(HttpError),
+    /// A credential the link must present could not be obtained, so no
+    /// request was built and no connection opened. The detail names which
+    /// credential and why, and never carries one.
+    Credential { detail: String },
 }
 
 impl TransportError {
@@ -54,6 +58,7 @@ impl TransportError {
             Self::PeerRejected { .. } => "peer_rejected",
             Self::Protocol { .. } => "protocol",
             Self::Http(_) => "http",
+            Self::Credential { .. } => "credential",
         }
     }
 
@@ -96,6 +101,10 @@ impl std::fmt::Display for TransportError {
                 write!(f, "the peer is not speaking the mesh protocol: {detail}")
             }
             Self::Http(error) => write!(f, "{error}"),
+            Self::Credential { detail } => write!(
+                f,
+                "the link could not present its credentials, so nothing was sent: {detail}"
+            ),
         }
     }
 }
@@ -128,6 +137,9 @@ impl From<TransportError> for qip_core::Error {
                 Self::io(message)
             }
             TransportError::Http(inner) => inner.into(),
+            // The link cannot authenticate right now. Unavailable rather than
+            // denied: nobody refused anything, nothing was asked.
+            TransportError::Credential { .. } => Self::unavailable(message),
         }
     }
 }

@@ -1216,6 +1216,37 @@ variable "fabric_token_secret_id" {
   }
 }
 
+variable "mesh_token_secret_id" {
+  description = <<-EOT
+    The node's mesh token secret (decision 33.343),
+    `qip-mesh-token-<node_id>-<environment>`, which `modules/secrets`
+    creates, or null for none. This module grants `secretAccessor` on it to
+    this node's service account and to nothing else. qip-api holds only the
+    token's sha256 and refuses a lane request whose token is not the one for
+    the path's cell, so the token is what binds this node's lane to its
+    cell; the IAM invoker check admits the node to Cloud Run and says nothing
+    about which cell is asking. The secret's first version is a release act.
+
+    Not yet fetched by the startup script. The fetch line and
+    `QIP_MESH_TOKEN_FILE` arrive with the release patch that points the node
+    at the centre, because `node.env` is read literally by the manifest
+    checks and a file named there with no centre to present it to is a
+    setting nothing reads.
+  EOT
+  type        = string
+  default     = null
+
+  # Exactly this node's own name, not a prefix. A node granted a neighbour's
+  # token could poll that neighbour's lane and acknowledge its inbox past
+  # grants the neighbour never applied, which is the one thing the token
+  # exists to stop. The try() keeps the comparison from being read as a
+  # function handed the null this guards against.
+  validation {
+    condition     = var.mesh_token_secret_id == null ? true : try(var.mesh_token_secret_id == "qip-mesh-token-${var.node_id}-${var.environment}", false)
+    error_message = "mesh_token_secret_id names this node's own qip-mesh-token-<node_id>-<environment> secret and no other; a node holding another cell's mesh token could read and acknowledge that cell's lane."
+  }
+}
+
 variable "fabric" {
   description = <<-EOT
     The event-fabric broker this node produces to, or null for none. Set only

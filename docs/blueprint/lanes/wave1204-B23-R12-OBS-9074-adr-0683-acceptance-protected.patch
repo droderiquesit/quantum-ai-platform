@@ -1,0 +1,42 @@
+diff --git a/docs/adr/0683-the-six-data-plane-objectives-are-declared-together-the-unbuilt-four-say-so-and-the-runbook-set-and-training-export-decisions.md b/docs/adr/0683-the-six-data-plane-objectives-are-declared-together-the-unbuilt-four-say-so-and-the-runbook-set-and-training-export-decisions.md
+index 01bc18c2..db05f434 100644
+--- a/docs/adr/0683-the-six-data-plane-objectives-are-declared-together-the-unbuilt-four-say-so-and-the-runbook-set-and-training-export-decisions.md
++++ b/docs/adr/0683-the-six-data-plane-objectives-are-declared-together-the-unbuilt-four-say-so-and-the-runbook-set-and-training-export-decisions.md
+@@ -5,6 +5,13 @@
+ - **Date**: 2026-11-15
+ - **Rows**: R12-OBS-9163, R12-OBS-9074, R12-MODEL-6002. All stay PARTIAL
+   until the pipeline has run the tests named in `docs/blueprint/lanes/b52-41.json`.
++- **Acceptance scope (release step, R12-OBS-9074)**: accepting this record at
++  release accepts **its R12-OBS-9074 section only** (decisions 6 to 8), which
++  is built and tested. R12-OBS-9163 and R12-MODEL-6002 stay Proposed: their
++  sections depend on data-plane items not built (a store switched on, a
++  `SourceRule` per objective, a training consumer). Accepting this record
++  does not make them decided, and they need their own acceptance line when
++  built.
+ 
+ ## R12-OBS-9163: data-plane objectives
+ 
+@@ -86,6 +93,23 @@ run time.
+    tampered build; the attestation is the answer to that, and this ADR says
+    so rather than letting the digest read as a signature.
+ 
++### Post-deploy check
++
++There is no separate post-deploy attestation check, and none is a release
++act. The control is admission:
++- the deep brain's RunService uses the project's default policy in every
++  environment;
++- that policy is REQUIRE_ATTESTATION by the build attestor, enforced;
++- so an image without the attestation is refused by Cloud Run before it
++  runs, and a running revision is itself the evidence.
++`qip-acceptance`'s
++`gitops::the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_every_env`
++holds both halves. `qip-deepbrain`'s
++`runbook_set::the_journalled_node_refuses_to_build_against_a_digest_the_shipped_set_does_not_have`
++holds the deployed (journalled) build's digest check. The "attestation
++check after deploy" earlier listed for this row is dropped rather than
++left as a step nobody can run.
++
+ ### Residual risk
+ 
+ The constant was computed by an independent script, not by running the Rust,
