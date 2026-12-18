@@ -68,7 +68,7 @@ variable "enable_cloud_build_private_pool" {
 }
 
 variable "enable_connectivity_tests" {
-  description = "True where the root declares a Network Intelligence Center connectivity test, which is wherever a fabric broker or a ledger machine is declared. Enables networkmanagement.googleapis.com, which modules/connectivity-tests needs (R12-GCP-10060)."
+  description = "True where a Network Intelligence Center connectivity test may run: the root's planned tests (R12-GCP-10060) and the crawler probe (R12-SEC-10013), which the root sets on in every environment. Enables networkmanagement.googleapis.com."
   type        = bool
   default     = false
 }

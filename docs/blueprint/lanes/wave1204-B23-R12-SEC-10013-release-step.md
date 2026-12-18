@@ -37,10 +37,10 @@ the revisions. See `infrastructure/terraform/main.tf` above
 
 ## Preconditions
 
-1. The Network Management API is on in the target project. The root enables
-   it only where a broker or a ledger machine is declared (`module "services"`,
-   `enable_connectivity_tests`). Where neither is, the owner enables it once:
-   `gcloud services enable networkmanagement.googleapis.com --project <project>`.
+1. The Network Management API is on in the target project. Since reader
+   r72, the root enables it in every environment
+   (`enable_connectivity_tests = true`), so the apply turns it on and no one
+   enables it by hand.
 2. The person running the probe holds `roles/networkmanagement.admin` on the
    project, and `roles/run.viewer` to read the revisions.
 

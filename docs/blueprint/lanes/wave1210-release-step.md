@@ -1031,10 +1031,10 @@ the same locals the planned tests use.
 ### Preconditions
 
 - **The Network Management API is on in the project.** The root enables
-  `networkmanagement.googleapis.com` only where a broker or a ledger
-  machine is declared (`module "services"`, `enable_connectivity_tests`).
-  Where neither is declared, a person enables it once:
-  `gcloud services enable networkmanagement.googleapis.com --project <project>`.
+  `networkmanagement.googleapis.com` in every environment
+  (`module "services"`, `enable_connectivity_tests = true`), so the
+  environment's apply in the steps below turns it on. No one enables it by
+  hand.
 - **The person running it can create and read the tests:**
   `roles/networkmanagement.admin` on the project, and `roles/run.viewer` to
   read the revisions.

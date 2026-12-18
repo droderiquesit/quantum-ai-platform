@@ -209,11 +209,16 @@ module "services" {
   # build-pool.tf. Off everywhere until the owner turns the pool on.
   enable_cloud_build_private_pool = var.cloud_build_private_pool_enabled
 
-  # The connectivity tests below exist only where a broker or a ledger
-  # machine does. Read from the two variables and not from the tests'
-  # own map: that map is built from those modules' outputs, and they wait
-  # on this module, so it would be a cycle.
-  enable_connectivity_tests = var.event_fabric_broker != null || var.ledgerd != null
+  # On in every environment (R12-SEC-10013, reader r72). The planned
+  # connectivity tests below exist only where a broker or a ledger machine
+  # does, but the crawler probe (scripts/probe-crawler-egress.sh) tests
+  # from the Cloud Run revisions the catalogue deploys in every
+  # environment, and it needs this API wherever it runs. Gating the API on
+  # the two machines left dev, which declares neither, with a release step
+  # telling a person to enable it by hand: a step outside any committed
+  # configuration. Enabling the API bills nothing; each test run is billed
+  # under decision 33.352's ceiling.
+  enable_connectivity_tests = true
 
   # False. Disabling an API on destroy does not revoke access, it deletes the
   # resources under it — including ones this configuration never created. See
