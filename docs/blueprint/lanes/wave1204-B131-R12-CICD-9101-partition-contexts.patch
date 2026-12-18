@@ -1,22 +1,41 @@
 diff --git a/.github/rulesets/main-integrity.json b/.github/rulesets/main-integrity.json
-index 78dbb83..97516cd 100644
+index 78dbb83..d914ad2 100644
 --- a/.github/rulesets/main-integrity.json
 +++ b/.github/rulesets/main-integrity.json
 @@ -21,6 +21,9 @@
            { "context": "format" },
            { "context": "clippy" },
            { "context": "test (acceptance, -p qip-acceptance)" },
-+          { "context": "test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-market-ingestion -p qip-transport -p qip-storage)" },
-+          { "context": "test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-model -p qip-data-finder -p qip-fastbrain)" },
-+          { "context": "test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --exclude qip-cli --exclude qip-web --exclude qip-deepbrain --exclude qip-contracts --exclude qip-market-ingestion --exclude qip-transport --exclude qip-storage --exclude qip-api --exclude qip-edge-node --exclude qip-fabricd --exclude qip-ledgerd --exclude qip-edge --exclude qip-world-model --exclude qip-data-finder)" },
++          { "context": "test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke..." },
++          { "context": "test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-m..." },
++          { "context": "test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --e..." },
            { "context": "dependency policy" },
            { "context": "secret scan" },
            { "context": "infrastructure" },
 diff --git a/backend/crates/tests/qip-acceptance/tests/branch_rules.rs b/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
-index 7dac556..2ae8fde 100644
+index 7dac556..8b55bb9 100644
 --- a/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
-@@ -293,3 +293,159 @@ fn the_gate_checks_stay_required_on_main_when_the_committed_ruleset_is_edited()
+@@ -108,8 +108,16 @@ fn every_required_check_is_a_job_this_repository_runs() {
+             assert!(
+                 ci.lines().any(|line| {
+                     let line = line.trim().trim_start_matches("- ");
+-                    line.split_once(": ")
+-                        .is_some_and(|(_, v)| v.trim_matches('"') == value)
++                    line.split_once(": ").is_some_and(|(_, v)| {
++                        let v = v.trim_matches('"');
++                        // GitHub cuts a long matrix job name to 100
++                        // characters and ends it with `...`, so a
++                        // truncated value matches by its prefix.
++                        match value.strip_suffix("...") {
++                            Some(prefix) => v.starts_with(prefix),
++                            None => v == value,
++                        }
++                    })
+                 }),
+                 "{INTEGRITY} requires `{context}`, but ci.yml's matrix has no value `{value}`"
+             );
+@@ -293,3 +301,197 @@ fn the_gate_checks_stay_required_on_main_when_the_committed_ruleset_is_edited()
          );
      }
  }
@@ -54,8 +73,22 @@ index 7dac556..2ae8fde 100644
 +    found
 +}
 +
++/// GitHub stores a check run's name to this many characters.
++const CHECK_NAME_LIMIT: usize = 100;
++
++/// The context GitHub reports for a matrix job: `test (<partition>, <packages>)`,
++/// and, when that is longer than GitHub stores, the first 97 characters and
++/// `...`. A required context spelled in full never matches a truncated check,
++/// so main would stay blocked with every check green (the 2026-11-16 block,
++/// docs/blueprint/branch-disposition-2026-11-16.md).
 +fn partition_context(partition: &str, packages: &str) -> String {
-+    format!("test ({partition}, {packages})")
++    let full = format!("test ({partition}, {packages})");
++    if full.chars().count() > CHECK_NAME_LIMIT {
++        let kept: String = full.chars().take(CHECK_NAME_LIMIT - 3).collect();
++        format!("{kept}...")
++    } else {
++        full
++    }
 +}
 +
 +/// The failure this prevents: a partition of the test job that can fail while
@@ -173,6 +206,30 @@ index 7dac556..2ae8fde 100644
 +            checker_exit(&live),
 +            0,
 +            "main without `{context}` in force passed the checker"
++        );
++    }
++}
++
++/// The failure this prevents: a required context longer than GitHub stores.
++/// The check reports under its truncated name, a required context holding the
++/// full one never reports, and main blocks with every check green. Held on the
++/// committed ruleset itself, not on what this file computes.
++///
++/// Mutation: put one context back to its untruncated spelling; this fails
++/// naming it (and so does `every_partition_of_the_ci_test_job_is_a_required_check_of_main`).
++#[test]
++fn every_committed_required_context_is_at_most_the_length_github_stores() {
++    let contexts = required_contexts();
++    assert!(
++        contexts.iter().any(|context| context.ends_with("...")),
++        "premise: the ruleset holds at least one truncated context, found {contexts:?}"
++    );
++    for context in contexts {
++        let length = context.chars().count();
++        assert!(
++            length <= CHECK_NAME_LIMIT,
++            "{INTEGRITY} requires a {length}-character context, which GitHub cuts to \
++             {CHECK_NAME_LIMIT} with `...`, so it never reports: `{context}`"
 +        );
 +    }
 +}
