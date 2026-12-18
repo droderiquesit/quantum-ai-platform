@@ -47,6 +47,72 @@ pub fn canonical_uri(source: &str, locator: &str) -> Result<String> {
     Ok(format!("{KEY_PREFIX}{}:{source}/{locator}", source.len()))
 }
 
+pub const PROJECT_VARIABLE: &str = "QIP_MANIFEST_SPANNER_PROJECT";
+pub const INSTANCE_VARIABLE: &str = "QIP_MANIFEST_SPANNER_INSTANCE";
+pub const DATABASE_VARIABLE: &str = "QIP_MANIFEST_SPANNER_DATABASE";
+pub const TABLE_VARIABLE: &str = "QIP_MANIFEST_SPANNER_TABLE";
+
+fn present(lookup: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    lookup(name)
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// The registry a deployment asked for, or `None` when it named no database.
+///
+/// Takes the lookup rather than reading the environment: a library reads no
+/// environment, and the two callers (the deep brain's ingestion step and
+/// `qip source-manifest round-trip`) hand in their own. All three database
+/// names or none: a half-named target is refused rather than read as off, as
+/// the warehouse refuses one. The endpoint and credential are
+/// [`super::ENDPOINT_VARIABLE`] and its siblings, the ones `qip-ledgerd`
+/// reads, so one mounted credential serves every Spanner caller.
+pub fn from_lookup(
+    lookup: &dyn Fn(&str) -> Option<String>,
+    clock: std::sync::Arc<dyn qip_core::Clock>,
+) -> Result<Option<SourceManifestRegistry>> {
+    let (project, instance, database) = (
+        present(lookup, PROJECT_VARIABLE),
+        present(lookup, INSTANCE_VARIABLE),
+        present(lookup, DATABASE_VARIABLE),
+    );
+    let (project, instance, database) = match (project, instance, database) {
+        (None, None, None) => return Ok(None),
+        (Some(p), Some(i), Some(d)) => (p, i, d),
+        _ => {
+            return Err(Error::invalid(format!(
+                "configuration: the source manifest registry needs {PROJECT_VARIABLE}, \
+                 {INSTANCE_VARIABLE} and {DATABASE_VARIABLE} together, or none of them; a \
+                 half-named database is refused rather than read as off"
+            )));
+        }
+    };
+    let token = qip_core::secret::resolve_from(
+        super::TOKEN_VARIABLE,
+        lookup(super::TOKEN_VARIABLE),
+        lookup(&format!(
+            "{}{}",
+            super::TOKEN_VARIABLE,
+            qip_core::secret::FILE_SUFFIX
+        )),
+    )?;
+    let access = crate::GcpAccess::from_values(
+        lookup(super::ENDPOINT_VARIABLE).as_deref(),
+        lookup(super::METADATA_VARIABLE).as_deref(),
+        lookup(super::TOKEN_FILE_VARIABLE).as_deref(),
+        token.as_deref(),
+        clock,
+    )?;
+    let mut config = super::spanner::SpannerConfig::new(
+        super::spanner::SpannerDatabase::new(&project, &instance, &database)?,
+        access,
+    );
+    if let Some(table) = present(lookup, TABLE_VARIABLE) {
+        config = config.with_table(&table)?;
+    }
+    Ok(Some(SourceManifestRegistry::new(SpannerKv::new(config)?)))
+}
+
 /// The registry over one Spanner key-value table.
 #[derive(Debug)]
 pub struct SourceManifestRegistry {

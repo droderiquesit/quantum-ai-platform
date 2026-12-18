@@ -158,6 +158,18 @@ variable "listen_port" {
   }
 }
 
+variable "metrics_port" {
+  type        = number
+  description = "Loopback port of the ledger's metrics-only listener (QIP_LEDGER_METRICS_LISTEN, R12-OBS-9162) that the Ops Agent scrapes. Never the read API's port."
+  default     = 9202
+  nullable    = false
+
+  validation {
+    condition     = var.metrics_port > 1024 && var.metrics_port < 65536 && floor(var.metrics_port) == var.metrics_port && var.metrics_port != var.listen_port
+    error_message = "metrics_port is a whole number between 1025 and 65535 that differs from listen_port: the ledger refuses a metrics listener that shares the read API's."
+  }
+}
+
 # ADR 0112: the ledger's fabric client is mutual TLS on a CA Service workload
 # certificate, and the binary refuses plaintext outside `local`. Its
 # deployment is `var.environment` (QIP_DEPLOYMENT), already validated above.

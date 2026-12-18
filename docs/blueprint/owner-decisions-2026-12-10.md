@@ -2642,3 +2642,61 @@ reviewer refused.
 
   Review: none needed. It names the condition under which an exception
   ends. Rows: R12-GOV-6125, R12-RISK-4112, R12-RISK-4114, R12-RISK-4115.
+
+- **33.376** Decision 33.121 defers the backup schedule, so ADR 0684
+  stands as written. No draft supersedes ADR 0035 or ADR 0684. This adopts
+  lane B133's first proposal.
+  - A superseding ADR would decide a schedule that 33.121 deliberately left
+    open.
+
+  Review: none needed. It writes nothing and accepts nothing.
+
+- **33.377** A source manifest that the platform cannot persist stops
+  ingestion of that source. A manifest revision is counted and is not
+  fatal. The manifest registry shares the ledger's Spanner instance. This
+  adopts lane B133's second proposal.
+  - A source whose licensing record cannot be written would be read with
+    no record of the terms it was read under. Stopping is the fail-closed
+    answer.
+  - A second Spanner instance would add a bill and a backup schedule for
+    one small table.
+
+  Review: none needed. It tightens the ingestion gate. Rows: R12-DATA-8014.
+
+- **33.378** The ledger's metrics are served on a loopback-only plaintext
+  `/metrics` listener and scraped by the Ops Agent on the same machine.
+  This adopts lane B133's third proposal.
+  - It is the execution node's pattern. Nothing off the machine can reach
+    the listener.
+
+  Review: none needed. Rows: R12-OBS-9162.
+
+- **33.379** The release-standing check authenticates with the existing
+  Monitor bearer credential. No new credential scheme is added. This
+  adopts lane B133's fourth proposal.
+  - A second scheme for one read-only check would be a second secret to
+    rotate and audit.
+
+  Review: none needed. Rows: R12-OBS-9156.
+
+- **33.380** Until a decision satisfies `arch_001`, `qip-deepbrain`
+  verifies reflex packages at start-up and hands none to a cell. This
+  adopts lane B133's fifth proposal.
+  - Verification without delivery proves the publish path. It gives a cell
+    nothing that the independence guard has not admitted.
+
+  Review: none needed. It withholds delivery. Rows: R12-REASON-7203.
+
+- **33.381** The AIOps ingestion check's STRICT mode stays off. This
+  adopts lane B133's sixth proposal.
+  - `qip-edge-node` emits no model-health series. STRICT mode would fail
+    on a series that nothing is meant to send.
+  - STRICT mode is turned on in the change that adds the edge-node feed.
+
+  Review: none needed. Rows: R12-OBS-7115.
+
+- **33.382** The `storage_target` hunk belongs to R12-FABRIC-10156, not
+  R12-DATA-8127. This adopts lane B133's seventh proposal.
+  - It moves one hunk between two rows. No grade changes on its account.
+
+  Review: none needed. Rows: R12-DATA-8127, R12-FABRIC-10156.

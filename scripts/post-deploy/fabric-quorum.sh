@@ -32,9 +32,11 @@
 #   scripts/post-deploy/fabric-quorum.sh
 #
 # HEALTH_ADDR is QIP_EVENT_FABRIC_HEALTH_LISTEN as the broker's environment
-# file sets it. It has no default here because, as of 2026-12-18, the
-# broker's startup template does not write that variable and qip-fabricd
-# requires it: the check will not guess a port the binary was never told.
+# file sets it. Since lane B133 the broker's startup template writes it
+# (127.0.0.1:<health_port>, module default 9201) and an Ops Agent Prometheus
+# receiver scrapes the same port, so this check reads the series the
+# deployment also collects. It has no default here: the check will not guess
+# a port the binary was never told.
 #
 # Exit status: 0 when the invariant held, 1 on the first failure (named).
 set -euo pipefail

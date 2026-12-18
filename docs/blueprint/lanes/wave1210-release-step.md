@@ -709,6 +709,7 @@ docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
@@ -1302,3 +1303,23 @@ Release acts that remain a person's and that nothing here can do for them:
 - Not run: `terraform fmt -check` and `terraform validate`, because no
   terraform binary exists on the lane's machine. A person runs both before
   applying patch 3.
+
+## Lane B133: the registry caller, the ledger metrics listener, the reflex publish path
+
+Order inside the release step (each `git apply --check` passed on the tree the
+lane left; each is proven by the tests the lane JSON names):
+
+- `wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch`: the deep
+  brain keeps accepted manifests in the Spanner registry when
+  `QIP_MANIFEST_SPANNER_{PROJECT,INSTANCE,DATABASE}` are named, and
+  `qip source-manifest round-trip` is the post-deploy proof. Apply with the
+  dev `enable_spanner` hunk; then set the three variables on the deep brain.
+  Delete the four `READ_BUT_NOT_SET` entries for them in `manifest_wiring.rs`
+  in the same change that sets them.
+- `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`: the
+  ledger's loopback `/metrics` listener the startup template's Ops Agent
+  receiver scrapes. Apply before the ledgerd image is baked.
+- `wave1204-B133-R12-REASON-7203-reflex-path-protected.patch`: on the workflow
+  sequence above, after the MODEL-10084 patch (it edits the workflow and its
+  pin). A reflex package is reviewed at `data/reflex-packages/<name>.json`,
+  which a person commits; no agent writes `data/**`.

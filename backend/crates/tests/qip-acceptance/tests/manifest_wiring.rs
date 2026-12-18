@@ -1568,7 +1568,23 @@ const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
      ladder anyway. The entries end when a broker is deployed and the owner \
      names the resolver and the two figures.";
 
+/// The Source Manifest Registry's Spanner database (R12-DATA-8014).
+const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset because \
+     the registry needs a Spanner database and no environment has one: \
+     `enable_spanner` is false everywhere (decision 33.121 accepts the design \
+     only, with the flip waiting on a measured ledger load from a deployed \
+     qip-ledgerd and the owner's ceiling), so there is no project, instance \
+     or database to name. Unset, the deep brain keeps accepted manifests in \
+     its bounded queue alone, as before; a half-named database stops the \
+     process rather than reading as off. Set all three in the same change \
+     that flips `enable_spanner`, and delete these entries with it.";
+
 const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+    (
+        "qip-deepbrain",
+        "QIP_MANIFEST_SPANNER_PROJECT",
+        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
     (
         "qip-edge-node",
         "QIP_FABRIC_SRV_RESOLVER",

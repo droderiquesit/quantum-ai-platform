@@ -1,0 +1,378 @@
+{
+ "lane": "B133",
+ "branch": "wave1204-B133",
+ "base": "31a52abef",
+ "paper_boundary": "Paper boundary untouched, all three layers: infrastructure/terraform/variables.tf (live ceilings refused at plan time), AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the type layer (qip-edge Cell constructor, qip-cost-router Determinism::Required). No order path, limit or autonomy setting is touched.",
+ "rows": [
+  {
+   "id": "R12-MODEL-3089",
+   "claim": "COMPLETE",
+   "reason": "Decision 33.185 reading recorded: the inspection check (registry holds many independent forecasters for one question) is met by the tournament's proven capacity, MAX_FORECASTERS 4096 at qip-learning-engine tournament.rs:53, and a_thousand_forecasters_forecast_one_question_and_each_is_scored. requirements.md text unchanged as 33.185 requires. Docs-only change; no test was run for it, the evidence cited is the existing test.",
+   "code": [
+    "docs/blueprint/assessment/R12-M3.json",
+    "docs/blueprint/traceability-matrix.md (re-rendered by qip blueprint render)",
+    "docs/blueprint/lanes/wave1130-classification.json (work text)"
+   ],
+   "caller": "n/a (register row)",
+   "tests": [
+    "qip-acceptance::documentation::the_blueprint_views_are_what_their_sources_render_to (28 passed)"
+   ],
+   "mutations": [],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test documentation",
+     "result": "test result: ok. 28 passed; 0 failed"
+    }
+   ],
+   "remaining": "",
+   "waits_on": "",
+   "release_step_acts": [],
+   "post_deploy_check": "",
+   "decisions_proposed": []
+  },
+  {
+   "id": "R12-OBS-9146",
+   "claim": "DEPLOY-READY",
+   "reason": "The series qip_event_fabric_quorum_ack_ms was built and mutation-verified earlier; this lane closes the three missing pieces. (1) The broker startup template never wrote QIP_EVENT_FABRIC_HEALTH_LISTEN, which qip-fabricd refuses to start without: it now does, from a new health_port variable (default 9201, refused when equal to broker_port). (2) A committed scrape path: the same template installs an Ops Agent Prometheus receiver on that port and refuses an image without the agent. (3) scripts/post-deploy/fabric-quorum.sh now documents the port it reads. The dev tfvars hunks (enable_spanner, three brokers, managed_log, trust_zones) are the existing release chain B80 enable-spanner, B23 event-fabric-broker-dev and B28 quorum patches, applied in release_step_patches order; no new tfvars patch was written. terraform is not installed in this container, so terraform test and validate did not run; the two tftest runs added (a_health_port_equal_to_the_broker_port_is_refused and the rendered-script run) are NOT executed.",
+   "code": [
+    "infrastructure/terraform/modules/event-fabric-broker/{variables.tf,main.tf,startup.sh.tftpl}",
+    "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl",
+    "backend/crates/tests/qip-acceptance/tests/broker_scrape.rs",
+    "scripts/post-deploy/fabric-quorum.sh"
+   ],
+   "caller": "modules/event-fabric-broker startup script -> qip-fabricd health server (QIP_EVENT_FABRIC_HEALTH_LISTEN) and Ops Agent receiver",
+   "tests": [
+    "qip-acceptance::broker_scrape (3 tests)",
+    "qip-acceptance::post_deploy_scripts::the_quorum_post_deploy_check_reads_only_series_and_tables_the_broker_uses"
+   ],
+   "mutations": [
+    "env line QIP_EVENT_FABRIC_HEALTH_LISTEN deleted -> the_broker_template_writes_the_health_address... failed",
+    "receiver target moved to 127.0.0.1:9999 -> the_ops_agent_receiver_scrapes_that_same_port... failed",
+    "health_port != broker_port refusal dropped -> the_health_port_is_never_the_protocol_port... failed; each restored with cmp"
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test broker_scrape",
+     "result": "test result: ok. 3 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test terraform_plan",
+     "result": "test result: ok. 14 passed; 0 failed"
+    }
+   ],
+   "remaining": "terraform test of machine.tftest.hcl not run (no terraform binary here).",
+   "waits_on": "release step",
+   "release_step_acts": [
+    "apply wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch, wave1204-B28-R12-FABRIC-8076-quorum-protected.patch in release_step_patches order",
+    "owner fills managed_log.spanner_database",
+    "run terraform test in modules/event-fabric-broker",
+    "infra.yml up dev, then run scripts/post-deploy/fabric-quorum.sh"
+   ],
+   "post_deploy_check": "scripts/post-deploy/fabric-quorum.sh (HEALTH_ADDR=127.0.0.1:9201)",
+   "decisions_proposed": [
+    "33.121 defers the billed backup schedule, so ADR 0684 stands and no ADR 0035/0684 superseding draft is written: a superseding record for a position that did not change would be a false statement."
+   ]
+  },
+  {
+   "id": "R12-OBS-9156",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "Sub-lane work, merged from a commit by the release agent (c487845) and re-run by this lane. Dev Stage releaseStandingURL is committed to the address the console already carries for qip-api (gitops test holds them equal, and holds test/stage/prod empty). The token check is qip-api's own bearer authentication of the Monitor credential; release_route_refuses_a_missing_token shows missing, wrong, wrong-scheme and empty bearers get 401 and the authenticated caller 409. A gitops test pins that the credential reaches the api as a mounted file, never QIP_TOKEN_MONITOR. scripts/post-deploy/release-standing.sh checks 401, 200 for kernel and portfolio, 404 for an undeclared plane and 409 for a spent one. The ADR 0093 question is answered by a draft ADR stating the Stage check waits on the Kargo control plane's suspension. Fail-closed: until the cluster is up and the Secret exists, promotions out of paper are refused.",
+   "code": [
+    "backend/crates/apps/qip-api/tests/release_routes.rs",
+    "infrastructure/gitops/kargo/overlays/dev/kustomization.yaml",
+    "backend/crates/tests/qip-acceptance/tests/gitops.rs",
+    "scripts/post-deploy/release-standing.sh",
+    "docs/blueprint/lanes/wave1204-B133-adr-release-standing-reachability.md"
+   ],
+   "caller": "Kargo Stage http step -> qip-api /api/v1/release/:plane",
+   "tests": [
+    "qip-api::release_routes (7 tests, incl. release_route_refuses_a_missing_token)",
+    "qip-acceptance::gitops (57)",
+    "qip-acceptance::post_deploy_scripts (9)"
+   ],
+   "mutations": [
+    "Recorded in commit c487845 by the release sub-agent: missing header accepted, any token matches, URL off by a digit, URL empty, QIP_TOKEN_MONITOR as env name, wrong secret source, plane renamed, 409 changed, credential echoed. This lane did not re-run those mutations."
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-api --test release_routes",
+     "result": "test result: ok. 7 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test gitops",
+     "result": "test result: ok. 57 passed; 0 failed"
+    }
+   ],
+   "remaining": "Deployment of qip-api, the Kargo control plane (suspended, ADR 0093) and the Secret.",
+   "waits_on": "deploy of qip-api; Kargo control plane resumed; qip-release-standing Secret created in Secret Manager (33.205)",
+   "release_step_acts": [
+    "deploy qip-api to dev",
+    "create the qip-release-standing Secret (owner project, deploy identity) as a mounted file",
+    "resume the Kargo control plane (ADR 0093)"
+   ],
+   "post_deploy_check": "scripts/post-deploy/release-standing.sh",
+   "decisions_proposed": [
+    "The token is the Monitor bearer credential qip-api already authenticates; no second authentication scheme is added."
+   ]
+  },
+  {
+   "id": "R12-OBS-9162",
+   "claim": "DEPLOY-READY",
+   "reason": "Four things the reader found missing. (1) Collection path: the ledger's /metrics is mutual TLS with an in-memory key, so nothing on the machine can scrape it; the module now renders QIP_LEDGER_METRICS_LISTEN (loopback, own port, default 9202, refused if equal to listen_port) and an Ops Agent receiver on it, refusing an image without the agent; the listener itself (qip-ledgerd src) ships as a patch proven in a scratch worktree: all qip-ledgerd tests passed with it applied. (2) The exporter path: slo_export.rs drives export_once, the function the drain thread calls, and shows every ledger_objectives() source series, the latency series and the objective status series reach the OTLP body, and are absent when unrecorded. (3) scripts/post-deploy/ledger-slo.sh asks the collector for the same series and names the first with no rows. (4) The dev tfvars hunks and deploy.yml/image.yml qip-ledgerd entries are the existing B80 ledgerd-protected and B28 ledgerd-deploy-image patches; B28's deploy-image patch no longer applies to the current deploy.yml by itself (git apply --check fails at .github/workflows/deploy.yml:488) and so is NOT claimed here: it needs a refresh by the lane that owns it. ADR 0720 acceptance is the existing B80 patch. Nothing was deployed; terraform tests not run (no terraform here).",
+   "code": [
+    "infrastructure/terraform/modules/ledgerd/{variables.tf,main.tf,startup.sh.tftpl}",
+    "backend/crates/apps/qip-ledgerd/tests/slo_export.rs",
+    "scripts/post-deploy/ledger-slo.sh",
+    "backend/crates/tests/qip-acceptance/tests/ledgerd_scrape.rs",
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch (qip-ledgerd config.rs, lib.rs, metrics_listener.rs, tests/fabric.rs)"
+   ],
+   "caller": "qip-ledgerd main -> metrics listener (patch) and openobserve drain (existing) ; Ops Agent receiver in the startup template",
+   "tests": [
+    "qip-ledgerd::slo_export (2)",
+    "qip-acceptance::ledgerd_scrape (2)",
+    "qip-acceptance::post_deploy_scripts::the_ledger_slo_post_deploy_check_asks_for_the_series_the_objectives_use_and_fails_on_a_missing_one",
+    "with the patch applied: qip-ledgerd config::tests::the_metrics_listener_is_refused_unless_it_is_loopback_and_its_own_port, fabric::a_ledger_with_a_metrics_listener_serves_its_lag_checks_to_a_loopback_scrape, a_ledger_without_a_metrics_listener_opens_no_second_port"
+   ],
+   "mutations": [
+    "LedgerTelemetry::lag no longer calling check() -> slo_export every_series... failed ('qip_ledger_lag_checks_total was recorded and did not reach the collector')",
+    "ledger-slo.sh: a SERIES name dropped; -gt 0 to -ge 0 -> the pinning test failed both",
+    "template receiver target moved; QIP_LEDGER_METRICS_LISTEN line deleted -> ledgerd_scrape failed both",
+    "patch: is_loopback refusal replaced by false -> config test failed; /metrics path check replaced by false -> the loopback scrape test failed; each restored with cmp"
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-ledgerd --test slo_export",
+     "result": "test result: ok. 2 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-ledgerd --no-fail-fast (patch applied in scratch worktree)",
+     "result": "all test results ok: 24, 14, 7, 5, 1, 2, 2, 3, 38 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test ledgerd_scrape --test post_deploy_scripts",
+     "result": "2 passed; 9 passed; 0 failed"
+    }
+   ],
+   "remaining": "B28's ledgerd deploy-image patch drifted from deploy.yml and needs a refresh (not touched: it is another lane's); terraform test not run.",
+   "waits_on": "release step",
+   "release_step_acts": [
+    "apply wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+    "apply the B80 ledgerd and enable-spanner patches and a refreshed B28 deploy-image patch",
+    "apply the B80 ADR 0720 acceptance patch",
+    "bake the ledgerd image, infra.yml up dev",
+    "run terraform test in modules/ledgerd"
+   ],
+   "post_deploy_check": "scripts/post-deploy/ledger-slo.sh (needs the OpenObserve collector of R12-OBS-7115/10089) and the ops agent scrape of 127.0.0.1:9202",
+   "decisions_proposed": [
+    "Collection path for the ledger: Ops Agent loopback receiver on a metrics-only plaintext listener, because the Cloud Run collector is refused (NOT-SCRAPED.md) and the read API's mTLS cannot be presented by an agent; the listener binds loopback only and the config refuses any other address."
+   ]
+  },
+  {
+   "id": "R12-DATA-8014",
+   "claim": "DEPLOY-READY",
+   "reason": "A production caller now exists, as a patch (apps src is not editable by agents). qip-storage gets manifest_registry::from_lookup (all three database names or none; a subset is refused). The deep brain's EvolutionEngine::keep_manifest registers each manifest a connector arm drains, in the registry first, then in the bounded queue; a registry failure stops ingestion and the manifest is not queued, a revision is counted and does not stop it; main.rs builds the sink from the environment, none named is off. The post-deploy proof is qip source-manifest round-trip (register and look up a probe manifest against the real instance). The Spanner ADR accept is the existing B80 ADR 0720 patch; a draft ADR records this caller's decisions. With the patch applied in a scratch worktree: qip-deepbrain lib 284 passed, qip-cli lib 12 passed, qip-storage manifest_registry 2 passed.",
+   "code": [
+    "backend/crates/libs/qip-storage/src/gcp/manifest_registry.rs (from_lookup, committed)",
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch (qip-deepbrain src/{manifest_registry.rs,evolution.rs,main.rs,lib.rs}, qip-cli src/{source_manifest.rs,main.rs,lib.rs}, manifest_wiring.rs entries)",
+    "docs/blueprint/lanes/wave1204-B133-adr-source-manifest-registry-on-spanner.md"
+   ],
+   "caller": "qip-deepbrain main -> manifest_registry::from_lookup -> EvolutionEngine::with_manifest_sink -> sense() -> keep_manifest",
+   "tests": [
+    "qip-deepbrain lib manifest_registry::tests (3, with patch)",
+    "qip-cli source_manifest::tests (2, with patch)",
+    "qip-storage manifest_registry (2)"
+   ],
+   "mutations": [
+    "keep_manifest's sink.register guarded off -> an_accepted_manifest_reaches_the_registry... failed",
+    "the half-named-database refusal replaced by Ok(None) -> a_deployment_naming_no_database... failed; each restored with cmp"
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-deepbrain -p qip-cli -p qip-storage --lib (scratch worktree, patch applied)",
+     "result": "12 passed; 284 passed; 44 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-storage --test manifest_registry",
+     "result": "test result: ok. 2 passed; 0 failed"
+    }
+   ],
+   "remaining": "The qip-deepbrain integration tests and the qip-cli integration binaries were not run with the patch applied: the disk filled during their link step; lib tests and the binaries' builds were. The manifest_wiring suite with the patch applied is recorded below in the gates.",
+   "waits_on": "release step",
+   "release_step_acts": [
+    "apply wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch",
+    "apply the B80 enable-spanner and ledgerd patches and the ADR 0720 acceptance; owner prices the nam3 instance (33.121/33.169) and flips enable_spanner",
+    "set QIP_MANIFEST_SPANNER_{PROJECT,INSTANCE,DATABASE} on the deep brain and delete the manifest_wiring READ_BUT_NOT_SET entries for them in that change"
+   ],
+   "post_deploy_check": "qip source-manifest round-trip (exit 0 only when the row read back is the row written)",
+   "decisions_proposed": [
+    "A manifest the platform cannot persist stops ingestion (Knowledge Persistence Invariant); a revision of an original is counted, not fatal. The registry shares the ledger's Spanner instance (33.169), not a second one."
+   ]
+  },
+  {
+   "id": "R12-DATA-8127",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "The table and acceptance test existed; the reader found no load check, no isolation test and no patch. (1) The dev tfvars flip is the existing B80 enable-cloud-storage patch (git apply --check passes with the release chain); deepbrain's QIP_BIGQUERY_* are rendered by catalogue.tf when enable_bigquery (already true in dev) and enable_cloud_storage are both true, and infrastructure.rs already holds those spellings equal to warehouse.rs, so ship() runs on dev env inputs once the patch is applied. (2) scripts/post-deploy/warehouse-load.sh reads the row count and demands a staged object under warehouse-staging/resolved_outcomes/, so rows that arrived any way but a Cloud Storage batch load fail it. (3) warehouse_isolation walks every edge crate and the edge node for the warehouse and finds none, and finds the deep brain's own module by the same scan. The deploy.yml fabricd image-build patch named in 33.273 was NOT written: it concerns the archive sink sidecar, not the warehouse load, and the existing B28 deploy-image patch no longer applies as noted under R12-OBS-9162. No apply or load was run.",
+   "code": [
+    "scripts/post-deploy/warehouse-load.sh",
+    "backend/crates/tests/qip-acceptance/tests/warehouse_isolation.rs"
+   ],
+   "caller": "qip-deepbrain main.rs warehouse.ship() (existing) fed by catalogue.tf env on dev once enable_cloud_storage is true",
+   "tests": [
+    "qip-acceptance::warehouse_isolation (2)"
+   ],
+   "mutations": [
+    "staged-object floor -ge 1 to -ge 0 -> the load check test failed",
+    "'// bigquery' planted in qip-edge/src/lib.rs -> no_edge_crate_reaches_the_warehouse failed; each restored with cmp"
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test warehouse_isolation",
+     "result": "test result: ok. 2 passed; 0 failed"
+    }
+   ],
+   "remaining": "The dev apply and one load; the 33.273 fabricd archive sidecar and image patch (a separate row, R12-FABRIC-10156).",
+   "waits_on": "owner release step (billed dev apply)",
+   "release_step_acts": [
+    "apply wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch",
+    "read the plan, dev apply",
+    "let the deep brain resolve outcomes and load"
+   ],
+   "post_deploy_check": "scripts/post-deploy/warehouse-load.sh",
+   "decisions_proposed": [
+    "The storage_target hunk of 33.91/33.273 concerns the fabric archive and is left to R12-FABRIC-10156; this row needs only enable_cloud_storage."
+   ]
+  },
+  {
+   "id": "R12-REASON-7203",
+   "claim": "STILL-PARTIAL",
+   "reason": "What closes: the release workflow could never publish a reflex package, because t5-04 added the kind input and signing branches but left the path check on data/model-packs/. A companion protected patch splits the check by kind (data/reflex-packages/<name>.json) and updates the guard pin in the same patch, found by running the release sequence, which failed at the pin after l6-sec-9068; it is registered after MODEL-10084 in the workflow sequence and release_step_patches passes (45). reflex_publish_path runs the patch's shell under bash and pins the verbs the workflow calls to the verbs qip reflex-package serves. What does NOT close: no binary consumes a published reflex package (PublishedReflexPackage::load has no production caller; the only callers are qip reflex-package verify and tests), and no export step moves a draft from REFLEX_PACKAGE_DRAFTS_NAMESPACE to data/reflex-packages/. A consumer in qip-edge-node touches the reflex lane's architecture guards (arch_001) and needs a design decision, so it was not built.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch",
+    "docs/blueprint/lanes/wave1210-release-step.md (sequence)",
+    "backend/crates/tests/qip-acceptance/tests/reflex_publish_path.rs"
+   ],
+   "caller": "model-pack-publish.yml -> qip reflex-package (existing CLI)",
+   "tests": [
+    "qip-acceptance::reflex_publish_path (2)",
+    "qip-acceptance::release_step_patches::every_workflow_patch_in_the_release_sequence_keeps_the_pins_true"
+   ],
+   "mutations": [
+    "reflex pattern swapped to data/model-packs -> each_kind_is_published... failed",
+    "CLI verb attach-signature renamed in the first patch -> the_signing_branches_call_verbs... failed; each restored with cmp"
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test reflex_publish_path --test release_step_patches",
+     "result": "2 passed; 45 passed; 0 failed"
+    }
+   ],
+   "remaining": "(a) a production caller of PublishedReflexPackage::load in a binary, with a signed-loads and unsigned/expired-refused test; (b) the draft export step; (c) a post-deploy check; (d) integrated/deployable stay false in R12-M7.json.",
+   "waits_on": "a design decision on where a cell loads a reflex package (the arch_001 independent-reflex guard), then the artefact-signing KMS apply (33.259)",
+   "release_step_acts": [
+    "apply t5-04-R12-REASON-7203.patch then wave1204-B133-R12-REASON-7203-reflex-path-protected.patch (workflow sequence order)",
+    "artefact_signing KMS apply in dev (33.259)"
+   ],
+   "post_deploy_check": "",
+   "decisions_proposed": [
+    "Proposed: the consumer is qip-deepbrain's start-up, which verifies every package at a committed config path against the trust bundle and refuses the process on an unsigned or expired one, and hands none to a cell; a cell loads packages only through a later decision that satisfies arch_001."
+   ]
+  },
+  {
+   "id": "R12-OBS-7115",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built (sub-agent commit b777f44, merged; this lane re-ran its tests): qip-observability DeploymentKey stamps service, region and cell on every OTLP export and appends a census series of the five signal classes; the drain refuses a URL without region and cell; a pressure test shows a stalled or resetting collector does not slow a 20000-operation emitter. scripts/post-deploy/aiops-ingestion.sh queries the collector and fails a single-binary result, for fewer than five classes, and for a zero class, pinned by aiops_ingestion_check (8 tests, three mutated). This lane fixed a defect in that script: apostrophes inside the colon-question parameter messages made bash swallow the following lines. NOT built: R12-OBS-10089's vendored attested collector module and egress listener; the 33.193 protected patch (ADR 0156 amendment status and QIP_OPENOBSERVE_URL in gitops/tfvars); the qip-fastbrain, qip-api and qip-edge-node feed of the entity graph (apps src patches), with a test per binary.",
+   "code": [
+    "backend/crates/libs/qip-observability/src/deployment.rs",
+    "backend/crates/services/qip-telemetry-drain/src/lib.rs",
+    "scripts/post-deploy/aiops-ingestion.sh",
+    "backend/crates/tests/qip-acceptance/tests/aiops_ingestion_check.rs"
+   ],
+   "caller": "qip-deepbrain (wave1204-B04) and the drain; the other three binaries do not yet call it",
+   "tests": [
+    "qip-observability::deployment (4)",
+    "qip-telemetry-drain::keyed_export, pressure",
+    "qip-acceptance::aiops_ingestion_check (8)"
+   ],
+   "mutations": [
+    "MIN_SERVICES -ge 1 -> one_binary_reporting_all_five_classes_fails failed",
+    "> 0 to >= 0 -> a_class_reported_as_zero... failed; restored with cmp. The library mutations are recorded in b777f44 and not re-run here."
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-observability -p qip-telemetry-drain -p qip-storage --no-fail-fast",
+     "result": "every result line ok, no FAILED"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test aiops_ingestion_check",
+     "result": "test result: ok. 8 passed; 0 failed"
+    }
+   ],
+   "remaining": "R12-OBS-10089 collector module; 33.193 patch; per-binary signal feed for qip-fastbrain, qip-api and qip-edge-node; ingestion proof on a deployed collector.",
+   "waits_on": "vendor.yml attestation of the collector image; ADR 0156 amendment; deployment",
+   "release_step_acts": [],
+   "post_deploy_check": "scripts/post-deploy/aiops-ingestion.sh",
+   "decisions_proposed": [
+    "STRICT mode (every reporting binary covers all five classes) stays off: qip-edge-node holds no model-health series, so two binaries together covering the five classes is the check."
+   ]
+  }
+ ],
+ "gates": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "exit 0 (FMT-OK)"
+  },
+  {
+   "run": "cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "Finished `dev` profile in 3m 00s; 0 lines starting warning or error"
+  },
+  {
+   "run": "cargo test -p qip-observability -p qip-telemetry-drain -p qip-storage --no-fail-fast",
+   "result": "every test result line ok, no FAILED"
+  },
+  {
+   "run": "cargo test -p qip-api --test release_routes",
+   "result": "test result: ok. 7 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-ledgerd --test slo_export",
+   "result": "test result: ok. 2 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (one full run at an intermediate commit, before warehouse_isolation and reflex_publish_path existed)",
+   "result": "3 failures, all mine and all fixed: the_blueprint_views_are_what_their_sources_render_to (matrix re-rendered), every_variable_a_deployed_binary_reads... (wiring entry), every_workflow_patch_in_the_release_sequence_keeps_the_pins_true (companion patch registered and pin updated). Every other suite ok."
+  },
+  {
+   "run": "cargo test -p qip-acceptance --test manifest_wiring --test documentation --test release_step_patches --test gitops --test post_deploy_scripts --test warehouse_isolation --test reflex_publish_path --test broker_scrape --test ledgerd_scrape --test aiops_ingestion_check --test terraform_plan (after the fixes)",
+   "result": "28, 28, 45, 57, 9, 2, 2, 3, 2, 8, 14 passed; 0 failed. The full cargo test -p qip-acceptance was NOT re-run end to end after the fixes (a run is about 25 minutes)."
+  },
+  {
+   "run": "patch proofs in scratch worktrees: git apply --check of the DATA-8014 and OBS-9162 apps patches, alone and composed, on the final tree; manifest_wiring with the DATA-8014 patch applied",
+   "result": "both apply and compose; manifest_wiring test result: ok. 28 passed; 0 failed"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  },
+  {
+   "run": "terraform fmt -check / terraform test",
+   "result": "NOT RUN: no terraform binary in this container. Two tftest runs added to event-fabric-broker/tests/machine.tftest.hcl and the metrics_port validation in modules/ledgerd are unexecuted; the qip-acceptance terraform_plan suite (14 passed) reads them as text only."
+  },
+  {
+   "run": "cargo test -p qip-deepbrain / qip-cli integration binaries with the DATA-8014 patch",
+   "result": "NOT RUN: the disk filled at link time; lib tests (284 and 12) and the binary builds ran."
+  }
+ ],
+ "decisions_proposed": [
+  "33.121 defers the billed backup schedule, so ADR 0684 stands and no ADR 0035/0684 superseding draft is written: a superseding record for a position that did not change would be a false statement.",
+  "The token is the Monitor bearer credential qip-api already authenticates; no second authentication scheme is added.",
+  "Collection path for the ledger: Ops Agent loopback receiver on a metrics-only plaintext listener, because the Cloud Run collector is refused (NOT-SCRAPED.md) and the read API's mTLS cannot be presented by an agent; the listener binds loopback only and the config refuses any other address.",
+  "A manifest the platform cannot persist stops ingestion (Knowledge Persistence Invariant); a revision of an original is counted, not fatal. The registry shares the ledger's Spanner instance (33.169), not a second one.",
+  "The storage_target hunk of 33.91/33.273 concerns the fabric archive and is left to R12-FABRIC-10156; this row needs only enable_cloud_storage.",
+  "Proposed: the consumer is qip-deepbrain's start-up, which verifies every package at a committed config path against the trust bundle and refuses the process on an unsigned or expired one, and hands none to a cell; a cell loads packages only through a later decision that satisfies arch_001.",
+  "STRICT mode (every reporting binary covers all five classes) stays off: qip-edge-node holds no model-health series, so two binaries together covering the five classes is the check."
+ ]
+}

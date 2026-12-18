@@ -1,0 +1,564 @@
+diff --git a/backend/crates/apps/qip-cli/src/lib.rs b/backend/crates/apps/qip-cli/src/lib.rs
+index 895f81e..4616483 100644
+--- a/backend/crates/apps/qip-cli/src/lib.rs
++++ b/backend/crates/apps/qip-cli/src/lib.rs
+@@ -30,3 +30,4 @@ pub mod reflex_package;
+ pub mod registrations;
+ pub mod replay;
+ pub mod simulate;
++pub mod source_manifest;
+diff --git a/backend/crates/apps/qip-cli/src/main.rs b/backend/crates/apps/qip-cli/src/main.rs
+index bce1880..89c516a 100644
+--- a/backend/crates/apps/qip-cli/src/main.rs
++++ b/backend/crates/apps/qip-cli/src/main.rs
+@@ -113,6 +113,18 @@ fn main() {
+                     }
+                     code
+                 }),
++            "source-manifest" => qip_cli::source_manifest::run(
++                &arguments[1..],
++                SystemClock.now(),
++                &|name| std::env::var(name).ok(),
++                std::sync::Arc::new(SystemClock),
++            )
++            .map(|(lines, code)| {
++                for line in lines {
++                    println!("{line}");
++                }
++                code
++            }),
+             other => Err(Error::invalid(format!(
+                 "unknown command: {other}. Run `qip help` for the list."
+             ))),
+@@ -185,6 +197,7 @@ fn print_help() {
+     println!("                    journaling approvals and decisions on the hash-chained");
+     println!("                    log (or QIP_AGENCY_JOURNAL). Refuses without either.");
+     println!("                    No adapter is wired; exits 3 when any pass is declined");
++    println!("  source-manifest round-trip");
+     println!("  event-fabric grant --fixture <path> --peer <loopback-address:port>");
+     println!(
+         "  event-fabric isolate --peer <loopback-address:port> --stream <name> --partition <n> --operator <identity> --reason <why>"
+diff --git a/backend/crates/apps/qip-cli/src/source_manifest.rs b/backend/crates/apps/qip-cli/src/source_manifest.rs
+new file mode 100644
+index 0000000..22d5ed8
+--- /dev/null
++++ b/backend/crates/apps/qip-cli/src/source_manifest.rs
+@@ -0,0 +1,133 @@
++//! `qip source-manifest round-trip`: the post-deploy proof that the Source
++//! Manifest Registry round-trips through the deployed Spanner database
++//! (R12-DATA-8014).
++//!
++//! The registry's adapter is proven against an in-process double
++//! (`qip-storage/tests/manifest_registry.rs`); a double cannot show that the
++//! deployed instance, the database's table and the caller's identity admit
++//! the write. This registers one probe manifest and reads it back by its
++//! canonical URI through the same adapter and the same variables the deep
++//! brain's ingestion step uses, and exits non-zero unless the row read is the
++//! row written. It writes one small row under the source
++//! `qip-post-deploy-probe`, which no connector uses, so a lookup by that
++//! source lists only probes. Run it where the deep brain's Spanner variables
++//! and credential are set; with none set it refuses and says which.
++
++use qip_core::Timestamp;
++use qip_core::error::{Error, Result};
++use qip_financial::manifest::{ManifestV2, Refetch, SourceManifest};
++use qip_storage::gcp::manifest_registry::{self, SourceManifestRegistry};
++
++/// Exit code of a row that was not read back as written.
++pub const MISMATCH: u8 = 2;
++
++pub const PROBE_SOURCE: &str = "qip-post-deploy-probe";
++
++/// The probe: a manifest whose locator carries the instant, so each run is
++/// a distinct original and a re-run never reads as a revision of the last.
++pub fn probe_manifest(now: Timestamp) -> Result<SourceManifest> {
++    let locator = format!("round-trip/{}", now.as_nanos());
++    let v2 = ManifestV2::new(
++        None,
++        qip_contracts::governance::Entitlement::Granted {
++            dataset: "post-deploy-probe".to_string(),
++            usage: qip_contracts::governance::Usage::Research,
++            expires_at: Timestamp::from_secs(now.as_secs().saturating_add(86_400)),
++        },
++        None,
++        Timestamp::from_secs(now.as_secs().saturating_add(86_400)),
++        "post-deploy-probe",
++        "1",
++        Refetch::Locator,
++    )?;
++    SourceManifest::of(
++        PROBE_SOURCE,
++        locator,
++        now,
++        locator_bytes(now).as_slice(),
++        v2,
++    )
++}
++
++fn locator_bytes(now: Timestamp) -> Vec<u8> {
++    format!("probe-{}", now.as_nanos()).into_bytes()
++}
++
++/// Register the probe and read it back. `Ok(true)` when the row read is the
++/// row written.
++pub fn round_trip(registry: &SourceManifestRegistry, now: Timestamp) -> Result<bool> {
++    let probe = probe_manifest(now)?;
++    registry.register(&probe)?;
++    let held = registry.lookup(probe.source(), probe.locator())?;
++    Ok(held.as_ref() == Some(&probe))
++}
++
++pub fn run(
++    arguments: &[String],
++    now: Timestamp,
++    lookup: &dyn Fn(&str) -> Option<String>,
++    clock: std::sync::Arc<dyn qip_core::Clock>,
++) -> Result<(Vec<String>, u8)> {
++    if arguments.first().map(String::as_str) != Some("round-trip") || arguments.len() != 1 {
++        return Err(Error::invalid(
++            "usage: qip source-manifest round-trip (the Spanner variables of the deep brain's source manifest registry must be set)",
++        ));
++    }
++    let registry = manifest_registry::from_lookup(lookup, clock)?.ok_or_else(|| {
++        Error::invalid(format!(
++            "no registry is configured: set {}, {} and {} (and the Google endpoint and credential) as the deployed deep brain has them",
++            manifest_registry::PROJECT_VARIABLE,
++            manifest_registry::INSTANCE_VARIABLE,
++            manifest_registry::DATABASE_VARIABLE
++        ))
++    })?;
++    if round_trip(&registry, now)? {
++        Ok((
++            vec![format!(
++                "ok: a manifest registered under {PROBE_SOURCE} was read back by its canonical URI, field for field"
++            )],
++            0,
++        ))
++    } else {
++        Ok((
++            vec!["FAIL: the row read back is not the row written".to_string()],
++            MISMATCH,
++        ))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_probe_is_a_valid_manifest_and_each_instant_is_its_own_original() {
++        let a = probe_manifest(Timestamp::from_secs(1_790_000_000)).unwrap();
++        let b = probe_manifest(Timestamp::from_secs(1_790_000_001)).unwrap();
++        assert_eq!(a.source(), PROBE_SOURCE);
++        assert_ne!(
++            a.locator(),
++            b.locator(),
++            "a re-run is not a revision of the last"
++        );
++    }
++
++    #[test]
++    fn with_no_registry_configured_it_refuses_and_names_the_variables() {
++        let clock: std::sync::Arc<dyn qip_core::Clock> = std::sync::Arc::new(qip_core::SystemClock);
++        let error = run(
++            &["round-trip".to_string()],
++            Timestamp::from_secs(1_790_000_000),
++            &|_| None,
++            clock.clone(),
++        )
++        .unwrap_err();
++        assert!(
++            error
++                .message()
++                .contains(manifest_registry::DATABASE_VARIABLE)
++        );
++        let usage = run(&[], Timestamp::from_secs(1), &|_| None, clock).unwrap_err();
++        assert!(usage.message().contains("usage"));
++    }
++}
+diff --git a/backend/crates/apps/qip-deepbrain/src/evolution.rs b/backend/crates/apps/qip-deepbrain/src/evolution.rs
+index 5fb2505..67dd126 100644
+--- a/backend/crates/apps/qip-deepbrain/src/evolution.rs
++++ b/backend/crates/apps/qip-deepbrain/src/evolution.rs
+@@ -501,6 +501,14 @@ pub struct EvolutionEngine {
+     /// The latest version-2 manifests of accepted connector fetches
+     /// (R12-DATA-8013), oldest first, bounded.
+     document_manifests: std::collections::VecDeque<qip_financial::manifest::SourceManifest>,
++    /// Where accepted manifests are kept beyond the bounded queue above
++    /// (R12-DATA-8014). `None` — the default and every environment without a
++    /// Spanner database — keeps only the queue.
++    manifest_sink: Option<std::sync::Arc<dyn crate::manifest_registry::ManifestSink>>,
++    /// Manifests the registry held a different version of: the bytes at
++    /// that address changed. Counted, not fatal; the revision is journaled
++    /// elsewhere and the registry keeps what was first read.
++    manifest_revisions: u64,
+ }
+ 
+ impl std::fmt::Debug for EvolutionEngine {
+@@ -573,6 +581,8 @@ impl EvolutionEngine {
+             refetch_every: 0,
+             source_alpha: None,
+             document_manifests: std::collections::VecDeque::new(),
++            manifest_sink: None,
++            manifest_revisions: 0,
+             risk_card: Some((source, provenance)),
+         })
+     }
+@@ -1153,10 +1163,12 @@ impl EvolutionEngine {
+         for arm in &mut self.connectors {
+             let records = arm.poll(platform, until)?;
+             for manifest in arm.drain_document_manifests() {
+-                if self.document_manifests.len() == DOCUMENT_MANIFESTS_KEPT {
+-                    self.document_manifests.pop_front();
+-                }
+-                self.document_manifests.push_back(manifest);
++                Self::keep_manifest(
++                    &mut self.document_manifests,
++                    self.manifest_sink.as_deref(),
++                    &mut self.manifest_revisions,
++                    manifest,
++                )?;
+             }
+             if let Some(desk) = self.source_alpha.as_mut() {
+                 desk.observe_source(arm.source_id(), &records);
+@@ -1174,6 +1186,45 @@ impl EvolutionEngine {
+         Ok(absorbed)
+     }
+ 
++    /// Keep one accepted manifest: in the registry first, then in the bounded
++    /// queue. A registry that cannot take it is an error and the manifest is
++    /// not queued, so the queue never holds a manifest the platform failed to
++    /// persist (the Knowledge Persistence Invariant); a revision is counted
++    /// and does not stop ingestion. An associated function over the fields it
++    /// needs, as `absorb` is, for the same borrow reason.
++    pub(crate) fn keep_manifest(
++        queue: &mut std::collections::VecDeque<qip_financial::manifest::SourceManifest>,
++        sink: Option<&dyn crate::manifest_registry::ManifestSink>,
++        revisions: &mut u64,
++        manifest: qip_financial::manifest::SourceManifest,
++    ) -> Result<()> {
++        if let Some(sink) = sink
++            && let crate::manifest_registry::Registration::Revised(_) = sink.register(&manifest)?
++        {
++            *revisions += 1;
++        }
++        if queue.len() == DOCUMENT_MANIFESTS_KEPT {
++            queue.pop_front();
++        }
++        queue.push_back(manifest);
++        Ok(())
++    }
++
++    /// Keep accepted manifests in `sink` as well (R12-DATA-8014).
++    pub fn with_manifest_sink(
++        mut self,
++        sink: std::sync::Arc<dyn crate::manifest_registry::ManifestSink>,
++    ) -> Self {
++        self.manifest_sink = Some(sink);
++        self
++    }
++
++    /// How many accepted manifests the registry already held a different
++    /// version of.
++    pub fn manifest_revisions(&self) -> u64 {
++        self.manifest_revisions
++    }
++
+     /// Tee one source's bars into the per-subject history and hand the
+     /// records to the platform. An associated function over the fields it
+     /// needs rather than a method, so `sense` can call it while it still
+diff --git a/backend/crates/apps/qip-deepbrain/src/lib.rs b/backend/crates/apps/qip-deepbrain/src/lib.rs
+index 9eae2d8..d7d5f00 100644
+--- a/backend/crates/apps/qip-deepbrain/src/lib.rs
++++ b/backend/crates/apps/qip-deepbrain/src/lib.rs
+@@ -70,6 +70,7 @@ pub mod fusion_clock;
+ pub mod health;
+ pub mod language;
+ pub mod learning;
++pub mod manifest_registry;
+ pub mod node;
+ pub mod now;
+ pub mod openobserve;
+diff --git a/backend/crates/apps/qip-deepbrain/src/main.rs b/backend/crates/apps/qip-deepbrain/src/main.rs
+index 7bdeeb8..338deb8 100644
+--- a/backend/crates/apps/qip-deepbrain/src/main.rs
++++ b/backend/crates/apps/qip-deepbrain/src/main.rs
+@@ -735,6 +735,18 @@ fn run() -> Result<()> {
+     let refetch_every = qip_deepbrain::connectors::refetch_every(&|name| std::env::var(name).ok())
+         .map_err(configuration)?;
+     evolution = evolution.with_refetch(refetch_every);
++    // The Source Manifest Registry (R12-DATA-8014): every manifest a
++    // connector arm accepts is also written to Spanner when a database is
++    // named; none named is off, and half a name stops the process here.
++    if let Some(sink) = qip_deepbrain::manifest_registry::from_lookup(
++        &|name| std::env::var(name).ok(),
++        clock.clone(),
++    )
++    .map_err(configuration)?
++    {
++        println!("  manifest registry: accepted source manifests are kept in Spanner");
++        evolution = evolution.with_manifest_sink(sink);
++    }
+     // How often each connector is scored on incremental information gain
+     // and realised contribution against the own stream (R12-DATA-2022,
+     // 2025, 1105); on by default (R12-EXPAND-6027, R12-EVID-8108), and an explicit 0
+diff --git a/backend/crates/apps/qip-deepbrain/src/manifest_registry.rs b/backend/crates/apps/qip-deepbrain/src/manifest_registry.rs
+new file mode 100644
+index 0000000..f092274
+--- /dev/null
++++ b/backend/crates/apps/qip-deepbrain/src/manifest_registry.rs
+@@ -0,0 +1,232 @@
++//! The Source Manifest Registry as the deep brain's ingestion step uses it
++//! (R12-DATA-8014, GCP v2.1 p2 §2.1 Knowledge Persistence Invariant).
++//!
++//! `qip_storage::gcp::manifest_registry::SourceManifestRegistry` held a
++//! queryable row per original and had no caller: every manifest a connector
++//! arm accepted lived only in the bounded in-memory queue
++//! `EvolutionEngine::document_manifests`, so "what do we hold about this
++//! document" was answerable only until 256 later fetches pushed it out, and
++//! never after a restart. This module is the seam between that queue's
++//! producer and the registry.
++//!
++//! Off unless a deployment names a Spanner database, as the warehouse is: an
++//! environment with `enable_spanner` false has no database, and a registry
++//! configured against nothing would be a process that fails at its first
++//! fetch. A half-named target is refused rather than read as "off".
++
++use qip_core::error::{Error, Result};
++use qip_financial::manifest::SourceManifest;
++use qip_storage::gcp::manifest_registry::SourceManifestRegistry;
++use std::sync::Arc;
++
++/// What registering one manifest did.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Registration {
++    /// A new row was written.
++    Written,
++    /// The registry already held this manifest.
++    Held,
++    /// The registry holds a different manifest for the same original: the
++    /// bytes at that address changed. The registry keeps what was first read
++    /// and the revision is journaled elsewhere (`SourceRevisionDetected`), so
++    /// ingestion goes on; the refusal's text is kept for the caller to count.
++    Revised(String),
++}
++
++/// Where accepted manifests are kept. A trait so the engine is tested without
++/// a database, as `Registration` is the same for the real registry.
++pub trait ManifestSink: Send + std::fmt::Debug {
++    fn register(&self, manifest: &SourceManifest) -> Result<Registration>;
++}
++
++impl ManifestSink for SourceManifestRegistry {
++    fn register(&self, manifest: &SourceManifest) -> Result<Registration> {
++        match SourceManifestRegistry::register(self, manifest) {
++            Ok(true) => Ok(Registration::Written),
++            Ok(false) => Ok(Registration::Held),
++            Err(Error::Denied(why)) => Ok(Registration::Revised(why)),
++            // Anything else — the store unreachable, a row that will not
++            // decode — is not a revision and is not swallowed: a manifest the
++            // platform could not keep is a Knowledge Persistence breach.
++            Err(other) => Err(other),
++        }
++    }
++}
++
++/// The sink a deployment asked for, or `None` when it asked for none; see
++/// [`qip_storage::gcp::manifest_registry::from_lookup`] for the variables.
++pub fn from_lookup(
++    lookup: &dyn Fn(&str) -> Option<String>,
++    clock: Arc<dyn qip_core::Clock>,
++) -> Result<Option<Arc<dyn ManifestSink>>> {
++    Ok(
++        qip_storage::gcp::manifest_registry::from_lookup(lookup, clock)?
++            .map(|registry| Arc::new(registry) as Arc<dyn ManifestSink>),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use qip_core::Timestamp;
++    use qip_storage::gcp::manifest_registry::{
++        DATABASE_VARIABLE, INSTANCE_VARIABLE, PROJECT_VARIABLE,
++    };
++    use std::collections::BTreeMap;
++    use std::sync::Mutex;
++
++    fn lookup(map: BTreeMap<&'static str, &'static str>) -> impl Fn(&str) -> Option<String> {
++        move |name| map.get(name).map(|v| (*v).to_string())
++    }
++
++    fn clock() -> Arc<dyn qip_core::Clock> {
++        Arc::new(qip_core::SystemClock)
++    }
++
++    /// The committed dev configuration names none of these variables
++    /// (`enable_spanner` is false), so the registry must be off and the
++    /// process must start. Premise first: the same lookup with the three set
++    /// is not `None`, so the `None` is the absence and not a reader that
++    /// always answers it.
++    #[test]
++    fn a_deployment_naming_no_database_runs_with_no_registry_and_a_half_named_one_is_refused() {
++        assert!(from_lookup(&|_| None, clock()).unwrap().is_none());
++        let half = lookup([(PROJECT_VARIABLE, "p")].into());
++        let error = from_lookup(&half, clock()).expect_err("half a target is refused");
++        assert!(
++            error.message().contains(INSTANCE_VARIABLE),
++            "{}",
++            error.message()
++        );
++        assert!(error.message().contains(DATABASE_VARIABLE));
++        let blank = lookup(
++            [
++                (PROJECT_VARIABLE, "p"),
++                (INSTANCE_VARIABLE, "  "),
++                (DATABASE_VARIABLE, "d"),
++            ]
++            .into(),
++        );
++        assert!(from_lookup(&blank, clock()).is_err(), "blank is not set");
++    }
++
++    fn v2() -> qip_financial::manifest::ManifestV2 {
++        qip_financial::manifest::ManifestV2::new(
++            None,
++            qip_contracts::governance::Entitlement::Granted {
++                dataset: "test".to_string(),
++                usage: qip_contracts::governance::Usage::Research,
++                expires_at: Timestamp::from_secs(4_000_000_000),
++            },
++            None,
++            Timestamp::from_secs(4_000_000_000),
++            "test-parser",
++            "1",
++            qip_financial::manifest::Refetch::Locator,
++        )
++        .expect("six well-formed fields")
++    }
++
++    pub(crate) fn manifest(locator: &str, bytes: &[u8]) -> SourceManifest {
++        SourceManifest::of(
++            "edgar",
++            locator,
++            Timestamp::from_secs(1_760_000_000),
++            bytes,
++            v2(),
++        )
++        .expect("a manifest")
++    }
++
++    /// A stand-in sink keyed like the registry: one row per original, a
++    /// different hash for the same original is a revision.
++    #[derive(Debug, Default)]
++    pub(crate) struct Recording(pub Mutex<BTreeMap<String, String>>);
++
++    impl ManifestSink for Recording {
++        fn register(&self, m: &SourceManifest) -> Result<Registration> {
++            let mut held = self.0.lock().unwrap();
++            let key = format!("{}|{}", m.source(), m.locator());
++            match held.get(&key) {
++                Some(hash) if hash == m.sha256() => Ok(Registration::Held),
++                Some(_) => Ok(Registration::Revised("changed".to_string())),
++                None => {
++                    held.insert(key, m.sha256().to_string());
++                    Ok(Registration::Written)
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn a_sink_answers_written_then_held_then_revised() {
++        let sink = Recording::default();
++        let first = manifest("https://sec.example/1", b"one");
++        assert_eq!(sink.register(&first).unwrap(), Registration::Written);
++        assert_eq!(sink.register(&first).unwrap(), Registration::Held);
++        let changed = manifest("https://sec.example/1", b"two");
++        assert!(matches!(
++            sink.register(&changed).unwrap(),
++            Registration::Revised(_)
++        ));
++    }
++
++    /// The engine's keep step is what `sense` runs for every manifest a
++    /// connector arm drains: a manifest the platform accepted reaches the
++    /// registry as well as the bounded queue, a repeat is held, a revision is
++    /// counted and does not stop ingestion, and a registry that cannot take
++    /// one stops it and leaves the queue without it.
++    ///
++    /// The failure prevented: manifests that lived only in the 256-entry
++    /// queue, gone after 256 later fetches or a restart.
++    ///
++    /// Mutation: delete the `sink.register` call in `keep_manifest` — the
++    /// registry holds nothing and the first assertion fails.
++    #[test]
++    fn an_accepted_manifest_reaches_the_registry_and_a_registry_failure_stops_ingestion() {
++        use crate::evolution::EvolutionEngine;
++        let sink = Recording::default();
++        let mut queue = std::collections::VecDeque::new();
++        let mut revisions = 0u64;
++        let one = manifest("https://sec.example/1", b"one");
++        EvolutionEngine::keep_manifest(&mut queue, Some(&sink), &mut revisions, one.clone())
++            .unwrap();
++        assert_eq!(
++            sink.0.lock().unwrap().len(),
++            1,
++            "the registry holds the manifest"
++        );
++        assert_eq!(queue.len(), 1);
++        EvolutionEngine::keep_manifest(&mut queue, Some(&sink), &mut revisions, one).unwrap();
++        assert_eq!(
++            sink.0.lock().unwrap().len(),
++            1,
++            "a repeat writes no second row"
++        );
++        assert_eq!(revisions, 0);
++        let changed = manifest("https://sec.example/1", b"two");
++        EvolutionEngine::keep_manifest(&mut queue, Some(&sink), &mut revisions, changed).unwrap();
++        assert_eq!(revisions, 1, "a changed original is counted, not fatal");
++
++        #[derive(Debug)]
++        struct Down;
++        impl ManifestSink for Down {
++            fn register(&self, _: &SourceManifest) -> Result<Registration> {
++                Err(Error::unavailable("spanner is unreachable"))
++            }
++        }
++        let before = queue.len();
++        let refused = EvolutionEngine::keep_manifest(
++            &mut queue,
++            Some(&Down),
++            &mut revisions,
++            manifest("https://sec.example/2", b"x"),
++        );
++        assert!(refused.is_err());
++        assert_eq!(queue.len(), before, "an unpersisted manifest is not queued");
++        // No sink: the queue alone, as every environment without a database.
++        EvolutionEngine::keep_manifest(&mut queue, None, &mut revisions, manifest("u", b"y"))
++            .unwrap();
++        assert_eq!(queue.len(), before + 1);
++    }
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index b82a914..174466d 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1580,6 +1580,16 @@ const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset be
+      that flips `enable_spanner`, and delete these entries with it.";
+ 
+ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
++    (
++        "qip-deepbrain",
++        "QIP_MANIFEST_SPANNER_INSTANCE",
++        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
++    ),
++    (
++        "qip-deepbrain",
++        "QIP_MANIFEST_SPANNER_DATABASE",
++        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
++    ),
+     (
+         "qip-deepbrain",
+         "QIP_MANIFEST_SPANNER_PROJECT",
