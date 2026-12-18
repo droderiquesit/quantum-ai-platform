@@ -7982,6 +7982,140 @@ fn the_paper_stage_refuses_a_spent_or_unreadable_release_standing_for_its_own_pl
     }
 }
 
+/// The `releaseStandingURL` the rendered `paper` Stage of `environment` carries.
+fn paper_release_standing_url(environment: &str) -> String {
+    let rendered = kargo_rendered(environment);
+    let stages = stages_by_name(&rendered);
+    let paper = &stages["paper"];
+    list_at(&paper.value, &["spec", "promotionTemplate", "spec", "vars"])
+        .into_iter()
+        .find(|v| text_at(v, &["name"]).as_deref() == Some("releaseStandingURL"))
+        .map(|v| text_at(v, &["value"]).unwrap_or_default())
+        .unwrap_or_else(|| panic!("{environment}'s paper Stage declares no releaseStandingURL var"))
+}
+
+#[test]
+fn the_dev_paper_stage_asks_the_api_address_the_console_is_given() {
+    // R12-OBS-9156 (decision 33.204): the dev Stage names a qip-api address, and
+    // it is the address the repository already commits for that service, not a
+    // new one. The failure this prevents is the original one: an empty address
+    // makes every promotion out of `paper` refuse for a reason a person reads
+    // as a missing deployment, and a typo in a hand-written address refuses
+    // for a reason nobody can find. Tying the Stage's value to the console's
+    // `QIP_API_BASE_URL` and to the RunService's own name leaves one place
+    // each is wrong.
+    let url = paper_release_standing_url("dev");
+    assert!(
+        url.starts_with("https://") && !url.ends_with('/'),
+        "dev's releaseStandingURL is an https base address with no trailing slash: `{url}`"
+    );
+    let portal = read("infrastructure/gitops/envs/dev/portal.yaml");
+    let documents = yaml::documents(&portal, "envs/dev/portal.yaml");
+    let console_address: Vec<String> = documents
+        .iter()
+        .flat_map(|doc| list_at(doc, &["spec", "template", "containers"]))
+        .flat_map(|container| list_at(container, &["env"]))
+        .filter(|entry| text_at(entry, &["name"]).as_deref() == Some("QIP_API_BASE_URL"))
+        .filter_map(|entry| text_at(entry, &["value"]))
+        .collect();
+    assert_eq!(
+        console_address.len(),
+        1,
+        "premise: the dev portal declares QIP_API_BASE_URL exactly once"
+    );
+    assert_eq!(
+        url, console_address[0],
+        "the Stage asks the address the console is given for the same service"
+    );
+    let api = read("infrastructure/gitops/envs/dev/api.yaml");
+    let service = yaml::documents(&api, "envs/dev/api.yaml")
+        .iter()
+        .find_map(|doc| {
+            (text_at(doc, &["kind"]).as_deref() == Some("RunService"))
+                .then(|| text_at(doc, &["metadata", "name"]))
+                .flatten()
+        })
+        .expect("premise: dev declares the api RunService");
+    assert!(
+        url.starts_with(&format!("https://{service}-")),
+        "`{url}` is not an address of the RunService `{service}`"
+    );
+    // No other environment is given an address by this row: test, stage and
+    // prod have no qip-api this tree can name that a control plane reaches, and
+    // an address written for them would be invented.
+    for other in ["test", "stage", "prod"] {
+        assert_eq!(
+            paper_release_standing_url(other),
+            "",
+            "{other}'s releaseStandingURL stays empty, which refuses; an address no record states is not invented"
+        );
+    }
+}
+
+#[test]
+fn the_token_the_release_route_checks_is_delivered_to_qip_api_as_a_mounted_file() {
+    // R12-OBS-9156 (decision 33.205): "Delivery: a mounted file, never an
+    // environment variable." The route's check is qip-api's bearer
+    // authentication of the Monitor credential
+    // (qip-api/tests/release_routes.rs::release_route_refuses_a_missing_token),
+    // so the delivery that matters in the tree is that credential's: the
+    // process reads QIP_TOKEN_MONITOR_FILE, the path sits inside a volume
+    // mount, and that volume is a Secret Manager secret, not a literal. A bare
+    // QIP_TOKEN_MONITOR would put the token in /proc/<pid>/environ and every
+    // crash dump.
+    let api = read("infrastructure/gitops/envs/dev/api.yaml");
+    let documents = yaml::documents(&api, "envs/dev/api.yaml");
+    let service = documents
+        .iter()
+        .find(|doc| text_at(doc, &["kind"]).as_deref() == Some("RunService"))
+        .expect("premise: dev declares the api RunService");
+    let containers = list_at(service, &["spec", "template", "containers"]);
+    assert!(!containers.is_empty(), "premise: the service has containers");
+    let mut file_variable = None;
+    for container in &containers {
+        for entry in list_at(container, &["env"]) {
+            let name = text_at(entry, &["name"]).unwrap_or_default();
+            assert_ne!(
+                name, "QIP_TOKEN_MONITOR",
+                "the monitor token is never an environment value"
+            );
+            if name == "QIP_TOKEN_MONITOR_FILE" {
+                assert!(
+                    entry.get("valueFrom").is_none(),
+                    "the path is a literal, the token is behind it"
+                );
+                file_variable = text_at(entry, &["value"]);
+            }
+        }
+    }
+    let path = file_variable.expect("dev's api reads QIP_TOKEN_MONITOR_FILE");
+    let mounts: Vec<(String, String)> = containers
+        .iter()
+        .flat_map(|container| list_at(container, &["volumeMounts"]))
+        .filter_map(|mount| Some((text_at(mount, &["name"])?, text_at(mount, &["mountPath"])?)))
+        .collect();
+    let (volume, _) = mounts
+        .iter()
+        .find(|(_, mount)| path.starts_with(&format!("{mount}/")))
+        .unwrap_or_else(|| panic!("`{path}` is not inside any volume mount of the api: {mounts:?}"));
+    let volumes = list_at(service, &["spec", "template", "volumes"]);
+    let source = volumes
+        .iter()
+        .find(|v| text_at(v, &["name"]).as_deref() == Some(volume.as_str()))
+        .unwrap_or_else(|| panic!("the api mounts `{volume}` and declares no such volume"));
+    assert_eq!(
+        text_at(source, &["secret", "secretRef", "external"]).as_deref(),
+        Some("qip-token-monitor-dev"),
+        "the mounted file is the Secret Manager secret, not a literal"
+    );
+    let default_mode = text_at(source, &["secret", "defaultMode"]);
+    assert_eq!(
+        default_mode.as_deref(),
+        Some("256"),
+        "the token file is owner-read-only (0400)"
+    );
+}
+
 #[test]
 fn the_ceiling_the_paper_check_reads_is_paper_trading_in_every_manifest_it_could_roll_out() {
     // The other side of the check: the committed manifests satisfy it. Run

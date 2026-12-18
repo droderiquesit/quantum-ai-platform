@@ -273,3 +273,71 @@ fn the_plaintext_probe_bytes_in_the_script_are_the_bytes_the_mtls_test_sends() {
         "every other reply does not fail the check: {arms:?}"
     );
 }
+
+/// `scripts/post-deploy/release-standing.sh` (R12-OBS-9156) asks the planes
+/// the `paper` Stage asks, at the route qip-api serves, with the statuses the
+/// route answers, and never prints a credential.
+///
+/// The failure this prevents: a post-deploy check naming a plane the kernel
+/// does not declare would answer 404 and read as a healthy refusal, or one
+/// asking a path the route does not serve would pass against nothing. Each
+/// property below is one edit from false.
+///
+/// Mutations (recorded in docs/blueprint/lanes/wave1204-B133-release.json):
+/// renaming `portfolio` to `portfolios` in the loop, changing the 409 branch's
+/// expected status, and adding `echo "$token"` each fail this test.
+#[test]
+fn the_release_standing_post_deploy_check_asks_the_planes_and_route_the_stage_does() {
+    let script = read("scripts/post-deploy/release-standing.sh");
+    let declared = qip_kernel::blueprint_objectives::release_planes();
+    let line = script
+        .lines()
+        .find(|l| l.trim_start().starts_with("for plane in "))
+        .expect("premise: the script loops over the planes the freight carries");
+    let planes: BTreeSet<&str> = line
+        .trim_start()
+        .trim_start_matches("for plane in ")
+        .trim_end_matches("; do")
+        .split_whitespace()
+        .collect();
+    assert_eq!(
+        planes,
+        BTreeSet::from(["kernel", "portfolio"]),
+        "the script asks the planes qip-images carries (the gitops suite's FREIGHT_PLANES)"
+    );
+    for plane in &planes {
+        assert!(declared.contains(*plane), "`{plane}` is not declared: {declared:?}");
+    }
+    assert!(
+        !declared.contains("no-such-plane"),
+        "premise: the undeclared plane the script asks is undeclared"
+    );
+    assert!(
+        script.contains(r#""${API_URL}/api/v1/release/$1""#),
+        "the script asks the route qip-api serves"
+    );
+    for (expected, what) in [
+        ("= 401 ]", "no token"),
+        ("= 200 ]", "a carried plane"),
+        ("= 404 ]", "an undeclared plane"),
+        ("= 409 ]", "a spent plane"),
+    ] {
+        assert!(script.contains(expected), "the script never expects {what}");
+    }
+    assert!(
+        script.contains("X-Serverless-Authorization") && script.contains("-H \"Authorization: Bearer ${token}\""),
+        "the identity token and the app token ride different headers"
+    );
+    for line in script.lines().filter(|l| !l.trim_start().starts_with('#')) {
+        assert!(
+            !(line.contains("echo") && (line.contains("$token") || line.contains("$identity"))),
+            "the script prints a credential: `{line}`"
+        );
+    }
+    let parsed = std::process::Command::new("bash")
+        .arg("-n")
+        .arg(root().join("scripts/post-deploy/release-standing.sh"))
+        .status()
+        .expect("bash runs");
+    assert!(parsed.success(), "the script does not parse");
+}
