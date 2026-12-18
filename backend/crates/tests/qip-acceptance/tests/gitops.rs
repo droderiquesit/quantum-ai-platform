@@ -9370,7 +9370,7 @@ fn the_replay_gate_is_a_stated_manual_step_and_only_freight_from_a_commit_whose_
         .lines()
         .skip_while(|line| line.trim_end() != "  simulation-gate:")
         .skip(1)
-        .take_while(|line| !(line.starts_with("  ") && !line.starts_with("   ")))
+        .take_while(|line| !line.starts_with("  ") || line.starts_with("   "))
         .collect::<Vec<_>>()
         .join("\n");
     for suite in ["tick_replay", "replay_queue_and_unwind"] {
