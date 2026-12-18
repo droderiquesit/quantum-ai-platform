@@ -2099,6 +2099,22 @@
           "append on non-log fields": "eccfde79",
           "negative honest fill": "eccfde79"
         }
+      },
+      "round_r72": {
+        "claim": "DEPLOY-READY",
+        "commits": {
+          "closed rule, deref set, fixtures": "f694351e",
+          "clippy doc fix": "445ce33d"
+        },
+        "mutations": [
+          "open list (push only): fired",
+          "deref arm dropped: fired",
+          "push as reader: fired",
+          "handoff short-circuit: fired",
+          "get not a reader: fired",
+          "struct-literal precision off: fired (real-tree test)"
+        ],
+        "notes": "FIELD_READERS allow-list replaces the store-name list; JOURNAL_FIELDS = event_log, journal; struct-literal field precision for locals. f694351e's message wrongly said clippy was clean; 445ce33d fixes and says so."
       }
     },
     {
@@ -2133,8 +2149,7 @@
         "owner apply of infrastructure/fleet",
         "infra.yml up for dev",
         "deploy.yml for dev",
-        "infra.yml apps for dev",
-        "enable networkmanagement.googleapis.com where no broker or ledger is declared"
+        "infra.yml apps for dev"
       ],
       "round_69": {
         "build_work_commits": {
@@ -2142,6 +2157,23 @@
           "row states unapplied preconditions as release_step_acts": "this lane JSON",
           "grep shape for every committed RunService plus alias fixture": "e6a02308"
         }
+      },
+      "round_r72": {
+        "claim": "POST-DEPLOY-CHECK",
+        "commits": {
+          "API on in every env, tftest, register text, acceptance check": "7362c9f8"
+        },
+        "mutations": [
+          "root condition reverted: tftest fails",
+          "hand enable line restored: acceptance fails",
+          "root condition reverted: acceptance fails"
+        ],
+        "release_step_acts": [
+          "owner apply of infrastructure/fleet",
+          "infra.yml up for dev (now also enables networkmanagement.googleapis.com)",
+          "deploy.yml for dev",
+          "infra.yml apps for dev"
+        ]
       }
     },
     {
@@ -2296,6 +2328,49 @@
         "deploy"
       ],
       "decision_33_355": "The apps/qip-deepbrain change in 710634bb is held out of the tree as a patch file; the row is ready to release only with that patch applied."
+    },
+    {
+      "id": "R12-GCP-9120",
+      "claim": "DEPLOY-READY",
+      "reason": "Every terraform apply in infra.yml is judged by a change window, read across chained and continued commands, and no other workflow applies terraform. The release act is git apply of B11's patch (33.161). Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in the three roots, and the Cell and Determinism::Required types are untouched; nothing here places an order.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/infra_change_window.rs"
+      ],
+      "caller": "cargo test -p qip-acceptance --test infra_change_window",
+      "tests": [
+        "every_terraform_apply_in_infra_yml_follows_a_change_window_judgement_of_its_plan",
+        "an_ungated_apply_chained_or_continued_onto_a_step_is_refused",
+        "no_workflow_other_than_infra_yml_applies_terraform",
+        "teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement",
+        "teardowns_pre_plan_acts_delete_no_core_resource_type"
+      ],
+      "mutations": [
+        "first command only: fired",
+        "no continuation join: fired",
+        "drift.yml gains tf apply: fired",
+        "teardown state rm and plan swapped: fired",
+        "checker (a) dropped: in-test Spanner and network deletes admitted, fired",
+        "checker (c) dropped: in-test pre-plan apply admitted, fired",
+        "state-rm loop exemption removed: looped core address refused, fired",
+        "core-type check removed: plain core address admitted, fired",
+        "in-test copies of infra.yml with gcloud spanner databases delete, gcloud compute networks delete, and a tf apply before the plan: each refused"
+      ],
+      "commands": [
+        "infra_change_window: 4 passed",
+        "release_step_patches: 44 passed"
+      ],
+      "commits": {
+        "all three items": "8e68f221"
+      },
+      "decisions_proposed": [],
+      "deploy_step": "33.161: git apply docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch",
+      "post_deploy_check": null,
+      "remaining": "the patch apply (33.161)",
+      "waits_on": [],
+      "release_step_acts": [
+        "apply the B11 GCP-9120 patch"
+      ],
+      "decision": "33.356: teardown's pre-plan acts are exempt from the change-window judgement only because none changes a core resource (gcloud deletes only Cloud Run services and GKE clusters; state rm leaves the resource standing); the exemption lapses when a pre-plan act could delete a core type, which teardowns_pre_plan_acts_delete_no_core_resource_type refuses"
     }
   ],
   "gates": [
