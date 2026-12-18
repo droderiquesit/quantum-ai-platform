@@ -2297,3 +2297,163 @@ reviewer refused.
 
   Review: none needed. It keeps the guard where its decision is. Rows:
   R12-MESH-1018, R12-MESH-1072, R12-MESH-1075, R12-MESH-1190.
+
+- **33.355** Lane B23's change to the deep brain's composition root moves
+  as a patch file. It does not enter the tree.
+  - The change adds `Operations::journalled_against_reviewed` to
+    `apps/qip-deepbrain/src/operations.rs`. It also adds a test in
+    `apps/qip-deepbrain/tests/runbook_set.rs`. The test proves the
+    journalled node refuses to build against a digest the shipped runbook
+    set does not hold.
+  - 33.333 makes `apps/*/src` editable by no agent. The lane committed the
+    change there anyway (`710634bbe`). The integration merge held both
+    files at the integration head.
+  - The change is kept, not dropped, in
+    `docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch`.
+    `git apply --check` passes on the merged tree.
+  - R12-OBS-9074 is ready to release only with that patch applied at the
+    release step. Its readers judge the row against the patched tree.
+  - Lane B23 is told that `apps/*/src` changes go to a patch file from
+    the start.
+
+  Review: none needed. It keeps the 33.333 boundary and loses no work.
+  Row: R12-OBS-9074.
+
+- **33.356** The change-window judgement does not judge teardown's pre-plan
+  acts. The exemption holds only while none of those acts changes a core
+  resource in the cloud.
+  - `infra.yml`'s teardown deletes the Cloud Run services and the GKE
+    cluster, then takes the undeletable resources out of state. Only after
+    that can it render the destroy plan. The change window judges a
+    rendered plan, and a destroy plan is refused while those resources are
+    in state, so the order cannot be reversed. Lane B23 pinned it with
+    `teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement`.
+  - R12-GCP-9120's window covers core resources:
+    `core_resource_types` in `infrastructure/change-windows.json`. Neither
+    `google_cloud_run_v2_service` nor `google_container_cluster` is one.
+  - `state rm` changes Terraform's record and leaves the resource standing,
+    even when the resource is a core type declared `prevent_destroy`.
+  - Every core resource the teardown destroys is in the destroy plan, and
+    the window judges that plan before the apply.
+  - The exemption lapses as soon as a pre-plan act could delete a core
+    type. Lane B23 adds a test that refuses such an act:
+    `teardowns_pre_plan_acts_delete_no_core_resource_type`, mutation-verified.
+  - Teardown stays a human dispatch, and `infra.yml` still refuses prod.
+
+  Review: none needed. It narrows a claim to what the window can judge and
+  pins the boundary with a test. Row: R12-GCP-9120.
+
+- **33.357** Dev runs three fabric brokers. This settles 33.121's deferred
+  item 3 for dev's count only.
+  - 33.123 already priced the brokers: USD 190 a month each at the module's
+    default shape, so dev's three cost USD 570. 33.121 had deferred the count
+    "until priced with a ceiling", and 33.123 is that price.
+  - Lane B28's `wave1204-B28-R12-FABRIC-8076-quorum-protected.patch` declares
+    three brokers in dev's broker block. That is the count a quorum
+    acknowledgement needs to survive one broker's loss, and it is the count
+    33.123 lists for dev.
+  - Utilisation figures stay deferred under 33.121. They come from the
+    deployed brokers, and `scripts/post-deploy/fabric-quorum.sh` reads them.
+  - Nothing is spent until the owner deploys. The patch's comment says how
+    to strike back to one broker.
+  - `managed_log.spanner_database` stays OWNER-FILLS. The managed log's
+    database, its grant and the broker's Spanner egress stay with
+    R12-FABRIC-7136.
+
+  Review: none needed. It applies a price the owner already recorded. Rows:
+  R12-FABRIC-8076.
+
+- **33.358** Lane B81's draft ADR for qip-ledgerd's deployed store is
+  numbered ADR 0758, Proposed, for the owner. The draft was
+  `docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md`.
+  - Lanes do not allocate ADR numbers. The register's highest index row
+    was 0757, so the next number is 0758.
+  - Its status stays Proposed. Accepting it, which amends ADR 0530 decision
+    6, ADR 0010's qip-ledgerd row and ADR 0720 decisions 2 and 3, is the
+    owner's act at the release step.
+
+  Review: none needed. It numbers a draft and changes no decision. Rows:
+  R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-CAPITAL-4087.
+
+- **33.359** A capital-fabric transfer is booked only on a statement, and
+  funding a mandate takes the capital-class attested key. Both rulings are
+  lane B25's proposals, adopted as the more restrictive reading.
+  - A transfer is booked as `OperationKind::Transfer` only when a venue or
+    custodian statement line says the movement happened. ADR 0153 decision
+    3 states the same rule for margin.
+  - A gate-admitted `TransferIntent` is an approval, not a movement. It is
+    never booked. Booking a simulated transfer from an admitted intent
+    would put an unobserved movement in the ledger, so that reading is
+    rejected.
+  - Until a venue states a transfer, no producer is written.
+    R12-LEDGER-5010's transfer half stays partial on that stated reason.
+  - `Platform::fund_user_as` is the only funding entry point a deployed
+    process reaches. It requires the capital-class attested key, so one
+    operator's bearer token never funds a mandate. Making funding an
+    operational-class act would be a change to the class in
+    `attested_intent`'s funding arm, and needs a new decision.
+  - The funding route reaches `qip-api` only through
+    `wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`,
+    which a person applies at the release step (33.333).
+
+  Review: none needed. Both rulings narrow what may be booked or who may
+  fund. Rows: R12-LEDGER-5010, R12-RISK-4112, R12-RISK-4114, R12-RISK-4115.
+
+- **33.360** The quote gate admits a quote, a trade or a bar close as an
+  observed price. It records a finding whenever it admits on anything but a
+  quote. This rules on lane B27's first proposal for R12-RISK-4096.
+  - A bar close says a trade happened inside the bar. It does not say a
+    quote stands now. So it is not proof of quote availability, and the
+    gate does not treat it as one.
+  - A quote-only gate would refuse every order on the bar-fed instruments
+    production carries. The row's check accepts "a deterministic limit or
+    a recorded finding", so the gate keeps both halves:
+    - it refuses when the snapshot holds no observed price at all;
+    - it records a finding, naming the instrument and the kind of
+      evidence, whenever it admits on a trade or a bar.
+  - The 134 kernel tests B27's gate refused are fixtures whose snapshot
+    holds no observed price. A lane seeds those fixtures with an observed
+    price. It changes no assertion, and it records any test whose premise
+    the seeding changes.
+  - The gate applies only after that lane's tests pass on the seeded
+    fixtures. B27's diff,
+    `wave1204-B27-R12-RISK-4096-quote-gate.wip.diff`, is the starting
+    point.
+
+  Review: none needed. It refuses what was admitted and records what was
+  silent. Rows: R12-RISK-4096.
+
+- **33.361** Synthetic tail worlds must lie outside the library on the books
+  the test builds, and the composition roots apply the joint-tail reserve.
+  This adopts both of lane B27's proposals for R12-RISK-4116, as the
+  tightening readings.
+  - B27 measured synthetic-1 and synthetic-2 on two books: 0.089 and
+    0.075 of equity on the first, 0.175 and 0.188 on the second. The
+    library's worst scenario on the same books is 0.121 and 0.241, so
+    neither synthetic world is "outside the library's bounds".
+  - The lower bound of `SYNTHETIC_AMPLIFICATION` in `qip-survival`'s
+    `tail.rs` (now 1.25) rises to the least value at which every
+    synthetic world loses more than the library's worst scenario on both
+    books. The lane states that value and the measurement in the test.
+    The upper bound stays at least the lower.
+  - `Platform::set_joint_tail_reserve_applied(true)` is called by every
+    composition root that builds a `Platform`, through a patch under
+    33.333.
+  - Both changes withhold more capital and ease nothing. Redefining
+    "outside the library" as the joint world alone would narrow the row
+    to fit the code, and is rejected.
+
+  Review: none needed. Both raise the reserve. Rows: R12-RISK-4116.
+
+- **33.362** Signed ledger exports go to their own retention-locked bucket,
+  which the ledger owns. They do not go under a prefix of the evidence
+  bucket. This rules on lane B27's proposal for R12-LEDGER-8141.
+  - Only `qip-ledgerd`'s service account may write to the bucket, as an
+    object creator: no delete and no overwrite. That keeps the ledger's
+    grant off the evidence bucket, the narrower of the two IAM readings.
+  - The retention lock matches the evidence bucket's seven years, so an
+    export is kept as long as the evidence that cites it.
+  - The bucket is declared in Terraform with the export job's wiring.
+    Nothing is created or billed until the owner deploys.
+
+  Review: none needed. It narrows a grant. Rows: R12-LEDGER-8141.

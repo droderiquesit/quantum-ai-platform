@@ -36,7 +36,7 @@ and its reader have run.
 - **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step: `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, applied after `node-enable-newyork-1-protected.patch` and `wave1204-B82-R12-EXEC-5075-protected.patch` (the R12-SEC-9128 section below gives the order). Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Order (decision 33.305): docs/blueprint/lanes/node-enable-newyork-1-protected.patch goes after docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113). Rows: R12-ARCH-9014, R12-OBS-9159.
 - **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
-- **33.17** Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner; new ADR and index row. Rows: R12-ARCH-7135.
+- **33.17** Apply qip-ledgerd deploy matrix and dev tfvars patch: .github/workflows/deploy.yml matrix entry for qip-ledgerd; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner; new ADR and index row. The matrix entry, ADR 0010's row and amendment, infrastructure.rs's exclusions and dev's ledgerd `boot_image` (OWNER-FILLS, the self-link the bake prints) are `docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch`, applied after `node-enable-newyork-1-protected.patch`, `wave1204-B82-R12-EXEC-5075-protected.patch`, `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch` (33.14, whose matrix and exclusion hunks it follows) and `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` (whose `ledgerd` block it edits), in that order; `git apply --check` passes on that chain and qip-acceptance `release_step_patches` holds the order. Post-deploy check for R12-LEDGER-5006: after a desk purchase reaches the deployed ledger, `GET <ledgerd>:8090/api/v1/ledger/obligations?unit=USD&as_of=<now>` from inside the ledger trust zone returns `pending_payables` above zero, and zero after the venue's Settled. Rows: R12-ARCH-7135, R12-LEDGER-5006.
 - **33.19** Accept ADR amending ADR 0183 (non-listed asset classes): Amendment text for ADR 0183 and status line of ADR 0719 (existing ADR files, protected), in the release step. Rows: R12-ASSET-1015.
 - **33.20** Accept ADR 0756: docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch (ADR file and index row), status line Accepted. Rows: R12-ASSET-1160.
 - **33.21** Apply patch wave1204-B21-R12-ASSET-1160: wave1204-B21-R12-ASSET-1160-protected.patch applied as part of the release step. Rows: R12-ASSET-1160.
@@ -105,7 +105,7 @@ and its reader have run.
 - **33.118** Accept ADR amending ADR 0192 d1: Amendment recorded as a new ADR; index row and status line in the release patch (ADR 0192 itself is not edited). Rows: R12-EXPAND-1014.
 - **33.119** Accept ADR amending ADR 0193 d3: New amending ADR; index row and status line in the release patch. Rows: R12-EXPAND-6066.
 - **33.120** Accept ADR amending ADR 0346 decision 5: New amending ADR; index row and status line in the release patch. Rows: R12-EXPAND-6067.
-- **33.121** Accept and fund Spanner (ledger store / managed log) ADR: infrastructure/environments/{dev,test,stage,prod}/terraform.tfvars: enable_spanner, ledgerd, event_fabric_broker with three addresses, trust_zones["ledger"], standby_enabled only after the node deploy. infrastructure/terraform/variables.tf: spanner max processing units default 1000. docs/adr/README.md row and the new ADR's Accepted status line. A superseding record for ADR 0035 and ADR 0684's backup figure as new ADRs. Image bake step in .github/workflows if one is needed. Rows: R12-ARCH-8029, R12-COVERAGE-7192, R12-DATA-8014, R12-DATA-9052, R12-DATA-9185, R12-FABRIC-10027, R12-FABRIC-10161, R12-FABRIC-10178, R12-FABRIC-7011, R12-FABRIC-7035, R12-FABRIC-7054, R12-FABRIC-7136, R12-FABRIC-8027, R12-FABRIC-8073, R12-FABRIC-8075, R12-FABRIC-8076, R12-FABRIC-8080, R12-FABRIC-8085, R12-FABRIC-8086, R12-FABRIC-8091, R12-FABRIC-8092, R12-FABRIC-8096, R12-FABRIC-9118, R12-FABRIC-9182, R12-GCP-8037, R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-10179, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140, R12-OBS-9146, R12-REFLEX-10024, R12-RES-10152, R12-RES-7112, R12-RES-8038, R12-RES-8103, R12-RES-9168, R12-RES-9169.
+- **33.121** Accept and fund Spanner (ledger store / managed log) ADR: infrastructure/environments/{dev,test,stage,prod}/terraform.tfvars: enable_spanner, ledgerd, event_fabric_broker with three addresses, trust_zones["ledger"], standby_enabled only after the node deploy. infrastructure/terraform/variables.tf: spanner max processing units default 1000. docs/adr/README.md row and the new ADR's Accepted status line. A superseding record for ADR 0035 and ADR 0684's backup figure as new ADRs. Image bake step in .github/workflows if one is needed. The dev quorum hunk (three brokers in us-east4-a/b/c and `managed_log`) is `docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch`, applied after node-enable, EXEC-5075 and B23's broker, fabric-token and broker-reflex patches. Its `managed_log.spanner_database` is an OWNER-FILLS placeholder the module refuses, until R12-FABRIC-7136 (a)-(c) create the managed log's database, grant and broker egress; the broker count (item 3) stays the owner's, at USD 190/month per broker (33.123). Post-deploy check: `scripts/post-deploy/fabric-quorum.sh` (each committed quorum acknowledgement is matched by a `fabric_batches` row). Rows: R12-ARCH-8029, R12-COVERAGE-7192, R12-DATA-8014, R12-DATA-9052, R12-DATA-9185, R12-FABRIC-10027, R12-FABRIC-10161, R12-FABRIC-10178, R12-FABRIC-7011, R12-FABRIC-7035, R12-FABRIC-7054, R12-FABRIC-7136, R12-FABRIC-8027, R12-FABRIC-8073, R12-FABRIC-8075, R12-FABRIC-8076, R12-FABRIC-8080, R12-FABRIC-8085, R12-FABRIC-8086, R12-FABRIC-8091, R12-FABRIC-8092, R12-FABRIC-8096, R12-FABRIC-9118, R12-FABRIC-9182, R12-GCP-8037, R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-10179, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140, R12-OBS-9146, R12-REFLEX-10024, R12-RES-10152, R12-RES-7112, R12-RES-8038, R12-RES-8103, R12-RES-9168, R12-RES-9169.
 - **33.122** Accept ADR moving P2 above RF1: docs/adr/0111 status/amendment line (existing ADR); the new ADR number is claimed in the shared index by the orchestrator. Rows: R12-FABRIC-10178, R12-FABRIC-8093.
 - **33.124** Set event_fabric_broker in prod tfvars: infrastructure/environments/prod/terraform.tfvars: event_fabric_broker (5 addresses, 3 zones, managed_log), trust_zones["control-fabric"], enable_spanner=true, spanner_min/max_processing_units=1000. Rows: R12-FABRIC-8004, R12-FABRIC-8096.
 - **33.125** State fabric SRV resolver address: If fabric_087's expected list lives in a guard suite, a protected patch adds the four names to it. Rows: R12-FABRIC-10016.
@@ -131,11 +131,11 @@ and its reader have run.
 - **33.155** Accept ADR amending ADR 0118 (engineering and security planes): docs/adr/0118 amendment line. Rows: R12-GCP-8051.
 - **33.156** Amend ADR 0113 section 4: docs/adr/0113 s4 amendment line. Rows: R12-GCP-8051.
 - **33.158** Choose which object is the risk envelope: infrastructure/environments/dev/terraform.tfvars only if the floor is set there rather than in catalogue.tf. Rows: R12-GCP-8106.
-- **33.161** Apply infra.yml destroy-window patch: infra.yml destroy-window patch. Rows: R12-GCP-9120.
+- **33.161** Apply infra.yml destroy-window patch: `git apply docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch` (infra.yml and its guard pin `scripts/agent-guard-pins/infra.yml.txt`). Rows: R12-GCP-9120.
 - **33.163** Choose how asset_changes sink becomes readable (with 33.303 and 33.304): apply docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch. It carries the topic retention and the one subscription in audit-logs.tf, blueprint_arch's ALLOWED_PUBSUB_RESOURCES admitting that subscription, the asset-change-sink harness, dev's `pam_entitlements["asset-change-reader"]`, and (decision 33.312) a `pam_entitlements` validation in variables.tf refusing a requester or approver at a `gserviceaccount.com` address with its two refusals planned in tests/pam.tftest.hcl. Then make one mechanical copy, the same kind as 33.298's access-policy number. Apply `infrastructure/foundation` first (it creates qip-security-readers and qip-security-approvers) and copy its outputs `security_readers_group` and `security_approvers_group` into dev's entry in place of `group:QIP_SECURITY_READERS` and `group:QIP_SECURITY_APPROVERS`. Dev's plan refuses the placeholders until then. qip-acceptance `the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans` holds the entry to the harness. Decision 33.312: enable `privilegedaccessmanager.googleapis.com` by hand beside `cloudasset` and `bigquery` (deploy brief step 3), and run `scripts/require-enabled-apis.sh <dev project> cloudasset.googleapis.com bigquery.googleapis.com privilegedaccessmanager.googleapis.com` before `infra.yml up`; it refuses while any is off. The infra identity's role `qipInfraEntitlements_dev` (modules/cicd, `infra_entitlements`) lands through the root's `module "cicd"`. Who applies it and when: the infra identity can create and bind it itself, because it holds `roles/iam.roleAdmin` and `roles/resourcemanager.projectIamAdmin`, so the same `up` that creates the entitlement creates the role. That races IAM propagation the way `qipInfraWarehouseFeeds` did: a 403 on the entitlement create can stop that `up` once, and a re-dispatch passes. To avoid the race, the owner applies once with `scripts/bootstrap-deploy.sh dev`, whose identity holds owner, before the first `infra.yml up` that carries this patch. Cost (decision 33.163, priced in the deploy brief): the 7-day retention of qip-dev-asset-changes and qip-dev-asset-changes-security has a ceiling of USD 4/month, expected under USD 0.05. PAM service agent (decision 33.323): the foundation apply above also grants service-org-<organisation number>@gcp-sa-pam.iam.gserviceaccount.com roles/privilegedaccessmanager.serviceAgent on the dev project (`pam_service_agent`); if that binding is refused naming a member that does not exist, run "Set up PAM" for the dev project in the console once and apply the foundation again. Post-deploy checks: (1) `gcloud pam entitlements describe asset-change-reader --location=global --project=<dev>` shows roles/pubsub.subscriber, requesters exactly security_readers_group and approvers exactly security_approvers_group (a SERVICE_DISABLED error: enable the API and re-dispatch up; a 403 on privilegedaccessmanager.entitlements.*: the infra identity lacks qipInfraEntitlements_dev, re-dispatch up once for propagation or apply with scripts/bootstrap-deploy.sh dev; never grant an admin role to clear either). (2) `gcloud asset feeds list --project=<dev>` shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, `gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1`, as the infra identity, receives an asset-change message; quote its asset name. (4) Decision 33.322: `scripts/security-group-members.sh qip-security-readers@<domain> qip-security-approvers@<domain>` exits 0, listing only people; it exits 1 naming any gserviceaccount.com member, case-folded, any service-account member, and any nested group it cannot expand. Re-run it whenever either group's membership changes. Rows: R12-GOV-10005.
 - **33.166** Narrow decision 35 so planner roles lose merge rights: scripts/agent-policy.json integrator role; .github/rulesets/main-integrity.json and main-review.json POSTed by the owner. Rows: R12-GOV-9067.
 - **33.168** Apply patch l5-edge-GOV-9075: l5-edge-GOV-9075.patch Rows: R12-GOV-9075.
-- **33.169** Decide store for deployed qip-ledgerd: docs/adr/0720 status Proposed to Accepted; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner, spanner units, QIP_LEDGERD_URL; deploy.yml and image.yml entries. Rows: R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047.
+- **33.169** Decide store for deployed qip-ledgerd: docs/adr/0720 status Proposed to Accepted; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner, spanner units, QIP_LEDGERD_URL; deploy.yml and image.yml entries. Rows: R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5006, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047.
 - **33.170** Apply enable_spanner tfvars patch: infrastructure/environments/dev/terraform.tfvars. Release order for dev's tfvars: (1) docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, then (2) docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch, which sets the 33.173 backup schedule true. The module refuses that without step 1. qip-acceptance `the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on` applies them in this order. Rows: R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140.
 - **33.171** Amend ADR 0130 decision 5: docs/adr/0130 decision 5 amendment line. Rows: R12-LEDGER-1197.
 - **33.173** Approve Spanner backup retention and cost: docs/adr/0684 amendment line, root variables.tf `spanner_backup_schedule`, root main.tf wiring and dev's backup flip, all in docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch, which sets dev's `spanner_backup_schedule = true` and is step 2 of the 33.170 order. The owner approves the USD 210/month ceiling inside the deploy decision (33.300). Rows: R12-LEDGER-8140.
@@ -160,6 +160,7 @@ and its reader have run.
 - **33.197** Approve ADR 0033 IAP posture: ADR 0033 status line; infrastructure IAP wiring in the release step. Rows: R12-OBS-7017.
 - **33.198** Choose wallet statement or mesh for objective: docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch (observability.md rule text) applied in the release step. Rows: R12-OBS-7127.
 - **33.201** Accept ADR 0683: docs/adr/0683 status line to Accepted (existing ADR file, protected). Rows: R12-OBS-9074.
+- **33.355** Apply the deep brain's journalled-build patch: `git apply docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch` (apps/qip-deepbrain src and test, held out of the tree under 33.333), then `cargo test -p qip-deepbrain --test runbook_set`. Rows: R12-OBS-9074.
 - **33.203** Set strategy_plan_path in dev tfvars: infrastructure/environments/dev/terraform.tfvars strategy_plan_path (currently "" at :272), added to the node patch. Rows: R12-OBS-9152.
 - **33.204** Deploy qip-api and set dev Stage releaseStandingURL: infrastructure/gitops/kargo dev Stage releaseStandingURL (release step). Rows: R12-OBS-9156.
 - **33.206** Provide centre link for capital grant and region allocation: docs/adr/0045 status line to Accepted; dev tfvars region_allocation :270 in the node patch. Rows: R12-OBS-9159.
@@ -220,7 +221,7 @@ and its reader have run.
 - **33.298** The dev VPC Service Controls perimeter, in the order of the section below: `wave1204-B83-R12-SEC-9129-foundation-editors.patch` (infrastructure/foundation/terraform.tfvars, perimeter_editors_ready = true) with the foundation re-apply, then `wave1204-B83-R12-SEC-9129-protected.patch`, then `wave1204-B83-R12-SEC-10055-protected.patch`, then `wave1204-B83-R12-SEC-9129-enforce-protected.patch` after seven days. Ingress stays exactly qip-ci-dev and qip-infra-dev; qip-plan-dev is not admitted. Rows: R12-SEC-9129, R12-SEC-10055.
 - **33.301** Security Command Center findings to a responder (the organisation number from the foundation's `org_id` output): `wave1204-B83-R12-SEC-9132-protected.patch` (root variables.tf scc_finding_notifications, main.tf wiring, tests/scc-notifications.tftest.hcl, dev tfvars enable_security_command_center = true). Replace ORG_NUMBER with `terraform -chdir=infrastructure/foundation output -raw org_id`; both validations refuse the placeholder. Apply only after SCC Premium is activated at the organisation, at the ceiling 33.300 prices. Rows: R12-SEC-9132.
 
-## Cost ceilings (89 decisions)
+## Cost ceilings (90 decisions)
 
 Every figure is a ceiling, not a forecast, and every line is off by default.
 "To be priced in the deploy brief" means no committed record states a price.
@@ -236,7 +237,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.14 | Choose centre-to-node path | USD 190 per month (fabricd estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1001, R12-CONTRACT-7063 |
 | 33.15 | Choose committed strategy and pricing for execution node | USD 300 per month (execution node newyork-1 estimate, deploy-brief-2026-11-29.md), off by default | R12-ARCH-9014, R12-OBS-9159 |
 | 33.16 | Accept ADR adding Lane 2 advisory slot to PolicyPayload | USD 300 per month for the second node (same estimate as the first, deploy-brief-2026-11-29.md), off by default | R12-ARCH-1191 |
-| 33.17 | Apply qip-ledgerd deploy matrix and dev tfvars patch | USD 100 per month (100 processing units regional at assumed list price about USD 0.09/hour plus storage; not fetched, to be re-priced in the deploy brief; the deploy stops if the plan prices higher), off by default | R12-ARCH-7135 |
+| 33.17 | Apply qip-ledgerd deploy matrix and dev tfvars patch | USD 100 per month (100 processing units regional at assumed list price about USD 0.09/hour plus storage; not fetched, to be re-priced in the deploy brief; the deploy stops if the plan prices higher), off by default | R12-ARCH-7135, R12-LEDGER-5006 |
 | 33.35 | Set QIP_LEDGERD_URL in dev tfvars | within the ledgerd line, USD 100 per month (decision 16) | R12-CAPITAL-4086, R12-CAPITAL-4087 |
 | 33.40 | Fund Cloud Build private pool | ceiling to be priced in the deploy brief; per-minute billing, nothing standing, off by default | R12-CICD-10045, R12-CICD-10160, R12-CICD-8008, R12-CICD-9097, R12-GCP-10012 |
 | 33.41 | Deploy base services to dev | USD 730 per month for base services; USD 1290 for the first tranche (deploy-brief-2026-11-29.md); off until the owner dispatches | R12-CICD-10088, R12-CICD-10117, R12-CICD-7119, R12-GCP-7005 |
@@ -281,7 +282,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.148 | Apply protected dev tfvars patch declaring fabric broker or ledgerd | $3,275/month dev (brokers $570 + Spanner $2,705), plus the ledger machine | R12-GCP-10060 |
 | 33.153 | Apply prod tfvars patch declaring execution regions | $900/month if ever applied (3 x $300, deploy brief upper bound) | R12-GCP-8035 |
 | 33.158 | Choose which object is the risk envelope | $130/month (one Cloud Run service floor; deploy brief $380-385 for three brains) | R12-GCP-8106 |
-| 33.169 | Decide store for deployed qip-ledgerd | $2,705/month hard stop | R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047 |
+| 33.169 | Decide store for deployed qip-ledgerd | $2,705/month hard stop | R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5006, R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047 |
 | 33.170 | Apply enable_spanner tfvars patch | $2,705/month | R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140 |
 | 33.173 | Approve Spanner backup retention and cost | USD 210/month ceiling (expected USD 48/month): seven 100 GiB backups at the nam3 multi-region backup rate of $0.000410959 per GiB-hour ($0.30 per GiB-month), priced in the deploy brief under decision 33.300 | R12-LEDGER-8140 |
 | 33.174 | Supersede ADR 0035: second region and execution node | Per added node about USD 255-300 (deploy-brief-2026-11-29 estimate, us-east4; non-US uplift 10-13% per same brief) plus fronting forwarding rule; mirror broker USD 155-190 (brief estimate); standby Cloud Run near zero at min-instances 0; NCC hub and inter-region data transfer: ceiling to be priced in the deploy brief. Tranche A (one extra node, mirror, fronting) is roughly USD 410-490 per month on those estimates; tranche B adds one node. All off by default, spent only when the owner deploys. | R12-ARCH-1070, R12-ARCH-1191, R12-CONTRACT-7092, R12-COVERAGE-7158, R12-COVERAGE-7192, R12-FABRIC-10027, R12-FABRIC-7046, R12-FABRIC-8083, R12-FABRIC-8093, R12-FABRIC-8099, R12-GCP-10009, R12-GCP-8035, R12-GCP-8036, R12-GCP-8051, R12-GCP-8053, R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-MESH-10075, R12-MESH-10113, R12-MESH-10166, R12-MESH-1018, R12-MESH-1072, R12-MESH-1073, R12-MESH-1074, R12-MESH-1075, R12-MESH-1166, R12-MESH-1167, R12-MESH-1190, R12-MESH-5042, R12-MESH-5052, R12-MESH-5065, R12-MESH-5069, R12-MESH-8003, R12-OBS-9148, R12-OBS-9160, R12-REFLEX-1196, R12-REFLEX-8063, R12-REFLEX-9180, R12-RES-10151, R12-RES-7095, R12-RES-7114, R12-RES-8039, R12-RES-9171 |
@@ -319,6 +320,7 @@ uncited USD 100 in 33.17 and 33.35.
 | 33.283 | Apply patch for enable_replay_pool | USD 105/month | R12-TICK-7020 |
 | 33.285 | Committed paper rule naming promoted distillate as expected edge | ceiling to be priced in the deploy brief (standby node, default off) | R12-WORLD-9023 |
 | 33.300 | Activate Security Command Center Premium, pay-as-you-go, for `wave1204-B83-R12-SEC-9132-protected.patch` | USD 155/month for dev: Google's PAYG list rates read 2026-12-11 from cloud.google.com/security-command-center/pricing (organisation-level Compute Engine, Autopilot and Cloud Run USD 0.0057 per vCPU-hour, registry scanning USD 0.20 per scan; project-level about a quarter dearer), on the assumed usage in `docs/blueprint/deploy-brief-2026-11-29.md` (USD 132.74 organisation-level, USD 153.11 project-level). No USD 15,000/year subscription | R12-SEC-9132 |
+| 33.352 | crawler egress probe | USD 5 per month in dev | R12-SEC-10013 |
 
 ## The dev VPC Service Controls perimeter (decisions 33.272, 33.296, 33.298)
 
@@ -619,6 +621,16 @@ Release order. Each step is an owner act, in this order:
    names the other alone, by cell id, at an address inside the other's subnet
    that equals the other's `front_address`. It also asserts that the module
    binds each cell to its certificate name.
+   Decision 33.354: the same patch carries a hunk for qip-acceptance
+   `infrastructure.rs`, moving `adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else`
+   so dev may hold `newyork-1` in us-east4, or that and `chicago-1` in
+   us-central1 with `held = true`, and test, stage and prod stay empty. It
+   moves only in this patch, never ahead of it, so the guard and the dev
+   node map cannot be applied apart. The superseding ADR draft is
+   `wave1204-B85-adr-second-execution-node.md` (decision 33.174).
+   `the_adr_0035_guard_moves_with_the_peer_mesh_patch_and_admits_exactly_the_two_dev_nodes`
+   runs the moved rule on the patched tfvars. Run
+   `cargo test -p qip-acceptance --no-fail-fast` after the patch is applied.
 3. Plan, read and apply dev (`infra.yml up`) with newyork-1 enabled. chicago-1
    is held and is not planned.
 4. Release chicago-1's hold (`held = false`) only once newyork-1 has run and a
@@ -1030,10 +1042,10 @@ the same locals the planned tests use.
 ### Preconditions
 
 - **The Network Management API is on in the project.** The root enables
-  `networkmanagement.googleapis.com` only where a broker or a ledger
-  machine is declared (`module "services"`, `enable_connectivity_tests`).
-  Where neither is declared, a person enables it once:
-  `gcloud services enable networkmanagement.googleapis.com --project <project>`.
+  `networkmanagement.googleapis.com` in every environment
+  (`module "services"`, `enable_connectivity_tests = true`), so the
+  environment's apply in the steps below turns it on. No one enables it by
+  hand.
 - **The person running it can create and read the tests:**
   `roles/networkmanagement.admin` on the project, and `roles/run.viewer` to
   read the revisions.
@@ -1081,3 +1093,26 @@ The ceiling is **USD 5 a month in dev**.
 Unchanged. The probe reads paths and creates analysis records, and nothing
 else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
 three roots, and the Cell and `Determinism::Required` types are untouched.
+
+## R12-LEDGER-5010: the operator funding route (lane B25)
+
+`Platform::fund_user` had no caller outside tests, so the mandate
+subscription it queues for the ledger (ADR 0153 decision 4) was a producer
+nothing ran. The kernel now has `Platform::fund_user_as`, which an operator's
+authority reaches and which journals the authorising person
+(`FundingAuthorisedEntry`). The route that calls it changes
+`apps/qip-api/src`, which no agent role edits (33.333), so a person applies
+`docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`.
+It adds `POST /ledger/users/:user/funding`, an attested capital-class act (the
+same ADR 0120 key as the capital grant), refused for a bearer token alone. It
+also raises the two route-guard counts in `tests/api.rs` that name the
+attested routes (2 to 3) and gives the funding route its call in
+`OPERATOR_CALLS`.
+
+- Order: independent of every other patch in this register. It edits
+  `routes.rs`, `ledger_views.rs`, `tests/api.rs` and `tests/mesh.rs` only.
+- The route is useful once step "Operator key enrolment" above has run. Until
+  then it refuses, as every attested route does.
+- Not built: a transfer between books, venues or regions. Nothing in the tree
+  observes one (`qip-capital-fabric` has no execution engine, ADR 0021), so
+  the ledger has no transfer to book. See lane B25's `decisions_proposed`.

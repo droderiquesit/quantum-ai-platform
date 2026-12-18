@@ -417,3 +417,290 @@ fn the_release_register_carries_the_crawler_probe_section_with_its_precondition_
          declares"
     );
 }
+
+/// Decision 33.352's ceiling is a row of the register's cost table, beside
+/// every other priced ceiling (reader r69). A ceiling written only in the
+/// section is one the cost review does not see.
+///
+/// Mutation: delete the row; the table names no 33.352.
+#[test]
+fn the_cost_table_carries_the_crawler_probe_ceiling_under_decision_33_352() {
+    let register =
+        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
+            .unwrap();
+    let table: Vec<&str> = register
+        .lines()
+        .skip_while(|line| !line.starts_with("## Cost ceilings"))
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "))
+        .filter(|line| line.starts_with("| 33."))
+        .collect();
+    assert!(!table.is_empty(), "premise: the cost table has rows");
+    let row = table
+        .iter()
+        .find(|line| line.starts_with("| 33.352 |"))
+        .unwrap_or_else(|| panic!("the cost table has no 33.352 row"));
+    assert!(
+        row.contains("USD 5 per month") && row.contains("R12-SEC-10013"),
+        "the 33.352 row does not name its ceiling and row: {row}"
+    );
+}
+
+/// A copy of the repository's layout in a scratch directory, holding the
+/// script and `manifests` under `infrastructure/gitops/envs/dev/`, so the
+/// script can be run against manifests that are not committed.
+fn scratch_tree(label: &str, manifests: &[(String, String)]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "qip-crawler-probe-tree-{label}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let envs = dir.join("infrastructure/gitops/envs/dev");
+    std::fs::create_dir_all(&envs).unwrap();
+    std::fs::create_dir_all(dir.join("scripts")).unwrap();
+    std::fs::copy(root().join(SCRIPT), dir.join(SCRIPT)).unwrap();
+    for (name, text) in manifests {
+        std::fs::write(envs.join(name), text).unwrap();
+    }
+    dir
+}
+
+/// The services the script asked `gcloud` about, run from `tree`.
+fn discovered(tree: &Path, label: &str) -> BTreeSet<String> {
+    let dir = std::env::temp_dir().join(format!(
+        "qip-crawler-probe-gcloud-{label}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let gcloud = dir.join("gcloud");
+    std::fs::write(&gcloud, FAKE_GCLOUD).unwrap();
+    assert!(
+        Command::new("chmod")
+            .arg("+x")
+            .arg(&gcloud)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let file = dir.join("destinations.json");
+    std::fs::write(&file, DESTINATIONS).unwrap();
+    let log = dir.join("calls.log");
+    std::fs::write(&log, "").unwrap();
+    let path = format!(
+        "{}:{}",
+        dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let _ = Command::new("bash")
+        .arg(tree.join(SCRIPT))
+        .arg("dev")
+        .arg(&file)
+        .env("PATH", path)
+        .env("FAKE_LOG", &log)
+        .env("PROBE_RUN_ID", "t")
+        .env("FAKE_RESULT_GOOGLE", "REACHABLE")
+        .env("FAKE_RESULT_INTERNET", "UNREACHABLE")
+        .output()
+        .unwrap();
+    std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.strip_prefix("run services describe "))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether `text` is a RunService one of whose containers is named
+/// `qip-egress`, read without the script's pattern: any `name:` key, after
+/// a list dash, a brace or a comma, whose value is exactly `qip-egress`,
+/// quoted or not.
+fn carries_sidecar(text: &str) -> bool {
+    text.lines().any(|line| line == "kind: RunService")
+        && text
+            .split(['\n', '{', ','])
+            .map(|part| part.trim().trim_start_matches("- ").trim())
+            .filter_map(|part| part.strip_prefix("name:"))
+            .map(|value| {
+                value
+                    .trim()
+                    .trim_end_matches('}')
+                    .trim()
+                    .trim_matches(['"', '\''])
+            })
+            .any(|value| value == "qip-egress")
+}
+
+/// Reader r69: the script found crawlers with `^    - name: qip-egress$`,
+/// so a manifest reformatted to a flow mapping, or with its keys reordered,
+/// hid its crawler from the probe. Every committed RunService carrying the
+/// sidecar, in every environment directory, must be discovered. Each
+/// directory is run through the script from a scratch tree as dev, because
+/// the script refuses prod by name.
+///
+/// Mutation: restore the fixed-indentation pattern in the script; the
+/// alias-form test below fails. Committed manifests all use the block form
+/// today, so this one passes either way, and says so.
+#[test]
+fn every_committed_runservice_with_the_sidecar_in_every_environment_is_discovered() {
+    let envs = root().join("infrastructure/gitops/envs");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&envs).unwrap() {
+        let env_dir = entry.unwrap().path();
+        if !env_dir.is_dir() {
+            continue;
+        }
+        let Some(env) = env_dir.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let manifests: Vec<(String, String)> = std::fs::read_dir(&env_dir)
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                (path.extension()?.to_str()? == "yaml").then(|| {
+                    (
+                        path.file_name().unwrap().to_string_lossy().into_owned(),
+                        std::fs::read_to_string(&path).unwrap(),
+                    )
+                })
+            })
+            .collect();
+        let expected: BTreeSet<String> = manifests
+            .iter()
+            .filter(|(_, text)| carries_sidecar(text))
+            .filter_map(|(_, text)| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix("  name: "))
+                    .map(str::to_string)
+            })
+            .collect();
+        if expected.is_empty() {
+            continue;
+        }
+        let tree = scratch_tree(&format!("env-{env}"), &manifests);
+        assert_eq!(
+            discovered(&tree, &format!("env-{env}")),
+            expected,
+            "the probe did not discover exactly the sidecar-carrying services of {env}"
+        );
+        let _ = std::fs::remove_dir_all(&tree);
+        checked += 1;
+    }
+    assert!(
+        checked >= 4,
+        "premise: dev, test, stage and prod each carry crawlers; checked {checked}"
+    );
+}
+
+/// The forms YAML allows for the same container, each discovered, and a
+/// decoy whose name only starts with `qip-egress` not discovered. Fails on
+/// a pattern that is tied to one indentation, or one that matches a
+/// prefix.
+///
+/// Mutations, each restored byte-for-byte:
+/// - the fixed-indentation pattern restored in the script: the flow and
+///   reordered forms are missed;
+/// - the pattern's trailing boundary dropped: the decoy is discovered.
+#[test]
+fn a_sidecar_in_flow_reordered_or_quoted_form_is_discovered_and_a_prefixed_decoy_is_not() {
+    let manifest = |name: &str, containers: &str| {
+        format!(
+            "apiVersion: run.cnrm.cloud.google.com/v1beta1\nkind: RunService\nmetadata:\n  \
+             name: {name}\n  annotations:\n    cnrm.cloud.google.com/project-id: fixture-dev\n\
+             spec:\n  location: us-east4\n  template:\n    containers:\n{containers}"
+        )
+    };
+    let manifests = vec![
+        (
+            "block.yaml".to_string(),
+            manifest(
+                "qip-dev-block",
+                "    - name: app\n      image: a\n    - name: qip-egress\n      image: envoy\n",
+            ),
+        ),
+        (
+            "flow.yaml".to_string(),
+            manifest(
+                "qip-dev-flow",
+                "    - {name: app, image: a}\n    - {name: qip-egress, image: envoy}\n",
+            ),
+        ),
+        (
+            "reordered.yaml".to_string(),
+            manifest(
+                "qip-dev-reordered",
+                "    - name: app\n      image: a\n    - image: envoy\n      name: \"qip-egress\"\n",
+            ),
+        ),
+        (
+            "decoy.yaml".to_string(),
+            manifest(
+                "qip-dev-decoy",
+                "    - name: app\n      image: a\n    - name: qip-egress-shadow\n      image: x\n",
+            ),
+        ),
+    ];
+    let expected: BTreeSet<String> = manifests
+        .iter()
+        .filter(|(_, text)| carries_sidecar(text))
+        .filter_map(|(_, text)| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("  name: "))
+                .map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        expected,
+        BTreeSet::from(["qip-dev-block", "qip-dev-flow", "qip-dev-reordered"].map(str::to_string)),
+        "premise: the independent reading finds the three forms and not the decoy"
+    );
+    let tree = scratch_tree("aliases", &manifests);
+    let found = discovered(&tree, "aliases");
+    let _ = std::fs::remove_dir_all(&tree);
+    assert_eq!(
+        found, expected,
+        "the probe's pattern misses a form of the sidecar or matches the decoy"
+    );
+}
+
+/// Reader r72: the probe's precondition must be a release act, not a hand
+/// command. The R12-SEC-10013 section once told a person to run
+/// `gcloud services enable networkmanagement.googleapis.com` because the
+/// root enabled the API only where a broker or ledger was declared. The
+/// root now enables it in every environment. So the section must not tell
+/// anyone to enable it by hand, and must point at the Terraform that does.
+///
+/// Mutations, each restored byte-for-byte:
+/// - the hand `gcloud services enable` line put back in the section;
+/// - the root's `enable_connectivity_tests = true` reverted to the machine
+///   condition.
+#[test]
+fn the_crawler_probe_section_needs_no_hand_api_enable_because_terraform_enables_it() {
+    let register =
+        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
+            .unwrap();
+    let section: String = register
+        .lines()
+        .skip_while(|line| !line.starts_with("## R12-SEC-10013: "))
+        .enumerate()
+        .take_while(|(index, line)| *index == 0 || !line.starts_with("## "))
+        .map(|(_, line)| format!("{line}\n"))
+        .collect();
+    assert!(
+        section.contains("networkmanagement.googleapis.com"),
+        "premise: the section names the API it needs"
+    );
+    assert!(
+        !section.contains("gcloud services enable"),
+        "the R12-SEC-10013 section tells a person to enable an API by hand; that is not a \
+         release act. Enable it in committed Terraform instead."
+    );
+    let main = std::fs::read_to_string(root().join("infrastructure/terraform/main.tf")).unwrap();
+    assert!(
+        main.lines()
+            .any(|line| line.trim() == "enable_connectivity_tests = true"),
+        "the root no longer enables the Network Management API in every environment, so the \
+         crawler probe's API would need enabling by hand"
+    );
+}

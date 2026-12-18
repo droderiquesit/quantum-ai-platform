@@ -125,6 +125,27 @@ variable "fabric_consumer_group" {
   }
 }
 
+variable "settlement_cycle_venues" {
+  type        = list(string)
+  description = "Venues whose paper fills settle on a cycle, so a fill's cash waits in in_settlement until the venue's Settled record (QIP_LEDGER_SETTLEMENT_CYCLE_VENUES, ADR 0440, R12-LEDGER-5006)."
+  # The venues the committed producers stamp their paper fills with: the
+  # desk's SimulatedBroker ("simulated-venue", qip-execution-engine
+  # broker.rs) and dev's execution node ("simulated-1", the one key of
+  # execution_nodes["newyork-1"].venues). Both trade the committed universe,
+  # which is equities, and the shipped class table settles equity on T+1
+  # (AssetClassRegistry::shipped, ClassSettlement::Exchange(T1)). A venue
+  # left off books its cash at the fill and owes no pending payable, which
+  # reads as a desk owing nothing it has not settled. The universe's listing
+  # codes (XNYS, XLON, XPAR) are not here: no committed fill carries them.
+  default  = ["simulated-1", "simulated-venue"]
+  nullable = false
+
+  validation {
+    condition     = alltrue([for venue in var.settlement_cycle_venues : can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", venue))])
+    error_message = "settlement_cycle_venues names venues as the ids fills carry (letters, digits, '_' or '-'), none blank: ledgerd refuses a blank venue at start, and a refusal at plan time is cheaper."
+  }
+}
+
 variable "listen_port" {
   type        = number
   description = "Port the read-side API listens on, on the internal address."

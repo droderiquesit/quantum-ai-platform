@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 46] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
     ".claude/hooks/format-rust-after-edit.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
@@ -190,6 +190,13 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 46] = [
     // `harness.test.mjs` so ci.yml's scripts job runs them.
     "scripts/game-day/gitops-plane-loss.mjs",
     "scripts/game-day/gitops-plane-loss.spec.mjs",
+    // The ledger-of-record post-deploy check (R12-LEDGER-10041): the same
+    // shape as the plane-loss check above and for the same reason, game-day
+    // tooling that shells to `gcloud` and `bq` read-only against a deployed
+    // project; it is never linked into the ledger it judges. Not on a
+    // workflow path. Its tests are imported by `harness.test.mjs`.
+    "scripts/game-day/ledger-spanner-check.mjs",
+    "scripts/game-day/ledger-spanner-check.spec.mjs",
     "scripts/game-day/harness.mjs",
     "scripts/game-day/harness.test.mjs",
     "scripts/model-gateway.mjs",

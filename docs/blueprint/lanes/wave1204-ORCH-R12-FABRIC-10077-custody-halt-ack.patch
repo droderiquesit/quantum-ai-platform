@@ -1,0 +1,459 @@
+diff --git a/backend/crates/apps/qip-api/src/halt_intake.rs b/backend/crates/apps/qip-api/src/halt_intake.rs
+index 11654877b..3b6c3f64d 100644
+--- a/backend/crates/apps/qip-api/src/halt_intake.rs
++++ b/backend/crates/apps/qip-api/src/halt_intake.rs
+@@ -13,10 +13,25 @@
+ //! `qip-api` reads the ledger's outbox over the link decision 33.339 already
+ //! authenticates (this process's CA Service certificate, the ledger's
+ //! listener admitting this process's name alone). It signs each halt here
+-//! with [`MeshBackbone::halt_cell`], and acknowledges it only once the mesh
+-//! answered carried. The acknowledgement is the one write `qip-api` makes to
+-//! the ledger. The ledger appends it beside the halt and deletes nothing;
+-//! every halt not acknowledged keeps being offered.
++//! with [`MeshBackbone::halt_cell`] and sends it to the cell. The
++//! acknowledgement is the one write `qip-api` makes to the ledger. The ledger
++//! appends it beside the halt and deletes nothing; every halt not
++//! acknowledged keeps being offered, and is sent again.
++//!
++//! # Acknowledged on the cell's word, not the courier's (decision 33.343)
++//!
++//! A halt is acknowledged only once that cell's own state delta, drained
++//! here, reports the cell halted and was stamped after the halt was issued
++//! ([`MeshBackbone::reports_halted_since`]). Decision 33.341 acknowledged it
++//! when the courier took it, which was the cell's inbox taking it while each
++//! cell had an inbox of its own. Under keyed serving the inbox is a buffer in
++//! this process that the cell pulls from, so "the courier took it" proves
++//! only that the halt reached memory here; acknowledged on that, a halt lost
++//! with the instance before the cell polled was gone from the ledger's
++//! outbox too, and nothing would ever send it again. The cell's delta is the
++//! one statement that the halt reached the cell. A delta stamped at or before
++//! the halt's issue says the cell was halted already, for some other cause,
++//! and nothing about this halt; it is not taken as the confirmation.
+ //!
+ //! What is carried is narrow on purpose. [`accept`] admits only the ledger's
+ //! command as `custody::halt_for` builds it: unsigned, naming a cell, with
+@@ -76,19 +91,26 @@ pub fn accept(command: &HaltCommand) -> std::result::Result<(), Refusal> {
+ pub struct CarrySummary {
+     /// Halts the ledger offered.
+     pub offered: usize,
+-    /// Halts the mesh carried and the ledger acknowledged.
++    /// Halts the ledger acknowledged, each confirmed by its cell's own
++    /// delta.
+     pub acknowledged: usize,
++    /// Halts sent to their cell this pass and not yet confirmed by its
++    /// delta, so left in the ledger's outbox to be offered and sent again.
++    pub awaiting_confirmation: usize,
+     /// Everything that did not go to plan, one line each, for the cycle's
+     /// problems: an outbox that could not be read, a halt refused, a halt
+     /// the mesh did not carry, an acknowledgement the ledger did not take.
+     pub problems: Vec<String>,
+ }
+ 
+-/// Pull the ledger's unacknowledged custody halts, send each to its cell,
+-/// and acknowledge each one the mesh carried.
++/// Pull the ledger's unacknowledged custody halts, acknowledge each one its
++/// cell has confirmed, and send the rest to their cells.
+ ///
+ /// Nothing is acknowledged when the outbox could not be read. A halt is
+-/// acknowledged only when [`MeshBackbone::halt_cell`] answered `sent == 1`.
++/// acknowledged only when [`MeshBackbone::reports_halted_since`] says the
++/// cell's own delta, stamped after the halt's issue, reports it halted; until
++/// then it is sent on every pass, and a cell that has applied it already
++/// absorbs the repeat.
+ pub fn carry(
+     reader: &LedgerObligationsReader,
+     mesh: &mut MeshBackbone,
+@@ -111,6 +133,17 @@ pub fn carry(
+             ));
+             continue;
+         }
++        if mesh.reports_halted_since(&halt.cell, halt.issued_at) {
++            match reader.acknowledge_custody_halt(&key, halt.issued_at) {
++                Ok(()) => summary.acknowledged += 1,
++                Err(problem) => summary.problems.push(format!(
++                    "custody halt {key} was confirmed by {}'s own delta and not acknowledged, \
++                     so the ledger will offer it again: {problem}",
++                    halt.cell
++                )),
++            }
++            continue;
++        }
+         let sent = mesh.halt_cell(&halt, now);
+         if sent.sent != 1 {
+             summary.problems.push(format!(
+@@ -120,13 +153,10 @@ pub fn carry(
+             ));
+             continue;
+         }
+-        match reader.acknowledge_custody_halt(&key, halt.issued_at) {
+-            Ok(()) => summary.acknowledged += 1,
+-            Err(problem) => summary.problems.push(format!(
+-                "custody halt {key} was sent and not acknowledged, so the ledger will offer it \
+-                 again: {problem}"
+-            )),
+-        }
++        // Sent, and not acknowledged: the courier taking it is not the cell
++        // having it. It stays in the ledger's outbox until the cell's delta
++        // says so.
++        summary.awaiting_confirmation += 1;
+     }
+     summary
+ }
+diff --git a/backend/crates/apps/qip-api/src/mesh.rs b/backend/crates/apps/qip-api/src/mesh.rs
+index 5f7556cdb..94ca2d724 100644
+--- a/backend/crates/apps/qip-api/src/mesh.rs
++++ b/backend/crates/apps/qip-api/src/mesh.rs
+@@ -2087,6 +2087,21 @@ impl MeshBackbone {
+         summary
+     }
+ 
++    /// Whether `cell`'s latest delta drained here reports the cell halted
++    /// and was stamped after `since` (decision 33.341, as 33.343 amends it).
++    ///
++    /// The one confirmation a custody halt is acknowledged to the ledger on.
++    /// A halt the courier took has reached this process's inbox for the cell,
++    /// which under keyed serving the cell has not necessarily read; the
++    /// cell's own delta is what says the halt reached the cell. Stamped after
++    /// `since` because a delta from before the halt's issue that reports the
++    /// cell halted is about an earlier stop, not this one.
++    pub fn reports_halted_since(&self, cell: &str, since: Timestamp) -> bool {
++        self.standings
++            .get(cell)
++            .is_some_and(|standing| standing.halted && standing.at > since)
++    }
++
+     /// The bound listeners, for the banner.
+     pub fn listeners(&self) -> &[MeshListener] {
+         &self.listeners
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+index 4a4b6eb1d..faa7ccf12 100644
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -2591,8 +2591,9 @@ impl Api {
+                     }
+                     // R12-LEDGER-10185 (decision 33.341): the ledger's custody
+                     // halts, pulled over the same link, signed here and sent
+-                    // to the one cell each names, and acknowledged once
+-                    // carried. Platform then mesh, the order this route
++                    // to the one cell each names, and acknowledged once that
++                    // cell's own delta reports it halted (decision 33.343;
++                    // see `halt_intake`). Platform then mesh, the order this route
+                     // already takes them in below. A failure is a cycle
+                     // problem exactly as a failed obligations read is.
+                     if let Some(mesh) = &self.mesh {
+diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
+index c4f29f4ff..7201e527b 100644
+--- a/backend/crates/apps/qip-api/tests/mesh.rs
++++ b/backend/crates/apps/qip-api/tests/mesh.rs
+@@ -4027,17 +4027,20 @@ impl LedgerUnderTest {
+ 
+ /// R12-LEDGER-10185, decision 33.341: qip-api pulls qip-ledgerd's custody
+ /// halts over the 33.339 link, signs each and sends it to the one cell it
+-/// names over the real socket, carrying the ledger's own instant and reason,
+-/// and acknowledges only what the mesh carried, by key and `issued_at`. A
+-/// halt that is not a custody break, and one for a cell this centre does not
+-/// serve, are reported and not acknowledged, so the ledger keeps offering
+-/// them; an outbox that cannot be read acknowledges nothing and is reported.
++/// names over the real socket, carrying the ledger's own instant and reason.
++/// Since decision 33.343 it acknowledges a halt, by key and `issued_at`, only
++/// once that cell's own delta reports it halted, so the first pass sends and
++/// acknowledges nothing and the pass after the cell's halted delta
++/// acknowledges exactly that halt. A halt that is not a custody break, and
++/// one for a cell this centre does not serve, are reported and never
++/// acknowledged, so the ledger keeps offering them; an outbox that cannot be
++/// read acknowledges nothing and is reported.
+ ///
+ /// Mutations: make `MeshBackbone::halt_cell` restate the halt at `now`
+ /// rather than sign the ledger's command (the instant assertion fails);
+-/// acknowledge whatever the mesh answered (the unknown cell's halt is
+-/// acknowledged and the ack count fails); drop `accept` from `carry` (the
+-/// drill halt reaches the cell and is acknowledged).
++/// acknowledge every halt the mesh took (the first pass acknowledges and
++/// its count fails); drop `accept` from `carry` (the drill halt reaches the
++/// cell).
+ #[test]
+ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carried_are_acknowledged()
+ -> Result<()> {
+@@ -4067,20 +4070,13 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+             .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
+         qip_api::halt_intake::carry(&served.reader(), &mut mesh, at(Duration::from_secs(3)))
+     };
+-    served.stop()?;
+     assert_eq!(summary.offered, 3, "{summary:?}");
+-    assert_eq!(summary.acknowledged, 1, "{summary:?}");
+-    assert_eq!(summary.problems.len(), 2, "{summary:?}");
+-    let acks = ledger
+-        .acks
+-        .lock()
+-        .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
+-        .clone();
+     assert_eq!(
+-        acks,
+-        vec![serde_json::json!({ "key": "custody_halt/london-1/XSIM", "issued_at": issued })],
+-        "the ledger was acknowledged something other than the one halt carried"
++        summary.acknowledged, 0,
++        "a halt was acknowledged before its cell said it had stopped: {summary:?}"
+     );
++    assert_eq!(summary.awaiting_confirmation, 1, "{summary:?}");
++    assert_eq!(summary.problems.len(), 2, "{summary:?}");
+ 
+     let batch = downlink.poll(at(Duration::from_secs(5)))?;
+     assert_eq!(batch.halts.len(), 1, "{batch:?}");
+@@ -4092,6 +4088,52 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+     );
+     assert_eq!(batch.halts[0].reason(), reason);
+ 
++    // The cell applies the halt and says so in its next delta, stamped after
++    // the halt was issued; the drain files it.
++    let mut stopped = delta(14);
++    stopped.halted = true;
++    stopped.at = at(Duration::from_secs(6));
++    assert!(
++        uplink(&rig, "uplink-custody")?
++            .publish(stopped, at(Duration::from_secs(6)))?
++            .is_delivered()
++    );
++    {
++        let mut platform = rig
++            .platform
++            .lock()
++            .map_err(|_| Error::unavailable("the platform lock is poisoned"))?;
++        rig.mesh
++            .lock()
++            .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?
++            .drain_into(
++                &mut platform,
++                &CellRegistry::default(),
++                at(Duration::from_secs(7)),
++            )?;
++    }
++    let confirmed = {
++        let mut mesh = rig
++            .mesh
++            .lock()
++            .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
++        qip_api::halt_intake::carry(&served.reader(), &mut mesh, at(Duration::from_secs(8)))
++    };
++    served.stop()?;
++    assert_eq!(confirmed.acknowledged, 1, "{confirmed:?}");
++    assert_eq!(confirmed.awaiting_confirmation, 0, "{confirmed:?}");
++    assert_eq!(confirmed.problems.len(), 2, "{confirmed:?}");
++    let acks = ledger
++        .acks
++        .lock()
++        .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
++        .clone();
++    assert_eq!(
++        acks,
++        vec![serde_json::json!({ "key": "custody_halt/london-1/XSIM", "issued_at": issued })],
++        "the ledger was acknowledged something other than the one halt its cell confirmed"
++    );
++
+     // An outbox that cannot be read: reported, nothing acknowledged.
+     let down = Arc::new(FakeLedger {
+         outbox: None,
+@@ -4145,6 +4187,7 @@ fn lane_token_hashes() -> String {
+ }
+ 
+ struct KeyedRig {
++    platform: Arc<Mutex<Platform>>,
+     mesh: Arc<Mutex<MeshBackbone>>,
+     /// The process's one handler: the lanes ahead of the API, as `main`
+     /// mounts them.
+@@ -4206,9 +4249,18 @@ fn keyed_rig() -> Result<KeyedRig> {
+         .with_cells(Arc::new(CellRegistry::default()))
+         .with_mesh(mesh.clone()),
+     );
+-    let web = Arc::new(qip_api::Web::new(platform, authenticator, limiter, clock));
++    let web = Arc::new(qip_api::Web::new(
++        platform.clone(),
++        authenticator,
++        limiter,
++        clock,
++    ));
+     let router = Arc::new(qip_api::Router::new(api, web).with_mesh_lanes(Arc::new(lanes)));
+-    Ok(KeyedRig { mesh, router })
++    Ok(KeyedRig {
++        platform,
++        mesh,
++        router,
++    })
+ }
+ 
+ /// A request on `cell`'s lane, carrying `token` as its bearer when given.
+@@ -4243,10 +4295,17 @@ fn poll_body(acknowledged: u64) -> Result<Vec<u8>> {
+ 
+ /// One publish batch carrying `cell`'s delta, as the cell's uplink frames it.
+ fn delta_batch(cell: &str, sequence: u64) -> Result<Vec<u8>> {
++    standing_batch(cell, sequence, false, start())
++}
++
++/// The same, saying whether the cell has stopped itself and when it said so.
++fn standing_batch(cell: &str, sequence: u64, halted: bool, stamped: Timestamp) -> Result<Vec<u8>> {
+     let mut standing = delta(sequence);
+     standing.cell = cell.to_string();
+     standing.region = REGION.to_string();
+     standing.sequence = sequence;
++    standing.halted = halted;
++    standing.at = stamped;
+     let frame = standing.to_frame()?;
+     serde_json::to_vec(&qip_transport::MeshBatch {
+         sender: cell.to_string(),
+@@ -4636,3 +4695,157 @@ fn a_poll_is_answered_while_a_cycle_holds_the_backbone() -> Result<()> {
+     );
+     Ok(())
+ }
++
++/// Decision 33.341 as 33.343 amends it: a custody halt is acknowledged to the
++/// ledger only after the lane it was sent on carries that cell's delta
++/// reporting it halted, stamped after the halt was issued. Under keyed
++/// serving the courier taking a halt is this process's own inbox taking it;
++/// acknowledged on that, a halt lost with the instance before the cell
++/// polled would be gone from the ledger's outbox too. Neither a neighbour's
++/// halted delta, nor the cell's own halted delta from before the issue, nor
++/// a delta reporting it still running confirms anything. Mutation (run,
++/// failed here, restored): `carry` acknowledges every halt `halt_cell`
++/// answered `sent == 1` for — the first pass acknowledges it.
++#[test]
++fn a_custody_halt_is_acknowledged_to_the_ledger_only_after_that_lanes_delta_reports_the_cell_halted()
++-> Result<()> {
++    use qip_contracts::policy::HaltCommand;
++
++    let rig = keyed_rig()?;
++    let issued = at(Duration::from_secs(1));
++    let key = "custody_halt/london-1/XSIM";
++    let outbox = serde_json::json!({ "halts": [{
++        "key": key,
++        "halt": HaltCommand::new(
++            CELL,
++            issued,
++            "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD venue \
++             over cell",
++        ),
++    }]})
++    .to_string();
++    let ledger = Arc::new(FakeLedger {
++        outbox: Some(outbox),
++        acks: Mutex::new(Vec::new()),
++    });
++    let served = LedgerUnderTest::serve(ledger.clone())?;
++    let carry = |now: Timestamp| -> Result<qip_api::halt_intake::CarrySummary> {
++        let mut mesh = rig
++            .mesh
++            .lock()
++            .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
++        Ok(qip_api::halt_intake::carry(
++            &served.reader(),
++            &mut mesh,
++            now,
++        ))
++    };
++    let publish = |cell: &str, sequence: u64, halted: bool, stamped: Timestamp| -> Result<()> {
++        let answer = rig.router.handle(&lane_request(
++            Method::Post,
++            cell,
++            "publish",
++            Some(&lane_token(cell)),
++            standing_batch(cell, sequence, halted, stamped)?,
++        ));
++        assert_eq!(
++            answer.status,
++            200,
++            "{cell}'s delta was refused: {}",
++            String::from_utf8_lossy(&answer.body)
++        );
++        Ok(())
++    };
++    let drain = |now: Timestamp| -> Result<()> {
++        let mut platform = rig
++            .platform
++            .lock()
++            .map_err(|_| Error::unavailable("the platform lock is poisoned"))?;
++        rig.mesh
++            .lock()
++            .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?
++            .drain_into(&mut platform, &CellRegistry::default(), now)?;
++        Ok(())
++    };
++    let acknowledged = || -> Result<usize> {
++        Ok(ledger
++            .acks
++            .lock()
++            .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
++            .len())
++    };
++
++    // Sent, and not acknowledged: the halt is in the cell's lane and the cell
++    // has said nothing yet.
++    let sent = carry(at(Duration::from_secs(2)))?;
++    assert_eq!(
++        (sent.acknowledged, sent.awaiting_confirmation),
++        (0, 1),
++        "the courier taking the halt was taken as the cell having it: {sent:?}"
++    );
++    let shown = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "poll",
++        Some(&lane_token(CELL)),
++        poll_body(0)?,
++    ));
++    assert!(
++        body_json(&shown)?["frames"]
++            .as_array()
++            .is_some_and(|frames| !frames.is_empty()),
++        "premise: the halt is waiting in {CELL}'s lane"
++    );
++
++    // The neighbour stops, and this cell reports a halt from before the
++    // issue: neither is this halt confirmed.
++    publish("tokyo-2", 1, true, at(Duration::from_secs(3)))?;
++    publish(CELL, 1, true, start())?;
++    drain(at(Duration::from_secs(4)))?;
++    let unconfirmed = carry(at(Duration::from_secs(5)))?;
++    assert_eq!(
++        (unconfirmed.acknowledged, unconfirmed.awaiting_confirmation),
++        (0, 1),
++        "a neighbour's halt, or this cell's halt from before the issue, confirmed it: \
++         {unconfirmed:?}"
++    );
++
++    // Running, after the issue: still not confirmed, and sent again.
++    publish(CELL, 2, false, at(Duration::from_secs(6)))?;
++    drain(at(Duration::from_secs(7)))?;
++    let running = carry(at(Duration::from_secs(8)))?;
++    assert_eq!(
++        (running.acknowledged, running.awaiting_confirmation),
++        (0, 1),
++        "a cell reporting itself running confirmed a halt: {running:?}"
++    );
++    assert_eq!(
++        acknowledged()?,
++        0,
++        "the ledger was acknowledged an unconfirmed halt"
++    );
++
++    // Halted, after the issue, on its own lane: confirmed, and acknowledged
++    // once by key and issue instant.
++    publish(CELL, 3, true, at(Duration::from_secs(9)))?;
++    drain(at(Duration::from_secs(10)))?;
++    let confirmed = carry(at(Duration::from_secs(11)))?;
++    served.stop()?;
++    assert_eq!(
++        (confirmed.acknowledged, confirmed.awaiting_confirmation),
++        (1, 0),
++        "{confirmed:?}"
++    );
++    assert!(confirmed.problems.is_empty(), "{confirmed:?}");
++    let acks = ledger
++        .acks
++        .lock()
++        .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
++        .clone();
++    assert_eq!(
++        acks,
++        vec![serde_json::json!({ "key": key, "issued_at": issued })],
++        "the ledger was acknowledged something other than the halt its cell confirmed"
++    );
++    Ok(())
++}

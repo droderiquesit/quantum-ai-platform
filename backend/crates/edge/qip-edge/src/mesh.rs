@@ -45,9 +45,19 @@
 //! through, and opening one here would first need a parameter this code
 //! deliberately does not have.
 //!
-//! Moving the wire moves nothing about the signature. It is HMAC over a key
-//! the cell shares with the centre, over the fabric exactly as over the mesh:
-//! it proves possession of that key, not who held it (ADR 0043's first gap).
+//! Moving the wire moves nothing about the signature: every frame, over the
+//! fabric exactly as over the mesh, is checked against the cell's one
+//! [`crate::trust::TrustRoot`]. Under ADR 0110 that root is the trust bundle:
+//! public keys only, and an `ecdsa-p256-sha256` signature under the key the
+//! bundle publishes for the artefact's class, so a node's disk read in full
+//! yields nothing that could mint a grant, a payload or a halt. The shared
+//! HMAC key is the other root, kept for one release and refused after
+//! [`crate::trust::SHARED_KEY_REMOVED_AFTER`]; under it a signature proves
+//! possession of a key the cell shares with the centre, not who held it
+//! (ADR 0043's first gap). A cell holds one root, never both. Nor does the
+//! keyed lane of decision 33.343 change this: its ID token and per-cell mesh
+//! token authenticate a hop to the centre, and neither header nor path stands
+//! in for a signature here.
 //!
 //! # What is durable in which direction, and why they differ
 //!
@@ -68,6 +78,17 @@
 //! never received is a grant it cannot re-request, and the centre re-sends it
 //! from its own spool. See [`qip_transport::spool`] for why persist-send-forget
 //! is the ordering and what it converts a restart into.
+//!
+//! # One read of the inbox feeds both downlinks
+//!
+//! Capital and policy share the centre's inbox for this cell, and a poll of
+//! that inbox is a destructive read with one cursor: it acknowledges, and so
+//! discards, everything up to the last frame the previous poll returned. Two
+//! downlinks each polling with a cursor of their own therefore discard each
+//! other's frames — a policy poll that succeeds while the capital poll failed
+//! acknowledges the grant the capital half never read, and the grant is gone.
+//! [`SharedRead`] asks once per tick and hands the same frames to both, each
+//! through its own `poll_from` and so its own one absorb.
 //!
 //! # Idempotency is this cell's own job
 //!
@@ -1723,6 +1744,194 @@ impl PolicyDownlink {
             event_id,
             reason: reason.to_string(),
         });
+    }
+}
+
+// --- one read of the inbox per tick -------------------------------------
+
+/// One read of the centre's inbox per tick, handed to both downlinks.
+///
+/// Built for the inbox capital and policy share (decision 33.343). Each
+/// [`Self::poll`] asks the source once and gives the same answer — the
+/// frames, an open circuit, or the failure — to [`CapitalDownlink::poll_from`]
+/// and [`PolicyDownlink::poll_from`] through a [`ScriptedFrames`] loaded with
+/// exactly those frames. So there is one cursor, and it acknowledges only
+/// frames both halves were handed: neither half can discard what the other
+/// has not read, because neither half reads on its own.
+///
+/// It adds no check and no memory. The frames go through each downlink's one
+/// absorb — topic, schema ceiling, payload hash, decode, the grant memory,
+/// the signature — exactly as they would from any other source, and the
+/// grant memory that makes a redelivered grant one grant is the capital
+/// downlink's own. The downlinks are built here and held here so that
+/// nothing else can poll them: each is built over a source that refuses to be
+/// asked, because a downlink that read for itself would be the second cursor
+/// this type exists to remove.
+#[derive(Debug)]
+pub struct SharedRead {
+    source: Box<dyn FrameSource>,
+    capital: CapitalDownlink,
+    policy: PolicyDownlink,
+}
+
+/// What one shared read gave each half.
+#[derive(Debug)]
+pub struct SharedBatch {
+    pub capital: Result<DownlinkBatch>,
+    pub policy: Result<PolicyBatch>,
+}
+
+impl SharedRead {
+    /// Read the mesh once per tick for both downlinks, verifying everything
+    /// against `trust`.
+    ///
+    /// One subscription and one circuit, keyed by the peer as every mesh
+    /// circuit is: the two halves were always one outage, and now they are
+    /// one ask.
+    pub fn connect(
+        config: DownlinkConfig,
+        trust: crate::trust::TrustRoot,
+        clock: Arc<dyn Clock>,
+        sleeper: Arc<dyn Sleeper>,
+    ) -> Result<Self> {
+        // Before the mesh is touched, for the reason `CapitalDownlink::connect`
+        // gives: a downlink that remembers nothing is refused for that, not for
+        // whatever the peer turns out to be.
+        CapitalDownlink::refuse_forgetful(config.grant_memory)?;
+        let mesh = MeshFrames::connect(
+            config.mesh,
+            config.breaker,
+            config.breaker_seed,
+            clock,
+            sleeper,
+        )?;
+        Self::from_source(config.cell, trust, config.grant_memory, Box::new(mesh))
+    }
+
+    /// Read any [`FrameSource`] once per tick for both downlinks.
+    pub fn from_source(
+        cell: impl Into<String>,
+        trust: crate::trust::TrustRoot,
+        grant_memory: usize,
+        source: Box<dyn FrameSource>,
+    ) -> Result<Self> {
+        let cell = cell.into();
+        let capital = CapitalDownlink::from_source_trusted(
+            cell.clone(),
+            trust.clone(),
+            grant_memory,
+            Box::new(ReadByTheSharedRead),
+        )?;
+        let policy =
+            PolicyDownlink::from_source_trusted(cell, trust, Box::new(ReadByTheSharedRead));
+        Ok(Self {
+            source,
+            capital,
+            policy,
+        })
+    }
+
+    pub fn cell(&self) -> &str {
+        self.capital.cell()
+    }
+
+    /// Where the circuit to the one source stands. The downlinks have no
+    /// circuit of their own to report.
+    pub fn circuit(&self) -> BreakerState {
+        self.source.circuit()
+    }
+
+    pub const fn capital_stats(&self) -> DownlinkStats {
+        self.capital.stats()
+    }
+
+    pub const fn policy_stats(&self) -> PolicyDownlinkStats {
+        self.policy.stats()
+    }
+
+    /// Whether this grant has already been applied.
+    pub fn has_applied(&self, envelope: &CapitalEnvelope) -> bool {
+        self.capital.has_applied(envelope)
+    }
+
+    /// Ask the source once and hand the answer to both downlinks.
+    ///
+    /// `now` bounds the ask and is the instant both halves verify at, as for
+    /// either downlink's own poll. A source answers with frames known at or
+    /// before `now` (the [`FrameSource`] contract), so the scripted copy
+    /// hands each half every frame the ask returned.
+    pub fn poll(&mut self, now: Timestamp) -> SharedBatch {
+        let fetched = self.source.fetch(now);
+        SharedBatch {
+            capital: Replay::of(&fetched)
+                .and_then(|mut replay| self.capital.poll_from(&mut replay, now)),
+            policy: Replay::of(&fetched)
+                .and_then(|mut replay| self.policy.poll_from(&mut replay, now)),
+        }
+    }
+}
+
+/// One ask's answer, replayed to one downlink.
+#[derive(Debug)]
+enum Replay {
+    Frames(ScriptedFrames),
+    CircuitOpen(Refusal),
+    Failed(Error),
+}
+
+impl Replay {
+    fn of(fetched: &Result<SourcePoll>) -> Result<Self> {
+        Ok(match fetched {
+            Ok(SourcePoll::Frames(frames)) => {
+                let mut scripted = ScriptedFrames::new(frames.len().max(1))?;
+                for frame in frames {
+                    scripted.push(frame.clone())?;
+                }
+                Self::Frames(scripted)
+            }
+            Ok(SourcePoll::CircuitOpen(refusal)) => Self::CircuitOpen(refusal.clone()),
+            Err(error) => Self::Failed(error.clone()),
+        })
+    }
+}
+
+impl FrameSource for Replay {
+    fn fetch(&mut self, now: Timestamp) -> Result<SourcePoll> {
+        match self {
+            Self::Frames(scripted) => scripted.fetch(now),
+            Self::CircuitOpen(refusal) => Ok(SourcePoll::CircuitOpen(refusal.clone())),
+            Self::Failed(error) => Err(error.clone()),
+        }
+    }
+
+    fn circuit(&self) -> BreakerState {
+        match self {
+            Self::CircuitOpen(_) => BreakerState::Open,
+            Self::Frames(_) | Self::Failed(_) => BreakerState::Closed,
+        }
+    }
+}
+
+/// The source a downlink inside a [`SharedRead`] is built over.
+///
+/// Never asked: the shared read feeds the downlink through `poll_from` and
+/// holds it where nothing else can poll it. Refuses if it is asked anyway,
+/// because a downlink reading for itself would be a second cursor on the
+/// inbox, which is the defect the shared read exists to remove.
+#[derive(Debug)]
+struct ReadByTheSharedRead;
+
+impl FrameSource for ReadByTheSharedRead {
+    fn fetch(&mut self, _now: Timestamp) -> Result<SourcePoll> {
+        Err(Error::invalid(
+            "this downlink is fed by its SharedRead, which reads the inbox once for both halves; \
+             poll the SharedRead, or a second cursor would discard frames the other half never \
+             read",
+        ))
+    }
+
+    fn circuit(&self) -> BreakerState {
+        BreakerState::Closed
     }
 }
 

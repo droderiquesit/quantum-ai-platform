@@ -229,3 +229,81 @@ index c3c9ab7..2dfe216 100644
        peers = map(object({
          address = string
          port    = number
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index 73e9e65..8e10e0c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -2083,33 +2083,58 @@ fn adr_0035_authorises_one_shadow_node_in_dev_and_none_anywhere_else() {
+ 
+         let nodes = map_keys(&tfvars, "execution_nodes");
+         if environment == "dev" {
+-            // Dev is the one environment that may hold a node, and it may hold
+-            // one. Two nodes deployed a week apart with nothing learned in
+-            // between is the seven-node plan taken slowly, which the ADR
+-            // refuses by name.
++            // Dev is the one environment that may hold a node. ADR 0035
++            // authorised one, in us-east4; the ADR drafted as
++            // docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md
++            // (owner decision 33.174) supersedes it in part for exactly one
++            // more, `chicago-1` in us-central1, HELD so it is never planned
++            // until newyork-1 has run and a shadow-period finding is committed.
++            // This guard moved with the patch that declares the second node
++            // (decision 33.354), never ahead of it: a guard relaxed before
++            // its decision is accepted authorises a node nobody has approved.
++            // Two nodes deployed a week apart with nothing learned in between
++            // is the seven-node plan taken slowly, which ADR 0035 refuses by
++            // name, so the second is admitted only as the held entry.
++            let authorised = [("newyork-1", "us-east4", false), ("chicago-1", "us-central1", true)];
+             assert!(
+-                nodes.len() <= 1,
+-                "dev declares {} execution nodes {nodes:?}. ADR 0035 authorises one, as a probe; \
+-                 a second before the first has taught anything needs its own decision",
++                nodes.first().map(String::as_str) == Some("newyork-1")
++                    && nodes.len() <= authorised.len()
++                    && nodes
++                        .iter()
++                        .zip(authorised)
++                        .all(|(declared, (id, _, _))| declared == id),
++                "dev declares {} execution nodes {nodes:?}. ADR 0035 as superseded in part \
++                 (decision 33.174) authorises newyork-1, and optionally the held chicago-1 \
++                 after it, and nothing else; another node needs its own decision",
+                 nodes.len()
+             );
+-            // Region is the other half of the authorisation. Read from the
+-            // node's own block rather than from the file, so `region =
+-            // \"us-east4\"` at the top level cannot satisfy it.
+-            for node in &nodes {
++            // Region and hold are the other half of the authorisation. Read
++            // from the node's own block rather than from the file, so
++            // `region = \"us-east4\"` at the top level cannot satisfy it.
++            for (node, (_, region, held)) in nodes.iter().zip(authorised) {
+                 let block = tfvars
+-                    .split(&format!("\"{node}\" = {{"))
++                    // Anchored at the map's own indent: newyork-1's `peers`
++                    // names "chicago-1" on one line, and a bare split would
++                    // read that line's tail as chicago-1's block.
++                    .split(&format!("\n  \"{node}\" = {{"))
+                     .nth(1)
+                     .and_then(|rest| rest.split("\n  }").next())
+                     .unwrap_or_default();
+                 assert!(
+                     block
+                         .lines()
+-                        .any(|line| collapsed(line) == "region = \"us-east4\""),
+-                    "the dev node {node} is not in us-east4. ADR 0035 authorises one region, \
+-                     chosen for its distance to the NY/NJ venues; another region is a different \
++                        .any(|line| collapsed(line) == format!("region = \"{region}\"")),
++                    "the dev node {node} is not in {region}. ADR 0035 and its superseding \
++                     record authorise one region per node; another region is a different \
+                      decision"
+                 );
++                assert_eq!(
++                    block.lines().any(|line| collapsed(line) == "held = true"),
++                    held,
++                    "the dev node {node} must{} be held: the flip that runs newyork-1 may not \
++                     also create chicago-1",
++                    if held { "" } else { " not" }
++                );
+             }
+         } else {
+             assert!(

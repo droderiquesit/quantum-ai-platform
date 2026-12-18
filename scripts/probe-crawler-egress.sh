@@ -85,7 +85,11 @@ crawlers=()
 for manifest in "$manifests"/*.yaml; do
   [[ -f "$manifest" ]] || continue
   grep -q '^kind: RunService$' "$manifest" || continue
-  grep -q '^    - name: qip-egress$' "$manifest" || continue
+  # The sidecar in any container form YAML allows: a block entry, a
+  # flow mapping on one line (`- {name: qip-egress, image: ...}`), keys
+  # reordered (`- image: ...` then `name: qip-egress`), quoted or not.
+  # A fixed indentation once let a reformatted manifest hide a crawler.
+  grep -Eq "(^|[[:space:]{,-])name:[[:space:]]*[\"']?qip-egress[\"']?[[:space:]]*([,}]|\$)" "$manifest" || continue
   crawlers+=("$manifest")
 done
 if [[ ${#crawlers[@]} -eq 0 ]]; then

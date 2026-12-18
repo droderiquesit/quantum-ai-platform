@@ -2254,6 +2254,14 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
 
+/// The producer on every funding-authorisation record (R12-LEDGER-5010),
+/// told apart from the other records that share [`Topic::ComplianceEvaluated`].
+const FUNDING_AUTHORISATION_ORIGIN: &str = "kernel/funding-authorisation";
+
+/// How recently an operator must have authenticated to fund a user's capital
+/// into a strategy: the window an eligibility decision takes.
+const FUNDING_CREDENTIAL_AGE: Duration = ELIGIBILITY_CREDENTIAL_AGE;
+
 /// The producer on every idle-cash routing record.
 const YIELD_ROUTING_ORIGIN: &str = "kernel/yield-routing";
 
@@ -5750,6 +5758,29 @@ impl EventBody for RedemptionNoticeEntry {
     /// A decision about what the book is told it owes, in the Decide group the
     /// log never evicts; told apart from its neighbours by
     /// [`REDEMPTION_NOTICE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// An operator's authorisation to put a user's mandate capital to work at a
+/// strategy (R12-LEDGER-5010). Journalled before [`Platform::fund_user`] runs,
+/// so a funding that the books took has a named person in the log beside it,
+/// and one the gates refused has the authorisation and the refusal side by side.
+/// It records who asked and moves nothing: the funding is `fund_user`'s own
+/// [`LedgerEntry::Funded`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FundingAuthorisedEntry {
+    pub user: UserId,
+    pub strategy: StrategyId,
+    pub amount: Decimal,
+    /// The authenticated operator, as the identity carries it.
+    pub operator: String,
+}
+
+impl EventBody for FundingAuthorisedEntry {
+    /// A decision about whose capital goes to work, in the Decide group the
+    /// log never evicts; told apart from its neighbours by
+    /// [`FUNDING_AUTHORISATION_ORIGIN`].
     const TOPIC: Topic = Topic::ComplianceEvaluated;
     const SCHEMA_VERSION: u32 = 1;
 }
@@ -9330,6 +9361,51 @@ impl Platform {
                 book.cash(currency)
                     .is_some_and(|cash| cash.settled().is_positive())
             })
+    }
+
+    /// [`Self::fund_user`] on an operator's authority: the funding path a
+    /// deployed process reaches (R12-LEDGER-5010).
+    ///
+    /// Until this existed `fund_user` had no caller outside tests, and the
+    /// mandate subscription it queues for the ledger was a producer nothing
+    /// ran. The operator must have authenticated within
+    /// [`FUNDING_CREDENTIAL_AGE`], as an autonomy change requires, and the
+    /// authorisation is journalled under their subject before the books are
+    /// touched. A stale identity refuses before anything is journalled or
+    /// funded. The gates `fund_user` keeps (eligibility, product, mandate
+    /// capacity) are not repeated and not relaxed: this adds a person, not a
+    /// shortcut.
+    pub fn fund_user_as(
+        &mut self,
+        operator: &OperatorIdentity,
+        user: &str,
+        strategy: &StrategyId,
+        amount: Decimal,
+        now: Timestamp,
+    ) -> Result<()> {
+        // Taken as text and validated here: the application layer holds no
+        // edge to the capital crate that owns `UserId` (`api_boundary.rs`),
+        // and the type's own rules (a valid id) are the only ones that apply.
+        let user = UserId::new(user)?;
+        if !operator.is_fresh(now, FUNDING_CREDENTIAL_AGE) {
+            return Err(Error::denied(format!(
+                "operator {} authenticated more than {:?} ago; re-authenticate to fund a user's \
+                 capital",
+                operator.subject(),
+                FUNDING_CREDENTIAL_AGE
+            )));
+        }
+        self.journal_record(
+            FundingAuthorisedEntry {
+                user: user.clone(),
+                strategy: strategy.clone(),
+                amount,
+                operator: operator.subject().to_string(),
+            },
+            FUNDING_AUTHORISATION_ORIGIN,
+            now,
+        )?;
+        self.fund_user(&user, strategy, amount, now)
     }
 
     /// Move capital from a user's mandate into one strategy's book, and
@@ -14252,6 +14328,35 @@ impl Platform {
     #[doc(hidden)]
     pub fn confidence_signals_mut(&mut self) -> &mut crate::confidence::ConfidenceSignals {
         self.governor.signals_mut()
+    }
+
+    /// Run the survival waterfall and the confidence governor over `views`
+    /// exactly as DECIDE's construction does, so `SurvivalGovernor::last`
+    /// holds the contractions that construction took. The next capital grant
+    /// reads the disagreement and regime-mismatch arms from that record
+    /// (`ConfidenceSignals::decide_for_grant`), and a test outside this crate
+    /// has no other way to give it one without staging a whole cycle.
+    ///
+    /// It is the production path, not a copy: the same
+    /// [`Self::deployable_capital`], [`Self::survival_figures`],
+    /// `determine_book_decision` and [`Self::size_survival`] the construction
+    /// calls, and the same `forget_theses` afterwards. It sizes nothing and
+    /// opens no order. R12-RISK-4112 and R12-RISK-4115 prove their route-level
+    /// narrowing through it.
+    #[doc(hidden)]
+    pub fn construct_survival_for_grant(
+        &mut self,
+        views: &[crate::confidence::ThesisView],
+        now: Timestamp,
+    ) -> Result<Decimal> {
+        let free = self.deployable_capital(now)?;
+        let figures = self.survival_figures(free, now)?;
+        let survival = self.determine_book_decision(SURVIVAL_CEILING_SUBJECT)?;
+        let sizing = self.size_survival(&survival.gate(), figures, views, now)?;
+        self.governor
+            .signals_mut()
+            .forget_theses(views.iter().map(|view| view.hypothesis_id.as_str()));
+        Ok(sizing.released)
     }
 
     /// The ledger's figures for the survival waterfall, with margin,
@@ -35507,6 +35612,125 @@ mod decide_tests {
     use qip_observability::Telemetry;
     use qip_portfolio_engine::construction::ApprovedThesis;
     use qip_risk::limits::LimitSet;
+
+    /// R12-COVERAGE-5101, r69 tests reader: a commodity class whose record
+    /// does not admit the carry family yields no carry proposal, and the
+    /// DISCOVER stage says why. The shipped registry is narrowed through
+    /// `AssetClassRegistry::withdrawing_family` and installed on the field
+    /// directly; there is no public setter, because a registry is the
+    /// reviewed table and a seam that replaces it would be a way around it.
+    ///
+    /// Mutations, each restored byte-for-byte: `admits_carry` forced to
+    /// `true` in `discover_commodity_carry` — a proposal is journalled;
+    /// the `problems.push` dropped — the stage names no reason.
+    #[test]
+    fn a_commodity_class_that_does_not_admit_carry_proposes_none_and_says_so() {
+        use qip_core::dec;
+        use qip_financial::asset_class::{AssetClass, InstrumentType, Sector};
+        use qip_financial::costs::LiquidityProfile;
+        use qip_financial::extensions::{Extension, FutureDetails, SettlementStyle};
+        use qip_financial::object::FinancialObject;
+        use qip_financial::quality::Provenance;
+        use qip_optimization_engine::universe::AlphaFamily;
+        let start = Timestamp::from_secs(1_760_000_000);
+        let liquidity = || LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0);
+        let mut universe = Universe::new();
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("obj-WTI"),
+                    "obj-WTI",
+                    InstrumentType::CommoditySpot,
+                    liquidity(),
+                )
+                .venue("XNYS")
+                .sector(Sector::Energy)
+                .price(dec!("80"))
+                .provenance(Provenance::synthetic("test", start))
+                .build(start)
+                .expect("a spot"),
+            )
+            .expect("insertable");
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("obj-WTI-FUT"),
+                    "obj-WTI-FUT",
+                    InstrumentType::CommodityFuture,
+                    liquidity(),
+                )
+                .venue("XNYS")
+                .sector(Sector::Energy)
+                .price(dec!("82"))
+                .underlying(ObjectId::from_string("obj-WTI"))
+                .extension(Extension::Future(FutureDetails {
+                    underlying_object_id: "obj-WTI".to_string(),
+                    expiry: start.saturating_add(qip_core::time::Duration::from_days(91)),
+                    contract_size: dec!("1"),
+                    tick_size: dec!("0.01"),
+                    tick_value: dec!("0.01"),
+                    initial_margin: dec!("10"),
+                    maintenance_margin: dec!("8"),
+                    settlement: SettlementStyle::Cash,
+                    contract_month_index: 1,
+                }))
+                .provenance(Provenance::synthetic("test", start))
+                .build(start)
+                .expect("a future"),
+            )
+            .expect("insertable");
+        let config = PlatformConfig::default();
+        let (context, _clock) = qip_core::Context::deterministic(start, config.seed);
+        let mut platform = Platform::new(
+            config,
+            context,
+            Telemetry::silent(),
+            universe,
+            LimitSet::conservative_default(),
+        )
+        .expect("assembles");
+        assert!(
+            platform
+                .asset_class_registry
+                .get(AssetClass::Commodity)
+                .is_some_and(|record| record.admits_family(AlphaFamily::Carry)),
+            "premise: the shipped registry admits carry for commodities"
+        );
+        assert!(
+            !platform.commodity_curves.nearest_tenors().is_empty(),
+            "premise: the universe builds a commodity curve"
+        );
+        platform.asset_class_registry = crate::asset_class_registry::AssetClassRegistry::shipped()
+            .and_then(|registry| {
+                registry.withdrawing_family(AssetClass::Commodity, AlphaFamily::Carry)
+            })
+            .expect("carry withdraws from commodities");
+        let (detail, problems) = platform.discover_commodity_carry(start);
+        let report = platform.run_cycle(start);
+        let proposed = platform
+            .event_log()
+            .events()
+            .filter(|event| event.lineage.producer == COMMODITY_CARRY_ORIGIN)
+            .count();
+        assert_eq!(
+            proposed, 0,
+            "a class that does not admit carry was proposed for it"
+        );
+        assert!(detail.is_empty(), "{detail}");
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("does not admit the carry family")),
+            "the stage did not say why: {problems:?}"
+        );
+        assert!(
+            report
+                .summarise()
+                .contains("does not admit the carry family"),
+            "the cycle's DISCOVER line does not carry the reason: {}",
+            report.summarise()
+        );
+    }
 
     /// r67 tests reader, R12-CAPITAL-4085: every figure the capital society
     /// reads from the desk is the platform's own fact, asserted by value.
