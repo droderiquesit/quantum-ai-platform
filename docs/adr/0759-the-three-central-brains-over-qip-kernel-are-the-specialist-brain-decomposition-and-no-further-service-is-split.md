@@ -73,6 +73,14 @@ post-deploy check is the existing `deploy.yml` + `apps` proof that
 `qip-dev-api`, `qip-dev-fastbrain` and `qip-dev-deepbrain` are Synced and
 Healthy, which reads the committed manifests above and needs no new script.
 
+## What it costs
+
+Nothing new in money. No service, instance count or limit changes
+(decision 3). The cost is one of omission. A specialist module that would
+scale on its own shares its brain's bounds until a later ADR splits it out.
+Any fourth central service must also amend this record and the
+`cognitive_decomposition` suite in the same change.
+
 ## What would make this wrong
 
 A brain that cannot keep its bounds at its settings above (the fast brain's

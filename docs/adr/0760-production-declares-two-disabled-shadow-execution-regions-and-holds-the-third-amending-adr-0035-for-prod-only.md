@@ -76,6 +76,14 @@ enforces that, so prod could not declare anything without a record.
   A real `terraform plan` against prod is a person's act after the owner
   provisions the project.
 
+## What it costs
+
+Nothing while prod stays unprovisioned. Both workflows refuse prod, and
+every declared node is disabled. If the declaration is ever applied,
+decision 4's ceiling is USD 600 a month for the two declared regions, and
+USD 900 with the held third. The held APAC slot also costs a residency
+review ADR before it can be declared (decision 33.367).
+
 ## What would make this wrong
 
 The measured RTT or residency review picks a different region (then the entry
