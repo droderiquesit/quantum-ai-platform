@@ -90,6 +90,16 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         // after the broker's (33.14), and replaces the `boot_image` line
         // inside the `ledgerd` block B80's patch adds (33.17), so it applies
         // only on the tree those leave, in that order.
+        // R12-FABRIC-8076 (lane B28, decision 33.121): the quorum's second
+        // and third brokers and the managed log sit in the broker block,
+        // after the token's hash line and the Reflex access block.
+        "wave1204-B28-R12-FABRIC-8076-quorum-protected.patch" => Some(&[
+            NODE_ENABLE,
+            EXEC_5075,
+            FABRIC_BROKER,
+            FABRIC_TOKEN,
+            BROKER_REFLEX,
+        ]),
         "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
         }
