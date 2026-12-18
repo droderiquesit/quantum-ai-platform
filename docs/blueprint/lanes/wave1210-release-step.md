@@ -160,6 +160,7 @@ and its reader have run.
 - **33.197** Approve ADR 0033 IAP posture: ADR 0033 status line; infrastructure IAP wiring in the release step. Rows: R12-OBS-7017.
 - **33.198** Choose wallet statement or mesh for objective: docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch (observability.md rule text) applied in the release step. Rows: R12-OBS-7127.
 - **33.201** Accept ADR 0683: docs/adr/0683 status line to Accepted (existing ADR file, protected). Rows: R12-OBS-9074.
+- **33.355** Apply the deep brain's journalled-build patch: `git apply docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch` (apps/qip-deepbrain src and test, held out of the tree under 33.333), then `cargo test -p qip-deepbrain --test runbook_set`. Rows: R12-OBS-9074.
 - **33.203** Set strategy_plan_path in dev tfvars: infrastructure/environments/dev/terraform.tfvars strategy_plan_path (currently "" at :272), added to the node patch. Rows: R12-OBS-9152.
 - **33.204** Deploy qip-api and set dev Stage releaseStandingURL: infrastructure/gitops/kargo dev Stage releaseStandingURL (release step). Rows: R12-OBS-9156.
 - **33.206** Provide centre link for capital grant and region allocation: docs/adr/0045 status line to Accepted; dev tfvars region_allocation :270 in the node patch. Rows: R12-OBS-9159.

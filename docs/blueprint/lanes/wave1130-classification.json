@@ -3745,10 +3745,10 @@
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
    "reason": "Decision 33 (33.126), 2026-12-10: Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
-   "waits_on": "build lane (the reader_2026_12_12_r57 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (33.343 item 14), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
-   "work": "Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
+   "work": "33.343 items 1-13 are built and merged (527446b4a): restart-proof inbox, keyed lanes, release on acknowledgement, the run.app zone and mesh-token secrets off, ADR 0757 drafted, and the three apps patches (wave1204-ORCH-R12-FABRIC-10077-*.patch) proven in a scratch tree. Item 14 remains: the protected manifest and catalogue patch (QIP_MESH_SERVE=keyed, one qip-api instance, node invokers, hash-file mount) and the committed command that generates each cell's mesh token and hash. Then readers.",
    "reader_2026_12_11": {
     "callers": "UPHELD",
     "tests": "REFUTED",

@@ -2258,12 +2258,12 @@
       "claim": "DEPLOY-READY",
       "reason": "The journalled build's digest check is proven, admission is pinned deny-by-default in every env, and the ADR 0683 acceptance patch scopes acceptance to 9074 and drops the unrunnable post-deploy check. Paper boundary intact: Terraform variables.tf, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism::Required types are untouched; nothing here places an order.",
       "code": [
-        "backend/crates/apps/qip-deepbrain/src/operations.rs (journalled_against_reviewed)",
-        "backend/crates/apps/qip-deepbrain/tests/runbook_set.rs",
+        "docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch (operations.rs journalled_against_reviewed, held out of the tree under 33.333 / 33.355)",
+        "the same patch (apps/qip-deepbrain/tests/runbook_set.rs)",
         "backend/crates/tests/qip-acceptance/tests/gitops.rs",
         "docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch"
       ],
-      "caller": "cargo test -p qip-deepbrain --test runbook_set; cargo test -p qip-acceptance --test gitops",
+      "caller": "git apply docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch; cargo test -p qip-deepbrain --test runbook_set; cargo test -p qip-acceptance --test gitops",
       "tests": [
         "the_journalled_node_refuses_to_build_against_a_digest_the_shipped_set_does_not_have",
         "the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_every_env"
@@ -2286,14 +2286,16 @@
       "decisions_proposed": [
         "ADR 0683 accepted for its R12-OBS-9074 section only; the post-deploy attestation check is dropped because admission is the control"
       ],
-      "deploy_step": "apply the ADR 0683 acceptance patch, then deploy",
+      "deploy_step": "apply the deep-brain journalled-build patch (33.355) and the ADR 0683 acceptance patch, then deploy",
       "post_deploy_check": null,
-      "remaining": "the ADR patch apply and the deploy",
+      "remaining": "the two patch applies and the deploy",
       "waits_on": [],
       "release_step_acts": [
+        "apply the deep-brain journalled-build patch (33.355)",
         "apply ADR 0683 acceptance patch",
         "deploy"
-      ]
+      ],
+      "decision_33_355": "The apps/qip-deepbrain change in 710634bb is held out of the tree as a patch file; the row is ready to release only with that patch applied."
     }
   ],
   "gates": [
