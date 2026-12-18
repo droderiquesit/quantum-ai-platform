@@ -248,10 +248,10 @@ index 4fa8efc..f67c2f1 100644
    #
    # What this job did until ADR 0036 — `gcloud run services update`, the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index 6a8a5ac..fb95e8a 100644
+index 6a8a5ac..cbdec79 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-@@ -4371,3 +4371,407 @@ fn an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_r
+@@ -4371,3 +4371,410 @@ fn an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_r
      );
      let _ = std::fs::remove_dir_all(&scratch);
  }
@@ -380,7 +380,7 @@ index 6a8a5ac..fb95e8a 100644
 +    );
 +    for line in images.lines() {
 +        assert!(
-+            !(is_key(line, "continue-on-error") && !line.contains("false")),
++            !is_key(line, "continue-on-error") || line.contains("false"),
 +            "the images job lets a step fail without failing it: {line:?}"
 +        );
 +    }
@@ -406,7 +406,7 @@ index 6a8a5ac..fb95e8a 100644
 +fn fake_registry(name: &str) -> std::path::PathBuf {
 +    let dir = scratch_dir(&format!("attach-{name}"));
 +    let bin = dir.join("bin");
-+    std::fs::create_dir_all(&bin).expect("bin dir");
++    std::fs::create_dir_all(&bin).unwrap_or_else(|error| panic!("bin dir: {error}"));
 +    let gcloud = r#"#!/usr/bin/env bash
 +echo "gcloud $*" >> "$FAKE_STATE/calls"
 +case "$1 $2" in
@@ -449,12 +449,12 @@ index 6a8a5ac..fb95e8a 100644
 +"#;
 +    for (file, text) in [("gcloud", gcloud), ("curl", curl)] {
 +        let path = bin.join(file);
-+        std::fs::write(&path, text).expect("fake written");
++        std::fs::write(&path, text).unwrap_or_else(|error| panic!("fake written: {error}"));
 +        std::process::Command::new("chmod")
 +            .args(["+x"])
 +            .arg(&path)
 +            .status()
-+            .expect("chmod runs");
++            .unwrap_or_else(|error| panic!("chmod runs: {error}"));
 +    }
 +    dir
 +}
@@ -488,7 +488,9 @@ index 6a8a5ac..fb95e8a 100644
 +    for (key, value) in extra {
 +        command.env(key, value);
 +    }
-+    let output = command.output().expect("bash runs");
++    let output = command
++        .output()
++        .unwrap_or_else(|error| panic!("bash runs: {error}"));
 +    (
 +        output.status.code().unwrap_or(-1),
 +        String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -500,7 +502,8 @@ index 6a8a5ac..fb95e8a 100644
 +
 +fn attach_args(dir: &std::path::Path) -> (String, String) {
 +    let sbom = dir.join("sbom.spdx.json");
-+    std::fs::write(&sbom, "{\"spdxVersion\":\"SPDX-2.3\"}").expect("sbom");
++    std::fs::write(&sbom, "{\"spdxVersion\":\"SPDX-2.3\"}")
++        .unwrap_or_else(|error| panic!("sbom: {error}"));
 +    (
 +        format!("europe-docker.pkg.dev/p/r/qip-api@sha256:{HEX}"),
 +        sbom.to_string_lossy().into_owned(),
