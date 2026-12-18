@@ -9023,6 +9023,86 @@
      "note": "The script and its spec are sound. The workflow-patch test lets the job or the required check be disabled by an `if:` and lets a continue-on-error shape through."
     }
    ]
+  },
+  "callers:B134-r80": {
+   "tree": "4b1e77d806cfb5ad079aa373f8af8d8bb76d68d3",
+   "note": "Lane B134's round of 2026-12-18 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-SEC-9131",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/foundation/main.tf:303-322 delegate list (10/8,172.16/12,192.168/16,100.64/10,199.36.153.4/30,GitHub x4); :325 goto_next prio 1100; :342 deny v4 prio 2100 logged; :360 deny v6 prio 2101 logged; association gated by firewall_applied (:204), hierarchical_firewall_enabled defaults true (variables.tf:154-160). Code path exists; no protected patch or ADR needed.",
+      "backend/crates/tests/qip-acceptance/tests/egress.rs:2744 the_foundation_egress_floor_equals_the_platform_allowlist; dev external_egress = {} (environments/dev/terraform.tfvars:142). Floor covers every project egress allow I traced (peer/fabric are private /32s, PSC 10.255.0.x, GKE master 10.0.36.0/28).",
+      "DEAD ARM in the test: egress.rs:2805-2807 reads `recorded` via external_egress_cidrs(foundation terraform.tfvars), which searches for the text `external_egress` (egress.rs:2677). Foundation tfvars holds no such key (grep of infrastructure/foundation/terraform.tfvars finds neither external_egress nor hierarchical_firewall_egress_allowed_cidrs), and the foundation variable is hierarchical_firewall_egress_allowed_cidrs (variables.tf:166). So when the owner follows decision 33.390 and records a range in BOTH lists, `recorded` is still empty and denied_by_the_floor flags the platform entry: the gate refuses the documented procedure. No test exercises the recorded path against the real variable name; the lane's mutation list never touches this arm (pattern 4).",
+      "docs/blueprint/lanes/wave1210-release-step.md (1415 lines) names no 33.388-33.391 and no 9131/foundation egress step or post-deploy check; highest decision cited there is 33.366. Decision 33.390 (owner-decisions-2026-12-10.md:2792) states no cost line for the denied-flow firewall logs. The lane's post-deploy check (gcloud compute firewall-policies rules list showing 1100/2100/2101) is only in the lane record, not on the release step, and names no policy id or folder argument."
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/egress.rs: replace the `recorded` read (about :2805) with a parser for the foundation's `hierarchical_firewall_egress_allowed_cidrs` map (cidr = lines, same brace-depth walk as external_egress_cidrs), so a range in the platform's external_egress and the foundation list passes and a range in only one list fails.",
+      "egress.rs: add test a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused driving denied_by_the_floor with a fixture foundation tfvars string that uses the real variable name; mutate the parser key name back to external_egress and confirm it fails.",
+      "docs/blueprint/lanes/wave1210-release-step.md: add a 33.390 entry: order (apply infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan; needs compute.orgFirewallPolicyAdmin), cost ceiling for the firewall logging of denied egress (state a figure or 'no new spend' with its basis), and the exact post-deploy check with policy name/organization/folder arguments taken from the foundation outputs.",
+      "infrastructure/foundation/outputs.tf: expose the firewall policy name/id (if not already) so the post-deploy gcloud check in the release-step doc is runnable verbatim."
+     ],
+     "release_step_acts": [
+      "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan (decision 33.390)",
+      "Post-deploy read-only check: gcloud compute firewall-policies rules list shows EGRESS rules at priorities 1100/2100/2101"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test egress",
+      "cd infrastructure/foundation && terraform test"
+     ],
+     "note": "Floor itself is built and, on today's committed config (no recorded external ranges), would apply cleanly; fails on the recorded-range test arm (dead) and the missing release-step entry, both small."
+    },
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Price/volatility/factor/causal-driver have shipped deterministic limits: backend/crates/libs/qip-risk/src/limits.rs:2253 leverage 1.5, :2313 causal driver 0.50, :2327 factor 1.20, :2337 volatility 0.25; cold-start refusal :1216 (returns.len() < 2).",
+      "Gap, basis, gamma, vega are recorded findings: qip-kernel/src/hedge.rs:557 market_exposure_findings, called every cycle from Platform::discover_risk (platform.rs:17073), which run_cycle calls at platform.rs:16868; field RiskDiscovery.market_exposure (cycle.rs:165) is asserted in the journal entry by qip-kernel/tests/market_exposure.rs:304-312. Cycles run in shipped binaries (qip-fastbrain/src/node.rs:197, qip-api/src/routes.rs:2613); fastbrain and api wire hedge candidates (fastbrain main.rs:231, api main.rs:172); catalogue convexity is fed by hedge::convexity_of (platform.rs:28520), linear stock books measure zero (hedge.rs:433-446).",
+      "Deferred factory (33.289): install_deferred_market_factory called from qip-deepbrain/src/breadth.rs:203 inside refresh, driven from qip-deepbrain/src/node.rs:721; test qip-deepbrain/tests/breadth.rs:999. Nonzero gamma/vega finding test: qip-risk/tests/non_linear_book.rs:77. New table test qip-risk/tests/market_risk_domain.rs drives every named exposure from both sides.",
+      "COMPLETE row, no protected patch or ADR needed."
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain --test non_linear_book",
+      "cargo test -p qip-kernel --test market_exposure"
+     ],
+     "note": "Residuals not blocking: committed catalogue is common stock only so production gamma/vega read zero (nonzero is test-driven, which the row's check allows); no owner bound exists so gap/basis/greeks verdict is always 'unbounded' by design. market_risk_domain.rs bound pairs are coarse (leverage 0.9 vs 2.0 on a 1.5 bound, factor 1.0 vs 1.5 on 1.2, volatility 0.18 vs 0.40 on 0.25), so a small bound drift (e.g. leverage 1.5 to 1.9) survives that file; other tests may pin exact values. every_named_exposure_has_a_row is an empty-arm exhaustiveness guard only. traceability-matrix.md:396 still says PARTIAL and needs updating."
+    }
+   ]
+  },
+  "tests:B134-r80": {
+   "tree": "4b1e77d806cfb5ad079aa373f8af8d8bb76d68d3",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/libs/qip-risk/tests/market_risk_domain.rs:87-138 limit-backed rows use loose probes: volatility 0.18 vs 0.40 against bound 0.25 (:103-108), factor 1.0M vs 1.5M against 1.2x (:121-127), causal 0.40 vs 0.60 against 0.50 (:131-137), leverage 0.9 vs 2.0 against 1.5 (:88-92). Recorded mutations (:24-37) only move the shipped bound, none move the comparison in the evaluator, so a drift like `> bound + 0.05` in the MaxVolatility/MaxAxisWeight/leverage arms survives every probe (wave 1204 B15 tests lens already found this drift class survives; not closed here).",
+      "market_risk_domain.rs:165-179 gap/basis bound rows probe figure*1.01 and figure*0.99 (gap 400000, basis ~1e4): a `figure > bound + 0.05` mutation in market_exposure.rs assess (src/market_exposure.rs:197) still gives Breach at figure*0.99 and Within at figure; only `>=` is killed (:33-35 mutation list). Exact at-bound plus epsilon-below rows missing.",
+      "market_risk_domain.rs:36-37,189-211 only the MaxBookGamma arm has a recorded mutation (reads book.vega); no recorded mutation of the MaxBookVega arm (e.g. reading gamma or omitting /equity) though the asserts at :210-211 would likely kill it.",
+      "market_risk_domain.rs:224-241 every_named_exposure_has_a_row is a compile-time exhaustiveness guard only; asserts nothing at runtime (acceptable, adds no mutation power).",
+      "Present and adequate: cold-start refusal qip-kernel/tests/risk_aggregates.rs:1114 asserts premise (limits carry the three tail limits), drives 0/1/2 returns, doc names 2 mutations. Nonzero gamma/vega on non-linear book qip-risk/tests/non_linear_book.rs:77 asserts linear premise then signed sum 70/650, 3 mutations in doc. Production mapping qip-kernel/src/hedge.rs unit test (~:1466) asserts abs and /equity with nonzero convexity plus unmeasured arm; wired at platform.rs:16933; cycle tests qip-kernel/tests/market_exposure.rs:253,306. Deferred factory qip-deepbrain/tests/breadth.rs:999 asserts premises, both sides, 3 mutations in doc.",
+      "Also unmutated adjacency: cycle-level gamma/vega test (market_exposure.rs:253) only covers a linear book (figure 0.0); nonzero path only at hedge.rs unit level with hand-fed convexity, not Platform::signed_position_notionals -> book_convexity through a real option book."
+     ],
+     "build_work": [
+      "In qip-risk/tests/market_risk_domain.rs add at-bound and epsilon rows for each shipped limit via bounded_both_sides: volatility 0.25 admitted and 0.2501 breaches; factor-concentration exactly 1.2x equity admitted and 1.2001x breaches; causal-driver 0.50 admitted, 0.5001 breaches; leverage gross 1.5x equity admitted, 1.5001x breaches; position-weight likewise. Record mutation: add `+ 0.05` (or `*1.05`) to each arm in LimitSet::evaluate and confirm each fails.",
+      "In gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides add rows Some(figure - 1e-6*figure) -> Breach and Some(figure + 1e-9) -> Within, then record mutation `figure > bound + 0.05` in market_exposure.rs assess failing it.",
+      "Record a mutation of the MaxBookVega arm (read book.gamma, and drop equity division) failing greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does; update the doc list at market_risk_domain.rs:24-37.",
+      "Add a kernel test in qip-kernel/tests/market_exposure.rs that holds a priced option leg (catalogue Greeks nonzero) through Platform::run_cycle and asserts the gamma and vega findings are nonzero and equal abs signed sum and abs vega/equity, so signed_position_notionals->book_convexity wiring is mutation-covered at cycle level."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain --test non_linear_book",
+      "cargo test -p qip-kernel --test market_exposure --test risk_aggregates a_fresh_book_is_refused_as_unmeasured",
+      "cargo test -p qip-kernel --lib hedge::tests::the_gamma_and_vega_rows_measure_the_books_convexity_and_refuse_an_unpriced_one",
+      "cargo test -p qip-deepbrain --test breadth the_committed_plan_defers_its_factory"
+     ],
+     "release_step_acts": [],
+     "note": "Tree read via git show at 4b1e77d8 (no worktree dir existed). Core tests exist and premises hold; refuted for loose probes that let evaluator drift mutations survive."
+    }
+   ]
   }
  }
 }

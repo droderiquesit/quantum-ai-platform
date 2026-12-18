@@ -9140,8 +9140,20 @@
    "reason": "The cold-start clause is built under orchestrator decision 33.286 (refuse until measured): a book with fewer than two returns files every tail figure unevaluated and is refused through Platform::submit_order, driven on both sides of the boundary at cycle level. The classification's other two clauses — a nonzero gamma/vega finding on a non-linear book in a test, and price/factor/causal mutations cited by file:line — were not attempted here.",
    "work": "A test giving a nonzero gamma/vega finding on a non-linear book; price, factor and causal-driver limit mutations cited by file:line. Also (decision 33.289): the market factory's boot install refuses on a fresh book and stops the process; make it defer seeding until the book is measured, with a test that a factory plan on a fresh book seeds nothing, records why, and seeds at the first measurable cycle.",
    "size": "S",
-   "waits_on": "A builder; no decision.",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
+   "waits_on": "build lane (the reader_2026_12_18_r80 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
+   "reader_2026_12_18_r80": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "4b1e77d806cfb5ad079aa373f8af8d8bb76d68d3",
+    "build_work": [
+     "In qip-risk/tests/market_risk_domain.rs add at-bound and epsilon rows for each shipped limit via bounded_both_sides: volatility 0.25 admitted and 0.2501 breaches; factor-concentration exactly 1.2x equity admitted and 1.2001x breaches; causal-driver 0.50 admitted, 0.5001 breaches; leverage gross 1.5x equity admitted, 1.5001x breaches; position-weight likewise. Record mutation: add `+ 0.05` (or `*1.05`) to each arm in LimitSet::evaluate and confirm each fails.",
+     "In gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides add rows Some(figure - 1e-6*figure) -> Breach and Some(figure + 1e-9) -> Within, then record mutation `figure > bound + 0.05` in market_exposure.rs assess failing it.",
+     "Record a mutation of the MaxBookVega arm (read book.gamma, and drop equity division) failing greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does; update the doc list at market_risk_domain.rs:24-37.",
+     "Add a kernel test in qip-kernel/tests/market_exposure.rs that holds a priced option leg (catalogue Greeks nonzero) through Platform::run_cycle and asserts the gamma and vega findings are nonzero and equal abs signed sum and abs vega/equity, so signed_position_notionals->book_convexity wiring is mutation-covered at cycle level."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-RISK-4096",
@@ -10217,8 +10229,23 @@
    "reason": "Not built in this lane. The lane's budget went to rows ranked above it; no code changed for this row.",
    "work": "The classification's work, unchanged: folder egress rules in infrastructure/foundation/main.tf google_compute_firewall_policy.platform (goto_next for private ranges, Google API VIPs, a foundation copy of local.github_ranges, external_egress, venue and peer CIDRs; deny and log the rest) with foundation.tftest.hcl runs, and an acceptance test holding the foundation and platform allowlists equal, mutation-verified. The foundation root is applied only by the owner (scripts/bootstrap-foundation.sh).",
    "size": "M",
-   "waits_on": "A builder; then the owner's apply of infrastructure/foundation.",
-   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)"
+   "waits_on": "build lane (the reader_2026_12_18_r80 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-11, wave 1204 lane B22 (d1d7ae9)",
+   "reader_2026_12_18_r80": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4b1e77d806cfb5ad079aa373f8af8d8bb76d68d3",
+    "build_work": [
+     "backend/crates/tests/qip-acceptance/tests/egress.rs: replace the `recorded` read (about :2805) with a parser for the foundation's `hierarchical_firewall_egress_allowed_cidrs` map (cidr = lines, same brace-depth walk as external_egress_cidrs), so a range in the platform's external_egress and the foundation list passes and a range in only one list fails.",
+     "egress.rs: add test a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused driving denied_by_the_floor with a fixture foundation tfvars string that uses the real variable name; mutate the parser key name back to external_egress and confirm it fails.",
+     "docs/blueprint/lanes/wave1210-release-step.md: add a 33.390 entry: order (apply infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan; needs compute.orgFirewallPolicyAdmin), cost ceiling for the firewall logging of denied egress (state a figure or 'no new spend' with its basis), and the exact post-deploy check with policy name/organization/folder arguments taken from the foundation outputs.",
+     "infrastructure/foundation/outputs.tf: expose the firewall policy name/id (if not already) so the post-deploy gcloud check in the release-step doc is runnable verbatim."
+    ],
+    "release_step_acts": [
+     "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan (decision 33.390)",
+     "Post-deploy read-only check: gcloud compute firewall-policies rules list shows EGRESS rules at priorities 1100/2100/2101"
+    ]
+   }
   },
   {
    "id": "R12-SEC-9132",
