@@ -1843,6 +1843,11 @@ fn decide_journals_every_priced_tail_world_with_its_loss_and_verdict() -> Result
         tail.priced
     );
     assert!(
+        tail.priced.iter().any(|world| world.loss_fraction > 0.0),
+        "premise: a world with a positive loss was priced, so the loop below cannot pass empty: {:?}",
+        tail.priced
+    );
+    assert!(
         detail.contains("tail worlds judged at the 20% tolerance:"),
         "DECIDE's detail names no tail verdicts: {detail}"
     );
@@ -1875,6 +1880,85 @@ fn decide_journals_every_priced_tail_world_with_its_loss_and_verdict() -> Result
                 * 100.0
         )),
         "the surviving counterparty-failure verdict is not journaled: {detail}"
+    );
+    Ok(())
+}
+
+/// R12-RISK-4121, the failing verdict. The surviving branch of
+/// `SizingBudget::tail_verdicts` had a test and the failing one had none, so
+/// the line DECIDE journals for a world the book fails could have read
+/// `survives` and nothing would have said so. The governor is handed one world
+/// over the tolerance and one under it, with a tolerance of 20% of equity, and
+/// the line it produces names the first as failing and the second as
+/// surviving, in that order, and never says `survives` of the failing one.
+///
+/// A cycle cannot reach this honestly (the survival gate refuses the order
+/// that would open a book failing a world, see the test below), which is why
+/// the governor is driven directly: it is the code `construct_from` calls and
+/// whose `tail_verdicts` line DECIDE journals.
+///
+/// Mutations, each restored: `world.loss_fraction > tail.tolerance` in
+/// `SizingBudget::tail_verdicts` set to `false` (the failing world reads
+/// `survives`); then to `>=` (the world exactly at the tolerance reads
+/// `fails`).
+#[test]
+fn decide_journals_a_failing_tail_world_with_verdict_fails() -> Result<()> {
+    use qip_kernel::survival::{LedgerFigures, StressedWorlds, SurvivalGovernor, WorldLoss};
+    let figures = LedgerFigures {
+        equity: dec!("10000000"),
+        held: Decimal::ZERO,
+        obligations: Decimal::ZERO,
+        deployable: dec!("10000000"),
+        gross: Decimal::ZERO,
+        ..LedgerFigures::default()
+    };
+    let worlds = StressedWorlds {
+        worlds: vec![
+            WorldLoss {
+                scenario: "over-the-line".to_string(),
+                loss_fraction: 0.25,
+            },
+            WorldLoss {
+                scenario: "exactly-on-the-line".to_string(),
+                loss_fraction: 0.20,
+            },
+            WorldLoss {
+                scenario: "under-the-line".to_string(),
+                loss_fraction: 0.05,
+            },
+        ],
+    };
+    let mut governor = SurvivalGovernor::default();
+    let budget = governor.size(figures, Some(&worlds), 0.20, &[], start())?;
+    let tail = budget
+        .tail
+        .as_ref()
+        .expect("premise: a stressed construction carries a tail response");
+    assert!(
+        !tail.priced.is_empty()
+            && tail.priced.iter().any(|world| world.loss_fraction > 0.0)
+            && tail
+                .priced
+                .iter()
+                .any(|world| world.loss_fraction > tail.tolerance),
+        "premise: the response priced a world over the tolerance: {:?}",
+        tail.priced
+    );
+    let detail = budget
+        .tail_verdicts()
+        .expect("premise: priced worlds produce a verdict line");
+    assert!(
+        detail.contains("over-the-line 25.0% fails"),
+        "the failing world is not journaled as failing: {detail}"
+    );
+    assert!(
+        !detail.contains("over-the-line 25.0% survives"),
+        "the failing world is journaled as surviving: {detail}"
+    );
+    assert!(
+        detail.contains("exactly-on-the-line 20.0% survives")
+            && detail.contains("under-the-line 5.0% survives"),
+        "a world at or under the tolerance is not journaled as surviving: {detail}"
     );
     Ok(())
 }
