@@ -2254,6 +2254,14 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
 
+/// The producer on every funding-authorisation record (R12-LEDGER-5010),
+/// told apart from the other records that share [`Topic::ComplianceEvaluated`].
+const FUNDING_AUTHORISATION_ORIGIN: &str = "kernel/funding-authorisation";
+
+/// How recently an operator must have authenticated to fund a user's capital
+/// into a strategy: the window an eligibility decision takes.
+const FUNDING_CREDENTIAL_AGE: Duration = ELIGIBILITY_CREDENTIAL_AGE;
+
 /// The producer on every idle-cash routing record.
 const YIELD_ROUTING_ORIGIN: &str = "kernel/yield-routing";
 
@@ -5750,6 +5758,29 @@ impl EventBody for RedemptionNoticeEntry {
     /// A decision about what the book is told it owes, in the Decide group the
     /// log never evicts; told apart from its neighbours by
     /// [`REDEMPTION_NOTICE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// An operator's authorisation to put a user's mandate capital to work at a
+/// strategy (R12-LEDGER-5010). Journalled before [`Platform::fund_user`] runs,
+/// so a funding that the books took has a named person in the log beside it,
+/// and one the gates refused has the authorisation and the refusal side by side.
+/// It records who asked and moves nothing: the funding is `fund_user`'s own
+/// [`LedgerEntry::Funded`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FundingAuthorisedEntry {
+    pub user: UserId,
+    pub strategy: StrategyId,
+    pub amount: Decimal,
+    /// The authenticated operator, as the identity carries it.
+    pub operator: String,
+}
+
+impl EventBody for FundingAuthorisedEntry {
+    /// A decision about whose capital goes to work, in the Decide group the
+    /// log never evicts; told apart from its neighbours by
+    /// [`FUNDING_AUTHORISATION_ORIGIN`].
     const TOPIC: Topic = Topic::ComplianceEvaluated;
     const SCHEMA_VERSION: u32 = 1;
 }
@@ -9330,6 +9361,51 @@ impl Platform {
                 book.cash(currency)
                     .is_some_and(|cash| cash.settled().is_positive())
             })
+    }
+
+    /// [`Self::fund_user`] on an operator's authority: the funding path a
+    /// deployed process reaches (R12-LEDGER-5010).
+    ///
+    /// Until this existed `fund_user` had no caller outside tests, and the
+    /// mandate subscription it queues for the ledger was a producer nothing
+    /// ran. The operator must have authenticated within
+    /// [`FUNDING_CREDENTIAL_AGE`], as an autonomy change requires, and the
+    /// authorisation is journalled under their subject before the books are
+    /// touched. A stale identity refuses before anything is journalled or
+    /// funded. The gates `fund_user` keeps (eligibility, product, mandate
+    /// capacity) are not repeated and not relaxed: this adds a person, not a
+    /// shortcut.
+    pub fn fund_user_as(
+        &mut self,
+        operator: &OperatorIdentity,
+        user: &str,
+        strategy: &StrategyId,
+        amount: Decimal,
+        now: Timestamp,
+    ) -> Result<()> {
+        // Taken as text and validated here: the application layer holds no
+        // edge to the capital crate that owns `UserId` (`api_boundary.rs`),
+        // and the type's own rules (a valid id) are the only ones that apply.
+        let user = UserId::new(user)?;
+        if !operator.is_fresh(now, FUNDING_CREDENTIAL_AGE) {
+            return Err(Error::denied(format!(
+                "operator {} authenticated more than {:?} ago; re-authenticate to fund a user's \
+                 capital",
+                operator.subject(),
+                FUNDING_CREDENTIAL_AGE
+            )));
+        }
+        self.journal_record(
+            FundingAuthorisedEntry {
+                user: user.clone(),
+                strategy: strategy.clone(),
+                amount,
+                operator: operator.subject().to_string(),
+            },
+            FUNDING_AUTHORISATION_ORIGIN,
+            now,
+        )?;
+        self.fund_user(&user, strategy, amount, now)
     }
 
     /// Move capital from a user's mandate into one strategy's book, and
@@ -14252,6 +14328,35 @@ impl Platform {
     #[doc(hidden)]
     pub fn confidence_signals_mut(&mut self) -> &mut crate::confidence::ConfidenceSignals {
         self.governor.signals_mut()
+    }
+
+    /// Run the survival waterfall and the confidence governor over `views`
+    /// exactly as DECIDE's construction does, so `SurvivalGovernor::last`
+    /// holds the contractions that construction took. The next capital grant
+    /// reads the disagreement and regime-mismatch arms from that record
+    /// (`ConfidenceSignals::decide_for_grant`), and a test outside this crate
+    /// has no other way to give it one without staging a whole cycle.
+    ///
+    /// It is the production path, not a copy: the same
+    /// [`Self::deployable_capital`], [`Self::survival_figures`],
+    /// `determine_book_decision` and [`Self::size_survival`] the construction
+    /// calls, and the same `forget_theses` afterwards. It sizes nothing and
+    /// opens no order. R12-RISK-4112 and R12-RISK-4115 prove their route-level
+    /// narrowing through it.
+    #[doc(hidden)]
+    pub fn construct_survival_for_grant(
+        &mut self,
+        views: &[crate::confidence::ThesisView],
+        now: Timestamp,
+    ) -> Result<Decimal> {
+        let free = self.deployable_capital(now)?;
+        let figures = self.survival_figures(free, now)?;
+        let survival = self.determine_book_decision(SURVIVAL_CEILING_SUBJECT)?;
+        let sizing = self.size_survival(&survival.gate(), figures, views, now)?;
+        self.governor
+            .signals_mut()
+            .forget_theses(views.iter().map(|view| view.hypothesis_id.as_str()));
+        Ok(sizing.released)
     }
 
     /// The ledger's figures for the survival waterfall, with margin,

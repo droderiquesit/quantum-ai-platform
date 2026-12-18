@@ -1093,3 +1093,26 @@ The ceiling is **USD 5 a month in dev**.
 Unchanged. The probe reads paths and creates analysis records, and nothing
 else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
 three roots, and the Cell and `Determinism::Required` types are untouched.
+
+## R12-LEDGER-5010: the operator funding route (lane B25)
+
+`Platform::fund_user` had no caller outside tests, so the mandate
+subscription it queues for the ledger (ADR 0153 decision 4) was a producer
+nothing ran. The kernel now has `Platform::fund_user_as`, which an operator's
+authority reaches and which journals the authorising person
+(`FundingAuthorisedEntry`). The route that calls it changes
+`apps/qip-api/src`, which no agent role edits (33.333), so a person applies
+`docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`.
+It adds `POST /ledger/users/:user/funding`, an attested capital-class act (the
+same ADR 0120 key as the capital grant), refused for a bearer token alone. It
+also raises the two route-guard counts in `tests/api.rs` that name the
+attested routes (2 to 3) and gives the funding route its call in
+`OPERATOR_CALLS`.
+
+- Order: independent of every other patch in this register. It edits
+  `routes.rs`, `ledger_views.rs`, `tests/api.rs` and `tests/mesh.rs` only.
+- The route is useful once step "Operator key enrolment" above has run. Until
+  then it refuses, as every attested route does.
+- Not built: a transfer between books, venues or regions. Nothing in the tree
+  observes one (`qip-capital-fabric` has no execution engine, ADR 0021), so
+  the ledger has no transfer to book. See lane B25's `decisions_proposed`.
