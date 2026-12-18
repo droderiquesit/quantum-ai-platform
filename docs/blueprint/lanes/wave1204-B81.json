@@ -44,7 +44,7 @@
     {
      "choice": "Dev states T+2 for its simulated venue, on both binaries, from one root variable venue_settlement that fabric.tf turns into the ledger's cycle-venue list (amends ADR 0530 decision 6).",
      "restrictive_because": "No record states the simulated venue's convention. T+2 is the longest of the forms the venue accepts, so it withholds cash longest and relaxes nothing. One value feeding both settings makes the drift ADR 0530 warns of unwritable.",
-     "record": "docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md proposal C"
+     "record": "docs/adr/0758-qip-ledgerd-is-deployed-on-dev-against-the-decided-spanner-store-with-one-settlement-statement-shared-by-the-node-and-the-ledger.md proposal C"
     }
    ],
    "deploy_step": "",
@@ -225,7 +225,7 @@
     {
      "choice": "Hold 33.35's QIP_LEDGERD_URL patch until modules/ledgerd writes every variable LedgerConfig::parse requires and a guard pins it (draft ADR proposal B).",
      "restrictive_because": "It sets no URL to a process that cannot start, so the survival kernel goes on reporting 'ledger obligations: NOT READ' truthfully rather than reporting an unreachable ledger.",
-     "record": "docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md"
+     "record": "docs/adr/0758-qip-ledgerd-is-deployed-on-dev-against-the-decided-spanner-store-with-one-settlement-statement-shared-by-the-node-and-the-ledger.md"
     }
    ],
    "deploy_step": "",
@@ -273,7 +273,7 @@
     {
      "choice": "Item 2 lands only as the draft ADR's proposal C (one root venue_settlement feeding both the node and the ledger, dev T+2), never as a node-only QIP_VENUE_SETTLEMENT.",
      "restrictive_because": "A node-only cycle makes the first Settled record park the cell in the ledger (ADR 0440 d5). The pair is the only form ADR 0530 admits.",
-     "record": "docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md"
+     "record": "docs/adr/0758-qip-ledgerd-is-deployed-on-dev-against-the-decided-spanner-store-with-one-settlement-statement-shared-by-the-node-and-the-ledger.md"
     },
     {
      "choice": "ADR 0045 (33.30): region_allocation = \"1000000\" for newyork-1 is a dev tfvars and ADR status-line change. It is lane B121's (R12-GCP-7002) and was not written here.",
