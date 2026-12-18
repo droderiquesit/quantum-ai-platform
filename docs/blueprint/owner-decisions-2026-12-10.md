@@ -2398,3 +2398,62 @@ reviewer refused.
 
   Review: none needed. Both rulings narrow what may be booked or who may
   fund. Rows: R12-LEDGER-5010, R12-RISK-4112, R12-RISK-4114, R12-RISK-4115.
+
+- **33.360** The quote gate admits a quote, a trade or a bar close as an
+  observed price. It records a finding whenever it admits on anything but a
+  quote. This rules on lane B27's first proposal for R12-RISK-4096.
+  - A bar close says a trade happened inside the bar. It does not say a
+    quote stands now. So it is not proof of quote availability, and the
+    gate does not treat it as one.
+  - A quote-only gate would refuse every order on the bar-fed instruments
+    production carries. The row's check accepts "a deterministic limit or
+    a recorded finding", so the gate keeps both halves:
+    - it refuses when the snapshot holds no observed price at all;
+    - it records a finding, naming the instrument and the kind of
+      evidence, whenever it admits on a trade or a bar.
+  - The 134 kernel tests B27's gate refused are fixtures whose snapshot
+    holds no observed price. A lane seeds those fixtures with an observed
+    price. It changes no assertion, and it records any test whose premise
+    the seeding changes.
+  - The gate applies only after that lane's tests pass on the seeded
+    fixtures. B27's diff,
+    `wave1204-B27-R12-RISK-4096-quote-gate.wip.diff`, is the starting
+    point.
+
+  Review: none needed. It refuses what was admitted and records what was
+  silent. Rows: R12-RISK-4096.
+
+- **33.361** Synthetic tail worlds must lie outside the library on the books
+  the test builds, and the composition roots apply the joint-tail reserve.
+  This adopts both of lane B27's proposals for R12-RISK-4116, as the
+  tightening readings.
+  - B27 measured synthetic-1 and synthetic-2 on two books: 0.089 and
+    0.075 of equity on the first, 0.175 and 0.188 on the second. The
+    library's worst scenario on the same books is 0.121 and 0.241, so
+    neither synthetic world is "outside the library's bounds".
+  - The lower bound of `SYNTHETIC_AMPLIFICATION` in `qip-survival`'s
+    `tail.rs` (now 1.25) rises to the least value at which every
+    synthetic world loses more than the library's worst scenario on both
+    books. The lane states that value and the measurement in the test.
+    The upper bound stays at least the lower.
+  - `Platform::set_joint_tail_reserve_applied(true)` is called by every
+    composition root that builds a `Platform`, through a patch under
+    33.333.
+  - Both changes withhold more capital and ease nothing. Redefining
+    "outside the library" as the joint world alone would narrow the row
+    to fit the code, and is rejected.
+
+  Review: none needed. Both raise the reserve. Rows: R12-RISK-4116.
+
+- **33.362** Signed ledger exports go to their own retention-locked bucket,
+  which the ledger owns. They do not go under a prefix of the evidence
+  bucket. This rules on lane B27's proposal for R12-LEDGER-8141.
+  - Only `qip-ledgerd`'s service account may write to the bucket, as an
+    object creator: no delete and no overwrite. That keeps the ledger's
+    grant off the evidence bucket, the narrower of the two IAM readings.
+  - The retention lock matches the evidence bucket's seven years, so an
+    export is kept as long as the evidence that cites it.
+  - The bucket is declared in Terraform with the export job's wiring.
+    Nothing is created or billed until the owner deploys.
+
+  Review: none needed. It narrows a grant. Rows: R12-LEDGER-8141.
