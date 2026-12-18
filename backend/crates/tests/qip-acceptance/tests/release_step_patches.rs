@@ -6832,3 +6832,165 @@ systemctl restart qip-fabricd.service
         panic!("the broker's replies to a node do not leave by its Reflex interface: {finding}");
     }
 }
+
+// --- R12-FABRIC-10077, decision 33.343 item 14: the keyed spine's release.
+
+const ORCH_KEYED_MESH: &str =
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
+const ORCH_CUSTODY_ACK: &str =
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
+const ORCH_NODE_LINK: &str =
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+const CAPITAL_SEED_LIST: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
+const KEYED_SPINE_RELEASE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch";
+
+/// The dev chain through the broker's Reflex interface, the three apps
+/// patches in their own order, then the release patch that sets what they
+/// read.
+const KEYED_SPINE_CHAIN: [&str; 10] = [
+    NODE_ENABLE,
+    EXEC_5075,
+    FABRIC_BROKER,
+    FABRIC_TOKEN,
+    BROKER_REFLEX,
+    ORCH_KEYED_MESH,
+    ORCH_CUSTODY_ACK,
+    ORCH_NODE_LINK,
+    // The release patch's `infra.yml` and pin hunks extend the line this one
+    // writes, so it is applied first (it is harmless without its flip).
+    CAPITAL_SEED_LIST,
+    KEYED_SPINE_RELEASE,
+];
+
+/// A container env value in a rendered RunService manifest.
+fn manifest_env(manifest: &str, name: &str) -> Option<String> {
+    let lines: Vec<&str> = manifest.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.trim() == format!("- name: {name}"))?;
+    lines
+        .get(at + 1)?
+        .trim()
+        .strip_prefix("value: ")
+        .map(|value| value.trim_matches('"').to_string())
+}
+
+/// The node ids dev's tfvars declare under `execution_nodes`.
+fn declared_nodes(tfvars: &str) -> Vec<String> {
+    let block = tfvars_block(tfvars, "execution_nodes = {").expect("dev declares execution_nodes");
+    block
+        .lines()
+        .filter(|line| !line.starts_with("  ") || !line[2..].starts_with(' '))
+        .filter_map(|line| {
+            let id = line.trim().strip_suffix(" = {")?;
+            id.starts_with('"')
+                .then(|| id.trim_matches('"').to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn a_committed_configuration_arms_the_spine_sender() {
+    // r57's callers reader: `MeshBackbone::open` was the only spine sender and
+    // nothing committed set QIP_MESH_CELLS, so the dispatcher never ran in any
+    // deployment. The configuration the release applies must name the cells
+    // on the process that runs the dispatcher, in the keyed mode, with the
+    // hash file, as one instance, and the node must reach it with its token.
+    let release = Scratch::applying(&KEYED_SPINE_CHAIN);
+
+    // Premise: the process is qip-api, it constructs the dispatcher, and the
+    // variable it reads for its cells is the one asserted below.
+    let mesh = release.read("backend/crates/apps/qip-api/src/mesh.rs");
+    assert!(
+        mesh.contains("CapitalDispatcher"),
+        "qip-api no longer runs the dispatcher"
+    );
+    assert!(mesh.contains("pub const CELLS_VARIABLE: &str = \"QIP_MESH_CELLS\";"));
+    assert!(mesh.contains("pub const SERVE_VARIABLE: &str = \"QIP_MESH_SERVE\";"));
+    assert!(
+        mesh.contains("pub const TOKEN_HASHES_VARIABLE: &str = \"QIP_MESH_TOKEN_HASHES_FILE\";")
+    );
+
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let nodes = declared_nodes(&tfvars);
+    assert!(!nodes.is_empty(), "premise: dev declares a node to serve");
+    assert!(
+        tfvars
+            .lines()
+            .any(|line| code(line) == "execution_nodes_enabled = true"),
+        "premise: the chain enables dev's nodes, which is when the spine is served"
+    );
+
+    let api = release.read("infrastructure/gitops/envs/dev/api.yaml");
+    let mut cells: Vec<String> = manifest_env(&api, "QIP_MESH_CELLS")
+        .expect("dev's API manifest names no QIP_MESH_CELLS")
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    cells.sort();
+    let mut declared = nodes.clone();
+    declared.sort();
+    assert_eq!(
+        cells, declared,
+        "the served cells are not exactly dev's declared nodes"
+    );
+    assert_eq!(
+        manifest_env(&api, "QIP_MESH_SERVE").as_deref(),
+        Some("keyed")
+    );
+    assert_eq!(
+        manifest_env(&api, "QIP_MESH_TOKEN_HASHES_FILE").as_deref(),
+        Some("/var/run/secrets/qip/mesh-token-hashes/mesh-token-hashes")
+    );
+    assert!(
+        api.contains("          external: qip-mesh-token-hashes-dev\n"),
+        "the hash file's secret is not mounted"
+    );
+    assert!(
+        api.contains("      minInstanceCount: 1\n      maxInstanceCount: 1\n"),
+        "the API is not exactly one instance while it serves the spine"
+    );
+
+    let invokers = release.read("infrastructure/gitops/envs/dev/invokers.yaml");
+    for node in &nodes {
+        assert!(
+            invokers.contains(&format!("  member: serviceAccount:qip-exec-{node}-dev@")),
+            "{node}'s account is not an invoker of the API"
+        );
+    }
+
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    assert!(catalogue.contains(
+        "api_mesh_env = var.execution_nodes_enabled ? {\n    QIP_MESH_SERVE = \"keyed\"\n    QIP_MESH_CELLS = join(\",\", sort(keys(var.execution_nodes)))\n  } : {}"
+    ));
+
+    let node_template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(
+        node_template.contains(
+            "\nQIP_MESH_PEER=${mesh_centre_url}\nQIP_MESH_TOKEN_FILE=$RUN_DIR/mesh-token\n"
+        )
+    );
+    assert!(
+        release
+            .read("infrastructure/terraform/main.tf")
+            .contains("mesh_centre_url = module.cloud_run[\"api\"].uri")
+    );
+
+    for workflow in [
+        ".github/workflows/infra.yml",
+        "scripts/agent-guard-pins/infra.yml.txt",
+    ] {
+        let text = release.read(workflow);
+        let owner = text
+            .lines()
+            .find(|line| line.contains("qip-github-app-argocd qip-github-app-kargo"))
+            .unwrap_or_else(|| panic!("{workflow} has no owner_supplied list"));
+        assert!(
+            owner.contains("qip-mesh-token-hashes"),
+            "{workflow} does not seed the hash file's slot as an owner-supplied secret"
+        );
+    }
+}

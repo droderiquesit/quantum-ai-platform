@@ -1,13 +1,13 @@
 diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
-index 4083699..d2230df 100644
+index 5939595..5a954ff 100644
 --- a/.github/workflows/infra.yml
 +++ b/.github/workflows/infra.yml
 @@ -786,7 +786,7 @@ jobs:
              qip-token-monitor qip-token-operator qip-session-secret"
            owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
              qip-market-data-key qip-quantum-token qip-venue-credential \
--            qip-github-app-argocd qip-github-app-kargo"
-+            qip-github-app-argocd qip-github-app-kargo qip-mesh-token-hashes"
+-            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
++            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
  
            # Report, never write. An empty owner slot is not an error here —
            # the infrastructure applied correctly — but it is the reason a
@@ -407,7 +407,7 @@ index 8af92e0..9e6222a 100644
  | `QIP_POLICY_ROLLBACK_PATH` | Path of the operator's policy-rollback request file. Unset is a node with no rollback control. |
  | `QIP_EXECUTION_NODE_SHADOW` | A marker, not a control: the binary does not read it. What keeps the node off a venue session is the absence of a venue egress rule and a venue-credential binding, both decided in Terraform. |
 diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
-index 3306e57..b768c25 100644
+index 3306e57..24a060b 100644
 --- a/infrastructure/gitops/envs/dev/api.yaml
 +++ b/infrastructure/gitops/envs/dev/api.yaml
 @@ -41,8 +41,14 @@ spec:
@@ -427,10 +427,10 @@ index 3306e57..b768c25 100644
      maxInstanceRequestConcurrency: 80
      timeout: 300s
      executionEnvironment: EXECUTION_ENVIRONMENT_GEN2
-@@ -74,6 +80,15 @@ spec:
-         value: dev
-       - name: QIP_DESK_RISK_TOLERANCE
-         value: "1"
+@@ -60,6 +66,15 @@ spec:
+         cpuIdle: true
+         startupCpuBoost: true
+       env:
 +      # Decision 33.343: the keyed spine, for dev's one cell, with the hash of
 +      # that cell's token in a Secret Manager file. Applied with the node
 +      # enable, never before it: the hash secret exists only once nodes do.
@@ -440,9 +440,9 @@ index 3306e57..b768c25 100644
 +        value: keyed
 +      - name: QIP_MESH_TOKEN_HASHES_FILE
 +        value: /var/run/secrets/qip/mesh-token-hashes/mesh-token-hashes
-       - name: QIP_STORAGE_TARGET
-         value: memory
-       - name: QIP_TOKEN_ANALYST_FILE
+       - name: QIP_ALPACA_API_KEY_ID_FILE
+         value: /var/run/secrets/qip/alpaca-api-key-id/alpaca-api-key-id
+       - name: QIP_ALPACA_API_SECRET_KEY_FILE
 @@ -93,6 +108,8 @@ spec:
          mountPath: /var/run/secrets/qip/alpaca-api-secret-key
        - name: capital-envelope-key
@@ -990,15 +990,15 @@ index 2fda307..8da75a8 100644
          {
            "peer": "the venue feed",
 diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
-index 0a5111e..e7d1cfd 100644
+index 35d1961..6870f2f 100644
 --- a/scripts/agent-guard-pins/infra.yml.txt
 +++ b/scripts/agent-guard-pins/infra.yml.txt
 @@ -600,7 +600,7 @@
              qip-token-monitor qip-token-operator qip-session-secret"
            owner_supplied="qip-alpaca-api-key-id qip-alpaca-api-secret-key \
              qip-market-data-key qip-quantum-token qip-venue-credential \
--            qip-github-app-argocd qip-github-app-kargo"
-+            qip-github-app-argocd qip-github-app-kargo qip-mesh-token-hashes"
+-            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots"
++            qip-github-app-argocd qip-github-app-kargo qip-ledger-trust-roots qip-mesh-token-hashes"
  
            # Report, never write. An empty owner slot is not an error here —
            # the infrastructure applied correctly — but it is the reason a
