@@ -64,13 +64,22 @@ export function nodeConfigFiles(repo = REPO) {
 // has no boundary before `DEEPBRAIN`), case-insensitive: `fastbrain` / `deepbrain` in an env key, a URL or
 // a host. A comment that explains the node does not depend on one would also
 // match, so comment lines are dropped first.
-const BRAIN = /(?<![A-Za-z0-9])(?:qip[-_])?(?:fast|deep)[-_]?brain(?![A-Za-z0-9])/i;
+const TOKENS = JSON.parse(readFileSync(join(REPO, "scripts/game-day/node-independence-tokens.json"), "utf8"));
+const escape = (t) => t.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+const any = (list) => list.map(escape).join("|");
+
+// The tokens come from node-independence-tokens.json, which the Rust suite reads too.
+// `brain_names` are whole tokens (bounded by non-alphanumerics, `_` and `-` count as
+// boundaries), so `QIP_DEEPBRAIN_URL` and `qip-fastbrain` match and `a_deepbrainish_word` does not.
+const BRAIN = new RegExp(`(?<![A-Za-z0-9])(?:${any(TOKENS.brain_names)})(?![A-Za-z0-9])`, "i");
 
 // An alias that names the cognitive lane without saying fastbrain or deepbrain
-// (`QIP_COGNITION_URL`, `QIP_SLOW_LANE_ADDR`, `QIP_BRAIN_URL`). The BRAIN pattern
-// alone let such a key through, and a node told where the cognitive lane is can
-// wait for it.
-const ALIAS = /cogniti(?:on|ve)|slow[-_]?lane|(?<![A-Za-z0-9])brain(?:s)?(?![A-Za-z0-9])|(?<![A-Za-z0-9])QIP_BRAIN/i;
+// (`QIP_COGNITION_URL`, `QIP_SLOW_LANE_ADDR`, `QIP_BRAIN_URL`, `brain-host:8080`). The BRAIN
+// pattern alone let such a key through, and a node told where the cognitive lane is can wait for it.
+const ALIAS = new RegExp(
+  `${any(TOKENS.alias_substrings)}|(?<![A-Za-z0-9])(?:${any(TOKENS.alias_whole_tokens)})(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:${any(TOKENS.alias_left_bounded_prefixes)})`,
+  "i",
+);
 
 /** Lines of `text` that are not comments and name a brain. */
 export function brainReferences(text) {

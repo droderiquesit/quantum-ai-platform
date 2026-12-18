@@ -130,3 +130,12 @@ test("a scan that reads only main.rs, pass.rs and the unit would miss the mesh.r
   assert.equal(Object.keys(three).length, 3);
   assert.ok(Object.keys(readNodeConfig()).length > Object.keys(three).length);
 });
+
+// The Rust suite reads the same token list (node-independence-tokens.json); these two
+// are the spellings it once missed. Mutation: drop "brain" from alias_whole_tokens.
+test("the shared token list refuses QIP_BRAIN_URL and a brain host, and not brainstorm or a comment", () => {
+  assert.equal(brainReferences('let v = std::env::var("QIP_BRAIN_URL");').length, 1);
+  assert.equal(brainReferences('let b = "brain-host:8080";').length, 1);
+  assert.equal(brainReferences("let brainstorm = 1;").length, 0);
+  assert.equal(brainReferences("// QIP_BRAIN_URL is not read").length, 0);
+});
