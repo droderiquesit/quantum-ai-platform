@@ -639,7 +639,7 @@
   },
   {
    "id": "R12-LEDGER-5006",
-   "claim": "DEPLOY-READY",
+   "claim": "STILL-PARTIAL",
    "reason": "Both halves decision 33.346 asks for are built. (1) Commitment: an acceptance suite builds a universe holding one PrivateAsset fund (400,000 committed), assembles the real Platform, takes the Commitment operation queue_private_commitments queued, applies it to a real LedgerStore and reads the undrawn commitment and the obligation back from the ledger's balances and from the events it folded them from. (2) Pending payable: LedgerObligations::pending_payables reads the in_settlement credit balances, the cash a filled purchase owes at a venue that settles on a cycle; it is 80 after the fill and zero after the venue's Settled moves the cash, and a sale's unsettled proceeds are not counted. It is neither a fee nor tax. Its date is the settlement_date on the cell's Settled record, which the cell derives from the venue's SettlementConvention; the ledger keeps no second claim about that day. Under ADR 0155 d19 no committed catalogue change is made, so on the committed configuration the producer still has no PrivateAsset input until one is catalogued.",
    "code": [
     "backend/crates/libs/qip-contracts/src/ledger/obligations.rs"
@@ -702,16 +702,76 @@
     }
    ],
    "decisions_proposed": [],
-   "deploy_step": "None of its own: the obligation read and the kernel producer ship with the qip-ledgerd and kernel images already on the release path; no catalogue change (ADR 0155 d19).",
-   "post_deploy_check": "The ledger's obligations read for the desk's unit shows pending_payables non-zero after a purchase fill at a settlement-cycle venue and zero after that venue's Settled; once a PrivateAsset record is catalogued, the ledger holds a Commitment and an Obligation balance equal to its committed capital.",
-   "remaining": "A committed catalogue PrivateAsset record is an owner choice under ADR 0155 d19 and is not made here.",
-   "waits_on": "",
+   "deploy_step": "33.17/33.169 with wave1204-B28-ledgerd-deploy-image-protected.patch applied after B80's ledgerd patch; the owner bakes the qip-ledgerd boot image and fills boot_image.",
+   "post_deploy_check": "After 33.17/33.169 deploy qip-ledgerd and a desk purchase reaches it: from inside the ledger trust zone, GET <ledgerd>:8090/api/v1/ledger/obligations?unit=USD&as_of=<now> returns pending_payables above zero, and zero after the venue's Settled. Runnable in-process today as qip-acceptance ledger_pending_payable.",
+   "remaining": "The deploy itself, a ledgerd boot-image bake recipe, and a committed PrivateAsset record (owner choice under ADR 0155 d19).",
+   "waits_on": "33.14 (fabric broker) and 33.17/33.169 (ledgerd deploy and bake)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; the change is a ledger read and tests, and every fill in them is paper.",
    "tests_to_run": [
-    "cargo test -p qip-acceptance --test private_commitment_ledger",
-    "cargo test -p qip-ledgerd --test store pending_payable",
-    "cargo test -p qip-ledgerd --test operations_on_the_stream commitment"
-   ]
+    "cd backend && cargo test -p qip-acceptance --test ledger_pending_payable",
+    "cd backend && cargo test -p qip-acceptance --test terraform_contract committed_producers",
+    "cd backend && cargo test -p qip-acceptance --test private_commitment_ledger",
+    "cd backend && cargo test -p qip-ledgerd --test store pending_payable"
+   ],
+   "round8": {
+    "reader": "r69 callers lens",
+    "items": [
+     {
+      "item": "QIP_LEDGER_SETTLEMENT_CYCLE_VENUES in modules/ledgerd via a module variable, plus a terraform_contract test",
+      "commits": [
+       "a3bdea36",
+       "e6dbd172"
+      ],
+      "done": "modules/ledgerd settlement_cycle_venues renders the line. The default is the venues the committed producers stamp: 'simulated-venue', the desk's SimulatedBroker, and 'simulated-1', dev's node venue. Both trade the equity universe, which the shipped class table settles T+1. a3bdea36's first default named the universe's listing codes, and no committed fill carries those; e6dbd172 corrected it. The default applies with no tfvars hunk. The tftest asserts the rendered line and refuses a blank venue. terraform_contract::the_ledger_is_told_the_venues_the_committed_producers_fill_at holds the template line, the binding and the default to SimulatedBroker::name() and to dev's node venue keys."
+     },
+     {
+      "item": "a runnable post-deploy check",
+      "commits": [
+       "e6dbd172"
+      ],
+      "done": "qip-acceptance ledger_pending_payable runs the chain in one process. It reads the module default, parses it with LedgerConfig, opens the store as qip_ledgerd::start does, applies a real desk purchase and calls ReadApi GET /api/v1/ledger/obligations; pending_payables equals the cash waiting in settlement. The PrivateAsset clause is dropped from the post-deploy check: no committed catalogue record exists, under ADR 0155 d19."
+     },
+     {
+      "item": "the qip-ledgerd deploy.yml matrix and bake patch, the boot_image, and 33.17/33.169 Rows",
+      "commits": [
+       "(this commit)"
+      ],
+      "done": "docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch covers the deploy.yml matrix entry qip-ledgerd, infrastructure.rs (ledgerd off both exclusion lists; ledger_binary() read from modules/ledgerd's startup script joins deployed_binaries), ADR 0010's row and an amendment, and dev's ledgerd boot_image. The not-yet-baked name is replaced by an OWNER-FILLS placeholder that fails the module's self-link validation at plan, the B23 fabricd pattern, so a plan refuses until the bake's self-link is pasted. git apply --check passes on HEAD plus B80's ledgerd patch, which introduces the block it edits, and fails without it. The patched tree's infrastructure suite: 197 passed, 0 failed. R12-LEDGER-5006 is added to the Rows of 33.17 and 33.169 in wave1210-release-step.md, with the patch's order and the post-deploy check. Not written: an image.yml bake entry. image.yml is a single-artefact qip-edge-node bake that sizes the kernel's isolated cores and huge pages for an execution node; a ledger bake is a second bake recipe, not an entry, and is left to the 33.169 release step. So the boot image is owner-filled, not committed."
+     },
+     {
+      "item": "a committed producer sends venue-stamped fills to the deployed ledgerd",
+      "commits": [],
+      "done": "Answered, not built. The producer code exists: qip-fastbrain's DeskShipper (qip-desk-ship) and qip-edge-node's outbox ship P1 fills over the fabric to ledgerd, as vertical_slice_ship.rs proves. On the committed configuration they reach nothing. Dev's tfvars hold no event_fabric_broker (33.14, B23's patch) and no ledgerd (B80's patch). No catalogue entry gives qip-fastbrain QIP_FABRIC_URL, and execution_nodes_enabled is false. The arm receives input only once 33.14 and 33.17/33.169 are applied, so the row stays STILL-PARTIAL on those release steps."
+     }
+    ],
+    "tests": [
+     "qip-acceptance::terraform_contract::the_ledger_is_told_the_venues_the_committed_producers_fill_at",
+     "qip-acceptance::ledger_pending_payable::a_committed_config_ledger_reads_a_desk_purchase_as_a_pending_payable_over_its_read_route"
+    ],
+    "mutations": [
+     {
+      "change": "startup.sh.tftpl: settlement line removed",
+      "failed": "terraform_contract.rs:1443 the ledger's startup script does not write QIP_LEDGER_SETTLEMENT_CYCLE_VENUES",
+      "restored": true
+     },
+     {
+      "change": "main.tf: templatefile binding removed",
+      "failed": "terraform_contract.rs:1449 main.tf does not render the module's settlement_cycle_venues",
+      "restored": true
+     },
+     {
+      "change": "variables.tf: simulated-venue out of the default",
+      "failed": "terraform_contract.rs:1496 (not the producers' venues) and ledger_pending_payable.rs:189 (premise: the desk fills at simulated-venue)",
+      "restored": true
+     },
+     {
+      "change": "obligations.rs: InSettlement arm guarded false",
+      "failed": "ledger_pending_payable.rs:261 the read route does not report the purchase's cash as owed",
+      "restored": true
+     }
+    ],
+    "not_run": "terraform fmt -check, terraform validate and the module tftest: no terraform binary in this container."
+   }
   },
   {
    "id": "R12-DATA-9185",
@@ -759,8 +819,8 @@
    ],
    "decisions_proposed": [],
    "deploy_step": "Release step 33.121 (Accept and fund Spanner): enable_spanner and ledgerd in the target environment's protected tfvars; spanner_min_processing_units and spanner_max_processing_units keep their default of 1000 and are not edited. The ledgerd image is built through release step 33.169 (the deploy.yml and image.yml entries for qip-ledgerd), not a placeholder boot image. Plan, then apply with owner approval.",
-   "post_deploy_check": "After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more.",
-   "remaining": "Only the release flip above.",
+   "post_deploy_check": "After 33.121 applies: `gcloud spanner instances describe <ledger instance> --format='value(autoscalingConfig.autoscalingLimits.minProcessingUnits)'` prints 1000 or more. Only this check runs for this row.",
+   "remaining": "Nothing in this row; the sharded layout reaches a deployed ledger with R12-ARCH-7135's 33.17/33.169, which this row does not claim.",
    "waits_on": "release (owner apply)",
    "paper_boundary": "Intact. Terraform variables.tf, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, qip-edge Cell's paper-only constructor and qip-cost-router Determinism::Required are untouched; a key-layout change in qip-ledgerd only. The fourth paper fence in LedgerStore::apply runs before the tail is read and is unchanged.",
    "round4": {
@@ -799,6 +859,39 @@
      "check": "After the qip-ledgerd image is deployed, from inside the ledger trust zone: GET <ledgerd>:8090/health returns key_layout with tail, chain, journal and watermark each \"sharded:16\". The layout is derived from the key functions (LedgerStore::key_layout), so it reads what the store writes, not a declared value."
     },
     "code": []
+   },
+   "round8": {
+    "reader": "r69 callers lens",
+    "items": [
+     {
+      "item": "the deploy image patch",
+      "commits": [
+       "(this commit)"
+      ],
+      "done": "The same patch as R12-LEDGER-5006's: docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch (see that row's round8)."
+     },
+     {
+      "item": "33.17/33.169 Rows, or reword the claim to the Spanner floor",
+      "commits": [
+       "(this commit)"
+      ],
+      "done": "Reworded. This row claims only check (1), the Spanner minProcessingUnits floor after 33.121. It does not claim the sharded tail is deployed: the sharding is code in qip-ledgerd, reaching a deployed process only through 33.17/33.169, which this row does not join."
+     },
+     {
+      "item": "the key_layout read, reachable or stated",
+      "commits": [
+       "(this commit)"
+      ],
+      "done": "Stated. Only the gcloud floor check runs for this row. The key_layout read is not kept, so no route test is added; R12-ARCH-7135's step may take it up."
+     },
+     {
+      "item": "park/ and cursor/ hotspots: a test, or stated in the ADR draft",
+      "commits": [
+       "(this commit)"
+      ],
+      "done": "Stated in wave1204-B28-adr-ledger-tail-keys-sharded.md. Only chain/, journal/, watermark/ and tail/ are covered. park/<cell> is written only on park and release. cursor/<partition> is rewritten on every commit; the draft wrongly grouped it with the entity families, and now says so. It is one row per partition with one serial consumer, rewritten in place rather than appended, so it is no range hotspot. The remedy for its write rate is more partitions, named under 'What would make this wrong'."
+     }
+    ]
    }
   },
   {
@@ -811,6 +904,7 @@
     "qip-kernel::asset_classes::a_commodity_spot_and_future_assemble_trade_on_paper_and_read_carry_from_the_term_structure"
    ],
    "tests_to_run": [
+    "cd backend && cargo test -p qip-kernel --lib does_not_admit_carry",
     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
    ],
    "mutations": [
@@ -963,6 +1057,28 @@
      }
     ],
     "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
+    ]
+   },
+   "round8": {
+    "change": "r69 tests reader. AssetClassRegistry::withdrawing_family narrows one family out of a class's record (refused when the class holds no record or would be left no family). The new lib test installs a shipped registry with Carry withdrawn from Commodity on the platform's field (no public setter: the registry is the reviewed table), asserts the premises that the shipped registry admits Carry and that nearest_tenors() is non-empty, runs a cycle, and asserts no COMMODITY_CARRY_ORIGIN event, the stage problem naming 'does not admit the carry family', and the cycle summary carrying it. The row stays fixture-only: the committed universe is equities (decision 33.349); it is not marked release-ready.",
+    "tests": [
+     "qip-kernel::platform::decide_tests::a_commodity_class_that_does_not_admit_carry_proposes_none_and_says_so"
+    ],
+    "mutations": [
+     {
+      "change": "discover_commodity_carry: admits_carry forced true",
+      "failed": "platform.rs:35611 a class that does not admit carry was proposed for it; left 2",
+      "restored": true
+     },
+     {
+      "change": "discover_commodity_carry: the problems.push skipped",
+      "failed": "platform.rs:35615 the stage did not say why: []",
+      "restored": true
+     }
+    ],
+    "tests_to_run": [
+     "cd backend && cargo test -p qip-kernel --lib does_not_admit_carry",
      "cd backend && cargo test -p qip-kernel --test asset_classes commodity"
     ]
    }
