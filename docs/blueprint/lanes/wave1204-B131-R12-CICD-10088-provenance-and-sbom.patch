@@ -200,7 +200,7 @@ index 0000000..0b411e6
 +fi
 +echo "${image} carries SLSA provenance and an SBOM reference."
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efc..48510ec 100644
+index 4fa8efc..f67c2f1 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
 @@ -1292,6 +1292,43 @@ jobs:
@@ -216,7 +216,7 @@ index 4fa8efc..48510ec 100644
 +      # from the run's own identity and nothing defaulted) and a trivy SPDX
 +      # SBOM to the digest in Artifact Analysis, then asks Artifact Analysis
 +      # for both again (.github/provenance/verify-attached.sh) and fails the
-+      # job unless they are there. No `if`, no `continue-on-error`, no
++      # job unless they are there. No `if`, no key that tolerates a failed step, no
 +      # `|| true`: a promotion that skipped it would leave a digest signed
 +      # and unexplained, and acceptance's deploy_provenance suite fails if any
 +      # of those is added or the step is dropped. It runs on every matrix
