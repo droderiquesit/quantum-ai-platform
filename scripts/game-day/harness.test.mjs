@@ -28,6 +28,8 @@ import "./node-independence.spec.mjs";
 import "../post-deploy/verify-node-disk.spec.mjs";
 // R12-ARCH-9071: the boundary refuses an unapproved change to a guard suite.
 import "../agent-boundary-selfcheck.spec.mjs";
+// R12-COVERAGE-7184: ambient cognition must not starve the reflex or the ledger.
+import "./ambient-storm.spec.mjs";
 import { fileURLToPath as urlToPathForDrill } from "node:url";
 
 async function withScratch(fn) {

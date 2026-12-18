@@ -712,6 +712,7 @@ docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
+docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1093,3 +1094,75 @@ The ceiling is **USD 5 a month in dev**.
 Unchanged. The probe reads paths and creates analysis records, and nothing
 else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
 three roots, and the Cell and `Determinism::Required` types are untouched.
+
+## Lane B132: six rows that a reader refuted (decisions 33.13, 33.143, 33.153, 33.169, 33.174, 33.192)
+
+Everything below is read-only or a patch; no step here applies, deploys or
+enables anything. Order within the lane matters in two places, stated.
+
+### R12-ARCH-9071: what stands in for "owner approval on the head SHA"
+
+`l6-arch-9071-protected.patch` is **already applied** (`scripts/agent-policy.json`
+lists the four guard suites in `protected_paths.globs`, and
+`scripts/agent-guard.test.mjs` holds the list equal to CODEOWNERS). It is not a
+release carry and no 33.x list needs it. What is left to carry is
+`wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch`, on the
+workflow sequence above: it adds a `workflow_dispatch` trigger and the job
+`guard-suite refusal self-check` to `agent-boundary.yml`.
+
+The two things the requirement's check is read from, named exactly:
+
+1. **The review**: an `APPROVED` review by a login with `write`, `maintain` or
+   `admin` permission on `droderiquesit/quantum-ai-platform`, whose `commit_id`
+   equals the pull request's head SHA, on the pull request that carries a
+   change to any of the four guard suites. That is what `agent-guard.mjs`'s
+   `approvedByAPerson` counts, and what the boundary job reads.
+2. **The run**: the `agent boundary` workflow's run on that pull request, job
+   `agent boundary` concluding `success` on the same head SHA, **and** the
+   same workflow's job `guard-suite refusal self-check` concluding `success`
+   (on that run, or on a `workflow_dispatch` run from the Actions tab). The
+   second job is what proves, with no pull request staged, that an unapproved
+   agent change to each guard suite is refused: it fails if the policy stops
+   protecting any of them.
+
+Release-step acts: apply the patch; dispatch `agent boundary` once and quote
+its run URL and the two job conclusions in the row. Nothing else.
+
+### R12-COVERAGE-7149 and R12-COVERAGE-7184: post-deploy checks (decisions 33.192, 33.169)
+
+Run after the node and the ledger machine exist. All read; none writes.
+
+```
+node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<health port>
+node scripts/game-day/ambient-storm.mjs --deepbrain http://127.0.0.1:<p1> \
+  --node http://127.0.0.1:<p2> --ledger http://127.0.0.1:<p3> --window-ms 600000
+scripts/post-deploy/verify-node-disk.sh   # PROJECT, REGION, ENVIRONMENT set
+```
+
+Each address is loopback: `gcloud run services proxy qip-dev-deepbrain` for the
+deep brain, an IAP tunnel to the node's health port. The ledger machine serves
+`/metrics` only behind mutual TLS (ADR 0112), so `--ledger` needs a local
+forwarder that presents the workload certificate; until one is committed that
+check is the part of R12-COVERAGE-7184 that cannot run. The window must cover
+at least one deep-brain sweep (`QIP_CYCLE_INTERVAL_SECONDS`, 300 in dev).
+
+### Patches this lane adds, and where each goes
+
+- `wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch`: a new test file only;
+  apply **after** `wave1204-B12-R12-FINOPS-8040-protected.patch`, whose
+  `image.yml` change the test reads. Alone on the current tree the test would
+  fail, which is why it is a patch and not a commit.
+- `wave1204-B132-R12-GCP-8035-prod-regions-protected.patch`: prod tfvars and
+  the ADR 0035 status line; applies alone.
+- `wave1204-B132-R12-GCP-8035-prod-guard-protected.patch` (the `infrastructure.rs`
+  guard and its `release_step_patches.rs` assertion): apply **after**
+  `wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`, whose guard hunk it
+  extends; it does not apply to the tree before it. Apply both GCP-8035 patches
+  in one release: between them the guard and the tfvars disagree.
+- `wave1204-B132-adr-specialist-brain-decomposition.md` and
+  `wave1204-B132-adr-prod-execution-regions.md`: ADR drafts; the orchestrator
+  claims the numbers, then the `docs/adr/README.md` index rows and the status
+  lines are the protected part.
+- `l6-node-prereqs-protected` (named without its suffix, as the list above does) is obsolete: its hunks (the trust roots,
+  `artefact_signing` and `certificate_authority` lines) are already in dev's
+  tfvars, and it no longer applies.
