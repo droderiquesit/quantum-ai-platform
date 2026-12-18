@@ -106,9 +106,15 @@ fn alias_lines(text: &str) -> Vec<String> {
         })
         .filter(|line| {
             let l = line.to_ascii_lowercase();
-            ["cognition", "cognitive", "slow_lane", "slow-lane", "slowlane"]
-                .iter()
-                .any(|n| l.contains(n))
+            [
+                "cognition",
+                "cognitive",
+                "slow_lane",
+                "slow-lane",
+                "slowlane",
+            ]
+            .iter()
+            .any(|n| l.contains(n))
         })
         .map(str::to_string)
         .collect()
@@ -120,9 +126,7 @@ fn alias_lines(text: &str) -> Vec<String> {
 fn node_scan_set() -> Vec<String> {
     let mut files = rust_files("backend/crates/apps/qip-edge-node/src");
     files.push("backend/crates/apps/qip-edge-node/Cargo.toml".into());
-    files.push(
-        "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl".into(),
-    );
+    files.push("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl".into());
     files
 }
 
@@ -134,7 +138,12 @@ fn the_deployed_node_is_told_no_fast_or_deep_brain_endpoint() {
         "premise: every node module was enumerated, not three files: {}",
         files.len()
     );
-    for must in ["src/mesh.rs", "src/main.rs", "Cargo.toml", "startup.sh.tftpl"] {
+    for must in [
+        "src/mesh.rs",
+        "src/main.rs",
+        "Cargo.toml",
+        "startup.sh.tftpl",
+    ] {
         assert!(
             files.iter().any(|f| f.ends_with(must)),
             "premise: {must} is in the scan set"
@@ -142,7 +151,10 @@ fn the_deployed_node_is_told_no_fast_or_deep_brain_endpoint() {
     }
     for file in &files {
         let text = read(file);
-        assert!(!text.is_empty(), "premise: {file} was read and is not empty");
+        assert!(
+            !text.is_empty(),
+            "premise: {file} was read and is not empty"
+        );
         let hits = brain_lines(&text);
         assert!(
             hits.is_empty(),
@@ -198,7 +210,9 @@ fn the_release_step_reaches_the_health_port_by_an_ssh_forward_the_iap_rule_admit
     );
     let step = read("docs/blueprint/lanes/wave1210-release-step.md");
     assert!(
-        step.contains("gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>"),
+        step.contains(
+            "gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>"
+        ),
         "the release step names the SSH forward through IAP"
     );
     assert!(

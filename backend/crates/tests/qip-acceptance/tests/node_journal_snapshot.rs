@@ -112,7 +112,11 @@ fn the_variable_refuses_a_schedule_from_another_region_and_the_post_deploy_check
 fn both_node_journal_disk_blocks_carry_the_component_label_the_post_deploy_check_filters_on() {
     let main = read("infrastructure/terraform/modules/execution-node/main.tf");
     let blocks = journal_disk_blocks(&main);
-    assert!(blocks.len() >= 2, "premise: two labelled journal disk blocks, found {}", blocks.len());
+    assert!(
+        blocks.len() >= 2,
+        "premise: two labelled journal disk blocks, found {}",
+        blocks.len()
+    );
     for block in &blocks {
         assert!(
             block.contains("component = \"execution-node\""),
@@ -126,9 +130,17 @@ fn both_node_journal_disk_blocks_carry_the_component_label_the_post_deploy_check
     );
     for (module, label) in [
         ("ledgerd", "component = \"ledgerd\""),
-        ("event-fabric-broker", "component   = \"event-fabric-broker\""),
+        (
+            "event-fabric-broker",
+            "component   = \"event-fabric-broker\"",
+        ),
     ] {
-        let text = read(&format!("infrastructure/terraform/modules/{module}/main.tf"));
-        assert!(text.contains(label), "premise: {module}'s disk carries its own component label");
+        let text = read(&format!(
+            "infrastructure/terraform/modules/{module}/main.tf"
+        ));
+        assert!(
+            text.contains(label),
+            "premise: {module}'s disk carries its own component label"
+        );
     }
 }

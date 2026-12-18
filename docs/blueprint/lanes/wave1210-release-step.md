@@ -32,7 +32,7 @@ and its reader have run.
 - **33.7** Set QIP_DEEPBRAIN_REFETCH_EVERY: deepbrain environment entry in infrastructure/environments/dev/terraform.tfvars (protected), folded into the release step. Rows: R12-AMBIENT-1040.
 - **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
 - **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
-- **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch). Rows: R12-ARCH-1001, R12-ARCH-9012.
+- **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch): `git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch` sets ADR 0759's Status to Accepted and its `docs/adr/README.md` row to `*Accepted*`; `release_step_patches::adr_0759_acceptance_patch_flips_status_and_index_together` holds it. Rows: R12-ARCH-1001, R12-ARCH-9012.
 - **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step: `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, applied after `node-enable-newyork-1-protected.patch` and `wave1204-B82-R12-EXEC-5075-protected.patch` (the R12-SEC-9128 section below gives the order). Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Order (decision 33.305): docs/blueprint/lanes/node-enable-newyork-1-protected.patch goes after docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113). Rows: R12-ARCH-9014, R12-OBS-9159.
 - **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
@@ -1256,9 +1256,19 @@ root:
 - Step 1 changes the node's configuration digest (`config_digest`), so a
   session recorded before it is refused by `replay-manifests` as a different
   configuration.
-- The catalogue is read from the build, not a mounted path: the image must be
-  built from a tree holding `data/datasets/universe.json`. No environment
+- The catalogue is read from the build, not a mounted path, and the image
+  build now carries it: `infrastructure/docker/Dockerfile` (not a protected
+  path, so committed directly rather than by patch) copies
+  `data/datasets/universe.json` to `/data/datasets/universe.json` in the build
+  stage, before `COPY backend/ .`, because the patch's
+  `include_str!("../../../../../data/datasets/universe.json")` resolves to `/`
+  inside the image, where only `backend/` used to be copied. The earlier note
+  here, that the image "must be built from a tree holding" the file, was not
+  enough: the tree held it and the build stage still did not. No environment
   variable is added, so `manifest_wiring` needs no exception.
+  `qip-acceptance`'s `release_step_patches` test
+  `every_include_reaching_outside_backend_has_a_copy_in_the_build_stage` applies
+  this patch in a scratch tree and fails if the `COPY` is missing.
 - `docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch` is superseded
   (decision 33.364) and is not applied: the lineage walk joins on the order id
   and journal sequence the records already carry.

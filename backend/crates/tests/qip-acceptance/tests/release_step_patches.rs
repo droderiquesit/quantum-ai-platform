@@ -6832,3 +6832,279 @@ systemctl restart qip-fabricd.service
         panic!("the broker's replies to a node do not leave by its Reflex interface: {finding}");
     }
 }
+
+const ADR_0759_ACCEPT: &str =
+    "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch";
+
+/// R12-ARCH-9012 (decision 33.13): accepting ADR 0759 is two edits in two
+/// files, the record's Status and the index row. One without the other leaves
+/// the register saying the record is both Proposed and Accepted.
+#[test]
+fn adr_0759_acceptance_patch_flips_status_and_index_together() {
+    let release = Scratch::applying(&[ADR_0759_ACCEPT]);
+    let dir = repository_root().join("docs/adr");
+    let file = std::fs::read_dir(&dir)
+        .expect("docs/adr")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("0759-"))
+        .expect("premise: ADR 0759 exists");
+    let adr = release.read(&format!("docs/adr/{file}"));
+    let status = adr
+        .lines()
+        .find(|l| l.starts_with("- **Status**"))
+        .expect("a Status line");
+    assert!(
+        status.starts_with("- **Status**: Accepted") && !adr.contains("Proposed 2026-12-18"),
+        "after the patch the record is not Accepted: {status}"
+    );
+    assert!(adr.contains("33.13"), "the acceptance names decision 33.13");
+    let index = release.read("docs/adr/README.md");
+    let row = index
+        .lines()
+        .find(|l| l.starts_with("| [0759]("))
+        .expect("the index lists ADR 0759");
+    assert!(
+        row.contains("*Accepted*") && !row.contains("*Proposed"),
+        "after the patch the index row is not Accepted: {row}"
+    );
+}
+
+const BOUNDARY_SELFCHECK: &str =
+    "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch";
+
+/// R12-ARCH-9071: after the patch the boundary workflow has a dispatch trigger
+/// and a self-check job that runs the script with nothing allowed to fail
+/// quietly, while the job `branch_rules.rs` pins keeps its name.
+#[test]
+fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
+    let release = Scratch::applying(&[BOUNDARY_SELFCHECK]);
+    let text = release.read(".github/workflows/agent-boundary.yml");
+    let lines: Vec<&str> = text.lines().collect();
+    let line_at = |needle: &str| {
+        lines
+            .iter()
+            .position(|l| l.trim_end() == needle)
+            .unwrap_or_else(|| panic!("no line {needle:?} in the patched workflow"))
+    };
+    // `workflow_dispatch:` is a top-level key under `on:`.
+    let on = line_at("on:");
+    let jobs = line_at("jobs:");
+    let dispatch = lines[on..jobs]
+        .iter()
+        .position(|l| l.starts_with("  workflow_dispatch:"))
+        .expect("workflow_dispatch is not a trigger under `on:`");
+    assert!(on + dispatch < jobs);
+    // The pinned job keeps its name.
+    assert!(
+        lines.iter().any(|l| l.trim() == "name: agent boundary"),
+        "the boundary job lost the name branch_rules.rs pins"
+    );
+    // The self-check job: its name, and a block holding the run step.
+    let name_at = lines
+        .iter()
+        .position(|l| l.trim() == "name: guard-suite refusal self-check")
+        .expect("no job named `guard-suite refusal self-check`");
+    let block: Vec<&str> = lines[name_at..]
+        .iter()
+        .take_while(|l| !l.starts_with("  ") || l.starts_with("   ") || l.trim().is_empty())
+        .copied()
+        .collect();
+    assert!(
+        block
+            .iter()
+            .any(|l| l.trim() == "run: node scripts/agent-boundary-selfcheck.mjs"),
+        "the job does not run the self-check script: {block:?}"
+    );
+    assert!(
+        !text
+            .lines()
+            .any(|l| l.trim_start().starts_with("continue-on-error")),
+        "a continue-on-error would let the self-check fail without failing the run"
+    );
+}
+
+/// Every `include_str!`/`include_bytes!` literal in a crate's `src/`, as
+/// (file, literal), for files given as (repository path, text).
+fn include_literals(files: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (path, text) in files {
+        for line in text.lines() {
+            let t = line.trim_start();
+            if t.starts_with("//") {
+                continue;
+            }
+            for macro_name in ["include_str!(\"", "include_bytes!(\""] {
+                let mut rest = line;
+                while let Some(at) = rest.find(macro_name) {
+                    let after = &rest[at + macro_name.len()..];
+                    if let Some(end) = after.find('"') {
+                        out.push((path.clone(), after[..end].to_string()));
+                    }
+                    rest = after;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Lexically resolve `rel` against the directory of `file`; both are `/`
+/// separated, and the result is `None` if it climbs above the root.
+fn resolve(file: &str, rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for piece in rel.split('/') {
+        match piece {
+            "." | "" => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// The `COPY <src> <dest>` pairs of the Dockerfile's build stage that are
+/// not `--from` copies.
+fn build_stage_copies(dockerfile: &str) -> Vec<(String, String)> {
+    let mut in_build = false;
+    let mut out = Vec::new();
+    for line in dockerfile.lines() {
+        let t = line.trim();
+        if t.starts_with("FROM ") {
+            in_build = t.ends_with(" AS build");
+            continue;
+        }
+        if in_build && t.starts_with("COPY ") && !t.contains("--from") {
+            let args: Vec<&str> = t["COPY ".len()..].split_whitespace().collect();
+            if let [src, dest] = args[..] {
+                out.push((src.to_string(), dest.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// Includes in `files` (repository paths under `backend/`) whose target is
+/// outside `backend/` and has no matching COPY in the build stage. In the image
+/// `backend/` is `/src`, so a crate file's image path is `/src/<rest>`.
+fn uncopied_includes(files: &[(String, String)], dockerfile: &str) -> Vec<String> {
+    let copies = build_stage_copies(dockerfile);
+    let mut findings = Vec::new();
+    for (file, literal) in include_literals(files) {
+        let Some(repo_target) = resolve(&file, &literal) else {
+            findings.push(format!("{file}: {literal} climbs above the repository"));
+            continue;
+        };
+        if repo_target.starts_with("backend/") {
+            continue; // inside the one directory the build stage copies
+        }
+        let image_file = format!("src/{}", file.trim_start_matches("backend/"));
+        let image_target = resolve(&image_file, &literal).unwrap_or_default();
+        let image_target = format!("/{image_target}");
+        let covered = copies.iter().any(|(src, dest)| {
+            src.trim_end_matches('/') == repo_target
+                && (dest == &image_target
+                    || (dest.ends_with('/')
+                        && format!(
+                            "{dest}{}",
+                            repo_target.rsplit('/').next().unwrap_or_default()
+                        ) == image_target))
+        });
+        if !covered {
+            findings.push(format!(
+                "{file}: {literal} reads {repo_target}, which is outside backend/, and the Dockerfile's build stage has no `COPY {repo_target} {image_target}`"
+            ));
+        }
+    }
+    findings
+}
+
+fn crate_sources() -> Vec<(String, String)> {
+    let root = repository_root();
+    let mut stack = vec![root.join("backend/crates")];
+    let mut out = Vec::new();
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read_dir").flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "target" && name != "tests" {
+                    stack.push(path);
+                }
+            } else if name.ends_with(".rs") && path.to_string_lossy().contains("/src/") {
+                let rel = path
+                    .strip_prefix(&root)
+                    .expect("under root")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push((rel, std::fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    out
+}
+
+const NODE_CATALOGUE_AUTHORITY: &str =
+    "docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch";
+
+/// R12-GOV-6120: the image build copies only `backend/`, so a crate that embeds
+/// a file from outside it compiles on a laptop and fails in the image. The
+/// B29 patch's `include_str!` of `data/datasets/universe.json` was that.
+#[test]
+fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
+    let dockerfile = read_repo("infrastructure/docker/Dockerfile");
+    let sources = crate_sources();
+    assert!(
+        sources.len() > 100,
+        "premise: the crate sources were read, got {}",
+        sources.len()
+    );
+    assert!(
+        !build_stage_copies(&dockerfile).is_empty(),
+        "premise: the build stage's COPY lines were parsed"
+    );
+    assert_eq!(
+        uncopied_includes(&sources, &dockerfile),
+        Vec::<String>::new()
+    );
+
+    // The patch, applied to a scratch tree, adds the include this suite exists for.
+    let release = Scratch::applying(&[NODE_CATALOGUE_AUTHORITY]);
+    let patched_path = "backend/crates/apps/qip-edge-node/src/product_classes.rs";
+    let patched = vec![(patched_path.to_string(), release.read(patched_path))];
+    let literals = include_literals(&patched);
+    assert_eq!(
+        literals.len(),
+        1,
+        "premise: the patch adds exactly one include: {literals:?}"
+    );
+    assert!(
+        literals[0].1.ends_with("data/datasets/universe.json"),
+        "premise: it is the catalogue: {literals:?}"
+    );
+    assert_eq!(
+        uncopied_includes(&patched, &dockerfile),
+        Vec::<String>::new(),
+        "the Dockerfile's build stage does not carry what the patch embeds"
+    );
+    // Without the COPY the same patch is caught, and the finding names the file.
+    let without: String = dockerfile
+        .lines()
+        .filter(|l| !l.contains("universe.json"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let findings = uncopied_includes(&patched, &without);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(
+        findings[0].contains("data/datasets/universe.json"),
+        "{findings:?}"
+    );
+}
+
+fn read_repo(relative: &str) -> String {
+    let path = repository_root().join(relative);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
