@@ -4160,6 +4160,43 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 86,
+   "finished": "2026-12-18",
+   "lanes": [
+    {
+     "lane": "B136",
+     "head": "95b411d4a"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-FINOPS-8040",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-ARCH-9012",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-6120",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   }
   }
  ]
 }
