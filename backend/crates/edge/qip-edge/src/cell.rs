@@ -119,7 +119,7 @@ pub enum Saga {
 /// two mean a new read cannot reach a pass without an envelope.
 /// `regime_state` and `risk_envelope` are absent because nothing in this
 /// crate reads them.
-pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 10] = [
+pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 11] = [
     qip_contracts::policy::PolicyItem::TrainedModels,
     qip_contracts::policy::PolicyItem::CompiledPlan,
     qip_contracts::policy::PolicyItem::CapitalGrants,
@@ -130,6 +130,7 @@ pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 10] = [
     qip_contracts::policy::PolicyItem::Dispositions,
     qip_contracts::policy::PolicyItem::OpportunityDefinitions,
     qip_contracts::policy::PolicyItem::AcceptableBuilds,
+    qip_contracts::policy::PolicyItem::Books,
 ];
 
 /// The gate a cell refuses under when the gateway it was handed is not a
@@ -307,6 +308,12 @@ pub const GATE_JUSTIFICATION: &str = "justification";
 /// has no report to push a refusal onto, so it is a constant for the
 /// cardinality reason every directly recorded gate is.
 pub const GATE_BORROW: &str = "borrow";
+
+/// The gate an order on a venue-instrument book this cell does not own is
+/// refused under (ADR 0136, R12-EXEC-1067). Recorded at [`Cell::send`], the
+/// one place a [`Placer`] is called, so it is a constant for the cardinality
+/// reason every directly recorded gate is.
+pub const GATE_BOOK_OWNERSHIP: &str = "book_ownership";
 
 /// Five per cent. Venues quoting one instrument normally sit within a few
 /// basis points; a gap twenty times the widest arbitrage the scanner acts
@@ -799,6 +806,11 @@ pub struct CellConfig {
     /// simulated feed states neither fact, because the simulated exchange
     /// models no lending, so on that path a sale needing borrow is refused.
     pub borrow_required: bool,
+    /// Whether an order needs the centre's signed `books` slot to name its
+    /// venue-instrument book (ADR 0136). Off in the library, because the
+    /// centre does not yet produce the slot and an armed cell with none may
+    /// only reduce what it holds; armed by a composition root once it does.
+    pub book_ownership_required: bool,
     /// Whether an envelope without a drawdown stop is refused (ADR 0126
     /// decision 2). Off by default for the reason `exposure_bounds_required`
     /// is; `qip-edge-node`'s `assemble` arms it, and the centre's issuer
@@ -919,6 +931,7 @@ impl CellConfig {
             venue_health: None,
             exposure_bounds_required: false,
             borrow_required: false,
+            book_ownership_required: false,
             drawdown_stop_required: false,
             net_edge_margin_bp: None,
             edgeless_signals_refused: false,
@@ -1020,6 +1033,17 @@ impl CellConfig {
     #[must_use]
     pub fn with_product_class(mut self, object: ObjectId, class: impl Into<String>) -> Self {
         self.product_classes.insert(object, class.into());
+        self
+    }
+
+    /// Require the centre's signed `books` slot to name an order's book
+    /// (ADR 0136). A book the slot does not name is refused while the slot is
+    /// fresh; with the slot unproduced or stale the cell may only reduce a
+    /// position it already holds, so a silent centre narrows the cell and
+    /// never widens it.
+    #[must_use]
+    pub fn with_book_ownership_required(mut self) -> Self {
+        self.book_ownership_required = true;
         self
     }
 
@@ -6937,6 +6961,22 @@ impl Cell {
             return Ok(None);
         }
 
+        // ADR 0136: the book is one this cell owns, or the order only
+        // reduces what the cell holds on it. Refused into the report so the
+        // cell's other books still trade this pass.
+        if let Some(reason) =
+            self.book_ownership_refusal(&signal.object_id, &venue, side, quantity, now)
+        {
+            self.refuse_proposed(
+                report,
+                GATE_BOOK_OWNERSHIP,
+                &reason,
+                now,
+                proposed(quantity),
+            );
+            return Ok(None);
+        }
+
         if self.autonomy.level() == AutonomyLevel::Observation {
             self.refuse_proposed(
                 report,
@@ -7479,6 +7519,10 @@ impl Cell {
             );
             return Err(error);
         }
+        // Ownership of the book, before anything is asked of the risk gate:
+        // an order on a book another cell owns can meet that cell's order,
+        // and no limit makes that safe (ADR 0136).
+        self.book_ownership_admit(object_id, venue, side, quantity, now)?;
         // After the posture checks, which say what may be sent at all, and
         // before the fence and the risk gate, which say whether this order
         // may be sent now: an order that names nothing the cell can re-read
@@ -7877,6 +7921,101 @@ impl Cell {
     /// a sale the cell's confirmed long position at the venue covers, and
     /// everything on a cell not armed with
     /// [`CellConfig::with_borrow_required`].
+    /// ADR 0136 decision 3. An order on `(venue, object)` is admitted when the
+    /// cell is not armed, or when the applied policy's `books` slot is fresh
+    /// and names the book. A fresh slot that does not name it refuses the
+    /// order outright: the centre has given the book to another cell, and
+    /// even a reducing order could meet that cell's. A slot that is
+    /// unproduced, absent or stale admits only an order that reduces a
+    /// position the cell already holds on the book, net of what it already
+    /// rests to reduce it, so a silent centre narrows the cell and never
+    /// widens it (fail closed, as every stale slot narrows).
+    fn book_ownership_admit(
+        &mut self,
+        object_id: &ObjectId,
+        venue: &VenueId,
+        side: BookSide,
+        quantity: Decimal,
+        now: Timestamp,
+    ) -> Result<()> {
+        let Some(reason) = self.book_ownership_refusal(object_id, venue, side, quantity, now)
+        else {
+            return Ok(());
+        };
+        self.metrics.refusal(GATE_BOOK_OWNERSHIP);
+        self.journal.record(
+            Decision::Refused {
+                gate: GATE_BOOK_OWNERSHIP.to_string(),
+                reason: reason.clone(),
+            },
+            now,
+        );
+        Err(Error::denied(reason))
+    }
+
+    /// Why `book_ownership_admit` would refuse, without recording it, so the
+    /// pass gates can refuse one order into the report and carry on with the
+    /// cell's other books; `send` keeps the same question as the backstop at
+    /// the one place a [`Placer`] is called.
+    fn book_ownership_refusal(
+        &self,
+        object_id: &ObjectId,
+        venue: &VenueId,
+        side: BookSide,
+        quantity: Decimal,
+        now: Timestamp,
+    ) -> Option<String> {
+        if !self.config.book_ownership_required {
+            return None;
+        }
+        let key = qip_contracts::policy::BookKey::new(venue.clone(), object_id.clone());
+        let slot = self.books(now).map(|owned| owned.books.contains(&key));
+        match slot {
+            Some(true) => None,
+            Some(false) => Some(format!(
+                "{}/{} is not among the books the centre's fresh policy assigns this cell; \
+                 another cell owns it, and an order here could meet that cell's",
+                venue.as_str(),
+                object_id.as_str()
+            )),
+            _ => {
+                // Unproduced, absent or stale: reduce only. A buy (taking the
+                // ask) reduces a short; a sale (taking the bid) a long.
+                let position = self.position(venue, object_id);
+                let (reducible, resting) = match side {
+                    BookSide::Ask => (-position, self.resting_on(venue, object_id, BookSide::Ask)),
+                    BookSide::Bid => (position, self.resting_on(venue, object_id, BookSide::Bid)),
+                };
+                if reducible.is_positive() && quantity + resting <= reducible {
+                    return None;
+                }
+                Some(format!(
+                    "the centre's signed policy does not freshly name {}/{} for this cell, so the \
+                     cell may only reduce a position it holds there; it holds {position} with \
+                     {resting} already resting on this side, and this order is {quantity}",
+                    venue.as_str(),
+                    object_id.as_str()
+                ))
+            }
+        }
+    }
+
+    /// The unfilled quantity this cell has resting on one side of a book.
+    fn resting_on(&self, venue: &VenueId, object_id: &ObjectId, side: BookSide) -> Decimal {
+        self.working
+            .values()
+            .map(|working| &working.order)
+            .filter(|order| {
+                order.closed.is_none()
+                    && order.side == side
+                    && &order.venue == venue
+                    && &order.object_id == object_id
+            })
+            .fold(Decimal::ZERO, |sum, order| {
+                sum + (order.quantity - order.filled).max(Decimal::ZERO)
+            })
+    }
+
     fn borrow_admit(
         &mut self,
         object_id: &ObjectId,
@@ -10651,6 +10790,21 @@ impl Cell {
                         )
                     })
                 });
+                let leg_side = if intent.signed_size.is_positive() {
+                    BookSide::Ask
+                } else {
+                    BookSide::Bid
+                };
+                let verdict = verdict.or_else(|| {
+                    self.book_ownership_refusal(
+                        &intent.object_id,
+                        &intent.venue,
+                        leg_side,
+                        intent.signed_size.abs(),
+                        now,
+                    )
+                    .map(|reason| (GATE_BOOK_OWNERSHIP, reason))
+                });
                 match verdict {
                     Some((gate, reason)) => {
                         self.refuse(report, gate, &reason, now);
@@ -12369,6 +12523,22 @@ impl Cell {
         self.policy
             .as_ref()
             .and_then(|policy| policy.payload().acceptable_builds.value())
+    }
+
+    /// The books the applied policy assigns this cell (ADR 0136), only while
+    /// the slot is fresh: a stale assignment is one the centre may since have
+    /// given to another cell, so it reads as none and the cell may only
+    /// reduce (`FreshOnly`, as the degradation envelope's row states).
+    pub fn books(&self, now: Timestamp) -> Option<&qip_contracts::policy::BookOwnership> {
+        let policy = self.policy.as_ref()?;
+        if policy
+            .payload()
+            .freshness(qip_contracts::policy::PolicyItem::Books, now)
+            != qip_contracts::degradation::Freshness::Fresh
+        {
+            return None;
+        }
+        policy.payload().books.value()
     }
 
     /// The venue a signal on `object` is reasoned at, chosen before the
