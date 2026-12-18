@@ -2804,3 +2804,34 @@ reviewer refused.
   scout VPC, router, NAT and root wiring.
 
   Review: none needed. Rows: R12-SEC-9064.
+
+- **33.392** An unfunded capital grant is refused before the central
+  plane issues it, not after. Today the refusal follows
+  `issue_narrowed`, and the plane has no per-grant revoke, so the
+  envelope stays in force without any ledger funding behind it. The
+  plane gets a funding pre-flight that runs before issue. A refused
+  pre-flight issues no envelope. No revoke path is added: a revoke would
+  be a second way to change an envelope already in force.
+
+  Review: none needed. It moves an existing refusal ahead of the act it
+  guards. Rows: R12-CAPITAL-1098.
+
+- **33.393** `require_funded_grants` is armed from `qip-api` only
+  together with the ledger balance read, as one release-step patch
+  under `docs/blueprint/lanes/`. Arming the refusal without the read
+  would refuse every grant, and the read without the refusal would
+  record a balance that nothing obeys.
+
+  Review: none needed. Rows: R12-CAPITAL-1098.
+
+- **33.394** The ledger's fabric consumer takes its partition count
+  from the committed stream catalogue: `reflex-outcomes.local`'s
+  declared count, which 33.138 makes per-stream. The ledgerd template
+  renders `QIP_LEDGER_FABRIC_PARTITIONS` from the same catalogue entry
+  the broker renders. It does not take a separate figure, because a
+  consumer whose count differs from the broker's reads the wrong
+  partition for every key. This waits on R12-FABRIC-9182, which
+  renders per-stream counts.
+
+  Review: none needed. It applies 33.138 to the consumer side.
+  Rows: R12-LEDGER-8007.

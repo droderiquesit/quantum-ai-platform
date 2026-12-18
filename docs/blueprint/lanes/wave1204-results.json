@@ -4234,6 +4234,39 @@
     "rows": 5,
     "complete": 1
    }
+  },
+  {
+   "round": 88,
+   "finished": "2026-12-18",
+   "lanes": [
+    {
+     "lane": "B82",
+     "head": "4365154d957ad0c89733409d6dcba8f981838702"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CAPITAL-1098",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-1197",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-8007",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }

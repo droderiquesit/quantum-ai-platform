@@ -732,15 +732,15 @@
   {
    "id": "R12-CAPITAL-1098",
    "class": "BUILD",
-   "reason": "The classification's work item (declare reserve floor 100000, leverage ceiling 1.0) contradicts the decision it cites: 33.29, revised by the reviewer, keeps Treasury::undeclared with no configured floor, no leverage decisions and no financing permissions, and says a later floor is built from the survival waterfall by an ADR, never configured. So nothing was declared. What still keeps the row open is decision 33.33's grant path and InternalFunding's missing caller, and the grant path's ledger read sits in qip-api, which another lane holds.",
-   "waits_on": "a lane holding qip-api for the ledger balance read; R12-LEDGER-8007 for a deployed ledger",
+   "reason": "Round of 2026-12-18 (head 4365154d9): built in qip-kernel platform.rs. CentralTreasuryReading; Platform::observe_central_treasury_balance under the lag rule through a new shared require_ledger_caught_up, which observe_ledger_reading now uses too; require_funded_grants(); name_grant_source, which funds a grant from treasury.fund as own capital, names it unfunded financing when there is no reading or the reading is refused, and draws the balance down. Tests: central.rs a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_balance_down and a_grant_on_a_platform_that_never_required_funded_grants_is_funded_as_before; ledger_reading_lag.rs a_central_treasury_balance_meets_the_same_lag_rule_as_the_obligations. Four mutations (no reading returns Ok; no draw-down; lag call removed; refusal filtered) each failed the intended assertion and were restored with cmp.",
+   "waits_on": "",
    "code": "backend/crates/runtime/qip-kernel/src/treasury.rs Treasury::undeclared, fund_plan; backend/crates/services/qip-treasury",
    "caller": "Platform::plan_pre_positioning (DECIDE)",
    "tests": "qip-kernel tests/treasury.rs (5 tests); platform_outcomes.rs decide_names_the_source_of_every_planned_move_and_says_why_no_financing_is_counted; qip-acceptance treasury_boundary.rs",
    "mutation_evidence": "register notes 2026-11-11 batches l1-d1-01 and l1-d2-01 (mutations fired, restored with cmp)",
    "class_before_decision_33": "OWNER",
-   "work": "(a) A central-treasury balance reading from qip-ledgerd in qip-api (held by another lane), carrying the applied desk-chain position, and the kernel seam that accepts it under the lag rule. (b) fund_capital_grant asking the treasury to name the grant's source from that balance, refusing the grant as unfunded financing when the reading is absent or lagging. (c) A production caller for qip_treasury::InternalFunding. Each needs mutation-verified tests. The deployed ledger half waits on the qip-ledgerd deploy (R12-LEDGER-8007).",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (818757eef)"
+   "work": "(a) The funding pre-flight before the plane issues a grant (decision 33.392): today the refusal follows issue_narrowed and the envelope stays in force. (b) The qip-api read of the ledger's central-treasury balance and the arming of require_funded_grants, as one release-step patch (decision 33.393), since apps/*/src is protected. (c) InternalFunding still has no production caller.",
+   "reclassified": "2026-12-18, wave 1204 lane B82 (4365154d957ad0c89733409d6dcba8f981838702)"
   },
   {
    "id": "R12-CAPITAL-1099",
@@ -3548,11 +3548,11 @@
   {
    "id": "R12-EXEC-1169",
    "class": "BUILD",
-   "reason": "Two of the three work items are built in the R12-EXEC-5081 commit (653d858): the references ADR draft (decision 33.111) and the market_factory section in a committed plan nothing mounts (decision 33.112), with the 'only where venue and jurisdiction permit' item now tightened so every factory permission must trace to a carried SIMULATED / paper record. The third, R12-EXEC-5080's inventory management after seeding (slices 2 and 3: the simulated broker consuming a created book's depth, and the kernel routing that fill to MarketFactory::settle_fill), belongs to lane B26 and is not built here. Decision 33.111 says this row is not ready to release without it. The section also cannot be mounted yet: a cold-start deep brain refuses the committed plan's ladder (see R12-EXEC-5081).",
-   "waits_on": "lane B26 (R12-EXEC-5080); the orchestrator's choice on the deferred install",
+   "reason": "Round of 2026-12-18: nothing built. R12-EXEC-5080 slices 2 and 3 are still unbuilt (lane B26 left them), and the deferred factory install still waits.",
+   "waits_on": "R12-EXEC-5080",
    "class_before_decision_33": "OWNER",
-   "work": "R12-EXEC-5080 slices 2 and 3 (lane B26); the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (818757eef)"
+   "work": "R12-EXEC-5080 slices 2 and 3; the deferred factory install and mount patch recorded under R12-EXEC-5081.",
+   "reclassified": "2026-12-18, wave 1204 lane B82 (4365154d957ad0c89733409d6dcba8f981838702)"
   },
   {
    "id": "R12-EXEC-5045",
@@ -5718,11 +5718,11 @@
   {
    "id": "R12-LEDGER-1197",
    "class": "BUILD",
-   "reason": "Decision 33.171's ADR 0130 amendment is drafted, with its release-step patch. No producer was built, because one would post nothing on any committed configuration. The only instruments a cell fill can touch that carry inventory are Market Factory products. Those exist only in qip-deepbrain, and cell reports reach only qip-api (Platform::ingest_cell_report from qip-api/src/mesh.rs). So record and evaluate would live in different binaries, which decision 23 excludes. No fill on a created book exists either until R12-EXEC-5080's slices 2 and 3 (lane B26) land.",
-   "waits_on": "orchestrator architecture choice; lane B26 (R12-EXEC-5080); R12-EXEC-5081's deferred install",
+   "reason": "Round of 2026-12-18: nothing built. Waits on R12-EXEC-5080 and on the choice of which binary ingests cell reports and which holds the factory.",
+   "waits_on": "R12-EXEC-5080",
    "class_before_decision_33": "OWNER",
-   "work": "(1) The architecture choice above. (2) R12-EXEC-5080 slices 2 and 3 (lane B26). (3) The producer itself in qip-kernel: a fill on a created product queued as PhysicalInventory through queue_inventory_moves' seam, keyed on the fill id, none for other instruments, each condition mutation-tested. (4) A deployed cell and a mounted factory.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (818757eef)"
+   "work": "The architecture choice (which binary ingests cell reports versus holds the factory); R12-EXEC-5080 slices 2 and 3; the producer in qip-kernel queuing a created product's fill as PhysicalInventory keyed on the fill id, each condition mutation-tested.",
+   "reclassified": "2026-12-18, wave 1204 lane B82 (4365154d957ad0c89733409d6dcba8f981838702)"
   },
   {
    "id": "R12-LEDGER-5004",
@@ -5954,11 +5954,11 @@
   {
    "id": "R12-LEDGER-8007",
    "class": "BUILD",
-   "reason": "Built the infra half of 'commits through Spanner, refuses a non-Spanner store in production config'. Before this, modules/ledgerd's ledgerd.env wrote no QIP_LEDGER_ENVIRONMENT, store or database, all of which qip-ledgerd's LedgerConfig requires, so a deployed ledger would have refused its configuration at boot. The module now writes the Spanner store by name from module.data's instance and database. It refuses at plan a ledger with no database, or in an environment the binary has no name for (test). Still open: no image bake for qip-ledgerd exists (image.yml bakes the execution node only), and the node's environment still lacks QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS, which LedgerConfig also requires. Those belong to the fabric rows and were not built here.",
-   "waits_on": "the ledgerd image bake and fabric wiring (other rows), then the release step",
+   "reason": "Round of 2026-12-18: nothing built. Findings: the stream is reflex-outcomes.local (infrastructure/event-fabric/streams.*.json); no Terraform sets QIP_EVENT_FABRIC_PARTITIONS on the broker, so QIP_LEDGER_FABRIC_PARTITIONS had no committed source (decision 33.394 now takes it from the catalogue per 33.138); the ledger image bake still needs image.yml, which is protected.",
+   "waits_on": "R12-FABRIC-9182",
    "class_before_decision_33": "OWNER",
-   "work": "(1) A qip-ledgerd boot image: a provision script beside infrastructure/images/execution-node and an image.yml entry (protected, decision 33.169). (2) QIP_LEDGER_FABRIC_URL, QIP_LEDGER_FABRIC_STREAM and QIP_LEDGER_FABRIC_PARTITIONS rendered by modules/ledgerd from the broker and the stream catalogue (fabric rows). (3) Dev tfvars ledgerd and enable_spanner (33.169, 33.170, protected). (4) Deploy, then quote qip-ledgerd's start-up naming the Spanner store and a delivery committed through it.",
-   "reclassified": "2026-12-12, wave 1204 lane B82 (818757eef)"
+   "work": "Render QIP_LEDGER_FABRIC_PARTITIONS from reflex-outcomes.local's catalogue entry once R12-FABRIC-9182 renders per-stream counts (33.394); the ledger image bake through an image.yml release-step patch.",
+   "reclassified": "2026-12-18, wave 1204 lane B82 (4365154d957ad0c89733409d6dcba8f981838702)"
   },
   {
    "id": "R12-LEDGER-8132",
