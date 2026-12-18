@@ -1586,21 +1586,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
     ),
     (
-        "qip-deepbrain",
-        "QIP_MANIFEST_SPANNER_INSTANCE",
-        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
-    ),
-    (
-        "qip-deepbrain",
-        "QIP_MANIFEST_SPANNER_DATABASE",
-        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
-    ),
-    (
-        "qip-deepbrain",
-        "QIP_MANIFEST_SPANNER_TABLE",
-        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
-    ),
-    (
         "qip-edge-node",
         "QIP_FABRIC_SRV_RESOLVER",
         NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
