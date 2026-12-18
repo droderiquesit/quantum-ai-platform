@@ -52,7 +52,7 @@ variable "scout_network_id" {
   default     = null
 
   validation {
-    condition     = var.scout_network_id == null || !contains([var.reflex_network_id, var.fabric_network_id, var.service_network_id], coalesce(var.scout_network_id, "unset"))
+    condition     = var.scout_network_id != var.reflex_network_id && var.scout_network_id != var.fabric_network_id && var.scout_network_id != var.service_network_id
     error_message = "scout_network_id names the Reflex, Fabric or Service network. The scout zone's network must be its own; sharing one is not isolation."
   }
 }

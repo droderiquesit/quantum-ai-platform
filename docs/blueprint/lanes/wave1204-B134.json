@@ -1,0 +1,313 @@
+{
+ "lane": "B134",
+ "branch": "wave1204-B134",
+ "base": "297a42d63",
+ "rows": [
+  {
+   "id": "R12-RISK-3022",
+   "claim": "STILL-PARTIAL",
+   "reason": "All five reader r73 build_work items closed in the field-taint scan; ground (a) (CentralPlane::ingest's gated halt reached in production only through qip-api's mesh, which no committed environment configures) is not closable in the tree.",
+   "code": [
+    "backend/crates/tests/qip-acceptance/tests/order_route_risk_gate.rs: `read`/`write` removed from FIELD_READERS; MUTABLE_VIEWS + aliased_self_fields (alias arm, merged into the destructured-self write arm of field_assignments); helper_calls_fed + advice_locals_fed + helper-parameter arm in advice_fields"
+   ],
+   "caller": "The scan is a test over the real kernel tree: no_gated_kernel_decision_reads_a_field_the_risk_brains_advice_was_copied_into runs advice_fields over qip-kernel's Platform, so the new arms run on production source on every run (35 tests ok, premise intact: no new field held).",
+   "tests": [
+    "order_route_risk_gate::the_field_scan_follows_write_aliases_and_helpers_that_store_a_parameter (positives: write, &mut alias, as_mut view, last_mut view, helper storing parameter directly and via local; negatives: read-only &self alias, helper fed equity, honest fill)"
+   ],
+   "mutations": [
+    {
+     "change": "re-add read and write to FIELD_READERS",
+     "failed": "held set loses `buffered`",
+     "restored": true
+    },
+    {
+     "change": "aliased_self_fields returns empty",
+     "failed": "loses aliased, viewed, iterated",
+     "restored": true
+    },
+    {
+     "change": "helper arm filtered out",
+     "failed": "loses via_helper, via_local",
+     "restored": true
+    },
+    {
+     "change": "last_mut removed from MUTABLE_VIEWS",
+     "failed": "loses iterated",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-acceptance --test order_route_risk_gate",
+     "result": "test result: ok. 35 passed; 0 failed (before the final fmt-only reformat)"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "Treat ground (a) as an owner-side wiring item: no committed environment configures qip-api's mesh, so the gated halt has no production caller until one does. Until then the row stays BUILD; do not claim COMPLETE on the scan alone.",
+     "derives_from": "decision 33 delegation; most restrictive reading"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Ground (a): configure a cell so CentralPlane::ingest's gated halt runs through qip-api's mesh in a committed environment. A reader must try the alias/helper arms with shapes not in the fixture (e.g. aliases bound through a match arm or a tuple, helpers reached through a trait object).",
+   "waits_on": "A committed environment configuring a cell (release step / owner); then a reader lane.",
+   "release_step_acts": [],
+   "paper_boundary": "Paper-trading layers untouched: (1) infrastructure/terraform/variables.tf autonomy validation, (2) AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, (3) qip-edge Cell constructor and qip-cost-router Determinism::Required. No live-order path, limit eased or autonomy escalated."
+  },
+  {
+   "id": "R12-SEC-10201",
+   "claim": "STILL-PARTIAL",
+   "reason": "No change this lane. ADR 0718 decisions 2-4 are built; the residual (decision 5) needs an owner-provided agent GitHub identity and a hosted run, neither of which exists in the tree.",
+   "code": [],
+   "caller": "",
+   "tests": [],
+   "mutations": [],
+   "commands": [],
+   "decisions_proposed": [
+    {
+     "decision": "Agents push under a dedicated GitHub machine identity whose actor matches the agent actor pattern ADR 0718 already refuses on the pipeline and model-pack federation; a push as a person's own identity stays outside what the platform can detect, and the owner is told so rather than the row being closed on it.",
+     "derives_from": "ADR 0718 decision 5; needs owner to create the identity"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "A hosted run after infra.yml up showing an agent-actor token refused by the federation (read-only, deployment only).",
+   "remaining": "Agent GitHub identity (owner) and the hosted refusal run.",
+   "waits_on": "Owner (agent GitHub identity); dispatched hosted run after infra.yml up.",
+   "release_step_acts": [],
+   "paper_boundary": "Paper-trading layers untouched: (1) infrastructure/terraform/variables.tf autonomy validation, (2) AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, (3) qip-edge Cell constructor and qip-cost-router Determinism::Required. No live-order path, limit eased or autonomy escalated."
+  },
+  {
+   "id": "R12-SEC-9131",
+   "claim": "DEPLOY-READY",
+   "reason": "Folder egress segmentation is built, planned and held equal to the platform allowlist by a mutation-verified acceptance test. Nothing is applied: the foundation root is applied only by the owner.",
+   "code": [
+    "infrastructure/foundation/main.tf: firewall_egress_delegated_ranges, firewall_github_ranges, rules delegate_egress_to_the_platform_allowlist (1100 goto_next), deny_other_egress_ipv4 (2100), deny_other_egress_ipv6 (2101), both logged",
+    "infrastructure/foundation/variables.tf: hierarchical_firewall_egress_allowed_cidrs (/24-or-narrower, no wildcard)"
+   ],
+   "caller": "google_compute_firewall_policy.platform's association on the platform folder (count gated by firewall_applied, default on); applied by scripts/bootstrap-foundation.sh.",
+   "tests": [
+    "infrastructure/foundation/tests/foundation.tftest.hcl: four new runs",
+    "egress.rs::the_foundation_egress_floor_equals_the_platform_allowlist",
+    "egress.rs::the_floor_comparison_names_an_external_destination_the_folder_would_deny"
+   ],
+   "mutations": [
+    {
+     "change": "VIP 199.36.153.4/30 -> .8/30",
+     "failed": "tftest run 1; acceptance (Google API range not delegated)",
+     "restored": true
+    },
+    {
+     "change": "delegate priority 1100 -> 2200",
+     "failed": "tftest run 1",
+     "restored": true
+    },
+    {
+     "change": "deny enable_logging false",
+     "failed": "tftest run 1",
+     "restored": true
+    },
+    {
+     "change": "variable validation made vacuous",
+     "failed": "tftest 'wider than /24 refused' (Missing expected failure)",
+     "restored": true
+    },
+    {
+     "change": "GitHub block dropped / extra block added",
+     "failed": "tftest runs 1 and 2; acceptance GitHub-blocks-differ",
+     "restored": true
+    },
+    {
+     "change": "100.64.0.0/10 dropped",
+     "failed": "acceptance private-space premise",
+     "restored": true
+    },
+    {
+     "change": "comparator inverted",
+     "failed": "fixture test 'not reported'",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/foundation && terraform test (1.9.8, sha256-verified download into target/tf)",
+     "result": "Success! 30 passed, 0 failed."
+    },
+    {
+     "run": "terraform validate; terraform fmt -check -recursive infrastructure/foundation",
+     "result": "Success! The configuration is valid.; fmt exit 0"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test egress",
+     "result": "test result: ok. 30 passed; 0 failed"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "The owner's apply of infrastructure/foundation is what turns the egress floor on (hierarchical_firewall_enabled is true in the committed tfvars). Before that apply, record any venue/peer/vendor range in BOTH the platform's external_egress and the foundation's hierarchical_firewall_egress_allowed_cidrs; the acceptance test refuses a platform entry the floor lacks.",
+     "derives_from": "decision 33; most restrictive reading"
+    }
+   ],
+   "deploy_step": "",
+   "release_step_acts": [
+    "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan (needs compute.orgFirewallPolicyAdmin)."
+   ],
+   "post_deploy_check": "Read-only: gcloud compute firewall-policies rules list on the folder shows priorities 1100/2100/2101 EGRESS (can run only against the applied folder).",
+   "remaining": "",
+   "waits_on": "Owner's apply of the foundation root.",
+   "paper_boundary": "Paper-trading layers untouched: (1) infrastructure/terraform/variables.tf autonomy validation, (2) AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, (3) qip-edge Cell constructor and qip-cost-router Determinism::Required. No live-order path, limit eased or autonomy escalated."
+  },
+  {
+   "id": "R12-SEC-9064",
+   "claim": "STILL-PARTIAL",
+   "reason": "The module seam is built (scout_network_id places only ingestion-discovery on its own network and refuses a shared one); the VPC, its router/NAT, peering/VPN/route checks and the Google API grant are not.",
+   "code": [
+    "infrastructure/terraform/modules/trust-zones/variables.tf: scout_network_id",
+    "infrastructure/terraform/modules/trust-zones/main.tf: zone_network[ingestion-discovery] = coalesce(scout_network_id, service_network_id)",
+    "docs/blueprint/lanes/wave1204-B134-adr-scout-zone-network.md (draft, unnumbered)"
+   ],
+   "caller": "modules/trust-zones is instantiated by the root's module \"trust_zones\"; no environment passes scout_network_id, so behaviour is unchanged until the VPC exists.",
+   "tests": [
+    "trust-zones/tests/three-networks.tftest.hcl: a_scout_network_places_only_the_ingestion_discovery_zone, without_a_scout_network_ingestion_discovery_stays_on_service, a_scout_network_that_is_the_service_network_is_refused"
+   ],
+   "mutations": [
+    {
+     "change": "coalesce(scout...) -> service only",
+     "failed": "scout placement run",
+     "restored": true
+    },
+    {
+     "change": "cognition also moved to scout",
+     "failed": "scout placement run (other zone moved)",
+     "restored": true
+    },
+    {
+     "change": "validation changed to `var.scout_network_id == var.scout_network_id` (final plain-comparison form)",
+     "failed": "Missing expected failure on the refusal run",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cd infrastructure/terraform/modules/trust-zones && terraform test",
+     "result": "Success! 35 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive",
+     "result": "exit 0"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "decision": "Adopt the drafted ADR (scout zone gets its own VPC, no peering/VPN/route, own router and NAT; separate project waits for the second region). Orchestrator numbers it.",
+     "derives_from": "classification work item; decision 33"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "modules/network: create the scout VPC; its Cloud Router/NAT and a Google API grant; root wiring (root variables.tf is protected: needs a patch); egress.rs peering/VPN/route checks naming the scout network (non-vacuous only once it exists); mutation-verify the 2026-11-14 tests.",
+   "waits_on": "A builder for modules/network and a protected-path patch; ADR numbering by the orchestrator.",
+   "release_step_acts": [],
+   "paper_boundary": "Paper-trading layers untouched: (1) infrastructure/terraform/variables.tf autonomy validation, (2) AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, (3) qip-edge Cell constructor and qip-cost-router Determinism::Required. No live-order path, limit eased or autonomy escalated."
+  },
+  {
+   "id": "R12-RISK-4095",
+   "claim": "COMPLETE",
+   "reason": "All three clauses of the row's check are met and tested in the tree: cold-start refusal (decision 33.286, lane B22), the nonzero gamma/vega finding on a non-linear book (a9c4366), and decision 33.289's deferred factory (R12-EXEC-5081, 27f4fb3; decision 33.317) \u2014 plus this lane's table test driving every named exposure from both sides of its bound.",
+   "code": [
+    "backend/crates/libs/qip-risk/tests/market_risk_domain.rs (new)",
+    "backend/crates/libs/qip-risk/src/limits.rs: leverage :2253, causal-driver-concentration :2313, factor-concentration :2327, volatility :2337, MaxBookGamma arm :2169, cold-start refusal :1216",
+    "backend/crates/libs/qip-risk/src/market_exposure.rs: assess :197",
+    "backend/crates/runtime/qip-kernel/src/hedge.rs market_exposure_findings (gap, basis, gamma, vega; called from platform.rs each cycle)",
+    "backend/crates/runtime/qip-kernel/src/breadth.rs install_breadth_deferring_factory / install_deferred_market_factory, called from qip-deepbrain/src/breadth.rs:190-203 (already in the tree)"
+   ],
+   "caller": "Platform::run_cycle records market_exposure_findings every cycle (platform.rs:16729); limits are the shipped LimitSet::conservative_default read by PreTradeChecker; the deep brain's refresh installs the deferred factory once tail_risk_unmeasured is false.",
+   "tests": [
+    "qip-risk::market_risk_domain (7 tests)",
+    "qip-risk::non_linear_book::a_non_linear_book_gives_a_nonzero_gamma_and_vega_finding_and_its_linear_leg_alone_gives_none",
+    "qip-kernel::risk_aggregates::a_fresh_book_is_refused_as_unmeasured_until_its_cycles_have_recorded_two_returns",
+    "qip-deepbrain::breadth::the_committed_plan_defers_its_factory_at_a_cold_start_and_installs_it_once_the_book_is_measured"
+   ],
+   "mutations": [
+    {
+     "change": "limits.rs:2327 factor bound 1.20 -> 9.0",
+     "failed": "factor_exposure_is_bounded_by_the_shipped_limit",
+     "restored": true
+    },
+    {
+     "change": "limits.rs:2313 causal-driver bound 0.50 -> 0.95",
+     "failed": "causal_driver_exposure_is_bounded_by_the_shipped_limit",
+     "restored": true
+    },
+    {
+     "change": "limits.rs:2337 volatility 0.25 -> 0.95",
+     "failed": "volatility_is_bounded_by_the_shipped_limit",
+     "restored": true
+    },
+    {
+     "change": "limits.rs:2253 leverage 1.5 -> 15.0",
+     "failed": "price_exposure_is_bounded_by_the_shipped_leverage_and_position_weight_limits",
+     "restored": true
+    },
+    {
+     "change": "market_exposure.rs:197 `>` -> `>=`",
+     "failed": "gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides (at-the-bound row)",
+     "restored": true
+    },
+    {
+     "change": "limits.rs:2169 gamma arm reads book.vega",
+     "failed": "greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does",
+     "restored": true
+    }
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-risk --test market_risk_domain",
+     "result": "test result: ok. 7 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-deepbrain --test breadth --no-fail-fast",
+     "result": "test result: ok. 14 passed; 0 failed (includes the deferred-factory test)"
+    }
+   ],
+   "decisions_proposed": [],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "",
+   "waits_on": "A reader lane may try to refute (e.g. claim gap/basis need a shipped bound; the row's check allows a recorded finding, and no owner has stated a bound).",
+   "release_step_acts": [],
+   "paper_boundary": "Paper-trading layers untouched: (1) infrastructure/terraform/variables.tf autonomy validation, (2) AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, (3) qip-edge Cell constructor and qip-cost-router Determinism::Required. No live-order path, limit eased or autonomy escalated."
+  }
+ ],
+ "gates": [
+  {
+   "run": "cd backend && cargo fmt --all --check",
+   "result": "exit 0, no output"
+  },
+  {
+   "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 12s (no warnings)"
+  },
+  {
+   "run": "cargo test -p qip-risk --no-fail-fast",
+   "result": "11 test binaries, every result ok: 220 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "Full run (283 binaries): 2011 passed, 1 failed: terraform_plan::no_variable_validation_hands_the_null_it_is_guarding_against_to_a_function caught my first scout_network_id validation (functions on a nullable var). Fixed to plain comparisons; `cargo test -p qip-acceptance --test terraform_plan`: test result: ok. 14 passed; 0 failed. The full suite was not re-run after the fix (one binary, manifest_wiring, takes ~15 min CPU in debug); every other binary ran before it and passed."
+  },
+  {
+   "run": "./scripts/check-dependencies.sh; ./scripts/check-secrets.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted; secret scan: nothing found"
+  },
+  {
+   "run": "terraform test in infrastructure/foundation and modules/trust-zones",
+   "result": "30 passed, 0 failed; 35 passed, 0 failed"
+  }
+ ],
+ "notes": [
+  "Terraform 1.9.8 was downloaded to target/tf (sha256 checked against HashiCorp's SHA256SUMS); not committed.",
+  "No protected path and no apps/*/src changed; no patch files needed.",
+  "Not run: nothing applied; foundation apply is owner-only."
+ ]
+}
