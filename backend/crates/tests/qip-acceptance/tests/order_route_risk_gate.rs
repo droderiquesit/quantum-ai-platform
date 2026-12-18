@@ -3531,55 +3531,64 @@ fn destructured_self_fields(body: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The methods that store their arguments in the value they are called on,
-/// anywhere in a chain from `self.f` (`self.f.entry(k).or_insert(v)` stores
-/// `k` and `v` in `f`). R12-RISK-3022 asked for every method on a field to
-/// count as a store. On this tree that cannot be held by a name scan: the
-/// scan's locals carry no types, so `self.federation.observe_cycle(slowest)`
-/// reads as a store of advice because `slowest` came off the cycle report.
-/// Taken as a store, it made every field the platform builds read as
-/// advice. The list is therefore explicit, and each entry was asked for or
-/// is the standard-library store it stands beside.
-///
-/// `append` is a store on every field but [`JOURNAL_FIELD`] (reader r69).
-/// The event log. A journal holds every record by design, the advice among
-/// them, and its `append` is not a copy a decision reads back: treating the
-/// log as holding the advice made everything the platform resumes from it
-/// (capital, the asset book) read as advice. A gated read of the log is a
-/// replay, and the advice scans already refuse a gated function naming a
-/// discovery it decodes. Named here so `append` on any other field is a
-/// store.
-const JOURNAL_FIELD: &str = "event_log";
+/// The platform's two logs: the hash-chained event log and the durable
+/// journal transport the cycle publishes every envelope to. A log holds
+/// every record by design, the advice among them, and a write to it is not
+/// a copy a decision reads back. Treating either log as holding the advice
+/// made everything the platform resumes from it (capital, the asset book)
+/// read as advice. Under reader r72's closed rule, `journal.publish(envelope,
+/// ..)` became that cascade's first hop. A gated read of a log is a replay,
+/// and the advice scans already refuse a gated function naming a discovery
+/// it decodes. Every other field's stores count.
+const JOURNAL_FIELDS: &[&str] = &["event_log", "journal"];
 
-const FIELD_STORES: &[&str] = &[
-    "and_modify",
-    "append",
-    "clone_from",
-    "copy_from_slice",
-    "extend",
-    "extend_from_slice",
-    "extend_from_within",
-    "fill",
-    "fill_with",
-    "get_or_insert",
-    "get_or_insert_with",
-    "insert",
-    "insert_str",
-    "or_default",
-    "or_insert",
-    "or_insert_with",
-    "or_insert_with_key",
-    "push",
-    "push_back",
-    "push_front",
-    "push_str",
-    "replace",
-    "replace_range",
-    "resize",
-    "resize_with",
-    "set",
-    "splice",
-    "swap",
+/// The methods that only read the value they are called on (reader r72's
+/// closed rule). Any other method called on `self.f`, anywhere in a chain
+/// from it, is a store of its arguments in `f`, so an unlisted method that
+/// stores cannot slip past as the open list of storing names once let
+/// `clone_from_slice`, `copy_within`, `insert_entry`, `try_insert`,
+/// `extend_one`, `push_within_capacity`, `store` and `write_str` do. A store
+/// taints `f` only when an argument names the advice, so a reader below
+/// called with an advice key (`self.f.get(&d.key)`) holds nothing.
+const FIELD_READERS: &[&str] = &[
+    "as_deref",
+    "as_mut",
+    "as_ref",
+    "as_slice",
+    "as_str",
+    "binary_search",
+    "borrow",
+    "clone",
+    "cloned",
+    "cmp",
+    "contains",
+    "contains_key",
+    "copied",
+    "ends_with",
+    "eq",
+    "expect",
+    "first",
+    "get",
+    "get_mut",
+    "is_empty",
+    "is_none",
+    "is_some",
+    "iter",
+    "iter_mut",
+    "keys",
+    "last",
+    "len",
+    "lock",
+    "partial_cmp",
+    "range",
+    "read",
+    "starts_with",
+    "to_owned",
+    "to_string",
+    "unwrap",
+    "values",
+    "values_mut",
+    "write",
 ];
 
 /// Every offset in `text` (a [`joined_chains`] text) where the field
@@ -3603,10 +3612,28 @@ fn self_field_mentions(text: &str, field: &str) -> Vec<usize> {
 /// `locals` other than as a field of something, or `self.` one of `fields`.
 fn names_held_advice(text: &str, locals: &BTreeSet<String>, fields: &BTreeSet<String>) -> bool {
     !advice_named(text).is_empty()
-        || locals.iter().any(|local| {
-            token_offsets(text, local)
+        || locals.iter().any(|local| match local.split_once('.') {
+            // A local held through one field of a struct literal: only that
+            // field path, or the whole value, is the advice.
+            Some((base, field)) => token_offsets(text, base).into_iter().any(|at| {
+                if text[..at].ends_with('.') {
+                    return false;
+                }
+                let rest = &text[at + base.len()..];
+                match rest.strip_prefix('.') {
+                    Some(after) => {
+                        let named: String = after
+                            .chars()
+                            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                            .collect();
+                        named == field
+                    }
+                    None => true,
+                }
+            }),
+            None => token_offsets(text, local)
                 .into_iter()
-                .any(|at| !text[..at].ends_with('.'))
+                .any(|at| !text[..at].ends_with('.')),
         })
         || fields
             .iter()
@@ -3628,13 +3655,102 @@ fn advice_locals(body: &str, fields: &BTreeSet<String>) -> BTreeSet<String> {
         let before = locals.len();
         for (pattern, source) in &bindings {
             if names_held_advice(source, &locals, fields) {
-                locals.extend(pattern_bindings(pattern));
+                // A plain local bound from a struct literal holds the advice
+                // only in the fields that name it: `report.stages` is not
+                // the discovery `report.risk_discovery` holds.
+                let names = pattern_bindings(pattern);
+                if let ([name], Some(carrying)) = (
+                    names.as_slice(),
+                    literal_fields_naming(source, &locals, fields),
+                ) {
+                    locals.extend(carrying.into_iter().map(|field| format!("{name}.{field}")));
+                    continue;
+                }
+                locals.extend(names);
             }
         }
         if locals.len() == before {
             return locals;
         }
     }
+}
+
+/// When the call chain whose last opening parenthesis is at `open` in `body`
+/// ends in a plain assignment (`... ) = value;`), the value.
+fn assigned_after_chain(body: &str, open: usize) -> Option<String> {
+    let mut close = closing_bracket(body, open)?;
+    loop {
+        let rest = body[close + 1..]
+            .trim_start()
+            .trim_start_matches('?')
+            .trim_start();
+        let Some(chained) = rest.strip_prefix('.') else {
+            let value = rest.strip_prefix('=')?;
+            if value.starts_with(['=', '>']) {
+                return None;
+            }
+            let start = body.len() - value.len();
+            let end = expression_end(body, start, b";,", false);
+            return Some(body[start..end].trim().to_string());
+        };
+        let named = chained
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .count();
+        let call = chained[named..].trim_start();
+        if named == 0 || !call.starts_with('(') {
+            return None;
+        }
+        close = closing_bracket(body, body.len() - call.len())?;
+    }
+}
+
+/// When `source` (a binding's text) is a struct literal `Type { .. }` whose
+/// fields name the advice in some entries but not all, those entries' field
+/// names. `None` when it is not a literal, or every entry names the advice.
+fn literal_fields_naming(
+    source: &str,
+    locals: &BTreeSet<String>,
+    fields: &BTreeSet<String>,
+) -> Option<Vec<String>> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let text = source.trim();
+    let open = text.find('{')?;
+    let head = text[..open].trim();
+    if head.is_empty() || !head.chars().all(|c| ident(c) || c == ':' || c == ' ') {
+        return None;
+    }
+    let close = closing_bracket(text, open)?;
+    if !text[close + 1..].trim().is_empty() {
+        return None;
+    }
+    let body = &text[open + 1..close];
+    let (mut depth, mut start, mut entries) = (0usize, 0usize, Vec::new());
+    for (index, byte) in body.bytes().enumerate() {
+        match byte {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                entries.push(&body[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    entries.push(&body[start..]);
+    let mut carrying = Vec::new();
+    let mut total = 0;
+    for entry in entries.into_iter().map(str::trim).filter(|e| !e.is_empty()) {
+        if entry.starts_with("..") {
+            return None;
+        }
+        total += 1;
+        let (name, value) = entry.split_once(':').unwrap_or((entry, entry));
+        if names_held_advice(value, locals, fields) || !advice_named(name).is_empty() {
+            carrying.push(name.trim().to_string());
+        }
+    }
+    (!carrying.is_empty() && carrying.len() < total).then_some(carrying)
 }
 
 /// Every field of `self` the function `body` (a [`joined_chains`] text)
@@ -3667,7 +3783,7 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
                 let next = after[length..].trim_start();
                 // `self.f.push(x)`, `self.f.entry(k).or_insert(x)`: every
                 // argument of the call chain is what the field may now hold,
-                // when a method in the chain is one of [`FIELD_STORES`]
+                // when a method in the chain is one of `FIELD_STORES` (replaced by reader r72's closed rule over [`FIELD_READERS`])
                 // (R12-RISK-3022, the method arm).
                 if length > 0 && next.starts_with('(') {
                     let mut stores = false;
@@ -3675,7 +3791,7 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
                     let mut method = &after[..length];
                     let mut open = body.len() - next.len();
                     while let Some(close) = closing_bracket(body, open) {
-                        stores |= FIELD_STORES.contains(&method);
+                        stores |= !FIELD_READERS.contains(&method);
                         arguments.push(body[open + 1..close].trim().to_string());
                         let rest = body[close + 1..].trim_start().trim_start_matches('?');
                         let Some(chained) = rest.trim_start().strip_prefix('.') else {
@@ -3689,7 +3805,13 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
                         method = &chained[..named];
                         open = body.len() - call.len();
                     }
-                    if stores && field != JOURNAL_FIELD {
+                    // `*self.f.get_mut(k).unwrap() = v`: the chain ends in an
+                    // assignment, so `v` is what `f` now holds.
+                    if let Some(value) = assigned_after_chain(body, open) {
+                        stores = true;
+                        arguments.push(value);
+                    }
+                    if stores && !JOURNAL_FIELDS.contains(&field.as_str()) {
                         mutated = Some(arguments.join(", "));
                     }
                     break;
@@ -3780,7 +3902,7 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
             } else if let Some(after) = tail.strip_prefix('.') {
                 let length = after.chars().take_while(|c| ident(*c)).count();
                 let next = after[length..].trim_start();
-                if next.starts_with('(') && FIELD_STORES.contains(&&after[..length]) {
+                if next.starts_with('(') && !FIELD_READERS.contains(&&after[..length]) {
                     let open = body.len() - next.len();
                     if let Some(close) = closing_bracket(body, open) {
                         found.push((field.clone(), body[open + 1..close].trim().to_string()));
@@ -4174,7 +4296,7 @@ fn the_field_scan_follows_returns_collections_match_arms_destructured_self_and_m
 /// Mutations, each failing on exactly its own field:
 /// - each of `or_insert`, `or_insert_with`, `or_default`, `push_str`,
 ///   `insert_str`, `splice`, `resize`, `swap` and `set` removed from
-///   [`FIELD_STORES`];
+///   `FIELD_STORES` (replaced by reader r72's closed rule over [`FIELD_READERS`]);
 /// - the chain walk stopped after the first call: `entried`, `lazily` and
 ///   `defaulted` are lost, since `entry` is not a store and each store is
 ///   the call after it;
@@ -4294,8 +4416,8 @@ impl Platform {
 /// Mutations, each failing on exactly its own field:
 /// - each of `extend_from_slice`, `extend_from_within`, `copy_from_slice`,
 ///   `clone_from`, `fill`, `fill_with`, `replace_range`, `and_modify` and
-///   `append` removed from [`FIELD_STORES`];
-/// - the [`JOURNAL_FIELD`] exclusion dropped: `event_log` is held;
+///   `append` removed from `FIELD_STORES` (replaced by reader r72's closed rule over [`FIELD_READERS`]);
+/// - the [`JOURNAL_FIELDS`] exclusion dropped: `event_log` is held;
 /// - every write to a field counted as advice whatever it was given (the
 ///   source check in [`advice_fields`] forced true): `honest` is held. That
 ///   is the widening the negative fixture exists to refuse. Reading every
@@ -4381,6 +4503,109 @@ impl Platform {
     );
 }
 
+/// R12-RISK-3022, reader r72's closed rule: any method on a field given
+/// the advice is a store unless it is on [`FIELD_READERS`]. Each of
+/// eleven fields takes the discovery by a route the open list missed:
+/// - the eight names r72 listed;
+/// - a deref assignment through `get_mut(..).unwrap()`;
+/// - a push through `lock().unwrap()`;
+/// - `std::mem::swap` with an advice local.
+///
+/// A field only looked up with an advice key (`self.lookup.get(&key)`)
+/// holds nothing.
+///
+/// Mutations, each failing on the field named:
+/// - the closed rule reverted to an open list (only `push` stores): the
+///   eight named fields are lost;
+/// - the deref-assignment arm (`assigned_after_chain`) dropped: `deref_set`
+///   is lost;
+/// - `push` added to [`FIELD_READERS`]: `locked` is lost;
+/// - the `&mut` handoff short-circuited: `swapped` is lost;
+/// - `get` removed from [`FIELD_READERS`]: `lookup` is held.
+#[test]
+fn the_closed_store_rule_holds_unlisted_stores_deref_sets_locked_pushes_and_swaps() {
+    let fixture = r#"pub struct Platform {
+    pub(crate) last_risk_discovery: Option<RiskDiscovery>,
+    clone_sliced: Vec<Decimal>,
+    copied_within: Vec<Decimal>,
+    entried_in: BTreeMap<u32, Decimal>,
+    tried: BTreeMap<u32, Decimal>,
+    extended_one: Vec<Decimal>,
+    pushed_within: Vec<Decimal>,
+    stored: AtomicU64,
+    written: String,
+    deref_set: BTreeMap<u32, Decimal>,
+    locked: Mutex<Vec<Decimal>>,
+    swapped: Decimal,
+    lookup: BTreeMap<u32, Decimal>,
+}
+impl Platform {
+    fn run_cycle(&mut self, now: Timestamp) {
+        let discovery = self.discover_risk();
+        let key = 1;
+        let mut held = discovery.total;
+        self.clone_sliced.clone_from_slice(&discovery.drivers);
+        self.copied_within.copy_within(discovery.range, 0);
+        self.entried_in.insert_entry(key, discovery.total);
+        self.tried.try_insert(key, discovery.total);
+        self.extended_one.extend_one(discovery.total);
+        self.pushed_within.push_within_capacity(discovery.total);
+        self.stored.store(discovery.bits, Ordering::SeqCst);
+        self.written.write_str(&discovery.summary);
+        *self.deref_set.get_mut(&key).unwrap() = discovery.total;
+        self.locked.lock().unwrap().push(discovery.total);
+        std::mem::swap(&mut self.swapped, &mut held);
+        let found = self.lookup.get(&discovery.key);
+    }
+    fn size_survival(&mut self, gate: &DeterministicGate, now: Timestamp) {
+        let reads = (self.clone_sliced, self.copied_within, self.entried_in, self.tried,
+            self.extended_one, self.pushed_within, self.stored, self.written, self.deref_set,
+            self.locked, self.swapped, self.lookup);
+    }
+}
+"#;
+    let code = code_only(fixture);
+    let sources = vec![("fixture.rs".to_string(), code.clone())];
+    let functions = kernel_functions(&sources);
+    let closure = kernel_closure(&functions, &gated_kernel_functions(&functions));
+    assert!(
+        !closure.is_empty()
+            && closure
+                .iter()
+                .all(|(_, function)| advice_named(&function.body).is_empty()),
+        "premise: a gated closure exists and names no advice"
+    );
+    let fields = struct_fields(&code, "pub struct Platform {");
+    assert_eq!(
+        fields.len(),
+        13,
+        "premise: every field was read: {fields:?}"
+    );
+    let held: BTreeSet<String> = advice_fields(&fields, &functions).into_keys().collect();
+    let mut expected: BTreeSet<String> = [
+        "clone_sliced",
+        "copied_within",
+        "entried_in",
+        "tried",
+        "extended_one",
+        "pushed_within",
+        "stored",
+        "written",
+        "deref_set",
+        "locked",
+        "swapped",
+    ]
+    .iter()
+    .map(|field| field.to_string())
+    .collect();
+    expected.insert("last_risk_discovery".to_string());
+    assert_eq!(
+        held, expected,
+        "the held fields are not exactly the eleven stores and the declared field; a lookup \
+         with an advice key must stay admitted"
+    );
+}
+
 /// R12-RISK-3022 (b), through a field: no field of `Platform` that can hold
 /// the Risk Brain's advice — declared with a type naming `RiskDiscovery`,
 /// `EmergingRisk`, `ExposureFinding` or `RiskControl`, or assigned or
@@ -4407,7 +4632,7 @@ impl Platform {
 /// it. That is proven by
 /// [`the_field_scan_follows_entry_chains_string_and_slice_stores_mem_replace_and_closures`].
 /// What a name scan still cannot see:
-/// - a method outside [`FIELD_STORES`] that stores. Treating every method
+/// - a method outside `FIELD_STORES` (replaced by reader r72's closed rule over [`FIELD_READERS`]) that stores. Treating every method
 ///   as a store floods this tree with false findings, because the scan's
 ///   locals carry no types;
 /// - a field read by a free function, or by another type's method given

@@ -1,0 +1,1812 @@
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+index fda666088..d7c4f0baf 100644
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -484,12 +484,15 @@ fn run() -> Result<()> {
+ 
+     // The mesh backbone, where the deployment names cells to serve. Absent
+     // configuration means the routes are absent: no listener binds, and the
+-    // banner says the deltas have nowhere to land here.
+-    let mesh_settings = qip_api::mesh::MeshSettings::from_env()?;
+-    let mesh = match &mesh_settings {
+-        Some(settings) => Some(Arc::new(Mutex::new(
+-            qip_api::mesh::MeshBackbone::open(
+-                settings,
++    // banner says the deltas have nowhere to land here. Under
++    // QIP_MESH_SERVE=keyed no per-cell listener binds either: every cell's
++    // lane is served on this process's own port (decision 33.343), mounted on
++    // the router below.
++    let mesh_serving = qip_api::mesh::MeshServing::from_env()?;
++    let mesh = match &mesh_serving {
++        Some(serving) => Some(Arc::new(Mutex::new(
++            qip_api::mesh::MeshBackbone::open_serving(
++                serving,
+                 storage.key_value("mesh")?,
+                 clock.clone(),
+                 // The same trust root the plane signs envelopes with, so a cell
+@@ -686,6 +689,21 @@ fn run() -> Result<()> {
+         clock.clone(),
+     ));
+     let router = Router::new(api, web).with_console(console);
++    // The lanes' handler is built from clones of the inboxes, so it answers a
++    // poll without the backbone's lock a cycle holds.
++    let mesh_lanes = match &mesh {
++        Some(mesh) => mesh
++            .lock()
++            .map_err(|_| {
++                Error::invalid("the mesh backbone is in an inconsistent state before serving began")
++            })?
++            .keyed_handler(),
++        None => None,
++    };
++    let router = match mesh_lanes {
++        Some(lanes) => router.with_mesh_lanes(Arc::new(lanes)),
++        None => router,
++    };
+     // With a statement feed, the router is wrapped so an admitted
+     // `POST /cycle` re-reads the file before the API runs the cycle. Without
+     // one the router is served bare: no code on the cycle path can re-read
+@@ -820,11 +838,17 @@ fn run() -> Result<()> {
+             println!(
+                 "  mesh:             serving {} cell(s); deltas drain and capital dispatches \
+                  on each POST /cycle",
+-                mesh.listeners()
+-                    .iter()
+-                    .filter(|listener| listener.role == "cells")
+-                    .count()
++                mesh.cells().count()
+             );
++            if mesh.is_keyed() {
++                for cell in mesh.cells() {
++                    println!(
++                        "                    {cell} publishes deltas and polls capital at \
++                         {}{cell}/ on this process's port, with its mesh token",
++                        qip_transport::mesh::CELLS_PREFIX
++                    );
++                }
++            }
+             for listener in mesh.listeners() {
+                 match listener.role {
+                     "cells" => println!(
+diff --git a/backend/crates/apps/qip-api/src/mesh.rs b/backend/crates/apps/qip-api/src/mesh.rs
+index 5c955bf4a..5f7556cdb 100644
+--- a/backend/crates/apps/qip-api/src/mesh.rs
++++ b/backend/crates/apps/qip-api/src/mesh.rs
+@@ -33,6 +33,31 @@
+ //! else in this workspace, and keeping its ingress off the cell-facing
+ //! address means no remote peer can inject frames into a capital inbox.
+ //!
++//! # Keyed serving, for a process with one port (decision 33.343)
++//!
++//! Cloud Run publishes one port per service, so on it the address cannot be
++//! the identity. Under `QIP_MESH_SERVE=keyed` no per-cell listener binds:
++//! every cell is served on the API's own port at
++//! `/v1/mesh/cells/<cell>/{publish,poll,health}` by [`KeyedMesh`], and the
++//! path names the cell. A path cannot authenticate anybody, so the path is
++//! paired with a per-cell mesh token whose SHA-256 this process keeps
++//! (`QIP_MESH_TOKEN_HASHES_FILE`), checked against the path's cell before any
++//! inbox is read; Cloud Run's IAM check admits the node first and says
++//! nothing about which cell it is. The loopback capital feed stays, so
++//! capital ingress is still unreachable from any lane.
++//!
++//! Two things change with the topology. A capital inbox is opened with a
++//! floor at the open instant ([`MeshInbox::with_floor`]), so a node still
++//! acknowledging the positions an earlier instance assigned cannot discard
++//! this instance's first frames. And a grant leaves the spool only once the
++//! cell's poll has acknowledged it, not once this process's own inbox took it
++//! ([`DispatcherConfig::release_on_acknowledgement`]): the inbox is now a
++//! buffer in this process, and a grant committed to it and lost with the
++//! instance would otherwise be an instruction the spool had already
++//! forgotten. Both assume one instance of this process; the deployment runs
++//! it as a singleton, and two instances would split one cell's lane across
++//! two inboxes.
++//!
+ //! # The rhythm
+ //!
+ //! Nothing here runs a thread of its own beyond the listeners. The drain and
+@@ -74,13 +99,16 @@ use qip_kernel::central::{BreakOrigin, CellReport, ReconciliationBreak, RegionMe
+ use qip_mesh::delta::{CellStanding, decode_cell_delta};
+ use qip_mesh::spine::{
+     CapitalDispatch, CapitalDispatcher, CellDeltaReceiver, CellDeltaSink, DispatcherConfig,
+-    PolicyCourier, PolicySend, ReceiverStats, grant_key,
++    HeldReason, PolicyCourier, PolicySend, ReceiverStats, delta_belongs_to, grant_key,
+ };
+ use qip_storage::kv::KeyValueStore;
+-use qip_transport::mesh::{HEALTH_PATH, POLL_PATH, PUBLISH_PATH};
++use qip_transport::event_fabric::auth::{self as lane_auth, IdentityTable};
++use qip_transport::mesh::{HEALTH_PATH, Leaf, POLL_PATH, PUBLISH_PATH, lane_path, split_lane_path};
+ use qip_transport::retry::ThreadSleeper;
+ use qip_transport::spool::DurableDeadLetters;
+-use qip_transport::{ClientLimits, InboxHealth, MeshConfig, MeshEndpoint, MeshInbox, RetryPolicy};
++use qip_transport::{
++    ClientLimits, InboxHealth, MeshBatch, MeshConfig, MeshEndpoint, MeshInbox, RetryPolicy,
++};
+ use serde::Serialize;
+ 
+ use crate::cells::CellRegistry;
+@@ -100,6 +128,30 @@ pub const SPOOL_CAPACITY_VARIABLE: &str = "QIP_MESH_SPOOL_CAPACITY";
+ /// grant to every cell — the one-cell-per-region shape ADR 0039 exists to
+ /// grow out of — and the cycle says so beside each payload.
+ pub const REGIONS_VARIABLE: &str = "QIP_MESH_REGIONS";
++/// How the mesh is served. Unset is one listener per cell, at the addresses
++/// [`CELLS_VARIABLE`] names; [`KEYED_SERVING`] is every cell on this
++/// process's one port, keyed by path (decision 33.343). Any other value stops
++/// the process: a misspelt mode that fell back to per-cell listeners would
++/// bind ports Cloud Run never publishes and serve no cell at all.
++pub const SERVE_VARIABLE: &str = "QIP_MESH_SERVE";
++/// The one value [`SERVE_VARIABLE`] takes.
++pub const KEYED_SERVING: &str = "keyed";
++/// Under keyed serving, the file of `<cell> <sha256>` lines, one per served
++/// cell: the SHA-256 of that cell's mesh token, never the token. A lane
++/// request is answered only when its bearer token hashes to the line for the
++/// cell its path names.
++pub const TOKEN_HASHES_VARIABLE: &str = "QIP_MESH_TOKEN_HASHES_FILE";
++/// The header a lane's mesh token rides in: `authorization`, as the bearer
++/// scheme the node's Cloud Run link presents it under, beside the ID token in
++/// `x-serverless-authorization` that Cloud Run's front end checks and strips.
++///
++/// Written out rather than imported from the transport's auth module on
++/// purpose. `manifest_wiring` resolves a bare constant name this file uses
++/// against the whole workspace, and the transport's name for it is shared
++/// with the fast brain's market-data header setting, so importing it made
++/// this binary read as reading that setting. `qip-api/tests/mesh.rs` pins the
++/// two to the same header, so they cannot drift apart unseen.
++pub const LANE_TOKEN_HEADER: &str = "authorization";
+ 
+ /// Deltas absorbed per cycle. A bound because the drain runs inside a
+ /// request: a backlog is worked off across cycles rather than stalling one
+@@ -144,30 +196,9 @@ pub struct MeshSettings {
+ }
+ 
+ impl MeshSettings {
+-    /// Read the mesh configuration, or `None` when this process serves no
+-    /// mesh. Absence is not a misconfiguration: an API can honestly run
+-    /// without being anyone's peer, and the banner says so out loud.
+-    pub fn from_env() -> Result<Option<Self>> {
+-        let Some(cells) = std::env::var(CELLS_VARIABLE)
+-            .ok()
+-            .filter(|value| !value.trim().is_empty())
+-        else {
+-            return Ok(None);
+-        };
+-        Self::parse(
+-            &cells,
+-            std::env::var(INBOX_CAPACITY_VARIABLE).ok().as_deref(),
+-            std::env::var(SPOOL_CAPACITY_VARIABLE).ok().as_deref(),
+-            std::env::var(REGIONS_VARIABLE)
+-                .ok()
+-                .filter(|value| !value.trim().is_empty())
+-                .as_deref(),
+-        )
+-        .map(Some)
+-    }
+-
+-    /// The parse behind [`Self::from_env`], separated so a test can hand it
+-    /// strings without touching the process environment.
++    /// Parse the addressed form. [`MeshServing::from_env`] reads the
++    /// environment and calls this when no keyed mode is chosen; a test hands
++    /// it strings without touching the process environment.
+     pub fn parse(
+         cells: &str,
+         inbox_capacity: Option<&str>,
+@@ -186,7 +217,9 @@ impl MeshSettings {
+                 return Err(Error::invalid(format!(
+                     "configuration: {CELLS_VARIABLE} entry `{entry}` is not `cell=host:port`; \
+                      the address is the cell's identity on this transport, so it cannot be \
+-                     left to a default"
++                     left to a default. A bare cell name is the keyed form, which serves every \
++                     cell on this process's one port and is chosen by \
++                     {SERVE_VARIABLE}={KEYED_SERVING}, never inferred from the entries"
+                 )));
+             };
+             let cell = cell.trim();
+@@ -220,26 +253,139 @@ impl MeshSettings {
+                  no mesh, which is a decision, rather than an empty list, which is a typo"
+             )));
+         }
+-        let regions = match regions {
+-            None => None,
+-            Some(declaration) => {
+-                let membership = RegionMembership::parse(declaration).map_err(|error| {
+-                    Error::invalid(format!(
+-                        "configuration: {REGIONS_VARIABLE}: {}",
+-                        error.message()
+-                    ))
+-                })?;
+-                membership
+-                    .covering(parsed.iter().map(|cell| cell.cell.as_str()))
+-                    .map_err(|error| {
+-                        Error::invalid(format!(
+-                            "configuration: {REGIONS_VARIABLE} against {CELLS_VARIABLE}: {}",
+-                            error.message()
+-                        ))
+-                    })?;
+-                Some(membership)
++        let regions = region_membership(regions, parsed.iter().map(|cell| cell.cell.as_str()))?;
++        Ok(Self {
++            cells: parsed,
++            inbox_capacity: parse_capacity(INBOX_CAPACITY_VARIABLE, inbox_capacity)?
++                .unwrap_or_else(default_inbox_capacity),
++            spool_capacity: parse_capacity(SPOOL_CAPACITY_VARIABLE, spool_capacity)?
++                .unwrap_or_else(default_spool_capacity),
++            regions,
++        })
++    }
++}
++
++/// The region membership `declaration` states, checked to file every one of
++/// `cells`, or `None` when the deployment declared none.
++fn region_membership<'a>(
++    declaration: Option<&str>,
++    cells: impl Iterator<Item = &'a str>,
++) -> Result<Option<RegionMembership>> {
++    let Some(declaration) = declaration else {
++        return Ok(None);
++    };
++    let membership = RegionMembership::parse(declaration).map_err(|error| {
++        Error::invalid(format!(
++            "configuration: {REGIONS_VARIABLE}: {}",
++            error.message()
++        ))
++    })?;
++    membership.covering(cells).map_err(|error| {
++        Error::invalid(format!(
++            "configuration: {REGIONS_VARIABLE} against {CELLS_VARIABLE}: {}",
++            error.message()
++        ))
++    })?;
++    Ok(Some(membership))
++}
++
++/// What the environment says the mesh should be when every cell is served on
++/// this process's one port (decision 33.343).
++#[derive(Clone, Debug)]
++pub struct KeyedMeshSettings {
++    /// Bare cell names, each inside the node grammar a lane path admits.
++    pub cells: Vec<String>,
++    pub inbox_capacity: usize,
++    pub spool_capacity: usize,
++    pub regions: Option<RegionMembership>,
++    /// One mesh-token hash per served cell and none for any other cell.
++    pub tokens: Arc<IdentityTable>,
++}
++
++impl KeyedMeshSettings {
++    /// Parse the keyed form: `cells` is `cell[,cell…]`, and `token_hashes` is
++    /// the text of the [`TOKEN_HASHES_VARIABLE`] file.
++    ///
++    /// Refused, each before anything binds: an entry carrying an address (one
++    /// list in two forms leaves nobody sure where a cell is served); a name a
++    /// lane path cannot carry; a repeated name; no hashes at all; a hash file
++    /// the transport's own identities grammar refuses; and a hash file that
++    /// does not name exactly the served cells. A cell with no hash would be a
++    /// lane no token opens; a hash for a cell not served is a token nobody
++    /// rotates and nobody notices is still accepted somewhere.
++    pub fn parse(
++        cells: &str,
++        inbox_capacity: Option<&str>,
++        spool_capacity: Option<&str>,
++        regions: Option<&str>,
++        token_hashes: Option<&str>,
++    ) -> Result<Self> {
++        let mut parsed = Vec::new();
++        let mut names = BTreeSet::new();
++        for entry in cells.split(',') {
++            let entry = entry.trim();
++            if entry.is_empty() {
++                continue;
++            }
++            if entry.contains('=') {
++                return Err(Error::invalid(format!(
++                    "configuration: {CELLS_VARIABLE} entry `{entry}` names an address, and \
++                     {SERVE_VARIABLE}={KEYED_SERVING} serves every cell on this process's one \
++                     port, so its entries are bare cell names; a list in both forms would leave \
++                     nobody sure which address a cell is served on"
++                )));
++            }
++            lane_path(entry, Leaf::Poll).map_err(|error| {
++                Error::invalid(format!(
++                    "configuration: {CELLS_VARIABLE}: {}",
++                    error.message()
++                ))
++            })?;
++            if !names.insert(entry.to_string()) {
++                return Err(Error::invalid(format!(
++                    "configuration: {CELLS_VARIABLE} names {entry} twice; two lanes for one \
++                     cell would each claim the same capital spool"
++                )));
+             }
++            parsed.push(entry.to_string());
++        }
++        if parsed.is_empty() {
++            return Err(Error::invalid(format!(
++                "configuration: {CELLS_VARIABLE} is set and names no cell; unset it to serve \
++                 no mesh, which is a decision, rather than an empty list, which is a typo"
++            )));
++        }
++        let Some(text) = token_hashes else {
++            return Err(Error::invalid(format!(
++                "configuration: {SERVE_VARIABLE}={KEYED_SERVING} needs {TOKEN_HASHES_VARIABLE}; \
++                 a lane with no token is a lane any caller Cloud Run admits can poll, and the \
++                 IAM check says nothing about which cell is asking"
++            )));
+         };
++        let tokens = IdentityTable::parse(text).map_err(|error| {
++            Error::invalid(format!(
++                "configuration: {TOKEN_HASHES_VARIABLE}: {}",
++                error.message()
++            ))
++        })?;
++        let hashed = hashed_cells(text);
++        let unhashed: Vec<&String> = names.difference(&hashed).collect();
++        if !unhashed.is_empty() {
++            return Err(Error::invalid(format!(
++                "configuration: {TOKEN_HASHES_VARIABLE} holds no hash for {unhashed:?}, which \
++                 {CELLS_VARIABLE} serves; no token could open that lane, so the cell would be \
++                 partitioned while the centre reported it served"
++            )));
++        }
++        let unserved: Vec<&String> = hashed.difference(&names).collect();
++        if !unserved.is_empty() {
++            return Err(Error::invalid(format!(
++                "configuration: {TOKEN_HASHES_VARIABLE} holds a hash for {unserved:?}, which \
++                 {CELLS_VARIABLE} does not serve; a token for a lane that does not exist is a \
++                 token nobody rotates"
++            )));
++        }
++        let regions = region_membership(regions, parsed.iter().map(String::as_str))?;
+         Ok(Self {
+             cells: parsed,
+             inbox_capacity: parse_capacity(INBOX_CAPACITY_VARIABLE, inbox_capacity)?
+@@ -247,10 +393,145 @@ impl MeshSettings {
+             spool_capacity: parse_capacity(SPOOL_CAPACITY_VARIABLE, spool_capacity)?
+                 .unwrap_or_else(default_spool_capacity),
+             regions,
++            tokens: Arc::new(tokens),
+         })
+     }
+ }
+ 
++/// The cell each entry of a token-hash file names: the first field of every
++/// line that is neither blank nor a comment, as the identities grammar reads
++/// it. Called only on text that grammar has already accepted.
++fn hashed_cells(text: &str) -> BTreeSet<String> {
++    text.lines()
++        .map(str::trim)
++        .filter(|line| !line.is_empty() && !line.starts_with('#'))
++        .filter_map(|line| line.split_whitespace().next())
++        .map(str::to_string)
++        .collect()
++}
++
++/// Read the token-hash file with the transport's bound, so a mis-pointed
++/// path cannot be read whole.
++fn read_token_hashes(path: &str) -> Result<String> {
++    use std::io::Read as _;
++    let file = std::fs::File::open(path).map_err(|error| {
++        Error::io(format!(
++            "configuration: {TOKEN_HASHES_VARIABLE}={path} could not be opened: {error}"
++        ))
++    })?;
++    let mut bytes = Vec::new();
++    file.take(lane_auth::MAXIMUM_IDENTITIES_FILE_BYTES + 1)
++        .read_to_end(&mut bytes)
++        .map_err(|error| {
++            Error::io(format!(
++                "configuration: {TOKEN_HASHES_VARIABLE}={path} could not be read: {error}"
++            ))
++        })?;
++    if bytes.len() as u64 > lane_auth::MAXIMUM_IDENTITIES_FILE_BYTES {
++        return Err(Error::invalid(format!(
++            "configuration: {TOKEN_HASHES_VARIABLE}={path} is larger than {} bytes; it holds \
++             one short line per cell, so check the path names the right file",
++            lane_auth::MAXIMUM_IDENTITIES_FILE_BYTES
++        )));
++    }
++    String::from_utf8(bytes).map_err(|_| {
++        Error::invalid(format!(
++            "configuration: {TOKEN_HASHES_VARIABLE}={path} is not UTF-8 text"
++        ))
++    })
++}
++
++/// How this process serves the mesh, as the environment chose it.
++#[derive(Clone, Debug)]
++pub enum MeshServing {
++    /// One listener per cell, at the address [`CELLS_VARIABLE`] names.
++    Addressed(MeshSettings),
++    /// Every cell on this process's one port, keyed by path.
++    Keyed(KeyedMeshSettings),
++}
++
++impl MeshServing {
++    /// Read the mesh configuration, or `None` when this process serves no
++    /// mesh. Absence is not a misconfiguration: an API can honestly run
++    /// without being anyone's peer, and the banner says so out loud. A mode
++    /// or a hash file set with no cell is refused rather than ignored: either
++    /// would read as a mesh configured and served nowhere.
++    pub fn from_env() -> Result<Option<Self>> {
++        let set = |name: &str| {
++            std::env::var(name)
++                .ok()
++                .filter(|value| !value.trim().is_empty())
++        };
++        let serve = set(SERVE_VARIABLE);
++        let hashes = set(TOKEN_HASHES_VARIABLE);
++        let Some(cells) = set(CELLS_VARIABLE) else {
++            for (variable, value) in [(SERVE_VARIABLE, &serve), (TOKEN_HASHES_VARIABLE, &hashes)] {
++                if value.is_some() {
++                    return Err(Error::invalid(format!(
++                        "configuration: {variable} is set and {CELLS_VARIABLE} is not; a mesh \
++                         mode with no cell serves nothing while looking configured. Set \
++                         {CELLS_VARIABLE} or unset {variable}"
++                    )));
++                }
++            }
++            return Ok(None);
++        };
++        let hashes = match hashes {
++            Some(path) => Some(read_token_hashes(path.trim())?),
++            None => None,
++        };
++        Self::parse(
++            serve.as_deref(),
++            &cells,
++            std::env::var(INBOX_CAPACITY_VARIABLE).ok().as_deref(),
++            std::env::var(SPOOL_CAPACITY_VARIABLE).ok().as_deref(),
++            set(REGIONS_VARIABLE).as_deref(),
++            hashes.as_deref(),
++        )
++        .map(Some)
++    }
++
++    /// The parse behind [`Self::from_env`], separated so a test can hand it
++    /// strings without touching the process environment. `token_hashes` is
++    /// the hash file's text, not its path.
++    pub fn parse(
++        serve: Option<&str>,
++        cells: &str,
++        inbox_capacity: Option<&str>,
++        spool_capacity: Option<&str>,
++        regions: Option<&str>,
++        token_hashes: Option<&str>,
++    ) -> Result<Self> {
++        match serve.map(str::trim) {
++            None => {
++                if token_hashes.is_some() {
++                    return Err(Error::invalid(format!(
++                        "configuration: {TOKEN_HASHES_VARIABLE} is set and {SERVE_VARIABLE} is \
++                         not {KEYED_SERVING}; a lane at its own address carries no token, so the \
++                         hashes would read as a check nothing makes. Set \
++                         {SERVE_VARIABLE}={KEYED_SERVING} or unset {TOKEN_HASHES_VARIABLE}"
++                    )));
++                }
++                MeshSettings::parse(cells, inbox_capacity, spool_capacity, regions)
++                    .map(Self::Addressed)
++            }
++            Some(KEYED_SERVING) => KeyedMeshSettings::parse(
++                cells,
++                inbox_capacity,
++                spool_capacity,
++                regions,
++                token_hashes,
++            )
++            .map(Self::Keyed),
++            Some(other) => Err(Error::invalid(format!(
++                "configuration: {SERVE_VARIABLE}={other} is not a mesh mode; unset it to serve \
++                 one listener per cell, or set it to {KEYED_SERVING} to serve every cell on this \
++                 process's one port"
++            ))),
++        }
++    }
++}
++
+ fn parse_capacity(variable: &str, value: Option<&str>) -> Result<Option<usize>> {
+     let Some(value) = value else {
+         return Ok(None);
+@@ -341,15 +622,7 @@ impl Handler for CellFacing {
+             // Composed rather than one inbox's health, because a probe of
+             // this address is asking about the lane and the lane is both
+             // directions.
+-            HEALTH_PATH => Response::json(
+-                200,
+-                format!(
+-                    r#"{{"cell":{},"deltas":{},"capital":{}}}"#,
+-                    crate::json::string(&self.cell),
+-                    health_json(&self.deltas.inbox().health()),
+-                    health_json(&self.capital.inbox().health()),
+-                ),
+-            ),
++            HEALTH_PATH => lane_health(&self.cell, &self.deltas, &self.capital),
+             other => Response::json(
+                 404,
+                 format!(r#"{{"error":"{other} is not a mesh endpoint"}}"#),
+@@ -386,6 +659,147 @@ impl Handler for CapitalFeed {
+     }
+ }
+ 
++/// One cell's two inboxes as its lane serves them.
++#[derive(Clone, Debug)]
++struct Lane {
++    deltas: MeshEndpoint,
++    capital: MeshEndpoint,
++}
++
++/// Every served cell's lane on the API's own port (decision 33.343).
++///
++/// Holds clones of the inboxes' endpoints and the token hashes, never the
++/// backbone. An endpoint clone shares its inbox's state, so a poll is answered
++/// from the inbox the dispatcher fills without waiting on the backbone's lock,
++/// which a `POST /cycle` holds for the whole of a drain and a dispatch; a cell
++/// whose poll waited on a cycle would read a slow centre as a partition.
++///
++/// The order of the checks is the point, and nothing reaches an inbox before
++/// all of them:
++/// 1. A target that is not exactly a served cell's lane answers 404.
++/// 2. The bearer token must hash to the line kept for *that* cell. A token
++///    another cell holds is refused, so one node cannot poll, and so
++///    acknowledge away, a neighbour's grants.
++/// 3. A publish is refused whole unless every frame in it is a delta naming
++///    the lane's cell ([`delta_belongs_to`]): the delta inbox is shared and
++///    the receiver files a delta under the cell it names.
++///
++/// A publish only ever reaches the delta inbox. Capital ingress stays on the
++/// loopback feed, where no lane can reach it.
++pub struct KeyedMesh {
++    lanes: BTreeMap<String, Lane>,
++    tokens: Arc<IdentityTable>,
++}
++
++impl std::fmt::Debug for KeyedMesh {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("KeyedMesh")
++            .field("cells", &self.lanes.keys().collect::<Vec<_>>())
++            .finish_non_exhaustive()
++    }
++}
++
++impl KeyedMesh {
++    /// The cells this handler serves a lane for.
++    pub fn cells(&self) -> impl Iterator<Item = &str> + '_ {
++        self.lanes.keys().map(String::as_str)
++    }
++
++    /// Refuse a publish carrying any frame that is not this lane's own
++    /// delta. A body that is not a batch at all is left to the endpoint,
++    /// which answers it 400 without touching the inbox.
++    fn refuse_foreign_frames(cell: &str, body: &[u8]) -> Option<Response> {
++        let batch: MeshBatch = serde_json::from_slice(body).ok()?;
++        batch.messages.iter().find_map(|message| {
++            delta_belongs_to(cell, &message.frame).err().map(|error| {
++                Response::json(
++                    403,
++                    format!(r#"{{"error":{}}}"#, crate::json::string(error.message())),
++                )
++            })
++        })
++    }
++}
++
++impl Handler for KeyedMesh {
++    fn handle(&self, request: &Request) -> Response {
++        let Some((cell, leaf)) = split_lane_path(&request.path) else {
++            return Response::json(
++                404,
++                r#"{"error":"not a mesh lane; a lane is /v1/mesh/cells/<cell>/publish, poll or health"}"#,
++            );
++        };
++        let Some(lane) = self.lanes.get(cell) else {
++            return Response::json(
++                404,
++                format!(
++                    r#"{{"error":{}}}"#,
++                    crate::json::string(&format!("no lane is served for cell {cell}"))
++                ),
++            );
++        };
++        match lane_auth::verify(&self.tokens, request.header(LANE_TOKEN_HEADER)) {
++            Ok(identity) if identity.as_str() == cell => {}
++            Ok(_) => {
++                return Response::json(
++                    403,
++                    format!(
++                        r#"{{"error":{}}}"#,
++                        crate::json::string(&format!(
++                            "the token presented is not {cell}'s mesh token; a lane answers its \
++                             own cell's token and no other"
++                        ))
++                    ),
++                );
++            }
++            // Never the verifier's own message: this path is the mesh's, and
++            // a refusal here says what a lane wants without describing what
++            // was presented.
++            Err(_) => {
++                return Response::json(
++                    401,
++                    r#"{"error":"a lane answers only a bearer token whose hash is the one kept for its cell"}"#,
++                );
++            }
++        }
++        let Some(method) = qip_transport::Method::parse(request.method.as_str()) else {
++            return Response::json(405, r#"{"error":"the mesh endpoint knows no such method"}"#);
++        };
++        match leaf {
++            Leaf::Publish => {
++                if method == qip_transport::Method::Post
++                    && let Some(refusal) = Self::refuse_foreign_frames(cell, &request.body)
++                {
++                    return refusal;
++                }
++                wire(lane.deltas.handle(method, PUBLISH_PATH, &request.body))
++            }
++            Leaf::Poll => wire(lane.capital.handle(method, POLL_PATH, &request.body)),
++            Leaf::Health => {
++                if method != qip_transport::Method::Get {
++                    return Response::json(405, r#"{"error":"health accepts GET"}"#);
++                }
++                lane_health(cell, &lane.deltas, &lane.capital)
++            }
++        }
++    }
++}
++
++/// One lane's health, both directions: a probe of a lane is asking about the
++/// lane, and the lane is the shared delta inbox and the cell's own capital
++/// inbox together.
++fn lane_health(cell: &str, deltas: &MeshEndpoint, capital: &MeshEndpoint) -> Response {
++    Response::json(
++        200,
++        format!(
++            r#"{{"cell":{},"deltas":{},"capital":{}}}"#,
++            crate::json::string(cell),
++            health_json(&deltas.inbox().health()),
++            health_json(&capital.inbox().health()),
++        ),
++    )
++}
++
+ fn wire(answer: qip_transport::EndpointResponse) -> Response {
+     Response::new(
+         answer.status,
+@@ -450,8 +864,10 @@ fn spawn_listener(
+ /// The dispatch path to one cell.
+ #[derive(Debug)]
+ struct CapitalLane {
+-    /// Where the cell polls, for the banner and the status page.
+-    address: String,
++    /// Where the cell polls, for the banner: the bound listener's address,
++    /// or `None` under keyed serving, where the cell polls its lane on this
++    /// process's own port and no address is the cell's.
++    address: Option<String>,
+     /// Another handle on the inbox the listeners serve, for the status page
+     /// — a clone shares the same state, which is the transport's own design
+     /// for exactly this split.
+@@ -572,6 +988,9 @@ pub struct DispatchSummary {
+     pub unserved_cells: Vec<String>,
+     /// Spooled entries re-sent by recovery, delivered or not.
+     pub recovered: usize,
++    /// Grants handed to a cell's inbox under keyed serving and kept in the
++    /// spool until the cell's poll acknowledges them.
++    pub awaiting_acknowledgement: usize,
+ }
+ 
+ /// Everything the status surface says about the mesh, serialisable so the
+@@ -1131,6 +1550,20 @@ pub struct MeshBackbone {
+     /// The region membership the deployment declared, carried here so the
+     /// cycle that builds payloads reads the same one the settings validated.
+     regions: Option<RegionMembership>,
++    /// The lanes' token hashes under keyed serving, `None` when every cell
++    /// has a listener of its own. Its presence is what keyed means here.
++    tokens: Option<Arc<IdentityTable>>,
++}
++
++/// What [`MeshBackbone::assemble`] builds, from either form of settings.
++struct Shape<'a> {
++    /// Each cell, with the address its listener binds, or `None` under
++    /// keyed serving.
++    cells: Vec<(&'a str, Option<&'a str>)>,
++    inbox_capacity: usize,
++    spool_capacity: usize,
++    regions: Option<RegionMembership>,
++    tokens: Option<Arc<IdentityTable>>,
+ }
+ 
+ // The key is deliberately not in the `Debug` output, matching
+@@ -1148,6 +1581,7 @@ impl std::fmt::Debug for MeshBackbone {
+                 &self.policy_key.as_ref().map(|_| "<redacted>"),
+             )
+             .field("signers", &self.signers.is_some())
++            .field("keyed", &self.tokens.is_some())
+             .field("cells", &self.lanes.len())
+             .field("listeners", &self.listeners.len())
+             .field("counters", &self.counters)
+@@ -1169,51 +1603,146 @@ impl MeshBackbone {
+         clock: Arc<dyn Clock>,
+         policy_key: Option<Vec<u8>>,
+     ) -> Result<Self> {
+-        let receiver = CellDeltaReceiver::with_defaults("central", settings.inbox_capacity)?;
++        Self::assemble(
++            Shape {
++                cells: settings
++                    .cells
++                    .iter()
++                    .map(|cell| (cell.cell.as_str(), Some(cell.address.as_str())))
++                    .collect(),
++                inbox_capacity: settings.inbox_capacity,
++                spool_capacity: settings.spool_capacity,
++                regions: settings.regions.clone(),
++                tokens: None,
++            },
++            store,
++            clock,
++            policy_key,
++        )
++    }
++
++    /// The same, serving every cell on this process's one port
++    /// (decision 33.343).
++    ///
++    /// No per-cell listener binds; [`Self::keyed_handler`] answers the lanes
++    /// on the server this process already runs. Each capital inbox is floored
++    /// at the clock's reading now, and each grant is released from the spool
++    /// only once the cell's poll has acknowledged it. The loopback capital
++    /// feed binds as it always did.
++    pub fn open_keyed(
++        settings: &KeyedMeshSettings,
++        store: Arc<dyn KeyValueStore>,
++        clock: Arc<dyn Clock>,
++        policy_key: Option<Vec<u8>>,
++    ) -> Result<Self> {
++        Self::assemble(
++            Shape {
++                cells: settings
++                    .cells
++                    .iter()
++                    .map(|cell| (cell.as_str(), None))
++                    .collect(),
++                inbox_capacity: settings.inbox_capacity,
++                spool_capacity: settings.spool_capacity,
++                regions: settings.regions.clone(),
++                tokens: Some(Arc::clone(&settings.tokens)),
++            },
++            store,
++            clock,
++            policy_key,
++        )
++    }
++
++    /// Open whichever form `serving` chose.
++    pub fn open_serving(
++        serving: &MeshServing,
++        store: Arc<dyn KeyValueStore>,
++        clock: Arc<dyn Clock>,
++        policy_key: Option<Vec<u8>>,
++    ) -> Result<Self> {
++        match serving {
++            MeshServing::Addressed(settings) => Self::open(settings, store, clock, policy_key),
++            MeshServing::Keyed(settings) => Self::open_keyed(settings, store, clock, policy_key),
++        }
++    }
++
++    fn assemble(
++        shape: Shape<'_>,
++        store: Arc<dyn KeyValueStore>,
++        clock: Arc<dyn Clock>,
++        policy_key: Option<Vec<u8>>,
++    ) -> Result<Self> {
++        let receiver = CellDeltaReceiver::with_defaults("central", shape.inbox_capacity)?;
+         let mut lanes = BTreeMap::new();
+         let mut listeners = Vec::new();
+-
+-        for cell in &settings.cells {
+-            let capital = MeshEndpoint::new(MeshInbox::new(
+-                format!("capital:{}", cell.cell),
+-                settings.inbox_capacity,
+-                settings.inbox_capacity,
+-            )?);
+-
+-            let facing = spawn_listener(
+-                "cells",
+-                &cell.cell,
+-                &cell.address,
+-                Arc::new(CellFacing {
+-                    cell: cell.cell.clone(),
+-                    deltas: receiver.endpoint().clone(),
+-                    capital: capital.clone(),
+-                }),
+-            )?;
++        let keyed = shape.tokens.is_some();
++
++        for (cell, address) in shape.cells {
++            let name = format!("capital:{cell}");
++            let inbox = if keyed {
++                // Floored at the open instant: a node still acknowledging the
++                // positions an earlier instance of this process assigned
++                // would otherwise discard this instance's first frames, and
++                // the first frame after a restart is the one most likely to
++                // be a halt.
++                MeshInbox::with_floor(
++                    name,
++                    shape.inbox_capacity,
++                    shape.inbox_capacity,
++                    clock.now().as_nanos(),
++                )?
++            } else {
++                MeshInbox::new(name, shape.inbox_capacity, shape.inbox_capacity)?
++            };
++            let capital = MeshEndpoint::new(inbox);
++
++            let facing = match address {
++                Some(address) => Some(spawn_listener(
++                    "cells",
++                    cell,
++                    address,
++                    Arc::new(CellFacing {
++                        cell: cell.to_string(),
++                        deltas: receiver.endpoint().clone(),
++                        capital: capital.clone(),
++                    }),
++                )?),
++                None => None,
++            };
+             // Loopback and port zero, deliberately: nothing configures this
+             // address, nothing remote can reach it, and the dispatcher reads
+             // it back from the bound socket.
+             let feed = spawn_listener(
+                 "capital-feed",
+-                &cell.cell,
++                cell,
+                 "127.0.0.1:0",
+                 Arc::new(CapitalFeed {
+                     capital: capital.clone(),
+                 }),
+             )?;
+ 
+-            let dispatcher = CapitalDispatcher::open(
+-                DispatcherConfig::new(
+-                    &cell.cell,
+-                    MeshConfig::new(
+-                        format!("capital:{}", cell.cell),
+-                        format!("http://{}", feed.address),
+-                    )
+-                    .with_retry(dispatch_retry())
+-                    .with_limits(dispatch_limits())
+-                    .with_seed(seed_from(&cell.cell)),
++            let config = DispatcherConfig::new(
++                cell,
++                MeshConfig::new(
++                    format!("capital:{cell}"),
++                    format!("http://{}", feed.address),
+                 )
+-                .with_spool_capacity(settings.spool_capacity),
++                .with_retry(dispatch_retry())
++                .with_limits(dispatch_limits())
++                .with_seed(seed_from(cell)),
++            )
++            .with_spool_capacity(shape.spool_capacity);
++            // Under keyed serving the feed fills an inbox in this process that
++            // the cell pulls from, so the inbox taking a grant proves only
++            // that it reached a buffer here; the grant is released when the
++            // cell's poll acknowledges it.
++            let config = if keyed {
++                config.release_on_acknowledgement(capital.inbox().clone())
++            } else {
++                config
++            };
++            let dispatcher = CapitalDispatcher::open(
++                config,
+                 Arc::clone(&store),
+                 Arc::clone(&clock),
+                 Arc::new(ThreadSleeper),
+@@ -1223,33 +1752,30 @@ impl MeshBackbone {
+                 // job.
+                 Box::new(DurableDeadLetters::open(
+                     Arc::clone(&store),
+-                    format!("capital:{}", cell.cell),
++                    format!("capital:{cell}"),
+                 )?),
+             )?;
+ 
+             let courier = PolicyCourier::open(
+                 DispatcherConfig::new(
+-                    &cell.cell,
+-                    MeshConfig::new(
+-                        format!("policy:{}", cell.cell),
+-                        format!("http://{}", feed.address),
+-                    )
+-                    .with_retry(dispatch_retry())
+-                    .with_limits(dispatch_limits())
+-                    .with_seed(seed_from(&cell.cell).wrapping_add(1)),
++                    cell,
++                    MeshConfig::new(format!("policy:{cell}"), format!("http://{}", feed.address))
++                        .with_retry(dispatch_retry())
++                        .with_limits(dispatch_limits())
++                        .with_seed(seed_from(cell).wrapping_add(1)),
+                 ),
+                 Arc::clone(&clock),
+                 Arc::new(ThreadSleeper),
+                 Box::new(DurableDeadLetters::open(
+                     Arc::clone(&store),
+-                    format!("policy:{}", cell.cell),
++                    format!("policy:{cell}"),
+                 )?),
+             )?;
+ 
+             lanes.insert(
+-                cell.cell.clone(),
++                cell.to_string(),
+                 CapitalLane {
+-                    address: facing.address.clone(),
++                    address: facing.as_ref().map(|listener| listener.address.clone()),
+                     capital,
+                     dispatcher,
+                     courier,
+@@ -1258,7 +1784,7 @@ impl MeshBackbone {
+                     hedge_delivered: None,
+                 },
+             );
+-            listeners.push(facing);
++            listeners.extend(facing);
+             listeners.push(feed);
+         }
+ 
+@@ -1272,7 +1798,38 @@ impl MeshBackbone {
+             counters: BackboneCounters::default(),
+             standings: BTreeMap::new(),
+             last_undecodable: None,
+-            regions: settings.regions.clone(),
++            regions: shape.regions,
++            tokens: shape.tokens,
++        })
++    }
++
++    /// Whether every cell is served on this process's one port.
++    pub const fn is_keyed(&self) -> bool {
++        self.tokens.is_some()
++    }
++
++    /// The handler for every lane, to mount on this process's own server, or
++    /// `None` when the backbone binds a listener per cell instead.
++    ///
++    /// Built from clones of the inboxes' endpoints, so it answers without the
++    /// backbone: see [`KeyedMesh`] for why that matters.
++    pub fn keyed_handler(&self) -> Option<KeyedMesh> {
++        let tokens = self.tokens.as_ref()?;
++        Some(KeyedMesh {
++            lanes: self
++                .lanes
++                .iter()
++                .map(|(cell, lane)| {
++                    (
++                        cell.clone(),
++                        Lane {
++                            deltas: self.receiver.endpoint().clone(),
++                            capital: lane.capital.clone(),
++                        },
++                    )
++                })
++                .collect(),
++            tokens: Arc::clone(tokens),
+         })
+     }
+ 
+@@ -1535,9 +2092,13 @@ impl MeshBackbone {
+         &self.listeners
+     }
+ 
+-    /// The address one cell's `QIP_MESH_PEER` must name, once bound.
++    /// The address one cell's `QIP_MESH_PEER` must name, once bound, or
++    /// `None` under keyed serving, where every cell names this process's own
++    /// URL and its path names the cell.
+     pub fn cell_address(&self, cell: &str) -> Option<&str> {
+-        self.lanes.get(cell).map(|lane| lane.address.as_str())
++        self.lanes
++            .get(cell)
++            .and_then(|lane| lane.address.as_deref())
+     }
+ 
+     pub const fn counters(&self) -> BackboneCounters {
+@@ -1633,12 +2194,17 @@ impl MeshBackbone {
+             if lane.dispatched.contains(&key) {
+                 continue;
+             }
+-            match lane.dispatcher.pending() {
++            match lane.dispatcher.unsent() {
+                 Ok(0) => {}
+                 Ok(_) => {
+                     // Order guard: the recovery above left entries held, so
+                     // this grant waits for a later cycle rather than entering
+-                    // a spool it would then be sent ahead of.
++                    // a spool it would then be sent ahead of. Counted on
++                    // `unsent`, not `pending`: under keyed serving an entry
++                    // already in the cell's inbox and awaiting its
++                    // acknowledgement is ahead of this grant there, and
++                    // waiting on it would hold every later grant for a full
++                    // poll interval.
+                     summary.deferred += 1;
+                     continue;
+                 }
+@@ -1683,6 +2249,15 @@ impl MeshBackbone {
+                 counters.envelopes_dispatched += 1;
+                 summary.delivered += 1;
+             }
++            // In the cell's inbox, kept in the spool until the cell's poll
++            // acknowledges it. Not held: nothing is stuck, and counting it
++            // as held would page on every grant under keyed serving.
++            CapitalDispatch::Held {
++                reason: HeldReason::AwaitingAcknowledgement { .. },
++                ..
++            } => {
++                summary.awaiting_acknowledgement += 1;
++            }
+             CapitalDispatch::Held { .. } => {
+                 counters.envelopes_held += 1;
+                 summary.held += 1;
+@@ -2024,6 +2599,141 @@ mod tests {
+         );
+     }
+ 
++    /// Hash lines for `cells`, over tokens made up here for these tests.
++    fn keyed_hash_lines(cells: &[&str]) -> String {
++        cells
++            .iter()
++            .map(|cell| {
++                format!(
++                    "{cell} {}\n",
++                    hash::sha256_hex(format!("{cell}-lane-secret-for-unit-tests-only").as_bytes())
++                )
++            })
++            .collect()
++    }
++
++    /// Decision 33.343: the keyed form is chosen by `QIP_MESH_SERVE`, never
++    /// inferred from the entries. Mutations (each run, failed here,
++    /// restored): let `MeshServing::parse` serve bare names as keyed when the
++    /// mode is unset — the bare names are refused for a missing hash file
++    /// instead, and the refusal no longer says they are not
++    /// `cell=host:port`; drop the address refusal from
++    /// `KeyedMeshSettings::parse` — the mixed list is refused by the name
++    /// grammar instead, for a reason that does not name the address.
++    #[test]
++    fn keyed_serving_refuses_addressed_entries_and_bare_names_without_it() -> Result<()> {
++        let hashes = keyed_hash_lines(&["london-1", "tokyo-2"]);
++        // The premises: each form is admitted where it is chosen.
++        let MeshServing::Keyed(keyed) = MeshServing::parse(
++            Some(KEYED_SERVING),
++            "london-1,tokyo-2",
++            None,
++            None,
++            None,
++            Some(&hashes),
++        )?
++        else {
++            return Err(Error::invalid("the keyed form was not served keyed"));
++        };
++        assert_eq!(keyed.cells, vec!["london-1", "tokyo-2"]);
++        assert!(matches!(
++            MeshServing::parse(None, "london-1=127.0.0.1:9101", None, None, None, None)?,
++            MeshServing::Addressed(_)
++        ));
++
++        let mixed = MeshServing::parse(
++            Some(KEYED_SERVING),
++            "london-1,tokyo-2=127.0.0.1:9102",
++            None,
++            None,
++            None,
++            Some(&hashes),
++        )
++        .expect_err("an addressed entry was served keyed");
++        assert!(
++            mixed.message().contains("names an address"),
++            "the refusal does not say why: {}",
++            mixed.message()
++        );
++
++        let bare = MeshServing::parse(None, "london-1,tokyo-2", None, None, None, None)
++            .expect_err("bare cell names were served without the keyed mode");
++        // Both halves: refused as an entry that is not an address, and
++        // pointed at the mode that serves bare names. The keyed parse's own
++        // refusals name the mode too, so the first half is what tells this
++        // refusal from bare names silently taken as keyed.
++        assert!(
++            bare.message().contains("is not `cell=host:port`")
++                && bare
++                    .message()
++                    .contains(&format!("{SERVE_VARIABLE}={KEYED_SERVING}")),
++            "the refusal does not say bare names need the keyed mode: {}",
++            bare.message()
++        );
++
++        let misspelt = MeshServing::parse(Some("keyd"), "london-1", None, None, None, None)
++            .expect_err("a misspelt mode was accepted");
++        assert!(misspelt.message().contains("is not a mesh mode"));
++        Ok(())
++    }
++
++    /// A lane no token opens is a cell partitioned while the centre reports
++    /// it served. Mutation: drop the refusal of a served cell with no hash
++    /// in `KeyedMeshSettings::parse` — `tokyo-2` is served unopenable.
++    #[test]
++    fn a_keyed_cell_without_its_own_token_hash_is_refused_at_parse() {
++        let only_london = keyed_hash_lines(&["london-1"]);
++        assert!(
++            MeshServing::parse(
++                Some(KEYED_SERVING),
++                "london-1",
++                None,
++                None,
++                None,
++                Some(&only_london)
++            )
++            .is_ok(),
++            "premise: a hash file covering exactly the served cells is admitted"
++        );
++        let unhashed = MeshServing::parse(
++            Some(KEYED_SERVING),
++            "london-1,tokyo-2",
++            None,
++            None,
++            None,
++            Some(&only_london),
++        )
++        .expect_err("a served cell with no token hash was accepted");
++        assert!(
++            unhashed.message().contains(r#"no hash for ["tokyo-2"]"#),
++            "the refusal does not name the cell: {}",
++            unhashed.message()
++        );
++        let unserved = MeshServing::parse(
++            Some(KEYED_SERVING),
++            "london-1",
++            None,
++            None,
++            None,
++            Some(&keyed_hash_lines(&["london-1", "tokyo-2"])),
++        )
++        .expect_err("a hash for a cell nobody serves was accepted");
++        assert!(unserved.message().contains("does not serve"));
++        let tokenless = MeshServing::parse(Some(KEYED_SERVING), "london-1", None, None, None, None)
++            .expect_err("keyed serving was accepted with no token hashes");
++        assert!(tokenless.message().contains(TOKEN_HASHES_VARIABLE));
++        let addressed = MeshServing::parse(
++            None,
++            "london-1=127.0.0.1:9101",
++            None,
++            None,
++            None,
++            Some(&only_london),
++        )
++        .expect_err("token hashes were accepted for lanes that carry no token");
++        assert!(addressed.message().contains("nothing makes"));
++    }
++
+     #[test]
+     fn a_zero_capacity_is_refused_because_it_is_not_a_disable_switch() {
+         let error = MeshSettings::parse("a=127.0.0.1:1", Some("0"), None, None)
+diff --git a/backend/crates/apps/qip-api/src/web.rs b/backend/crates/apps/qip-api/src/web.rs
+index ee0ae6005..bcf17d73f 100644
+--- a/backend/crates/apps/qip-api/src/web.rs
++++ b/backend/crates/apps/qip-api/src/web.rs
+@@ -684,6 +684,9 @@ pub struct Router {
+     /// a refusal on `/console` rather than a console that cannot answer the
+     /// question it exists to answer.
+     console: Option<Arc<crate::console::Console>>,
++    /// Every cell's mesh lane, when the mesh is served keyed by cell on this
++    /// process's port (decision 33.343).
++    lanes: Option<Arc<crate::mesh::KeyedMesh>>,
+ }
+ 
+ impl std::fmt::Debug for Router {
+@@ -698,9 +701,17 @@ impl Router {
+             api,
+             web,
+             console: None,
++            lanes: None,
+         }
+     }
+ 
++    /// Serve every cell's mesh lane under `/v1/mesh/cells/` on this router's
++    /// server, ahead of every other route.
++    pub fn with_mesh_lanes(mut self, lanes: Arc<crate::mesh::KeyedMesh>) -> Self {
++        self.lanes = Some(lanes);
++        self
++    }
++
+     /// Serve the operator console under `/console`.
+     pub fn with_console(mut self, console: Arc<crate::console::Console>) -> Self {
+         self.console = Some(console);
+@@ -710,6 +721,24 @@ impl Router {
+ 
+ impl Handler for Router {
+     fn handle(&self, request: &Request) -> Response {
++        // First, so no other route can answer a lane path. The prefix lies
++        // outside `/api`, which is all the console gateway forwards, so a
++        // browser session cannot name a lane. Answered by the lanes' own
++        // handler and never through the API's mesh lock: a poll must not wait
++        // on a cycle.
++        if request.path.starts_with(qip_transport::mesh::CELLS_PREFIX) {
++            return match &self.lanes {
++                Some(lanes) => lanes.handle(request),
++                None => Response::json(
++                    404,
++                    format!(
++                        r#"{{"error":"this process serves no mesh lane; lanes are served only under {}={}"}}"#,
++                        crate::mesh::SERVE_VARIABLE,
++                        crate::mesh::KEYED_SERVING
++                    ),
++                ),
++            };
++        }
+         if request.path.starts_with("/api") {
+             return self.api.handle(request);
+         }
+diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
+index da61fd68a..c4f29f4ff 100644
+--- a/backend/crates/apps/qip-api/tests/mesh.rs
++++ b/backend/crates/apps/qip-api/tests/mesh.rs
+@@ -4119,3 +4119,520 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+     );
+     Ok(())
+ }
++
++// --- keyed serving: every cell on the API's one port (decision 33.343) ------
++
++/// The cells the keyed rig serves: the cell the rest of this file uses and a
++/// neighbour, so a lane can be shown to answer its own cell and nobody else.
++const KEYED_CELLS: [&str; 2] = [CELL, "tokyo-2"];
++
++/// Each test cell's mesh token, made up here and used nowhere else.
++fn lane_token(cell: &str) -> String {
++    format!("{cell}-mesh-token-for-these-tests-alone")
++}
++
++/// The hash file a deployment would mount: `<cell> <sha256 of its token>`.
++fn lane_token_hashes() -> String {
++    KEYED_CELLS
++        .iter()
++        .map(|cell| {
++            format!(
++                "{cell} {}\n",
++                qip_core::hash::sha256_hex(lane_token(cell).as_bytes())
++            )
++        })
++        .collect()
++}
++
++struct KeyedRig {
++    mesh: Arc<Mutex<MeshBackbone>>,
++    /// The process's one handler: the lanes ahead of the API, as `main`
++    /// mounts them.
++    router: Arc<qip_api::Router>,
++}
++
++/// A serving API whose mesh is keyed, assembled the way `main` does it from
++/// `QIP_MESH_SERVE=keyed`.
++fn keyed_rig() -> Result<KeyedRig> {
++    let clock = Arc::new(ManualClock::new(start()));
++    let config = PlatformConfig::default();
++    let context = Context::new(clock.clone(), config.seed);
++    let mut platform = Platform::new(
++        config,
++        context,
++        qip_observability::Telemetry::silent(),
++        qip_financial::universe::Universe::new(),
++        qip_risk::limits::LimitSet::conservative_default(),
++    )?;
++    harden_central(
++        &mut platform,
++        Some(ENVELOPE_KEY),
++        qip_core::deployment::Deployment::Local,
++    )?;
++    let serving = qip_api::mesh::MeshServing::parse(
++        Some(qip_api::mesh::KEYED_SERVING),
++        &KEYED_CELLS.join(","),
++        Some("64"),
++        Some("64"),
++        None,
++        Some(&lane_token_hashes()),
++    )?;
++    let mesh = MeshBackbone::open_serving(
++        &serving,
++        Arc::new(MemoryKeyValueStore::new()),
++        clock.clone() as Arc<dyn Clock>,
++        Some(ENVELOPE_KEY.as_bytes().to_vec()),
++    )?;
++    let lanes = mesh
++        .keyed_handler()
++        .ok_or_else(|| Error::invalid("a keyed backbone offered no lane handler"))?;
++    let mesh = Arc::new(Mutex::new(mesh));
++    let platform = Arc::new(Mutex::new(platform));
++    let authenticator = Arc::new(Authenticator::new(vec![Credential::from_token(
++        "operator@example.com",
++        Role::Operator,
++        "operator-token".to_string(),
++        start(),
++        start().saturating_add(Duration::from_days(30)),
++    )]));
++    let limiter = Arc::new(RateLimiter::new(Duration::from_secs(60), 1_000));
++    let api = Arc::new(
++        Api::new(
++            platform.clone(),
++            authenticator.clone(),
++            limiter.clone(),
++            clock.clone(),
++        )
++        .with_cells(Arc::new(CellRegistry::default()))
++        .with_mesh(mesh.clone()),
++    );
++    let web = Arc::new(qip_api::Web::new(platform, authenticator, limiter, clock));
++    let router = Arc::new(qip_api::Router::new(api, web).with_mesh_lanes(Arc::new(lanes)));
++    Ok(KeyedRig { mesh, router })
++}
++
++/// A request on `cell`'s lane, carrying `token` as its bearer when given.
++fn lane_request(
++    method: Method,
++    cell: &str,
++    leaf: &str,
++    token: Option<&str>,
++    body: Vec<u8>,
++) -> Request {
++    let mut headers = BTreeMap::new();
++    if let Some(token) = token {
++        headers.insert("authorization".to_string(), format!("Bearer {token}"));
++    }
++    Request {
++        method,
++        path: format!("/v1/mesh/cells/{cell}/{leaf}"),
++        query: BTreeMap::new(),
++        headers,
++        body,
++        peer: "127.0.0.1:1".to_string(),
++    }
++}
++
++fn poll_body(acknowledged: u64) -> Result<Vec<u8>> {
++    serde_json::to_vec(&serde_json::json!({
++        "until_nanos": i64::MAX,
++        "acknowledged": acknowledged,
++    }))
++    .map_err(|error| Error::schema(error.to_string()))
++}
++
++/// One publish batch carrying `cell`'s delta, as the cell's uplink frames it.
++fn delta_batch(cell: &str, sequence: u64) -> Result<Vec<u8>> {
++    let mut standing = delta(sequence);
++    standing.cell = cell.to_string();
++    standing.region = REGION.to_string();
++    standing.sequence = sequence;
++    let frame = standing.to_frame()?;
++    serde_json::to_vec(&qip_transport::MeshBatch {
++        sender: cell.to_string(),
++        messages: vec![qip_transport::MeshMessage {
++            key: frame.dedup_key(),
++            attempt: 1,
++            frame,
++        }],
++    })
++    .map_err(|error| Error::schema(error.to_string()))
++}
++
++/// The shared delta inbox's depth and `cell`'s capital inbox depth, from the
++/// status surface an operator reads.
++fn inbox_depths(rig: &KeyedRig, cell: &str) -> Result<(usize, usize)> {
++    let status = rig
++        .mesh
++        .lock()
++        .map_err(|_| Error::invalid("the mesh lock is poisoned"))?
++        .status();
++    let capital = status
++        .cells
++        .iter()
++        .find(|lane| lane.cell == cell)
++        .map(|lane| lane.capital_inbox.depth)
++        .ok_or_else(|| Error::not_found("the cell's lane in the status"))?;
++    Ok((status.delta_inbox.depth, capital))
++}
++
++/// Decision 33.343: Cloud Run publishes one port, so the keyed backbone binds
++/// no listener per cell and every cell publishes and polls on the API's own
++/// server. Mutation (run, failed here, restored): `assemble` still spawns the
++/// "cells" listener for a keyed cell, at a loopback port — the first
++/// assertion names the listener.
++#[test]
++fn a_keyed_backbone_serves_every_cell_on_the_apis_one_server_and_binds_no_cell_listener()
++-> Result<()> {
++    let rig = keyed_rig()?;
++    {
++        let mesh = rig
++            .mesh
++            .lock()
++            .map_err(|_| Error::invalid("the mesh lock is poisoned"))?;
++        assert!(mesh.is_keyed(), "premise: the rig's backbone is keyed");
++        let listeners: Vec<(&str, String)> = mesh
++            .listeners()
++            .iter()
++            .map(|listener| (listener.role, listener.cell.clone()))
++            .collect();
++        assert!(
++            listeners.iter().all(|(role, _)| *role == "capital-feed"),
++            "a keyed backbone bound a listener other than the loopback capital feeds: \
++             {listeners:?}"
++        );
++        assert_eq!(
++            listeners.len(),
++            KEYED_CELLS.len(),
++            "one loopback feed per cell, and nothing else: {listeners:?}"
++        );
++        for cell in KEYED_CELLS {
++            assert_eq!(
++                mesh.cell_address(cell),
++                None,
++                "{cell} was given an address of its own under keyed serving"
++            );
++        }
++    }
++
++    // The process's one server, with the router `main` mounts on it.
++    let server = Arc::new(qip_api::Server::bind(
++        "127.0.0.1:0",
++        rig.router.clone() as Arc<dyn Handler>,
++        qip_api::ServerLimits::default(),
++    )?);
++    let address = server.local_address()?;
++    let shutdown = server.shutdown_handle();
++    let serving = Arc::clone(&server);
++    std::thread::spawn(move || {
++        let _ = serving.serve();
++    });
++
++    let client = qip_transport::HttpClient::new(ClientLimits {
++        connect_timeout: StdDuration::from_millis(500),
++        read_timeout: StdDuration::from_secs(2),
++        write_timeout: StdDuration::from_millis(500),
++        ..ClientLimits::default()
++    });
++    for (sequence, cell) in (1u64..).zip(KEYED_CELLS) {
++        let bearer = format!("Bearer {}", lane_token(cell));
++        let published = client.send(
++            &qip_transport::HttpRequest::json(
++                qip_transport::Method::Post,
++                &format!("http://{address}/v1/mesh/cells/{cell}/publish"),
++                delta_batch(cell, sequence)?,
++            )?
++            .with_header("authorization", &bearer),
++        )?;
++        assert_eq!(
++            published.status,
++            200,
++            "{cell}'s delta was not taken on the one port: {}",
++            published.body_excerpt()
++        );
++        let polled = client.send(
++            &qip_transport::HttpRequest::json(
++                qip_transport::Method::Post,
++                &format!("http://{address}/v1/mesh/cells/{cell}/poll"),
++                poll_body(0)?,
++            )?
++            .with_header("authorization", &bearer),
++        )?;
++        assert_eq!(
++            polled.status,
++            200,
++            "{cell}'s poll was not answered on the one port: {}",
++            polled.body_excerpt()
++        );
++    }
++
++    // And the drain files each delta under its own cell.
++    let cycle = rig.router.handle(&request(Method::Post, "/api/v1/cycle"));
++    assert_eq!(cycle.status, 202, "the cycle request was refused");
++    let status = rig
++        .mesh
++        .lock()
++        .map_err(|_| Error::invalid("the mesh lock is poisoned"))?
++        .status();
++    let standings: Vec<&str> = status
++        .standings
++        .iter()
++        .map(|standing| standing.cell.as_str())
++        .collect();
++    shutdown.store(true, std::sync::atomic::Ordering::Relaxed);
++    assert_eq!(
++        standings, KEYED_CELLS,
++        "the deltas published on the one port were not each filed under their cell"
++    );
++    Ok(())
++}
++
++/// The token is the check that binds a lane to its cell; IAM admits a node
++/// and says nothing about which cell it is. Mutation (run, failed here,
++/// restored): `KeyedMesh::handle` accepts any configured cell's token on any
++/// lane — tokyo-2's poll on london-1's lane is answered and acknowledges the
++/// grant away.
++#[test]
++fn a_poll_with_another_cells_token_is_refused_and_acknowledges_nothing() -> Result<()> {
++    let rig = keyed_rig()?;
++    let dispatched = rig
++        .mesh
++        .lock()
++        .map_err(|_| Error::invalid("the mesh lock is poisoned"))?
++        .dispatch(
++            vec![PendingGrant {
++                cell: CELL.to_string(),
++                envelope: signed_grant()?,
++            }],
++            at(Duration::from_secs(30)),
++        );
++    assert_eq!(
++        dispatched.awaiting_acknowledgement, 1,
++        "premise: the grant reached {CELL}'s inbox and waits for its acknowledgement: \
++         {dispatched:?}"
++    );
++
++    // The premise of the refusal: the cell's own token is shown the grant,
++    // and the position it would acknowledge is read from that answer.
++    let shown = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "poll",
++        Some(&lane_token(CELL)),
++        poll_body(0)?,
++    ));
++    assert_eq!(shown.status, 200, "premise: {CELL}'s own poll was refused");
++    let position = body_json(&shown)?["frames"][0]["position"]
++        .as_u64()
++        .ok_or_else(|| Error::not_found("the grant's position in the poll"))?;
++
++    // Its neighbour's token, acknowledging exactly that position.
++    let refused = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "poll",
++        Some(&lane_token("tokyo-2")),
++        poll_body(position)?,
++    ));
++    assert_eq!(
++        refused.status,
++        403,
++        "tokyo-2's token was answered on {CELL}'s lane: {}",
++        String::from_utf8_lossy(&refused.body)
++    );
++    let anonymous = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "poll",
++        None,
++        poll_body(position)?,
++    ));
++    assert_eq!(anonymous.status, 401, "a poll with no token was answered");
++    assert_eq!(
++        inbox_depths(&rig, CELL)?.1,
++        1,
++        "a refused poll discarded {CELL}'s grant"
++    );
++
++    // Nothing was acknowledged, so the next recovery keeps the grant spooled.
++    let mut mesh = rig
++        .mesh
++        .lock()
++        .map_err(|_| Error::invalid("the mesh lock is poisoned"))?;
++    let again = mesh.dispatch(Vec::new(), at(Duration::from_secs(31)));
++    assert_eq!(
++        again.delivered, 0,
++        "a refused poll released the grant: {again:?}"
++    );
++    let pending = mesh
++        .status()
++        .cells
++        .iter()
++        .find(|lane| lane.cell == CELL)
++        .map(|lane| lane.spool_pending);
++    assert_eq!(pending, Some(1), "the grant left the spool");
++    Ok(())
++}
++
++/// A lane's publish feeds the shared delta inbox and nothing else, and only
++/// with that lane's own cell's deltas. Mutations (each run, failed here,
++/// restored): map a lane's publish to the cell's capital endpoint — the
++/// capital inbox takes the delta; drop the `delta_belongs_to` check — a
++/// delta naming tokyo-2 is accepted on london-1's lane.
++#[test]
++fn a_keyed_publish_cannot_reach_a_capital_inbox() -> Result<()> {
++    let rig = keyed_rig()?;
++    assert_eq!(
++        inbox_depths(&rig, CELL)?,
++        (0, 0),
++        "premise: both inboxes start empty"
++    );
++
++    let own = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "publish",
++        Some(&lane_token(CELL)),
++        delta_batch(CELL, 1)?,
++    ));
++    assert_eq!(
++        own.status,
++        200,
++        "{CELL}'s own delta was refused: {}",
++        String::from_utf8_lossy(&own.body)
++    );
++    assert_eq!(
++        inbox_depths(&rig, CELL)?,
++        (1, 0),
++        "a publish on a lane reached the cell's capital inbox, which only the loopback feed \
++         may fill"
++    );
++
++    // A delta naming the neighbour, on this cell's lane with this cell's
++    // token: one cell writing another's standing.
++    let foreign = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "publish",
++        Some(&lane_token(CELL)),
++        delta_batch("tokyo-2", 1)?,
++    ));
++    assert_eq!(
++        foreign.status,
++        403,
++        "a delta naming tokyo-2 was taken on {CELL}'s lane: {}",
++        String::from_utf8_lossy(&foreign.body)
++    );
++    assert_eq!(
++        inbox_depths(&rig, "tokyo-2")?,
++        (1, 0),
++        "the foreign delta reached an inbox"
++    );
++    Ok(())
++}
++
++#[test]
++fn the_lane_token_header_is_the_header_the_nodes_link_sends_the_token_in() {
++    // qip-api names the lane token's header itself rather than importing the
++    // transport's constant (see `LANE_TOKEN_HEADER`). If the two drifted, a
++    // node's correct token would arrive in a header the centre never reads,
++    // and every lane request would be refused as carrying no token at all.
++    // Header names compare without case, as HTTP compares them.
++    assert!(
++        qip_api::mesh::LANE_TOKEN_HEADER
++            .eq_ignore_ascii_case(qip_transport::event_fabric::auth::HEADER),
++        "the centre reads the lane token from {:?}, and the node sends it in {:?}",
++        qip_api::mesh::LANE_TOKEN_HEADER,
++        qip_transport::event_fabric::auth::HEADER
++    );
++    assert!(
++        !qip_api::mesh::LANE_TOKEN_HEADER
++            .eq_ignore_ascii_case(qip_transport::mesh::SERVERLESS_AUTHORIZATION),
++        "the lane token would share a header with the ID token Cloud Run strips"
++    );
++}
++
++/// A target that is not a served cell's lane reaches no inbox, whatever token
++/// it carries. Mutation (run, failed here, restored): `KeyedMesh::handle`
++/// falls back to the first lane for a cell it does not serve.
++#[test]
++fn an_unknown_cell_path_answers_404_and_reaches_no_inbox() -> Result<()> {
++    let rig = keyed_rig()?;
++    let token = lane_token(CELL);
++    for (cell, leaf) in [
++        ("paris-3", "poll"),
++        ("paris-3", "publish"),
++        ("paris-3", "health"),
++        ("LONDON-1", "poll"),
++        (CELL, "drain"),
++        (CELL, "poll/again"),
++    ] {
++        let body = match leaf {
++            "publish" => delta_batch(CELL, 1)?,
++            _ => poll_body(0)?,
++        };
++        let answer = rig
++            .router
++            .handle(&lane_request(Method::Post, cell, leaf, Some(&token), body));
++        assert_eq!(
++            answer.status,
++            404,
++            "/v1/mesh/cells/{cell}/{leaf} was answered as a lane: {}",
++            String::from_utf8_lossy(&answer.body)
++        );
++    }
++    assert_eq!(
++        inbox_depths(&rig, CELL)?,
++        (0, 0),
++        "a target that is not a lane reached an inbox"
++    );
++    // The premise: the same token on the same rig is answered on its own
++    // lane, so the 404s above are about the paths.
++    let own = rig.router.handle(&lane_request(
++        Method::Post,
++        CELL,
++        "poll",
++        Some(&token),
++        poll_body(0)?,
++    ));
++    assert_eq!(
++        own.status, 200,
++        "premise: {CELL}'s own lane refused its token"
++    );
++    Ok(())
++}
++
++/// A `POST /cycle` holds the backbone's lock for its whole drain and
++/// dispatch. A cell whose poll waited on that would read a slow centre as a
++/// partition, so a lane is answered from its inbox handles alone. Mutation
++/// (run, failed here, restored): the router's lane arm takes the API's mesh
++/// lock before answering — the poll waits for the lock this test holds.
++#[test]
++fn a_poll_is_answered_while_a_cycle_holds_the_backbone() -> Result<()> {
++    let rig = keyed_rig()?;
++    let held = rig
++        .mesh
++        .lock()
++        .map_err(|_| Error::invalid("the mesh lock is poisoned"))?;
++    let router = Arc::clone(&rig.router);
++    let request = lane_request(
++        Method::Post,
++        CELL,
++        "poll",
++        Some(&lane_token(CELL)),
++        poll_body(0)?,
++    );
++    let (sender, answered) = std::sync::mpsc::channel();
++    std::thread::spawn(move || {
++        let _ = sender.send(router.handle(&request).status);
++    });
++    let status = answered
++        .recv_timeout(StdDuration::from_secs(5))
++        .map_err(|_| Error::invalid("the poll waited on the backbone's lock"))?;
++    drop(held);
++    assert_eq!(
++        status, 200,
++        "the poll was refused while a cycle held the backbone"
++    );
++    Ok(())
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 4e0710711..9b46ff3cd 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1360,6 +1360,21 @@ const THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN: &str = "The in-tree mesh binds one \
+      path on this runtime is that work, recorded in ADR 0024, not a port that \
+      cannot be published. The entry ends when the fabric exists.";
+ 
++/// Decision 33.343's keyed spine (ADR 0757, proposed): built, tested, and
++/// set by nothing until the release that points a node at the centre.
++const THE_KEYED_SPINE_AWAITS_ITS_RELEASE: &str = "Decision 33.343 serves \
++     the mesh keyed by cell on the API's one Cloud Run port: QIP_MESH_SERVE \
++     chooses it, QIP_MESH_TOKEN_HASHES_FILE names the per-cell token hashes \
++     the API checks a lane's bearer token against, and the node presents its \
++     token from QIP_MESH_TOKEN's _FILE form. None is set anywhere, because \
++     setting them is the release that attaches a node to the centre, and that \
++     release waits on three things this repository does not yet hold: the API \
++     running as a singleton (a second instance would split one cell's lane \
++     across two inboxes), the first versions of the token secrets and of the \
++     hash file, and an enabled node, which no environment has. Until then \
++     QIP_MESH_CELLS stays unset as well, the API builds no mesh, and the node \
++     starts detached, as before. The entry ends with that release.";
++
+ /// The OpenObserve drain (ADR 0028), which nothing has vendored or applied
+ /// yet.
+ const NO_COLLECTOR_IS_VENDORED_OR_APPLIED_YET: &str = "The drain cannot \
+@@ -1882,6 +1897,16 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_MESH_REGIONS",
+         THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
+     ),
++    (
++        "qip-api",
++        "QIP_MESH_SERVE",
++        THE_KEYED_SPINE_AWAITS_ITS_RELEASE,
++    ),
++    (
++        "qip-api",
++        "QIP_MESH_TOKEN_HASHES_FILE",
++        THE_KEYED_SPINE_AWAITS_ITS_RELEASE,
++    ),
+     (
+         "qip-api",
+         "QIP_OPENOBSERVE_URL",

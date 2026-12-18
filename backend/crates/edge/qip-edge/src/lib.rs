@@ -110,8 +110,8 @@ pub use journal::{Decision, FileMirror, Journal, JournalEntry, MemoryMirror, Mir
 pub use mesh::{
     CapitalDownlink, CapitalGrantTopic, CellStateDelta, CellUplink, DeltaOrder, DeltaRefusal,
     Dispatch, DownlinkBatch, DownlinkConfig, DownlinkStats, HaltTopic, PolicyBatch, PolicyDownlink,
-    PolicyDownlinkStats, PolicyPayloadTopic, RefusedGrant, RefusedPolicy, StrategyUtilisation,
-    UplinkConfig, UplinkStats,
+    PolicyDownlinkStats, PolicyPayloadTopic, RefusedGrant, RefusedPolicy, SharedBatch, SharedRead,
+    StrategyUtilisation, UplinkConfig, UplinkStats,
 };
 pub use mirror::{MirrorArrangement, MirroredInstrument};
 pub use passive::{PassiveChoice, PassiveOutcome, WholeReason};

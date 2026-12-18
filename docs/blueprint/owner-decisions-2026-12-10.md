@@ -2297,3 +2297,80 @@ reviewer refused.
 
   Review: none needed. It keeps the guard where its decision is. Rows:
   R12-MESH-1018, R12-MESH-1072, R12-MESH-1075, R12-MESH-1190.
+
+- **33.355** Lane B23's change to the deep brain's composition root moves
+  as a patch file. It does not enter the tree.
+  - The change adds `Operations::journalled_against_reviewed` to
+    `apps/qip-deepbrain/src/operations.rs`. It also adds a test in
+    `apps/qip-deepbrain/tests/runbook_set.rs`. The test proves the
+    journalled node refuses to build against a digest the shipped runbook
+    set does not hold.
+  - 33.333 makes `apps/*/src` editable by no agent. The lane committed the
+    change there anyway (`710634bbe`). The integration merge held both
+    files at the integration head.
+  - The change is kept, not dropped, in
+    `docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch`.
+    `git apply --check` passes on the merged tree.
+  - R12-OBS-9074 is ready to release only with that patch applied at the
+    release step. Its readers judge the row against the patched tree.
+  - Lane B23 is told that `apps/*/src` changes go to a patch file from
+    the start.
+
+  Review: none needed. It keeps the 33.333 boundary and loses no work.
+  Row: R12-OBS-9074.
+
+- **33.356** The change-window judgement does not judge teardown's pre-plan
+  acts. The exemption holds only while none of those acts changes a core
+  resource in the cloud.
+  - `infra.yml`'s teardown deletes the Cloud Run services and the GKE
+    cluster, then takes the undeletable resources out of state. Only after
+    that can it render the destroy plan. The change window judges a
+    rendered plan, and a destroy plan is refused while those resources are
+    in state, so the order cannot be reversed. Lane B23 pinned it with
+    `teardowns_pre_plan_acts_precede_its_destroy_plan_and_window_judgement`.
+  - R12-GCP-9120's window covers core resources:
+    `core_resource_types` in `infrastructure/change-windows.json`. Neither
+    `google_cloud_run_v2_service` nor `google_container_cluster` is one.
+  - `state rm` changes Terraform's record and leaves the resource standing,
+    even when the resource is a core type declared `prevent_destroy`.
+  - Every core resource the teardown destroys is in the destroy plan, and
+    the window judges that plan before the apply.
+  - The exemption lapses as soon as a pre-plan act could delete a core
+    type. Lane B23 adds a test that refuses such an act:
+    `teardowns_pre_plan_acts_delete_no_core_resource_type`, mutation-verified.
+  - Teardown stays a human dispatch, and `infra.yml` still refuses prod.
+
+  Review: none needed. It narrows a claim to what the window can judge and
+  pins the boundary with a test. Row: R12-GCP-9120.
+
+- **33.357** Dev runs three fabric brokers. This settles 33.121's deferred
+  item 3 for dev's count only.
+  - 33.123 already priced the brokers: USD 190 a month each at the module's
+    default shape, so dev's three cost USD 570. 33.121 had deferred the count
+    "until priced with a ceiling", and 33.123 is that price.
+  - Lane B28's `wave1204-B28-R12-FABRIC-8076-quorum-protected.patch` declares
+    three brokers in dev's broker block. That is the count a quorum
+    acknowledgement needs to survive one broker's loss, and it is the count
+    33.123 lists for dev.
+  - Utilisation figures stay deferred under 33.121. They come from the
+    deployed brokers, and `scripts/post-deploy/fabric-quorum.sh` reads them.
+  - Nothing is spent until the owner deploys. The patch's comment says how
+    to strike back to one broker.
+  - `managed_log.spanner_database` stays OWNER-FILLS. The managed log's
+    database, its grant and the broker's Spanner egress stay with
+    R12-FABRIC-7136.
+
+  Review: none needed. It applies a price the owner already recorded. Rows:
+  R12-FABRIC-8076.
+
+- **33.358** Lane B81's draft ADR for qip-ledgerd's deployed store is
+  numbered ADR 0758, Proposed, for the owner. The draft was
+  `docs/blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md`.
+  - Lanes do not allocate ADR numbers. The register's highest index row
+    was 0757, so the next number is 0758.
+  - Its status stays Proposed. Accepting it, which amends ADR 0530 decision
+    6, ADR 0010's qip-ledgerd row and ADR 0720 decisions 2 and 3, is the
+    owner's act at the release step.
+
+  Review: none needed. It numbers a draft and changes no decision. Rows:
+  R12-LEDGER-5011, R12-LEDGER-5013, R12-LEDGER-5018, R12-CAPITAL-4087.

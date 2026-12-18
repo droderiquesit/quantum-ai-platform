@@ -1,0 +1,30 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 9b0d82d..846ee70 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -171,6 +171,25 @@ event_fabric_broker = {
+   reflex_access = {
+     subnet_cidr = "10.67.16.0/28"
+   }
++  # Decision 33.121 (R12-FABRIC-8076, R12-FABRIC-7136 (d)): the regional
++  # quorum, three brokers in three zones under ADR 0111's Spanner lease, one
++  # leader and its followers rather than three writers. The module refuses
++  # a second address without `managed_log`, and refuses two brokers in one
++  # zone. The broker count is 33.121 item 3, still the owner's: priced at
++  # USD 190/month per broker (33.123), three are USD 570/month. Strike the
++  # two additional entries for a one-broker dev and `managed_log` stays.
++  additional_zones     = ["us-east4-b", "us-east4-c"]
++  additional_addresses = ["10.0.36.11", "10.0.36.12"]
++  managed_log = {
++    # OWNER FILLS: the managed log's database, which R12-FABRIC-7136 (a)
++    # creates on the instance modules/data holds, carrying
++    # infrastructure/event-fabric/spanner.ddl. No such database exists on
++    # the committed tree, so the placeholder fails the module's
++    # projects/<p>/instances/<i>/databases/<d> validation on purpose: the
++    # plan refuses until 7136 (a)-(c) land and the database's name is
++    # pasted here, rather than starting brokers that cannot take a lease.
++    spanner_database = "OWNER-FILLS-projects/algorik-qip-dev/instances/<ledger instance>/databases/<fabric log>"
++  }
+ }
+ 
+ # No path between zones, no external egress declared here, no public

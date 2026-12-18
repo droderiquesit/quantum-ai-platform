@@ -448,6 +448,10 @@ fn no_development_or_agent_identity_holds_a_grant_on_any_secret() {
     // Since decision 33.331 the node also reads its own fabric token, which
     // authenticates it to the broker and moves no capital;
     // `the_fabric_token_is_read_by_the_node_alone` holds who reads it.
+    // Since decision 33.343 it also reads its own mesh token, which binds its
+    // lane on qip-api's port to its cell and moves no capital either;
+    // `spine_keyed_infrastructure::the_mesh_token_secret_is_readable_by_its_own_node_alone`
+    // holds who reads it.
     let node_secret_grants: Vec<_> = manager_grants
         .iter()
         .filter(|(file, _, _, _)| file.ends_with("modules/execution-node/main.tf"))
@@ -455,7 +459,7 @@ fn no_development_or_agent_identity_holds_a_grant_on_any_secret() {
         .collect();
     assert_eq!(
         node_secret_grants,
-        ["venue_credential", "fabric_token"],
+        ["venue_credential", "fabric_token", "mesh_token"],
         "the execution node holds a secret grant beside the venue credential; a node that can \
          read the capital envelope key can mint the envelopes it is meant to verify (ADR 0110)"
     );

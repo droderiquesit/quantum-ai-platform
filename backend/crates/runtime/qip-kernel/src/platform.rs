@@ -35613,6 +35613,125 @@ mod decide_tests {
     use qip_portfolio_engine::construction::ApprovedThesis;
     use qip_risk::limits::LimitSet;
 
+    /// R12-COVERAGE-5101, r69 tests reader: a commodity class whose record
+    /// does not admit the carry family yields no carry proposal, and the
+    /// DISCOVER stage says why. The shipped registry is narrowed through
+    /// `AssetClassRegistry::withdrawing_family` and installed on the field
+    /// directly; there is no public setter, because a registry is the
+    /// reviewed table and a seam that replaces it would be a way around it.
+    ///
+    /// Mutations, each restored byte-for-byte: `admits_carry` forced to
+    /// `true` in `discover_commodity_carry` — a proposal is journalled;
+    /// the `problems.push` dropped — the stage names no reason.
+    #[test]
+    fn a_commodity_class_that_does_not_admit_carry_proposes_none_and_says_so() {
+        use qip_core::dec;
+        use qip_financial::asset_class::{AssetClass, InstrumentType, Sector};
+        use qip_financial::costs::LiquidityProfile;
+        use qip_financial::extensions::{Extension, FutureDetails, SettlementStyle};
+        use qip_financial::object::FinancialObject;
+        use qip_financial::quality::Provenance;
+        use qip_optimization_engine::universe::AlphaFamily;
+        let start = Timestamp::from_secs(1_760_000_000);
+        let liquidity = || LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0);
+        let mut universe = Universe::new();
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("obj-WTI"),
+                    "obj-WTI",
+                    InstrumentType::CommoditySpot,
+                    liquidity(),
+                )
+                .venue("XNYS")
+                .sector(Sector::Energy)
+                .price(dec!("80"))
+                .provenance(Provenance::synthetic("test", start))
+                .build(start)
+                .expect("a spot"),
+            )
+            .expect("insertable");
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("obj-WTI-FUT"),
+                    "obj-WTI-FUT",
+                    InstrumentType::CommodityFuture,
+                    liquidity(),
+                )
+                .venue("XNYS")
+                .sector(Sector::Energy)
+                .price(dec!("82"))
+                .underlying(ObjectId::from_string("obj-WTI"))
+                .extension(Extension::Future(FutureDetails {
+                    underlying_object_id: "obj-WTI".to_string(),
+                    expiry: start.saturating_add(qip_core::time::Duration::from_days(91)),
+                    contract_size: dec!("1"),
+                    tick_size: dec!("0.01"),
+                    tick_value: dec!("0.01"),
+                    initial_margin: dec!("10"),
+                    maintenance_margin: dec!("8"),
+                    settlement: SettlementStyle::Cash,
+                    contract_month_index: 1,
+                }))
+                .provenance(Provenance::synthetic("test", start))
+                .build(start)
+                .expect("a future"),
+            )
+            .expect("insertable");
+        let config = PlatformConfig::default();
+        let (context, _clock) = qip_core::Context::deterministic(start, config.seed);
+        let mut platform = Platform::new(
+            config,
+            context,
+            Telemetry::silent(),
+            universe,
+            LimitSet::conservative_default(),
+        )
+        .expect("assembles");
+        assert!(
+            platform
+                .asset_class_registry
+                .get(AssetClass::Commodity)
+                .is_some_and(|record| record.admits_family(AlphaFamily::Carry)),
+            "premise: the shipped registry admits carry for commodities"
+        );
+        assert!(
+            !platform.commodity_curves.nearest_tenors().is_empty(),
+            "premise: the universe builds a commodity curve"
+        );
+        platform.asset_class_registry = crate::asset_class_registry::AssetClassRegistry::shipped()
+            .and_then(|registry| {
+                registry.withdrawing_family(AssetClass::Commodity, AlphaFamily::Carry)
+            })
+            .expect("carry withdraws from commodities");
+        let (detail, problems) = platform.discover_commodity_carry(start);
+        let report = platform.run_cycle(start);
+        let proposed = platform
+            .event_log()
+            .events()
+            .filter(|event| event.lineage.producer == COMMODITY_CARRY_ORIGIN)
+            .count();
+        assert_eq!(
+            proposed, 0,
+            "a class that does not admit carry was proposed for it"
+        );
+        assert!(detail.is_empty(), "{detail}");
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("does not admit the carry family")),
+            "the stage did not say why: {problems:?}"
+        );
+        assert!(
+            report
+                .summarise()
+                .contains("does not admit the carry family"),
+            "the cycle's DISCOVER line does not carry the reason: {}",
+            report.summarise()
+        );
+    }
+
     /// r67 tests reader, R12-CAPITAL-4085: every figure the capital society
     /// reads from the desk is the platform's own fact, asserted by value.
     /// A test that asserted each was `Some` passed while a figure read the

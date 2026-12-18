@@ -18,6 +18,9 @@ import { join as joinForDrill } from "node:path";
 // R12-RES-9176: the GitOps plane-loss check and record validator. Registered here
 // so the scripts job that runs this file runs them.
 import "./gitops-plane-loss.spec.mjs";
+// R12-LEDGER-10041: the ledger-of-record post-deploy check. Registered here for
+// the same reason.
+import "./ledger-spanner-check.spec.mjs";
 import { fileURLToPath as urlToPathForDrill } from "node:url";
 
 async function withScratch(fn) {

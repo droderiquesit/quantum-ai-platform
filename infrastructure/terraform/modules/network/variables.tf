@@ -54,3 +54,17 @@ variable "console_egress_cidr" {
     error_message = "console_egress_cidr must be a /26 or larger (a prefix of /26 or lower). Google refuses direct VPC egress on anything smaller, and reserves addresses in it as instances scale."
   }
 }
+
+# --- The execution node's route to the mesh spine (decision 33.343) ----------
+
+variable "run_app_private_zone" {
+  type     = bool
+  default  = false
+  nullable = false
+
+  # False by default, and the root passes `execution_nodes_enabled`, so no
+  # environment resolves `run.app` privately until it provisions a node. A
+  # zone created because a flag defaulted to true would redirect a name for a
+  # network nobody decided needed it.
+  description = "Whether the Reflex network resolves every run.app name to the restricted VIP, so an execution node reaches qip-api's mesh spine without an external address."
+}

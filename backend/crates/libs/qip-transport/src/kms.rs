@@ -52,6 +52,23 @@ pub trait BearerSource: Send + Sync + std::fmt::Debug {
     fn bearer(&self) -> Result<String>;
 }
 
+/// Supplies the Google-signed ID token a call into a Cloud Run service
+/// presents as an IAM invoker (ADR 0112's row for a call into Cloud Run;
+/// decision 33.343). The other half of [`BearerSource`]: an access token
+/// authorises a call *to a Google API*, an ID token proves *who is calling* a
+/// service, and Cloud Run's front end accepts only the second. A composition
+/// root adapts `qip-storage`'s metadata-server source to this, for the same
+/// reason it does [`BearerSource`]: this crate cannot depend on that one.
+///
+/// Asked once per request. Returning `Err` refuses the request before a
+/// connection is opened; an implementation that cannot currently produce a
+/// token must do that rather than return a stale or empty one. The token
+/// comes back as a [`qip_core::secret::Secret`], so it is redacted in every
+/// `Debug` and `Display` between here and the header it goes into.
+pub trait IdentityTokenSource: Send + Sync + std::fmt::Debug {
+    fn identity_token(&self) -> Result<qip_core::secret::Secret>;
+}
+
 #[derive(Serialize)]
 struct SignRequest<'a> {
     digest: Digest<'a>,

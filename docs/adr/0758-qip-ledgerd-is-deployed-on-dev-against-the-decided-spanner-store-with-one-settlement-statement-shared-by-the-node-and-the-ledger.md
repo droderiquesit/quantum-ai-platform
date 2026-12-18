@@ -1,8 +1,7 @@
-# ADR (number to be claimed by the orchestrator): qip-ledgerd is deployed on dev against the decided Spanner store, with one settlement statement shared by the node and the ledger
+# ADR 0758: qip-ledgerd is deployed on dev against the decided Spanner store, with one settlement statement shared by the node and the ledger
 
-- **Status**: Proposed, 2026-12-11, wave 1204 lane B81. Drafted here because
-  lanes do not allocate ADR numbers (`wave1204-README.md`); the orchestrator
-  numbers it and adds the index row in the release step.
+- **Status**: Proposed 2026-12-11, for the owner. Drafted by wave 1204 lane B81
+  and numbered by the orchestrator under decision 33.358 (2026-12-18).
 - **Derives from**: owner decision 33.169 (store for a deployed qip-ledgerd),
   33.35 (`QIP_LEDGERD_URL`), 33.17 and 33.134 (the deploy matrix entries),
   33.138 (per-stream partition counts).
