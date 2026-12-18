@@ -15,6 +15,8 @@
 //! must be the loopback port the ledger's one-host bootstrap binds, and that
 //! bootstrap must dial `spanner.googleapis.com` and nothing else.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
 use std::collections::BTreeMap;
 use std::fs;
 
@@ -97,13 +99,19 @@ fn the_environment_file_the_script_writes_is_one_the_binary_accepts() {
         "QIP_LEDGER_FABRIC_STREAM",
         "QIP_LEDGER_FABRIC_PARTITIONS",
     ] {
-        assert!(variables.contains_key(name), "the script does not write {name}");
+        assert!(
+            variables.contains_key(name),
+            "the script does not write {name}"
+        );
     }
     let config = LedgerConfig::parse_with(&variables, &DeploymentMarkers::none());
     assert!(
         config.is_ok(),
         "qip-ledgerd would refuse the environment file the script writes: {}",
-        config.err().map(|e| e.message().to_string()).unwrap_or_default()
+        config
+            .err()
+            .map(|e| e.message().to_string())
+            .unwrap_or_default()
     );
 }
 
@@ -153,15 +161,25 @@ fn the_spanner_endpoint_is_the_loopback_port_of_a_one_host_proxy() {
 
     let bootstrap = read(BOOTSTRAP);
     assert!(
-        bootstrap.contains(&format!("socket_address: {{ address: 127.0.0.1, port_value: {port} }}")),
+        bootstrap.contains(&format!(
+            "socket_address: {{ address: 127.0.0.1, port_value: {port} }}"
+        )),
         "no listener in {BOOTSTRAP} binds the port {port} the endpoint names"
     );
     let dials: Vec<&str> = bootstrap
         .lines()
         .filter(|line| line.contains("port_value: 443"))
         .collect();
-    assert_eq!(dials.len(), 1, "the ledger's proxy must dial one upstream: {dials:?}");
-    assert!(dials[0].contains("address: spanner.googleapis.com,"), "{}", dials[0]);
+    assert_eq!(
+        dials.len(),
+        1,
+        "the ledger's proxy must dial one upstream: {dials:?}"
+    );
+    assert!(
+        dials[0].contains("address: spanner.googleapis.com,"),
+        "{}",
+        dials[0]
+    );
     assert!(
         !bootstrap.contains("0.0.0.0"),
         "the ledger's proxy binds a wildcard address"

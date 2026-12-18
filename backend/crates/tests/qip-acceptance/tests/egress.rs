@@ -39,6 +39,8 @@ use qip_acceptance::{files_with_extension, read};
 
 /// The one committed bootstrap.
 const BOOTSTRAP: &str = "infrastructure/egress/envoy.yaml";
+/// The ledger machine's own one-host bootstrap (R12-LEDGER-10041).
+const LEDGER_BOOTSTRAP: &str = "infrastructure/egress/envoy-ledgerd.yaml";
 
 /// The list the pipeline mirrors and attests from, and the module reads the
 /// proxy image out of.
@@ -1917,15 +1919,39 @@ fn every_rendering_derives_from_the_single_committed_bootstrap() {
             }
         }
     }
+    // The one named exception is the ledger machine's own bootstrap
+    // (decision 33.130's per-instance shape, R12-LEDGER-10041): it carries one
+    // listener and one upstream, spanner.googleapis.com, so that route is the
+    // ledger's alone and not every sidecar's. It is held to that here rather
+    // than excused: a second upstream in it is a second allowlist.
+    let ledger_bootstrap = qip_acceptance::repository_root().join(LEDGER_BOOTSTRAP);
+    let mut expected = vec![
+        ledger_bootstrap.display().to_string(),
+        qip_acceptance::repository_root()
+            .join(BOOTSTRAP)
+            .display()
+            .to_string(),
+    ];
+    expected.sort();
+    bootstraps.sort();
     assert_eq!(
-        bootstraps,
-        vec![
-            qip_acceptance::repository_root()
-                .join(BOOTSTRAP)
-                .display()
-                .to_string()
-        ],
-        "more than one Envoy bootstrap exists under infrastructure/: {bootstraps:?}. Two copies of an allowlist is two allowlists."
+        bootstraps, expected,
+        "the set of Envoy bootstraps under infrastructure/ changed: {bootstraps:?}. Two copies of an allowlist is two allowlists; a per-instance bootstrap is admitted only by name, here."
+    );
+    let ledger = std::fs::read_to_string(&ledger_bootstrap).expect("the ledger's bootstrap");
+    let dialled: Vec<&str> = ledger
+        .lines()
+        .filter(|line| line.contains("port_value: 443"))
+        .collect();
+    assert_eq!(
+        dialled.len(),
+        1,
+        "the ledger's bootstrap dials more than one upstream: {dialled:?}"
+    );
+    assert!(
+        dialled[0].contains("address: spanner.googleapis.com,"),
+        "the ledger's bootstrap dials something other than Spanner: {}",
+        dialled[0]
     );
 }
 

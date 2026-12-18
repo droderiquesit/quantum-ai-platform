@@ -6267,6 +6267,13 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
             "infrastructure/terraform/modules/execution-node/main.tf:fabric_token",
             vec!["secret_id = var.fabric_token_secret_id"],
         ),
+        // R12-LEDGER-5013: the ledger writer's own broker token, a consumer's
+        // secret of its own named to the module by the root; the grant is
+        // secretAccessor on that one secret and nothing wider.
+        (
+            "infrastructure/terraform/modules/ledgerd/main.tf:fabric_token",
+            vec!["secret_id = var.fabric_token_secret_id"],
+        ),
         // Decision 33.343: the node's own mesh token, created by
         // `modules/secrets` and named to the module by the root, behind
         // `execution_nodes_enabled`. Not the venue credential.

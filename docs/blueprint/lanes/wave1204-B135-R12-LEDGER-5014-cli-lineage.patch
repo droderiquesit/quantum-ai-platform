@@ -1,0 +1,228 @@
+diff --git a/backend/crates/apps/qip-cli/src/ledger_lineage.rs b/backend/crates/apps/qip-cli/src/ledger_lineage.rs
+new file mode 100644
+index 0000000..786e602
+--- /dev/null
++++ b/backend/crates/apps/qip-cli/src/ledger_lineage.rs
+@@ -0,0 +1,106 @@
++//! `qip ledger-lineage`: walk a ledger event back to its intent, or a signal
++//! forward to its balance changes (R12-LEDGER-5014, v11.6 §15).
++//!
++//! ```text
++//! qip ledger-lineage --journal <entries.json> --events <events.json>
++//! qip ledger-lineage --journal <entries.json> --events <events.json> --forward <signal sequence>
++//! ```
++//!
++//! `entries.json` is a JSON array of the cell's journal entries; `events.json`
++//! is a JSON array of ledger events (what `LedgerStore::fill_events` returns).
++//! The walk is `qip_contracts::ledger_lineage`, the function the acceptance
++//! suite proves; this is its operator-facing caller, so what an operator reads
++//! is what the tests asserted.
++//!
++//! **Refuse rather than guess.** A hop that cannot be resolved is printed as a
++//! refusal naming the hop and the exit code is 1, never a shorter lineage; an
++//! event that cannot be attributed is a booking nobody can explain and is the
++//! thing this command exists to surface.
++
++use qip_contracts::ledger::LedgerEvent;
++use qip_contracts::ledger_lineage::{walk_back, walk_forward};
++use qip_contracts::reflex::JournalEntry;
++use qip_core::error::{Error, Result};
++
++const OK: u8 = 0;
++const REFUSED: u8 = 1;
++
++fn flag(arguments: &[String], name: &str) -> Result<String> {
++    arguments
++        .iter()
++        .position(|a| a == name)
++        .and_then(|i| arguments.get(i + 1))
++        .cloned()
++        .ok_or_else(|| Error::invalid(format!("{name} <value> is required")))
++}
++
++fn read_array<T: serde::de::DeserializeOwned>(path: &str, what: &str) -> Result<Vec<T>> {
++    let text = std::fs::read_to_string(path)
++        .map_err(|e| Error::io(format!("cannot read the {what} at {path}: {e}")))?;
++    serde_json::from_str(&text).map_err(|e| {
++        Error::invalid(format!(
++            "the {what} at {path} is not a JSON array of them: {e}"
++        ))
++    })
++}
++
++/// Run the command: the lines to print and the exit code.
++pub fn run(arguments: &[String]) -> Result<(Vec<String>, u8)> {
++    let journal: Vec<JournalEntry> = read_array(&flag(arguments, "--journal")?, "journal")?;
++    let events: Vec<LedgerEvent> = read_array(&flag(arguments, "--events")?, "ledger events")?;
++    if arguments.iter().any(|a| a == "--forward") {
++        let text = flag(arguments, "--forward")?;
++        let sequence: u64 = text.parse().map_err(|_| {
++            Error::invalid(format!("--forward takes a journal sequence, not '{text}'"))
++        })?;
++        let reached = walk_forward(sequence, &journal, &events);
++        let mut lines = vec![format!(
++            "signal {sequence} reaches {} of {} ledger event(s)",
++            reached.len(),
++            events.len()
++        )];
++        for event in &reached {
++            lines.push(format!(
++                "  event from journal sequence {} (order {})",
++                event.source().journal_sequence,
++                event.source().order_id
++            ));
++        }
++        // A signal that reaches nothing is a finding, not a success.
++        let code = if reached.is_empty() { REFUSED } else { OK };
++        return Ok((lines, code));
++    }
++    let mut lines = Vec::new();
++    let mut code = OK;
++    for (index, event) in events.iter().enumerate() {
++        match walk_back(event, &journal) {
++            Ok(lineage) => {
++                lines.push(format!(
++                    "event {index}: booked from journal sequence {}, order {}",
++                    lineage.booked_from.sequence,
++                    event.source().order_id
++                ));
++                lines.push(format!(
++                    "  intent(s) {:?} -> chain {} -> order {} -> fill(s) {:?} -> settlement {}",
++                    lineage
++                        .intents
++                        .iter()
++                        .map(|e| e.sequence)
++                        .collect::<Vec<_>>(),
++                    lineage.chain.sequence,
++                    lineage.order.sequence,
++                    lineage.fills.iter().map(|e| e.sequence).collect::<Vec<_>>(),
++                    lineage
++                        .settlement
++                        .map_or_else(|| "none".to_string(), |e| e.sequence.to_string())
++                ));
++            }
++            Err(refusal) => {
++                code = REFUSED;
++                lines.push(format!("event {index}: REFUSED: {}", refusal.message()));
++            }
++        }
++    }
++    lines.push(format!("{} event(s) walked", events.len()));
++    Ok((lines, code))
++}
+diff --git a/backend/crates/apps/qip-cli/src/lib.rs b/backend/crates/apps/qip-cli/src/lib.rs
+index 895f81e..edeb2f1 100644
+--- a/backend/crates/apps/qip-cli/src/lib.rs
++++ b/backend/crates/apps/qip-cli/src/lib.rs
+@@ -25,6 +25,7 @@ pub mod control_pack;
+ pub mod cost_anomalies;
+ pub mod demo;
+ pub mod event_fabric;
++pub mod ledger_lineage;
+ pub mod model_pack;
+ pub mod reflex_package;
+ pub mod registrations;
+diff --git a/backend/crates/apps/qip-cli/src/main.rs b/backend/crates/apps/qip-cli/src/main.rs
+index bce1880..cdf39c9 100644
+--- a/backend/crates/apps/qip-cli/src/main.rs
++++ b/backend/crates/apps/qip-cli/src/main.rs
+@@ -49,6 +49,15 @@ const OK: u8 = 0;
+ /// a broken invocation as a finding, or worse, the other way round.
+ const REFUSED: i32 = 1;
+ 
++/// Print what `qip ledger-lineage` walked and return its exit code.
++fn ledger_lineage_command(arguments: &[String]) -> Result<u8> {
++    let (lines, code) = qip_cli::ledger_lineage::run(arguments)?;
++    for line in lines {
++        println!("{line}");
++    }
++    Ok(code)
++}
++
+ fn main() {
+     let arguments: Vec<String> = std::env::args().skip(1).collect();
+     let command = arguments.first().map(String::as_str).unwrap_or("help");
+@@ -77,6 +86,9 @@ fn main() {
+                     println!("{line}");
+                     OK
+                 }),
++            // R12-LEDGER-5014: from a balance change to the intent behind it,
++            // and from a signal to the balance changes it caused.
++            "ledger-lineage" => ledger_lineage_command(&arguments[1..]),
+             "change-window" => qip_cli::change_window::run(&arguments[1..], SystemClock.now()),
+             // The agency's policy and journal may come from the environment;
+             // read here, the composition root, and nowhere below it.
+@@ -163,6 +175,9 @@ fn print_help() {
+     println!("  reflex-package verify <published.json> --trust-bundle <path> [--now <rfc3339>]");
+     println!("                    sign a draft release pack through KMS and check it loads");
+     println!("  cost-anomalies --export <rows.json> --thresholds <t.json> --log <log>");
++    println!(
++        "  ledger-lineage --journal <entries.json> --events <events.json> [--forward <sequence>]"
++    );
+     println!("  change-window --plan <plan.json> --policy <policy.json> [--now <rfc3339>]");
+     println!("                    refuse a saved plan changing a core resource outside");
+     println!("                    the committed change window (exit 3)");
+diff --git a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
+index 1965933..ec6e5aa 100644
+--- a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
++++ b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
+@@ -1220,5 +1220,59 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
+         walk_forward(signal.sequence, &without_chain, &events).is_empty(),
+         "an unattributable booking was counted as reached"
+     );
++
++    // The operator-facing caller (R12-LEDGER-5014): `qip ledger-lineage` reads
++    // the same journal and events from files and must print the walk this
++    // test just asserted, and refuse where the library refused.
++    let dir = scratch("lineage-cli");
++    let write = |name: &str, text: String| {
++        let path = dir.join(name);
++        std::fs::write(&path, text).expect("a lineage input");
++        path.display().to_string()
++    };
++    let journal_file = write(
++        "journal.json",
++        serde_json::to_string(&journal).expect("journal"),
++    );
++    let events_file = write(
++        "events.json",
++        serde_json::to_string(&events).expect("events"),
++    );
++    let arguments = |journal_path: &str, extra: &[&str]| -> Vec<String> {
++        ["--journal", journal_path, "--events", events_file.as_str()]
++            .into_iter()
++            .chain(extra.iter().copied())
++            .map(str::to_string)
++            .collect()
++    };
++    let (lines, code) = qip_cli::ledger_lineage::run(&arguments(&journal_file, &[]))?;
++    assert_eq!(code, 0, "{lines:?}");
++    assert!(
++        lines
++            .iter()
++            .any(|line| line.contains(&format!("intent(s) [{}]", signal.sequence))),
++        "the walk did not name the originating intent: {lines:?}"
++    );
++    assert!(
++        lines.iter().all(|line| !line.contains("settlement none")),
++        "a settlement hop went missing: {lines:?}"
++    );
++    let sequence = signal.sequence.to_string();
++    let (forward, code) =
++        qip_cli::ledger_lineage::run(&arguments(&journal_file, &["--forward", sequence.as_str()]))?;
++    assert_eq!(code, 0, "{forward:?}");
++    assert!(forward[0].contains("reaches 2 of 2"), "{forward:?}");
++    let chainless = write(
++        "chainless.json",
++        serde_json::to_string(&without_chain).expect("journal"),
++    );
++    let (refusals, code) = qip_cli::ledger_lineage::run(&arguments(&chainless, &[]))?;
++    assert_eq!(code, 1, "a chainless journal was walked: {refusals:?}");
++    assert!(
++        refusals
++            .iter()
++            .any(|line| line.contains("REFUSED") && line.contains("chain_opened")),
++        "{refusals:?}"
++    );
+     Ok(())
+ }
