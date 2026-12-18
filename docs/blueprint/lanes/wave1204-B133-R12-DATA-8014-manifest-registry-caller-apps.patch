@@ -541,3 +541,24 @@ index 0000000..f092274
 +        assert_eq!(queue.len(), before + 1);
 +    }
 +}
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index b82a914..174466d 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1580,6 +1580,16 @@ const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset be
+      that flips `enable_spanner`, and delete these entries with it.";
+ 
+ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
++    (
++        "qip-deepbrain",
++        "QIP_MANIFEST_SPANNER_INSTANCE",
++        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
++    ),
++    (
++        "qip-deepbrain",
++        "QIP_MANIFEST_SPANNER_DATABASE",
++        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
++    ),
+     (
+         "qip-deepbrain",
+         "QIP_MANIFEST_SPANNER_PROJECT",

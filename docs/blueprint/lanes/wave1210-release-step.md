@@ -1094,3 +1094,23 @@ The ceiling is **USD 5 a month in dev**.
 Unchanged. The probe reads paths and creates analysis records, and nothing
 else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
 three roots, and the Cell and `Determinism::Required` types are untouched.
+
+## Lane B133: the registry caller, the ledger metrics listener, the reflex publish path
+
+Order inside the release step (each `git apply --check` passed on the tree the
+lane left; each is proven by the tests the lane JSON names):
+
+- `wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch`: the deep
+  brain keeps accepted manifests in the Spanner registry when
+  `QIP_MANIFEST_SPANNER_{PROJECT,INSTANCE,DATABASE}` are named, and
+  `qip source-manifest round-trip` is the post-deploy proof. Apply with the
+  dev `enable_spanner` hunk; then set the three variables on the deep brain.
+  Delete the four `READ_BUT_NOT_SET` entries for them in `manifest_wiring.rs`
+  in the same change that sets them.
+- `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`: the
+  ledger's loopback `/metrics` listener the startup template's Ops Agent
+  receiver scrapes. Apply before the ledgerd image is baked.
+- `wave1204-B133-R12-REASON-7203-reflex-path-protected.patch`: on the workflow
+  sequence above, after the MODEL-10084 patch (it edits the workflow and its
+  pin). A reflex package is reviewed at `data/reflex-packages/<name>.json`,
+  which a person commits; no agent writes `data/**`.
