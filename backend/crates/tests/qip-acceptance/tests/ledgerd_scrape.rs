@@ -78,7 +78,7 @@ fn the_ledgerd_module_collects_all_four_objective_series_without_a_filter() {
     series.dedup();
     assert_eq!(series.len(), 4, "premise: four series, got {series:?}");
     for name in &series {
-        let constant = format!("{}", name);
+        let constant = name.to_string();
         assert!(
             read("backend/crates/libs/qip-observability/src/metrics.rs")
                 .contains(&format!("\"{constant}\"")),
