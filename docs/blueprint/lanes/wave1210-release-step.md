@@ -1222,3 +1222,42 @@ at least one deep-brain sweep (`QIP_CYCLE_INTERVAL_SECONDS`, 300 in dev).
 - `l6-node-prereqs-protected` (named without its suffix, as the list above does) is obsolete: its hunks (the trust roots,
   `artefact_signing` and `certificate_authority` lines) are already in dev's
   tfvars, and it no longer applies.
+
+## Lane B29: the qip-edge-node cell configuration (R12-GOV-6120, R12-EXEC-1067)
+
+Two patches change `apps/qip-edge-node/src`, which no agent role edits
+(33.333), so a person applies them here, in this order, from the repository
+root:
+
+1. `git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch`
+   (decision 33.366). Adds `product_classes`: the class of every instrument in
+   `data/datasets/universe.json`, embedded at compile time, and the switch that
+   makes the cell refuse an envelope stating no authority bounds. An
+   instrument the catalogue does not list is refused under `envelope_product`.
+   Then `cargo test -p qip-edge-node --test product_classes`.
+2. `git apply docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch`
+   (decision 33.365). Arms `CellConfig::with_book_ownership_required` in the
+   node's cell configuration. It is written against the tree step 1 leaves
+   (both edit `main.rs`'s `cell_configuration` and `lib.rs`), so it does not
+   apply alone. Then `cargo test -p qip-edge-node --test book_ownership`.
+
+- Order: after the kernel and cell changes lane B29 put in the tree
+  (the issuer states the authority block; the cell gate exists), and
+  **step 2 after the `qip-api` `pending_policy` producer of the `books` slot
+  is applied** (not built: lane B29's remaining item). Armed before that
+  producer, the node holds no `books` slot and may only reduce a position, so
+  it opens nothing. The release step that applies step 2 without the producer
+  has chosen a node that does not open positions.
+- Step 1 changes the node's configuration digest (`config_digest`), so a
+  session recorded before it is refused by `replay-manifests` as a different
+  configuration.
+- The catalogue is read from the build, not a mounted path: the image must be
+  built from a tree holding `data/datasets/universe.json`. No environment
+  variable is added, so `manifest_wiring` needs no exception.
+- `docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch` is superseded
+  (decision 33.364) and is not applied: the lineage walk joins on the order id
+  and journal sequence the records already carry.
+- The composition root that should call `Platform::declare_treasury` is
+  `qip-api` (it owns the `Platform` whose `issue_region_shares` the mesh
+  policy producer drives); until it does, the reserve floor is undeclared and
+  no liquidity claim is made (decision 33.363). Its patch is not written.

@@ -97,6 +97,48 @@ pub fn settle(grant: Decimal, mut proposals: Vec<CapitalProposal>) -> Result<Vec
         .collect())
 }
 
+/// Share `total` across keys in proportion to `weights`, truncated to a cent
+/// so the shares never sum past `total` (R12-CAPITAL-9047, decision 33.363).
+///
+/// Refuses a negative total or weight, and a weight set that sums past what a
+/// `Decimal` holds, rather than read either as zero. An empty or all-zero
+/// weight set shares nothing: with no cell holding a grant there is nobody to
+/// claim on, and inventing a split would claim from a cell that holds none.
+pub fn pro_rata(
+    total: Decimal,
+    weights: &std::collections::BTreeMap<String, Decimal>,
+) -> Result<std::collections::BTreeMap<String, Decimal>> {
+    if total.is_negative() {
+        return Err(Error::invalid(format!(
+            "a total of {total} cannot be shared; a claim is zero or more"
+        )));
+    }
+    if let Some((key, weight)) = weights.iter().find(|(_, weight)| weight.is_negative()) {
+        return Err(Error::invalid(format!(
+            "{key} weighs {weight}; a weight is zero or more"
+        )));
+    }
+    let mut weight_sum = Decimal::ZERO;
+    for weight in weights.values() {
+        weight_sum = weight_sum
+            .checked_add(*weight)
+            .ok_or_else(|| Error::numeric("the weights cannot be summed without overflow"))?;
+    }
+    if !weight_sum.is_positive() {
+        return Ok(std::collections::BTreeMap::new());
+    }
+    weights
+        .iter()
+        .map(|(key, weight)| {
+            let share = total
+                .checked_mul(*weight)
+                .and_then(|product| product.checked_div(weight_sum))
+                .ok_or_else(|| Error::numeric(format!("the share for {key} cannot be computed")))?;
+            Ok((key.clone(), share.truncate_dp(2).min(total)))
+        })
+        .collect()
+}
+
 /// The sum of what a settlement granted.
 pub fn granted_total(settled: &[Settled]) -> Decimal {
     settled

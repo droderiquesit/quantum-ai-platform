@@ -10699,6 +10699,79 @@ fn the_treasurys_declared_floor_reaches_the_manifest_through_the_platform() -> R
     Ok(())
 }
 
+#[test]
+fn funding_and_collateral_claims_are_paid_in_waterfall_order_and_narrow_the_manifest() -> Result<()>
+{
+    // R12-CAPITAL-9047, decision 33.363: the treasury's unfunded requirement
+    // and the collateral calls' shortfall are claimed from the shipped shares
+    // beside the reserve floor. Each is paid, in the survival waterfall's
+    // order, from the grant before the allocation line, and what the cell is
+    // shipped reads the remainder.
+    use qip_capital::coordinator::Claim;
+    let mut plane = plane()?;
+    let (membership, _share) = one_granted_cell(&mut plane)?;
+    let shipped = |manifests: &qip_kernel::central::GrantManifests| match manifests.for_cell(CELL) {
+        Some(qip_kernel::central::ManifestDecision::Ship(share)) => share.clone(),
+        other => panic!("the cell was not shipped a share: {other:?}"),
+    };
+    let open = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    let gross = open.named_gross();
+    assert_eq!(open.live_grants().len(), 1, "premise: the grant is named");
+
+    // A collateral shortfall of a quarter and a funding requirement of an
+    // eighth (different, so a swapped source is seen) leave five eighths:
+    // the single grant no longer fits, so it is dropped.
+    let quarter = gross.checked_div(Decimal::from(4_i64)).expect("a quarter");
+    let eighth = gross.checked_div(Decimal::from(8_i64)).expect("an eighth");
+    plane.set_collateral_shortfall(Some(quarter))?;
+    plane.set_funding_requirement(Some(eighth))?;
+    let narrowed = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert!(
+        narrowed.live_grants().is_empty(),
+        "the grant was named past two claims"
+    );
+    let settled = match plane.coordination().get(CELL) {
+        Some(Ok(settled)) => settled.clone(),
+        other => panic!("not settled: {other:?}"),
+    };
+    let order: Vec<Claim> = settled.iter().map(|line| line.proposal.claim).collect();
+    assert_eq!(
+        order,
+        [Claim::Collateral, Claim::Funding, Claim::Allocation]
+    );
+    assert!(
+        settled[..2].iter().all(|line| !line.cut()),
+        "a claim was cut ahead of allocation"
+    );
+    assert_eq!(settled[0].granted, quarter);
+    assert_eq!(settled[1].granted, eighth);
+
+    // Withdrawn, they claim nothing, and zero claims nothing either.
+    plane.set_collateral_shortfall(None)?;
+    plane.set_funding_requirement(Some(Decimal::ZERO))?;
+    let clear = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert_eq!(clear.live_grants(), open.live_grants());
+
+    // A negative figure is refused and the last good one stands.
+    plane.set_funding_requirement(Some(gross))?;
+    assert!(
+        plane
+            .set_funding_requirement(Some(Decimal::ZERO - Decimal::ONE))
+            .is_err()
+    );
+    assert!(
+        plane
+            .set_collateral_shortfall(Some(Decimal::ZERO - Decimal::ONE))
+            .is_err()
+    );
+    let held = shipped(&plane.grant_manifests([CELL], &membership, 0.0, start()));
+    assert!(
+        held.live_grants().is_empty(),
+        "a refused figure replaced the good one"
+    );
+    Ok(())
+}
+
 // --- R12-MODEL-1198: the tick/microstructure model LEARN updates ---------
 
 fn platform_under_the_misfit_cap_at(path: Option<&std::path::Path>) -> Result<Platform> {

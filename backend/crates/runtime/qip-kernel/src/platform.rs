@@ -1062,6 +1062,13 @@ pub struct Platform {
     /// so it names own capital as the source of a planned placement and
     /// counts no financing source, saying why.
     treasury: crate::treasury::Treasury,
+    /// What the treasury could not source in the last pre-positioning plan:
+    /// the capital coordinator's funding claim (R12-CAPITAL-9047). `None`
+    /// until a plan has been funded.
+    unfunded_requirement: Option<Decimal>,
+    /// What the last cross-margin read says the called venues need posted:
+    /// the coordinator's collateral claim. `None` until the book was read.
+    collateral_shortfall: Option<Decimal>,
     /// What the event log's first record says about the universe this
     /// platform was assembled from. Kept so the overview can say it without
     /// decoding the log; the log is the record.
@@ -7718,6 +7725,8 @@ impl Platform {
             commodity_curves,
             financing,
             treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION),
+            unfunded_requirement: None,
+            collateral_shortfall: None,
             universe_assembled,
             universe_history,
             inherited_through,
@@ -8681,10 +8690,18 @@ impl Platform {
         // reaches the next manifest and an undeclared one claims nothing.
         // A floor the plane refuses withholds every cell rather than ship
         // shares the coordinator could not settle against.
-        if let Err(refusal) = self
+        let stated = self
             .central
             .set_reserve_floor(self.treasury.reserve_floor())
-        {
+            .and_then(|()| {
+                self.central
+                    .set_funding_requirement(self.unfunded_requirement)
+            })
+            .and_then(|()| {
+                self.central
+                    .set_collateral_shortfall(self.collateral_shortfall)
+            });
+        if let Err(refusal) = stated {
             return GrantManifests::decide(cells, Err(refusal));
         }
         self.central
@@ -28147,6 +28164,7 @@ impl Platform {
         };
 
         self.record_obligation_demand(&review, now);
+        self.collateral_shortfall = Some(review.call_shortfall());
 
         let mut problems = Vec::new();
         // **Only a margin call is a problem. An unread account is a
@@ -34851,6 +34869,27 @@ impl Platform {
             .fund_treasury(|treasury, route| treasury.fund_plan(route, &plan, CENTRAL_TREASURY))
         {
             Ok(funding) => {
+                // What the treasury could not source is the coordinator's
+                // funding claim on the shipped shares (R12-CAPITAL-9047): the
+                // amounts of the moves it refused, by the requirement ids
+                // `fund_plan` gave them.
+                let refused: BTreeSet<&str> = funding
+                    .plan
+                    .refused
+                    .iter()
+                    .map(|refusal| refusal.requirement.as_str())
+                    .collect();
+                self.unfunded_requirement = Some(
+                    plan.moves
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| {
+                            refused.contains(
+                                format!("pre-position:{}:{index}", plan.at.as_nanos()).as_str(),
+                            )
+                        })
+                        .fold(Decimal::ZERO, |sum, (_, planned)| sum + planned.amount_base),
+                );
                 sentence.push_str(&format!("; {}", funding.describe()));
                 for refusal in &funding.plan.refused {
                     problems.push(format!(
