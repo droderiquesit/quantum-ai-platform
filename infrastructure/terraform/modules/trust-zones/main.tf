@@ -39,7 +39,7 @@ locals {
   zone_network = {
     "public-edge"          = var.service_network_id
     "application-identity" = var.service_network_id
-    "ingestion-discovery"  = var.service_network_id
+    "ingestion-discovery"  = coalesce(var.scout_network_id, var.service_network_id)
     "cognition"            = var.service_network_id
     "valuation"            = var.service_network_id
     "intelligence"         = var.service_network_id

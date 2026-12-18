@@ -34,6 +34,29 @@ variable "service_network_id" {
   type        = string
 }
 
+variable "scout_network_id" {
+  description = <<-EOT
+    The dedicated VPC the `ingestion-discovery` zone (the crawler and scout
+    workloads) is placed on (R12-SEC-9064). Null, the default in every
+    environment, keeps that zone on the Service VPC exactly as before.
+    When set it must be none of the other three networks: a scout VPC that
+    is the Service VPC is not isolated, and one that is Reflex or Fabric would
+    put information-source egress beside the execution path. This module
+    places the zone's subnet and rules on it and refuses, at the Cloud NAT
+    precondition, a plan that also declares egress from another network,
+    because the scout's own egress router is not built yet and a zone left
+    outside the NAT must not be silent. Creating the VPC, with no peering,
+    VPN or route to the others, is `modules/network`'s work.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.scout_network_id == null || !contains([var.reflex_network_id, var.fabric_network_id, var.service_network_id], coalesce(var.scout_network_id, "unset"))
+    error_message = "scout_network_id names the Reflex, Fabric or Service network. The scout zone's network must be its own; sharing one is not isolation."
+  }
+}
+
 # Backward compatibility: old single network variable still accepted but deprecated.
 variable "network_id" {
   description = "DEPRECATED: Use reflex_network_id, fabric_network_id, service_network_id instead. This maps to service_network_id."
