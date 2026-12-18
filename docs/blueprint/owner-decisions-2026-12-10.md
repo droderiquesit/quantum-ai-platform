@@ -2457,3 +2457,61 @@ reviewer refused.
     Nothing is created or billed until the owner deploys.
 
   Review: none needed. It narrows a grant. Rows: R12-LEDGER-8141.
+
+- **33.363** A cell's funding and collateral claims are its pro-rata share
+  of the treasury's shortfalls, by named gross. This adopts lane B29's
+  first proposal for R12-CAPITAL-9047, as the tightening reading.
+  - Funding claim: the cell's share, by named gross, of the unfunded
+    requirement in `Treasury::fund_plan`.
+  - Collateral claim: the cell's share, by named gross, of the shortfall
+    `DomainCoverage::is_call` reports.
+  - Reserve floor: shared pro rata by named gross and truncated to a cent.
+    B29 built this part.
+  - Leaving both claims unclaimed, the status quo, lets every cell spend
+    capital the treasury has not funded. A pro-rata claim withholds it.
+  - `declare_treasury` gets a composition-root caller through a 33.333
+    patch. Until it has one, the floor is undeclared on every deployed
+    path, and the row stays partial.
+
+  Review: none needed. It withholds capital. Rows: R12-CAPITAL-9047.
+
+- **33.364** `l1-ledger-5014-chain-opened-wip.patch` is superseded and is not
+  applied. Neither `Filled` nor `SourceEvent` gains a `chain_opened` field.
+  This adopts lane B29's second proposal for R12-LEDGER-5014.
+  - `ChainOpened` already carries `order_id` and the signals.
+  - `ledger_lineage::walk_back` and `walk_forward` join on order id,
+    journal sequence and digest, including the `Settled` hop.
+  - ADR 0429's version move is not needed for this row.
+  - A deployed caller for the walk is a `qip-cli` patch under 33.333.
+
+  Review: none needed. It drops an unneeded schema change. Rows:
+  R12-LEDGER-5014.
+
+- **33.365** Book ownership follows ADR 0136 as written. This adopts lane
+  B29's third proposal for R12-EXEC-1067.
+  - A book belongs to the cell of the region that hosts its venue. A tie
+    goes to the lowest cell id in sorted order.
+  - Ownership moves only by handover, and the old owner's narrower set is
+    published first, so the two holdings gap and never overlap.
+  - A cell that loses a book on a fresh slot withdraws its resting orders.
+    The withdrawal is journaled under the `book_ownership` gate and closes
+    each order as a mass cancel, so it reads like a halt's.
+  - A fresh slot that omits a book refuses every order for that book,
+    reducing ones included.
+  - A stale or unproduced slot allows reduce-only orders, which is ADR
+    0136's rule.
+  - `qip-api`'s `pending_policy` producing the slot, and the node arming
+    the switch, are 33.333 patches.
+
+  Review: none needed. It applies an accepted ADR. Rows: R12-EXEC-1067.
+
+- **33.366** The edge node builds its instrument class map from
+  `data/datasets/universe.json` at assembly, through a loader the node owns.
+  This adopts lane B29's fourth proposal for R12-GOV-6120.
+  - An instrument absent from the dataset stays refused under the
+    `envelope_product` gate. It fails closed.
+  - The loader and the arming change `apps/qip-edge-node/src`, so they are
+    a 33.333 patch.
+
+  Review: none needed. An unknown instrument is refused. Rows:
+  R12-GOV-6120.

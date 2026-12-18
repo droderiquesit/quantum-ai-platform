@@ -8210,6 +8210,53 @@
      ]
     }
    ]
+  },
+  "callers:B27-r75": {
+   "tree": "2f622d6c6",
+   "note": "Lane B27's round 78 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-RISK-4121",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/services/qip-survival/src/survival.rs:662 tail_verdicts and platform.rs:23082 capped.extend(sizing.tail_verdicts()) exist; production caller is DECIDE construct_from, so code path is reached.",
+      "backend/crates/runtime/qip-kernel/tests/stress.rs:1794,1854,1899 the three named tests exist.",
+      "The 'fails' verdict branch (survival.rs ~675) has no test: grep for 'tail worlds judged' / ' fails\"' finds no assertion of a failing verdict line; stress.rs:1794 only asserts the counterparty-failure line says 'survives', and its loop recomputes the verdict with the same expression as the code and never asserts any priced world fails (the governor sizes the book to pass, so likely none does).",
+      "The lane's own limit (claim text): the failing branch is unreachable at platform tolerance, so the only exercised 'response' is the survival-gross refusal (stress.rs:1854)."
+     ],
+     "build_work": [
+      "backend/crates/runtime/qip-kernel/tests/stress.rs: add test decide_journals_a_failing_tail_world_with_verdict_fails that drives DECIDE (or SizingBudget::tail_verdicts directly on a TailResponse with a world over tolerance) and asserts the detail contains '<scenario> NN.N% fails' and not 'survives' for that world.",
+      "Mutation-verify that test: change `world.loss_fraction > tail.tolerance` in SizingBudget::tail_verdicts (survival.rs) to `false` and to `>=`; confirm the new test fails for the right reason; restore.",
+      "Assert in stress.rs:1794 that tail.priced contains at least one world with loss_fraction > 0 so the premise is not an empty-loop pass."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test stress --no-fail-fast",
+      "cargo test -p qip-survival --no-fail-fast"
+     ]
+    },
+    {
+     "id": "R12-LEDGER-5022",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-api/src/routes.rs:2597-2601: halt_intake::carry runs only inside `if let Some(mesh) = &self.mesh`.",
+      "backend/crates/apps/qip-api/src/main.rs:488-489,646: mesh is built only when QIP_MESH_CELLS is set.",
+      "infrastructure/terraform/catalogue.tf:32-38: QIP_MESH_CELLS is deliberately not set on the API (Cloud Run exposes one port; no execution node exists). dev terraform.tfvars:569 and variables.tf:928 say the same.",
+      "docs/blueprint/lanes/wave1210-release-step.md:977-990: its own post-deploy step says the custody-halt pull is 'Not checked at this release' because dev's api.yaml does not set QIP_MESH_CELLS (decision 33.351); on dev qip-api 'does not pull the ledger's custody halts at all'. So the carrier is a production arm with no input on any committed configuration.",
+      "catalogue.tf:56-62: QIP_LEDGERD_URL renders only when api_reads_ledger is true, which no environment sets; the flip is covered by the 33.35/33.342 release section, but flipping it does not reach carry() without a mesh.",
+      "No release-step act listed lets halt_intake::carry run: the mesh/QIP_MESH_CELLS wiring is outside the protected patches in 33.17/33.169/33.35. The claim's release_step_acts name only the ledgerd deploy and ledger URL, and post_deploy_check is null."
+     ],
+     "build_work": [
+      "Build a committed path by which qip-api on Cloud Run reaches a cell with a custody halt (the Pub/Sub control fabric of ADR 0024), or a committed config under which self.mesh is Some and QIP_MESH_CELLS is set for dev, so halt_intake::carry in routes.rs has input.",
+      "Alternatively, add a second carrier that does not need the mesh, with its own test, and mutation-verify it.",
+      "Add a post-deploy check to wave1210-release-step.md that can run on the committed deployed config (today step 6 explicitly excludes the custody-halt pull); until a cell exists, the halt acts on nothing.",
+      "Record who reads qip_api_custody_halts_* and the ledgerd custody-halt age gauge: release-step doc says nothing on the committed deployment can scrape it."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-api --no-fail-fast",
+      "cargo test -p qip-acceptance --test custody_reconciliation --test manifest_wiring"
+     ]
+    }
+   ]
   }
  }
 }

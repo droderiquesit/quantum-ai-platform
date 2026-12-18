@@ -5653,7 +5653,20 @@
    "class": "BUILD",
    "reason": "The comparison is built and reached. qip-ledgerd's LedgerStore::apply compares a journaled CustodyStatement (from qip-edge-node pass.rs:540 cell.record_custody_statement) in the batch that advances the chain (store.rs:1506-1515). Each break is journaled as custody_break and counted. 'Acted on' is not met: ADR 0494's 'What remains' names the carrier from a custody_break to the centre's halt signer, and nothing in the tree implements consumer::HaltSink except a test (qip-ledgerd/tests/store.rs:2014). with_halt_sink has no production caller, so a break's halt stays in the outbox. After the build, deploying ledgerd still waits on the owner's store decision (brief: Spanner declined).",
    "work": "Implement a production HaltSink in qip-ledgerd that carries an outboxed custody HaltCommand to qip-api's halt signer and broadcast_halt, and install it with with_halt_sink in the ledgerd run loop. Add a mutation-verified test where a seeded ledger/venue divergence ends in a halted cell.",
-   "size": "M"
+   "size": "M",
+   "reader_2026_12_18_r75": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2f622d6c6",
+    "build_work": [
+     "Build a committed path by which qip-api on Cloud Run reaches a cell with a custody halt (the Pub/Sub control fabric of ADR 0024), or a committed config under which self.mesh is Some and QIP_MESH_CELLS is set for dev, so halt_intake::carry in routes.rs has input.",
+     "Alternatively, add a second carrier that does not need the mesh, with its own test, and mutation-verify it.",
+     "Add a post-deploy check to wave1210-release-step.md that can run on the committed deployed config (today step 6 explicitly excludes the custody-halt pull); until a cell exists, the halt acts on nothing.",
+     "Record who reads qip_api_custody_halts_* and the ledgerd custody-halt age gauge: release-step doc says nothing on the committed deployment can scrape it."
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_18_r75 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-LEDGER-5023",
@@ -9003,7 +9016,19 @@
    "class": "BUILD",
    "reason": "owner-decisions-2026-11-29.md (R12-RISK-4121, DESIGN) and wave1129-decisions.json order new work. DECIDE must journal per-world verdicts. A cycle test must open a levered 1.1x book, a side-independence test must answer the short-book objection, and a test must show the gate's refusal of the 1.1x order as the recorded capital response. tests/stress.rs holds only the surviving-branch cycle test (a_cycle_sizing_beside_a_book_whose_worst_world_is_counterparty_failure_records_that_world_as_survived). None of the ordered tests exists.",
    "work": "Journal per-world loss and verdict in DECIDE (platform.rs construct_from). Add the opened-levered cycle test, the side-independence test and the gate-refusal-as-capital-response test. Mutation-verify each by removing the reserve and the gate.",
-   "size": "M"
+   "size": "M",
+   "reader_2026_12_18_r75": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2f622d6c6",
+    "build_work": [
+     "backend/crates/runtime/qip-kernel/tests/stress.rs: add test decide_journals_a_failing_tail_world_with_verdict_fails that drives DECIDE (or SizingBudget::tail_verdicts directly on a TailResponse with a world over tolerance) and asserts the detail contains '<scenario> NN.N% fails' and not 'survives' for that world.",
+     "Mutation-verify that test: change `world.loss_fraction > tail.tolerance` in SizingBudget::tail_verdicts (survival.rs) to `false` and to `>=`; confirm the new test fails for the right reason; restore.",
+     "Assert in stress.rs:1794 that tail.priced contains at least one world with loss_fraction > 0 so the premise is not an empty-loop pass."
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_18_r75 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-RISK-5044",
