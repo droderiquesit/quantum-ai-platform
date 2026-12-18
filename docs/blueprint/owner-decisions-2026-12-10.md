@@ -2835,3 +2835,59 @@ reviewer refused.
 
   Review: none needed. It applies 33.138 to the consumer side.
   Rows: R12-LEDGER-8007.
+
+- **33.395** Until R12-FABRIC-9182 renders per-stream partition counts,
+  the broker and the ledger each use one partition for
+  `reflex-outcomes.local`. Lane B135 set the ledger's count to 1. The
+  broker's `QIP_EVENT_FABRIC_PARTITIONS` is still unwritten, and 9182
+  writes 1 there. Once 9182 lands, 33.394 replaces both constants with
+  the catalogue entry. One partition is the only count where the two
+  sides cannot disagree. A ledger that reads fewer partitions than the
+  broker writes never books the rest.
+
+  Review: none needed. Rows: R12-LEDGER-5011, R12-LEDGER-10041,
+  R12-FABRIC-9182.
+
+- **33.396** The ledger machine runs its own one-host Envoy bootstrap,
+  `infrastructure/egress/envoy-ledgerd.yaml`, whose only upstream is
+  `spanner.googleapis.com`. Spanner is not added as a route in the shared
+  `envoy.yaml`. This follows the shape of 33.130: a machine's egress is
+  the one host it needs. The draft ADR
+  `docs/blueprint/lanes/wave1204-B135-adr-ledger-spanner-route-and-fabric-settings.md`
+  is numbered by the orchestrator once it carries a `## What it costs`
+  section.
+
+  Review: none needed. Rows: R12-LEDGER-10041, R12-LEDGER-10163.
+
+- **33.397** The ledger holds its own broker token secret,
+  `qip-fabric-token-ledgerd`. The only grant added is
+  `secretAccessor` on that one secret.
+
+  Review: none needed. Rows: R12-LEDGER-10041.
+
+- **33.398** With no broker declared, the ledger's fabric URL names a
+  host under `.invalid` (RFC 6761). The ledger starts, cannot connect,
+  and reports not-ready, rather than using a guessed address. Declaring
+  the broker is a release-step act (33.141, 33.148).
+
+  Review: none needed. Rows: R12-LEDGER-5011, R12-LEDGER-5018.
+
+- **33.399** Decision 33.5 covers the research stream only: its row is
+  R12-AMBIENT-10108, and it refuses `qip-deepbrain` a produce grant and a
+  `QIP_FABRIC` endpoint. It does not bar the desk-operations shipper
+  that R12-LEDGER-5018 needs to reach the global journal. That shipper
+  gets its own produce grant on its own stream, through a release-step
+  patch, off by default. It falls inside the fabric ceiling 33.5 already
+  states. Lane B135 read 33.5 restrictively. That was the right call
+  while it was unruled, and this decision replaces that reading.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.400** `image-ledger.yml` is its own bake workflow, like
+  `image-broker.yml`. Its patch is last on the workflow-sequence list
+  because its `scripts/agent-policy.json` hunk edits the same line as
+  B23's broker-bake patch. The orchestrator applied all twenty
+  workflow-sequence patches in order on the merged tree (576ccd913) and
+  each applied.
+
+  Review: none needed. Rows: R12-LEDGER-10179.
