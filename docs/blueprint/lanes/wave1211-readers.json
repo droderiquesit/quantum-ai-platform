@@ -9134,6 +9134,131 @@
      ]
     }
    ]
+  },
+  "callers:B136-r82": {
+   "tree": "0964037113aafbca4cb17a8a35d07ee152b3fb96",
+   "note": "Lane B136's second round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:58-60 is_comment drops any line whose trimmed start is `#`, `//`, `/*` or `*`",
+      "scripts/game-day/node-independence.mjs:89 brainReferences uses the same line-start filter /^\\s*(#|\\/\\/|\\/\\*|\\*)/",
+      "So `/* x */ let u = \"QIP_BRAIN_URL\";` or a deref line such as `*slot = \"http://qip-deepbrain:8080\";` is skipped by both scans; no test feeds either shape",
+      "Tokens list shared: scripts/game-day/node-independence-tokens.json read at node-independence.mjs:67 and independent_lane_deploy.rs:36-56; scan set is all src/**/*.rs plus Cargo.toml and startup.sh.tftpl (independent_lane_deploy.rs:144-150); IAP pin test at :241 matches doc line",
+      "Release-step acts themselves are real: wave1210-release-step.md:155 (33.192) names tfvars execution_nodes_enabled :305, which is false in infrastructure/environments/dev/terraform.tfvars:305; startup.sh.tftpl:253 sets QIP_VENUE_FEED=simulated so passes run"
+     ],
+     "build_work": [
+      "In independent_lane_deploy.rs, replace is_comment with a lexer pass (strip `//` tails and `/* */` spans, including code after a closing `*/`), and apply it before brain_lines and alias_lines; a line is dropped only if nothing but comment remains. Do not treat a leading `*` as a comment unless inside an open block comment.",
+      "Mirror in scripts/game-day/node-independence.mjs brainReferences: same comment stripping instead of the line-start regex.",
+      "Add tests: independent_lane_deploy `the_scan_sees_code_after_a_block_comment_and_a_leading_deref` feeding `/* x */ let u = \"QIP_BRAIN_URL\";` and `*slot = \"http://qip-deepbrain:8080\";` expecting 1 hit each, and a multi-line block comment containing the token expecting 0; plus a matching case in node-independence.spec.mjs. Mutate back to the line-start filter and confirm both fail.",
+      "Mutation-verify adjacent: append `/* c */ const X: &str = \"QIP_BRAIN_URL\";` to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails, restore byte-for-byte."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch: clean (no output, exit ok)",
+      "release_step_patches.rs:7048 the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open applies the patch to a scratch tree and parses per job: boundary job only `if:` equals dispatch exemption (:7089-7101), guard-suite-refusal no if:/needs: and default_branch checkout (:7106-7120), run step pinned (:7122-7140)",
+      "fail_open_findings at :7162 catches continue-on-error in any spelling and constant-false if; unit test the_fail_open_scan_flags_each_spelling_and_ignores_a_comment follows",
+      "Caller: patched agent-boundary.yml gains workflow_dispatch; wave1210-release-step.md:1157-1190 states apply the patch then dispatch once and quote the run URL; no ADR needed"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+      "dispatch agent-boundary.yml once (workflow_dispatch) and quote the run URL and the two job conclusions"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ]
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch: clean",
+      "Patch adds src/product_classes.rs with include_str!(\"../../../../../data/datasets/universe.json\") and calls with_catalogue_authority in main.rs cell_configuration, so the production arm is wired by the patch; qip-edge cell.rs:762,1034 holds product_classes",
+      "infrastructure/docker/Dockerfile:80 already committed: `COPY data/datasets/universe.json /data/datasets/universe.json` before `COPY backend/ .`; Dockerfile is not a protected path; no .dockerignore, no build.rs under backend",
+      "release_step_patches.rs:7335-7440 lexer scan_includes (wrapped/spaced/raw/include!, non-literal refused), uncopied_includes, and tests at :7457, :7513, :7544, :7567 cover the shapes; wave1210-release-step.md:1234-1270 states the real Dockerfile change and order",
+      "Not a row blocker: sibling patch wave1204-B29-R12-EXEC-1067 fails git apply --check alone (expected, applies after step 1); an actual docker build was not run but is the deploy.yml release step"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch",
+      "cargo test -p qip-edge-node --test product_classes",
+      "deploy.yml image build"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches every_include"
+     ],
+     "note": "Adjacent unscanned shapes (#[path] mod, build.rs) do not exist in backend crate src today."
+    }
+   ]
+  },
+  "tests:B136-r82": {
+   "tree": "0964037113aafbca4cb17a8a35d07ee152b3fb96",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7048 test exists, applies patch via Scratch::applying, asserts dispatch under on:, job name, ref default_branch, no if:/needs:, boundary exact if:",
+      "release_step_patches.rs:7081-7096: if:/needs: checks use line.trim().trim_start_matches(\"- \").starts_with(...), so a flow-mapping step `- { if: false, run: x }` or `{ needs: [x] }` evades",
+      "release_step_patches.rs:7162-7186 fail_open_findings: `if:` only matched after strip_prefix on line start; flow-mapped `if: false` and non-literal-false forms (`if: 0`, `${{ 1 == 2 }}`) not flagged. Unit test at :7189 covers only flow form for continue-on-error, not for if:",
+      "release_step_patches.rs:7120-7123 run-step check is line-exact `run: node scripts/agent-boundary-selfcheck.mjs`; a step-level `- { name: x, run: ..., if: false }` is not parsed",
+      "scripts/agent-boundary-selfcheck.spec.mjs:98,106 cover reader approval and main()==1; recorded mutations in docs/blueprint/lanes/wave1204-B136.json (if: false per job, narrowed scan) exist but only mutate the written spellings",
+      "patch itself matches claim: docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (workflow_dispatch: {}, boundary if:, guard-suite-refusal job)"
+     ],
+     "build_work": [
+      "In release_step_patches.rs the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open: apply the no-if/no-needs check to the whole job body text by substring on code part (e.g. regex `\\bif\\s*:` and `\\bneeds\\s*:` anywhere in the guard-suite-refusal body), not only at line start after stripping `- `",
+      "In fail_open_findings: match `\\bif\\s*:\\s*` anywhere on a code line and flag any value other than the exact dispatch exemption in the boundary job; flag constant-falsy values (false, 0, '', ${{ false }}, ${{ 1 == 2 }}) ",
+      "Extend the_fail_open_scan_flags_each_spelling_and_ignores_a_comment with `- { run: x, if: false }`, `- { if: false, run: x }`, `needs: [boundary]` inside a flow mapping and `if: ${{ 1 == 2 }}`; mutation-verify by reverting to line-start scan and confirm failure",
+      "Add a test mutating the guard-suite-refusal job in the scratch patched tree (flow-mapped step with `if: false`, `needs: boundary`) and assert the per-job test fails; record mutation in wave1204-B136.json"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_selfcheck_patch",
+      "cargo test -p qip-acceptance --test release_step_patches the_fail_open_scan",
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once"
+     ],
+     "note": "Tests present and premise-first, but adjacent-mutation evasion by flow-mapping form remains."
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Dockerfile:80 `COPY data/datasets/universe.json /data/datasets/universe.json` present",
+      "release_step_patches.rs:7457 every_include_reaching_outside_backend_has_a_copy_in_the_build_stage asserts premises (sources.len()>100, copies non-empty, patched include count ==1, ends_with universe.json), then removes COPY and expects exactly one finding naming the file",
+      "release_step_patches.rs:7513,7544,7567 the three named tests exist; the dest-side test asserts rewritten Dockerfile differs first",
+      "release_step_patches.rs:7209-7290 lexer scan_includes handles `\"` strings and raw strings but has no char-literal handling: a `'\"'` (or b'\"') char literal before an include makes the lexer enter a string at that quote and swallow code up to the next quote, hiding a real include_str!; nested block comments also unhandled (skip_trivia ends at first */)",
+      "No test feeds a char literal, a lifetime, or a nested comment ahead of an include; recorded mutations (wave1204-B136.json) only revert line-scan, remove COPY, change dest, empty refusal loop",
+      "crate_sources (:7342) skips every dir named `tests` and requires `/src/` in the absolute path; includes in build.rs/benches not scanned (no build.rs exists in tree today)",
+      "Lane admits no docker build was run"
+     ],
+     "build_work": [
+      "In release_step_patches.rs scan_includes: handle char literals (`'x'`, `'\\\"'`, `b'\"'`) and distinguish them from lifetimes, and nest block comments with a depth counter",
+      "Add test `the_include_scan_survives_a_quote_char_literal_and_a_nested_comment` feeding `let q = '\"'; const A: &str = include_str!(\"../../../../../data/x.json\");` and `/* /* */ include_str!(\"x\") */ include_str!(\"y\")` and asserting the real include is found; mutation: remove the char-literal arm and confirm failure",
+      "Add a real-tree premise to every_include...: assert scan finds at least one include literal across crate_sources (e.g. qip-events/src/retirement.rs) so a scan that finds nothing cannot pass",
+      "Release-step docker build of the image with the GOV patch applied remains an owner/release act (deploy.yml build)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches every_include_reaching_outside_backend",
+      "cargo test -p qip-acceptance --test release_step_patches the_include_scan_sees_a_wrapped",
+      "cargo test -p qip-acceptance --test release_step_patches an_include_whose_argument",
+      "cargo test -p qip-acceptance --test release_step_patches a_copy_to_the_wrong_destination"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch; cargo test -p qip-edge-node --test product_classes; deploy.yml image build"
+     ],
+     "note": "Core tests present, but lexer evaded by a char-literal quote; adjacent mutation untested."
+    }
+   ]
   }
  }
 }
