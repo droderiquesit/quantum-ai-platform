@@ -10976,3 +10976,53 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
         );
     }
 }
+
+/// R12-SEC-10157: the sandbox workflow the release leaves passes the guard's own
+/// sandbox rule. The compromise-drill patch moved the lane's confinement into
+/// `as-lane.sh` and left `agent-sandbox.yml` without the `--no-new-privs` and
+/// `--regid` lines the rule reads, so the guard's test of the committed sandbox
+/// workflow went red on a landed tree, with nothing here to say so. The chain
+/// is the workflow sequence up to the drill patch, the held crate that creates
+/// the wrapper, and the drill patch; the rule is the guard's own
+/// (`judgeSandboxWorkflow`), run by node on the workflow the chain leaves.
+///
+/// Mutation: in the drill patch, drop `--no-new-privs` from the exported
+/// `AS_LANE_CONFINEMENT`; or drop the `lane_gid` assignment (and with it the
+/// `--regid=$lane_gid` text). Each makes the rule report a problem.
+#[test]
+fn the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule() {
+    const HELD: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch";
+    const DRILL: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch";
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == DRILL)
+        .expect("the drill patch is on the workflow sequence");
+    let mut chain: Vec<&str> = sequence[..at].iter().map(String::as_str).collect();
+    chain.push(HELD);
+    chain.push(DRILL);
+    let release = Scratch::applying(&chain);
+    let workflow = release.dir.join(".github/workflows/agent-sandbox.yml");
+    assert!(
+        workflow.is_file(),
+        "premise: the chain leaves agent-sandbox.yml"
+    );
+    let guard = repository_root().join("scripts/agent-guard.mjs");
+    // The guard's own command for the rule: `sandbox <workflow>` exits 0 when the
+    // workflow passes and prints each problem otherwise.
+    let out = std::process::Command::new("node")
+        .arg(&guard)
+        .arg("sandbox")
+        .arg(&workflow)
+        .output()
+        .expect("node runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success(),
+        "the sandbox workflow the release leaves fails the guard's sandbox rule: {said}"
+    );
+}

@@ -660,6 +660,23 @@
      "result": "19 `test result: ok`, none FAILED"
     }
    ]
+  },
+  "round9_recuts": {
+   "R12-SEC-10157_sandbox_rule": {
+    "found": "in a hand-landed tree (all 29 listed workflow patches) the guard's test 'the committed agent sandbox workflow passes the sandbox rule' failed: wave1204-B80-R12-SEC-10157-protected.patch moved the lane's setpriv confinement into scripts/game-day/as-lane.sh and left agent-sandbox.yml without the --no-new-privs and --regid lines judgeSandboxWorkflow reads",
+    "recut": "the workflow now states the confinement (lane_gid and export AS_LANE_CONFINEMENT='--regid=$lane_gid --no-new-privs', in the lane's step and the drill's) and as-lane.sh, in the held-crate patch, refuses to run unless the caller declared exactly the confinement it enforces (a different group, a missing flag or an extra one is refused with exit 64)",
+    "tests": [
+     "release_step_patches::the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule (chain: sequence to the drill patch, the held crate, the drill patch; runs the guard's own `sandbox` command on the result)",
+     "agent-sandbox-drill.spec: as-lane.sh refuses a lane whose caller did not declare the confinement it enforces"
+    ],
+    "mutations": [
+     "the original two patches: the new release_step test fails",
+     "declaration without --no-new-privs: fails",
+     "declaration with another group: fails",
+     "as-lane.sh comparison removed; comparison of the flag only: the as-lane test fails (2)"
+    ],
+    "gates": "release_step_patches 101 passed; agent-sandbox-drill.spec pass 9 fail 0 (held crate applied)"
+   }
   }
  },
  "round_2026_12_19e": {
