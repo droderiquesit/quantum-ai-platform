@@ -5490,6 +5490,68 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 131,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B133",
+     "head": "7cfa6e4"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-OBS-9162",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-OBS-9146",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-DATA-8014",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-DATA-8127",
+     "final_claim": "POST-DEPLOY-CHECK"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
+  },
+  {
+   "round": 132,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "ae3b379"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-7116",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-9112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-10045",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   }
   }
  ]
 }

@@ -1134,11 +1134,11 @@
   {
    "id": "R12-CICD-10045",
    "class": "BUILD",
-   "reason": "Decision 33 (33.40), 2026-12-10: ADR stating the pool ceiling (protected patch), flip cloud_build_private_pool_enabled after dev serves, deploy.yml run building in the pool.",
-   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "round 6 (r99): refuse-runner-build patch on the workflow sequence after 9112; build_pool_runner_refusal; ADR draft cites 33.147",
+   "waits_on": "lane B131b",
    "size": "L",
    "class_before_decision_33": "OWNER",
-   "work": "ADR stating the pool ceiling (protected patch), flip cloud_build_private_pool_enabled after dev serves, deploy.yml run building in the pool.",
+   "work": "the two remote repositories and the build reading through them (decision 33.466)",
    "reader_2026_12_19_r99": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1151,7 +1151,8 @@
      "Have the owner state the monthly ceiling in the ADR draft (replacing OWNER-FILLS-monthly-ceiling) so only 'number and accept' remains."
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-19, wave 1204 lane B131 (ae3b379)"
   },
   {
    "id": "R12-CICD-10046",
@@ -1376,8 +1377,8 @@
   {
    "id": "R12-CICD-7116",
    "class": "BUILD",
-   "reason": "Decision 33 (33.50, 33.51), 2026-12-10: Remove the MeshLink-to-log-sink flow at source so SAST on main goes green without a scanner narrowing; then the hosted ci and deploy.yml runs; the owner's review at release.",
-   "work": "Remove the MeshLink-to-log-sink flow at source so SAST on main goes green without a scanner narrowing; then the hosted ci and deploy.yml runs; the owner's review at release.",
+   "reason": "round 6 (r99): sast_mesh_source scans every crate; three more names renamed (BundleKey, re_derived, sources_in_good_standing); deploy_gate_needs named test",
+   "work": "decision 33.459 baseline lowering needs a CodeQL run; see decision 33.465",
    "code": ".github/workflows/ci.yml:277 job 'simulation gate'; .github/workflows/deploy.yml:346 step 'the simulation and performance gates passed in that ci run'",
    "caller": "deploy.yml (the dev deploy pipeline the brief dispatches)",
    "tests": "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs::a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused",
@@ -1387,7 +1388,7 @@
    "verified": "REFUTED",
    "verify_reason": "The code and test are real. ci.yml:276-299 defines the 'simulation gate' job. deploy.yml has the step 'the simulation and performance gates passed in that ci run'. deploy_provenance.rs:470 drives that step through a stub gh and asserts its premise (success,success gives 0). Mutations are recorded in assessment/R12-M7.json. The requirement's inspection check is met by code.\n\nThe claim fails on decision 29 clause 1. The clause the classifier leaves to the deployment does not need a running deployment. It needs a hosted ci run on main whose 'simulation gate' succeeded, and a deploy.yml run that read it.\n- ci.yml runs both gate jobs on every pull_request and on every push to main.\n- deploy.yml's workflow_run path fires on its own after every green push ci run on main. The gate step only calls the GitHub API, and it runs before any GCP step. Runs 287 and 288 passed the gate and failed only at the registry push (dev-redeploy-readiness.md:21).\n- The gates have been on main since PR #248 (c2ceda0, 2026-11-11), and about 58 merges to main have followed.\n\nSo the evidence either exists now and only needs recording from gh api, or it is blocked because ci on main is red. Nothing about it waits on billing, Terraform or a running service.\n\nWhat blocks a green push run is the main-only `sast` job. ci run 1263 refused 14 rust/cleartext-logging findings. Their source is still in the tree (qip-edge-node/src/mesh.rs connect_trusted_with, tests/reasoning_outage_loop.rs). The only known fix is docs/blueprint/lanes/l8-sast-barrier.patch:\n- it is not applied (log-injection-barriers.yml has no connect_trusted_with row);\n- it is a protected .github/** patch that narrows a scanner;\n- it is not one of the patches the brief names in step 4.\n\nThe 10-31 ruling also makes the owner's approving review of the rolling PR head the sign-off. That is an owner action the brief does not contain.\n\nThe deploy_step cites readiness item 6, which does not exist: the readiness list has 5 items.\n\nSmaller point: deploy.yml's own `simulation-gate` job (images needs it) has no command pinned. prod_guard.rs pins only paper-gate's command, although its own comment says a paper-gate cut down to `run: true` passed every test.",
    "class_before_decision_33": "OWNER",
-   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "PR CodeQL run",
    "reader_2026_12_19_r99": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1399,7 +1400,8 @@
      "Widen sast_mesh_source so no identifier anywhere under backend/crates production text matches matches_trusted_rule, handling `as` aliases. Add a mutation that renames one constructor in a fourth file and fails."
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-19, wave 1204 lane B131 (ae3b379)"
   },
   {
    "id": "R12-CICD-7119",

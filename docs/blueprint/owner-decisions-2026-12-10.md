@@ -3892,3 +3892,40 @@ reviewer refused.
   evidence. The read-back is a named Monitoring query, written as a
   post-deploy script, against the committed dev configuration. Lane B133,
   after its round 5.
+
+- **33.465** R12-CICD-7116's baseline is lowered from a CodeQL run, never blind. (2026-12-19)
+  Decision 33.459 asks lane B131b to break the flow and to lower
+  `scripts/sast-baseline.json` for three files. A baseline lowered without a
+  CodeQL run either proves nothing or turns main's SAST job red at release.
+  The lane removed every name the rule reads as a source across the
+  workspace, and it cannot see which flows that clears.
+
+  Ruling: the `sast / Analyze (rust)` run on the integration pull request is
+  the measurement. Once that run reports, the lane lowers each baseline entry
+  to the count the run found, in a follow-up commit, and quotes the run. The
+  row stays STILL-PARTIAL until then. The baseline is never lowered beyond
+  what a run shows. Lane B131b.
+
+- **33.466** The private build pool fetches crates through a named-host rule, not a registry mirror. (2026-12-19)
+  Decision 33.460 asks for Artifact Registry remote repositories in front of
+  the pool's pulls. Google's remote-repository overview lists the formats a
+  remote repository supports: Docker, Go, Maven, npm, Python, and Apt/Yum in
+  preview. It does not mention Cargo or crates.io, checked 2026-12-19. A
+  crates.io mirror in Artifact Registry is therefore not available, and no
+  module is written for a type that cannot be shown to exist.
+
+  Ruling:
+  - Image pulls go through one remote repository on the DOCKER-HUB preset,
+    created by Terraform. A test refuses a direct `docker.io` pull in the
+    build.
+  - Crate fetches reach only `index.crates.io` and `static.crates.io`
+    through a firewall policy rule naming those two hosts, and nothing else
+    leaves the pool.
+  - `cargo fetch --locked` holds every crate to its `Cargo.lock` checksum,
+    so integrity does not rest on the path.
+  - A test refuses any other crate source in the build.
+  - The Dockerfile's base image moves to the remote repository only in a
+    patch that a build run proves keeps the image id agreeing, which is a
+    release act.
+  The row is DEPLOY-READY once these are built and tested. Lane B131b. Row:
+  R12-CICD-10045.
