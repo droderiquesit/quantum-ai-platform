@@ -14415,8 +14415,11 @@ impl Platform {
 
     /// Apply the generated joint tail world to the survival reserve and hedge
     /// selection, or report it as advisory only (the default). See the field
-    /// of the same purpose: turning this on needs the owner's authorisation,
-    /// and no composition root does.
+    /// of the same purpose: turning this on needs the owner's authorisation
+    /// (decision 33.361 gave it). The three deployed roots (`qip-api`,
+    /// `qip-fastbrain`, `qip-deepbrain`) call it with `true` through the
+    /// R12-RISK-4116 roots patch, held by `joint_tail_reserve_roots`; the CLI's
+    /// local tools and every test build stay advisory.
     pub fn set_joint_tail_reserve_applied(&mut self, applied: bool) {
         self.apply_joint_tail_reserve = applied;
     }
