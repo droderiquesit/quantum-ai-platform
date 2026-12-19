@@ -5,7 +5,7 @@
  "rows": [
   {
    "id": "R12-FABRIC-10077",
-   "claim": "RELEASE-STEP-ONLY: every build act is done and proven in a scratch chain; what remains are release acts, plus three honest limits below. Not DEPLOY-READY by the brief's strict test, because terraform did not run (not installed) and three pre-existing suites fail on a fully landed chain.",
+   "claim": "STILL-PARTIAL: see round_3",
    "reason": "The protected patch sets QIP_MESH_SERVE=keyed, QIP_MESH_CELLS (dev's declared nodes), QIP_MESH_TOKEN_HASHES_FILE (Secret Manager mount of qip-mesh-token-hashes), min = max = 1 in dev's api.yaml, each node account as a run.invoker, the seed-list entry, and on the node QIP_MESH_PEER (https run.app URL) and QIP_MESH_TOKEN_FILE fetched to tmpfs; QIP_GOOGLE_TLS_ROOTS_PATH was already written. All gated on execution_nodes_enabled, which stays false. It lands one scratch chain: node-enable, EXEC-5075, broker, fabric-token, broker-reflex, the three ORCH apps patches, CAPITAL-4086's seed-list patch, then this one.",
    "code": [
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch (15 files: catalogue.tf, root main.tf, execution-node variables/main/startup template and mesh-centre.tftest.hcl, gitops/envs/dev api.yaml and invokers.yaml, infra.yml and its pin, workload-register.json, env-variable docs, console_route.rs, gitops.rs, manifest_wiring.rs)",
@@ -49,9 +49,7 @@
     "Two Terraform facts rest on reading, not a plan: no dependency cycle (the invoker accounts are built from the node module's account-id rule, not read from module.execution_node, because module.cloud_run's for_each is the catalogue); the run.app URL is the cloudrun module's deterministic uri output"
    ],
    "waits_on": [
-    "Owner acceptance of ADR 0757 (Proposed, number allocated by the orchestrator)",
-    "terraform 1.9.8 run",
-    "execution_nodes_enabled flip by the owner"
+    "Owner acceptance of ADR 0757; execution_nodes_enabled flip; release acts in wave1210-release-step.md; the downlink (grant, policy, halt at the cell) needs a publisher dev does not run, so it is reported SKIPPED by the proof and not claimed"
    ],
    "release_step_acts": [
     "wave1210-release-step.md, 'R12-FABRIC-10077: the keyed mesh spine' (steps 1-4)"
@@ -63,7 +61,21 @@
    "failures_on_the_landed_chain": [
     "18 are identical on the chain WITHOUT this patch (scratch w3: release_step_patches 14, release_step_series 4): tests written for an unlanded tree; release_step_series fails because CAPITAL-4086's custody-halt-series-qip-api.patch no longer applies once the ORCH patches have changed qip-api mesh.rs. Not caused by this lane; reported, not fixed.",
     "1 is caused by this patch: ledger_reads_flip::the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order. This patch extends the owner_supplied line CAPITAL-4086's seed-list patch writes, so that patch's reverse no longer applies on a landed tree. The order seed-list first, then this patch, is fixed; retire that one check with the release."
-   ]
+   ],
+   "round_3": {
+    "claim": "STILL-PARTIAL by the orchestrator's own test (what remains is release acts plus one honest limit); every reader build item is done and proven",
+    "view_not_a_grade": "No grade edited. In my view the callers lens' build gaps are closed: the series patch applies after the apps patches, the harness reads a landed lane chain, the seed-list test applies in order, terraform ran, and the post-deploy script runs on dev's committed configuration without a publisher. What cannot be closed from the tree: the downlink (grant/policy/halt at the cell within one cycle plus one second) has no publisher in dev, so the proof reports it SKIPPED and does not claim it, and the halt is mutating. Release acts remain.",
+    "items": {
+     "1_series_patch_rebased": "wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch regenerated on a tree with the three ORCH patches (halt_intake.rs hunk 5 and tests/mesh.rs hunks 1-4 re-merged by hand: carry takes &Metrics; the acknowledged counter is incremented where the cell's delta confirms the halt, since 33.343 moved the acknowledgement there; the route test reads pulled 1, acknowledged 0 off /metrics after one cycle). release_step_series.PATCHES is now [keyed-mesh, custody-halt-ack, node-cloud-run-link, series], so the test applies it after the three. qip-api: 42 tests passed in tests/mesh.rs, clippy -D warnings clean. Mutations (all restored by cmp): /cycle route hands carry a fresh Metrics -> a_cycle_with_a_ledger_reader... FAILED; pulled increment dropped -> custody_halts_pulled... and the cycle test FAILED; acknowledged counted on send -> both FAILED; old series patch put back -> release_step_series 4 FAILED ('does not apply on the tree with the patches before it').",
+     "2_landed_chain": "Root cause was the harness, not stale patches: Scratch::applying asked each patch in turn whether it reverses, and a patch a later one edits the lines of (broker under token/Reflex, seed-list under the release patch, ORCH under the release patch's manifest_wiring hunk) reverses in neither direction. It now tries the release order as before and falls back to unwinding the whole lane chain (LANE_RELEASE_ORDER) last first and applying forward. release_step_series unwinds LANDED_ON_TOP then its own patches; the peer-mesh order probe unwinds the lane from the two tfvars files; the workflow-sequence test and the landed-release detector unwind everything held until none more reverses (unwind_held). L2 = dev chain + 3 ORCH + series + CAPITAL seed-list + this lane's seed-list + release patch landed: release_step_patches 47 passed 0 failed, release_step_series 4 passed 0 failed, ledger_reads_flip 3 passed 0 failed. Branch (nothing landed): same three green. Mutations (restored): no unwind fallback -> 7+ release_step_patches FAILED on L2; unwind_held ignores the lane -> sequence test and landed detector FAILED; series ignores LANDED_ON_TOP -> 4 FAILED; peer-mesh probe unwind off -> peer_mesh test FAILED.",
+     "2b_full_landing": "A tree with the whole release landed (every sequence patch, dev chain, ORCH, series, this lane) fails 9 release_step_patches tests (every_release_patch_leaves_the_tfvars..., credential_workflows x2, model_pack_upload, plan_patch, post_apply, post_deploy_download, real_key_check, lane_manifest). The same 9 fail on the same full landing WITHOUT this lane's patches (L3b), so they are tests of other patches written for an unlanded tree; not fixed here, not caused here.",
+     "3_seed_list_in_order": "The seed-list hunks (infra.yml and its pin) are now their own patch, wave1204-B130-...-keyed-spine-seed-list-protected.patch, on the workflow sequence after the CAPITAL one it extends (the sequence test holds it; the release patch no longer touches a workflow). ledger_reads_flip::the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order now unwinds what the tree holds and applies the CAPITAL seed-list patch forward in order; not retired. Mutation: unwind off -> that test FAILED on L2 (2 passed 1 failed).",
+     "4_terraform": "terraform 1.9.8 installed here (sha256 of the zip matched releases.hashicorp.com's SHA256SUMS). On the lane's landed tree (L2): root: terraform fmt -check -recursive exit 0; validate 'Success! The configuration is valid.'; terraform test 'Success! 174 passed, 0 failed.' modules/execution-node: fmt exit 0, valid, 'Success! 87 passed, 0 failed.' (includes mesh-centre.tftest.hcl). modules/event-fabric-broker: fmt exit 0, valid, 'Success! 41 passed, 0 failed.' root main.tf's zone line realigned as terraform fmt writes it (in the release patch).",
+     "5_post_deploy_without_a_publisher": "mesh-spine.sh watch no longer reads qip_edge_policy_sequence. It fails only on the uplink (qip_edge_mesh_deltas_total{outcome=delivered} rises, circuit closed) and reports the downlink SKIPPED unless a grant or policy frame was verified in the window. Dev has no policy publisher (QIP_ARBITRAGE_POLICY_PATH unset: empty whitelist, the cell declines). release_step_patches::the_release_proof_names_what_the_committed_dev_configuration_has_after_the_flip reads every name the script assumes (service, URL form, lane path and leaf, both headers, token file, pinned roots, series and outcome literals) off the patched tree and refuses a failing line that mentions grants or policy; mesh_spine_scripts runs watch against stub curl (uplink only passes with downlink SKIPPED; no delta fails; open circuit fails). Mutations (restored): downlink made required, uplink not required, circuit unchecked, downlink never passes -> the watch tests FAILED; service name, token path, lane header, roots default, watch needs publisher -> the config test FAILED."
+    },
+    "unchanged_on_request": "health port variable is health_port (B133's name); broker fabric_broker_environment test asserts ${health_port}; mutation (health line deleted) -> 2 tests FAILED, restored.",
+    "note_to_orchestrator": "origin integration branch is still d425467 (my merge is not pushed there), so there was no regenerated copy of the release patch to start from. This branch's release patch is regenerated from the chain with terraform fmt applied and its infra.yml hunks moved to the seed-list patch; B135's ledger token line beside the mesh token list will need the main.tf hunk context regenerated on merge, as you said."
+   }
   }
  ],
  "defects_closed": [
@@ -101,7 +113,7 @@
   },
   {
    "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
-   "result": "Finished, no warnings"
+   "result": "Finished `dev` profile, no warnings"
   },
   {
    "run": "./scripts/check-dependencies.sh",
@@ -112,16 +124,20 @@
    "result": "secret scan: nothing found"
   },
   {
-   "run": "cargo test -p qip-acceptance --no-fail-fast on the chain plus patch (scratch w4)",
-   "result": "285 binaries, passed=1997 failed=19; 18 identical without the patch, 1 documented above"
-  },
-  {
    "run": "cargo test -p qip-acceptance --no-fail-fast on the branch",
-   "result": "285 test binaries, 2017 passed, 0 failed"
+   "result": "289 test binaries, 2035 passed, 0 failed (release_step_patches 47, release_step_series 4, ledger_reads_flip 3, mesh_spine_scripts 7, fabric_broker_environment 2)"
   },
   {
-   "run": "terraform fmt -check / validate / test",
-   "result": "did not run: terraform not installed"
+   "run": "same three release suites on the lane's chain landed (scratch L2)",
+   "result": "release_step_patches 47 passed 0 failed; release_step_series 4 passed 0 failed; ledger_reads_flip 3 passed 0 failed"
+  },
+  {
+   "run": "qip-api tests on the series patch applied after the three ORCH patches (scratch)",
+   "result": "tests/mesh.rs 42 passed 0 failed; cargo clippy -p qip-api --all-targets -D warnings clean"
+  },
+  {
+   "run": "terraform 1.9.8 fmt -check / validate / test on root, modules/execution-node, modules/event-fabric-broker (lane chain landed)",
+   "result": "fmt exit 0 x3; valid x3; 174 passed / 87 passed / 41 passed, 0 failed"
   }
  ]
 }

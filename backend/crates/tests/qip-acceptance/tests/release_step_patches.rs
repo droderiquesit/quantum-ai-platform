@@ -138,7 +138,7 @@ impl Scratch {
         );
         // Every file any patch names is copied before anything is applied or
         // reversed, so a chain is judged on the tree's files alone.
-        let copy_files = |dir: &Path| {
+        let copy_files = |dir: &Path, patches: &[&str]| {
             for patch in patches {
                 let path = root.join(patch);
                 assert!(path.is_file(), "premise: {patch} exists");
@@ -161,7 +161,7 @@ impl Scratch {
                 }
             }
         };
-        copy_files(&dir);
+        copy_files(&dir, patches);
         // First the order the release step applies them in, each patch skipped
         // when the tree already holds it (its reverse applies). That is right
         // for a tree where none of the chain or all of it independently has
@@ -198,8 +198,18 @@ impl Scratch {
             git(&dir, &["init", "-q"]),
             "premise: git can initialise a scratch repository"
         );
-        copy_files(&dir);
-        for patch in patches.iter().rev() {
+        // Every patch of this lane's chain can sit on top of the ones a test
+        // names (the apps patches and the release patch over the dev chain), so
+        // the unwind covers the whole chain and not only the test's own part;
+        // each is reversed only if the tree holds it.
+        let mut unwind: Vec<&str> = LANE_RELEASE_ORDER.to_vec();
+        unwind.extend(
+            patches
+                .iter()
+                .filter(|patch| !LANE_RELEASE_ORDER.contains(patch)),
+        );
+        copy_files(&dir, &unwind);
+        for patch in unwind.iter().rev() {
             let patch_arg = root.join(patch).display().to_string();
             if git(&dir, &["apply", "--check", "-R", &patch_arg]) {
                 assert!(git(&dir, &["apply", "-R", &patch_arg]), "reversing {patch}");
@@ -1363,6 +1373,43 @@ fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
 
 /// The workflow patches of the release step, in order: the lines between the
 /// `workflow-sequence` markers of `docs/blueprint/lanes/wave1210-release-step.md`.
+/// The workflow sequence and this lane's release patches that are not on it
+/// (the dev chain it follows and the apps patches), in one list.
+fn sequence_and_lane(sequence: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = sequence.to_vec();
+    for patch in LANE_RELEASE_ORDER {
+        if !all.iter().any(|held| held == patch) {
+            all.push(patch.to_string());
+        }
+    }
+    all
+}
+
+/// Reverse every patch of the sequence and of this lane's release that the
+/// tree holds, until none more reverses. A landed patch that a later one
+/// edits the lines of reverses only once the later one is gone, and the dev
+/// chain sits under the sequence's broker patch without being on it, so one
+/// pass in either order does not reach the committed state. On a tree the
+/// release has not reached nothing reverses and nothing changes.
+fn unwind_held(dir: &Path, sequence: &[String]) {
+    let root = repository_root();
+    let all = sequence_and_lane(sequence);
+    for _ in 0..all.len() {
+        let mut progress = false;
+        for patch in all.iter().rev() {
+            if git(
+                dir,
+                &["apply", "-R", &root.join(patch).display().to_string()],
+            ) {
+                progress = true;
+            }
+        }
+        if !progress {
+            break;
+        }
+    }
+}
+
 fn release_workflow_sequence() -> Vec<String> {
     let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
     let start = doc
@@ -1456,8 +1503,8 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
             files.insert(format!("{dir}/{}", entry.file_name().to_string_lossy()));
         }
     }
-    for patch in &sequence {
-        for line in qip_acceptance::read(patch).lines() {
+    for patch in sequence_and_lane(&sequence) {
+        for line in qip_acceptance::read(&patch).lines() {
             if let Some(rest) = line.strip_prefix("diff --git a/")
                 && let Some((from, to)) = rest.split_once(" b/")
             {
@@ -1513,20 +1560,14 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
     // a tree holding the list cannot be replayed (a later patch changes a
     // file an earlier one creates, so the earlier one no longer reverses
     // alone), and this test would fail the moment the release landed.
-    let mut base = None;
-    for landed in (0..=sequence.len()).rev() {
-        let dir = copy("unwind");
-        if sequence[..landed]
-            .iter()
-            .rev()
-            .all(|patch| git(&dir, &["apply", "-R", &patch_path(patch)]))
-        {
-            base = Some(dir);
-            break;
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    let dir = base.expect("the empty prefix always unwinds");
+    // The longest prefix is not the only way a tree holds the list: a lane
+    // whose patches sit at the end of it (the seed-list patches of
+    // R12-CAPITAL-4086 and R12-FABRIC-10077) lands while the patches before
+    // them are still pending. So every patch the tree holds is unwound, last
+    // first, and a patch that does not reverse is one it does not hold. On a
+    // prefix landing this is the same unwinding as before.
+    let dir = copy("unwind");
+    unwind_held(&dir, &sequence);
     for patch in &sequence {
         assert!(
             git(&dir, &["apply", &patch_path(patch)]),
@@ -3333,7 +3374,7 @@ fn sequence_scratch(tag: &str) -> PathBuf {
     let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
         .into_iter()
         .collect();
-    for patch in release_workflow_sequence() {
+    for patch in sequence_and_lane(&release_workflow_sequence()) {
         for line in qip_acceptance::read(&patch).lines() {
             if let Some(rest) = line.strip_prefix("diff --git a/")
                 && let Some((from, to)) = rest.split_once(" b/")
@@ -3437,18 +3478,12 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
         );
     }
     let landed = sequence_scratch("landed");
+    // Unwind what the copy of the tree holds, last first, then apply the whole
+    // list forward: a patch that a later one edits the lines of does not
+    // reverse alone, so asking each in turn whether it reverses called a
+    // landed list stale.
+    unwind_held(&landed, &sequence);
     for patch in &sequence {
-        if git(
-            &landed,
-            &[
-                "apply",
-                "--check",
-                "-R",
-                &root.join(patch).display().to_string(),
-            ],
-        ) {
-            continue;
-        }
         assert!(
             git(&landed, &["apply", &root.join(patch).display().to_string()]),
             "{patch} does not apply in sequence"
@@ -3863,6 +3898,29 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         let target = probe.dir.join(file);
         std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
         std::fs::copy(root.join(file), &target).expect("copy");
+    }
+    // The probe holds the tree's files. Where this lane's release has landed
+    // they hold the node, quote-limit and broker patches already, so the
+    // committed state the order is judged on is rebuilt by unwinding those
+    // from the two files, last first. On a tree the release has not reached
+    // none reverses and nothing changes.
+    for patch in LANE_RELEASE_ORDER.iter().rev() {
+        let path = root.join(patch).display().to_string();
+        let scope = [
+            "apply",
+            "--check",
+            "-R",
+            "--include",
+            dev,
+            "--include",
+            "infrastructure/terraform/variables.tf",
+            &path,
+        ];
+        if git(&probe.dir, &scope) {
+            let mut apply = scope.to_vec();
+            apply.remove(1);
+            assert!(git(&probe.dir, &apply), "unwinding {patch}");
+        }
     }
     let mesh = root.join(PEER_MESH).display().to_string();
     if !git(
@@ -6886,6 +6944,8 @@ const ORCH_CUSTODY_ACK: &str =
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
 const ORCH_NODE_LINK: &str =
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+const CAPITAL_SERIES: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch";
 const CAPITAL_SEED_LIST: &str =
     "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
 const KEYED_SPINE_SEED_LIST: &str =
@@ -6896,6 +6956,23 @@ const KEYED_SPINE_RELEASE: &str =
 /// The dev chain through the broker's Reflex interface, the three apps
 /// patches in their own order, then the release patch that sets what they
 /// read.
+/// R12-FABRIC-10077's whole release in the order it lands, which every patch
+/// a test applies may be sitting under in a tree the release has reached.
+const LANE_RELEASE_ORDER: [&str; 12] = [
+    NODE_ENABLE,
+    EXEC_5075,
+    FABRIC_BROKER,
+    FABRIC_TOKEN,
+    BROKER_REFLEX,
+    ORCH_KEYED_MESH,
+    ORCH_CUSTODY_ACK,
+    ORCH_NODE_LINK,
+    CAPITAL_SERIES,
+    CAPITAL_SEED_LIST,
+    KEYED_SPINE_SEED_LIST,
+    KEYED_SPINE_RELEASE,
+];
+
 const KEYED_SPINE_CHAIN: [&str; 11] = [
     NODE_ENABLE,
     EXEC_5075,
