@@ -1286,6 +1286,44 @@ Unchanged. The floor only narrows what a project could already reach. The
 Terraform live-value refusal, `AutonomyLevel::deployable` in the three roots,
 and the Cell and `Determinism::Required` types are untouched.
 
+## R12-SEC-9064: the scout zone's own VPC (decision 33.391, lane B134)
+
+Off until the owner turns it on; the patch alone changes no environment.
+
+### Order
+
+1. Apply `docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch`
+   (`git apply --check` first). It declares the root variable `scout_vpc_enabled`
+   (default false) and passes it to `modules/network`. The tree already hands
+   `module.network.scout_vpc_id` to `modules/trust-zones`. No ordering
+   constraint with the other patches; it touches the root `variables.tf` tail
+   and the `module "network"` block only.
+2. To turn it on in an environment, set `scout_vpc_enabled = true` in that
+   environment's tfvars (a protected path, a person's edit) and read the plan.
+   Expect one network, one deny-ingress firewall, one private DNS zone with two
+   records, one policy association, and, where `ingestion-discovery` declares
+   egress, a second Cloud Router; the zone's subnet moves to the scout network.
+   Moving an existing subnet replaces it: do this in an environment with no
+   scout workload running.
+
+### Cost
+
+See the drafted ADR's cost section: about USD 1 a month per environment, from
+list prices not re-read this lane.
+
+### Post-deploy check (read-only; runs only against the applied project)
+
+`gcloud compute networks peerings list --network=qip-<env>-scout --project=<project>`
+must print nothing, and `gcloud compute networks subnets list
+--filter="name~tz-ingestion-discovery" --format="value(network)"` must end in
+`/networks/qip-<env>-scout`.
+
+### Paper boundary
+
+Unchanged. A network placement cannot submit an order. The Terraform
+live-value refusal, `AutonomyLevel::deployable` in the three roots, and the Cell
+and `Determinism::Required` types are untouched.
+
 ## Lane B29: the qip-edge-node cell configuration (R12-GOV-6120, R12-EXEC-1067)
 
 Two patches change `apps/qip-edge-node/src`, which no agent role edits

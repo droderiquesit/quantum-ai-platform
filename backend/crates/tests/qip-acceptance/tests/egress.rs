@@ -2914,3 +2914,154 @@ fn a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused() {
     // The real variable name is the key: the platform's name finds nothing.
     assert_eq!(external_egress_cidrs(foundation_both), None);
 }
+
+const NETWORK_MODULE: &str = "infrastructure/terraform/modules/network/main.tf";
+const NETWORK_VARIABLES: &str = "infrastructure/terraform/modules/network/variables.tf";
+
+/// The resource kinds that can join one VPC to another or give it a route
+/// out of its own table. The scout VPC's isolation is the absence of every
+/// one of these naming it (R12-SEC-9064, decision 33.391).
+const NETWORK_JOINS: [&str; 10] = [
+    "google_compute_network_peering",
+    "google_compute_network_peering_routes_config",
+    "google_compute_vpn_gateway",
+    "google_compute_ha_vpn_gateway",
+    "google_compute_vpn_tunnel",
+    "google_compute_route",
+    "google_network_connectivity_hub",
+    "google_network_connectivity_spoke",
+    "google_compute_router_interface",
+    "google_service_networking_connection",
+];
+
+/// The joins in `blocks` (as [`resource_blocks`] reads them) that name the
+/// scout network, as `kind.name`.
+fn joins_naming_the_scout(blocks: &[(String, String, String)]) -> Vec<String> {
+    blocks
+        .iter()
+        .filter(|(kind, _, body)| NETWORK_JOINS.contains(&kind.as_str()) && body.contains("scout"))
+        .map(|(kind, name, _)| format!("{kind}.{name}"))
+        .collect()
+}
+
+/// R12-SEC-9064: nothing in the Terraform tree peers, tunnels, routes or
+/// spokes the scout VPC to another network. Read over every `.tf` file under
+/// `infrastructure/terraform`, so a join moved into a new file is still seen.
+/// Premises: the scout VPC exists in the network module (the walk is looking
+/// at something), the walk read a floor of resource blocks, and the matcher
+/// reports a peering that names the scout on a fixture.
+///
+/// Mutations, each failing here: add a `google_compute_network_peering` whose
+/// body names `google_compute_network.scout_vpc` to the network module; add a
+/// `google_compute_route` naming the scout; in the matcher, drop
+/// `google_compute_network_peering` from [`NETWORK_JOINS`] (the fixture test
+/// fails).
+#[test]
+fn the_scout_vpc_is_peered_tunnelled_routed_and_spoked_to_nothing() {
+    let network = read(NETWORK_MODULE);
+    assert!(
+        resource_blocks(&network)
+            .iter()
+            .any(|(kind, name, _)| kind == "google_compute_network" && name == "scout_vpc"),
+        "premise: the network module declares the scout VPC"
+    );
+    let mut blocks = Vec::new();
+    for path in files_with_extension("infrastructure/terraform", "tf") {
+        if path
+            .components()
+            .any(|part| part.as_os_str() == ".terraform")
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        blocks.extend(resource_blocks(&text));
+    }
+    assert!(
+        blocks.len() > 100,
+        "premise: the walk read only {} resource blocks",
+        blocks.len()
+    );
+    assert_eq!(
+        joins_naming_the_scout(&blocks),
+        Vec::<String>::new(),
+        "a peering, tunnel, route or spoke names the scout VPC"
+    );
+}
+
+#[test]
+fn the_join_matcher_reports_a_peering_route_or_spoke_that_names_the_scout() {
+    let fixture = "resource \"google_compute_network_peering\" \"leak\" {\n  network = google_compute_network.scout_vpc[0].id\n}\nresource \"google_compute_route\" \"other\" {\n  network = google_compute_network.vpc[\"service\"].id\n}\n";
+    let blocks = resource_blocks(fixture);
+    assert_eq!(blocks.len(), 2, "premise: both blocks were read");
+    assert_eq!(
+        joins_naming_the_scout(&blocks),
+        vec!["google_compute_network_peering.leak".to_string()],
+        "a peering naming the scout was not reported, or an unrelated route was"
+    );
+}
+
+/// The scout VPC is off by default and the baseline policy, its deny rule and
+/// its private Google APIs zone are gated on the same flag, so a flag turned
+/// on cannot leave the network without its controls, nor off leave them
+/// behind.
+///
+/// Mutations, each failing here: default `scout_vpc_enabled` to true;
+/// un-gate the deny-ingress firewall; associate the baseline policy with a
+/// different network.
+#[test]
+fn the_scout_vpc_and_each_of_its_controls_hang_on_one_default_off_flag() {
+    let variables = read(NETWORK_VARIABLES);
+    let flag = variables
+        .split("variable \"scout_vpc_enabled\"")
+        .nth(1)
+        .unwrap_or_default();
+    assert!(
+        flag.contains("default  = false") || flag.contains("default = false"),
+        "scout_vpc_enabled does not default to false"
+    );
+    let network = read(NETWORK_MODULE);
+    let blocks = resource_blocks(&network);
+    for (kind, name) in [
+        ("google_compute_network", "scout_vpc"),
+        ("google_compute_firewall", "scout_vpc_deny_ingress"),
+        ("google_dns_managed_zone", "scout_googleapis"),
+        ("google_dns_record_set", "scout_restricted_vip"),
+        ("google_dns_record_set", "scout_googleapis_wildcard"),
+        (
+            "google_compute_network_firewall_policy_association",
+            "baseline_scout",
+        ),
+    ] {
+        let body = blocks
+            .iter()
+            .find(|(k, n, _)| k == kind && n == name)
+            .map(|(_, _, body)| body.as_str())
+            .unwrap_or_else(|| panic!("premise: {kind}.{name} is declared"));
+        assert!(
+            body.contains("count = var.scout_vpc_enabled ? 1 : 0"),
+            "{kind}.{name} is not gated on scout_vpc_enabled"
+        );
+    }
+    let association = blocks
+        .iter()
+        .find(|(_, name, _)| name == "baseline_scout")
+        .map(|(_, _, body)| body.as_str())
+        .unwrap_or_default();
+    assert!(
+        association.contains("attachment_target = google_compute_network.scout_vpc[0].id"),
+        "the baseline policy is not associated with the scout VPC"
+    );
+    let zones = read("infrastructure/terraform/modules/trust-zones/main.tf");
+    assert!(
+        zones.contains(
+            "\"ingestion-discovery\"  = coalesce(var.scout_network_id, var.service_network_id)"
+        ),
+        "trust-zones does not place ingestion-discovery on the scout network when one is given"
+    );
+    let root = read(ROOT);
+    assert!(
+        root.contains("scout_network_id = module.network.scout_vpc_id"),
+        "the root does not hand the scout network to trust-zones"
+    );
+}
