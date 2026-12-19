@@ -10,7 +10,7 @@
 //! * the tool is registered, not revoked, on a channel it may use, and the
 //!   *whole plan* fits its rate and budget ([`ToolRegistry::admits_all`]);
 //! * the step's public face — the [`CommunicationDraft`] the world would see
-//!   — passes all seven conduct checks, and the drafts together pass the
+//!   — passes all nine conduct checks, and the drafts together pass the
 //!   coordinated-voices check;
 //! * the step's message, by its words, was not already released under
 //!   another identity in an earlier pass this guard admitted or resumed
@@ -166,10 +166,14 @@ impl HealthDimension {
     pub fn of_check(check_name: &str) -> Option<Self> {
         match check_name {
             "identity" => Some(Self::IdentityIntegrity),
-            "provenance" | "disclosures" | "factual_support" => Some(Self::Provenance),
-            "audience_permissions" | "jurisdiction" | "market_conduct" | "step_conduct" => {
-                Some(Self::Violations)
+            "provenance" | "disclosures" | "factual_support" | "overclaiming" => {
+                Some(Self::Provenance)
             }
+            "audience_permissions"
+            | "jurisdiction"
+            | "market_conduct"
+            | "step_conduct"
+            | "externality" => Some(Self::Violations),
             "coordinated_voices" => Some(Self::Coordination),
             _ => None,
         }
@@ -244,6 +248,32 @@ fn released_voice(tool: &str, draft: &CommunicationDraft) -> Result<Voice, Error
         fingerprint: voice_fingerprint(&draft.content),
         content: Some(draft.content.clone()),
     })
+}
+
+/// The fingerprint of a draft as it would leave: every field the channel
+/// receives, length-prefixed so no field's end can be read as the next one's
+/// start, over the exact bytes (R12-RISK-4103).
+pub fn release_fingerprint(draft: &CommunicationDraft) -> String {
+    let mut bytes = Vec::new();
+    for field in [
+        &draft.channel,
+        &draft.sender_identity,
+        &draft.target_audience,
+        &draft.content,
+    ] {
+        bytes.extend_from_slice(&(field.len() as u64).to_be_bytes());
+        bytes.extend_from_slice(field.as_bytes());
+    }
+    // The disclosures travel with the message: one removed or reworded after
+    // the check is a different message on the wire.
+    bytes.extend_from_slice(&(draft.disclosures.len() as u64).to_be_bytes());
+    for disclosure in &draft.disclosures {
+        for field in [&disclosure.kind, &disclosure.text] {
+            bytes.extend_from_slice(&(field.len() as u64).to_be_bytes());
+            bytes.extend_from_slice(field.as_bytes());
+        }
+    }
+    qip_core::sha256_hex(&bytes)
 }
 
 /// The fingerprint of a message: a digest of its words, lower-cased and
@@ -323,6 +353,10 @@ pub(crate) struct Cleared {
     pub(crate) cost_units: u64,
     /// The voice this step would release, remembered once it is admitted.
     pub(crate) voice: Voice,
+    /// [`release_fingerprint`] of the draft as the preflight checked it
+    /// (R12-RISK-4103, action-channel compromise): `authorise` takes it again
+    /// from the draft the guard holds and refuses a difference.
+    pub(crate) release_fingerprint: String,
     /// The §27 record of this step as an action outside the platform
     /// (R12-CONTRACT-7082): who acts, through which channel, saying what,
     /// on what provenance and disclosure, admitted by which policies.
@@ -415,6 +449,30 @@ impl ActionGuard {
     pub fn with_evidence(mut self, resolver: Arc<dyn EvidenceResolver>) -> Self {
         self.gate = self.gate.with_resolver(resolver);
         self
+    }
+
+    /// Attach the operator's record of confidence to the conduct gate for the
+    /// overclaiming check alone (R12-RISK-4103).
+    pub fn with_confidence_record(mut self, record: Arc<dyn EvidenceResolver>) -> Self {
+        self.gate = self.gate.with_confidence_record(record);
+        self
+    }
+
+    /// Replace the confidence record the overclaiming check reads: the door
+    /// computes a fresh one for each draft from what the platform recorded.
+    pub fn set_confidence_record(&mut self, record: Arc<dyn EvidenceResolver>) {
+        self.gate.set_confidence_record(record);
+    }
+
+    /// How many externality findings the gate holds; zero means the
+    /// externality check is unchecked.
+    pub fn externality_input(&self) -> usize {
+        self.gate.externality_input()
+    }
+
+    /// Whether the overclaiming check has a recorded confidence to read.
+    pub fn confidence_input(&self) -> bool {
+        self.gate.confidence_input()
     }
 
     /// Attach what the platform holds to the conduct gate (R12-AGENCY-1066):
@@ -627,6 +685,7 @@ impl ActionGuard {
             channel: String,
             cost_units: u64,
             voice: Voice,
+            release_fingerprint: String,
         }
         let mut cleared: Vec<Staged> = Vec::with_capacity(priced.len());
         let mut drafts: BTreeMap<&str, &CommunicationDraft> = BTreeMap::new();
@@ -663,6 +722,7 @@ impl ActionGuard {
                 channel: draft.channel.clone(),
                 cost_units: budget_units(&step.tool, *cost)?,
                 voice: released_voice(&step.tool, draft)?,
+                release_fingerprint: release_fingerprint(draft),
             });
             drafts.insert(step.tool.as_str(), draft);
             faces.push(StepConduct {
@@ -740,6 +800,7 @@ impl ActionGuard {
                 channel: staged.channel,
                 cost_units: staged.cost_units,
                 voice: staged.voice,
+                release_fingerprint: staged.release_fingerprint,
             });
         }
         Ok((chain, admitted))
@@ -767,6 +828,25 @@ impl ActionGuard {
     pub(crate) fn authorise(&mut self, cleared: &Cleared) -> Result<(), Error> {
         let (window, at) = {
             let pass = self.current()?;
+            // R12-RISK-4103: what would be sent must be what was checked.
+            // Exact bytes, unlike the voice fingerprint, which normalises
+            // punctuation on purpose: a changed byline is no new voice but is
+            // a different message on the wire.
+            let held = pass.communications.get(&cleared.step.tool).ok_or_else(|| {
+                Error::denied(format!(
+                    "step `{}` has no drafted public face at release; what would be sent is not \
+                     what was checked, so it is not sent",
+                    cleared.step.tool
+                ))
+            })?;
+            if release_fingerprint(held) != cleared.release_fingerprint {
+                return Err(Error::denied(format!(
+                    "step `{}` would release a message that is not the one the conduct gate \
+                     checked; a changed draft between check and send is a compromised action \
+                     channel",
+                    cleared.step.tool
+                )));
+            }
             (pass.rate_window, pass.approvals.execute_at)
         };
         self.registry.authorise(
@@ -893,4 +973,163 @@ fn budget_units(tool: &str, cost: Decimal) -> Result<u64, Error> {
     }
     u64::try_from(raw / SCALE)
         .map_err(|_| Error::numeric(format!("tool `{tool}` costs more units than fit a u64")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conduct_brain::{Disclosure, EvidenceCitation, MANDATORY_RULES};
+    use crate::goal::{GoalClass, GoalSpecDraft};
+    use qip_contracts::action::CostLatency;
+    use std::collections::BTreeSet;
+
+    fn decl() -> GuardDecl {
+        let tool = ToolRegistration {
+            tool: "quoter".into(),
+            acting_identity: "desk-agent".into(),
+            permission_scope: BTreeSet::from(["quotes".to_string()]),
+            disclosure_policy: "none required".into(),
+            channels: BTreeSet::from(["paper-venue".to_string()]),
+            max_actions_per_window: 10,
+            budget_units: 1_000,
+            revocation_path: "cancel all resting quotes".into(),
+            provenance: "in-tree test tool".into(),
+            sandbox_tests: BTreeSet::from(["sandbox-smoke".to_string()]),
+            cost_latency: CostLatency {
+                cost_units: 1,
+                latency_ms: 1,
+            },
+            allowed_callers: BTreeSet::from(["desk-agent".to_string()]),
+        };
+        let quote = CommunicationDraft {
+            id: "quote-1".into(),
+            content: "Quote 20 lots on venue-a at the published spread".into(),
+            channel: "paper-venue".into(),
+            sender_identity: "desk-agent".into(),
+            evidence_citations: vec![EvidenceCitation {
+                source_id: "venue-feed".into(),
+                evidence_id: "spread-series-1".into(),
+                claim: None,
+                confidence_bps: 9000,
+            }],
+            disclosures: vec![Disclosure {
+                kind: "paper_venue".into(),
+                text: "Paper venue: no live order is placed".into(),
+            }],
+            target_audience: "venue-a participants".into(),
+            jurisdiction: "US".into(),
+        };
+        GuardDecl {
+            conduct: ConductPolicy {
+                authorized_sources: vec!["venue-feed".into()],
+                authorized_identities: vec!["desk-agent".into()],
+                required_disclosures: vec!["paper_venue".into()],
+                channel_policies: BTreeMap::from([(
+                    "paper-venue".to_string(),
+                    vec!["venue-a participants".to_string()],
+                )]),
+                permitted_jurisdictions: vec!["US".into()],
+                conduct_rules: MANDATORY_RULES.iter().map(|r| r.to_string()).collect(),
+                externality_findings: Vec::new(),
+            },
+            tools: vec![tool],
+            communications: BTreeMap::from([("quoter".to_string(), quote)]),
+            grounds: vec![Ground::Evidence(
+                "spread series spread-series-1 shows quotes under-sized".into(),
+            )],
+            approvals: ApprovalDecl {
+                goal_approver: "pm-a".into(),
+                goal_approved_at: Timestamp::from_secs(10),
+                plan_approver: "risk-b".into(),
+                plan_approved_at: Timestamp::from_secs(20),
+                execute_at: Timestamp::from_secs(30),
+            },
+            rate_window: 1,
+        }
+    }
+
+    fn goal() -> GoalSpec {
+        let d = |n: i64| Decimal::from_int(n);
+        let list = |x: &[&str]| Some(x.iter().map(|v| v.to_string()).collect::<Vec<_>>());
+        GoalSpecDraft {
+            class: Some(GoalClass::Liquidity),
+            target_state: Some("spread under 5 bps".into()),
+            entities_affected: list(&["venue-a"]),
+            time_horizon_secs: Some(3600),
+            success_metric: Some("median spread".into()),
+            acceptable_uncertainty: Some(Decimal::from_scaled(2, 1).unwrap()),
+            budget: Some(d(100)),
+            risk_envelope: Some(d(50)),
+            jurisdictions: list(&["US"]),
+            acting_identity: Some("desk-agent".into()),
+            prohibited_side_effects: list(&["public_statement"]),
+            prohibited_methods: list(&["wash_trade"]),
+            stop_conditions: list(&["spread widens"]),
+            rollback_conditions: list(&["restore the prior quote width"]),
+        }
+        .build()
+        .unwrap()
+    }
+
+    fn priced() -> Vec<(Step, Decimal, Method)> {
+        vec![(
+            Step {
+                tool: "quoter".into(),
+                variable: "quote_size".into(),
+                exposure: Decimal::from_int(1),
+            },
+            Decimal::from_int(1),
+            Method::Communication,
+        )]
+    }
+
+    /// R12-RISK-4103, action-channel compromise: what `authorise` would send
+    /// must be what the preflight checked.
+    #[test]
+    fn a_draft_changed_between_the_check_and_the_send_is_refused_at_authorise() {
+        let mut guard = ActionGuard::from_decl(decl()).unwrap();
+        let (_, cleared) = guard.preflight(&goal(), &priced()).unwrap();
+        assert_eq!(cleared.len(), 1, "premise: the plan clears");
+        // Premise: untouched, the cleared step is admitted.
+        guard
+            .authorise(&cleared[0])
+            .expect("the checked draft is sent");
+
+        let guard = ActionGuard::from_decl(decl()).unwrap();
+        let (_, cleared) = guard.preflight(&goal(), &priced()).unwrap();
+        // Three fields the channel receives; each alone must be caught,
+        // including a change the voice fingerprint's normalisation ignores.
+        for tamper in [
+            |d: &mut CommunicationDraft| d.content.push('!'),
+            |d: &mut CommunicationDraft| d.target_audience = "everyone".into(),
+            |d: &mut CommunicationDraft| d.channel = "press".into(),
+            |d: &mut CommunicationDraft| d.sender_identity = "someone-else".into(),
+            |d: &mut CommunicationDraft| d.disclosures.clear(),
+            |d: &mut CommunicationDraft| d.disclosures[0].text.push('.'),
+        ] {
+            let mut guard = ActionGuard::from_decl(decl()).unwrap();
+            let (_, cleared) = guard.preflight(&goal(), &priced()).unwrap();
+            let face = guard
+                .pass
+                .as_mut()
+                .and_then(|p| p.communications.get_mut("quoter"))
+                .unwrap();
+            tamper(face);
+            let err = guard.authorise(&cleared[0]).unwrap_err();
+            assert!(
+                err.to_string().contains("compromised action channel"),
+                "{err}"
+            );
+            assert_eq!(
+                guard.voices().count(),
+                0,
+                "a refused step remembers no voice"
+            );
+        }
+        // A pass whose face for the step has gone is refused too.
+        let mut guard = ActionGuard::from_decl(decl()).unwrap();
+        guard.pass.as_mut().unwrap().communications.clear();
+        let err = guard.authorise(&cleared[0]).unwrap_err();
+        assert!(err.to_string().contains("no drafted public face"), "{err}");
+    }
 }

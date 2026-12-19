@@ -23,6 +23,8 @@ import {
   screenPayload,
   spent,
 } from "./model-gateway.mjs";
+import { GATEWAY_URL, gatewayCompletion } from "./model-gateway.mjs";
+import { MAX_BODY_BYTES, createGatewayHandler, screenRequest } from "./model-gateway-service.mjs";
 
 test("an empty completion is a refusal naming the finish reason, not an empty success", () => {
   // Premise: a non-empty completion is accepted as-is.
@@ -768,4 +770,162 @@ test("a pair the committed list refuses sends nothing, is audited unbilled, and 
   assert.equal(lines.length, 3, "premise: each refusal left one audit line");
   assert.ok(lines.every((l) => l.billed === false && l.decision === "refused:unapproved-pair"), JSON.stringify(lines));
   assert.equal(spent(d.ledger), 0, "refused attempts spent the call budget");
+});
+
+// ---- R12-SEC-9078: the gateway as the one service that can reach a model -----------
+
+const SVC_APPROVED = { schema: 1, providers: { vertex: { models: ["google/gemini-2.5-flash-lite"] } } };
+const SVC_BODY = (over = {}) =>
+  JSON.stringify({ model: "google/gemini-2.5-flash-lite", messages: [{ role: "user", content: "hi" }], max_tokens: 100, ...over });
+const reply = (status, body) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+
+function service(options = {}) {
+  const calls = [];
+  const audits = [];
+  const handle = createGatewayHandler({
+    project: "algorik-platform-dev",
+    approved: SVC_APPROVED,
+    audit: (record) => audits.push(record),
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url, init });
+      if (String(url).startsWith("http://metadata.google.internal/")) return reply(200, { access_token: "tok" });
+      return reply(200, { choices: [{ message: { content: "ok" } }] });
+    },
+    ...options,
+  });
+  return { handle, calls, audits };
+}
+
+test("the gateway service forwards an approved pair to the fixed Vertex endpoint and audits it without its content", async () => {
+  const { handle, calls, audits } = service();
+  const out = await handle("POST", "/v1/chat", SVC_BODY());
+  assert.equal(out.status, 200);
+  const vertex = calls.filter((c) => !String(c.url).startsWith("http://metadata.google.internal/"));
+  assert.equal(vertex.length, 1, "premise: the approved pair is forwarded once");
+  assert.equal(
+    vertex[0].url,
+    "https://aiplatform.googleapis.com/v1/projects/algorik-platform-dev/locations/global/endpoints/openapi/chat/completions",
+  );
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].decision, "forwarded");
+  assert.equal(audits[0].upstream_status, 200);
+  assert.equal(audits[0].model, "google/gemini-2.5-flash-lite");
+  assert.ok(!JSON.stringify(audits[0]).includes("hi\""), "the audit record carries no message content");
+});
+
+test("the gateway service refuses an unlisted model, a custom base URL and any stray field before a token is fetched or a byte leaves", async () => {
+  const cases = [
+    ["an unlisted model", SVC_BODY({ model: "google/gemini-3.1-pro-preview" }), 403, "refused_pair", /not approved/],
+    ["a base_url", SVC_BODY({ base_url: "https://attacker.example" }), 400, "refused_shape", /base_url/],
+    ["a baseUrl", SVC_BODY({ baseUrl: "https://attacker.example" }), 400, "refused_shape", /baseUrl/],
+    ["a provider", SVC_BODY({ provider: "custom" }), 400, "refused_shape", /provider/],
+    ["an extra body", SVC_BODY({ chat_template_kwargs: {} }), 400, "refused_shape", /chat_template_kwargs/],
+    ["max_tokens above the ceiling", SVC_BODY({ max_tokens: 4001 }), 400, "refused_shape", /not clamped/],
+    ["a message of the wrong shape", SVC_BODY({ messages: [{ role: "tool", content: "x" }] }), 400, "refused_shape", /role/],
+    ["a body that is not JSON", "{", 400, "refused_shape", /not JSON/],
+  ];
+  for (const [why, body, status, decision, message] of cases) {
+    const { handle, calls, audits } = service();
+    const out = await handle("POST", "/v1/chat", body);
+    assert.equal(out.status, status, why);
+    assert.match(JSON.parse(out.body).error, message, why);
+    assert.equal(calls.length, 0, `${why}: nothing was fetched or sent`);
+    assert.equal(audits.length, 1, `${why}: a refusal is audited too`);
+    assert.equal(audits[0].decision, decision, why);
+  }
+  // An empty approved list approves nothing, so the committed state refuses every model.
+  const empty = service({ approved: { schema: 1, providers: { vertex: { models: [] } } } });
+  assert.equal((await empty.handle("POST", "/v1/chat", SVC_BODY())).status, 403);
+  assert.equal(empty.calls.length, 0);
+  // Any other route or method, and an oversized body, are refused and audited.
+  const other = service();
+  assert.equal((await other.handle("GET", "/v1/chat", "")).status, 404);
+  assert.equal((await other.handle("POST", "/v1/other", SVC_BODY())).status, 404);
+  assert.equal((await other.handle("POST", "/v1/chat", "x".repeat(MAX_BODY_BYTES + 1))).status, 413);
+  assert.equal(other.calls.length, 0);
+  assert.equal(other.audits.length, 3);
+});
+
+test("the gateway service will not start on a project that is not a project id, and an upstream failure is a 502 on the record", async () => {
+  assert.throws(() => createGatewayHandler({ project: "x/../y", approved: SVC_APPROVED }), /not a Google Cloud project id/);
+  const { handle, audits } = service({
+    fetchImpl: async () => {
+      throw new Error("socket hang up");
+    },
+  });
+  const out = await handle("POST", "/v1/chat", SVC_BODY());
+  assert.equal(out.status, 502);
+  assert.equal(audits[0].decision, "upstream_failed");
+  assert.equal(screenRequest(SVC_BODY(), { maxTokensCeiling: 4000 }).ok, true);
+});
+
+test("a worker reaches the gateway only at a run.app address, with an identity token for that audience, and a refused pair never asks for a token", async () => {
+  const URL_OK = "https://fleet-gateway-abc123-uk.a.run.app";
+  assert.ok(GATEWAY_URL.test(URL_OK));
+  for (const bad of ["http://fleet-gateway-abc123-uk.a.run.app", "https://attacker.example", "https://x.run.app.attacker.example", "https://run.app", ""]) {
+    assert.ok(!GATEWAY_URL.test(bad), `${bad} is not a gateway address`);
+  }
+  const config = { provider: "vertex", model: "google/gemini-2.5-flash-lite", maxTokens: 50 };
+  const seen = [];
+  const fetchImpl = async (url, init = {}) => {
+    seen.push({ url: String(url), init });
+    return String(url).startsWith("http://metadata.google.internal/") ? { ok: true, status: 200, text: async () => "id-token\n" } : reply(200, {});
+  };
+  await gatewayCompletion(URL_OK, config, [{ role: "user", content: "hi" }], { fetchImpl, approved: SVC_APPROVED, timeoutMs: 1000 });
+  assert.match(seen[0].url, /identity\?audience=https%3A%2F%2Ffleet-gateway-abc123-uk\.a\.run\.app$/);
+  assert.equal(seen[1].url, `${URL_OK}/v1/chat`);
+  assert.equal(seen[1].init.headers.authorization, "Bearer id-token");
+  assert.deepEqual(Object.keys(JSON.parse(seen[1].init.body)).sort(), ["max_tokens", "messages", "model"]);
+
+  seen.length = 0;
+  await assert.rejects(gatewayCompletion("https://attacker.example", config, [], { fetchImpl, approved: SVC_APPROVED }), /not an https/);
+  await assert.rejects(gatewayCompletion(URL_OK, { ...config, model: "other" }, [], { fetchImpl, approved: SVC_APPROVED }), /not approved/);
+  await assert.rejects(gatewayCompletion(URL_OK, { ...config, provider: "custom" }, [], { fetchImpl, approved: SVC_APPROVED }), /custom base URL/);
+  assert.equal(seen.length, 0, "a refusal asked for no token and sent nothing");
+});
+
+test("a forwarded request is audited as one parseable JSON line on stdout by default, and through the sink when one is given", async () => {
+  const upstream = async (url) =>
+    String(url).startsWith("http://metadata.google.internal/")
+      ? reply(200, { access_token: "tok" })
+      : reply(200, { choices: [{ message: { content: "ok" } }] });
+
+  // The default sink: capture what reaches process.stdout.
+  const written = [];
+  const realWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    written.push(String(chunk));
+    return typeof rest.at(-1) === "function" ? rest.at(-1)() : true;
+  };
+  try {
+    const handle = createGatewayHandler({ project: "algorik-platform-dev", approved: SVC_APPROVED, fetchImpl: upstream });
+    assert.equal((await handle("POST", "/v1/chat", SVC_BODY())).status, 200);
+  } finally {
+    process.stdout.write = realWrite;
+  }
+  const lines = written.join("").split("\n").filter((l) => l.includes("model_gateway_request"));
+  assert.equal(lines.length, 1, "one audit line on stdout");
+  const record = JSON.parse(lines[0]);
+  assert.equal(record.event, "model_gateway_request");
+  assert.equal(record.decision, "forwarded");
+  assert.equal(record.upstream_status, 200);
+  assert.equal(record.model, "google/gemini-2.5-flash-lite");
+  assert.equal(typeof record.id, "string");
+
+  // A given sink receives the same record shape, and the default is not also written.
+  const sink = [];
+  written.length = 0;
+  process.stdout.write = (chunk) => {
+    written.push(String(chunk));
+    return true;
+  };
+  try {
+    const handle = createGatewayHandler({ project: "algorik-platform-dev", approved: SVC_APPROVED, fetchImpl: upstream, audit: (r) => sink.push(JSON.parse(JSON.stringify(r))) });
+    await handle("POST", "/v1/chat", SVC_BODY());
+  } finally {
+    process.stdout.write = realWrite;
+  }
+  assert.equal(sink.length, 1);
+  assert.deepEqual([sink[0].event, sink[0].decision, sink[0].upstream_status], ["model_gateway_request", "forwarded", 200]);
+  assert.ok(!written.join("").includes("model_gateway_request"), "a given sink replaces the default");
 });

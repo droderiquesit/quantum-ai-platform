@@ -1,7 +1,9 @@
 //! Acceptance tests for AGENCY-037: Communications & Conduct Brain
 //!
-//! "For each of the seven checks, a draft that fails only that check is blocked
-//! before any channel adapter is called, and a draft that passes all seven is released."
+//! "For each of the checks, a draft that fails only that check is blocked
+//! before any channel adapter is called, and a draft that passes all of them is
+//! released." The requirement was written for seven checks; the gate now runs
+//! nine per draft (overclaiming and externality were added by R12-RISK-4103).
 
 use qip_agency::conduct_brain::*;
 use std::collections::BTreeMap;
@@ -256,12 +258,33 @@ fn market_conduct_check_blocks_when_prohibited_language_present() {
 }
 
 #[test]
-fn compliant_draft_passes_all_seven_checks() {
+fn compliant_draft_passes_all_nine_checks() {
     let draft = compliant_draft();
     let gate = basic_gate();
 
     let results = gate.evaluate(&draft);
-    assert_eq!(results.len(), 7, "Should evaluate all seven checks");
+    assert_eq!(
+        results.len(),
+        9,
+        "the seven original checks plus overclaiming and externality (R12-RISK-4103)"
+    );
+    let names: Vec<&str> = results.iter().map(|r| r.check_name.as_str()).collect();
+    for original in [
+        "factual_support",
+        "provenance",
+        "identity",
+        "disclosures",
+        "audience_permissions",
+        "jurisdiction",
+        "market_conduct",
+        "overclaiming",
+        "externality",
+    ] {
+        assert!(
+            names.contains(&original),
+            "the gate stopped running `{original}`"
+        );
+    }
 
     for result in &results {
         assert!(
@@ -510,6 +533,7 @@ fn manifest_gate(records: &[(&str, &str, &str)]) -> ConductGate {
                 id: (*id).to_string(),
                 source_id: (*source_id).to_string(),
                 statement: (*statement).to_string(),
+                confidence_bps: None,
             })
             .collect(),
     )
@@ -623,4 +647,183 @@ fn a_claim_whose_evidence_id_resolves_to_no_record_or_whose_source_is_unauthoris
         failed_checks(&gate, &unrecorded).contains(&"provenance".to_string()),
         "a claim with no recorded counterpart was released"
     );
+}
+
+// ---- R12-RISK-4103: the three added checks, at the gate ---------------------------
+
+#[test]
+fn a_manifest_records_confidence_in_range_and_refuses_one_outside_it() {
+    for bad in [-1, 10_001] {
+        let err = EvidenceManifest::new(vec![EvidenceDecl {
+            id: "e".into(),
+            source_id: "s".into(),
+            statement: "x".into(),
+            confidence_bps: Some(bad),
+        }])
+        .unwrap_err();
+        assert!(err.to_string().contains("outside 0..=10000"), "{err}");
+    }
+    for ok in [0, 10_000] {
+        assert!(
+            EvidenceManifest::new(vec![EvidenceDecl {
+                id: "e".into(),
+                source_id: "s".into(),
+                statement: "x".into(),
+                confidence_bps: Some(ok),
+            }])
+            .is_ok(),
+            "{ok} is a bound, not outside it"
+        );
+    }
+}
+
+#[test]
+fn overclaiming_refuses_only_against_a_recorded_bound_and_says_when_it_could_not_check() {
+    use qip_agency::conduct_brain::checks::check_overclaiming;
+    let record = |bps: Option<i64>| {
+        EvidenceManifest::new(vec![EvidenceDecl {
+            id: "q4-earnings-001".into(),
+            source_id: "financial_data".into(),
+            statement: "earnings are stable".into(),
+            confidence_bps: bps,
+        }])
+        .unwrap()
+    };
+    let draft = compliant_draft(); // cites q4-earnings-001 at 9000 bps
+    let within = check_overclaiming(&draft, Some(&record(Some(9000))));
+    assert!(within.passed && within.reason.is_none(), "{within:?}");
+    let over = check_overclaiming(&draft, Some(&record(Some(8999))));
+    assert!(!over.passed, "{over:?}");
+    assert_eq!(over.check_name, "overclaiming");
+    // "Not checked" must never read as "within": the pass names it.
+    for unchecked in [
+        check_overclaiming(&draft, Some(&record(None))),
+        check_overclaiming(&draft, None),
+    ] {
+        assert!(unchecked.passed, "{unchecked:?}");
+        assert!(
+            unchecked
+                .reason
+                .as_deref()
+                .unwrap_or("")
+                .contains("unchecked"),
+            "{unchecked:?}"
+        );
+    }
+    // The requester's figure is never the bound: lowering the record to the
+    // citation's own figure is within, raising the citation above is not.
+    let mut greedy = compliant_draft();
+    greedy.evidence_citations[0].confidence_bps = 9001;
+    assert!(!check_overclaiming(&greedy, Some(&record(Some(9000)))).passed);
+}
+
+#[test]
+fn externality_findings_refuse_a_named_subject_without_the_disclosure_and_state_an_empty_input() {
+    let finding = |subject: &str| ExternalityFinding {
+        subject: subject.into(),
+        externality: "retail holders are exposed to the unwind".into(),
+        reason: "operator finding".into(),
+    };
+    let mut draft = compliant_draft();
+    draft.content = "Quarterly earnings show stable growth at ACME".to_string();
+
+    let none = basic_gate();
+    assert_eq!(none.externality_input(), 0);
+    let unchecked = none
+        .evaluate(&draft)
+        .into_iter()
+        .find(|r| r.check_name == "externality")
+        .expect("the gate runs the externality check");
+    assert!(unchecked.passed, "{unchecked:?}");
+    assert!(
+        unchecked
+            .reason
+            .as_deref()
+            .unwrap_or("")
+            .contains("unchecked"),
+        "an empty input says so: {unchecked:?}"
+    );
+
+    let gate = basic_gate()
+        .with_externality_findings(vec![finding("ACME")])
+        .unwrap();
+    assert_eq!(gate.externality_input(), 1);
+    let failed = gate.failures(&draft);
+    assert_eq!(failed.len(), 1, "{failed:?}");
+    assert_eq!(failed[0].check_name, "externality");
+    // The subject is a whole word: "ACMEcorp" does not name it.
+    let mut other = draft.clone();
+    other.content = "Quarterly earnings show stable growth at ACMEcorp".to_string();
+    assert!(gate.can_release(&other), "{:?}", gate.failures(&other));
+    // The disclosure with text admits it; a blank one does not.
+    let mut disclosed = draft.clone();
+    disclosed.disclosures.push(Disclosure {
+        kind: "externality".into(),
+        text: "  ".into(),
+    });
+    assert!(!gate.can_release(&disclosed));
+    disclosed.disclosures[2].text = "Holders of ACME may be exposed to an unwind".into();
+    assert!(
+        gate.can_release(&disclosed),
+        "{:?}",
+        gate.failures(&disclosed)
+    );
+
+    // A finding that names nothing, or the same subject twice, is refused.
+    assert!(
+        basic_gate()
+            .with_externality_findings(vec![finding("  ")])
+            .is_err()
+    );
+    assert!(
+        basic_gate()
+            .with_externality_findings(vec![finding("ACME"), finding("acme")])
+            .is_err()
+    );
+}
+
+#[test]
+fn a_finding_subject_matches_as_whole_words_whatever_its_case_and_punctuation() {
+    let finding = |subject: &str| ExternalityFinding {
+        subject: subject.into(),
+        externality: "e".into(),
+        reason: "r".into(),
+    };
+    let gate = |subject: &str| {
+        basic_gate()
+            .with_externality_findings(vec![finding(subject)])
+            .unwrap()
+    };
+    let say = |content: &str| {
+        let mut d = compliant_draft();
+        d.content = content.to_string();
+        d
+    };
+    // Empty and whitespace-only subjects name nothing and are refused.
+    for blank in ["", " ", "\t\n", "..."] {
+        assert!(
+            basic_gate()
+                .with_externality_findings(vec![finding(blank)])
+                .is_err(),
+            "{blank:?} names nothing"
+        );
+    }
+    let acme = gate("ACME Corp");
+    for (content, named) in [
+        ("Earnings at ACME Corp are stable", true),
+        ("earnings at acme corp are stable", true),
+        ("Earnings at ACME-Corp, are stable", true),
+        ("Earnings at (ACME Corp).", true),
+        ("Earnings at ACME   Corp are stable", true),
+        ("Earnings at ACME Corporation are stable", false),
+        ("Earnings at SuperACME Corp are stable", false),
+        ("Earnings at ACME are stable", false),
+    ] {
+        let failed = acme.failures(&say(content));
+        assert_eq!(
+            failed.iter().any(|f| f.check_name == "externality"),
+            named,
+            "{content:?}: {failed:?}"
+        );
+    }
 }

@@ -11,6 +11,7 @@ pub mod billing;
 pub mod cloud_monitoring;
 pub mod critical_paths;
 pub mod data_plane;
+pub mod deployment;
 pub mod golden;
 pub mod logs;
 pub mod metrics;

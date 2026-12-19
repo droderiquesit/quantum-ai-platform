@@ -1141,6 +1141,45 @@ fn a_distribution_shift_the_cycle_measured_narrows_the_sizing_budget() -> Result
     Ok(())
 }
 
+/// R12-RISK-4112: the dissent recorded for a thesis narrows the construction
+/// that sizes it and is forgotten once it has, so a later construction over
+/// the same hypothesis id is not narrowed by a panel from a cycle ago. The
+/// grant reads what the last construction took (`last`), not the signal, so
+/// nothing in the grant tests notices a signal that is never forgotten.
+///
+/// Mutation: make `ConfidenceSignals::forget_theses` forget nothing; the
+/// second reading still narrows.
+#[test]
+fn dissent_narrows_the_construction_that_sizes_the_thesis_and_is_then_forgotten() -> Result<()> {
+    use qip_kernel::confidence::Trigger;
+    let mut platform = platform()?;
+    let narrowed_by_dissent = |platform: &Platform| -> Result<bool> {
+        Ok(platform
+            .confidence_signals()
+            .decide(&[view("AAA")])?
+            .contractions
+            .iter()
+            .any(|c| c.trigger == Trigger::Disagreement))
+    };
+    assert!(
+        !narrowed_by_dissent(&platform)?,
+        "premise: an undisputed thesis is not narrowed"
+    );
+    platform
+        .confidence_signals_mut()
+        .observe_dissent(&view("AAA").hypothesis_id, 3, 4);
+    assert!(
+        narrowed_by_dissent(&platform)?,
+        "premise: the recorded dissent narrows the thesis"
+    );
+    platform.construct_survival_for_grant(&[view("AAA")], start())?;
+    assert!(
+        !narrowed_by_dissent(&platform)?,
+        "the dissent outlived the construction that sized the thesis"
+    );
+    Ok(())
+}
+
 // --- the confidence and risk lanes act without the forecast's consent ------
 
 /// R12-RISK-10192: "Hedge and Confidence services can reduce or veto strategy
@@ -1779,6 +1818,67 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
     Ok(())
 }
 
+/// R12-RISK-4116 (decision 33.361): every generated synthetic world loses more
+/// of equity than the worst scenario the standard library produces on the same
+/// book, on a single position and on a capped long pair. A generated world
+/// inside the library's range duplicates a world already priced and stresses
+/// nothing new.
+///
+/// Measured on these two books (equity fractions, the shipped seed): at the
+/// former lower bound 1.25 the worlds lost 0.0892, 0.0750 (single position,
+/// library worst 0.1209) and 0.1747, 0.1879 (capped pair, 0.2414), inside on
+/// all four; at 2.22 synthetic-2 on the single position lost 0.1207, still
+/// inside; at 2.23, the value `tail.rs` carries, all four are outside. The
+/// test fails with the table if a change to the bound, the seed or the draw
+/// puts a world back inside.
+///
+/// Mutations, restored: `SYNTHETIC_AMPLIFICATION` set back to `(1.25, 2.0)`
+/// fails with all four worlds inside; set to `(2.22, 2.97)` fails with
+/// synthetic-2 on the single position inside (0.1207 against 0.1209).
+#[test]
+fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books() -> Result<()> {
+    let books: [(&str, Book); 2] = [
+        ("single position", |p| buy(p, "AAA", dec!("40000"), start())),
+        ("capped long pair", |p| {
+            buy(p, "AAA", dec!("40000"), start())?;
+            buy(p, "BBB", dec!("40000"), start())
+        }),
+    ];
+    let mut table = Vec::new();
+    let mut inside = Vec::new();
+    for (label, build) in books {
+        let stress = stressed(build)?;
+        let library_worst = stress
+            .scenarios
+            .iter()
+            .map(|result| result.loss_fraction)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            library_worst.is_finite() && library_worst > 0.0,
+            "premise ({label}): the library priced the book: {:?}",
+            stress.scenarios
+        );
+        for name in qip_kernel::tail::SYNTHETIC_WORLDS {
+            let world = stress
+                .tail_worlds
+                .iter()
+                .chain(stress.advisory_worlds.iter())
+                .find(|world| world.scenario == name)
+                .unwrap_or_else(|| panic!("premise ({label}): {name} was not computed"));
+            table.push(format!(
+                "{label}: {name} {:.4} against the library's worst {library_worst:.4}",
+                world.loss_fraction
+            ));
+            if world.loss_fraction <= library_worst {
+                inside.push(format!("{label}: {name} is inside the library's worst"));
+            }
+        }
+    }
+    eprintln!("{table:#?}");
+    assert!(inside.is_empty(), "{inside:#?} in {table:#?}");
+    Ok(())
+}
+
 // --- R12-RISK-4121: survivability under counterparty failure ---------------
 
 /// R12-RISK-4121, the cycle's own record. DECIDE journals every tail world it
@@ -1801,6 +1901,11 @@ fn decide_journals_every_priced_tail_world_with_its_loss_and_verdict() -> Result
     assert!(
         tail.priced.len() > 1,
         "premise: more than one world was priced: {:?}",
+        tail.priced
+    );
+    assert!(
+        tail.priced.iter().any(|world| world.loss_fraction > 0.0),
+        "premise: a world with a positive loss was priced, so the loop below cannot pass empty: {:?}",
         tail.priced
     );
     assert!(
@@ -1836,6 +1941,85 @@ fn decide_journals_every_priced_tail_world_with_its_loss_and_verdict() -> Result
                 * 100.0
         )),
         "the surviving counterparty-failure verdict is not journaled: {detail}"
+    );
+    Ok(())
+}
+
+/// R12-RISK-4121, the failing verdict. The surviving branch of
+/// `SizingBudget::tail_verdicts` had a test and the failing one had none, so
+/// the line DECIDE journals for a world the book fails could have read
+/// `survives` and nothing would have said so. The governor is handed one world
+/// over the tolerance and one under it, with a tolerance of 20% of equity, and
+/// the line it produces names the first as failing and the second as
+/// surviving, in that order, and never says `survives` of the failing one.
+///
+/// A cycle cannot reach this honestly (the survival gate refuses the order
+/// that would open a book failing a world, see the test below), which is why
+/// the governor is driven directly: it is the code `construct_from` calls and
+/// whose `tail_verdicts` line DECIDE journals.
+///
+/// Mutations, each restored: `world.loss_fraction > tail.tolerance` in
+/// `SizingBudget::tail_verdicts` set to `false` (the failing world reads
+/// `survives`); then to `>=` (the world exactly at the tolerance reads
+/// `fails`).
+#[test]
+fn decide_journals_a_failing_tail_world_with_verdict_fails() -> Result<()> {
+    use qip_kernel::survival::{LedgerFigures, StressedWorlds, SurvivalGovernor, WorldLoss};
+    let figures = LedgerFigures {
+        equity: dec!("10000000"),
+        held: Decimal::ZERO,
+        obligations: Decimal::ZERO,
+        deployable: dec!("10000000"),
+        gross: Decimal::ZERO,
+        ..LedgerFigures::default()
+    };
+    let worlds = StressedWorlds {
+        worlds: vec![
+            WorldLoss {
+                scenario: "over-the-line".to_string(),
+                loss_fraction: 0.25,
+            },
+            WorldLoss {
+                scenario: "exactly-on-the-line".to_string(),
+                loss_fraction: 0.20,
+            },
+            WorldLoss {
+                scenario: "under-the-line".to_string(),
+                loss_fraction: 0.05,
+            },
+        ],
+    };
+    let mut governor = SurvivalGovernor::default();
+    let budget = governor.size(figures, Some(&worlds), 0.20, &[], start())?;
+    let tail = budget
+        .tail
+        .as_ref()
+        .expect("premise: a stressed construction carries a tail response");
+    assert!(
+        !tail.priced.is_empty()
+            && tail.priced.iter().any(|world| world.loss_fraction > 0.0)
+            && tail
+                .priced
+                .iter()
+                .any(|world| world.loss_fraction > tail.tolerance),
+        "premise: the response priced a world over the tolerance: {:?}",
+        tail.priced
+    );
+    let detail = budget
+        .tail_verdicts()
+        .expect("premise: priced worlds produce a verdict line");
+    assert!(
+        detail.contains("over-the-line 25.0% fails"),
+        "the failing world is not journaled as failing: {detail}"
+    );
+    assert!(
+        !detail.contains("over-the-line 25.0% survives"),
+        "the failing world is journaled as surviving: {detail}"
+    );
+    assert!(
+        detail.contains("exactly-on-the-line 20.0% survives")
+            && detail.contains("under-the-line 5.0% survives"),
+        "a world at or under the tolerance is not journaled as surviving: {detail}"
     );
     Ok(())
 }

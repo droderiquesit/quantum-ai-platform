@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { brainReferences, check, judgeRunning, judgeStatic, readNodeConfig } from "./node-independence.mjs";
+import { brainReferences, check, modeFor, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
 
 async function standInNode({ passes, halted = 0, expose = true }) {
   let n = 0;
@@ -80,11 +80,16 @@ test("a node address that is not loopback is refused before any request", async 
 // Mutation: drop the comment filter, or the BRAIN pattern, in brainReferences.
 test("the committed node configuration names no brain, and one that does is caught while a comment is not", () => {
   const real = judgeStatic(readNodeConfig());
-  assert.equal(real.length, 3, "premise: three files were read");
+  assert.ok(real.length > 30, `premise: every node module, the manifest and the unit were read, got ${real.length}`);
+  assert.ok(nodeSourceFiles().some((p) => p.endsWith("/src/mesh.rs")), "premise: mesh.rs is among the files read");
+  assert.ok(nodeSourceFiles().some((p) => p.includes("/src/event_fabric/")), "premise: the subdirectory is walked");
+  assert.ok(nodeConfigFiles().some((p) => p.endsWith("qip-edge-node/Cargo.toml")), "premise: the manifest is read");
   assert.ok(real.every((c) => c.ok), JSON.stringify(real));
   assert.equal(brainReferences("let url = env(\"QIP_DEEPBRAIN_URL\");").length, 1);
   assert.equal(brainReferences("QIP_FASTBRAIN_ENDPOINT=http://x").length, 1);
-  assert.equal(brainReferences("# the node never calls qip-deepbrain").length, 0);
+  // A `#` comment exists only in the unit and Cargo.toml (hash mode); in Rust a
+  // leading `#` is an attribute and the line is read (reader round 88).
+  assert.equal(brainReferences("# the node never calls qip-deepbrain", "hash").length, 0);
   assert.equal(brainReferences("// qip-fastbrain is not a dependency").length, 0);
   const bad = judgeStatic({ "node.rs": "fn f() {}\nlet u = \"http://qip-deepbrain:8080\";" });
   assert.equal(bad[0].ok, false);
@@ -96,10 +101,83 @@ test("the full check holds only when static and running both hold", async () => 
   try {
     const record = await check({ node: good.url, waitMs: 1, sleep: instant });
     assert.equal(record.held, true, JSON.stringify(record.checks));
-    assert.equal(record.checks.length, 6);
+    assert.equal(record.checks.length, Object.keys(readNodeConfig()).length + 3, "every scanned file plus the three running checks");
   } finally { await good.close(); }
   const stalled = await standInNode({ passes: () => 1 });
   try {
     assert.equal((await check({ node: stalled.url, waitMs: 1, sleep: instant })).held, false);
   } finally { await stalled.close(); }
+});
+
+// Mutation: put NODE_CONFIG back to main.rs, pass.rs and the unit only; the first three cases below must then pass judgeStatic.
+test("a brain read anywhere in the node, a one-line env read, a Cargo dependency and an alias all fail judgeStatic", () => {
+  const cases = {
+    "backend/crates/apps/qip-edge-node/src/mesh.rs": "fn peer() {\n    let u = format!(\"http://{}\", \"qip-deepbrain:8080\");\n}",
+    "backend/crates/apps/qip-edge-node/src/halt.rs": "let v = env::var(\"QIP_DEEP_BRAIN_URL\");",
+    "backend/crates/apps/qip-edge-node/Cargo.toml": "[dependencies]\nqip-fastbrain = { path = \"../qip-fastbrain\" }",
+    "backend/crates/apps/qip-edge-node/src/feed.rs": "let v = std::env::var(\"QIP_COGNITION_URL\");",
+  };
+  for (const [path, text] of Object.entries(cases)) {
+    const [verdict] = judgeStatic({ [path]: text });
+    assert.equal(verdict.ok, false, `${path} must fail: ${text}`);
+  }
+  // The real tree reads one mesh-style module and the manifest, and both pass.
+  const real = readNodeConfig();
+  assert.ok(Object.keys(real).some((p) => p.endsWith("/src/mesh.rs")));
+  assert.ok(judgeStatic(real).every((c) => c.ok));
+});
+
+test("a scan that reads only main.rs, pass.rs and the unit would miss the mesh.rs case", () => {
+  const three = Object.fromEntries(Object.entries(readNodeConfig()).filter(([p]) => /main\.rs$|pass\.rs$|startup\.sh\.tftpl$/.test(p)));
+  assert.equal(Object.keys(three).length, 3);
+  assert.ok(Object.keys(readNodeConfig()).length > Object.keys(three).length);
+});
+
+// The Rust suite reads the same token list (node-independence-tokens.json); these two
+// are the spellings it once missed. Mutation: drop "brain" from alias_whole_tokens.
+test("the shared token list refuses QIP_BRAIN_URL and a brain host, and not brainstorm or a comment", () => {
+  assert.equal(brainReferences('let v = std::env::var("QIP_BRAIN_URL");').length, 1);
+  assert.equal(brainReferences('let b = "brain-host:8080";').length, 1);
+  assert.equal(brainReferences("let brainstorm = 1;").length, 0);
+  assert.equal(brainReferences("// QIP_BRAIN_URL is not read").length, 0);
+});
+
+// Mutation: put brainReferences back to the line-start comment filter.
+test("code after a block comment and a leading dereference are seen; a block comment holding the token is not", () => {
+  assert.equal(brainReferences('/* x */ let u = "QIP_BRAIN_URL";').length, 1);
+  assert.equal(brainReferences('*slot = "http://qip-deepbrain:8080";').length, 1);
+  assert.equal(brainReferences('/* the node never reads\n * QIP_BRAIN_URL or qip-deepbrain\n */\nlet x = 1;').length, 0);
+  assert.equal(brainReferences("let x = 1; // qip-deepbrain").length, 0);
+  assert.equal(brainReferences("/* a /* nested */ qip-deepbrain */ let x = 1;").length, 0);
+  assert.equal(brainReferences('let u = "http://qip-deepbrain:8080"; // c').length, 1);
+  assert.equal(brainReferences("FOO=http://qip-deepbrain:8080").length, 1);
+  assert.equal(brainReferences('let q = \'"\'; let u = "qip-deepbrain";').length, 1);
+  assert.equal(brainReferences("fn f<'a>(x: &'a str) { let u = \"qip-deepbrain\"; }").length, 1);
+});
+
+// Mutation: read every file with the Rust lexer again (modeFor returns "rust" for all).
+test("a shell glob in the unit does not hide a later brain line", () => {
+  const unit = "chmod 0444 /etc/qip/*\nQIP_BRAIN_URL=x\n";
+  const path = "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl";
+  assert.equal(modeFor(path), "hash");
+  assert.equal(modeFor("backend/crates/apps/qip-edge-node/Cargo.toml"), "hash");
+  assert.equal(modeFor("backend/crates/apps/qip-edge-node/src/mesh.rs"), "rust");
+  assert.equal(brainReferences(unit, modeFor(path)).length, 1);
+  const bad = judgeStatic({ [path]: unit });
+  assert.equal(bad[0].ok, false);
+  assert.equal(brainReferences(unit, "rust").length, 0, "the Rust lexer is the mistake: it opens a block comment");
+});
+
+// Reader round 88. Mutation: drop every line starting with "#" in Rust mode.
+test("an attribute-led code line is scanned", () => {
+  assert.equal(brainReferences('#[allow(dead_code)] const X: &str = "QIP_BRAIN_URL";', "rust").length, 1);
+  assert.equal(brainReferences('#[rustfmt::skip] const U: &str = "qip-deepbrain:8080";', "rust").length, 1);
+  assert.equal(brainReferences("# QIP_BRAIN_URL=x", "hash").length, 0);
+});
+
+// Mutation: reset the string state at each line end.
+test("a multi-line string literal is not cut at a slash-slash on its continuation line", () => {
+  assert.equal(brainReferences('let s = "first line\n// QIP_BRAIN_URL\n";\nlet x = 1;').length, 1);
+  assert.equal(brainReferences('let s = r#"first " line\n// QIP_BRAIN_URL\n"#;\nlet x = 1;').length, 1);
+  assert.equal(brainReferences('let s = "a\nb";\n// QIP_BRAIN_URL').length, 0);
 });

@@ -22,6 +22,7 @@ variables {
   broker_internal_addresses = ["10.0.20.10"]
   network_tags              = ["qip-dev-tz-control-fabric"]
   qip_events_config         = "{}"
+  partitions                = 1
   qip_fabricd_config        = "{}"
   deployment                = "dev"
   google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
@@ -219,6 +220,28 @@ run "a_journal_device_carrying_shell_syntax_is_refused" {
   }
 
   expect_failures = [var.qip_storage_journal_device]
+}
+
+# R12-OBS-9146: the health port the Ops Agent scrapes is never the protocol's
+# own. qip-fabricd refuses to serve health on the listen address, so a module
+# that let the two be equal would render a broker that cannot start.
+run "a_health_port_equal_to_the_broker_port_is_refused" {
+  command = plan
+
+  variables {
+    health_port = 9200
+  }
+
+  expect_failures = [var.health_port]
+}
+
+run "the_default_health_port_is_rendered_into_the_startup_script_and_admitted" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:9201")
+    error_message = "The startup script does not give qip-fabricd the loopback health address from health_port."
+  }
 }
 
 # FABRIC-8097: the journal every acknowledgement fsyncs to is sized for
@@ -503,4 +526,25 @@ run "a_disabled_module_plans_no_reservation" {
     condition     = length(google_compute_reservation.event_fabric_broker) == 0
     error_message = "a disabled fabric reserves capacity for no machine"
   }
+}
+
+# R12-FABRIC-9182: qip-fabricd requires QIP_EVENT_FABRIC_PARTITIONS and refuses
+# to start without it; the template wrote none until 2026-12-19.
+run "the_broker_is_told_how_many_partitions_each_stream_has" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=1\n")
+    error_message = "The broker's environment file does not state its partition count, so qip-fabricd refuses to start."
+  }
+}
+
+run "zero_partitions_are_refused" {
+  command = plan
+
+  variables {
+    partitions = 0
+  }
+
+  expect_failures = [var.partitions]
 }

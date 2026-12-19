@@ -1,0 +1,26 @@
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -254,6 +254,10 @@
+   environment = var.environment
+   labels      = local.labels
+ 
++  # The scout zone's own VPC (R12-SEC-9064, decision 33.391); false in every
++  # environment until the owner's tfvars turn it on.
++  scout_vpc_enabled = var.scout_vpc_enabled
++
+   # The console's route to the platform (ADR 0018). Null in an environment
+   # that has not opted in, which creates neither the subnet nor the console's
+   # identity.
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -2196,3 +2196,10 @@
+     error_message = "desk_risk_tolerance must be a decimal fraction from 0 to 1 written as a string, such as \"0.5\" (divide a percentage by 100), or null to run the operator's limits exactly as written."
+   }
+ }
++
++variable "scout_vpc_enabled" {
++  description = "Whether the crawler and scout zone (ingestion-discovery) gets a VPC of its own, with no peering, VPN or route to Reflex, Fabric or Service (R12-SEC-9064, decision 33.391). False everywhere until an environment's tfvars say otherwise; turning it on moves the zone's subnet and gives it its own router and NAT."
++  type        = bool
++  default     = false
++  nullable    = false
++}

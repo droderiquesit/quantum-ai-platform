@@ -21,6 +21,7 @@ it is applied, and no runbook asks for a hand edit on a running service.
 | `QIP_DEPLOYMENT` | The deployment name (`var.environment`). Every composition root reads it so it can refuse a seed-derived signing key or a plaintext link anywhere but `local`. A binary refuses to start without it. |
 | `QIP_ARTEFACT_SIGNER` | Set to `kms` when an artefact trust bundle is configured: the API signs grants with a Cloud KMS key rather than a reproducible one. |
 | `QIP_TRUST_BUNDLE_PATH` | Path of the committed trust bundle baked into the image; public keys only. |
+| `QIP_BUILD_IDENTITY_FILE` | Path of the file holding this build's own identity (`/etc/qip/build-identity`, baked by the image build; ADR 0155 section 14). The node stops if it is set and unreadable; a produced `acceptable_builds` set is compared with it. |
 | `QIP_GOOGLE_TLS_ROOTS_PATH` | Path of the Google TLS roots baked into the image, used to verify the KMS endpoint. |
 | `QIP_KMS_KEY_VERSIONS_PATH` | Path of the mounted `kms-key-versions.json`, the map from signer to Cloud KMS key version. |
 | `QIP_TOKEN_OPERATOR_FILE`, `QIP_TOKEN_ANALYST_FILE`, `QIP_TOKEN_VIEWER_FILE`, `QIP_TOKEN_MONITOR_FILE` | The `_FILE` form of each bearer credential: a path to a Secret Manager mount, resolved by `qip_core::secret`. The credential itself is never an environment value. |

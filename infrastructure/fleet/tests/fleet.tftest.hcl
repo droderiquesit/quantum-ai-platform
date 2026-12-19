@@ -447,3 +447,99 @@ run "a_wildcard_model_is_refused" {
 
   expect_failures = [var.admitted_models]
 }
+
+# R12-SEC-9078 (decision 33.270): the model gateway is a separate identity, and
+# with it enabled the worker holds no model-call right.
+#
+# Four properties: off by default it creates and changes nothing (the existing
+# runs above are that proof, and the first run below says it in its own name);
+# on, `aiplatform.user` is the gateway's and not the worker's; the service is
+# internal-only, scales to zero and is invokable by the worker alone; and the
+# harder stop removes the gateway's binding too.
+
+run "the_gateway_is_off_by_default_and_creates_nothing" {
+  command = plan
+
+  assert {
+    condition     = length(output.gateway_roles) == 0 && output.gateway_ingress == null && length(output.gateway_invokers) == 0
+    error_message = "gateway_enabled defaults to false and must create no identity, role or service"
+  }
+
+  assert {
+    condition     = contains(output.worker_roles, "roles/aiplatform.user")
+    error_message = "with the gateway off the worker keeps the pre-gateway arrangement"
+  }
+}
+
+run "with_the_gateway_enabled_aiplatform_user_is_the_gateways_and_the_worker_has_none" {
+  command = plan
+
+  variables {
+    gateway_enabled = true
+    gateway_image   = "us-east4-docker.pkg.dev/algorik-platform-dev/fleet/gateway@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  }
+
+  assert {
+    condition     = toset(output.gateway_roles) == toset(["roles/aiplatform.user"])
+    error_message = "the gateway identity holds roles/aiplatform.user and nothing else at project level"
+  }
+
+  assert {
+    condition     = !contains(output.worker_roles, "roles/aiplatform.user")
+    error_message = "with the gateway enabled the worker must hold no model-call right (decision 33.270)"
+  }
+
+  assert {
+    condition     = toset(output.worker_roles) == toset(["roles/monitoring.viewer", "roles/storage.objectViewer", "roles/storage.objectUser"])
+    error_message = "the worker keeps read-only telemetry and its bucket prefixes, and nothing else"
+  }
+}
+
+run "the_gateway_service_is_internal_only_scales_to_zero_and_only_the_worker_may_invoke_it" {
+  command = plan
+
+  variables {
+    gateway_enabled = true
+    gateway_image   = "us-east4-docker.pkg.dev/algorik-platform-dev/fleet/gateway@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  }
+
+  assert {
+    condition     = output.gateway_ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+    error_message = "the gateway must be reachable from the fleet VPC only"
+  }
+
+  assert {
+    condition     = output.gateway_min_instances == 0
+    error_message = "the gateway scales to zero: its spend is inside ADR 0102's USD 5/day non-model reserve and nothing extra"
+  }
+
+  assert {
+    condition     = length(output.gateway_invokers) == 1 && output.gateway_invokers[0] == "serviceAccount:fleet-worker@algorik-platform-dev.iam.gserviceaccount.com"
+    error_message = "the worker identity, and no one else, may invoke the gateway"
+  }
+}
+
+run "a_gateway_image_must_be_pinned_by_digest" {
+  command = plan
+
+  variables {
+    gateway_enabled = true
+    gateway_image   = "us-east4-docker.pkg.dev/algorik-platform-dev/fleet/gateway:latest"
+  }
+
+  expect_failures = [var.gateway_image]
+}
+
+run "the_harder_stop_removes_the_gateways_model_binding_as_well" {
+  command = plan
+
+  variables {
+    gateway_enabled        = true
+    worker_may_call_models = false
+  }
+
+  assert {
+    condition     = length(output.gateway_roles) == 0 && !contains(output.worker_roles, "roles/aiplatform.user")
+    error_message = "with worker_may_call_models = false no identity holds aiplatform.user, gateway or worker"
+  }
+}

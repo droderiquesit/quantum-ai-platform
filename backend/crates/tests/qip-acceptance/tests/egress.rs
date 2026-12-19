@@ -39,6 +39,8 @@ use qip_acceptance::{files_with_extension, read};
 
 /// The one committed bootstrap.
 const BOOTSTRAP: &str = "infrastructure/egress/envoy.yaml";
+/// The ledger machine's own one-host bootstrap (R12-LEDGER-10041).
+const LEDGER_BOOTSTRAP: &str = "infrastructure/egress/envoy-ledgerd.yaml";
 
 /// The list the pipeline mirrors and attests from, and the module reads the
 /// proxy image out of.
@@ -1917,15 +1919,39 @@ fn every_rendering_derives_from_the_single_committed_bootstrap() {
             }
         }
     }
+    // The one named exception is the ledger machine's own bootstrap
+    // (decision 33.130's per-instance shape, R12-LEDGER-10041): it carries one
+    // listener and one upstream, spanner.googleapis.com, so that route is the
+    // ledger's alone and not every sidecar's. It is held to that here rather
+    // than excused: a second upstream in it is a second allowlist.
+    let ledger_bootstrap = qip_acceptance::repository_root().join(LEDGER_BOOTSTRAP);
+    let mut expected = vec![
+        ledger_bootstrap.display().to_string(),
+        qip_acceptance::repository_root()
+            .join(BOOTSTRAP)
+            .display()
+            .to_string(),
+    ];
+    expected.sort();
+    bootstraps.sort();
     assert_eq!(
-        bootstraps,
-        vec![
-            qip_acceptance::repository_root()
-                .join(BOOTSTRAP)
-                .display()
-                .to_string()
-        ],
-        "more than one Envoy bootstrap exists under infrastructure/: {bootstraps:?}. Two copies of an allowlist is two allowlists."
+        bootstraps, expected,
+        "the set of Envoy bootstraps under infrastructure/ changed: {bootstraps:?}. Two copies of an allowlist is two allowlists; a per-instance bootstrap is admitted only by name, here."
+    );
+    let ledger = std::fs::read_to_string(&ledger_bootstrap).expect("the ledger's bootstrap");
+    let dialled: Vec<&str> = ledger
+        .lines()
+        .filter(|line| line.contains("port_value: 443"))
+        .collect();
+    assert_eq!(
+        dialled.len(),
+        1,
+        "the ledger's bootstrap dials more than one upstream: {dialled:?}"
+    );
+    assert!(
+        dialled[0].contains("address: spanner.googleapis.com,"),
+        "the ledger's bootstrap dials something other than Spanner: {}",
+        dialled[0]
     );
 }
 
@@ -2652,4 +2678,502 @@ fn every_egress_rule_an_agent_or_crawler_leaves_through_is_audited_allowed_or_de
              committed there; the walk is not reaching the rules it is meant to audit"
         );
     }
+}
+
+const FOUNDATION_MAIN: &str = "infrastructure/foundation/main.tf";
+const FOUNDATION_TFVARS: &str = "infrastructure/foundation/terraform.tfvars";
+const TRUST_ZONES_VARIABLES: &str = "infrastructure/terraform/modules/trust-zones/variables.tf";
+const PRIVATE_SPACE: [&str; 4] = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "100.64.0.0/10",
+];
+
+/// Every double-quoted string between the first `opening` after `anchor` and
+/// the `closing` that follows it, comments stripped. `None` when the anchor or
+/// either delimiter is missing, so a renamed block fails the premise instead
+/// of reading as an empty list.
+fn quoted_between(text: &str, anchor: &str, opening: char, closing: char) -> Option<Vec<String>> {
+    let text = without_comments(text);
+    let from = text.find(anchor)?;
+    let open = from + text[from..].find(opening)?;
+    let close = open + text[open..].find(closing)?;
+    Some(
+        text[open + 1..close]
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
+/// The `cidr = "..."` values of the `external_egress` entries `text` (a
+/// tfvars file) declares, and `None` when the variable is not assigned.
+fn external_egress_cidrs(text: &str) -> Option<Vec<String>> {
+    variable_cidrs(text, "external_egress")
+}
+
+/// The foundation's own list, `hierarchical_firewall_egress_allowed_cidrs`,
+/// read by its real name: reading the platform's name here made the list
+/// invisible to the comparison below (reader round 80).
+fn foundation_egress_cidrs(text: &str) -> Option<Vec<String>> {
+    variable_cidrs(text, "hierarchical_firewall_egress_allowed_cidrs")
+}
+
+/// The brace body of the map `name` assigns in `text` (a tfvars file), comments
+/// stripped, and `None` when the variable is not assigned.
+fn variable_body(text: &str, name: &str) -> Option<String> {
+    let text = without_comments(text);
+    let from = text.find(name)?;
+    let open = from + text[from..].find('{')?;
+    let mut depth = 0usize;
+    for (offset, byte) in text[open..].bytes().enumerate() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(text[open..=open + offset].to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Every `cidr = "..."` in `body`, found by scanning for the token, not by
+/// reading line starts: `{ zone = "x", cidr = "203.0.113.0/24", port = 443 }`
+/// on one line, or two entries on one line, carry the same ranges as the
+/// block form, and a line-start reader dropped them (reader round 87). A
+/// `subnet_cidr` is not the token: what precedes `cidr` must not be part of
+/// an identifier.
+fn scanned_cidrs(body: &str) -> Vec<String> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(at) = body[from..].find("cidr") {
+        let start = from + at;
+        from = start + "cidr".len();
+        if body[..start].chars().next_back().is_some_and(ident)
+            || body[from..].chars().next().is_some_and(ident)
+        {
+            continue;
+        }
+        let Some(rest) = body[from..].trim_start().strip_prefix('=') else {
+            continue;
+        };
+        if rest.starts_with('=') {
+            continue;
+        }
+        let Some(value) = rest.trim_start().strip_prefix('"') else {
+            continue;
+        };
+        if let Some((cidr, _)) = value.split_once('"') {
+            found.push(cidr.to_string());
+        }
+    }
+    found
+}
+
+/// How many `cidr` tokens `body` holds, counted by splitting on everything
+/// that is not part of an identifier: a second method, so a premise comparing
+/// it with [`scanned_cidrs`] catches a form the scan does not read.
+fn cidr_token_count(body: &str) -> usize {
+    body.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|token| *token == "cidr")
+        .count()
+}
+
+/// The `cidr = "..."` values of the map `name` assigns in `text`, and `None`
+/// when the variable is not assigned.
+fn variable_cidrs(text: &str, name: &str) -> Option<Vec<String>> {
+    variable_body(text, name).map(|body| scanned_cidrs(&body))
+}
+
+/// The platform destinations in `platform` that the foundation floor does not
+/// delegate: the ranges a project permits and the folder would deny.
+fn denied_by_the_floor(platform: &[String], floor: &[String]) -> Vec<String> {
+    platform
+        .iter()
+        .filter(|cidr| !floor.contains(cidr))
+        .cloned()
+        .collect()
+}
+
+/// Where the platform's `external_egress` ranges and the foundation's
+/// recorded list disagree (decision 33.390): a platform range the folder
+/// would deny, and a foundation range no platform entry names (width nothing
+/// uses). `fixed` is the floor's own ranges, which need no recording.
+fn egress_range_gaps(
+    platform: &[(String, Vec<String>)],
+    foundation: &[String],
+    fixed: &[String],
+) -> Vec<String> {
+    let mut gaps = Vec::new();
+    for (place, ranges) in platform {
+        for range in ranges {
+            if !fixed.contains(range) && !foundation.contains(range) {
+                gaps.push(format!(
+                    "{place} permits {range}, which the foundation list does not record"
+                ));
+            }
+        }
+    }
+    for range in foundation {
+        if !platform.iter().any(|(_, ranges)| ranges.contains(range)) {
+            gaps.push(format!(
+                "the foundation list records {range}, which no environment's external_egress names"
+            ));
+        }
+    }
+    gaps
+}
+
+/// R12-SEC-9131: the folder's egress floor is the platform's own allowlist.
+/// The folder denies before any project rule is read, so a range the platform
+/// permits and the floor omits is a path the platform uses and no longer has,
+/// found by the first deploy that needed it; a range the floor adds that no
+/// platform rule permits is dead width. Held equal on GitHub's published
+/// blocks (the root's `local.github_ranges` against the foundation's copy),
+/// the Google API range (`modules/trust-zones` `google_apis_range` default),
+/// private space, and the committed environments' `external_egress`.
+///
+/// Mutations, each failing here: drop a GitHub block from the foundation's
+/// `firewall_github_ranges`; add one the root does not carry; change the VIP
+/// in the foundation list; delete `100.64.0.0/10` from it; and, in the
+/// fixture below, an `external_egress` entry the floor omits.
+#[test]
+fn the_foundation_egress_floor_equals_the_platform_allowlist() {
+    let foundation = read(FOUNDATION_MAIN);
+    let mut floor = quoted_between(&foundation, "firewall_egress_delegated_ranges", '[', ']')
+        .unwrap_or_default();
+    assert!(
+        without_comments(&foundation).contains("local.firewall_github_ranges,"),
+        "premise: the delegated egress list no longer includes the GitHub blocks by name"
+    );
+    assert!(
+        floor.len() >= 5,
+        "premise: the foundation's delegated egress list was not read: {floor:?}"
+    );
+    for private in PRIVATE_SPACE {
+        assert!(
+            floor.iter().any(|range| range == private),
+            "the egress floor does not delegate private space {private}; the folder would deny \
+             every zone's own traffic"
+        );
+    }
+
+    let foundation_github: std::collections::BTreeSet<String> =
+        quoted_between(&foundation, "firewall_github_ranges = [", '[', ']')
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    let platform_github: std::collections::BTreeSet<String> =
+        quoted_between(&read(ROOT), "github_ranges = {", '{', '}')
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+    assert!(
+        platform_github.len() >= 4,
+        "premise: the root's github_ranges were not read: {platform_github:?}"
+    );
+    assert_eq!(
+        foundation_github, platform_github,
+        "the foundation's GitHub egress blocks and the platform root's local.github_ranges differ"
+    );
+    floor.extend(foundation_github.iter().cloned());
+
+    let variables = read(TRUST_ZONES_VARIABLES);
+    let declared = variables
+        .split("variable \"google_apis_range\"")
+        .nth(1)
+        .and_then(|rest| {
+            rest.lines()
+                .find(|line| line.trim_start().starts_with("default"))
+        })
+        .map(|line| line.split('"').nth(1).unwrap_or_default().to_string())
+        .unwrap_or_default();
+    assert!(
+        !declared.is_empty(),
+        "premise: the google_apis_range default was not read"
+    );
+    assert!(
+        floor.contains(&declared),
+        "the foundation egress floor does not delegate the platform's Google API range `{declared}`"
+    );
+
+    // Premise: every committed environment assigns external_egress, so the
+    // loop below reads something rather than nothing.
+    let foundation_vars = read(FOUNDATION_TFVARS);
+    let recorded = foundation_egress_cidrs(&foundation_vars).unwrap_or_default();
+    let mut platform = Vec::new();
+    for environment in ["dev", "test", "stage", "prod"] {
+        let path = format!("infrastructure/environments/{environment}/terraform.tfvars");
+        let text = read(&path);
+        let Some(cidrs) = external_egress_cidrs(&text) else {
+            panic!("premise: {path} does not assign external_egress");
+        };
+        // Premise: every `cidr` token in the map was read as a range, so a
+        // form the scan does not understand cannot be silently dropped.
+        let body = variable_body(&text, "external_egress").unwrap_or_default();
+        assert_eq!(
+            cidr_token_count(&body),
+            cidrs.len(),
+            "{path}: a `cidr` token in external_egress was not read as a range"
+        );
+        platform.push((path, cidrs));
+    }
+    assert_eq!(
+        egress_range_gaps(&platform, &recorded, &floor),
+        Vec::<String>::new(),
+        "the platform's external_egress and the foundation's recorded list disagree"
+    );
+}
+
+#[test]
+fn the_floor_comparison_names_an_external_destination_the_folder_would_deny() {
+    let environment = "external_egress = {\n  \"venue-feed\" = {\n    zone = \"x\"\n    cidr = \"203.0.113.16/28\"\n  }\n}\n";
+    let cidrs = external_egress_cidrs(environment).unwrap_or_default();
+    assert_eq!(
+        cidrs,
+        vec!["203.0.113.16/28".to_string()],
+        "premise: the entry was read"
+    );
+    let floor = vec!["10.0.0.0/8".to_string()];
+    assert_eq!(
+        denied_by_the_floor(&cidrs, &floor),
+        vec!["203.0.113.16/28".to_string()],
+        "an unrecorded external destination was not reported"
+    );
+    let recorded = vec!["10.0.0.0/8".to_string(), "203.0.113.16/28".to_string()];
+    assert!(denied_by_the_floor(&cidrs, &recorded).is_empty());
+    assert_eq!(
+        external_egress_cidrs("external_egress = {}\n"),
+        Some(Vec::new())
+    );
+    assert_eq!(external_egress_cidrs("nothing = 1\n"), None);
+}
+
+#[test]
+fn a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused() {
+    let environment = "external_egress = {\n  \"venue-feed\" = {\n    zone = \"x\"\n    cidr = \"203.0.113.16/28\"\n  }\n}\n";
+    let foundation_both = "hierarchical_firewall_egress_allowed_cidrs = {\n  \"venue-feed\" = {\n    cidr = \"203.0.113.16/28\"\n    note = \"n\"\n  }\n}\n";
+    let platform = vec![(
+        "dev".to_string(),
+        external_egress_cidrs(environment).unwrap_or_default(),
+    )];
+    let fixed = vec!["10.0.0.0/8".to_string()];
+    let both = foundation_egress_cidrs(foundation_both).unwrap_or_default();
+    assert_eq!(
+        both,
+        vec!["203.0.113.16/28".to_string()],
+        "premise: the foundation list was read by its own name"
+    );
+    assert!(
+        egress_range_gaps(&platform, &both, &fixed).is_empty(),
+        "a range recorded in both lists was refused"
+    );
+    // Platform only: the folder would deny what the project permits.
+    let platform_only = egress_range_gaps(&platform, &[], &fixed);
+    assert_eq!(platform_only.len(), 1, "{platform_only:?}");
+    assert!(platform_only[0].contains("does not record"));
+    // Foundation only: a recorded range nothing uses is dead width.
+    let foundation_only = egress_range_gaps(&[("dev".to_string(), Vec::new())], &both, &fixed);
+    assert_eq!(foundation_only.len(), 1, "{foundation_only:?}");
+    assert!(foundation_only[0].contains("no environment's external_egress names"));
+    // The real variable name is the key: the platform's name finds nothing.
+    assert_eq!(external_egress_cidrs(foundation_both), None);
+}
+
+const NETWORK_MODULE: &str = "infrastructure/terraform/modules/network/main.tf";
+const NETWORK_VARIABLES: &str = "infrastructure/terraform/modules/network/variables.tf";
+
+/// The resource kinds that can join one VPC to another or give it a route
+/// out of its own table. The scout VPC's isolation is the absence of every
+/// one of these naming it (R12-SEC-9064, decision 33.391).
+const NETWORK_JOINS: [&str; 10] = [
+    "google_compute_network_peering",
+    "google_compute_network_peering_routes_config",
+    "google_compute_vpn_gateway",
+    "google_compute_ha_vpn_gateway",
+    "google_compute_vpn_tunnel",
+    "google_compute_route",
+    "google_network_connectivity_hub",
+    "google_network_connectivity_spoke",
+    "google_compute_router_interface",
+    "google_service_networking_connection",
+];
+
+/// The joins in `blocks` (as [`resource_blocks`] reads them) that name the
+/// scout network, as `kind.name`.
+fn joins_naming_the_scout(blocks: &[(String, String, String)]) -> Vec<String> {
+    blocks
+        .iter()
+        .filter(|(kind, _, body)| NETWORK_JOINS.contains(&kind.as_str()) && body.contains("scout"))
+        .map(|(kind, name, _)| format!("{kind}.{name}"))
+        .collect()
+}
+
+/// R12-SEC-9064: nothing in the Terraform tree peers, tunnels, routes or
+/// spokes the scout VPC to another network. Read over every `.tf` file under
+/// `infrastructure/terraform`, so a join moved into a new file is still seen.
+/// Premises: the scout VPC exists in the network module (the walk is looking
+/// at something), the walk read a floor of resource blocks, and the matcher
+/// reports a peering that names the scout on a fixture.
+///
+/// Mutations, each failing here: add a `google_compute_network_peering` whose
+/// body names `google_compute_network.scout_vpc` to the network module; add a
+/// `google_compute_route` naming the scout; in the matcher, drop
+/// `google_compute_network_peering` from [`NETWORK_JOINS`] (the fixture test
+/// fails).
+#[test]
+fn the_scout_vpc_is_peered_tunnelled_routed_and_spoked_to_nothing() {
+    let network = read(NETWORK_MODULE);
+    assert!(
+        resource_blocks(&network)
+            .iter()
+            .any(|(kind, name, _)| kind == "google_compute_network" && name == "scout_vpc"),
+        "premise: the network module declares the scout VPC"
+    );
+    let mut blocks = Vec::new();
+    for path in files_with_extension("infrastructure/terraform", "tf") {
+        if path
+            .components()
+            .any(|part| part.as_os_str() == ".terraform")
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        blocks.extend(resource_blocks(&text));
+    }
+    assert!(
+        blocks.len() > 100,
+        "premise: the walk read only {} resource blocks",
+        blocks.len()
+    );
+    assert_eq!(
+        joins_naming_the_scout(&blocks),
+        Vec::<String>::new(),
+        "a peering, tunnel, route or spoke names the scout VPC"
+    );
+}
+
+#[test]
+fn the_join_matcher_reports_a_peering_route_or_spoke_that_names_the_scout() {
+    let fixture = "resource \"google_compute_network_peering\" \"leak\" {\n  network = google_compute_network.scout_vpc[0].id\n}\nresource \"google_compute_route\" \"other\" {\n  network = google_compute_network.vpc[\"service\"].id\n}\n";
+    let blocks = resource_blocks(fixture);
+    assert_eq!(blocks.len(), 2, "premise: both blocks were read");
+    assert_eq!(
+        joins_naming_the_scout(&blocks),
+        vec!["google_compute_network_peering.leak".to_string()],
+        "a peering naming the scout was not reported, or an unrelated route was"
+    );
+}
+
+/// The scout VPC is off by default and the baseline policy, its deny rule and
+/// its private Google APIs zone are gated on the same flag, so a flag turned
+/// on cannot leave the network without its controls, nor off leave them
+/// behind.
+///
+/// Mutations, each failing here: default `scout_vpc_enabled` to true;
+/// un-gate the deny-ingress firewall; associate the baseline policy with a
+/// different network.
+#[test]
+fn the_scout_vpc_and_each_of_its_controls_hang_on_one_default_off_flag() {
+    let variables = read(NETWORK_VARIABLES);
+    let flag = variables
+        .split("variable \"scout_vpc_enabled\"")
+        .nth(1)
+        .unwrap_or_default();
+    assert!(
+        flag.contains("default  = false") || flag.contains("default = false"),
+        "scout_vpc_enabled does not default to false"
+    );
+    let network = read(NETWORK_MODULE);
+    let blocks = resource_blocks(&network);
+    for (kind, name) in [
+        ("google_compute_network", "scout_vpc"),
+        ("google_compute_firewall", "scout_vpc_deny_ingress"),
+        ("google_dns_managed_zone", "scout_googleapis"),
+        ("google_dns_record_set", "scout_restricted_vip"),
+        ("google_dns_record_set", "scout_googleapis_wildcard"),
+        (
+            "google_compute_network_firewall_policy_association",
+            "baseline_scout",
+        ),
+    ] {
+        let body = blocks
+            .iter()
+            .find(|(k, n, _)| k == kind && n == name)
+            .map(|(_, _, body)| body.as_str())
+            .unwrap_or_else(|| panic!("premise: {kind}.{name} is declared"));
+        assert!(
+            body.contains("count = var.scout_vpc_enabled ? 1 : 0"),
+            "{kind}.{name} is not gated on scout_vpc_enabled"
+        );
+    }
+    let association = blocks
+        .iter()
+        .find(|(_, name, _)| name == "baseline_scout")
+        .map(|(_, _, body)| body.as_str())
+        .unwrap_or_default();
+    assert!(
+        association.contains("attachment_target = google_compute_network.scout_vpc[0].id"),
+        "the baseline policy is not associated with the scout VPC"
+    );
+    let zones = read("infrastructure/terraform/modules/trust-zones/main.tf");
+    assert!(
+        zones.contains(
+            "\"ingestion-discovery\"  = coalesce(var.scout_network_id, var.service_network_id)"
+        ),
+        "trust-zones does not place ingestion-discovery on the scout network when one is given"
+    );
+    let root = read(ROOT);
+    assert!(
+        root.contains("scout_network_id = module.network.scout_vpc_id"),
+        "the root does not hand the scout network to trust-zones"
+    );
+}
+
+#[test]
+fn external_egress_one_line_entries_are_read_and_compared() {
+    let one_line = "external_egress = {\n  \"venue-feed\" = { zone = \"x\", cidr = \"203.0.113.16/28\", port = 443 }\n}\n";
+    let cidrs = external_egress_cidrs(one_line).unwrap_or_default();
+    assert_eq!(
+        cidrs,
+        vec!["203.0.113.16/28".to_string()],
+        "premise: the one-line entry was read as one range"
+    );
+    assert_eq!(
+        cidr_token_count(&variable_body(one_line, "external_egress").unwrap_or_default()),
+        1,
+        "premise: the token count agrees"
+    );
+    let platform = vec![("dev".to_string(), cidrs)];
+    let gaps = egress_range_gaps(&platform, &[], &["10.0.0.0/8".to_string()]);
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(
+        gaps[0].contains("does not record"),
+        "the unrecorded one-line range was not reported: {gaps:?}"
+    );
+}
+
+#[test]
+fn two_entries_on_one_line_and_a_subnet_cidr_are_read_by_token() {
+    let text = "external_egress = {\n  \"a\" = { cidr = \"203.0.113.0/28\" }, \"b\" = { zone = \"y\", cidr=\"198.51.100.0/28\" }\n  subnet_cidr = \"10.1.0.0/24\"\n}\n";
+    let cidrs = external_egress_cidrs(text).unwrap_or_default();
+    assert_eq!(
+        cidrs,
+        vec!["203.0.113.0/28".to_string(), "198.51.100.0/28".to_string()],
+        "two entries on one line, one without spaces around `=`, are two ranges and a subnet_cidr is none"
+    );
+    assert_eq!(
+        cidr_token_count(&variable_body(text, "external_egress").unwrap_or_default()),
+        cidrs.len(),
+        "the token count and the scan disagree on the two-entry line"
+    );
 }

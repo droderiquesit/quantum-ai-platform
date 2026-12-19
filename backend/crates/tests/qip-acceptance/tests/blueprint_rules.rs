@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 55] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 56] = [
     ".claude/hooks/format-rust-after-edit.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
@@ -220,6 +220,14 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 55] = [
     "scripts/game-day/harness.mjs",
     "scripts/game-day/harness.test.mjs",
     "scripts/model-gateway.mjs",
+    // The gateway as a Cloud Run service (R12-SEC-9078, decision 33.270): the
+    // one process that holds `aiplatform.user`. It is the Node gateway above
+    // behind an HTTP listener, so it is written in the gateway's language and
+    // imports it rather than copying it; a second implementation of the
+    // approved-pair refusal in Rust would be two claims about one list. Not on
+    // a workflow path; its tests run inside `model-gateway.test.mjs`, which
+    // `ci.yml` already runs.
+    "scripts/model-gateway-service.mjs",
     "scripts/model-gateway.test.mjs",
     // The rule-citation gate (R12 GOV-9080), on ci.yml's `rule-citation`
     // job: it reads the pull request's body from the event file and refuses

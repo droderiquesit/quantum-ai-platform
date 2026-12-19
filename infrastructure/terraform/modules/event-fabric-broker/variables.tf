@@ -261,15 +261,26 @@ variable "broker_port" {
   }
 }
 
+variable "partitions" {
+  type        = number
+  description = "How many partitions every stream is declared with (QIP_EVENT_FABRIC_PARTITIONS, which qip-fabricd requires and refuses to start without). Read by the root from the catalogue's entry for the P1 outcomes stream, the same value the ledger reads (R12-FABRIC-9182); there is deliberately no default, so a second source cannot grow here."
+  nullable    = false
+
+  validation {
+    condition     = var.partitions == floor(var.partitions) && var.partitions >= 1 && var.partitions <= 1024
+    error_message = "partitions is a whole number from 1 to 1024, the range qip-fabricd accepts."
+  }
+}
+
 variable "health_port" {
   type        = number
-  description = "Port qip-fabricd serves health and /metrics on, bound to the loopback address only (FABRIC-073: a listener of its own, never the protocol's). No firewall rule admits it from another machine; a collector on the machine reads it, and a remote scrape needs its own reviewed rule."
+  description = "Loopback port qip-fabricd serves health and /metrics on (QIP_EVENT_FABRIC_HEALTH_LISTEN, never the protocol's own). The Ops Agent's Prometheus receiver scrapes it (R12-OBS-9146: qip_event_fabric_quorum_ack_ms reaches Cloud Monitoring only through this scrape)."
   default     = 9201
   nullable    = false
 
   validation {
     condition     = var.health_port > 1024 && var.health_port < 65536
-    error_message = "health_port must be between 1024 and 65535."
+    error_message = "health_port must be between 1025 and 65535."
   }
 
   # qip-fabricd refuses a health address equal to the protocol's, and a

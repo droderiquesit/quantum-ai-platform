@@ -82,3 +82,13 @@ output "engineering_vpc_name" {
   value       = google_compute_network.engineering_vpc.name
   description = "The Engineering/build plane VPC network name."
 }
+
+output "scout_vpc_id" {
+  value       = one(google_compute_network.scout_vpc[*].id)
+  description = "The scout VPC network resource ID, or null where scout_vpc_enabled is false."
+}
+
+output "scout_vpc_name" {
+  value       = one(google_compute_network.scout_vpc[*].name)
+  description = "The scout VPC network name, or null where scout_vpc_enabled is false."
+}

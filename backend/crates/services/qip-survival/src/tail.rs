@@ -294,7 +294,18 @@ pub const UNMEASURED_DAILY_VOLATILITY: f64 = 0.05;
 /// The generated worlds amplify each position's worst retained excursion by
 /// a factor drawn from this range — always above one, so every generated
 /// world is outside the history the book has actually seen.
-pub const SYNTHETIC_AMPLIFICATION: (f64, f64) = (1.25, 2.0);
+///
+/// The lower bound is the least value at which both generated worlds lose more
+/// of equity than the standard library's worst scenario on both books
+/// `qip-kernel`'s `stress.rs` builds (decision 33.361, R12-RISK-4116). At
+/// the former 1.25 they lost 0.089 and 0.075 against the library's 0.121 on a
+/// single position and 0.175 and 0.188 against 0.241 on a capped long pair,
+/// inside it on all four. A loss is linear in the bound at a fixed spread, so
+/// the four crossings are 1.92, 2.23 (synthetic-2 on the single position, the
+/// binding one), 1.91 and 1.78; at 2.22 synthetic-2 loses 0.1207 against
+/// 0.1209 and is still inside, at 2.23 all four are outside. The upper bound
+/// keeps the range's 0.75 width above it.
+pub const SYNTHETIC_AMPLIFICATION: (f64, f64) = (2.23, 2.98);
 
 /// The generated joint world (R12-RISK-4116): a regime flip and a
 /// correlation structure no history supplied, drawn together. Each position's

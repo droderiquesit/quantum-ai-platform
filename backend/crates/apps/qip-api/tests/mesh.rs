@@ -227,13 +227,31 @@ fn rig_full(
     archive: Option<Arc<ChainArchive>>,
     regions: Option<RegionMembership>,
 ) -> Result<Rig> {
+    rig_over(
+        inbox_capacity,
+        config,
+        archive,
+        regions,
+        qip_financial::universe::Universe::new(),
+    )
+}
+
+/// The same rig over a universe the test states, so a cycle has instruments
+/// to measure, reason about and size.
+fn rig_over(
+    inbox_capacity: usize,
+    config: PlatformConfig,
+    archive: Option<Arc<ChainArchive>>,
+    regions: Option<RegionMembership>,
+    universe: qip_financial::universe::Universe,
+) -> Result<Rig> {
     let clock = Arc::new(ManualClock::new(start()));
     let context = Context::new(clock.clone(), config.seed);
     let mut platform = Platform::new(
         config,
         context,
         qip_observability::Telemetry::silent(),
-        qip_financial::universe::Universe::new(),
+        universe,
         qip_risk::limits::LimitSet::conservative_default(),
     )?;
     // The trust root first, exactly as `main` orders it: the key installed
@@ -3769,10 +3787,19 @@ mod attested {
         label: &str,
         trigger: impl FnOnce(&mut Platform),
     ) -> Result<(Decimal, serde_json::Value)> {
+        attested_grant_on(label, rig(64)?, trigger)
+    }
+
+    /// The same, on a rig the test built: one whose platform has already run
+    /// cycles through `POST /cycle`.
+    fn attested_grant_on(
+        label: &str,
+        centre: Rig,
+        trigger: impl FnOnce(&mut Platform),
+    ) -> Result<(Decimal, serde_json::Value)> {
         let alice = Authenticator::new("alice.chen");
         let bram = Authenticator::new("bram.oduya");
         let dir = enrol(label, &[("capital", &alice), ("capital", &bram)]);
-        let centre = rig(64)?;
         {
             let mut platform = centre
                 .platform
@@ -3817,7 +3844,14 @@ mod attested {
     #[test]
     fn an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues() -> Result<()> {
         use qip_kernel::confidence::OOD_FLOOR;
-        let (calm, calm_record) = attested_grant_after("ood-calm", |_| {})?;
+        // A measured, calm distribution (decision 33.385): a platform that
+        // holds no reading narrows at the floor and says so, which would be
+        // the contraction the shifted grant is compared against.
+        let (calm, calm_record) = attested_grant_after("ood-calm", |platform| {
+            platform
+                .confidence_signals_mut()
+                .observe_distribution(&qip_kernel::confidence::DistributionReading::measured_calm());
+        })?;
         let calm_detail = text(&calm_record, "detail");
         assert!(
             calm > Decimal::from_int(0) && !calm_detail.contains("recent returns"),
@@ -3957,6 +3991,265 @@ mod attested {
             construct(platform, MarketRegime::Trending);
         })?;
         assert_eq!(home, calm, "a graded regime narrowed the grant");
+        Ok(())
+    }
+
+    /// A universe of two listed instruments, as the kernel's stress suite
+    /// builds one: enough for a cycle to measure and size.
+    fn two_instruments() -> qip_financial::universe::Universe {
+        use qip_financial::asset_class::{InstrumentType, Sector};
+        use qip_financial::object::FinancialObject;
+        use qip_financial::quality::Provenance;
+        let mut universe = qip_financial::universe::Universe::new();
+        for symbol in ["AAA", "BBB"] {
+            universe
+                .insert(
+                    FinancialObject::builder(
+                        ObjectId::from_string(format!("obj-{symbol}")),
+                        symbol,
+                        InstrumentType::CommonStock,
+                        qip_financial::costs::LiquidityProfile::listed(
+                            Decimal::from_int(5_000_000),
+                            3.0,
+                        ),
+                    )
+                    .venue("XNYS")
+                    .sector(Sector::InformationTechnology)
+                    .price(Decimal::from_int(100))
+                    .provenance(Provenance::synthetic("test", start()))
+                    .build(start())
+                    .expect("valid object"),
+                )
+                .expect("insertable");
+        }
+        universe
+    }
+
+    /// Daily bars for `symbol` from log returns, ending the day before
+    /// `start()`: what the feed hands `Platform::observe`.
+    fn bars_from_returns(
+        symbol: &str,
+        returns: &[f64],
+    ) -> Vec<qip_market_ingestion::adapter::SensedRecord> {
+        use qip_market::bar::{Bar, Interval};
+        use qip_market_ingestion::adapter::SensedRecord;
+        let count = returns.len();
+        let mut price = 100.0_f64;
+        (0..count)
+            .map(|i| {
+                let open = price;
+                price *= returns[i].exp();
+                SensedRecord::Bar(Box::new(Bar {
+                    object_id: ObjectId::from_string(format!("obj-{symbol}")),
+                    venue: "XNYS".to_string(),
+                    interval: Interval::Day,
+                    open_time: start().saturating_sub(Duration::from_days((count - i) as i64)),
+                    open: Decimal::from_f64(open).expect("a price"),
+                    high: Decimal::from_f64(open.max(price) * 1.002).expect("a price"),
+                    low: Decimal::from_f64(open.min(price) * 0.998).expect("a price"),
+                    close: Decimal::from_f64(price).expect("a price"),
+                    volume: Decimal::from_int(1_000_000),
+                    trade_count: 5_000,
+                    vwap: Decimal::from_f64((open + price) / 2.0),
+                    quality: qip_financial::quality::DataQuality::default(),
+                }))
+            })
+            .collect()
+    }
+
+    /// A deterministic pseudo-random sequence in `[-scale, scale]`.
+    fn noise(seed: u64, count: usize, scale: f64) -> Vec<f64> {
+        let mut state = seed;
+        (0..count)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                ((state % 1_000_000) as f64 / 1_000_000.0 - 0.5) * 2.0 * scale
+            })
+            .collect()
+    }
+
+    /// A rig whose platform sensed 300 daily bars of `aaa` and a calm `BBB`
+    /// and then ran one cycle through the route `qip-api` serves,
+    /// `POST /cycle`. The statistics pass inside that cycle is what measures
+    /// a shift; nothing writes the governor's signals by hand.
+    fn rig_after_a_cycle_over(aaa: &[f64], isolate_the_forecast_spread: bool) -> Result<Rig> {
+        let centre = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            platform.observe(bars_from_returns("AAA", aaa));
+            platform.observe(bars_from_returns("BBB", &noise(13, aaa.len(), 0.01)));
+        }
+        run_cycle(&centre)?;
+        if isolate_the_forecast_spread {
+            // The cycle's federation stage measured the forecasting members'
+            // spread (1.0 on this feed) and the capital society narrows every
+            // allocation by it, to nothing. That is the model-disagreement
+            // trigger, proven on its own below; here it would hide the
+            // shift's narrowing under a refusal, so the one input that is not
+            // under test is set to what the cycle sets when no member
+            // arbitrates.
+            centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+                .central_mut()
+                .set_forecast_spread(None)?;
+        }
+        Ok(centre)
+    }
+
+    /// R12-RISK-4114, driven the way the platform runs: an instrument whose
+    /// recent returns left the distribution its own history set is measured
+    /// by the cycle `POST /cycle` runs (`feature_statistics` into
+    /// `observe_distribution`), and the grant two attested capital
+    /// signatures then issue is narrower than the grant after a cycle over a
+    /// calm instrument, and names the shifted instrument. No `observe_*` is
+    /// called by the test.
+    ///
+    /// Mutations: delete `contractions.extend(worst_ood)` in `decide_for_grant`
+    /// (the grants are equal); stop the cycle feeding `observe_distribution`
+    /// (the grants are equal and the record names no shift).
+    #[test]
+    fn a_cycle_observed_shift_narrows_the_attested_grant() -> Result<()> {
+        let mut shifted = noise(7, 150, 0.002);
+        shifted.extend(noise(11, 150, 0.05));
+        let calm = noise(5, 300, 0.01);
+        let (calm_gross, calm_record) =
+            attested_grant_on("cycle-calm", rig_after_a_cycle_over(&calm, true)?, |_| {})?;
+        let calm_detail = text(&calm_record, "detail");
+        assert!(
+            calm_gross > Decimal::from_int(0) && !calm_detail.contains("recent returns"),
+            "premise: a cycle over calm instruments narrows no grant on a shift: {calm_record}"
+        );
+        let (shifted_gross, record) = attested_grant_on(
+            "cycle-shifted",
+            rig_after_a_cycle_over(&shifted, true)?,
+            |_| {},
+        )?;
+        assert!(
+            shifted_gross < calm_gross,
+            "the cycle measured a shift and the attested grant was not narrowed: \
+             {shifted_gross} against {calm_gross}: {record}"
+        );
+        assert!(
+            text(&record, "detail").contains("obj-AAA")
+                && text(&record, "detail").contains("recent returns"),
+            "the issued record does not name the shift the cycle measured: {record}"
+        );
+        Ok(())
+    }
+
+    /// Decision 33.385 (R12-RISK-4114): a grant never takes an unmeasured
+    /// distribution as calm. A platform that has run a cycle over no price
+    /// history, as qip-api's committed configuration does today (it names no
+    /// tape or connector for its own cycle), holds no distribution reading,
+    /// and the grant two attested signatures issue is the grant of a platform
+    /// that measured a calm book times `OOD_FLOOR`, and the record says the
+    /// shift is unmeasured. Without it the empty history read as calm and the
+    /// grant went out at the full figure on a book nobody had looked at.
+    ///
+    /// Mutation: delete the `!self.distribution_measured` contraction in
+    /// `ConfidenceSignals::decide_for_grant`; the two grants are equal.
+    #[test]
+    fn a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured()
+    -> Result<()> {
+        use qip_kernel::confidence::OOD_FLOOR;
+        let calm = noise(5, 300, 0.01);
+        let (measured, measured_record) = attested_grant_on(
+            "unmeasured-calm",
+            rig_after_a_cycle_over(&calm, true)?,
+            |_| {},
+        )?;
+        assert!(
+            !text(&measured_record, "detail").contains("unmeasured"),
+            "premise: a cycle over price history measured the distribution: {measured_record}"
+        );
+        // A cycle over no history at all.
+        let empty = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
+        run_cycle(&empty)?;
+        empty
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .central_mut()
+            .set_forecast_spread(None)?;
+        let (unmeasured, record) = attested_grant_on("unmeasured-empty", empty, |_| {})?;
+        assert_eq!(
+            unmeasured,
+            measured * OOD_FLOOR,
+            "a grant from an empty price history was issued at the calm figure: {record}"
+        );
+        assert!(
+            text(&record, "detail").contains("unmeasured"),
+            "the issued record does not say the shift is unmeasured: {record}"
+        );
+        Ok(())
+    }
+
+    /// R12-RISK-4112, driven the way the platform runs: the forecasting
+    /// members the cycle's federation stage consults disagree, the cycle
+    /// records the widest spread (`set_forecast_spread`), and the capital
+    /// society narrows the desk's allocation by it, so the attested grant
+    /// route refuses to sign a grant the allocator sized at nothing. A rig
+    /// that has run no cycle is asked first, so the refusal cannot be the
+    /// route refusing everything. No `observe_*` is called by the test.
+    ///
+    /// Mutation: in the federation stage, record `None` where the cycle
+    /// records the widest spread (`set_forecast_spread(None)` for
+    /// `Some(spread)`): the grant after the cycle is signed.
+    #[test]
+    fn a_cycle_measured_model_disagreement_narrows_the_attested_grant_to_nothing() -> Result<()> {
+        let alice = Authenticator::new("alice.chen");
+        let bram = Authenticator::new("bram.oduya");
+        let dir = enrol("cycle-spread", &[("capital", &alice), ("capital", &bram)]);
+        let calm = noise(5, 300, 0.01);
+
+        // No cycle: the allocator sizes the desk and the first signature is taken.
+        let quiet = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
+        register_the_desk_at_pilot(
+            quiet
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+                .central_mut(),
+        )?;
+        let api = quiet.api.with_operator_presence(presence(&dir));
+        assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
+        let issued = sign_grant(&api, &bram, COUNTER_BODY)?;
+        let record = body_json(&issued)?;
+        assert_eq!(issued.status, 200, "premise: {record}");
+        assert_eq!(text(&record, "outcome"), "issued", "premise: {record}");
+
+        // After a cycle the forecasting members disagreed, and the same
+        // route, key and body is refused for want of a grant to sign.
+        let ran = rig_after_a_cycle_over(&calm, false)?;
+        {
+            let mut platform = ran
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            register_the_desk_at_pilot(platform.central_mut())?;
+            assert_eq!(
+                platform.central().society_inputs().forecast_spread,
+                Some(Decimal::ONE),
+                "premise: the cycle measured the members' disagreement"
+            );
+        }
+        let api = ran.api.with_operator_presence(presence(&dir));
+        assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
+        let refused = sign_grant(&api, &bram, COUNTER_BODY)?;
+        let json = body_json(&refused)?;
+        assert_eq!(refused.status, 409, "{json}");
+        assert!(
+            json.to_string().contains("leaves no grant to sign"),
+            "{json}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 

@@ -67,6 +67,8 @@ import { fileURLToPath } from "node:url";
 import {
   WORKER_SYSTEM_PROMPT,
   chatCompletion,
+  GATEWAY_URL,
+  gatewayCompletion,
   completionText,
   configure,
   metadataToken,
@@ -796,6 +798,13 @@ export async function runTask({
   // retry loop never sees it as a transport failure to bill at worst case.
   const unapproved = unapprovedPair(config, approved);
   if (unapproved) return refuse(78, unapproved);
+  // Refused beside the pair, before a reservation is written: a malformed
+  // gateway address found at the call would otherwise bill the packet's worst
+  // case for a call that never left.
+  const gatewayUrl = env.FLEET_MODEL_GATEWAY_URL?.trim() || null;
+  if (gatewayUrl && !GATEWAY_URL.test(gatewayUrl)) {
+    return refuse(78, `FLEET_MODEL_GATEWAY_URL is '${gatewayUrl}', which is not an https://<service>.run.app address`);
+  }
 
   const payload = payloadOf(packet);
   const inputSha256 = sha256(payload);
@@ -824,7 +833,13 @@ export async function runTask({
     { role: "user", content: payload },
   ];
   const result = await callWithRetry({
-    send: (timeoutMs) => chatCompletion(config, messages, { fetchImpl, timeoutMs, approved }),
+    // R12-SEC-9078: with a gateway named, the worker holds no model-call right
+    // and this is its only path to a model; without one it calls Vertex itself,
+    // which is the pre-gateway arrangement and needs the right it still holds.
+    send: (timeoutMs) =>
+      gatewayUrl
+        ? gatewayCompletion(gatewayUrl, config, messages, { fetchImpl, timeoutMs, approved })
+        : chatCompletion(config, messages, { fetchImpl, timeoutMs, approved }),
     halted: () => store.exists("HALT"),
     random,
     sleep,

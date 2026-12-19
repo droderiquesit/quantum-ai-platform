@@ -1,0 +1,31 @@
+# The ledger writer's unit (R12-LEDGER-10179, decision 33.169), baked into the
+# ledger's boot image by .github/workflows/image-ledger.yml. The ledger's
+# startup script (modules/ledgerd/startup.sh.tftpl) refuses an image without
+# it, writes /etc/qip/ledgerd.env, then restarts this unit; a drop-in it writes
+# orders this unit after, and binds it to, qip-egress.service, the one-host
+# Spanner proxy. Not enabled: at boot the environment file does not exist
+# until the startup script has written it, so the startup script is what
+# starts the ledger.
+#
+# Runs as qip-ledger, which owns the fabric token file and the archive path
+# and nothing else. The fourth paper-trading fence (ADR 0106) is the binary's.
+[Unit]
+Description=qip ledger writer (qip-ledgerd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=qip-ledger
+Group=qip-ledger
+EnvironmentFile=/etc/qip/ledgerd.env
+ExecStart=/usr/local/bin/qip-ledgerd
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

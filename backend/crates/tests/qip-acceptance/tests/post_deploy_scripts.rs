@@ -412,3 +412,582 @@ fi
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `scripts/post-deploy/release-standing.sh` (R12-OBS-9156) asks the planes
+/// the `paper` Stage asks, at the route qip-api serves, with the statuses the
+/// route answers, and never prints a credential.
+///
+/// The failure this prevents: a post-deploy check naming a plane the kernel
+/// does not declare would answer 404 and read as a healthy refusal, or one
+/// asking a path the route does not serve would pass against nothing. Each
+/// property below is one edit from false.
+///
+/// Mutations (recorded in docs/blueprint/lanes/wave1204-B133-release.json):
+/// renaming `portfolio` to `portfolios` in the loop, changing the 409 branch's
+/// expected status, and adding `echo "$token"` each fail this test.
+#[test]
+fn the_release_standing_post_deploy_check_asks_the_planes_and_route_the_stage_does() {
+    let script = read("scripts/post-deploy/release-standing.sh");
+    let declared = qip_kernel::blueprint_objectives::release_planes();
+    let line = script
+        .lines()
+        .find(|l| l.trim_start().starts_with("for plane in "))
+        .expect("premise: the script loops over the planes the freight carries");
+    let planes: BTreeSet<&str> = line
+        .trim_start()
+        .trim_start_matches("for plane in ")
+        .trim_end_matches("; do")
+        .split_whitespace()
+        .collect();
+    assert_eq!(
+        planes,
+        BTreeSet::from(["kernel", "portfolio"]),
+        "the script asks the planes qip-images carries (the gitops suite's FREIGHT_PLANES)"
+    );
+    for plane in &planes {
+        assert!(
+            declared.contains(*plane),
+            "`{plane}` is not declared: {declared:?}"
+        );
+    }
+    assert!(
+        !declared.contains("no-such-plane"),
+        "premise: the undeclared plane the script asks is undeclared"
+    );
+    assert!(
+        script.contains(r#""${API_URL}/api/v1/release/$1""#),
+        "the script asks the route qip-api serves"
+    );
+    for (expected, what) in [
+        ("= 401 ]", "no token"),
+        ("= 200 ]", "a carried plane"),
+        ("= 404 ]", "an undeclared plane"),
+        ("= 409 ]", "a spent plane"),
+    ] {
+        assert!(script.contains(expected), "the script never expects {what}");
+    }
+    assert!(
+        script.contains("X-Serverless-Authorization")
+            && script.contains("-H \"Authorization: Bearer ${token}\""),
+        "the identity token and the app token ride different headers"
+    );
+    for line in script.lines().filter(|l| !l.trim_start().starts_with('#')) {
+        assert!(
+            !(line.contains("echo") && (line.contains("$token") || line.contains("$identity"))),
+            "the script prints a credential: `{line}`"
+        );
+    }
+    let parsed = std::process::Command::new("bash")
+        .arg("-n")
+        .arg(root().join("scripts/post-deploy/release-standing.sh"))
+        .status()
+        .expect("bash runs");
+    assert!(parsed.success(), "the script does not parse");
+}
+
+/// `scripts/post-deploy/ledger-slo.sh` (R12-OBS-9162, decision 33.387) asks
+/// Cloud Monitoring for the descriptor the Ops Agent writes for each series the
+/// ledger's declared objectives are judged on, and fails naming the first one
+/// with no time series. It does not read a collector no environment sets.
+///
+/// Mutations: drop one SERIES entry (the declaration assertion fails); make the
+/// found-count floor `-ge 0` (the missing-series case passes and fails its
+/// assertion); point the descriptor at `custom.googleapis.com` (the
+/// stub-recorded filter assertion fails).
+#[test]
+fn the_ledger_slo_post_deploy_check_asks_cloud_monitoring_for_the_series_the_objectives_use() {
+    use qip_observability::critical_paths::ledger_objectives;
+    use qip_observability::metrics::names;
+    use std::os::unix::fs::PermissionsExt;
+    let script = read("scripts/post-deploy/ledger-slo.sh");
+    let series: BTreeSet<String> = script
+        .lines()
+        .find_map(|l| l.strip_prefix("SERIES=\""))
+        .and_then(|r| r.strip_suffix('"'))
+        .expect("the script sets SERIES")
+        .split_whitespace()
+        .map(|entry| entry.split(':').next().unwrap().to_string())
+        .collect();
+    let mut wanted: BTreeSet<String> = ledger_objectives()
+        .iter()
+        .map(|p| p.source_series.to_string())
+        .collect();
+    wanted.insert(names::LEDGER_COMMIT_LATENCY_MS.to_string());
+    assert!(
+        wanted.len() >= 4,
+        "premise: the declaration names the series"
+    );
+    assert_eq!(
+        series, wanted,
+        "the check must read the declaration's series"
+    );
+    assert!(
+        !script.contains("OPENOBSERVE_URL=") && !script.contains("_search?type=metrics"),
+        "no environment sets a collector URL; the check must not read one"
+    );
+
+    let dir = std::env::temp_dir().join(format!("qip-ledger-slo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    stub(
+        "curl",
+        &format!(
+            "echo \"$*\" >> {}\ncase \"$*\" in *\"$MISSING\"*) echo '{{}}';; *) echo '{{\"timeSeries\":[{{\"metric\":{{}}}}]}}';; esac",
+            argv.display()
+        ),
+    );
+    let run = |missing: &str| {
+        let _ = std::fs::remove_file(&argv);
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/ledger-slo.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            std::fs::read_to_string(&argv).unwrap_or_default(),
+        )
+    };
+    let (code, text, asked) = run("no-such-series");
+    assert_eq!(code, Some(0), "{text}");
+    for expected in [
+        "projects/proj-x/timeSeries",
+        "prometheus.googleapis.com/qip_ledger_lag_checks_total/counter",
+        "prometheus.googleapis.com/qip_ledger_mismatch_age_checks_total/counter",
+        "prometheus.googleapis.com/qip_ledger_commit_latency_ms/histogram",
+        "prometheus.googleapis.com/qip_ledger_commits_total/counter",
+    ] {
+        assert!(
+            asked.contains(expected),
+            "{expected} was not asked: {asked}"
+        );
+    }
+    let (code, text, _) = run("qip_ledger_mismatch_age_checks_total");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip_ledger_mismatch_age_checks_total/counter has no time series"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
+
+/// The script with backslash-continued lines joined and comment lines
+/// dropped, so a command split across lines is scanned as the one command the
+/// shell runs. A scan that read line by line saw `gcloud projects \` on one
+/// line and never the verb on the next.
+fn shell_commands(script: &str) -> String {
+    let mut joined = String::new();
+    let mut pending = String::new();
+    for line in script.lines() {
+        if pending.is_empty() && line.trim_start().starts_with('#') {
+            continue;
+        }
+        match line.strip_suffix('\\') {
+            Some(head) => {
+                pending.push_str(head);
+                pending.push(' ');
+            }
+            None => {
+                pending.push_str(line);
+                joined.push_str(&pending);
+                joined.push('\n');
+                pending.clear();
+            }
+        }
+    }
+    joined.push_str(&pending);
+    joined
+}
+
+/// Every `gcloud <words> <verb>` the script runs, by the first word that is
+/// not a flag after the command path: the verb that decides whether it writes.
+fn gcloud_verbs(script: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in shell_commands(script).lines() {
+        let mut rest = line;
+        while let Some(at) = rest.find("gcloud ") {
+            let words: Vec<&str> = rest[at + 7..]
+                .split_whitespace()
+                .take_while(|w| {
+                    !w.starts_with('-')
+                        && !w.starts_with('"')
+                        && !w.starts_with('\'')
+                        && !w.starts_with('$')
+                })
+                .collect();
+            if let Some(verb) = words.last() {
+                out.push((words.join(" "), (*verb).to_string()));
+            }
+            rest = &rest[at + 7..];
+        }
+    }
+    out
+}
+
+/// Whether every word of a `gcloud` command path is one of the read-only
+/// words this script is allowed to use. A word-by-word allow-list rather than
+/// the last word, because a positional argument can follow the verb.
+fn only_read_words(path: &str) -> bool {
+    const ALLOWED: [&str; 7] = [
+        "logging",
+        "read",
+        "network-management",
+        "connectivity-tests",
+        "describe",
+        "projects",
+        "get-iam-policy",
+    ];
+    path.split_whitespace().all(|w| ALLOWED.contains(&w))
+}
+
+/// Ways to run `gcloud` that the verb scan above cannot see: through a
+/// variable, an alias, a function, `eval` or a nested shell.
+fn indirect_gcloud(script: &str) -> Vec<String> {
+    let code = shell_commands(script);
+    let mut found = Vec::new();
+    for needle in [
+        "=gcloud",
+        "alias ",
+        "function gcloud",
+        "gcloud()",
+        "eval ",
+        "command gcloud",
+        "exec ",
+        "bash -c",
+        "sh -c",
+        "$G ",
+        "${G}",
+        "xargs",
+    ] {
+        if code.contains(needle) {
+            found.push(needle.to_string());
+        }
+    }
+    // Every other mention of gcloud is the command, followed by a lowercase word.
+    for (at, _) in code.match_indices("gcloud") {
+        let after = &code[at + 6..];
+        let ok = after.starts_with(' ')
+            && after[1..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase());
+        if !ok {
+            found.push(format!(
+                "`gcloud` not followed by a command word near byte {at}"
+            ));
+        }
+    }
+    found
+}
+
+#[test]
+fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
+    let script = read("scripts/post-deploy/model-gateway.sh");
+    let verbs = gcloud_verbs(&script);
+    assert!(
+        verbs.len() >= 3,
+        "premise: the script runs gcloud at least three times: {verbs:?}"
+    );
+    for (path, _) in &verbs {
+        assert!(
+            only_read_words(path),
+            "`gcloud {path}` is not a read command"
+        );
+    }
+    // The three checks use three different read commands.
+    for path in [
+        "logging read",
+        "network-management connectivity-tests describe",
+        "projects get-iam-policy",
+    ] {
+        assert!(
+            verbs.iter().any(|(p, _)| p == path),
+            "no `gcloud {path}`: {verbs:?}"
+        );
+    }
+    assert!(
+        indirect_gcloud(&script).is_empty(),
+        "gcloud is run in a way the verb scan cannot see: {:?}",
+        indirect_gcloud(&script)
+    );
+    // Nothing that spends, writes, impersonates or carries a credential.
+    for forbidden in [
+        "jobs execute",
+        "run deploy",
+        "iam service-accounts",
+        "add-iam-policy-binding",
+        "set-iam-policy",
+        "remove-iam-policy-binding",
+        " create",
+        " delete",
+        " update",
+        "--impersonate-service-account",
+        "print-access-token",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "gsutil",
+        "curl",
+        "aiplatform.googleapis.com",
+    ] {
+        let code = shell_commands(&script);
+        assert!(
+            !code.contains(forbidden),
+            "the script contains `{forbidden}`"
+        );
+    }
+}
+
+#[test]
+fn the_model_gateway_post_deploy_check_reads_names_the_gateway_and_the_fleet_root_declare() {
+    let script = read("scripts/post-deploy/model-gateway.sh");
+    let service = read("scripts/model-gateway-service.mjs");
+    let tf = read("infrastructure/fleet/main.tf");
+    // 1. The audit line: its event name, decision and status field are the service's.
+    // Delimited, not substrings: `model_gateway_requests` contains
+    // `model_gateway_request`, and a drifted name would still pass.
+    for (in_script, in_service) in [
+        (
+            "jsonPayload.event=model_gateway_request AND",
+            "event: \"model_gateway_request\"",
+        ),
+        (
+            "jsonPayload.decision=forwarded AND",
+            "finish({ status: upstream.status, body: await upstream.text() }, \"forwarded\")",
+        ),
+        (
+            "jsonPayload.upstream_status=200 AND",
+            "record.upstream_status = upstream.status",
+        ),
+        ("jsonPayload.id", "id,"),
+    ] {
+        assert!(
+            script.contains(in_script),
+            "the script does not read `{in_script}`"
+        );
+        assert!(
+            service.contains(in_service),
+            "the service does not write `{in_service}`"
+        );
+    }
+    assert!(script.contains("resource.labels.service_name=fleet-gateway"));
+    assert!(
+        tf.contains("name                = \"fleet-gateway\""),
+        "the Cloud Run service is not named fleet-gateway"
+    );
+    // 2. The two connectivity tests, with the result the plan says each expects.
+    for (probe, script_says, tf_says) in [
+        ("fleet-egress-to-google-apis", "REACHABLE", "reachable"),
+        ("fleet-egress-to-internet", "UNREACHABLE", "unreachable"),
+    ] {
+        assert!(
+            script.contains(&format!("\"{probe}:{script_says}\"")),
+            "{probe} is not checked for {script_says}"
+        );
+        assert!(
+            tf.contains(&format!("\"{probe}\"")) && tf.contains(&format!("expect = \"{tf_says}\"")),
+            "{probe} with expect {tf_says} is not in the fleet root"
+        );
+    }
+    // 3. The two identities and the role are the fleet root's.
+    for account in ["fleet-worker", "fleet-gateway"] {
+        assert!(script.contains(&format!("serviceAccount:{account}@")));
+        assert!(
+            tf.contains(&format!("account_id   = \"{account}\"")),
+            "{account} is not an account id in the fleet root"
+        );
+    }
+    assert!(script.contains("roles/aiplatform.user"));
+    assert!(tf.contains("\"roles/aiplatform.user\""));
+}
+
+/// The scan itself, on scripts built to evade it. Mutation: read lines one at a
+/// time in `shell_commands` - the first assertion fails; drop an entry from
+/// `indirect_gcloud`'s list - the matching case fails.
+#[test]
+fn the_gcloud_scan_sees_a_write_verb_on_a_continued_line_and_indirect_invocation() {
+    let split = "x=\"$(gcloud projects \\\n  add-iam-policy-binding p --member=m --role=r)\"\n";
+    let verbs = gcloud_verbs(split);
+    assert_eq!(verbs.len(), 1, "{verbs:?}");
+    assert!(
+        verbs[0].0.contains("add-iam-policy-binding") && !only_read_words(&verbs[0].0),
+        "a verb on the line after a backslash is still the command's verb: {verbs:?}"
+    );
+    // Premise: an honest continued read is seen as a read.
+    let honest = "x=\"$(gcloud logging read \\\n  'filter' --limit 1)\"\n";
+    assert!(only_read_words(&gcloud_verbs(honest)[0].0), "premise");
+    // A comment mentioning a write is not a command.
+    assert!(gcloud_verbs("# gcloud projects add-iam-policy-binding\n").is_empty());
+
+    assert!(
+        indirect_gcloud("gcloud logging read\n").is_empty(),
+        "premise: a plain call is direct"
+    );
+    for evasive in [
+        "G=gcloud\n$G projects add-iam-policy-binding p\n",
+        "alias g=x\n",
+        "gcloud() { :; }\n",
+        "eval \"gcloud projects add-iam-policy-binding\"\n",
+        "bash -c 'gcloud projects delete p'\n",
+        "command gcloud projects delete p\n",
+        "echo p | xargs gcloud projects delete\n",
+        "gcloud\tprojects delete p\n",
+    ] {
+        assert!(
+            !indirect_gcloud(evasive).is_empty(),
+            "`{}` runs gcloud in a way the scan did not flag",
+            evasive.trim()
+        );
+    }
+}
+
+/// The check's judgement, run on a stub `gcloud`: it passes only when a
+/// forwarded 200 is in the audit log, both connectivity probes read as the
+/// plan says, the gateway holds the model-call right and the worker does not.
+///
+/// Mutation (script lines by their text): drop `|| fail` after the forwarded
+/// check, invert the probe comparison, drop `|| fail` after the gateway-holder
+/// grep, drop `&& fail` after the worker-holder grep - each fails the case
+/// that names it.
+#[test]
+fn the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold() {
+    let dir = std::env::temp_dir().join(format!("qip-gateway-check-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("gcloud");
+    // `logging read` prints $LOG_ROW; `connectivity-tests describe <name>`
+    // prints $PROBE_APIS or $PROBE_INTERNET; `get-iam-policy` prints $HOLDERS.
+    std::fs::write(
+        &stub,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  "logging read") printf '%s' "$LOG_ROW" ;;
+  "network-management connectivity-tests")
+    case "$4" in
+      fleet-egress-to-google-apis) echo "$PROBE_APIS" ;;
+      fleet-egress-to-internet) echo "$PROBE_INTERNET" ;;
+      *) exit 4 ;;
+    esac ;;
+  "projects get-iam-policy") printf '%s
+' "$HOLDERS" ;;
+  *) exit 3 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", stub.to_str().unwrap()])
+        .status()
+        .unwrap();
+    struct World<'a> {
+        log_row: &'a str,
+        apis: &'a str,
+        internet: &'a str,
+        holders: &'a str,
+    }
+    let good = World {
+        log_row: "3f2a-request-id",
+        apis: "REACHABLE",
+        internet: "UNREACHABLE",
+        holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com",
+    };
+    let run = |w: &World| {
+        let output = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/model-gateway.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("LOG_ROW", w.log_row)
+            .env("PROBE_APIS", w.apis)
+            .env("PROBE_INTERNET", w.internet)
+            .env("HOLDERS", w.holders)
+            .env("PROJECT", "p")
+            .env("REGION", "us-east4")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    // Premise first: the all-good world passes, and says it did.
+    let (code, out) = run(&good);
+    assert_eq!(code, Some(0), "the good world must pass: {out}");
+    assert!(
+        out.contains("all model-gateway post-deploy checks passed"),
+        "{out}"
+    );
+
+    let cases: Vec<(&str, World, &str)> = vec![
+        (
+            "no forwarded request in the audit log",
+            World {
+                log_row: "",
+                ..good
+            },
+            "no forwarded 200 request",
+        ),
+        (
+            "google-apis probe unreachable",
+            World {
+                apis: "UNREACHABLE",
+                ..good
+            },
+            "fleet-egress-to-google-apis reads UNREACHABLE, expected REACHABLE",
+        ),
+        (
+            "internet probe reachable",
+            World {
+                internet: "REACHABLE",
+                ..good
+            },
+            "fleet-egress-to-internet reads REACHABLE, expected UNREACHABLE",
+        ),
+        (
+            "holders lack the gateway",
+            World {
+                holders: "serviceAccount:somebody-else@p.iam.gserviceaccount.com",
+                ..good
+            },
+            "fleet-gateway does not hold roles/aiplatform.user",
+        ),
+        (
+            "holders include the worker",
+            World {
+                holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com\nserviceAccount:fleet-worker@p.iam.gserviceaccount.com",
+                ..good
+            },
+            "fleet-worker still holds roles/aiplatform.user",
+        ),
+    ];
+    for (why, world, text) in &cases {
+        let (code, out) = run(world);
+        assert_eq!(code, Some(1), "{why}: must exit 1: {out}");
+        assert!(out.contains("FAIL:") && out.contains(text), "{why}: {out}");
+        assert!(
+            !out.contains("all model-gateway post-deploy checks passed"),
+            "{why}: {out}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

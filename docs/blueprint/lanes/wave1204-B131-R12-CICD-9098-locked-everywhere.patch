@@ -1,0 +1,560 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 818ec14a5..8e78d75ea 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -67,7 +67,7 @@ jobs:
+       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+         with:
+           workspaces: backend
+-      - run: cargo clippy --workspace --all-targets --all-features
++      - run: cargo clippy --locked --workspace --all-targets --all-features
+ 
+   # Four runners, each compiling a share of the test binaries. Run 953
+   # measured the whole suite on one runner: 13m05s to compile — 96
+@@ -193,7 +193,7 @@ jobs:
+       # vetoing fixture regressed is invisible if an earlier binary aborted
+       # the run before reaching it.
+       - name: this partition's tests, in parallel
+-        run: cargo nextest run ${{ matrix.packages }} --all-features --no-fail-fast
++        run: cargo nextest run --locked ${{ matrix.packages }} --all-features --no-fail-fast
+       # The schema compatibility gate (CICD-070). The suite above proves each
+       # fabric-bound body still has the shape its row in schemas.lock.json
+       # records, and that is a comparison of the tree with itself: a row
+@@ -217,7 +217,7 @@ jobs:
+         run: |
+           git fetch --no-tags --depth=1 origin "$BASE_SHA"
+           git show "$BASE_SHA:backend/crates/libs/qip-events/schemas.lock.json" > "$RUNNER_TEMP/base.lock.json"
+-          cargo run --quiet -p qip-cli --bin qip -- event-fabric schema-gate \
++          cargo run --locked --quiet -p qip-cli --bin qip -- event-fabric schema-gate \
+             --base "$RUNNER_TEMP/base.lock.json" \
+             --head crates/libs/qip-events/schemas.lock.json
+       # The tick replay and the performance suites' output, kept for 90 days
+@@ -230,7 +230,7 @@ jobs:
+       - name: replay and benchmark output
+         if: matrix.partition == 'acceptance'
+         shell: bash
+-        run: cargo test -p qip-acceptance --test tick_replay --test performance -- --nocapture 2>&1 | tee replay-bench.txt
++        run: cargo test --locked -p qip-acceptance --test tick_replay --test performance -- --nocapture 2>&1 | tee replay-bench.txt
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         if: ${{ !cancelled() && matrix.partition == 'acceptance' }}
+         with:
+@@ -263,7 +263,7 @@ jobs:
+         with:
+           workspaces: backend
+           cache-on-failure: true
+-      - run: cargo test --workspace --all-features --doc --no-fail-fast
++      - run: cargo test --locked --workspace --all-features --doc --no-fail-fast
+ 
+   # The simulation and performance gates (R12-CICD-7116, R12-CICD-7119),
+   # as jobs of their own so deploy.yml can require each by name. Both suites
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efcc9..e5f69195f 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -455,7 +455,7 @@ jobs:
+           workspaces: backend
+           cache-on-failure: true
+       - name: simulation engine and twin suites
+-        run: cargo test -p qip-acceptance --no-fail-fast --test arch_056_simulation_engine --test arch_042_twin_simulation
++        run: cargo test --locked -p qip-acceptance --no-fail-fast --test arch_056_simulation_engine --test arch_042_twin_simulation
+ 
+   paper-gate:
+     name: paper-trading boundary acceptance
+@@ -477,7 +477,7 @@ jobs:
+           workspaces: backend
+           cache-on-failure: true
+       - name: paper boundary and prod guard suites
+-        run: cargo test -p qip-acceptance --no-fail-fast --test paper_boundary --test arch_007_paper_boundary --test prod_guard
++        run: cargo test --locked -p qip-acceptance --no-fail-fast --test paper_boundary --test arch_007_paper_boundary --test prod_guard
+ 
+   # One image per deployed artefact. Four of the five are workspace binaries
+   # built from the one Dockerfile, so those four cannot drift apart.
+diff --git a/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs b/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
+index efbe06a0e..b7604f4bd 100644
+--- a/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
++++ b/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
+@@ -856,7 +856,8 @@ fn the_pipeline_runs_the_compatibility_gate_against_the_pull_requests_base_lock(
+         "BASE_SHA: ${{ github.event.pull_request.base.sha }}".to_string(),
+         "git fetch --no-tags --depth=1 origin \"$BASE_SHA\"".to_string(),
+         format!("git show \"$BASE_SHA:{lock}\" > \"$RUNNER_TEMP/base.lock.json\""),
+-        "cargo run --quiet -p qip-cli --bin qip -- event-fabric schema-gate \\".to_string(),
++        "cargo run --locked --quiet -p qip-cli --bin qip -- event-fabric schema-gate \\"
++            .to_string(),
+         "--base \"$RUNNER_TEMP/base.lock.json\" \\".to_string(),
+         "--head crates/libs/qip-events/schemas.lock.json".to_string(),
+     ] {
+diff --git a/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs b/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
+index 2be620d74..eae91ee53 100644
+--- a/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
++++ b/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
+@@ -122,7 +122,7 @@ fn crates_ci_tests(workflow: &str, candidates: &[&str]) -> Option<BTreeSet<Strin
+         .map(str::trim)
+         .collect();
+     let runs_the_matrix = job.iter().any(|line| {
+-        *line == "run: cargo nextest run ${{ matrix.packages }} --all-features --no-fail-fast"
++        *line == "run: cargo nextest run --locked ${{ matrix.packages }} --all-features --no-fail-fast"
+     });
+     if !runs_the_matrix {
+         return None;
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index a4619570a..4cf94aa9b 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -7110,8 +7110,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
+     let workflow = read(".github/workflows/ci.yml");
+     for gate in [
+         "cargo fmt --all --check",
+-        "cargo clippy --workspace --all-targets",
+-        "cargo test --workspace",
++        "cargo clippy --locked --workspace --all-targets",
++        "cargo test --locked --workspace",
+         "cargo build --workspace --release --locked",
+         "check-dependencies.sh",
+         "cargo audit",
+diff --git a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
+index 89d8513f0..70433948c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
++++ b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
+@@ -354,11 +354,11 @@ fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
+         ("format", "- run: cargo fmt --all --check"),
+         (
+             "lint",
+-            "- run: cargo clippy --workspace --all-targets --all-features",
++            "- run: cargo clippy --locked --workspace --all-targets --all-features",
+         ),
+         (
+             "doctest",
+-            "- run: cargo test --workspace --all-features --doc --no-fail-fast",
++            "- run: cargo test --locked --workspace --all-features --doc --no-fail-fast",
+         ),
+         (
+             "release-build",
+@@ -415,7 +415,7 @@ fn every_workspace_crate_is_tested_by_exactly_one_partition_of_the_test_job() {
+     );
+     assert!(
+         job.iter().any(|line| {
+-            line == "run: cargo nextest run ${{ matrix.packages }} --all-features --no-fail-fast"
++            line == "run: cargo nextest run --locked ${{ matrix.packages }} --all-features --no-fail-fast"
+         }),
+         "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
+     );
+@@ -638,9 +638,405 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
+     assert!(
+         lines.iter().any(|line| {
+             line.starts_with(
+-                "run: cargo test -p qip-acceptance --test tick_replay --test performance",
++                "run: cargo test --locked -p qip-acceptance --test tick_replay --test performance",
+             ) && line.contains("tee replay-bench.txt")
+         }),
+         "ci.yml's `test` job no longer runs tick_replay and performance into replay-bench.txt"
+     );
+ }
++
++// ---------------------------------------------------------------------------
++// R12-CICD-9098: every cargo build in CI and the Dockerfile passes --locked.
++// ---------------------------------------------------------------------------
++
++/// The cargo subcommands that resolve dependencies and so need `--locked`.
++/// `fmt`, `audit`, `deny` and `cyclonedx` are not here: they read a lockfile
++/// or a source tree and do not resolve anything, and `--locked` is not a flag
++/// of theirs. `update` is not here either, for the opposite reason: it exists
++/// to rewrite the lockfile, so the scan refuses any use of it outright rather
++/// than asking for a flag it cannot honour.
++///
++/// Scope: the workflows, the Dockerfile, and every `scripts/*.sh` a workflow
++/// names. The Makefile's developer targets (`make check` and friends) are out
++/// of scope: no workflow runs `make`, and they are what a person types
++/// locally, where re-resolving is the point of editing a manifest.
++const RESOLVING_SUBCOMMANDS: [&str; 23] = [
++    "build", "test", "clippy", "run", "check", "bench", "doc", "install", "nextest", "metadata",
++    "fetch", "vendor",
++    // cargo's one-letter aliases (`cargo b`, `cargo t`, ...) run the same
++    // commands, and a scan that knew only the long names read each of them
++    // as something that resolves nothing.
++    "b", "c", "d", "t", "r",
++    // The rest that resolve or rewrite: compile a single target, document one,
++    // package or publish (which build), list the tree, apply fixes.
++    "rustc", "rustdoc", "package", "publish", "tree", "fix",
++];
++
++/// Every `cargo` invocation in a workflow or Dockerfile that resolves
++/// dependencies and carries no `--locked`, as the segment's text.
++///
++/// The text is first reduced to the commands a shell or YAML folded scalar
++/// would run, because a line-by-line grep fails in exactly the shapes this
++/// repository uses: a Dockerfile's `\` continuation, a `run: >-` scalar whose
++/// command spans three lines, and `a && b` where only the first half carries
++/// the flag. Comment lines are dropped, and only tokens before a bare `--`
++/// count, since `cargo test -- --locked` hands the flag to the test binary
++/// and locks nothing.
++fn unlocked_cargo_invocations(text: &str) -> Vec<String> {
++    let lines: Vec<&str> = text
++        .lines()
++        .filter(|line| !line.trim_start().starts_with('#'))
++        .collect();
++    // Fold `run: >-` and `run: >` scalars and join `\` continuations.
++    let mut logical: Vec<String> = Vec::new();
++    let mut at = 0;
++    while at < lines.len() {
++        let line = lines[at];
++        let trimmed = line.trim_end();
++        let indent = line.len() - line.trim_start().len();
++        let mut current = trimmed.to_string();
++        at += 1;
++        if trimmed.ends_with(" >-") || trimmed.ends_with(" >") {
++            while at < lines.len()
++                && (lines[at].trim().is_empty()
++                    || lines[at].len() - lines[at].trim_start().len() > indent)
++            {
++                current.push(' ');
++                current.push_str(lines[at].trim());
++                at += 1;
++            }
++        }
++        while current.ends_with('\\') && at < lines.len() {
++            current.pop();
++            current.push(' ');
++            current.push_str(lines[at].trim());
++            at += 1;
++        }
++        logical.push(current);
++    }
++    let mut unlocked = Vec::new();
++    for command in logical {
++        let spaced = command
++            .replace("&&", "\n")
++            .replace("||", "\n")
++            .replace(['|', ';', '(', ')'], "\n");
++        for segment in spaced.lines() {
++            // Quotes are stripped so `bash -c "cargo build"` is read as the
++            // command it runs, not as a word that merely resembles one.
++            let tokens: Vec<&str> = segment
++                .split_whitespace()
++                .map(|token| token.trim_matches(|c| c == '"' || c == '\''))
++                .collect();
++            let Some(start) = tokens.iter().position(|token| *token == "cargo") else {
++                continue;
++            };
++            let mut rest = tokens[start + 1..].iter().copied().peekable();
++            // Everything cargo accepts before the subcommand: a toolchain
++            // override (`+nightly`), global flags (`-q`, `--offline`,
++            // `--locked`), and the global options that take the next token as
++            // their value. `--locked` given here locks the whole invocation.
++            let mut leading_locked = false;
++            while let Some(token) = rest.peek().copied() {
++                if token.starts_with('+') || token.starts_with('-') {
++                    rest.next();
++                    leading_locked |= token == "--locked";
++                    if matches!(token, "--config" | "-Z" | "-C" | "--color") {
++                        rest.next();
++                    }
++                } else {
++                    break;
++                }
++            }
++            let Some(subcommand) = rest.next() else {
++                continue;
++            };
++            if subcommand == "update" {
++                // `cargo update` exists to rewrite the lockfile and takes no
++                // meaningful `--locked`: any use in CI is a deliberate
++                // re-resolve, which is refused outright.
++                unlocked.push(segment.trim().to_string());
++                continue;
++            }
++            if !RESOLVING_SUBCOMMANDS.contains(&subcommand) {
++                continue;
++            }
++            let before_separator: Vec<&str> = rest.take_while(|token| *token != "--").collect();
++            // `cargo nextest --version` resolves nothing; only `run` does.
++            if subcommand == "nextest" && before_separator.first() != Some(&"run") {
++                continue;
++            }
++            if !leading_locked && !before_separator.contains(&"--locked") {
++                unlocked.push(segment.trim().to_string());
++            }
++        }
++    }
++    unlocked
++}
++
++/// GitHub runs a workflow from either extension, so the scan reads both. A
++/// scan of `.yml` alone is evaded by naming the file `.yaml`.
++fn is_workflow_file(path: &std::path::Path) -> bool {
++    path.extension()
++        .is_some_and(|extension| extension == "yml" || extension == "yaml")
++}
++
++/// The failure this prevents: a build that re-resolves dependencies. Without
++/// `--locked` cargo rewrites `Cargo.lock` when it disagrees with a manifest
++/// and carries on, so CI compiles a dependency set nobody reviewed, and the
++/// ADR 0109 allow-list was checked against a different one. It had already
++/// happened by omission: five `ci.yml` steps and two `deploy.yml` gates ran
++/// without the flag while the release build and the Dockerfile had it.
++///
++/// Mutation: delete `--locked` from any one cargo step of ci.yml, from the
++/// continued line in the Dockerfile, or from either deploy.yml gate; each
++/// fails this test naming the step.
++#[test]
++fn every_cargo_build_test_clippy_run_and_nextest_step_in_ci_yml_passes_locked() {
++    let mut files = vec![
++        ".github/workflows/ci.yml".to_string(),
++        ".github/workflows/deploy.yml".to_string(),
++        "infrastructure/docker/Dockerfile".to_string(),
++    ];
++    // Any other workflow is scanned too, so a new one cannot skip the rule.
++    let workflows = repo_root().join(".github/workflows");
++    for entry in std::fs::read_dir(&workflows).expect("workflows directory") {
++        let path = entry.expect("directory entry").path();
++        if is_workflow_file(&path) {
++            let relative = format!(
++                ".github/workflows/{}",
++                path.file_name().expect("file name").to_string_lossy()
++            );
++            if !files.contains(&relative) {
++                files.push(relative);
++            }
++        }
++    }
++    // The scripts the workflows run are CI too.
++    let mut scripts: Vec<String> = Vec::new();
++    for file in &files {
++        for word in read(file).split(|c: char| !(c.is_ascii_alphanumeric() || "/._-".contains(c))) {
++            if word.starts_with("scripts/")
++                && word.ends_with(".sh")
++                && !scripts.iter().any(|known| known == word)
++                && repo_root().join(word).is_file()
++            {
++                scripts.push(word.to_string());
++            }
++        }
++    }
++    assert!(
++        scripts
++            .iter()
++            .any(|name| name == "scripts/check-dependencies.sh"),
++        "premise: the workflows' scripts were found, got {scripts:?}"
++    );
++    files.extend(scripts);
++    let mut unlocked = Vec::new();
++    for file in &files {
++        for command in unlocked_cargo_invocations(&read(file)) {
++            unlocked.push(format!("{file}: {command}"));
++        }
++    }
++    assert!(
++        unlocked.is_empty(),
++        "cargo invocations that resolve dependencies without --locked: {unlocked:#?}"
++    );
++    // Premise: the scan saw the invocations it exists for, and did not pass
++    // because it parsed none.
++    for (file, needle) in [
++        (".github/workflows/ci.yml", "cargo clippy --locked"),
++        (".github/workflows/ci.yml", "cargo nextest run --locked"),
++        (".github/workflows/ci.yml", "cargo run --locked"),
++        (
++            ".github/workflows/deploy.yml",
++            "cargo test --locked -p qip-acceptance",
++        ),
++        (
++            "infrastructure/docker/Dockerfile",
++            "cargo build --release --locked",
++        ),
++    ] {
++        assert!(
++            read(file).contains(needle),
++            "premise: {file} no longer holds `{needle}`"
++        );
++    }
++}
++
++/// The scanner itself, driven over the shapes it exists to catch. A scan that
++/// misses a continued line or the second half of `&&` passes the real files
++/// forever, so each shape is a case here.
++///
++/// Mutation: make the scan ignore tokens after `&&` (drop the `&&` replace) or
++/// stop joining `\` continuations; skip the `+toolchain` / option tokens;
++/// stop stripping quotes. The matching case below fails each.
++#[test]
++fn the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms() {
++    let found = |text: &str| unlocked_cargo_invocations(text).len();
++    assert_eq!(
++        found("      - run: cargo build --release"),
++        1,
++        "plain unlocked"
++    );
++    assert_eq!(
++        found("      - run: cargo build --release --locked"),
++        0,
++        "locked"
++    );
++    assert_eq!(
++        found("  && cargo build --release \\\n     --bin \"$BINARY\""),
++        1,
++        "an unlocked build spread over a continued line"
++    );
++    assert_eq!(
++        found("  && cargo build --release \\\n     --locked --bin x"),
++        0,
++        "the flag on the continuation counts"
++    );
++    assert_eq!(
++        found("      - run: cargo test --locked -p a && cargo test -p b"),
++        1,
++        "the second half of && is its own invocation"
++    );
++    assert_eq!(
++        found(
++            "      - run: >-\n          cargo test --locked -p a\n          && cargo test -p b\n"
++        ),
++        1,
++        "a folded scalar's second command"
++    );
++    assert_eq!(
++        found("      - run: cargo test -p a -- --locked"),
++        1,
++        "--locked after -- belongs to the test binary and locks nothing"
++    );
++    assert_eq!(
++        found("      - run: cargo nextest run -p a --no-fail-fast"),
++        1,
++        "nextest run is unlocked"
++    );
++    assert_eq!(
++        found("          cargo nextest --version"),
++        0,
++        "nextest --version resolves nothing"
++    );
++    assert_eq!(
++        found("      # cargo build --release"),
++        0,
++        "a comment is not a step"
++    );
++    assert_eq!(
++        found("      - run: cargo fmt --all --check"),
++        0,
++        "fmt resolves nothing"
++    );
++    assert_eq!(
++        found("      - run: cargo -q build"),
++        1,
++        "a global flag before the subcommand"
++    );
++    assert_eq!(
++        found("      - run: cargo --offline test"),
++        1,
++        "a long global flag"
++    );
++    assert_eq!(
++        found("      - run: bash -c \"cargo build\""),
++        1,
++        "a build inside bash -c, behind a quote"
++    );
++    assert_eq!(
++        found("      - run: bash -c 'cargo build --locked'"),
++        0,
++        "locked inside quotes"
++    );
++    assert_eq!(
++        found("      - run: cargo +nightly build"),
++        1,
++        "a toolchain override"
++    );
++    assert_eq!(
++        found("      - run: cargo +nightly build --locked"),
++        0,
++        "locked after +toolchain"
++    );
++    assert_eq!(
++        found("      - run: cargo --locked build"),
++        0,
++        "--locked before the subcommand locks it"
++    );
++    assert_eq!(
++        found("      - run: cargo --config net.offline=true build"),
++        1,
++        "--config's value is not the subcommand"
++    );
++    assert_eq!(
++        found("      - run: cargo -Z unstable-options build"),
++        1,
++        "-Z's value is not the subcommand"
++    );
++    for (alias, line) in [
++        ("b", "cargo b"),
++        ("t", "cargo t -p a"),
++        ("r", "cargo r"),
++        ("c", "cargo c"),
++        ("d", "cargo d"),
++    ] {
++        assert_eq!(
++            found(&format!("      - run: {line}")),
++            1,
++            "`cargo {alias}` is an alias that resolves, and is read as one"
++        );
++    }
++    assert_eq!(
++        found("      - run: cargo t --locked"),
++        0,
++        "an alias with --locked"
++    );
++    assert_eq!(
++        found("      - run: cargo b --locked"),
++        0,
++        "another alias with --locked"
++    );
++    for command in ["rustc", "rustdoc", "package", "publish", "tree", "fix"] {
++        assert_eq!(
++            found(&format!("      - run: cargo {command}")),
++            1,
++            "`cargo {command}` resolves and is read as doing so"
++        );
++    }
++    assert_eq!(found("      - run: cargo metadata"), 1, "metadata resolves");
++    assert_eq!(
++        found("      - run: cargo fetch --locked"),
++        0,
++        "fetch locked"
++    );
++    assert_eq!(found("      - run: cargo vendor"), 1, "vendor resolves");
++    assert_eq!(
++        found("      - run: cargo update"),
++        1,
++        "update is refused outright"
++    );
++    assert_eq!(
++        found("      - run: cargo audit --version >/dev/null 2>&1 || cargo install cargo-audit"),
++        1,
++        "the right-hand side of || is its own invocation"
++    );
++}
++
++/// The workflow scan reads both extensions GitHub runs, and nothing else.
++///
++/// Mutation: drop `|| extension == "yaml"` from `is_workflow_file`; the first
++/// case fails.
++#[test]
++fn the_workflow_scan_reads_yml_and_yaml_files_and_nothing_else() {
++    use std::path::Path;
++    assert!(is_workflow_file(Path::new(".github/workflows/ci.yml")));
++    assert!(
++        is_workflow_file(Path::new(".github/workflows/extra.yaml")),
++        "a .yaml workflow is evaded by a scan of .yml alone"
++    );
++    assert!(!is_workflow_file(Path::new(".github/workflows/README.md")));
++    assert!(!is_workflow_file(Path::new(".github/workflows/notes.txt")));
++    assert!(!is_workflow_file(Path::new(".github/workflows/ci.yml.bak")));
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
+index 678bf29f1..ee5e608a6 100644
+--- a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
++++ b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
+@@ -309,7 +309,7 @@ fn prod_is_refused_on_every_trigger_by_deploy_and_infra() {
+         if named == "paper-gate" {
+             assert!(
+                 job.contains(
+-                    "        run: cargo test -p qip-acceptance --no-fail-fast --test paper_boundary \
++                    "        run: cargo test --locked -p qip-acceptance --no-fail-fast --test paper_boundary \
+                      --test arch_007_paper_boundary --test prod_guard\n"
+                 ),
+                 "`paper-gate` no longer runs the paper boundary and prod guard suites"

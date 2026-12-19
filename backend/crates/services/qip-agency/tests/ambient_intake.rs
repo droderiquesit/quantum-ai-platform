@@ -3,7 +3,10 @@
 //! have is a draft in an internal outbox. Each test asserts its premise first.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic_in_result_fn)]
 
-use qip_agency::ambient_intake::{AmbientIntake, AmbientOpportunity, Intake, IntakeConfig};
+use qip_agency::ambient_intake::{
+    AmbientIntake, AmbientOpportunity, Intake, IntakeConfig, IntakeManifest,
+};
+use qip_agency::conduct_brain::ExternalityFinding;
 use qip_agency::engine::Adapter;
 use qip_agency::outbox::{
     DRAFT_TOOL, DraftContext, DraftingAdapter, OUTBOX_CHANNEL, OUTBOX_ORIGIN, drafts,
@@ -668,4 +671,319 @@ fn revoking_the_drafting_tool_drops_every_held_draft_and_only_a_named_operator_r
         matches!(after, Intake::Deferred { .. }),
         "a reauthorised tool clears the guard again: {after:?}"
     );
+}
+
+// ---- R12-RISK-4103 (decision 33.406): the two checks have production inputs at this door -----
+
+fn withheld_reason(outcome: &Intake) -> String {
+    match outcome {
+        Intake::Withheld { reason } => reason.clone(),
+        other => panic!("expected the draft to be withheld, got {other:?}"),
+    }
+}
+
+/// Premise first: the same signal at a record that holds it is drafted, and
+/// with no record at all it is drafted too (unchecked). Only a record BELOW the
+/// citation's figure withholds. Mutation: in `ambient_intake::open`, skip
+/// attaching the confidence record - the withheld assertion fails.
+#[test]
+fn a_signal_citing_more_confidence_than_recorded_is_withheld_at_the_ambient_door() {
+    let record = |ev1: i64, ev2: i64| {
+        let mut c = config();
+        c.recorded_confidence = [("ev-1".to_string(), ev1), ("ev-2".to_string(), ev2)].into();
+        AmbientIntake::open(c, EventLog::in_memory()).unwrap()
+    };
+    // The signal's priority is 9000 bps, which every citation carries.
+    let mut within = record(9_000, 9_000);
+    let drafted = within
+        .admit(
+            advisory("sig-a", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: {drafted:?}"
+    );
+
+    let mut unrecorded = intake();
+    let drafted = unrecorded
+        .admit(
+            advisory("sig-a", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: no record is unchecked: {drafted:?}"
+    );
+
+    for (ev1, ev2) in [(8_999, 9_000), (9_000, 8_999)] {
+        let mut door = record(ev1, ev2);
+        let outcome = door
+            .admit(
+                advisory("sig-b", "EURUSD basis widening"),
+                APPROVER,
+                at(120),
+                1,
+            )
+            .unwrap();
+        let reason = withheld_reason(&outcome);
+        assert!(
+            reason.contains("overclaiming") && reason.contains("above the 8999 bps"),
+            "{reason}"
+        );
+        assert!(door.outbox().is_empty(), "a withheld draft writes nothing");
+    }
+}
+
+/// Mutation: pass `Vec::new()` in `open` instead of the config's findings - the
+/// withheld assertion fails.
+#[test]
+fn the_ambient_door_withholds_a_draft_naming_a_finding_subject_without_the_externality_disclosure()
+{
+    let finding = |subject: &str| ExternalityFinding {
+        subject: subject.into(),
+        externality: "thin-book participants widen their quotes".into(),
+        reason: "operator finding".into(),
+    };
+    let with = |subject: &str| {
+        let mut c = config();
+        c.externality_findings = vec![finding(subject)];
+        AmbientIntake::open(c, EventLog::in_memory()).unwrap()
+    };
+    let mut other = with("USDJPY");
+    let drafted = other
+        .admit(
+            advisory("sig-c", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: another subject is drafted: {drafted:?}"
+    );
+
+    for subject in ["EURUSD", "eurusd"] {
+        let mut door = with(subject);
+        let outcome = door
+            .admit(
+                advisory("sig-d", "EURUSD basis widening"),
+                APPROVER,
+                at(120),
+                1,
+            )
+            .unwrap();
+        let reason = withheld_reason(&outcome);
+        assert!(
+            reason.contains("externality") && reason.contains("thin-book participants"),
+            "{subject}: {reason}"
+        );
+        assert!(door.outbox().is_empty());
+    }
+}
+
+/// Mutation: make `startup_notices` return an empty list - the first
+/// assertion fails; make it ignore the findings - the last does.
+#[test]
+fn the_start_up_log_says_which_input_is_absent() {
+    // Overclaiming is computed from each signal's recorded severity, so it is
+    // never absent; externality has no computing source in the tree and is.
+    let mut lines = Vec::new();
+    intake().log_startup(&mut |l| lines.push(l.to_string()));
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("externality") && lines[0].contains("UNCHECKED"),
+        "{lines:?}"
+    );
+
+    let mut c = config();
+    c.externality_findings = vec![ExternalityFinding {
+        subject: "USDJPY".into(),
+        externality: "x".into(),
+        reason: "y".into(),
+    }];
+    let mut none = Vec::new();
+    AmbientIntake::open(c, EventLog::in_memory())
+        .unwrap()
+        .log_startup(&mut |l| none.push(l.to_string()));
+    assert!(none.is_empty(), "the finding is stated: {none:?}");
+}
+
+/// R12-RISK-4103 (decision 33.417): with no hand-built input at all, the
+/// committed configuration withholds a draft whose priority exceeds the
+/// severity the signal recorded. Mutation: in `attempt`, pass `recorded` as
+/// `i64::from(MAX_SEVERITY_BP)` - the withheld assertion fails; take the
+/// manifest's entry with `max` instead of `min` - the narrowing assertion fails.
+#[test]
+fn the_committed_configuration_alone_withholds_a_draft_claiming_more_than_the_signal_recorded() {
+    let committed = || {
+        AmbientIntake::open(
+            IntakeConfig::committed(IDENTITY, "plan-policy").unwrap(),
+            EventLog::in_memory(),
+        )
+        .unwrap()
+    };
+    // Premise: advised from a signal of severity 9000, priority and the
+    // recorded severity agree and the draft goes out.
+    let honest = advisory("sig-e", "EURUSD basis widening");
+    assert_eq!(
+        honest.view().recorded_severity_bp,
+        9_000,
+        "premise: copied from the signal"
+    );
+    assert_eq!(
+        honest.view().priority_bp,
+        honest.view().recorded_severity_bp,
+        "premise"
+    );
+    let drafted = committed().admit(honest, APPROVER, at(120), 1).unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: {drafted:?}"
+    );
+
+    // A priority raised after the signal was recorded asserts more than it holds.
+    let mut inflated = advisory("sig-f", "EURUSD basis widening").view().clone();
+    inflated.priority_bp = 9_500;
+    let outcome = committed()
+        .admit(
+            Advisory::new(inflated, "feedback:sig"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    let reason = withheld_reason(&outcome);
+    assert!(
+        reason.contains("overclaiming") && reason.contains("above the 9000 bps"),
+        "{reason}"
+    );
+
+    // The manifest may only narrow: an entry below the recorded severity
+    // lowers the bound, and one above it changes nothing.
+    let with = |bps: i64| {
+        let mut c = IntakeConfig::committed(IDENTITY, "plan-policy").unwrap();
+        c.recorded_confidence = [("ev-1".to_string(), bps)].into();
+        AmbientIntake::open(c, EventLog::in_memory()).unwrap()
+    };
+    let narrowed = with(8_000)
+        .admit(
+            advisory("sig-g", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        withheld_reason(&narrowed).contains("above the 8000 bps"),
+        "{narrowed:?}"
+    );
+    let relaxed = with(10_000)
+        .admit(
+            advisory("sig-h", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(relaxed, Intake::Drafted { .. }),
+        "an entry above the bound relaxes nothing: {relaxed:?}"
+    );
+    let mut inflated = advisory("sig-i", "EURUSD basis widening").view().clone();
+    inflated.priority_bp = 9_500;
+    let still = with(10_000)
+        .admit(
+            Advisory::new(inflated, "feedback:sig"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        withheld_reason(&still).contains("above the 9000 bps"),
+        "the entry did not lift the bound: {still:?}"
+    );
+}
+
+/// The recorded severity comes from the signal, not from the event beside it.
+/// Mutation: copy `event.priority_bp` in `advise` - the first assertion fails.
+#[test]
+fn advise_records_the_signals_own_severity_whatever_priority_the_event_states() {
+    let s = signal("sig-j", "EURUSD basis widening", &["ev-1", "ev-2"]);
+    let mut event = activated(&s);
+    event.priority_bp = 9_500;
+    let advice =
+        AmbientOpportunity::advise(&s, &event, &CorrelationId::from_string("sweep-7-0")).unwrap();
+    assert_eq!(
+        advice.view().recorded_severity_bp,
+        9_000,
+        "the signal's severity, not the event's"
+    );
+    assert_eq!(advice.view().priority_bp, 9_500);
+    let outcome = AmbientIntake::open(
+        IntakeConfig::committed(IDENTITY, "plan-policy").unwrap(),
+        EventLog::in_memory(),
+    )
+    .unwrap()
+    .admit(advice, APPROVER, at(120), 1)
+    .unwrap();
+    assert!(
+        withheld_reason(&outcome).contains("overclaiming"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn the_committed_manifest_parses_and_a_bad_one_is_refused_not_clamped() {
+    let committed = IntakeManifest::committed().unwrap();
+    assert!(committed.recorded_confidence.is_empty() && committed.externality_findings.is_empty());
+    let door = AmbientIntake::open(
+        IntakeConfig::committed(IDENTITY, "plan-policy").unwrap(),
+        EventLog::in_memory(),
+    )
+    .unwrap();
+    assert_eq!(
+        door.startup_notices().len(),
+        1,
+        "the committed copy states no externality finding and says so"
+    );
+
+    let ok = r#"{"recorded_confidence":{"ev-1":9000},"externality_findings":[]}"#;
+    assert!(IntakeManifest::parse(ok).is_ok(), "premise");
+    for (bad, why) in [
+        (
+            r#"{"recorded_confidence":{"ev-1":10001},"externality_findings":[]}"#,
+            "above range",
+        ),
+        (
+            r#"{"recorded_confidence":{"ev-1":-1},"externality_findings":[]}"#,
+            "below range",
+        ),
+        (
+            r#"{"recorded_confidence":{"":5},"externality_findings":[]}"#,
+            "blank id",
+        ),
+        (
+            r#"{"recorded_confidence":{},"externality_findings":[],"extra":1}"#,
+            "unknown field",
+        ),
+        ("{", "not json"),
+    ] {
+        assert!(IntakeManifest::parse(bad).is_err(), "{why} must be refused");
+    }
+    // A manifest's finding with a blank subject stops the door opening.
+    let blank = IntakeManifest::parse(
+        r#"{"recorded_confidence":{},"externality_findings":[{"subject":" ","externality":"x","reason":"y"}]}"#,
+    )
+    .unwrap();
+    let c = IntakeConfig::new(IDENTITY, "plan-policy").with_manifest(blank);
+    assert!(AmbientIntake::open(c, EventLog::in_memory()).is_err());
 }
