@@ -10222,3 +10222,91 @@ fn the_module_check_resolves_an_integration_test_or_bin_file_as_its_own_crate_ro
         "a module file in src/tests/ was treated as a crate root"
     );
 }
+
+/// R12-CICD-9072 (decision 17): the role-and-model patch applies after the
+/// lane-manifest patch and not before it, and what it leaves is a guard that
+/// requires both trailers once the policy's instant is set, nine agent files
+/// that pin a model, and a reviewer on a model no coder runs on.
+///
+/// The failure this prevents: the patch is built on a tree where the
+/// lane-manifest patch has already landed (its `at()` fixture and the
+/// committed-policy test are edited by hunks that sit on that patch's text),
+/// so applied the other way round it fails, and applied to the bare tree it
+/// would leave the committed-policy test refusing for the wrong reason. The
+/// guard's own test for the new refusal is run in the scratch tree.
+///
+/// Mutation: change the second patch's context so it no longer follows the
+/// first (the apply step fails); or make `code-reviewer` pin the coders' model
+/// in the patch (the model assertion fails).
+#[test]
+fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before() {
+    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
+    const ROLE_MODEL: &str =
+        "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
+    let release = Scratch::applying(&[LANE_MANIFEST, ROLE_MODEL]);
+    let guard = release.read("scripts/agent-guard.mjs");
+    assert!(
+        guard.contains("carry no Agent-Role trailer")
+            && guard.contains("carry no Agent-Model trailer, so a reviewer's independence"),
+        "premise: the guard carries the two new refusals"
+    );
+    let model = |agent: &str| {
+        release
+            .read(&format!(".claude/agents/{agent}.md"))
+            .lines()
+            .find_map(|line| line.strip_prefix("model:").map(|m| m.trim().to_string()))
+            .unwrap_or_else(|| panic!("{agent} pins no model"))
+    };
+    let reviewer = model("code-reviewer");
+    for coder in [
+        "backend-engineer",
+        "cloud-platform-engineer",
+        "data-ai-engineer",
+        "frontend-engineer",
+        "sre-release-engineer",
+        "technical-writer",
+        "test-engineer",
+        "ux-designer",
+    ] {
+        assert_ne!(
+            model(coder),
+            reviewer,
+            "{coder} runs on the reviewer's model"
+        );
+    }
+    assert_ne!(
+        model("security-engineer"),
+        reviewer,
+        "the distinct-models test's pair is the same"
+    );
+    // The guard's own test for the refusal passes on the applied tree.
+    let mut node = std::process::Command::new("node");
+    node.current_dir(&release.dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .args([
+            "--test",
+            "--test-name-pattern",
+            "no role or no model trailer",
+            "scripts/agent-guard.test.mjs",
+        ]);
+    let run = node.output().expect("node runs");
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        out.contains("# pass 1") && out.contains("# fail 0"),
+        "the guard's new test does not pass on the applied tree:\n{out}"
+    );
+    // The order is forced: with the second patch on, the first can no longer
+    // be taken back out, because the second edited lines that only exist
+    // under it. (Checking the second against a bare tree would also fail for
+    // a missing file, which proves nothing about the order.)
+    let lane = repository_root().join(LANE_MANIFEST).display().to_string();
+    assert!(
+        !git(&release.dir, &["apply", "--check", "-R", &lane]),
+        "the lane-manifest patch can be reversed under the role-and-model patch"
+    );
+    let role = repository_root().join(ROLE_MODEL).display().to_string();
+    assert!(
+        git(&release.dir, &["apply", "--check", "-R", &role]),
+        "premise: the role-and-model patch is what sits on top and reverses cleanly"
+    );
+}

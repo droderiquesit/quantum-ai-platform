@@ -1131,6 +1131,153 @@
    "release_step_acts": [],
    "post_deploy_check": "",
    "decisions_proposed": []
+  },
+  {
+   "id": "R12-CICD-9072",
+   "claim": "STILL-PARTIAL",
+   "reason": "The patch makes Agent-Role and Agent-Model required on every non-merge agent commit at or after trailer_required_after (guard step 1d), pins the eight coder agents to claude-opus-5-5, moves code-reviewer to claude-haiku-4-5-20251001 (the one listed model neither the coders nor security-engineer use) and adds a reviewer-against-coder acceptance test. The switch itself (trailer_required_after) is still the 9083 placeholder, and decision 16's two preconditions have not landed.",
+   "code": [
+    "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (12 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, nine .claude/agents files)"
+   ],
+   "tests": [
+    "agent-guard.test.mjs: after the policy's trailer instant, an agent commit with no role or no model trailer is refused (full file with 9083 applied: pass 45, fail 1, the one failure being the sequence test that re-applies 9083 on a tree that already holds it)",
+    "cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on",
+    "release_step_patches::the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before"
+   ],
+   "mutations": [
+    {
+     "change": "guard: `false &&` on the noModel refusal",
+     "failed": "agent-guard.test.mjs new test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "guard: `false &&` on the noRole refusal",
+     "failed": "same test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "guard: `>` for `>=` at the instant",
+     "failed": "same test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "guard: merge-commit exemption removed",
+     "failed": "same test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "delete ux-designer's model line",
+     "failed": "cicd_gates: coder ux-designer pins no model in its frontmatter",
+     "restored": true
+    },
+    {
+     "change": "code-reviewer set back to claude-opus-5-5",
+     "failed": "cicd_gates: reviewer code-reviewer runs on claude-opus-5-5, which a coder agent also runs on",
+     "restored": true
+    },
+    {
+     "change": "patch pins code-reviewer to the coders' model",
+     "failed": "release_step_patches chain test: backend-engineer runs on the reviewer's model",
+     "restored": true
+    },
+    {
+     "change": "patch guard refusal text changed",
+     "failed": "chain test premise: the guard carries the two new refusals",
+     "restored": true
+    }
+   ],
+   "remaining": "Set trailer_required_after (9083's apply) and decision 16's two preconditions; the owner applies the .claude/agents hunk.",
+   "waits_on": "the release step and decision 16",
+   "release_step_acts": [
+    "apply l6-cicd-9072-role-model-trailers-protected.patch after l6-cicd-9083-lane-manifest.patch"
+   ],
+   "post_deploy_check": "",
+   "decisions_proposed": [
+    "The reviewer lands on the smallest listed model because the list holds three and the ruling excludes the coders' and security-engineer's. If the owner wants a stronger reviewer, widen the list in cicd_gates.rs (a newer model) or move the coders; recommended restrictive choice: keep the ruling as written."
+   ]
+  },
+  {
+   "id": "R12-CICD-8030",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "scripts/validate-attestations.sh now reads quoted and space-before-colon images keys, a bare dash entry, a byte-order mark before the first key, CRLF and quoted newTag/digest/name keys, and refuses a top-level key that reads as images in a spelling it cannot parse (another case, a complex key, an escape in quotes). The sign-step, validation and CI-job checks are behavioural: the signing step's own script is run against a stub gcloud, the policy module's match-all refusal is planned (8 tftest runs), and the CI job is read as a job and its command run. TO-PIN: the script has --deploy <env>, which refuses TO-PIN in the overlays a deploy of that environment reads, and a patch wires it into infra.yml's apps action.",
+   "code": [
+    "scripts/validate-attestations.sh",
+    "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (6 new tests)",
+    "infrastructure/terraform/modules/binaryauthorization/tests/exempt-patterns.tftest.hcl and .terraform.lock.hcl",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch (infra.yml step, its agent-guard pin, apps_overlay_gate.rs)"
+   ],
+   "tests": [
+    "cicd_102_attestation_check: 27 passed",
+    "terraform test in modules/binaryauthorization: Success! 8 passed, 0 failed",
+    "apps_overlay_gate (with the patch applied): 1 passed",
+    "release_step_patches: the sequence test passes with the patch on the list"
+   ],
+   "mutations": [
+    {
+     "change": "BOM strip made a no-op",
+     "failed": "a_tag_only_image_is_refused_in_every_spelling...: premise: the image was not read",
+     "restored": true
+    },
+    {
+     "change": "old unquoted images pattern restored",
+     "failed": "same test, quoted-key cases",
+     "restored": true
+    },
+    {
+     "change": "bare-dash rule disabled",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "quoted newTag key pattern replaced by the unquoted one",
+     "failed": "same test: quoted newTag and digest keys: a tag-only image passed",
+     "restored": true
+    },
+    {
+     "change": "CRLF strip removed",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "unreadable top-level key rule disabled",
+     "failed": "a_top_level_key_that_reads_as_images_but_cannot_be_parsed_is_refused",
+     "restored": true
+    },
+    {
+     "change": "TO-PIN refusal disabled / reads_deploy matches every environment",
+     "failed": "a_to_pin_placeholder_is_refused_in_an_overlay_a_deploy_reads_and_only_there (both)",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml signs a tag; empty-digest exit dropped; existing-attestation check dropped",
+     "failed": "the_signing_step_run_against_a_stub_registry... (all three; the text test also failed on the first)",
+     "restored": true
+    },
+    {
+     "change": "ci.yml job given `if: false`; step given `|| true`",
+     "failed": "the_ci_job_that_runs_the_check_is_unconditional... (both); the old text test passed on `if: false`",
+     "restored": true
+    },
+    {
+     "change": "`true ||` in front of the exempt_image_patterns validation; the match-all list shortened",
+     "failed": "terraform test: a_bare_star_is_refused: Missing expected failure",
+     "restored": true
+    },
+    {
+     "change": "apps step: --deploy arguments removed / condition changed to up / always dev",
+     "failed": "apps_overlay_gate (each)",
+     "restored": true
+    }
+   ],
+   "remaining": "The infra.yml patch is protected (a person applies it). End-to-end admission refusal needs a deployment. test, stage and prod each still carry four TO-PIN images, so their apps dispatches are refused until vendor.yml/deploy.yml digests replace them. Hosted ci not run.",
+   "waits_on": "the release step and a deployment",
+   "release_step_acts": [
+    "apply wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch (last line of the workflow sequence)"
+   ],
+   "post_deploy_check": "an `apps` dispatch for an environment whose overlay still holds TO-PIN fails at the new step, naming the images",
+   "decisions_proposed": [
+    "TO-PIN ruling as stated by the orchestrator: a placeholder stays until an attested run's digest replaces it, and is refused in any overlay a deploy reads. Implemented at the apps action, where the overlay is applied; deploy.yml itself never reads the overlay, and refusing there would block the run that produces the digests."
+   ]
   }
  ],
  "gates": [
