@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 617,
-  "DEPLOY-READY": 45,
+  "BUILD": 616,
+  "DEPLOY-READY": 46,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -2291,7 +2291,7 @@
    "reason": "Decision 33 (33.192), 2026-12-10: Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "work": "Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r88 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r93 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -2370,6 +2370,22 @@
      "record mutations in docs/blueprint/lanes/wave1204-B136.json"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r93": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "5d1d4ee33",
+    "build_work": [
+     "independent_lane_deploy.rs joined_view and node-independence.mjs joinedView: also drop {} format placeholders, `+`, `.to_owned()`, `.to_string()`, `&`, `format!(`, `stringify!(`, and decode \\xNN and \\u{..} escapes before matching; or refuse any non-literal string construction (format!/stringify!/+ on literals) in node src with a named error",
+     "Add tests the_scan_sees_a_brain_name_built_with_format_or_plus_or_escapes in independent_lane_deploy.rs and a matching case in scripts/game-day/node-independence.spec.mjs: cases format!(\"QIP_{}\", \"DEEPBRAIN_URL\"), \"QIP_DEEP\".to_owned() + \"BRAIN_URL\", \"\\x44EEPBRAIN\"",
+     "Mutation-verify: make each new rule a no-op and confirm the matching case fails; append each evading form to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails; restore byte-for-byte",
+     "Add a mutation of an adjacent behaviour: drop the Cargo.toml hash-mode file from NODE_FIXED_FILES / the Rust file list and confirm a test fails",
+     "Record mutations in docs/blueprint/lanes/wave1204-O92.json"
+    ],
+    "release_step_acts": [
+     "after build: apply node-enable-newyork-1-protected.patch (after B82 EXEC-5075 patch), bake image, dispatch infra.yml up for dev (33.192)",
+     "node scripts/game-day/node-independence.mjs --node <health url via IAP forward> once newyork-1 exists"
+    ]
    }
   },
   {
@@ -4132,11 +4148,11 @@
   {
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
-   "reason": "Round 3: STILL-PARTIAL by the orchestrator's own test (what remains is release acts plus one honest limit); every reader build item is done and proven. No grade edited. In my view the callers lens' build gaps are closed: the series patch applies after the apps patches, the harness reads a landed lane chain, the seed-list test applies in order, terraform ran, and the post-deploy script runs on dev's committed configuration without a publisher. What cannot be closed from the tree: the downlink (grant/policy/halt at the cell within one cycle plus one second) has no publisher in dev, so the proof reports it SKIPPED and does not claim it, and the halt is mutating. Release acts remain.",
-   "waits_on": "build lane (the reader_2026_12_19_r86 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Round 4 (514fe35b1) hardened the item-14 release patch tests: two rules that no committed file could violate now have fixtures and truth-table tests, the mesh-centre tftest and arms_the_spine_sender assertions were mutation-verified, the nine landed-tree failures were fixed so release_step_patches passes 47/0 on the branch and on a fresh full landing, and the downlink watch counts only the cell's own verified series. The lane gave no grade.",
+   "waits_on": "",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
-   "work": "Release acts in wave1210-release-step.md (token secrets and hash file, seed-list then release patch with node-enable, plan with execution_nodes_enabled false then true); ADR 0757 acceptance patch (decision 33.410); the downlink is proven only where a policy publisher runs.",
+   "work": "the keyed-spine release patch and mesh-token command apply at the release step; the stale t5-04 patch still fails 11 tests in both landed states; root config with every sequence patch landed fails on module scc reading an undeclared var.kms_protection_level (another patch's defect)",
    "reader_2026_12_11": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -4192,7 +4208,7 @@
      "Run mesh-spine.sh post-deploy."
     ]
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (f1999ab82)",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (514fe35)",
    "reader_2026_12_19_r86": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -9429,7 +9445,7 @@
    "id": "R12-RISK-4103",
    "class": "BUILD",
    "reason": "Overclaiming now has a computed input on the committed door: advise copies AmbientSignal::severity_bp (qip-contracts ambient.rs) into AmbientOpportunity::recorded_severity_bp, attempt builds a ConfidenceRecord of that bound per evidence id, and the committed manifest can only lower it (min). With IntakeConfig::committed and nothing hand-built a priority above the recorded severity is withheld. Externality is OPEN: no computing source for an externality exists anywhere in the tree (grep -rli externalit backend/crates finds only qip-agency's own files), so findings come from the operator's manifest only, the committed manifest states none, and the start-up notice says so.",
-   "waits_on": "",
+   "waits_on": "build lane (the reader_2026_12_19_r94 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Externality has no computing source: either a producer is built (not in the tree) or an operator states findings. Unforgeable recorded severity. Apps patch not applied.",
    "reclassified": "2026-12-19, wave 1204 lane B83 (6475bce)",
@@ -9458,6 +9474,33 @@
     ],
     "release_step_acts": [
      "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.333), once the build work above is done"
+    ]
+   },
+   "reader_2026_12_19_r93": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "5d1d4ee33",
+    "build_work": [
+     "No code or test is missing. Change the claim: RISK-4103 is READY TO RELEASE, not COMPLETE. COMPLETE is false while ambient_agency.rs:329 uses IntakeConfig::new and the ADR is unnumbered."
+    ],
+    "release_step_acts": [
+     "git apply wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch after --check (33.432: production door held shut)",
+     "number and accept ADR 0146 d6 amendment draft (33.255, 33.287)"
+    ]
+   },
+   "reader_2026_12_19_r94": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "df650e034",
+    "build_work": [
+     "Rewrite docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md: replace the '## State' section and the 'To be implemented in' line with what is built (three checks in qip-agency conduct_brain.rs, tests in tests/conduct_brain.rs and tests/ambient_intake.rs).",
+     "In the same draft, restate decision 3 (externality) as built: ExternalitySource/check_externality_computed, restrictive read when no producer, operator clearances narrow only; add that the ambient door writes no draft until a producer exists (33.425, 33.432) and does not author an externality disclosure (33.434).",
+     "Keep the 'What would make this wrong' caveat on overclaiming but align it with the built input (recorded severity for advised opportunities) after checking ambient_intake.rs."
+    ],
+    "release_step_acts": [
+     "git apply the B83 deep-brain patch after --check (33.432)",
+     "number and accept the ADR 0146 d6 amendment once the draft is corrected (33.255, 33.287)",
+     "cargo test -p qip-deepbrain --lib --test ambient_agency on patched tree"
     ]
    }
   },
@@ -10253,12 +10296,12 @@
   },
   {
    "id": "R12-SEC-9078",
-   "class": "BUILD",
-   "reason": "Not started in this lane. 33.270 asks for a gateway Cloud Run service with its own service account holding aiplatform.user, the worker losing its model-call right, refusal of unlisted provider-model pairs through the gateway, and a new ADR whose number is claimed in the shared index. That is a new service plus infrastructure, beyond this lane's remaining budget; ADR numbering is a release-step act under 33.287. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "work": "Gateway service (scripts/model-gateway.mjs served from a Cloud Run service behind the fleet's enable flag, min instances 0), its service account with aiplatform.user, the worker's aiplatform.user removed, tests that an unlisted provider-model pair and a custom base URL are refused through the gateway and that a direct worker call fails, ADR draft.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane O92's round 107, callers and tests lenses both upheld). Gate g87 on 5d1d4ee33 (touched every .rs): cargo fmt --all --check exit 0; cargo clippy -p qip-agency -p qip-acceptance --all-targets -D warnings exit 0; cargo test -p qip-agency and -p qip-acceptance --no-fail-fast: 307 test binaries, 2310 passed, 0 failed (includes post_deploy_scripts 13/0, independent_lane_deploy 12/0); node --test scripts/game-day/node-independence.spec.mjs: pass 15, fail 0.",
+   "work": "push gateway image by digest; apply fleet root with gateway_enabled = true; run one packet; run scripts/post-deploy/model-gateway.sh",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_19_r91 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)",
+   "waits_on": "deployment: push gateway image by digest; apply fleet root with gateway_enabled = true; run one packet; run scripts/post-deploy/model-gateway.sh",
+   "reclassified": "2026-12-19, reader pass on lane O92's round 107 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r89": {
     "callers": "UPHELD",
@@ -10293,6 +10336,11 @@
      "Run one packet with the gateway enabled",
      "Run scripts/post-deploy/model-gateway.sh"
     ]
+   },
+   "reader_2026_12_19_r93": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "5d1d4ee33"
    }
   },
   {
