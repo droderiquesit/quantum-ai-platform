@@ -10758,27 +10758,23 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
     const ROLE_MODEL: &str =
         "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
-    // The release lands the workflow sequence and then this patch, which is not
-    // on it (it changes no workflow). It sits after the credential-workflows
-    // patch, the last listed one that edits the guard's test file, so that is
-    // the chain: the sequence through that patch, then this one.
-    const CREDENTIAL_WORKFLOWS: &str =
-        "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+    // The patch changes `agent-boundary.yml` and is on the workflow sequence
+    // right after the credential-workflows patch, so the chain is the sequence
+    // through it: every patch that edits the guard's test file before it.
     let sequence = release_workflow_sequence();
     let at = sequence
         .iter()
-        .position(|patch| patch == CREDENTIAL_WORKFLOWS)
-        .expect("the credential-workflows patch is on the workflow sequence");
+        .position(|patch| patch == ROLE_MODEL)
+        .expect("the role-and-model patch is on the workflow sequence");
     assert!(
         sequence
             .iter()
             .position(|patch| patch == LANE_MANIFEST)
             .unwrap()
             < at,
-        "the lane-manifest patch is listed after the credential-workflows patch"
+        "the lane-manifest patch is listed after the role-and-model patch"
     );
-    let mut chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
-    chain.push(ROLE_MODEL);
+    let chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
     let release = Scratch::applying(&chain);
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
@@ -10814,6 +10810,15 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         model("security-engineer"),
         reviewer,
         "the two reviewing roles pin different models"
+    );
+    // The pull-request guard's workflow gives the guard the definitions: the
+    // checkout and the flag (`agent_boundary_agents` holds this on the applied
+    // tree; here the chain leaves both).
+    let boundary = release.read(".github/workflows/agent-boundary.yml");
+    assert!(
+        boundary.contains("            .claude/agents\n")
+            && boundary.contains("--agents .claude/agents"),
+        "the chain leaves agent-boundary.yml without the definitions or the flag"
     );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");

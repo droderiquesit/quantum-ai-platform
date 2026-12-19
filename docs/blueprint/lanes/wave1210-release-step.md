@@ -709,6 +709,7 @@ docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch
 docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch
 docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
+docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
@@ -1968,30 +1969,28 @@ fails if one is missing here.
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
-    (R12-CICD-9072, decisions 17 and 33.480), applied after
-    the whole workflow sequence above, or at the latest after
-    `l6-sec-9068-credential-workflows-protected.patch`, which follows
-    `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those two leave
-    in `scripts/agent-guard.test.mjs`. It changes no workflow, so it is not on
-    the list; the workflow sequence test reverses it first when a tree holds it. Twelve files in four groups: `scripts/agent-guard.mjs` (step
-    1a resolves each coder and reviewer role's model from its committed
+    (R12-CICD-9072, decisions 17, 33.480 and 33.495; on the workflow sequence
+    right after `l6-sec-9068-credential-workflows-protected.patch`, which
+    follows `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those
+    leave in `scripts/agent-guard.test.mjs`). Fourteen files: `scripts/agent-guard.mjs`
+    (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
-    a model with a coding role in it; there is no model trailer; step 1d
-    requires `Agent-Role` once `lane_manifest.trailer_required_after` is set),
-    its test, the acceptance test
-    `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
+    a model with a coding role in it; there is no model trailer; step 1d requires
+    `Agent-Role` once `lane_manifest.trailer_required_after` is set), its test,
+    the acceptance tests `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
     (and the old distinct-models test, now asserting the two reviewing roles pin
-    the same model), and the `.claude/agents` hunk, which the owner applies:
-    the eight coder agents pin a model and `code-reviewer` pins the one
-    `security-engineer` already uses. The guard reads the definitions from
-    `--agents <dir>` (default `.claude/agents` in the working directory); the
-    workflows' trusted checkout is `sparse-checkout: scripts`, so a workflow
-    that runs `change` must also check `.claude/agents` out and pass it, or the
-    guard refuses a change carrying both kinds of role ("no agent definitions
-    were given"). That workflow edit is a pinned-job change and is not in this
-    patch. The row closes only once decision 16's two preconditions land and
-    the switch is set; the instant is 9083's placeholder, replaced at that
-    apply.
+    the same model) and `agent_boundary_agents` (the pull-request guard's
+    workflow checks out `.claude/agents` and passes `--agents`; refused when
+    either is missing), `agent-boundary.yml` itself, and the `.claude/agents`
+    hunk, which the owner applies: the eight coder agents pin a model and
+    `code-reviewer` pins the one `security-engineer` already uses.
+    Decision 33.495 names the two preconditions: the owner applies the
+    `.claude/agents` hunk, and the workflow that runs the guard's `change` mode
+    checks the definitions out and passes `--agents` (this patch). Two things
+    stay release acts and are left as they are: `trailer_required_after` keeps
+    9083's placeholder until the apply commit's instant is written in the apply
+    commit, together with the committed round manifest (decision 33.320); and the
+    row closes only once both preconditions have landed and that instant is set.
 14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
     (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
     above): `infra.yml`'s `apps` action runs

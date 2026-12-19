@@ -705,23 +705,6 @@ test("every workflow patch in the release sequence keeps the pins true", async (
       copyFileSync(join(root, file), join(into, file));
     }
     execFileSync("git", ["init", "-q"], { cwd: into });
-    // Patches that edit files the listed ones edit but change no workflow, so
-    // are not on the list: a tree that holds one cannot reverse the listed
-    // patch beneath it. Each is reversed first, only if the tree holds it.
-    for (const companion of ["docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch"]) {
-      if (!existsSync(join(root, companion))) continue;
-      for (const file of readFileSync(join(root, companion), "utf8").matchAll(/^diff --git a\/(\S+) b\/\S+$/gm)) {
-        if (existsSync(join(root, file[1])) && !existsSync(join(into, file[1]))) {
-          mkdirSync(dirname(join(into, file[1])), { recursive: true });
-          copyFileSync(join(root, file[1]), join(into, file[1]));
-        }
-      }
-      try {
-        execFileSync("git", ["apply", "-R", join(root, companion)], { cwd: into, stdio: "ignore" });
-      } catch {
-        // not held: the tree is below it
-      }
-    }
     // A landed tree carries the instant the owner wrote in the apply commit
     // (decision 33.320) where the lane-manifest patch wrote its placeholder;
     // put the placeholder back so that patch reverses.

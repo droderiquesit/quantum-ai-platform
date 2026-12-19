@@ -1171,7 +1171,7 @@
    "claim": "STILL-PARTIAL",
    "reason": "Reworked to decision 33.480. No model trailer exists: the guard (step 1a) resolves each coder and reviewer role's model from its committed .claude/agents definition and refuses a change whose reviewing role shares a model with a coding role in it; a role it cannot resolve, or no definitions, is refused. Step 1d requires Agent-Role after trailer_required_after. The eight coders pin one model and code-reviewer pins the one security-engineer uses. The switch (trailer_required_after) is still 9083's placeholder, decision 16's preconditions have not landed, and the workflow that runs `change` does not yet check .claude/agents out.",
    "code": [
-    "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (12 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, nine .claude/agents files)"
+    "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (14 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, agent_boundary_agents.rs, agent-boundary.yml, nine .claude/agents files)"
    ],
    "tests": [
     "agent-guard.test.mjs (9083 under it, instant set, stand-in manifest): pass 45, fail 1 (the sequence test re-applying 9083 on a tree that holds it)",
@@ -1190,17 +1190,18 @@
      "restored": true
     }
    ],
-   "remaining": "Set trailer_required_after and decision 16's preconditions; the workflow that runs `agent-guard.mjs change` must check .claude/agents out and pass --agents (pinned job, not in this patch); the owner applies the .claude/agents hunk.",
+   "remaining": "Decision 33.495: the owner applies the .claude/agents hunk (precondition 1); trailer_required_after keeps 9083's placeholder until the apply commit's instant is written, with the committed round manifest (decision 33.320, release acts); the row closes once both preconditions have landed and that instant is set.",
    "waits_on": "the release step and decision 16",
    "release_step_acts": [
-    "apply l6-cicd-9072-role-model-trailers-protected.patch after the workflow sequence (at the latest after l6-sec-9068-credential-workflows-protected.patch)"
+    "apply l6-cicd-9072-role-model-trailers-protected.patch where the workflow sequence lists it, right after l6-sec-9068-credential-workflows-protected.patch (it now changes agent-boundary.yml, so it is a workflow patch)"
    ],
    "post_deploy_check": "",
    "decisions_proposed": [
     "The old CICD-021 test asserted code-reviewer and security-engineer pin distinct models; decision 33.480 pins them the same, so that test now asserts equality and independence is held between reviewers and coders."
    ],
    "round9_followup": {
-    "red_test_root_cause": "the node failure (the sequence test re-applying 9083) was a real defect in how the pieces fit, found by reproducing it: scripts/agent-guard.test.mjs is edited by 9083, 9068 and 9072, and 9072 (not a workflow patch, so not on the list) was built on 9083 alone. The sequence test unwinds the longest prefix of the listed patches the tree holds; with 9072's hunks on top, 9083 could not be reversed, so the test failed on any tree that held 9072. Putting 9072 on the list was refused by release_step_patches (the list holds workflow patches only). Fix: the sequence test reverses the non-workflow companion (9072) first when the tree holds it; 9072 is rebuilt on the stacked tree through 9068 and its loadRoleModels import moved inside its test so it adds no line other patches read as context; the Rust chain test applies the sequence through 9068 and then 9072. Checked in the landed state: all 29 listed patches then 9072 applied to the tree, the sequence test passes (pass 1, fail 0), and unwinds back to the tree."
+    "red_test_root_cause": "the node failure (the sequence test re-applying 9083) was a real defect in how the pieces fit, found by reproducing it: scripts/agent-guard.test.mjs is edited by 9083, 9068 and 9072, and 9072 (not a workflow patch, so not on the list) was built on 9083 alone. The sequence test unwinds the longest prefix of the listed patches the tree holds; with 9072's hunks on top, 9083 could not be reversed, so the test failed on any tree that held 9072. Putting 9072 on the list was refused by release_step_patches (the list holds workflow patches only). Fix: the sequence test reverses the non-workflow companion (9072) first when the tree holds it; 9072 is rebuilt on the stacked tree through 9068 and its loadRoleModels import moved inside its test so it adds no line other patches read as context; the Rust chain test applies the sequence through 9068 and then 9072. Checked in the landed state: all 29 listed patches then 9072 applied to the tree, the sequence test passes (pass 1, fail 0), and unwinds back to the tree.",
+    "workflow_33_495": "agent-boundary.yml (the workflow that runs `agent-guard.mjs change`) now sparse-checks-out scripts and .claude/agents from the default branch and passes --agents .claude/agents; the acceptance test agent_boundary_agents refuses a workflow lacking the checkout, lacking the flag, naming another directory, or keeping the old single-line checkout; four mutations (drop the checkout, drop the flag, wrong directory, the checker's own token) each failed it; the patch moved onto the workflow sequence (it changes a workflow), so the companion hack in the sequence test is removed and the sequence test replays it"
    }
   },
   {
