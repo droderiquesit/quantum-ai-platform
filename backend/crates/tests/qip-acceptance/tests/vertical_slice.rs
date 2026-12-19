@@ -113,6 +113,15 @@ fn platform() -> Result<Platform> {
     platform_with(PlatformConfig::default())
 }
 
+/// [`platform`] with every listed instrument's catalogue price observed as a
+/// close (R12-RISK-4096: an order on an instrument nothing has priced is
+/// refused). Kept apart because the no-market-data test needs none.
+fn priced_platform() -> Result<Platform> {
+    let mut platform = platform()?;
+    platform.observe_listed_closes(start());
+    Ok(platform)
+}
+
 /// A flat daily tape at 100, ending the day before `start()`, so the twin has
 /// history to estimate liquidity from and the first fill has a reference.
 fn history(days: i64) -> Vec<SensedRecord> {
@@ -995,7 +1004,7 @@ fn finding_g1_closed_the_ingestion_correlation_id_reaches_the_platform() -> Resu
     ));
     service.start(start())?;
     assert_eq!(service.poll_and_publish(&context, &mut bus, until)?, 1);
-    let mut platform = platform()?;
+    let mut platform = priced_platform()?;
     let report = bridge.flow(&mut bus, &context, &mut platform, until)?;
     assert_eq!(report.absorbed, 1, "premise: the bridge delivered the tick");
 

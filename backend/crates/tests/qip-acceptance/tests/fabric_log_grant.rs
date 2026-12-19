@@ -63,8 +63,19 @@ fn the_broker_has_one_spanner_grant_at_database_user_on_the_fabric_log_for_its_o
 /// hands it the committed bootstrap and the gcp listener, never a hand-typed
 /// address.
 ///
+/// Since decision 33.468 the root hands the broker the egress-proxy module's
+/// rendered bootstrap rather than reading the committed file itself, because
+/// the committed file carries the collector-host token and only the rendering
+/// substitutes or strips it. So the pin is in two halves: the root passes the
+/// module's output, and that output is the module's one reading of
+/// `infrastructure/egress/envoy.yaml`. This assertion read the root's old
+/// `file(...)` call until the integration gate failed on it.
+///
 /// Mutations: move the endpoint line out of the managed-log branch (second
-/// assertion), pass a literal address from the root (third).
+/// assertion), pass a literal address from the root (the endpoint pin), hand
+/// the broker the committed file again from the root (the root bootstrap pin),
+/// point the module's read at another bootstrap (the committed-file pin),
+/// publish something other than the rendering as the output (the output pin).
 #[test]
 fn the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch() {
     let template = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
@@ -87,7 +98,27 @@ fn the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch() {
         "the endpoint line is outside a managed-log branch"
     );
     assert!(template.contains("QIP_GCP_METADATA_SERVER=1"));
-    assert!(root.contains("egress_bootstrap = file(\"${path.module}/../egress/envoy.yaml\")"));
+    assert!(
+        root.contains("  egress_bootstrap = module.egress_proxy.bootstrap\n"),
+        "the broker must run the module's rendering, not a file the root reads"
+    );
+    let proxy = read("infrastructure/terraform/modules/egress-proxy/main.tf");
+    assert!(
+        proxy.contains("  committed = file(\"${path.module}/../../../egress/envoy.yaml\")\n"),
+        "the module's rendering must start from the committed bootstrap"
+    );
+    let outputs = read("infrastructure/terraform/modules/egress-proxy/outputs.tf");
+    let output_start = outputs
+        .find("output \"bootstrap\" {")
+        .expect("premise: the module publishes its rendering");
+    // The slice keeps the newline that closes the block's last line, so the
+    // value line can be matched whole rather than as a prefix of a longer one.
+    let output_end = output_start + outputs[output_start..].find("\n}\n").unwrap() + 1;
+    let output_block = &outputs[output_start..output_end];
+    assert!(
+        output_block.contains("  value       = local.bootstrap\n"),
+        "{output_block}"
+    );
     assert!(root.contains("egress_endpoint  = module.egress_proxy.endpoints[\"gcp\"]"));
     // Every zone already reaches the restricted Google APIs range on 443, the
     // one network path the proxy's upstream needs; no broker-specific range.

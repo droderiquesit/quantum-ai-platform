@@ -117,6 +117,16 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch" => {
             Some(&[B133_SPANNER_EGRESS])
         }
+        // R12-OBS-3118 (lane B133, decision 33.464): the exporter's variables
+        // sit beside the registry's and the warehouse's in the deep brain's
+        // manifest and catalogue, and name the Monitoring route the egress
+        // patches add.
+        "wave1204-B133-R12-OBS-3118-metrics-export-protected.patch" => Some(&[
+            B133_SPANNER_EGRESS,
+            B133_MONITORING_EGRESS,
+            B133_DEEPBRAIN_MANIFEST,
+            B133_WAREHOUSE_MANIFEST,
+        ]),
         // R12-DATA-8127 (lane B133): the warehouse variables follow the
         // registry's in the deep brain's environment block, whose
         // `QIP_GCP_ENDPOINT` pair they rely on.
@@ -8629,6 +8639,69 @@ fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
     );
 }
 
+const NODE_BOOK_OWNERSHIP: &str =
+    "docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch";
+const NODE_REPRICE_ADMISSION: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch";
+const NODE_LEDGER_LAG: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch";
+const NODE_UPLINK_OUTLOOK: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch";
+
+/// R12-EXEC-1067: the arming patch applies to the committed tree alone, and in
+/// the chain with the catalogue patch and lane B83's two apps patches, in either
+/// order. It did not apply alone: its `main.rs` hunk was written against the
+/// lines the catalogue patch adds, so a release that took it first, or took only
+/// it, stopped on a hunk failure nothing in CI named.
+///
+/// Mutation: re-anchor its `main.rs` hunk on the catalogue patch's
+/// `with_catalogue_authority` line - the alone case fails on the apply.
+#[test]
+fn the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours() {
+    let call = "qip_edge_node::book_ownership::armed(cell_config)";
+    let main = "backend/crates/apps/qip-edge-node/src/main.rs";
+    for chain in [
+        vec![NODE_BOOK_OWNERSHIP],
+        vec![NODE_CATALOGUE_AUTHORITY, NODE_BOOK_OWNERSHIP],
+        vec![NODE_BOOK_OWNERSHIP, NODE_CATALOGUE_AUTHORITY],
+        vec![
+            NODE_CATALOGUE_AUTHORITY,
+            NODE_BOOK_OWNERSHIP,
+            NODE_REPRICE_ADMISSION,
+            NODE_LEDGER_LAG,
+            NODE_UPLINK_OUTLOOK,
+        ],
+        vec![
+            NODE_UPLINK_OUTLOOK,
+            NODE_LEDGER_LAG,
+            NODE_REPRICE_ADMISSION,
+            NODE_BOOK_OWNERSHIP,
+            NODE_CATALOGUE_AUTHORITY,
+        ],
+    ] {
+        let release = Scratch::applying(&chain);
+        let text = release.read(main);
+        assert!(
+            text.contains(call),
+            "premise: the arming call is in main.rs after {chain:?}"
+        );
+        // Exactly once, and inside `cell_configuration`, where `run` and `replay`
+        // both read it.
+        assert_eq!(text.matches(call).count(), 1, "{chain:?}");
+        let start = text
+            .find("fn cell_configuration(config: &NodeConfig)")
+            .expect("premise: main.rs defines cell_configuration");
+        let end = text[start..]
+            .find("\n}\n")
+            .map(|o| start + o)
+            .expect("the function ends");
+        assert!(
+            text[start..end].contains(call),
+            "the arming call left cell_configuration: {chain:?}"
+        );
+    }
+}
+
 fn read_repo(relative: &str) -> String {
     let path = repository_root().join(relative);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -8992,6 +9065,85 @@ fn the_ledger_metrics_listener_patch_applies_and_leaves_a_loopback_only_metrics_
     assert!(config.contains("QIP_LEDGER_METRICS_LISTEN") && config.contains("is_loopback()"));
     let listener = release.read("backend/crates/apps/qip-ledgerd/src/metrics_listener.rs");
     assert!(listener.contains("\"/metrics\""));
+}
+
+/// Decision 33.448's leftover: the ledger is told no book name, so the root
+/// `ledgerd` object stops declaring `account_id`. The patch (variables.tf is
+/// protected) applies after the ledger's own protected patches, and an object
+/// carrying the attribute would make every caller state a value nothing reads.
+///
+/// Mutation: restore the `account_id` line in the patch's hunk — the first
+/// assertion fails; drop the 5018 patch from the sequence's tail — the second
+/// fails, because the tail hunk would be absent.
+#[test]
+fn the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_only_that_attribute() {
+    let release = Scratch::applying(&[
+        B80_ENABLE_SPANNER,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch",
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let start = variables
+        .find("variable \"ledgerd\" {")
+        .expect("the ledgerd variable");
+    let block = &variables[start..start + variables[start..].find("\n}\n").unwrap()];
+    assert!(
+        !block
+            .lines()
+            .any(|line| line.trim_start().starts_with("account_id ")),
+        "the root ledgerd object still declares account_id"
+    );
+    assert!(
+        block.contains("internal_address") && block.contains("fabric_consumer_group"),
+        "the patch removed more than the one attribute"
+    );
+    assert!(
+        variables.contains("variable \"desk_operations_stream\""),
+        "the earlier ledger patch's hunk did not survive composition"
+    );
+}
+
+/// Decision 33.472 (5014): once the node-enable patch and the broker patches
+/// have applied, the execution node is told the broker's Reflex URL, because
+/// the root's `fabric_url` is non-null exactly when nodes are enabled and the
+/// broker declares `reflex_access`, and the node's start-up template writes
+/// `QIP_FABRIC_URL` whenever that URL is non-empty. So the producer the ledger
+/// post-deploy check needs exists after those patches and before any other.
+/// No template patch is needed: the line is already there and is gated on the
+/// URL alone.
+///
+/// Mutation: drop the Reflex patch from the sequence and the reflex assertion
+/// fails; change the template's guard to `fabric_url == ""` and the template
+/// assertion fails.
+#[test]
+fn the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applied() {
+    let release = Scratch::applying(&[NODE_ENABLE, FABRIC_BROKER, FABRIC_TOKEN, BROKER_REFLEX]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        dev.lines()
+            .any(|l| l.trim_start().starts_with("execution_nodes_enabled") && l.contains("true")),
+        "after the node-enable patch dev does not enable nodes"
+    );
+    assert!(
+        dev.contains("reflex_access"),
+        "after the broker patches the broker declares no Reflex interface, so the root's fabric_url stays null"
+    );
+    let root = release.read("infrastructure/terraform/fabric.tf");
+    assert!(
+        root.contains(
+            "fabric_url = local.fabric_reflex == null || !var.execution_nodes_enabled ? null"
+        ),
+        "the root no longer derives the node's URL from the Reflex interface and the node switch"
+    );
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    let guard = template
+        .find("%{ if fabric_url != \"\" ~}")
+        .expect("the template guards the fabric lines on the URL");
+    assert!(
+        template[guard..].contains("QIP_FABRIC_URL=${fabric_url}"),
+        "the template does not write QIP_FABRIC_URL under that guard"
+    );
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
@@ -10141,4 +10293,309 @@ fn the_module_check_resolves_an_integration_test_or_bin_file_as_its_own_crate_ro
         )],
         "a module file in src/tests/ was treated as a crate root"
     );
+}
+
+/// R12-CICD-9072 (decision 17): the role-and-model patch applies after the
+/// lane-manifest patch and not before it, and what it leaves is a guard that
+/// requires both trailers once the policy's instant is set, nine agent files
+/// that pin a model, and a reviewer on a model no coder runs on.
+///
+/// The failure this prevents: the patch is built on a tree where the
+/// lane-manifest patch has already landed (its `at()` fixture and the
+/// committed-policy test are edited by hunks that sit on that patch's text),
+/// so applied the other way round it fails, and applied to the bare tree it
+/// would leave the committed-policy test refusing for the wrong reason. The
+/// guard's own test for the new refusal is run in the scratch tree.
+///
+/// Mutation: change the second patch's context so it no longer follows the
+/// first (the apply step fails); or make `code-reviewer` pin the coders' model
+/// in the patch (the model assertion fails).
+#[test]
+fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before() {
+    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
+    const ROLE_MODEL: &str =
+        "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
+    let release = Scratch::applying(&[LANE_MANIFEST, ROLE_MODEL]);
+    let guard = release.read("scripts/agent-guard.mjs");
+    assert!(
+        guard.contains("carry no Agent-Role trailer")
+            && guard.contains("carry no Agent-Model trailer, so a reviewer's independence"),
+        "premise: the guard carries the two new refusals"
+    );
+    let model = |agent: &str| {
+        release
+            .read(&format!(".claude/agents/{agent}.md"))
+            .lines()
+            .find_map(|line| line.strip_prefix("model:").map(|m| m.trim().to_string()))
+            .unwrap_or_else(|| panic!("{agent} pins no model"))
+    };
+    let reviewer = model("code-reviewer");
+    for coder in [
+        "backend-engineer",
+        "cloud-platform-engineer",
+        "data-ai-engineer",
+        "frontend-engineer",
+        "sre-release-engineer",
+        "technical-writer",
+        "test-engineer",
+        "ux-designer",
+    ] {
+        assert_ne!(
+            model(coder),
+            reviewer,
+            "{coder} runs on the reviewer's model"
+        );
+    }
+    assert_ne!(
+        model("security-engineer"),
+        reviewer,
+        "the distinct-models test's pair is the same"
+    );
+    // The guard's own test for the refusal passes on the applied tree.
+    let mut node = std::process::Command::new("node");
+    node.current_dir(&release.dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .args([
+            "--test",
+            "--test-name-pattern",
+            "no role or no model trailer",
+            "scripts/agent-guard.test.mjs",
+        ]);
+    let run = node.output().expect("node runs");
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        out.contains("# pass 1") && out.contains("# fail 0"),
+        "the guard's new test does not pass on the applied tree:\n{out}"
+    );
+    // The order is forced: with the second patch on, the first can no longer
+    // be taken back out, because the second edited lines that only exist
+    // under it. (Checking the second against a bare tree would also fail for
+    // a missing file, which proves nothing about the order.)
+    let lane = repository_root().join(LANE_MANIFEST).display().to_string();
+    assert!(
+        !git(&release.dir, &["apply", "--check", "-R", &lane]),
+        "the lane-manifest patch can be reversed under the role-and-model patch"
+    );
+    let role = repository_root().join(ROLE_MODEL).display().to_string();
+    assert!(
+        git(&release.dir, &["apply", "--check", "-R", &role]),
+        "premise: the role-and-model patch is what sits on top and reverses cleanly"
+    );
+}
+
+const B133_METRICS_EXPORT: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch";
+
+/// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the push has a committed
+/// variable, a route, a grant and a place that reads it back. Reader r100
+/// refuted both rows on one ground: nothing set `QIP_METRICS_EXPORT_PROJECT`,
+/// so the exporter never started. Pinned here, on the tree the patch leaves:
+///
+/// * the catalogue sets the three variables behind one root variable, on the
+///   api and the deep brain and not on the fast brain (ADR 0024);
+/// * the plan refuses the variable when the bootstrap the sidecar mounts has
+///   no Monitoring route, naming the same needle the bootstrap carries;
+/// * every Cloud Run workload holds `roles/monitoring.metricWriter` already,
+///   unconditionally, so the grant the push needs is not a new one;
+/// * dev sets the location, stage and prod do not, and the two dev manifests
+///   carry exactly the values the catalogue renders;
+/// * `manifest_wiring` no longer excuses the three variables for those two
+///   binaries, and still excuses all four for the fast brain.
+///
+/// Mutations: rename a variable in one catalogue arm; add the arm to the fast
+/// brain; change the precondition's needle; drop the route from the bootstrap;
+/// set the location in stage; change a manifest's location; restore one
+/// `manifest_wiring` entry.
+#[test]
+fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_route_and_a_grant() {
+    let release = Scratch::applying(&[
+        B133_SPANNER_EGRESS,
+        B133_MONITORING_EGRESS,
+        B133_DEEPBRAIN_MANIFEST,
+        B133_WAREHOUSE_MANIFEST,
+        B133_METRICS_EXPORT,
+    ]);
+    let squash = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    let arm = squash(
+        "var.metrics_export_location == null ? {} : { QIP_METRICS_EXPORT_PROJECT = var.project_id \
+         QIP_METRICS_EXPORT_ENDPOINT = local.gcp_endpoint QIP_METRICS_EXPORT_LOCATION = var.metrics_export_location },",
+    );
+    let flat = squash(&catalogue);
+    assert_eq!(
+        flat.matches(&arm).count(),
+        2,
+        "the catalogue must carry the exporter's arm exactly twice, on the api and the deep brain"
+    );
+    let at = |marker: &str| {
+        catalogue
+            .find(marker)
+            .unwrap_or_else(|| panic!("the catalogue has no {marker}"))
+    };
+    let (api, fast, deep) = (
+        at("    api = {"),
+        at("    fastbrain = {"),
+        at("    deepbrain = {"),
+    );
+    assert!(
+        api < fast && fast < deep,
+        "premise: the entries are in this order"
+    );
+    let body = |from: usize, to: usize| squash(&catalogue[from..to]);
+    assert!(
+        body(api, fast).contains(&arm),
+        "the api's env lacks the arm"
+    );
+    assert!(
+        body(deep, catalogue.len()).contains(&arm),
+        "the deep brain's env lacks the arm"
+    );
+    assert!(
+        !body(fast, deep).contains("QIP_METRICS_EXPORT"),
+        "the fast brain has no egress proxy (ADR 0024) and must not be told to push"
+    );
+
+    // The route, from the bootstrap itself, and the precondition that names it.
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    let needle = "host_rewrite_literal: monitoring.googleapis.com";
+    assert!(
+        envoy.contains(needle),
+        "premise: the Monitoring route patch is in the chain before this one"
+    );
+    assert!(
+        flat.contains(&format!(
+            "strcontains(file(\"${{path.module}}/../egress/envoy.yaml\"), \"{needle}\")"
+        )),
+        "the plan's route precondition must read the bootstrap for the route the bootstrap carries"
+    );
+    assert!(
+        flat.contains("local.cloud_run_catalogue.api.egress_proxy && local.cloud_run_catalogue.deepbrain.egress_proxy"),
+        "the precondition must also require the proxy sidecar on both pushing workloads"
+    );
+
+    // The grant: every workload the module creates holds metricWriter, with no
+    // `count` or `for_each` that could leave a workload without it.
+    let module = release.read("infrastructure/terraform/modules/cloudrun/main.tf");
+    let grant = module
+        .split("resource \"google_project_iam_member\" \"telemetry\" {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("modules/cloudrun grants telemetry");
+    assert!(
+        grant.contains("role    = \"roles/monitoring.metricWriter\"")
+            && !grant.lines().any(|l| {
+                let key = l.trim_start();
+                key.starts_with("count ") || key.starts_with("for_each ")
+            }),
+        "the workload identity's metricWriter grant must be unconditional:\n{grant}"
+    );
+
+    // The environments.
+    let tfvars = |environment: &str| {
+        release.read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ))
+    };
+    let value_of = |text: &str, key: &str| -> Option<String> {
+        text.lines().find_map(|line| {
+            let (k, v) = line.split_once('=')?;
+            (k.trim() == key).then(|| v.trim().trim_matches('"').to_string())
+        })
+    };
+    let dev = tfvars("dev");
+    let project = value_of(&dev, "project_id").expect("dev names its project");
+    let region = value_of(&dev, "region").expect("dev names its region");
+    assert_eq!(
+        value_of(&dev, "metrics_export_location").as_deref(),
+        Some(region.as_str()),
+        "dev must file its series under the region it runs in"
+    );
+    for environment in ["test", "stage", "prod"] {
+        assert_eq!(
+            value_of(&tfvars(environment), "metrics_export_location"),
+            None,
+            "{environment} has no route applied and no reader; it must keep the push off"
+        );
+    }
+    let port = envoy
+        .lines()
+        .skip_while(|l| !l.contains("name: gcp"))
+        .find_map(|l| {
+            l.split("port_value:")
+                .nth(1)
+                .map(|p| p.trim().trim_end_matches('}').trim().to_string())
+        })
+        .expect("the bootstrap's gcp listener has a port");
+    for (workload, pushes) in [("api", true), ("deepbrain", true), ("fastbrain", false)] {
+        let manifest = release.read(&format!("infrastructure/gitops/envs/dev/{workload}.yaml"));
+        let variable = |name: &str| -> Option<String> {
+            let lines: Vec<&str> = manifest.lines().collect();
+            let at = lines
+                .iter()
+                .position(|l| l.trim() == format!("- name: {name}"))?;
+            lines[at + 1]
+                .trim()
+                .strip_prefix("value:")
+                .map(|v| v.trim().trim_matches(|c| c == '\'' || c == '"').to_string())
+        };
+        if pushes {
+            assert_eq!(
+                variable("QIP_METRICS_EXPORT_PROJECT"),
+                Some(project.clone()),
+                "{workload}"
+            );
+            assert_eq!(
+                variable("QIP_METRICS_EXPORT_LOCATION"),
+                Some(region.clone()),
+                "{workload}"
+            );
+            assert_eq!(
+                variable("QIP_METRICS_EXPORT_ENDPOINT"),
+                Some(format!("http://127.0.0.1:{port}")),
+                "{workload} must reach the proxy listener the bootstrap serves"
+            );
+        } else {
+            assert!(
+                !manifest.contains("QIP_METRICS_EXPORT"),
+                "{workload} must not push"
+            );
+        }
+    }
+
+    // The exception list the wiring suite holds.
+    let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
+    let entry = |binary: &str, name: &str| {
+        squash(&wiring).contains(&format!(
+            "( \"{binary}\", \"QIP_METRICS_EXPORT_{name}\", NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET, ),"
+        ))
+    };
+    for binary in ["qip-api", "qip-deepbrain"] {
+        for name in ["PROJECT", "ENDPOINT", "LOCATION"] {
+            assert!(
+                !entry(binary, name),
+                "{binary} sets {name}; its exception must end"
+            );
+        }
+        assert!(
+            entry(binary, "INTERVAL_SECS"),
+            "{binary} leaves the interval to the default"
+        );
+    }
+    for name in ["PROJECT", "ENDPOINT", "LOCATION", "INTERVAL_SECS"] {
+        assert!(
+            entry("qip-fastbrain", name),
+            "the fast brain still sets none of the four"
+        );
+    }
+    let harness = release.read("infrastructure/terraform/tests/metrics-export.tftest.hcl");
+    for run in [
+        "an_unset_location_leaves_every_workload_without_the_exporter_variables",
+        "a_stated_location_starts_the_push_on_the_api_and_the_deep_brain_only",
+        "a_location_that_is_not_a_region_stops_the_plan",
+    ] {
+        assert!(
+            harness.contains(&format!("run \"{run}\"")),
+            "harness lacks {run}"
+        );
+    }
 }

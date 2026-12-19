@@ -1053,6 +1053,9 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
     for _ in 0..3 {
         platform.run_cycle(start);
     }
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start);
     let order = platform.order_for(
         ObjectId::from_string("obj-ACME"),
         qip_execution_engine::order::Side::Buy,

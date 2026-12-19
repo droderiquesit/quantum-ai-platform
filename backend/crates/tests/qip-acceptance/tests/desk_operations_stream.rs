@@ -21,7 +21,9 @@ const FRAGMENT: &str = "infrastructure/event-fabric/desk-operations.stream.json"
 const PATCH: &str =
     "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
 const STREAM: &str = "desk-operations.local";
-const IDENTITY: &str = "desk-operations";
+/// Decision 33.476: one grant identity per shipping service, because the
+/// SAN-to-account table refuses two SANs mapped to one identity.
+const IDENTITIES: [&str; 2] = ["desk-operations-fastbrain", "desk-operations-deepbrain"];
 
 fn read(relative: &str) -> String {
     std::fs::read_to_string(qip_acceptance::repository_root().join(relative))
@@ -60,7 +62,7 @@ fn with_the_flag_off_the_committed_catalogue_holds_no_desk_operations_stream_or_
         committed
             .grants()
             .iter()
-            .all(|grant| grant.identity != IDENTITY && grant.stream != STREAM),
+            .all(|grant| !IDENTITIES.contains(&grant.identity.as_str()) && grant.stream != STREAM),
         "a desk-operations grant is in the committed catalogue, flag or no flag"
     );
 }
@@ -76,19 +78,21 @@ fn with_the_flag_on_the_shipper_can_produce_to_its_own_stream_and_nothing_else()
     assert!(stream.policy.byte_quota_per_producer() <= 262_144);
     assert!(stream.policy.peak_bytes_per_second() <= 262_144);
 
-    let mine: Vec<_> = catalogue
-        .grants()
-        .iter()
-        .filter(|grant| grant.identity == IDENTITY)
-        .collect();
-    assert_eq!(
-        mine.len(),
-        1,
-        "the shipper holds more than the one grant: {mine:?}"
-    );
-    assert_eq!(mine[0].stream, STREAM);
-    assert_eq!(mine[0].permission, Permission::Produce);
-    assert_eq!(mine[0].key_scope, KeyScope::OwnKey);
+    for identity in IDENTITIES {
+        let mine: Vec<_> = catalogue
+            .grants()
+            .iter()
+            .filter(|grant| grant.identity == identity)
+            .collect();
+        assert_eq!(
+            mine.len(),
+            1,
+            "{identity} holds more than the one grant: {mine:?}"
+        );
+        assert_eq!(mine[0].stream, STREAM);
+        assert_eq!(mine[0].permission, Permission::Produce);
+        assert_eq!(mine[0].key_scope, KeyScope::OwnKey);
+    }
     // And nobody else was given the stream beyond the operator's own admin
     // grants, which this fragment does not add.
     assert!(
@@ -96,7 +100,7 @@ fn with_the_flag_on_the_shipper_can_produce_to_its_own_stream_and_nothing_else()
             .grants()
             .iter()
             .filter(|grant| grant.stream == STREAM)
-            .all(|grant| grant.identity == IDENTITY),
+            .all(|grant| IDENTITIES.contains(&grant.identity.as_str())),
         "an identity other than the shipper holds a grant on its stream"
     );
 }

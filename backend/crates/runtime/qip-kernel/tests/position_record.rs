@@ -148,13 +148,17 @@ fn log_path(tag: &str) -> std::path::PathBuf {
 fn platform_over(path: &std::path::Path, at: Timestamp) -> Result<Platform> {
     let config = config().with_event_log_file(path);
     let (context, _clock) = Context::deterministic(at, config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe()?,
         leverage_only(),
-    )
+    )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(at);
+    Ok(platform)
 }
 
 fn learn_problems(report: &CycleReport) -> Vec<String> {
@@ -308,13 +312,17 @@ fn private_fund_locked_for(symbol: &str, lockup_years: f64) -> Result<FinancialO
 
 fn in_memory(universe: Universe, config: PlatformConfig) -> Result<Platform> {
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         leverage_only(),
-    )
+    )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// Buy ten units of `symbol` through the desk control path, so the book

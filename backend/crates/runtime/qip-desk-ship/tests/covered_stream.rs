@@ -44,16 +44,18 @@ fn a_shipper_starts_on_a_stream_its_produce_grant_covers_and_not_otherwise() {
     refuse_uncovered_stream(&committed(), "reflex:desk-deep", REFLEX_OUTCOMES_STREAM)
         .expect("a grant present covers the stream it names");
     // Covered once the flag merges the fragment in.
-    refuse_uncovered_stream(
-        &with_desk_stream(),
-        "desk-operations",
-        DESK_OPERATIONS_STREAM,
-    )
-    .expect("the desk-operations identity covers its own stream");
+    for identity in ["desk-operations-fastbrain", "desk-operations-deepbrain"] {
+        refuse_uncovered_stream(&with_desk_stream(), identity, DESK_OPERATIONS_STREAM)
+            .expect("each shipping service's identity covers its own stream");
+    }
 
     // Flag off: the committed catalogue declares no such stream.
-    let absent = refuse_uncovered_stream(&committed(), "desk-operations", DESK_OPERATIONS_STREAM)
-        .expect_err("a stream the catalogue does not declare was admitted");
+    let absent = refuse_uncovered_stream(
+        &committed(),
+        "desk-operations-fastbrain",
+        DESK_OPERATIONS_STREAM,
+    )
+    .expect_err("a stream the catalogue does not declare was admitted");
     assert!(
         absent.message().contains("declares no such stream"),
         "{}",
@@ -89,10 +91,15 @@ const TOKEN: &str = "fixture-token-for-the-desk-shipper-0000000000000000";
 /// `build` over a lookup: a local deployment on a plaintext link at a port
 /// nothing listens on (the producer is built, not connected).
 fn build_with(chain: &str, catalogue: Option<&str>) -> qip_core::error::Result<bool> {
+    build_at("http://127.0.0.1:9", chain, catalogue)
+}
+
+fn build_at(url: &str, chain: &str, catalogue: Option<&str>) -> qip_core::error::Result<bool> {
     let catalogue_path = catalogue.map(str::to_string);
+    let url = url.to_string();
     let lookup = move |name: &str| -> Option<String> {
         match name {
-            "QIP_FABRIC_URL" => Some("http://127.0.0.1:9".to_string()),
+            "QIP_FABRIC_URL" => Some(url.clone()),
             "QIP_FABRIC_TOKEN" => Some(TOKEN.to_string()),
             "QIP_TLS_MODE" => Some("plaintext".to_string()),
             "QIP_DESK_SHIP_CATALOGUE" => catalogue_path.clone(),
@@ -135,6 +142,20 @@ fn build_refuses_a_shipper_its_catalogue_does_not_cover_and_starts_one_it_does()
             refusal.message()
         );
     }
+    // A blank catalogue path is "not named", and says so: it must not fall
+    // through to a failed read of a path made of spaces.
+    let blank = build_with("desk-deep", Some("   ")).expect_err("a blank path was accepted");
+    assert!(
+        !blank.message().contains("cannot be read"),
+        "a whitespace-only path was read as a file: {}",
+        blank.message()
+    );
+    // A blank fabric URL is an unset one: nothing ships, and no catalogue is
+    // asked for, rather than an endpoint made of spaces being parsed.
+    assert!(
+        !build_at("   ", "desk-deep", None).expect("a blank URL is not an error"),
+        "a blank fabric URL shipped"
+    );
     // With no fabric URL nothing ships and no catalogue is needed.
     let clock: std::sync::Arc<dyn qip_core::Clock> = std::sync::Arc::new(qip_core::SystemClock);
     let (unshipped, _) = qip_desk_ship::build(

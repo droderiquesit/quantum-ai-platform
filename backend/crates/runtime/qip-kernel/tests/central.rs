@@ -1514,7 +1514,11 @@ fn attaching_the_central_plane_changes_no_stage_but_the_family_review_the_learn_
 fn platform() -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 fn universe() -> Universe {
@@ -1746,7 +1750,11 @@ fn platform_with_arbitrage(venues: &[&str]) -> Result<Platform> {
         ..CentralConfig::default()
     });
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// A cell report carrying one refusal the lot gate made at `venue`, as the
@@ -3817,7 +3825,11 @@ fn platform_with_horizons(policy: HorizonPolicy) -> Result<Platform> {
     config.central.per_cell = Decimal::from_int(9_000_000);
     config.central.horizons = Some(policy);
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// The arming the LEARN stage journalled on the last cycle.
@@ -6963,6 +6975,9 @@ fn platform_at_pilot(id: &StrategyId) -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
     let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     register(platform.central_mut(), id, CELL)?;
     walk_to(platform.central_mut(), id, GateStage::Pilot)?;
     assert!(
@@ -8472,13 +8487,17 @@ fn shared_cause_platform() -> Result<Platform> {
     }
     let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(10_000_000));
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
-    )
+    )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// A bounded deterministic sequence in `[-scale, scale]`.
@@ -11023,13 +11042,17 @@ fn platform_under_the_misfit_cap_at(path: Option<&std::path::Path>) -> Result<Pl
         config = config.with_event_log_file(path);
     }
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe(),
         LimitSet::new("misfit-only").with(shipped),
-    )
+    )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 fn slippage_delta(
@@ -12001,6 +12024,9 @@ fn platform_ready_for_a_grant(id: &StrategyId) -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
     let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     register(platform.central_mut(), id, CELL)?;
     walk_to(platform.central_mut(), id, GateStage::Pilot)?;
     platform.ingest_cell_report(

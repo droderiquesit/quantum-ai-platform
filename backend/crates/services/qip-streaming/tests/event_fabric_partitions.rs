@@ -46,7 +46,11 @@ fn declared(default_count: u32, stated: Option<u32>) -> std::collections::BTreeM
         stream("telemetry.stated", stated),
         stream("telemetry.unstated", None)
     );
-    let catalogue = Catalogue::parse(json.as_bytes()).unwrap();
+    open(json.as_bytes(), default_count)
+}
+
+fn open(json: &[u8], default_count: u32) -> std::collections::BTreeMap<String, u32> {
+    let catalogue = Catalogue::parse(json).unwrap();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let broker = Arc::new(Broker::open(temp_dir(), clock.clone()).unwrap());
     let segments: SegmentConfigFor = Arc::new(move |policy: &StreamPolicy| {
@@ -83,4 +87,45 @@ fn a_stream_is_declared_with_its_own_count_and_one_that_states_none_takes_the_pr
     let other_default = declared(7, Some(5));
     assert_eq!(other_default["telemetry.stated"], 5);
     assert_eq!(other_default["telemetry.unstated"], 7);
+}
+
+const COMMITTED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../../infrastructure/event-fabric/streams.local.json"
+);
+
+/// Decision 33.429 on the committed catalogue itself: one non-P1 stream states
+/// a count other than the P1 stream's, and the broker opens it with that count
+/// while the P1 stream keeps its own. Without this the per-stream path was
+/// proved only on a synthetic catalogue, and an `apply_catalogue` that ignored
+/// `declaration.partitions` would pass every test against the real file
+/// because every committed stream states 1.
+#[test]
+fn a_non_p1_stream_in_the_committed_catalogue_may_state_another_count_and_p1_keeps_its_own() {
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(COMMITTED).unwrap()).unwrap();
+    let streams = document["streams"].as_array_mut().unwrap();
+    let p1 = streams
+        .iter()
+        .position(|s| s["qos_class"] == "p1_outcomes")
+        .expect("premise: the committed catalogue has a P1 stream");
+    let other = streams
+        .iter()
+        .position(|s| s["qos_class"] != "p1_outcomes")
+        .expect("premise: it has a non-P1 stream");
+    let p1_count = streams[p1]["partitions"].as_u64().unwrap() as u32;
+    let other_count = p1_count + 2;
+    streams[other]["partitions"] = serde_json::json!(other_count);
+    let p1_name = streams[p1]["name"].as_str().unwrap().to_string();
+    let other_name = streams[other]["name"].as_str().unwrap().to_string();
+    assert_ne!(p1_name, other_name, "premise: two different streams");
+    let counts = open(&serde_json::to_vec(&document).unwrap(), 1);
+    assert_eq!(
+        counts[&other_name], other_count,
+        "the broker ignored the stream's own declared count"
+    );
+    assert_eq!(
+        counts[&p1_name], p1_count,
+        "the P1 stream's count moved with another stream's"
+    );
 }

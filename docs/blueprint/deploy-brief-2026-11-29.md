@@ -238,8 +238,12 @@ Data transfer at $0.02 per GiB: a hypothetical 1 TiB a month across the star
 is $20.48. No measured volume exists, so no ceiling is claimed for it; the
 latency mesh carries narrow control-fabric prefixes only (a /24 or narrower
 per spoke), which bounds what it can carry to broker and peer traffic. A
-ceiling for data transfer waits on a measured month, and the owner names the
-combined ceiling before the first spoke is named.
+ceiling for data transfer waits on a measured month. Decision 33.478 sets the
+combined ceiling before any spoke is named: **$386 a month** for both shapes,
+which is the five spokes' $365 of spoke hours plus 1 TiB of data transfer
+($20.48), rounded up. Naming a subset of spokes is the deploy act and carries
+the ceiling with it. A measured month above 1 TiB reopens the figure; it does
+not raise it silently.
 
 ## What would make these figures wrong
 

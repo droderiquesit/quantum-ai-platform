@@ -117,7 +117,12 @@ fn unsatisfiable_limits() -> LimitSet {
 
 fn platform_with(config: PlatformConfig, limits: LimitSet) -> Result<Platform> {
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits)
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits)?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so the instrument these fixtures trade has observed a close. BBB is
+    // left unpriced on purpose: a test of a hedge with no history needs it so.
+    platform.observe_close("obj-AAA", dec!("100"), start());
+    Ok(platform)
 }
 
 fn platform(config: PlatformConfig) -> Result<Platform> {

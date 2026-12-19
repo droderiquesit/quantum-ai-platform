@@ -2327,8 +2327,16 @@ fn every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one() {
             ("yaml-update", "api_hold"),
             ("yaml-update", "api_canary"),
             ("git-commit", "commit"),
-            ("git-push", ""),
+            ("git-push", "push"),
+            ("argocd-update", "sync"),
+            // The automatic revert (ADR 0763): every one runs on failure only.
+            ("yaml-update", "api_revert"),
+            ("copy", "incident_file"),
+            ("yaml-update", "incident_fill"),
+            ("git-commit", "revert_commit"),
+            ("git-push", "revert_push"),
             ("argocd-update", ""),
+            ("fail", ""),
         ]
         .iter()
         .map(|(uses, name)| ((*uses).to_string(), (*name).to_string()))
@@ -2340,6 +2348,31 @@ fn every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one() {
         );
         for step in list_at(&promote.value, &["spec", "steps"]) {
             if text_at(step, &["uses"]).as_deref() != Some("yaml-update") {
+                continue;
+            }
+            // The revert's incident record is the one other file this task
+            // may write, under incidents/, with the record's own keys, and
+            // never anything that says which image an environment runs.
+            if text_at(step, &["as"]).as_deref() == Some("incident_fill") {
+                let path = text_at(step, &["config", "path"]).unwrap_or_default();
+                assert!(
+                    path.starts_with("./repo/infrastructure/gitops/incidents/"),
+                    "{environment}'s incident_fill writes {path}, outside incidents/"
+                );
+                for update in list_at(step, &["config", "updates"]) {
+                    let key = text_at(update, &["key"]).unwrap_or_default();
+                    assert!(
+                        [
+                            "stage",
+                            "promotion",
+                            "freight",
+                            "canaryRevision",
+                            "stableRevision"
+                        ]
+                        .contains(&key.as_str()),
+                        "{environment}'s incident_fill writes `{key}`, which is not a field of the record"
+                    );
+                }
                 continue;
             }
             assert_eq!(
@@ -2655,22 +2688,25 @@ fn the_promotion_commit_skips_ci_so_an_auto_promoted_stage_cannot_feed_itself() 
             .filter(|step| text_at(step, &["uses"]).as_deref() == Some("git-commit"))
             .filter_map(|step| text_at(step, &["config", "message"]))
             .collect();
+        // The promotion's commit and the revert's (ADR 0763), and no other.
         assert_eq!(
             commits.len(),
-            1,
+            2,
             "{environment}'s promote-cloud-run task has {} git-commit step(s) with a message; \
-             expected exactly one",
+             expected the promotion's and the revert's",
             commits.len()
         );
-        let subject = commits[0].lines().next().unwrap_or_default();
-        // The bracketed token, not the words: `skip ci` without the brackets
-        // is not something GitHub reads.
-        assert!(
-            subject.contains("[skip ci]"),
-            "{environment}'s promotion commit subject is `{subject}`; without `[skip ci]` the \
-             push re-runs ci, deploy.yml re-tags every image, and dev's auto-promotion promotes \
-             its own commit forever"
-        );
+        for commit in &commits {
+            let subject = commit.lines().next().unwrap_or_default();
+            // The bracketed token, not the words: `skip ci` without the
+            // brackets is not something GitHub reads.
+            assert!(
+                subject.contains("[skip ci]"),
+                "{environment}'s promotion commit subject is `{subject}`; without `[skip ci]` \
+                 the push re-runs ci, deploy.yml re-tags every image, and dev's auto-promotion \
+                 promotes its own commit forever"
+            );
+        }
     }
 }
 

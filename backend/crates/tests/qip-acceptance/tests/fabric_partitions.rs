@@ -9,12 +9,17 @@
 //! `partitions` for the P1 outcomes stream, through one root local. This
 //! holds that, on the text, since Terraform is not run by this suite.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
 use std::fs;
 
 const CATALOGUE: &str = "infrastructure/event-fabric/streams.local.json";
 const ROOT: &str = "infrastructure/terraform/fabric.tf";
 const BROKER_TEMPLATE: &str =
     "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl";
+const BROKER_VARIABLES: &str = "infrastructure/terraform/modules/event-fabric-broker/variables.tf";
+const BROKER_MACHINE_TESTS: &str =
+    "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl";
 const BROKER_MODULE: &str = "infrastructure/terraform/modules/event-fabric-broker/main.tf";
 
 fn read(relative: &str) -> String {
@@ -32,7 +37,7 @@ fn code(text: &str) -> String {
 }
 
 #[test]
-fn the_p1_stream_declares_the_one_partition_count() {
+fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
     let catalogue: serde_json::Value =
         serde_json::from_str(&read(CATALOGUE)).expect("the catalogue is JSON");
     let streams = catalogue["streams"].as_array().expect("streams");
@@ -48,16 +53,113 @@ fn the_p1_stream_declares_the_one_partition_count() {
         (1..=1024).contains(&count),
         "{count} is outside what qip-fabricd and qip-ledgerd accept"
     );
-    // One global count reaches the broker, so every stream must state the
-    // same one: a stream declaring another would be a number nothing renders.
-    for stream in streams {
-        assert_eq!(
-            stream["partitions"].as_u64(),
-            Some(count),
-            "{} declares a partition count other than the P1 stream's",
-            stream["name"]
-        );
-    }
+    // Only the P1 stream's count is shared with the ledger. Every other
+    // stream's count is its own (decision 33.429: the broker opens each stream
+    // with `declaration.partitions`, proved in qip-streaming's
+    // event_fabric_partitions), so none is required to equal this one. What is
+    // required is that the root takes the shared value from the P1 entry and
+    // from no other.
+    let root = code(&read(ROOT));
+    assert!(
+        root.contains("if stream.qos_class == \"p1_outcomes\""),
+        "the shared count is not filtered to the P1 stream, so another stream's count could reach the ledger"
+    );
+}
+
+/// Decision 33.137 as the broker module states it: any single broker carries
+/// the region's full sustained peak at or below 50% utilisation, the ceiling
+/// being the journal's provisioned throughput. The broker count only refuses
+/// zero; it does not raise the ceiling, because a zone loss during
+/// maintenance leaves one broker carrying everything (decision 33.479).
+fn headroom_holds(peak_bytes_per_second: u64, throughput_mibps: u64, brokers: u64) -> bool {
+    brokers > 0
+        && peak_bytes_per_second > 0
+        && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576
+}
+
+fn catalogue_peak() -> u64 {
+    let catalogue: serde_json::Value =
+        serde_json::from_str(&read(CATALOGUE)).expect("the catalogue is JSON");
+    let streams = catalogue["streams"].as_array().expect("streams");
+    assert!(
+        !streams.is_empty(),
+        "premise: the catalogue declares streams"
+    );
+    streams
+        .iter()
+        .map(|s| s["peak_bytes_per_second"].as_u64().expect("peak"))
+        .sum()
+}
+
+fn default_journal_throughput() -> u64 {
+    let variables = read(BROKER_VARIABLES);
+    let start = variables
+        .find("variable \"journal_provisioned_throughput_mibps\"")
+        .expect("the throughput variable");
+    let block = &variables[start..];
+    let default = block
+        .lines()
+        .find(|line| line.trim_start().starts_with("default"))
+        .expect("the throughput default");
+    default
+        .split('=')
+        .nth(1)
+        .and_then(|value| value.trim().parse().ok())
+        .expect("a numeric default")
+}
+
+#[test]
+fn the_committed_catalogue_leaves_a_single_broker_under_half_the_default_journal_throughput() {
+    let peak = catalogue_peak();
+    assert!(peak > 0, "premise: a non-zero peak");
+    assert!(
+        headroom_holds(peak, default_journal_throughput(), 1),
+        "{peak} B/s is over 50% of the broker's default journal throughput (decision 33.137)"
+    );
+    // The checker itself: a peak just over half is refused, a peak at half is
+    // admitted, so the predicate is not one that admits everything.
+    assert!(headroom_holds(73_400_320, 140, 1));
+    assert!(!headroom_holds(73_400_321, 140, 1));
+    assert!(!headroom_holds(0, 140, 1));
+    // Decision 33.479, withdrawing 33.471's division: three brokers admit
+    // exactly what one does, because one survivor carries the peak. No broker
+    // is refused.
+    assert!(!headroom_holds(100_000_000, 140, 1));
+    assert!(!headroom_holds(100_000_000, 140, 3));
+    assert!(headroom_holds(73_400_320, 140, 3));
+    assert!(!headroom_holds(73_400_320, 140, 0));
+}
+
+#[test]
+fn the_broker_module_refuses_an_under_provisioned_plan_and_the_root_feeds_it_the_catalogue_sum() {
+    let variables = read(BROKER_VARIABLES);
+    assert!(
+        variables.contains(
+            "&& var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576\n"
+        ),
+        "the module no longer holds a single broker to 50% of the journal throughput (decision 33.137)"
+    );
+    assert!(
+        !variables.contains("1048576 * length(var.broker_internal_addresses)"),
+        "the headroom check divides by the broker count again, which admits a peak one surviving broker cannot carry (decision 33.479)"
+    );
+    let root = code(&read(ROOT));
+    assert!(
+        root.contains(
+            "sustained_peak_bytes_per_second = local.fabric_sustained_peak_bytes_per_second"
+        ),
+        "the root does not give the broker the region's sustained peak"
+    );
+    assert!(
+        root.contains("stream.peak_bytes_per_second"),
+        "the sustained peak is not summed from the catalogue's own figures"
+    );
+    let tests = read(BROKER_MACHINE_TESTS);
+    assert!(
+        tests.contains("a_peak_over_half_the_journal_throughput_is_refused")
+            && tests.contains("a_peak_within_half_the_journal_throughput_is_admitted"),
+        "the Terraform test no longer rejects a bad plan and admits a good one"
+    );
 }
 
 #[test]
@@ -91,4 +193,130 @@ fn broker_and_ledger_are_given_the_count_from_one_root_local() {
         read(BROKER_MODULE).contains("partitions                 = var.partitions"),
         "the broker module does not pass its partitions to the template"
     );
+}
+
+/// The text of the block that opens with `header`, braces matched, or `None`
+/// when no such block exists.
+fn block_opening(text: &str, header: &str) -> Option<String> {
+    let start = text.find(header)?;
+    let mut depth = 0usize;
+    for (offset, character) in text[start..].char_indices() {
+        match character {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(text[start..=start + offset].to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reader r104 (R12-FABRIC-9182): the root's aggregation of the catalogue's
+/// peaks was pinned only by the substring `stream.peak_bytes_per_second`, so a
+/// `max` in place of the `sum`, or an `if` that drops a stream, passed every
+/// test while the broker was sized for less than the region carries. The
+/// local is pinned whole, whitespace aside, and the catalogue's peaks are read
+/// exactly once.
+///
+/// Mutation (fired 2026-12-19): `sum([` to `max([` in fabric.tf — the
+/// whole-expression assertion fails. Mutation (fired 2026-12-19): add
+/// `if stream.qos_class == "p1_outcomes"` inside the `for` — it fails too.
+#[test]
+fn the_root_sizes_the_broker_by_the_sum_of_every_streams_peak() {
+    let root = code(&read(ROOT));
+    let name = "fabric_sustained_peak_bytes_per_second = sum([";
+    let start = root
+        .find(name)
+        .or_else(|| root.find("fabric_sustained_peak_bytes_per_second ="))
+        .expect("premise: the root declares the local the broker is sized by");
+    let end = root[start..]
+        .find("])")
+        .map(|offset| start + offset + 2)
+        .expect("premise: the local's list closes");
+    let expression = root[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(
+        expression,
+        "fabric_sustained_peak_bytes_per_second = sum([ for stream in \
+         jsondecode(file(\"${path.module}/../event-fabric/streams.local.json\")).streams : \
+         stream.peak_bytes_per_second ])",
+        "the broker is no longer sized by the sum of every stream's peak in the committed catalogue"
+    );
+    assert_eq!(
+        root.matches("stream.peak_bytes_per_second").count(),
+        1,
+        "the catalogue's peaks are read in more than one place, so the broker and another reader can be told different figures"
+    );
+}
+
+/// Reader r104 (R12-FABRIC-9182): the guard on decision 33.479 matched one
+/// spelling of the withdrawn broker-count factor, so `length(...) *` in front,
+/// a local holding the count, or a second check elsewhere in the module
+/// combining the peak with the count all evaded it. This reads the headroom
+/// check's own block with its comments removed, takes out the one clause
+/// that names the broker list on purpose (refusing zero brokers), and refuses
+/// any other mention of the brokers; and it refuses any reference to the peak
+/// outside that block, where a second check could reintroduce the division.
+///
+/// Mutation (fired 2026-12-19): write the factor as
+/// `length(var.broker_internal_addresses) * var.journal_provisioned_throughput_mibps`
+/// — the block assertion fails. Mutation (fired 2026-12-19): add a
+/// `precondition` in main.tf naming `var.sustained_peak_bytes_per_second` —
+/// the elsewhere assertion fails.
+#[test]
+fn no_broker_count_reaches_the_headroom_check_in_any_spelling() {
+    let module = qip_acceptance::repository_root()
+        .join("infrastructure/terraform/modules/event-fabric-broker");
+    let mut files: Vec<_> = fs::read_dir(&module)
+        .expect("the broker module directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "tf"))
+        .collect();
+    files.sort();
+    assert!(
+        files.iter().any(|path| path.ends_with("variables.tf"))
+            && files.iter().any(|path| path.ends_with("main.tf")),
+        "premise: the walk reads the module's own files: {files:?}"
+    );
+
+    let variables = code(&read(BROKER_VARIABLES));
+    let check = block_opening(&variables, "variable \"sustained_peak_bytes_per_second\" {")
+        .expect("premise: the headroom variable exists");
+    assert!(
+        check.contains("var.sustained_peak_bytes_per_second * 2"),
+        "premise: the block read is the headroom check: {check}"
+    );
+    let rest = check.replace("length(var.broker_internal_addresses) > 0", "");
+    for broker in [
+        "broker_internal_addresses",
+        "local.brokers",
+        "broker_zones",
+        "length(",
+    ] {
+        assert!(
+            !rest.contains(broker),
+            "the headroom check names `{broker}` beyond refusing zero brokers, which can put the broker count back into the ceiling (decision 33.479): {check}"
+        );
+    }
+
+    for path in &files {
+        let text = code(&fs::read_to_string(path).expect("a module file"));
+        let outside = if path.ends_with("variables.tf") {
+            text.replace(&check, "")
+        } else {
+            text
+        };
+        assert!(
+            !outside.contains("var.sustained_peak_bytes_per_second"),
+            "{} names the sustained peak outside its own headroom check, where a second check could divide it by the broker count (decision 33.479)",
+            path.display()
+        );
+    }
 }

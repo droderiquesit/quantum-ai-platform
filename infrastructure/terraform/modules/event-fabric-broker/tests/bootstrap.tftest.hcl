@@ -8,23 +8,24 @@
 mock_provider "google" {}
 
 variables {
-  project_id                = "test-project"
-  region                    = "us-central1"
-  enabled                   = true
-  network_id                = "projects/test-project/global/networks/default"
-  subnet_id                 = "projects/test-project/regions/us-central1/subnetworks/default"
-  machine_type              = "c4-standard-4"
-  boot_image                = "projects/test-project/global/images/qip-broker-image"
-  service_account_email     = "qip-broker@test-project.iam.gserviceaccount.com"
-  dns_zone_name             = "event-fabric.internal"
-  managed_zone              = "projects/test-project/managedZones/event-fabric-internal"
-  broker_internal_addresses = ["10.0.1.10"]
-  qip_events_config         = "base64encodedconfig"
-  partitions                = 1
-  qip_fabricd_config        = "base64encodedconfig"
-  deployment                = "dev"
-  google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
-  admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  project_id                      = "test-project"
+  region                          = "us-central1"
+  enabled                         = true
+  network_id                      = "projects/test-project/global/networks/default"
+  subnet_id                       = "projects/test-project/regions/us-central1/subnetworks/default"
+  machine_type                    = "c4-standard-4"
+  boot_image                      = "projects/test-project/global/images/qip-broker-image"
+  service_account_email           = "qip-broker@test-project.iam.gserviceaccount.com"
+  dns_zone_name                   = "event-fabric.internal"
+  managed_zone                    = "projects/test-project/managedZones/event-fabric-internal"
+  broker_internal_addresses       = ["10.0.1.10"]
+  qip_events_config               = "base64encodedconfig"
+  partitions                      = 1
+  sustained_peak_bytes_per_second = 1638400
+  qip_fabricd_config              = "base64encodedconfig"
+  deployment                      = "dev"
+  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
+  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
