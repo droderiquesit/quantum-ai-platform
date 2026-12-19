@@ -1757,3 +1757,29 @@ Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
 `wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
 of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
+
+## Lane B25 round 4: the books producer (R12-EXEC-1067, decisions 33.365, 33.426)
+
+`docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch`
+is the sixth qip-api patch and applies after the five above (it is written on
+the tree they leave). `Api`'s mesh policy producer (`pending_policy`) now
+produces the `books` slot: each served cell is shipped the books of the
+venues its own region hosts (the lowest cell id of a region owns the region's
+books), a cell whose region hosts none is shipped an empty produced set, and a
+venue declared under no region, or a region with no served cell, is refused and
+named in the cycle's `books` lines.
+
+- It reads the venue-to-region declaration `QIP_MESH_VENUE_REGIONS`
+  (`venue=region;venue=region`) where `QIP_MESH_REGIONS` is read. A venue
+  under two regions, a region the membership does not grant, and a declaration
+  with no membership stop the process.
+- **Declaring the values is a release act**, not written here: the venue to
+  region pairs, beside `QIP_MESH_REGIONS`. Neither is set in any environment
+  (the mesh has no port on Cloud Run, `manifest_wiring` allowlists both).
+- The lane B29 arming patch (`wave1204-B29-R12-EXEC-1067-node-arms-book-ownership`)
+  releases **after** this one: an armed node with no books slot opens no
+  position.
+- Not built: the handover sequencing of decision 33.365 (the old owner's
+  narrower set first). The assignment is recomputed every cycle from the
+  declaration, which changes only at a restart; a restart that moves a venue
+  between regions would publish both sets at once.

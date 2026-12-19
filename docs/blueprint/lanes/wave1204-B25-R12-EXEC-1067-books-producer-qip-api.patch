@@ -1,0 +1,223 @@
+diff --git a/backend/crates/apps/qip-api/src/mesh.rs b/backend/crates/apps/qip-api/src/mesh.rs
+index 5c955bf4..e7c8bd3e 100644
+--- a/backend/crates/apps/qip-api/src/mesh.rs
++++ b/backend/crates/apps/qip-api/src/mesh.rs
+@@ -100,6 +100,13 @@ pub const SPOOL_CAPACITY_VARIABLE: &str = "QIP_MESH_SPOOL_CAPACITY";
+ /// grant to every cell — the one-cell-per-region shape ADR 0039 exists to
+ /// grow out of — and the cycle says so beside each payload.
+ pub const REGIONS_VARIABLE: &str = "QIP_MESH_REGIONS";
++/// The venue-to-region declaration the centre assigns books by (ADR 0136,
++/// decision 33.426): `venue=region[;venue=region…]`, every region one the
++/// membership grants. Read where the membership is: the declaration without a
++/// membership is refused, a venue under two regions stops the process, and a
++/// venue it omits owns no book (it is refused, never defaulted to a cell).
++/// Unset, the `books` slot ships unproduced, as it did before this producer.
++pub const VENUE_REGIONS_VARIABLE: &str = "QIP_MESH_VENUE_REGIONS";
+ 
+ /// Deltas absorbed per cycle. A bound because the drain runs inside a
+ /// request: a backlog is worked off across cycles rather than stalling one
+@@ -162,10 +169,42 @@ impl MeshSettings {
+                 .ok()
+                 .filter(|value| !value.trim().is_empty())
+                 .as_deref(),
++        )?
++        .with_venue_regions(
++            std::env::var(VENUE_REGIONS_VARIABLE)
++                .ok()
++                .filter(|value| !value.trim().is_empty())
++                .as_deref(),
+         )
+         .map(Some)
+     }
+ 
++    /// File each venue under the region that hosts it, or leave them unfiled
++    /// with `None`. A declaration with no region membership has nothing to
++    /// file a venue under and is refused rather than ignored.
++    pub fn with_venue_regions(mut self, declaration: Option<&str>) -> Result<Self> {
++        let Some(declaration) = declaration else {
++            return Ok(self);
++        };
++        let Some(membership) = self.regions.take() else {
++            return Err(Error::invalid(format!(
++                "configuration: {VENUE_REGIONS_VARIABLE} is set and {REGIONS_VARIABLE} is not; \
++                 a venue is hosted by a region, so declare the regions first"
++            )));
++        };
++        self.regions = Some(
++            membership
++                .with_venue_regions(declaration)
++                .map_err(|error| {
++                    Error::invalid(format!(
++                        "configuration: {VENUE_REGIONS_VARIABLE}: {}",
++                        error.message()
++                    ))
++                })?,
++        );
++        Ok(self)
++    }
++
+     /// The parse behind [`Self::from_env`], separated so a test can hand it
+     /// strings without touching the process environment.
+     pub fn parse(
+@@ -643,6 +682,11 @@ pub fn pending_capital(platform: &Platform, now: Timestamp) -> Vec<PendingGrant>
+ #[derive(Clone, Debug, Default, PartialEq)]
+ pub struct PendingPolicy {
+     pub payloads: Vec<(String, PolicyPayload)>,
++    /// What the `books` slot carries (ADR 0136): one line per cell naming how
++    /// many books it owns, one per venue or region refused and why, or why the
++    /// slot ships unproduced. Beside the other slots' lines so a cell that opens
++    /// nothing is explained where its books were, or were not, assigned.
++    pub books: Vec<String>,
+     /// One line per cell: what its cycle whitelist carries and why, or why
+     /// the slot ships unproduced. `WhitelistIssue::describe` for an issue,
+     /// the producer's refusal for a refusal.
+@@ -831,6 +875,26 @@ pub fn pending_policy(
+         platform.issue_region_shares(cells.iter().map(String::as_str), membership, now)
+     });
+     let mut pending = PendingPolicy::default();
++    // The books, once per cycle: the assignment is the centre's, and each
++    // cell receives the books of its own region's venues. Only when the
++    // deployment declared venues; otherwise the slot ships unproduced, which
++    // is what every payload carried while this slot had no producer.
++    let books = regions
++        .filter(|membership| membership.declares_venues())
++        .and_then(|membership| {
++            match platform.issue_book_assignment(cells.iter().map(String::as_str), membership) {
++                Ok(issue) => {
++                    pending.books.extend(issue.lines.iter().cloned());
++                    Some(issue)
++                }
++                Err(error) => {
++                    pending
++                        .books
++                        .push(format!("books: not shipped, {}", error.message()));
++                    None
++                }
++            }
++        });
+     // Once per cycle, before the loop: the memory is the platform's, so every
+     // cell receives the same slot and journaling it per cell would be seven
+     // records of one fact. A refusal ships the slot unproduced — which is
+@@ -926,6 +990,9 @@ pub fn pending_policy(
+         let sequence = now.as_nanos().max(0) as u64;
+         let mut payload = PolicyPayload::unproduced(sequence, &cell, now);
+         payload.halted = halted;
++        if let Some(issue) = &books {
++            payload.books = Slot::produced(issue.assignment.ownership_of(&cell), now);
++        }
+         payload.decision = decision.clone();
+         match manifests
+             .as_ref()
+diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
+index 31bbad78..687e6d8e 100644
+--- a/backend/crates/apps/qip-api/tests/mesh.rs
++++ b/backend/crates/apps/qip-api/tests/mesh.rs
+@@ -4191,6 +4191,92 @@ mod attested {
+         Ok(())
+     }
+ 
++    /// R12-EXEC-1067 (ADR 0136, decision 33.426): the centre produces the
++    /// `books` slot. With venues declared, each served cell's payload carries
++    /// the books of the venues its own region hosts, a cell whose region hosts
++    /// none carries an empty produced set (a fresh slot that names no book
++    /// refuses every order there), and a venue declared under no region is
++    /// refused and named in `pending.books`. With none declared the slot ships
++    /// unproduced, as before.
++    ///
++    /// Mutations: remove the `payload.books = ...` assignment in
++    /// `pending_policy` (every cell ships unproduced); give a cell the books
++    /// of every venue (the london assertion fails).
++    #[test]
++    fn the_centre_ships_each_cell_the_books_of_the_venues_its_region_hosts() -> Result<()> {
++        use qip_api::mesh::pending_policy;
++        let centre = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
++        let mut platform = centre
++            .platform
++            .lock()
++            .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
++        let cells = || ["london-1".to_string(), "newyork-1".to_string()].into_iter();
++        let at = at(Duration::from_secs(30));
++        let regions = qip_kernel::central::RegionMembership::parse(
++            "europe-west2=1000:london-1;us-east4=1000:newyork-1",
++        )?;
++
++        // Premise: no venue declared, no slot.
++        let none = pending_policy(&mut platform, cells(), Some(&regions), at);
++        assert!(
++            none.payloads
++                .iter()
++                .all(|(_, payload)| payload.books.value().is_none()),
++            "premise: with no venues declared the books slot ships unproduced"
++        );
++        assert!(none.books.is_empty(), "{:?}", none.books);
++
++        let regions_other = || {
++            qip_kernel::central::RegionMembership::parse(
++                "europe-west2=1000:london-1;us-east4=1000:newyork-1",
++            )
++        };
++        let declared = regions.with_venue_regions("XNYS=us-east4;XOFF=us-east4")?;
++        let pending = pending_policy(&mut platform, cells(), Some(&declared), at);
++        let books_of = |cell: &str| {
++            pending
++                .payloads
++                .iter()
++                .find(|(name, _)| name == cell)
++                .and_then(|(_, payload)| payload.books.value().cloned())
++        };
++        let new_york = books_of("newyork-1").ok_or_else(|| Error::not_found("newyork's books"))?;
++        assert_eq!(
++            new_york
++                .books
++                .iter()
++                .map(|book| (
++                    book.venue.as_str().to_string(),
++                    book.object.as_str().to_string()
++                ))
++                .collect::<Vec<_>>(),
++            vec![
++                ("XNYS".to_string(), "obj-AAA".to_string()),
++                ("XNYS".to_string(), "obj-BBB".to_string()),
++            ],
++            "the cell of the region hosting XNYS owns its two instruments"
++        );
++        let london = books_of("london-1").ok_or_else(|| Error::not_found("london's books"))?;
++        assert!(
++            london.books.is_empty(),
++            "a cell whose region hosts no venue owns no book: {:?}",
++            london.books
++        );
++        // A venue declared under no region is refused and named, and its books
++        // are owned by nobody.
++        let elsewhere = regions_other()?.with_venue_regions("XOFF=us-east4")?;
++        let refused = pending_policy(&mut platform, cells(), Some(&elsewhere), at);
++        assert!(
++            refused
++                .books
++                .iter()
++                .any(|line| line.contains("XNYS") && line.contains("assigned to no cell")),
++            "the venue declared nowhere is not named: {:?}",
++            refused.books
++        );
++        Ok(())
++    }
++
+     /// R12-RISK-4112 (decision 33.424), driven the way the platform runs: the
+     /// cycle's federation stage measures the forecasting members' spread per
+     /// instrument, the platform states which instruments the desk's cell may
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 106db105..533fdffd 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1928,6 +1928,11 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_MESH_REGIONS",
+         THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
+     ),
++    (
++        "qip-api",
++        "QIP_MESH_VENUE_REGIONS",
++        THE_MESH_HAS_NO_PORT_ON_CLOUD_RUN,
++    ),
+     (
+         "qip-api",
+         "QIP_OPENOBSERVE_URL",
