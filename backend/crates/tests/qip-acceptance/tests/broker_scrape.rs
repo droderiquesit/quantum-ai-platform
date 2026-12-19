@@ -74,3 +74,22 @@ fn the_health_port_is_never_the_protocol_port_and_the_post_deploy_check_document
         "the post-deploy check's example must name the module's default port"
     );
 }
+
+/// The producer the quorum check waits on is named, and is one the committed
+/// tree can run: the execution node's template sets the fabric URL the check's
+/// header says feeds the broker. Without a named producer a check that fails
+/// "the leader acknowledged nothing" is indistinguishable from a broken broker.
+///
+/// Mutation: delete the header paragraph, or the node template's
+/// `QIP_FABRIC_URL` line — the matching assertion fails.
+#[test]
+fn the_quorum_check_names_the_producer_and_the_node_template_wires_it_to_the_broker() {
+    let check = read("scripts/post-deploy/fabric-quorum.sh");
+    let node = read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(check.contains("qip-edge-node") && check.contains("QIP_FABRIC_URL"));
+    assert!(check.contains("the leader acknowledged nothing"));
+    assert!(
+        node.lines().any(|l| l.starts_with("QIP_FABRIC_URL=")),
+        "the node template does not point the node at a fabric"
+    );
+}

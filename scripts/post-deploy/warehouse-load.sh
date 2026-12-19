@@ -13,7 +13,13 @@
 # fails.
 #
 # Names are the ones the deep brain and Terraform use, and qip-acceptance's
-# post_deploy_scripts suite fails when any differs from warehouse.rs.
+# warehouse_isolation suite fails when any differs from warehouse.rs and
+# catalogue.tf, and records the arguments this script passes to bq and gcloud.
+#
+# Staged objects expire after 7 days (the modules/data lifecycle rule on the
+# warehouse-staging/ prefix): run this within a week of the load it checks, or
+# the staging half fails for a reason that is not a defect. The table half
+# does not expire.
 #
 # Usage:
 #   PROJECT=<project> ENVIRONMENT=dev REGION=us-east4 MIN_ROWS=1 \

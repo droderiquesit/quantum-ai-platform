@@ -20,6 +20,16 @@
 #     with no row behind it is a record the cluster told a producer was
 #     durable and that the lease's log does not hold.
 #
+# The producer. Nothing in the window is produced by this script; the only
+# committed dev producer that feeds the quorum is `qip-edge-node` on the
+# execution node (newyork-1), whose startup template sets QIP_FABRIC_URL to the
+# brokers' name (execution-node/templates/startup.sh.tftpl) and which appends
+# the cell's outcomes and ticks on every pass. No Cloud Run service sets a
+# fabric URL today. So the check can pass only after the node patches are
+# applied, `execution_nodes_enabled` is flipped and the node runs passes
+# (QIP_VENUE_FEED=simulated); before that it fails, by design, with "the leader
+# acknowledged nothing", and that failure is the truth about the deployment.
+#
 # Every metric and table name below is one qip-fabricd records or writes;
 # qip-acceptance's post_deploy_scripts suite reads this file and fails if a
 # name here is not one the binary uses.

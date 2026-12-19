@@ -82,15 +82,22 @@ fn no_edge_crate_reaches_the_warehouse_and_the_deep_brain_alone_owns_it() {
     }
 }
 
-/// The load check reads the table and prefix the deep brain writes, and fails
-/// on a table with rows but no staged object (a streaming insert), on an empty
-/// table, and passes on rows plus a staged object.
+/// The load check asks BigQuery and Cloud Storage about the names the deep
+/// brain and Terraform use, and fails on a table with rows but no staged
+/// object (a streaming insert), on an empty table, and on inputs that are not
+/// plain.
 ///
-/// Mutation: change `-ge 1` on the staged-object count to `-ge 0` — the
-/// streaming case passes and its assertion fails.
+/// The stubs record their argv, so the assertions read what the script
+/// actually asked, not only how it ended. A script that counted the wrong
+/// table, or listed the wrong prefix, would pass the exit-code cases.
+///
+/// Mutations: change `-ge 1` on the staged-object count to `-ge 0` (streaming
+/// case passes, its assertion fails); change `TABLE=` or the dataset spelling
+/// (the argv assertions fail); drop the ENVIRONMENT regex (the `Dev;x` case
+/// stops being refused); drop the MIN_ROWS floor (the zero case runs).
 #[test]
-fn the_warehouse_load_check_names_the_deep_brains_table_and_prefix_and_fails_without_a_staged_load()
-{
+fn the_warehouse_load_check_asks_for_the_deep_brains_table_and_prefix_and_refuses_what_is_not_plain()
+ {
     use std::os::unix::fs::PermissionsExt;
     let script = read("scripts/post-deploy/warehouse-load.sh");
     let warehouse = read("backend/crates/apps/qip-deepbrain/src/warehouse.rs");
@@ -107,8 +114,6 @@ fn the_warehouse_load_check_names_the_deep_brains_table_and_prefix_and_fails_wit
         "STAGING_PREFIX: &str = \"{}\"",
         value("STAGING_PREFIX")
     )));
-    assert!(script.contains("dataset=\"qip_${ENVIRONMENT}_research\""));
-    assert!(script.contains("bucket=\"qip-${ENVIRONMENT}-segments-${REGION}\""));
     let catalogue = read("infrastructure/terraform/catalogue.tf");
     assert!(catalogue.contains("replace(\"qip-${var.environment}_research\", \"-\", \"_\")"));
     assert!(catalogue.contains("\"qip-${var.environment}-segments-${var.region}\""));
@@ -116,25 +121,37 @@ fn the_warehouse_load_check_names_the_deep_brains_table_and_prefix_and_fails_wit
     let dir = std::env::temp_dir().join(format!("qip-warehouse-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
     let stub = |name: &str, body: &str| {
         let p = dir.join(name);
         std::fs::write(&p, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
     };
-    let run = |rows: &str, staged: &str| {
-        stub("bq", &format!("printf 'n\\n{rows}\\n'"));
-        stub("gcloud", &format!("printf '{staged}'"));
-        let out = Command::new("bash")
+    let run = |rows: &str, staged: &str, environment: &str, min_rows: Option<&str>| {
+        let _ = std::fs::remove_file(&argv);
+        let record = format!("echo \"{{}} $*\" >> {}", argv.display());
+        stub(
+            "bq",
+            &format!("{}\nprintf 'n\\n{rows}\\n'", record.replace("{}", "bq")),
+        );
+        stub(
+            "gcloud",
+            &format!("{}\nprintf '{staged}'", record.replace("{}", "gcloud")),
+        );
+        let mut command = Command::new("bash");
+        command
             .arg(root().join("scripts/post-deploy/warehouse-load.sh"))
             .env(
                 "PATH",
                 format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
             )
-            .env("PROJECT", "p")
-            .env("ENVIRONMENT", "dev")
-            .env("REGION", "us-east4")
-            .output()
-            .unwrap();
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", environment)
+            .env("REGION", "us-east4");
+        if let Some(floor) = min_rows {
+            command.env("MIN_ROWS", floor);
+        }
+        let out = command.output().unwrap();
         (
             out.status.code(),
             format!(
@@ -142,18 +159,128 @@ fn the_warehouse_load_check_names_the_deep_brains_table_and_prefix_and_fails_wit
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             ),
+            std::fs::read_to_string(&argv).unwrap_or_default(),
         )
     };
-    let (code, text) = run(
-        "12",
-        "gs://b/warehouse-staging/resolved_outcomes/a.ndjson\\n",
-    );
+    let staged = "gs://b/warehouse-staging/resolved_outcomes/a.ndjson\\n";
+    let (code, text, asked) = run("12", staged, "dev", None);
     assert_eq!(code, Some(0), "{text}");
-    let (code, text) = run("0", "gs://b/x\\n");
+    assert!(
+        asked.contains("proj-x.qip_dev_research.resolved_outcomes"),
+        "bq was not asked about the research dataset's table: {asked}"
+    );
+    assert!(
+        asked.contains("gs://qip-dev-segments-us-east4/warehouse-staging/resolved_outcomes/"),
+        "gcloud was not asked about the staging prefix: {asked}"
+    );
+    let (code, text, _) = run("0", "gs://b/x\\n", "dev", None);
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("no load has landed"), "{text}");
-    let (code, text) = run("12", "");
+    let (code, text, _) = run("12", "", "dev", None);
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("did not arrive by batch load"), "{text}");
+    let (code, text, asked) = run("12", staged, "dev", Some("0"));
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("MIN_ROWS"), "{text}");
+    assert!(
+        asked.is_empty(),
+        "a refused floor must not reach bq: {asked}"
+    );
+    let (code, text, asked) = run("12", staged, "Dev;x", None);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("plain lowercase name"), "{text}");
+    assert!(
+        asked.is_empty(),
+        "a refused environment must not reach bq: {asked}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The edge node and every edge crate declare no dependency on the deep brain
+/// or on a warehouse client: the source scan above reads code, this reads the
+/// manifests, so a dependency added without a use still fails.
+///
+/// Mutation: add `qip-deepbrain.workspace = true` to
+/// `backend/crates/apps/qip-edge-node/Cargo.toml` — the assertion fails.
+#[test]
+fn no_edge_manifest_depends_on_the_deep_brain_or_a_warehouse_client() {
+    let mut manifests = vec![root().join("backend/crates/apps/qip-edge-node/Cargo.toml")];
+    for entry in std::fs::read_dir(root().join("backend/crates/edge")).unwrap() {
+        manifests.push(entry.unwrap().path().join("Cargo.toml"));
+    }
+    let mut read_any = 0;
+    for manifest in manifests {
+        let Ok(text) = std::fs::read_to_string(&manifest) else {
+            continue;
+        };
+        read_any += 1;
+        for banned in ["qip-deepbrain", "bigquery", "warehouse"] {
+            assert!(
+                !text.to_lowercase().contains(banned),
+                "{} names {banned}",
+                manifest.display()
+            );
+        }
+    }
+    assert!(
+        read_any >= 5,
+        "premise: the walk read the edge manifests, read {read_any}"
+    );
+}
+
+/// With the B80 cloud-storage patch applied to the committed dev tfvars in
+/// memory, dev has both switches the catalogue's `deepbrain_warehouse` needs,
+/// so the deep brain is handed the warehouse variables `warehouse.rs` reads.
+/// Before the patch dev has only `enable_bigquery`, and the premise is
+/// asserted so the test cannot pass because the file already said true.
+///
+/// Mutation: change the patch's `+` line to `= false` — the post-patch
+/// assertion fails.
+#[test]
+fn the_cloud_storage_patch_gives_dev_both_switches_the_warehouse_catalogue_entry_needs() {
+    let tfvars = read("infrastructure/environments/dev/terraform.tfvars");
+    let patch =
+        read("docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch");
+    let switch = |text: &str, key: &str| {
+        text.lines().find_map(|l| {
+            let (k, v) = l.split_once('=')?;
+            (k.trim() == key).then(|| v.split('#').next().unwrap().trim().to_string())
+        })
+    };
+    assert_eq!(switch(&tfvars, "enable_bigquery").as_deref(), Some("true"));
+    assert_eq!(
+        switch(&tfvars, "enable_cloud_storage").as_deref(),
+        Some("false"),
+        "premise: dev has not yet flipped cloud storage"
+    );
+    let removed: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with("-enable_cloud_storage"))
+        .collect();
+    let added: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with("+enable_cloud_storage"))
+        .collect();
+    assert_eq!((removed.len(), added.len()), (1, 1), "one flip");
+    let patched: String = tfvars
+        .lines()
+        .map(|l| {
+            if l.trim_start().starts_with("enable_cloud_storage") {
+                added[0][1..].to_string()
+            } else {
+                l.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        switch(&patched, "enable_cloud_storage").as_deref(),
+        Some("true")
+    );
+    assert_eq!(switch(&patched, "enable_bigquery").as_deref(), Some("true"));
+    let catalogue = read("infrastructure/terraform/catalogue.tf");
+    assert!(
+        catalogue
+            .contains("deepbrain_warehouse = var.enable_bigquery && var.enable_cloud_storage ? {")
+    );
 }

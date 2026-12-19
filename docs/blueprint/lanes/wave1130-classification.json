@@ -7278,7 +7278,7 @@
    "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
-   "work": "Done 2026-12-18 (B133): the register (assessment/R12-M3.json, traceability-matrix.md) records COMPLETE on the 33.185 capacity reading; requirements.md text is unchanged, as 33.185 requires.",
+   "work": "The ruling meets the last clause; reword the requirement text to the capacity reading and record it in the register.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
