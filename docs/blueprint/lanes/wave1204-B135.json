@@ -836,5 +836,23 @@
       "broker-count factor dropped from the headroom condition: acceptance pin failed",
       "Reflex patch dropped from sequence: node-URL test failed; template guard inverted: node-URL test failed"
     ]
+  },
+  "round10": {
+    "decisions": [
+      "33.473",
+      "33.475",
+      "33.476"
+    ],
+    "done": {
+      "a_link_refusals": "qip-desk-ship tests/link_refusals.rs: deployed plaintext/no-mode refused, cas with no CA settings refused; mutation fired for plaintext (permits_plaintext_links forced true); cas-arm mutation hung on a real issuance attempt, killed, NOT claimed",
+      "b_identities": "desk-operations.stream.json carries desk-operations-fastbrain and desk-operations-deepbrain, produce only; desk_operations_stream + covered_stream updated; mutation: one grant dropped fails",
+      "d_requesters": "desk-fabric-shipping.tf (switch desk_ships_to_fabric, off, needs broker+pool), security.tf requesters from local.desk_shippers, fabric.tf admitted peers, catalogue.tf env + config_files for fastbrain/deepbrain only; desk_fabric_shipping.rs 3 tests, mutations: api added, peers clause dropped, token line added each failed; 5018 patch re-cut on top, applies at HEAD; ADR 0112 amendment drafted unnumbered; Terraform not run"
+    },
+    "not_done": {
+      "c_second_shipper": "operations currently ride the same producer via qip_kernel::desk_fabric::operation_record on P1; a second producer on desk-operations plus ledgerd second-stream consumer (apps patch, chain test) is not built",
+      "e_fabricd_table": "R12-SEC-8100 apps patch + module rendering committed SAN rows not built",
+      "5_post_deploy_commerce_receipt": "depends on c"
+    },
+    "gates": "fmt 0; clippy workspace -D warnings 0 warnings; qip-acceptance+qip-desk-ship+qip-streaming: 272 binaries 1909 passed 1 failed; the failure fabric_log_grant::the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch also holds on the integration tip (its test expects egress_bootstrap = file(.../envoy.yaml), integration fabric.tf has module.egress_proxy.bootstrap), not touched by this lane"
   }
 }
