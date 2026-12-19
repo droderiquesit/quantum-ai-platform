@@ -29,10 +29,11 @@
 # bound or drop, and a failed pass is counted on
 # qip_telemetry_export_failures_total{signal="metrics"} and backed off.
 #
-# Release acts it does not perform: the egress bootstrap
-# (infrastructure/egress/envoy.yaml) has no listener for the collector, and
-# setting QIP_OPENOBSERVE_URL on the node is the owner's act. Neither exists
-# today, so nothing is pushed until both do.
+# What it does not do: write any setting. The egress bootstrap's `collector`
+# listener is already in the tree; the URL, organisation, the audience of the
+# identity token and the ingest credential's file are written into the node by
+# wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch (decisions 33.468 and
+# 33.481). With none of them set, the node pushes nothing.
 diff --git a/backend/Cargo.lock b/backend/Cargo.lock
 index 85ab9e54b..cc3eeb94f 100644
 --- a/backend/Cargo.lock
@@ -159,10 +160,10 @@ index 000000000..b75ad13dd
 +}
 diff --git a/backend/crates/apps/qip-edge-node/tests/metrics_push.rs b/backend/crates/apps/qip-edge-node/tests/metrics_push.rs
 new file mode 100644
-index 000000000..900795a61
+index 000000000..b6a13d1dc
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/tests/metrics_push.rs
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,182 @@
 +//! R12-GCP-8036 (decisions 33.456 and 33.462): the node's series reach the
 +//! collector through the metrics-only entry point, the push is off unless a
 +//! collector is named, and it never runs on the cell's pass.
@@ -295,18 +296,19 @@ index 000000000..900795a61
 +}
 +
 +#[test]
-+fn the_lookup_answers_the_four_documented_names_and_the_credential_file_and_no_other() {
++fn the_lookup_answers_the_five_documented_names_and_the_credential_file_and_no_other() {
 +    let module = source("src/metrics_push.rs");
 +    assert!(
 +        module.contains("(VARIABLES.contains(&name) || name == file_variable)"),
-+        "the node's lookup answers a name other than the four and the credential's file spelling"
++        "the node's lookup answers a name other than the five and the credential's file spelling"
 +    );
 +    assert_eq!(
 +        VARIABLES.len(),
-+        4,
-+        "premise: the drain documents four variables"
++        5,
++        "premise: the drain documents five variables (the audience of the identity token is the fifth)"
 +    );
 +    assert!(VARIABLES.contains(&CREDENTIAL_VARIABLE));
++    assert!(VARIABLES.contains(&qip_telemetry_drain::AUDIENCE_VARIABLE));
 +}
 +
 +#[test]

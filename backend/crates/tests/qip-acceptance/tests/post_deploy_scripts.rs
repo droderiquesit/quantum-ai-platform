@@ -1022,7 +1022,25 @@ esac
         )
     };
     let probe_only = "qip-dev-api-to-google-apis\treachable\tadvisory\n";
-    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\n";
+    // The names and labels a machine's governed test really carries (decision
+    // 33.483): the module names a test `qip-<env>-<key>` and labels it with
+    // `expect` and `evidence`, and the root keys the ledger's and each broker's
+    // test `<source>-to-internet`. Held to the sources here, so the stub below
+    // cannot drift from what Terraform emits.
+    let module = read("infrastructure/terraform/modules/connectivity-tests/main.tf");
+    assert!(
+        module.contains("\"expect\" = each.value.expect, \"evidence\" = each.value.evidence")
+            && module.contains("name     = \"qip-${var.environment}-${each.key}\""),
+        "premise: the connectivity-tests module no longer names and labels a test the way the stub does"
+    );
+    let root = read("infrastructure/terraform/main.tf");
+    assert!(
+        root.contains("\"broker-${replace(address, \".\", \"-\")}\" => instance")
+            && root.contains("\"ledger\" => instance")
+            && root.contains("\"${name}-to-internet\" => {"),
+        "premise: the root no longer keys the machines' forbidden tests as the stub does"
+    );
+    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\nqip-dev-broker-10-0-36-10-to-internet\tunreachable\tgoverned\n";
 
     let (code, text) = run("", probe_only, "0");
     assert_eq!(code, Some(0), "no machine must not fail: {text}");
@@ -1048,47 +1066,58 @@ esac
         let (code, text) = run("qip-ledgerd-dev\n", with_forbidden, strict);
         assert_eq!(code, Some(0), "{text}");
         assert!(
-            text.contains("1 governed forbidden-path test(s) read UNREACHABLE"),
+            text.contains("2 governed forbidden-path test(s) read UNREACHABLE"),
             "{text}"
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// R12-GCP-8036 (decisions 33.456, 33.467). `node-metrics-arrive.sh` reads the
-/// node's pass counter back from the collector. Run here against stub `gcloud`
-/// and `curl`: points present pass in both modes; none is UNMEASURED and exits 0,
-/// and `REQUIRE_METRIC=1` makes the same absence a failure; a reply with no count
-/// and a collector that does not answer both fail; a host that is not a run.app
-/// address is refused before any request.
+/// R12-GCP-8036 (decisions 33.456, 33.467, 33.481). `node-metrics-arrive.sh` runs
+/// on the node over IAP SSH and decides from the node's own push counters, with the
+/// collector's search reported and never decisive. Through a stub `gcloud` whose
+/// `compute ssh` answers with the node's `/metrics` text and with OpenObserve's real
+/// search shape (and the 401 and 403 an ingest-only user and a refused token get):
+/// accepted pushes pass in both modes, whatever the search says; none counted is
+/// UNMEASURED and fails under `REQUIRE_METRIC=1`; pushes counted and none accepted
+/// fails; the search's 401 and 403 are named and do not fail an accepted push.
 ///
-/// Mutation: drop the REQUIRE_METRIC branch (the strict zero case passes); read
-/// the count as always positive (the lax zero case reports a pass).
+/// Mutation: drop the strict branch; decide from the search instead of the counters.
 #[test]
-fn the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches() {
+fn the_node_metrics_check_decides_from_the_pushes_the_collector_accepted() {
     use std::os::unix::fs::PermissionsExt;
     let dir = std::env::temp_dir().join(format!("qip-node-metrics-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let stub = |name: &str, body: &str| {
-        let path = dir.join(name);
-        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    };
-    stub("gcloud", "echo stub-token");
-    stub(
-        "curl",
-        "[ \"$REPLY\" = FAIL ] && exit 22\nprintf '%s' \"$REPLY\"",
-    );
-    let run = |url: &str, reply: &str, strict: &str| {
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"/metrics"*) printf '%b' "$SCRAPE" ;;
+  *"_search"*) [ "$SEARCH" = UNREACHABLE ] && exit 1; printf '%b' "$SEARCH" ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |origin: &str, attempts: u32, failures: u32, search: &str, strict: &str| {
+        let scrape = format!(
+            r#"# TYPE x counter\nqip_telemetry_export_attempts_total{{signal="metrics"}} {attempts}\nqip_telemetry_export_failures_total{{signal="metrics"}} {failures}\nqip_telemetry_export_attempts_total{{signal="traces"}} 99\n"#
+        );
         let out = std::process::Command::new("bash")
             .arg(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
             .env(
                 "PATH",
                 format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
             )
-            .env("OPENOBSERVE_URL", url)
-            .env("REPLY", reply)
+            .env("PROJECT", "proj-x")
+            .env("ZONE", "us-east4-a")
+            .env("INSTANCE", "qip-dev-exec-newyork-1-ab12")
+            .env("OPENOBSERVE_URL", origin)
+            .env("SCRAPE", scrape)
+            .env("SEARCH", search)
             .env("REQUIRE_METRIC", strict)
             .output()
             .unwrap();
@@ -1102,32 +1131,185 @@ fn the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches() {
         )
     };
     let host = "https://qip-dev-openobserve-123456789012.us-east4.run.app";
-    let some = "{\"hits\":[{\"points\":42}],\"total\":1}";
-    let none = "{\"hits\":[{\"points\":0}],\"total\":1}";
+    // OpenObserve's real search shape, then what Cloud Run and OpenObserve say when
+    // they refuse.
+    let ok = r#"{"took":1,"hits":[{"points":42}],"total":1,"from":0,"size":1,"scan_size":0}\nHTTP_STATUS:200\n"#;
+    let cloud_run_403 = r#"Forbidden\nHTTP_STATUS:403\n"#;
+    let openobserve_401 = r#"{"code":401,"message":"Unauthorized Access"}\nHTTP_STATUS:401\n"#;
+
     for strict in ["0", "1"] {
-        let (code, text) = run(host, some, strict);
+        let (code, text) = run(host, 12, 1, ok, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("11 metrics push(es) accepted"), "{text}");
+        assert!(text.contains("200 with 42 point(s)"), "{text}");
+        // An ingest-only user may not search: named, and it does not fail accepted pushes.
+        let (code, text) = run(host, 12, 0, openobserve_401, strict);
         assert_eq!(code, Some(0), "{text}");
         assert!(
-            text.contains("42 point(s) of qip_edge_work_passes_total reached the collector"),
+            text.contains("401 by OpenObserve") && text.contains("12 metrics push(es) accepted"),
             "{text}"
         );
+        let (code, text) = run(host, 5, 0, cloud_run_403, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("403 by Cloud Run"), "{text}");
+        let (code, text) = run(host, 5, 0, "UNREACHABLE", strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("could not be made from the node"), "{text}");
     }
-    let (code, text) = run(host, none, "0");
-    assert_eq!(code, Some(0), "an empty collector must not fail: {text}");
+    // Nothing counted: UNMEASURED, and a failure only when required.
+    let (code, text) = run(host, 0, 0, ok, "0");
+    assert_eq!(code, Some(0), "{text}");
     assert!(
-        text.contains("UNMEASURED: no point of qip_edge_work_passes_total"),
+        text.contains("UNMEASURED: the node has counted no metrics push"),
         "{text}"
     );
-    let (code, text) = run(host, none, "1");
+    let (code, text) = run(host, 0, 0, ok, "1");
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("REQUIRE_METRIC=1"), "{text}");
-    let (code, text) = run(host, "{}", "0");
-    assert_eq!(code, Some(1), "a reply with no count must fail: {text}");
-    let (code, text) = run(host, "FAIL", "0");
-    assert_eq!(code, Some(1), "an unanswering collector must fail: {text}");
-    let (code, text) = run("https://example.com", some, "0");
+    // Counted and none accepted: a failure whatever the search says.
+    for search in [ok, cloud_run_403] {
+        let (code, text) = run(host, 4, 4, search, "0");
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains("accepted none"), "{text}");
+    }
+    // The trace counter is not the metrics counter.
+    let (code, _) = run(host, 0, 0, ok, "1");
+    assert_eq!(
+        code,
+        Some(1),
+        "99 trace attempts must not count as metrics pushes"
+    );
+    // A host that is not a run.app origin is refused before any ssh.
+    let (code, text) = run("https://example.com", 5, 0, ok, "0");
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("not an https run.app address"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-GCP-8036 (decision 33.481). `openobserve-ingest-user.sh` creates one
+/// ingest-only user with the root user's credentials and stores its Authorization
+/// value, through stub `gcloud` and `curl`: a user the collector refuses to let read
+/// is stored (as `Basic base64(user:password)`, never printed); a user that CAN read
+/// is refused and nothing is stored; a failed create, an already provisioned secret
+/// and a bad origin all store nothing; the root's password never reaches the stored
+/// value or the output.
+///
+/// Mutation: store before checking the read; drop the read check; print the stored
+/// value.
+#[test]
+fn the_ingest_user_is_stored_only_when_the_collector_refuses_it_a_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ingest-user-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub(
+        "gcloud",
+        r#"case "$*" in
+  *"secrets versions list"*) printf '%s' "$EXISTING" ;;
+  *"auth print-identity-token"*) echo idtoken-xyz ;;
+  *"secrets versions access"*"qip-openobserve-root-email"*) printf 'root@example.invalid' ;;
+  *"secrets versions access"*"qip-openobserve-root-password"*) printf 'ROOT-PASSWORD-VALUE' ;;
+  *"secrets versions add"*) cat > "$CAPTURE" ;;
+esac"#,
+    );
+    // The collector: a POST to /users answers CREATE; a GET of the streams answers
+    // READ, whoever asks.
+    stub(
+        "curl",
+        r#"method=GET; url=""
+while [ $# -gt 0 ]; do case "$1" in -X) method="$2"; shift ;; http*) url="$1" ;; esac; shift; done
+case "$method $url" in
+  "POST "*"/users") printf '%s' "$CREATE" ;;
+  "GET "*"/streams") printf '%s' "$READ" ;;
+  *) printf '000' ;;
+esac"#,
+    );
+    let capture = dir.join("stored");
+    let run = |origin: &str, create: &str, read: &str, existing: &str| {
+        let _ = std::fs::remove_file(&capture);
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/openobserve-ingest-user.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("OPENOBSERVE_URL", origin)
+            .env("CREATE", create)
+            .env("READ", read)
+            .env("EXISTING", existing)
+            .env("CAPTURE", &capture)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            std::fs::read_to_string(&capture).ok(),
+        )
+    };
+    let origin = "https://qip-dev-openobserve-1.us-east4.run.app";
+
+    let (code, text, stored) = run(origin, "200", "403", "");
+    assert_eq!(code, Some(0), "{text}");
+    let stored = stored.expect("a version was stored");
+    assert!(stored.starts_with("Basic "), "{stored}");
+    assert!(
+        !stored.contains("ROOT-PASSWORD-VALUE"),
+        "the root's password was stored"
+    );
+    assert!(
+        !text.contains(&stored) && !text.contains("ROOT-PASSWORD-VALUE"),
+        "a secret value reached the output: {text}"
+    );
+    // The stored value is the ingest user's, not the root's.
+    use std::io::Write;
+    let decoded = {
+        let mut child = std::process::Command::new("base64")
+            .arg("-d")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stored.trim_start_matches("Basic ").as_bytes())
+            .unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    assert!(decoded.starts_with("node-ingest@qip.invalid:"), "{decoded}");
+
+    for (create, read, existing, origin, why) in [
+        ("200", "200", "", origin, "a user that can read"),
+        ("403", "403", "", origin, "a create the collector refused"),
+        (
+            "200",
+            "403",
+            "versions/1",
+            origin,
+            "an already provisioned secret",
+        ),
+        ("200", "403", "", "https://example.com", "a bad origin"),
+    ] {
+        let (code, text, stored) = run(origin, create, read, existing);
+        if why == "an already provisioned secret" {
+            assert_eq!(code, Some(0), "{why}: {text}");
+            assert!(text.contains("already has a version"), "{text}");
+        } else {
+            assert_eq!(code, Some(1), "{why}: {text}");
+        }
+        assert!(stored.is_none(), "{why}: a version was stored");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

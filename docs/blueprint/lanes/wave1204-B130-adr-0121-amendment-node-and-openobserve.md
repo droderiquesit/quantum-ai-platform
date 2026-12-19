@@ -78,6 +78,22 @@ run it, because the OBS-025 guard forbade the name `openobserve` anywhere under
    the sections when there is none. Setting the endpoint on the node remains a
    release act; until the owner sets it, the node exports nothing to OpenObserve.
 
+5. **The push authenticates twice, in two headers** (decision 33.481). The
+   collector's Cloud Run ingress is internal and the node's account is its sole
+   `roles/run.invoker`. The push carries the node's own Google identity token, minted
+   by its metadata server for the collector's `https://<name>.run.app` origin
+   (`QIP_OPENOBSERVE_AUDIENCE`), in `X-Serverless-Authorization`, which Cloud Run
+   checks and does not pass on. `Authorization` stays OpenObserve's: a dedicated
+   ingest-only user, created by a committed post-deploy script, stored in Secret
+   Manager, fetched to tmpfs at boot and named to the push as a file
+   (`QIP_OPENOBSERVE_AUTHORIZATION_FILE`). The root user is never used for ingest. The
+   token is cached for ten minutes, a failed fetch counts as a failed push, and nothing
+   retries inline. Whether a request from the node's Private Google Access subnet
+   counts as internal ingress is **not stated** by Google's two pages read for this
+   record (the ingress page says same-project VPC requests are internal; the private
+   networking page says a Private Google Access subnet reaches the default run.app
+   URL); the first push to the deployed collector is the observation.
+
 ## What it costs
 
 - A thread on the execution node, off the pass path, taking a registry snapshot

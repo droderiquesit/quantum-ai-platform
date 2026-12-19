@@ -135,6 +135,7 @@ run "the_broker_may_create_objects_in_the_segment_bucket_and_do_nothing_else_the
       spanner_database            = "positions"
       spanner_fabric_log_database = "fabric_log"
       segment_bucket              = "qip-dev-segments-europe-west2"
+      archive_bucket              = "qip-dev-event-archive-europe-west2"
     }
   }
 
