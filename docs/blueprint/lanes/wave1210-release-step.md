@@ -1616,7 +1616,6 @@ until step 2 and an apply.
 Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
 --project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
 
-<<<<<<< HEAD
 ### Lane B135, round 2 (2026-12-19): the lineage producers, the desk-operations stream, the partition count
 
 Register of the three new patches, in the order they apply. None deploys or
@@ -1652,7 +1651,6 @@ order, after the lineage patch.
 Not a patch: the broker now writes `QIP_EVENT_FABRIC_PARTITIONS`, taken with the
 ledger's count from the catalogue's per-stream `partitions` (all four streams
 declare 1).
-=======
 ## R12-SEC-9078: the model gateway service (decision 33.270, lane B83)
 
 Nothing here is applied, built or deployed by a lane. It is the person's
@@ -1692,9 +1690,14 @@ priced in the deploy brief.
 changes `backend/crates/apps/qip-deepbrain/src/ambient_agency.rs` and its
 test `tests/ambient_agency.rs` (33.333): the door opens on
 `IntakeConfig::committed`, logs each absent input at start-up, keeps the lines
-(`AmbientAgency::startup_notices`) and a test asserts them. Apply with `git apply` after `git apply --check`; it was
+(`AmbientAgency::startup_notices`) and a test asserts them. **After this patch the production door
+writes no draft** (decision 33.425): no producer computes externality, so
+`AmbientAgency::over_with` reads it at its restrictive value and withholds every
+draft; its notice says HELD SHUT. `over_with_externality` is the seam a producer
+will use, and the patch's tests attach a stand-in. Apply it only if that is
+wanted before a producer exists. Apply with `git apply` after `git apply --check`; it was
 proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
-scratch worktree (281 and 12 passed, 0 failed). It has no ordering constraint
+scratch worktree (281 and 13 passed, 0 failed). It has no ordering constraint
 against the other patches in this document.
 
 ## R12-RISK-4101: the node's build identity (decisions 33.254, 33.416, lane B83)
@@ -1758,7 +1761,6 @@ Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
 `wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
 of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
->>>>>>> origin/claude/wave1204-integration-1796940926
 
 ### Lane B135, round 3 (2026-12-19): the module guard, B27's missing file, the desk-operations binding
 
