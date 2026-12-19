@@ -1304,3 +1304,25 @@ input at start-up. Apply with `git apply` after `git apply --check`; it was
 proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
 scratch worktree (281 and 11 passed, 0 failed). It has no ordering constraint
 against the other patches in this document.
+
+## R12-RISK-4101: the node's build identity (decisions 33.254, 33.416, lane B83)
+
+What a person does, and in what order. Nothing here is applied by a lane.
+
+1. **Bake from a tree that carries the writer.** `infrastructure/images/execution-node/provision.sh`
+   writes `/etc/qip/build-identity` (the SHA-256 of the installed
+   `qip-edge-node`, 0444 root:root) and stops the bake if that digest differs
+   from `MANIFEST.sha256`'s line for the binary. The execution-node startup
+   script stops a boot whose image lacks the file, so an image baked before this
+   commit **cannot boot a node built from this tree**: rebake first, then apply
+   the module that carries the check (`infrastructure/terraform/modules/execution-node`).
+   No node exists in any environment today (`execution_nodes = {}`; dev's is
+   declared with `execution_nodes_enabled = false`), so nothing is stranded.
+2. **Apply the `image.yml` build-set patch** under 33.254 only after its
+   independent reader has confirmed it adds the build-set identity output and
+   changes no gate, permission or signing step. That patch is separate and is
+   not written by this lane.
+3. **Order deviation, accepted (33.416).** ADR 0155 section 14 states the
+   rollout order consumer, producer, writer. The writer lands before the
+   producer. Until a produced `acceptable_builds` set exists nothing narrows,
+   and a node reports its `deployment` halt series (present, not absent).

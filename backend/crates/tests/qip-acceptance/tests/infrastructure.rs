@@ -847,6 +847,70 @@ fn binaries_the_bake_installs() -> Vec<(String, String)> {
     found
 }
 
+/// R12-RISK-4101 (ADR 0155 section 14, decision 33.416): the node's startup
+/// script stops a boot whose image has no `/etc/qip/build-identity`, so the
+/// bake that builds the image must write it. Round 1 added the check without
+/// the writer, and every node baked from that tree would have failed at boot.
+///
+/// Mutation-verified 2026-12-19 (lane B83), each restored with `cmp`
+/// identical: deleting the `printf ... >/etc/qip/build-identity` line, writing
+/// a constant in its place, deleting the manifest cross-check, moving the write
+/// after the self-check, and deleting the self-check's comparison each failed
+/// this test at the assertion naming it.
+#[test]
+fn the_bake_writes_the_build_identity_from_the_installed_binary_before_its_self_check() {
+    const PATH: &str = "/etc/qip/build-identity";
+    let startup = shell_without_comment_lines(&read(NODE_STARTUP));
+    assert!(
+        startup.contains(&format!("[ -r {PATH} ] || fail")),
+        "premise: the node's startup script refuses an image without {PATH}"
+    );
+    assert!(
+        startup.contains(&format!("QIP_BUILD_IDENTITY_FILE={PATH}\n")),
+        "premise: the node names {PATH} as its identity file"
+    );
+
+    let provision = shell_without_comment_lines(&read(IMAGE_PROVISION));
+    let at = |needle: &str| {
+        provision
+            .find(needle)
+            .unwrap_or_else(|| panic!("{IMAGE_PROVISION} has no `{needle}`"))
+    };
+    let installed = at("qip-edge-node /usr/local/bin/qip-edge-node");
+    let digest = at("installed_digest=\"$(sha256sum /usr/local/bin/qip-edge-node");
+    let cross_check = at("[ \"$installed_digest\" = \"$manifest_digest\" ]");
+    let written = at(&format!("printf '%s\\n' \"$installed_digest\" >{PATH}"));
+    let mode = at(&format!("chmod 0444 {PATH}"));
+    let owner = at(&format!("chown root:root {PATH}"));
+    let self_check = at("[ -x /usr/local/bin/qip-edge-node ] || fail");
+    let self_check_compare = at(&format!(
+        "[ \"$(cat {PATH})\" = \"$(sha256sum /usr/local/bin/qip-edge-node"
+    ));
+    assert!(
+        installed < digest && digest < cross_check && cross_check < written,
+        "the identity must be taken from the installed binary and checked before it is written"
+    );
+    assert!(
+        written < mode && written < owner && mode < self_check && owner < self_check,
+        "the file is made 0444 root:root before the self-check"
+    );
+    assert!(
+        self_check < self_check_compare,
+        "the post-install self-check compares the file with the installed binary"
+    );
+    // The manifest's own line is where the cross-check's other side comes from,
+    // and a mismatch or an absent line must stop the bake.
+    assert!(provision.contains("manifest_digest=\"$(awk"));
+    assert!(
+        provision.contains("MANIFEST.sha256 does not carry exactly one line for qip-edge-node"),
+        "a missing or doubled manifest line must stop the bake"
+    );
+    assert!(
+        provision.contains("is not the manifest's"),
+        "a digest that differs from the manifest's must stop the bake"
+    );
+}
+
 #[test]
 fn the_boot_image_bake_installs_exactly_what_the_node_refuses_to_start_without() {
     // Mutation-verified 2026-12-06 (wave 1204 lane B08), each restored with
