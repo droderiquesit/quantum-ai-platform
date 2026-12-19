@@ -3828,3 +3828,15 @@ reviewer refused.
     `docker.io` or `index.crates.io` pull;
   - a refusal of the runner path once the pool is required.
   Lane B131b.
+
+- **33.461** The mirror-lag ceiling for R12-OBS-9160 is 1000 records. (2026-12-19)
+  Lane B133's round 4 replaced the two `Unbuilt` objectives with an
+  under-replication objective and a mirror-lag objective. The mirror-lag
+  objective needs a ceiling, and no stream has committed its own bound. The
+  delegated figure is 1000 records, the consumer-lag figure ADR 0119 §2
+  already uses, so the two lag objectives read against the same number. A
+  stream that commits its own bound replaces this figure for that stream, and
+  the objective then reads the stream's figure, not this one. The row stays
+  STILL-PARTIAL: nothing in `qip-fabricd` starts the mirror, the second region
+  is not authorised, and `StreamPolicy` refuses mirroring (decision 33.174
+  holds that tranche).

@@ -8044,11 +8044,11 @@
   {
    "id": "R12-OBS-9156",
    "class": "BUILD",
-   "reason": "Stage verification wiring (ADR 0093 resume) is still to build; the Rollouts CRD, runbook Secret and qip-api deploy are release acts.",
-   "work": "Stage verification wired to the AnalysisTemplate; paper's bare http step removed (ADR 0093 resume).",
+   "reason": "round 4: stage verification as wave1204-B133-R12-OBS-9156-stage-verification-release.patch; AnalysisTemplate only in the patch, refused in the tree until the CRD is installed",
+   "work": "release acts: resume the dev control plane (ADR 0093), install the Argo Rollouts CRDs, the qip-release-standing Secret, deploy qip-api, apply the patch and sync apps",
    "size": "S",
-   "waits_on": "",
-   "reclassified": "2026-12-19, wave 1204 lane B133 (d64487c)",
+   "waits_on": "release step",
+   "reclassified": "2026-12-19, wave 1204 lane B133 (1ccfb3d)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -8104,10 +8104,11 @@
   {
    "id": "R12-OBS-9160",
    "class": "BUILD",
-   "reason": "Decision 33 (33.174, 33.208), 2026-12-10: Amend the objective: under-replication for the RF1 broker is measured as records not yet acknowledged by the second-region mirror, backed by the mirror lag series; replace SourceRule::Unbuilt for both objectives.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "round 4: under-replication and mirror-lag objectives replace Unbuilt; recorder as an apps patch with tests; unnumbered ADR draft; mirror-lag ceiling 1000 records (decision 33.461)",
+   "waits_on": "owner tranche (33.174); lane B133",
    "class_before_decision_33": "OWNER",
-   "work": "Amend the objective: under-replication for the RF1 broker is measured as records not yet acknowledged by the second-region mirror, backed by the mirror lag series; replace SourceRule::Unbuilt for both objectives."
+   "work": "no qip-fabricd main starts the mirror; the second region is unauthorised; StreamPolicy refuses mirroring",
+   "reclassified": "2026-12-19, wave 1204 lane B133 (1ccfb3d)"
   },
   {
    "id": "R12-OBS-9161",

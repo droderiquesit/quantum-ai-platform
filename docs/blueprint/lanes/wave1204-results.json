@@ -5365,6 +5365,39 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 126,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B133",
+     "head": "1ccfb3d"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-OBS-9156",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-OBS-10057",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-OBS-3118",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-OBS-9160",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }
