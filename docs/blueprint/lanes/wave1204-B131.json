@@ -2,6 +2,62 @@
  "lane": "B131",
  "branch": "wave1204-B131",
  "base": "31a52abef",
+ "round_2026_12_19e": {
+  "reader_round": "r90",
+  "rows": [
+   {
+    "id": "R12-CICD-9098",
+    "claim": "DEPLOY-READY",
+    "reason": "Scanner now: cargo matched by file name (cargo, cargo.exe, any path ending /cargo, never an option); every cargo in a segment is its own invocation up to the next; wrappers (env X=1, timeout N, nice -n, rustup run stable, xargs) read; commands chained by &&, ; and || read; the script scan follows .sh names transitively to a fixpoint (resolved as written, under scripts/, beside the caller), refuses a script that exists and cannot be read, and refuses a chain deeper than 8. The real tree's reachable scripts hold no unlocked cargo.",
+    "tests": [
+     "pipeline_scripts.rs::the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms",
+     "pipeline_scripts.rs::a_script_called_from_a_scanned_script_is_scanned_to_a_fixpoint",
+     "pipeline_scripts.rs::an_unreadable_script_and_a_chain_deeper_than_the_scan_follows_are_refused",
+     "pipeline_scripts.rs::every_cargo_build_test_clippy_run_and_nextest_step_in_ci_yml_passes_locked"
+    ],
+    "mutations": [
+     "cargo matched by equality instead of file name: the $HOME/.cargo/bin/cargo case failed",
+     "only the first cargo of a segment read: the time cargo build --locked cargo test case failed",
+     "an option such as --config=/etc/cargo read as cargo: the locked --config case failed",
+     "cargo required to lead the segment: the wrapper cases (env, timeout, nice, rustup run, xargs) failed",
+     "the ; split dropped: the chained-with-; case failed",
+     "no transitive follow; no beside-the-caller subpath: the fixpoint test failed",
+     "unreadable script skipped (both read sites): the refusal test failed",
+     "depth bound removed: the endless-chain test never ends (its failure; the process was killed)",
+     "dropping only the || split is an equivalent mutant: a second cargo in one segment is read either way"
+    ],
+    "remaining": ""
+   },
+   {
+    "id": "R12-CICD-10088",
+    "claim": "POST-DEPLOY-CHECK",
+    "reason": "Decision 33.418: the committed Container Analysis v1 discovery document (revision 20261210) is the only source of shapes. A schema checker (tests/container_analysis_schema/mod.rs) lists undeclared fields, builds values only from declared paths and resolves jq paths. The BUILD and SBOM_REFERENCE list fixtures are built from it and record the revision; every POSTed body, every jq path in attach.sh and verify-attached.sh, and both note files are checked against it; all conformed, so no script change was needed. Terraform cannot own the notes (google_container_analysis_note v6.12 takes attestation_authority only, read from the provider documentation), so scripts/create-provenance-notes.sh creates them from infrastructure/provenance/notes/*.json (exists: left alone; absent: created; wrong kind: refused) and is the first release act. The CI-roles test classifies every curl and gcloud the two scripts make, and the attestation step's list and sign-and-create, and names the grant carrying each permission. The standing-URL patch from earlier rounds is retired: the orchestrator committed dev's address in the dev overlay (decision 33.204). Not verified: a real API response; verify-attached.sh against the registry is the check.",
+    "tests": [
+     "deploy_provenance.rs::verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong (patch)",
+     "deploy_provenance.rs::every_jq_path_the_scripts_read_resolves_in_the_recorded_schema (patch)",
+     "deploy_provenance.rs::a_digest_is_attached_provenance_naming_it_and_a_rerun_attaches_nothing_twice (patch; body checked against the schema)",
+     "deploy_provenance.rs::every_permission_the_attach_and_verify_scripts_need_is_held_by_the_ci_account_in_terraform_and_no_note_is_created (patch)",
+     "provenance_notes.rs::the_note_files_name_only_fields_the_recorded_schema_declares_for_a_note (tree)",
+     "provenance_notes.rs::the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_vouch_for (tree, fake curl and gcloud)",
+     "provenance_notes.rs::the_committed_note_files_are_the_two_notes_terraform_grants_on_each_with_its_kinds_detail (tree)"
+    ],
+    "mutations": [
+     "made-up field in verify-attached.sh's jq path (subjects): the jq-path test, the fixture test and the admit test failed",
+     "payloadType misspelt in a jq path: same three failed",
+     "made-up field (kinds) in attach.sh's jq: the jq-path test failed",
+     "made-up field in the POST body (noteTitle) and in the statement (extra): the body-schema check failed naming the field and its schema",
+     "a made-up path in the fixture builder (payloadKind): the build stopped naming it",
+     "the fixture revision constant changed: the fixture test failed",
+     "role dropped: notes.viewer, occurrences.editor, signerVerifier each failed the roles test naming the call and the grant",
+     "note files: builderVersion and format misspelt, a made-up field: each failed naming the field",
+     "notes script: kind comparison, read-back, re-POST on exists, project check, swapped details, a kind in a file, a renamed file: each failed",
+     "runbook: a table kind, the script line, a file name, a raw curl, the why-sentence, the index line: each failed",
+     "all restored byte-for-byte (cmp)"
+    ],
+    "remaining": "The first deploy's verify-attached.sh is the proof of the real API's shapes; the notes script has not been run against Google (no lane calls a cloud API). terraform absent here; round 4 changed no Terraform."
+   }
+  ]
+ },
  "rows": [
   {
    "id": "R12-CICD-9098",
@@ -198,8 +254,7 @@
    "reason": "Done: replay gate stated as a manual step and pinned (deploy images needs simulation-gate; replay stage has no verification; README); Argo CD resume pin tested (digest form, derived vendor/argocd-patched path, v3.5.4 base); the two release acts of 33.46 named in the README and the Secret name tied to the task; patch sets paper's releaseStandingURL to the address envs/dev/portal.yaml names, with a test.",
    "code": [
     "infrastructure/gitops/kargo/README.md",
-    "backend/crates/tests/qip-acceptance/tests/gitops.rs",
-    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10118-standing-url.patch"
+    "backend/crates/tests/qip-acceptance/tests/gitops.rs"
    ],
    "caller": "Kargo on the ADR 0036 control plane",
    "tests": [
@@ -219,7 +274,6 @@
    "waits_on": "owner-dispatched vendor.yml run for vendor/argocd-patched v3.5.4-patched; resuming the control plane; the Secret and URL release acts; one real promotion",
    "release_step_acts": [
     "owner dispatches vendor.yml, then pins the printed digest in the dev overlay",
-    "apply wave1204-B131-R12-CICD-10118-standing-url.patch",
     "create the qip-release-standing token in Secret Manager and as the Kargo Secret, configure qip-api to accept it"
    ],
    "post_deploy_check": "",

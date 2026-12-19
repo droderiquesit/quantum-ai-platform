@@ -1741,10 +1741,10 @@ fails if one is missing here.
    (decisions 33.42, 33.47): dev `secondary_region = "us-central1"`. The ADR
    draft `wave1204-B131-adr-secondary-registry-ceiling.md` is numbered and
    accepted first.
-4. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10118-standing-url.patch`
-   (decision 33.46): the paper stage's `releaseStandingURL`. The
-   `qip-release-standing` Secret is created by a person at the same time; no
-   value is committed.
+4. The `qip-release-standing` Secret (decision 33.46), created by a person; no
+   value is committed. Dev's `releaseStandingURL` is already in the tree
+   (decision 33.204), so the standing-URL patch lane B131 wrote is retired and
+   not applied.
 5. The provenance act, in this order. Each step needs the one before it:
    1. A person creates the two Container Analysis notes in the build (dev)
       project, following `docs/ops/provenance-notes.md`: `qip-build-provenance`
