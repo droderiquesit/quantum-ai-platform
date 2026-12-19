@@ -8580,3 +8580,177 @@ fn the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_p
         "premise: the root patch declares the variable the tfvars line sets"
     );
 }
+
+// --- decision 33.431: a patch that declares a module ships it ----------------
+
+/// The module files a patch's added `mod name;` / `pub mod name;` lines name
+/// that neither the same patch creates nor `exists` already finds, as
+/// `declaring file -> missing path`.
+///
+/// Why this is a check at all: `wave1204-B27-R12-LEDGER-8141-export-job.patch`
+/// added `pub mod export;` to qip-ledgerd's `lib.rs` and carried no `export.rs`,
+/// and no `export.rs` was ever in the history. `git apply --check` passed, the
+/// patch was registered, and the crate did not compile with it applied; nothing
+/// in this suite read a patch's content for what it declares.
+///
+/// A module declaration is `mod name;` with a semicolon: an inline `mod name {`
+/// needs no file. A declaration under `#[path = ...]` is not resolved by the
+/// usual rule and is skipped. The file sits beside the declaring file for
+/// `lib.rs`, `main.rs` and `mod.rs`, and in a directory named for the declaring
+/// file otherwise.
+fn missing_module_files(patch: &str, exists: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
+    // Files the patch creates: a `--- /dev/null` followed by a `+++ b/<path>`.
+    let mut created = std::collections::BTreeSet::new();
+    let mut previous_was_null = false;
+    for line in patch.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            if previous_was_null {
+                created.insert(path.to_string());
+            }
+            previous_was_null = false;
+        } else {
+            previous_was_null = line == "--- /dev/null";
+        }
+    }
+    let mut missing = Vec::new();
+    let mut file: Option<String> = None;
+    let mut path_attribute = false;
+    for line in patch.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            file = Some(path.to_string());
+            path_attribute = false;
+            continue;
+        }
+        let Some(declaring) = file.as_deref().filter(|f| f.ends_with(".rs")) else {
+            continue;
+        };
+        let Some(added) = line.strip_prefix('+') else {
+            continue;
+        };
+        let code = added.trim();
+        if code.starts_with("#[path") {
+            path_attribute = true;
+            continue;
+        }
+        let declaration = code
+            .strip_prefix("pub(crate) ")
+            .or_else(|| code.strip_prefix("pub(super) "))
+            .or_else(|| code.strip_prefix("pub "))
+            .unwrap_or(code);
+        let Some(name) = declaration
+            .strip_prefix("mod ")
+            .and_then(|rest| rest.strip_suffix(';'))
+            .filter(|name| {
+                !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            })
+        else {
+            path_attribute = false;
+            continue;
+        };
+        if path_attribute {
+            path_attribute = false;
+            continue;
+        }
+        let declaring_path = Path::new(declaring);
+        let directory = declaring_path.parent().unwrap_or_else(|| Path::new(""));
+        let stem = declaring_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        let base = if matches!(stem, "lib" | "main" | "mod") {
+            directory.to_path_buf()
+        } else {
+            directory.join(stem)
+        };
+        let flat = base.join(format!("{name}.rs")).display().to_string();
+        let nested = base.join(name).join("mod.rs").display().to_string();
+        let found = [&flat, &nested]
+            .into_iter()
+            .any(|candidate| created.contains(candidate) || exists(candidate));
+        if !found {
+            missing.push((declaring.to_string(), flat));
+        }
+    }
+    missing
+}
+
+/// Mutation record: the check was first run on the tree with
+/// `wave1204-B27-R12-LEDGER-8141-export-job.patch` as it was, and failed
+/// naming it (`src/lib.rs -> .../qip-ledgerd/src/export.rs`); it passes once
+/// that patch ships `export.rs`.
+#[test]
+fn every_module_a_patch_declares_is_shipped_by_it_or_already_in_the_tree() {
+    let root = repository_root();
+    let lanes = root.join("docs/blueprint/lanes");
+    let mut checked = 0;
+    let mut failures = Vec::new();
+    let mut entries: Vec<_> = std::fs::read_dir(&lanes)
+        .expect("the lanes directory")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "patch")
+        })
+        .collect();
+    entries.sort();
+    for path in entries {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if text.contains("+++ b/") {
+            checked += 1;
+        }
+        for (declaring, wanted) in
+            missing_module_files(&text, &|candidate| root.join(candidate).is_file())
+        {
+            failures.push(format!(
+                "{}: {declaring} declares a module whose file {wanted} is neither created by the patch nor in the tree",
+                path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+            ));
+        }
+    }
+    assert!(
+        checked >= 20,
+        "premise: the check read the patches, read {checked}"
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The check itself, on text, so a regression in it cannot hide behind a tree
+/// that happens to have no bad patch. Mutation: make the function return
+/// nothing and the first assertion fails; ignore `created` and the second does.
+#[test]
+fn the_module_check_refuses_a_declared_module_with_no_file_and_admits_one_with_a_file() {
+    let declaring = "diff --git a/crate/src/lib.rs b/crate/src/lib.rs\n--- a/crate/src/lib.rs\n+++ b/crate/src/lib.rs\n@@ -1,0 +1,1 @@\n+pub mod export;\n";
+    let none = |_: &str| false;
+    assert_eq!(
+        missing_module_files(declaring, &none),
+        vec![(
+            "crate/src/lib.rs".to_string(),
+            "crate/src/export.rs".to_string()
+        )],
+        "a declared module with no file was not found missing"
+    );
+    let shipping = format!(
+        "{declaring}diff --git a/crate/src/export.rs b/crate/src/export.rs\nnew file mode 100644\n--- /dev/null\n+++ b/crate/src/export.rs\n@@ -0,0 +1,1 @@\n+// body\n"
+    );
+    assert!(
+        missing_module_files(&shipping, &none).is_empty(),
+        "a module the patch ships was refused"
+    );
+    let in_tree = |candidate: &str| candidate == "crate/src/export.rs";
+    assert!(
+        missing_module_files(declaring, &in_tree).is_empty(),
+        "a module already in the tree was refused"
+    );
+    let nested = |candidate: &str| candidate == "crate/src/export/mod.rs";
+    assert!(
+        missing_module_files(declaring, &nested).is_empty(),
+        "a name/mod.rs module was refused"
+    );
+    let inline = "+++ b/crate/src/lib.rs\n+mod tests {\n+pub mod real;\n";
+    assert_eq!(
+        missing_module_files(inline, &none).len(),
+        1,
+        "an inline `mod tests {{` was read as a declaration"
+    );
+}
