@@ -8509,6 +8509,65 @@ fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
     );
 }
 
+const NODE_BOOK_OWNERSHIP: &str =
+    "docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch";
+const NODE_REPRICE_ADMISSION: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch";
+const NODE_LEDGER_LAG: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch";
+
+/// R12-EXEC-1067: the arming patch applies to the committed tree alone, and in
+/// the chain with the catalogue patch and lane B83's two apps patches, in either
+/// order. It did not apply alone: its `main.rs` hunk was written against the
+/// lines the catalogue patch adds, so a release that took it first, or took only
+/// it, stopped on a hunk failure nothing in CI named.
+///
+/// Mutation: re-anchor its `main.rs` hunk on the catalogue patch's
+/// `with_catalogue_authority` line - the alone case fails on the apply.
+#[test]
+fn the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours() {
+    let call = "qip_edge_node::book_ownership::armed(cell_config)";
+    let main = "backend/crates/apps/qip-edge-node/src/main.rs";
+    for chain in [
+        vec![NODE_BOOK_OWNERSHIP],
+        vec![NODE_CATALOGUE_AUTHORITY, NODE_BOOK_OWNERSHIP],
+        vec![NODE_BOOK_OWNERSHIP, NODE_CATALOGUE_AUTHORITY],
+        vec![
+            NODE_CATALOGUE_AUTHORITY,
+            NODE_BOOK_OWNERSHIP,
+            NODE_REPRICE_ADMISSION,
+            NODE_LEDGER_LAG,
+        ],
+        vec![
+            NODE_LEDGER_LAG,
+            NODE_REPRICE_ADMISSION,
+            NODE_BOOK_OWNERSHIP,
+            NODE_CATALOGUE_AUTHORITY,
+        ],
+    ] {
+        let release = Scratch::applying(&chain);
+        let text = release.read(main);
+        assert!(
+            text.contains(call),
+            "premise: the arming call is in main.rs after {chain:?}"
+        );
+        // Exactly once, and inside `cell_configuration`, where `run` and `replay`
+        // both read it.
+        assert_eq!(text.matches(call).count(), 1, "{chain:?}");
+        let start = text
+            .find("fn cell_configuration(config: &NodeConfig)")
+            .expect("premise: main.rs defines cell_configuration");
+        let end = text[start..]
+            .find("\n}\n")
+            .map(|o| start + o)
+            .expect("the function ends");
+        assert!(
+            text[start..end].contains(call),
+            "the arming call left cell_configuration: {chain:?}"
+        );
+    }
+}
+
 fn read_repo(relative: &str) -> String {
     let path = repository_root().join(relative);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))

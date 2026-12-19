@@ -1472,9 +1472,11 @@ root:
    Then `cargo test -p qip-edge-node --test product_classes`.
 2. `git apply docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch`
    (decision 33.365). Arms `CellConfig::with_book_ownership_required` in the
-   node's cell configuration. It is written against the tree step 1 leaves
-   (both edit `main.rs`'s `cell_configuration` and `lib.rs`), so it does not
-   apply alone. Then `cargo test -p qip-edge-node --test book_ownership`.
+   node's cell configuration. Re-cut by lane B83 (round 11) to anchor on lines
+   that exist with and without step 1, so it applies alone and after or before
+   step 1 and lane B83's two node patches; `release_step_patches`
+   `the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours`
+   holds that. Then `cargo test -p qip-edge-node --test book_ownership`.
 
 - Order: after the kernel and cell changes lane B29 put in the tree
   (the issuer states the authority block; the cell gate exists), and
@@ -1797,6 +1799,21 @@ entry for a variable the committed binary does not read. Neither patch touches a
 apply cleanly before and after the other patches that edit
 `qip-edge-node/src/main.rs`, which is why the variable is read at the wiring
 site and not in `Config::from_env`.
+
+### R12-RES-10127: the post-deploy read (decision 33.470)
+
+`PROJECT=<project> ENVIRONMENT=dev scripts/post-deploy/ledger-lag-halt.sh`, run by
+a person after a node and a ledger are both up. It reads each node's own
+`/metrics` over IAP SSH for `qip_edge_halted{source="ledger_lag"}`. An absent
+series is UNMEASURED and exits 0: the node has run no turn since it was told
+where the ledger is, or was told nothing. `0` is not held. `1` is reported as
+HELD and fails only under `REQUIRE=1`, for after the ledger and the node have
+both been up long enough that a held cell is a fault. No node is a failure.
+**Not yet written: the patch that sets `QIP_LEDGER_METRICS_URL` in the node's
+startup template.** The ledger's metrics listener is loopback-only by refusal
+(`qip-ledgerd` config), so the node cannot reach it; see the round-11 report for
+the two ways out. Until one is ruled, no node is given an address and every node
+reads UNMEASURED.
 
 ## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
 
