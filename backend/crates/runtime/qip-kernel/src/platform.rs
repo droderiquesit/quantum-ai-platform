@@ -26437,7 +26437,7 @@ impl Platform {
                 // and validation can only see that they are non-blank; this
                 // is where they are resolved against what REASON actually
                 // justified, before an order exists to refuse.
-                if self.justified_hypotheses.resolve(&leg.hypotheses).is_none() {
+                let Some(anchor) = self.justified_hypotheses.anchor(&leg.hypotheses) else {
                     refused += 1;
                     problems.push(format!(
                         "{} leg {index} was refused before an order existed: its hypotheses {:?} \
@@ -26447,7 +26447,7 @@ impl Platform {
                         leg.hypotheses
                     ));
                     continue;
-                }
+                };
                 // A sell the construction targeted at zero weight is the
                 // desk's decision to divest (R12-ASSET-1160), so it is sized to
                 // the long the book holds rather than to the leg: the leg is
@@ -26507,7 +26507,7 @@ impl Platform {
                         (reference, leg.quantity),
                     );
                 }
-                match self.submit_released(order, to_flat, now) {
+                match self.submit_reasoned(order, anchor, to_flat, now) {
                     Ok(()) => {
                         released += 1;
                         *placed_by_proposal
@@ -29005,8 +29005,33 @@ impl Platform {
     /// and a refusal are the same kind of fact about the platform's behaviour,
     /// and a record that kept only the first could say what the platform earned
     /// and not what it declined.
+    ///
+    /// This is the door for an operator's or a caller's hand-built order, whose
+    /// hypotheses are the caller's own words and which is attributed to that
+    /// caller. The ACT stage does not use it: it submits through
+    /// [`Self::submit_reasoned`], which takes a [`justification::ThesisAnchor`]
+    /// that only a thesis DECIDE expressed can mint (R12-GOV-6127, decision
+    /// 33.457).
     pub fn submit_order(&mut self, order: Order, now: Timestamp) -> Result<()> {
         self.submit_released(order, false, now)
+    }
+
+    /// The ACT stage's door: [`Self::submit_order`]'s body, behind a proof that
+    /// the order's hypothesis is one DECIDE expressed a justified thesis on.
+    ///
+    /// Before, the stage checked a registry and then called the same door every
+    /// hand-built order uses, so the claim that an order released by the cycle
+    /// stands on a reasoned hypothesis held only while nobody edited the stage.
+    /// Now the argument cannot be named without the thesis, and a test refuses a
+    /// stage that reaches the untyped door.
+    fn submit_reasoned(
+        &mut self,
+        order: Order,
+        _anchor: justification::ThesisAnchor,
+        to_flat: bool,
+        now: Timestamp,
+    ) -> Result<()> {
+        self.submit_released(order, to_flat, now)
     }
 
     /// [`Self::submit_order`], carrying whether the construction targeted
@@ -35818,6 +35843,18 @@ mod justification {
     /// the order they arrived in so the oldest leaves first at the bound —
     /// each beside the hypothesis's horizon, which `construct_from` records a
     /// held position's horizon from (R12-ASSET-4067).
+    /// A hypothesis DECIDE expressed a justified thesis on, as a value
+    /// (R12-GOV-6127, decision 33.457). The field is private to this module and
+    /// the only constructor is [`JustifiedHypotheses::anchor`], which reads the
+    /// registry that only a [`JustifiedThesis`] enters, so a function taking one
+    /// cannot be reached by an order that never passed REASON.
+    #[derive(Debug)]
+    #[must_use = "an anchor is spent by submitting the order it proves"]
+    pub(super) struct ThesisAnchor {
+        #[allow(dead_code)]
+        hypothesis: String,
+    }
+
     #[derive(Clone, Debug, Default)]
     pub(super) struct JustifiedHypotheses {
         by_hypothesis: std::collections::BTreeMap<String, (Justification, Duration)>,
@@ -35844,19 +35881,21 @@ mod justification {
             }
         }
 
-        /// The justification of the first of `hypotheses` DECIDE expressed a
-        /// thesis on, or `None` when none of them was.
-        pub(super) fn resolve(&self, hypotheses: &[String]) -> Option<&Justification> {
-            hypotheses.iter().find_map(|hypothesis| {
-                self.by_hypothesis
-                    .get(hypothesis)
-                    .map(|(justification, _)| justification)
-            })
+        /// Proof that the first of `hypotheses` DECIDE expressed a thesis on is
+        /// registered, or `None` when none of them was. The one place a
+        /// [`ThesisAnchor`] is minted (decision 33.457).
+        pub(super) fn anchor(&self, hypotheses: &[String]) -> Option<ThesisAnchor> {
+            hypotheses
+                .iter()
+                .find(|hypothesis| self.by_hypothesis.contains_key(*hypothesis))
+                .map(|hypothesis| ThesisAnchor {
+                    hypothesis: hypothesis.clone(),
+                })
         }
 
         /// The id and horizon of the first of `hypotheses` DECIDE expressed a
         /// thesis on, or `None` when none of them was — the same lookup as
-        /// [`Self::resolve`], so a leg's horizon and its justification are
+        /// [`Self::anchor`], so a leg's horizon and its justification are
         /// read off one hypothesis.
         pub(super) fn horizon(&self, hypotheses: &[String]) -> Option<(String, Duration)> {
             hypotheses.iter().find_map(|hypothesis| {
