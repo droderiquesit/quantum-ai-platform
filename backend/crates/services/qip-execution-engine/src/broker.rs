@@ -121,6 +121,15 @@ pub trait Broker: Send + Sync + fmt::Debug {
         None
     }
 
+    /// The close this venue declares, if it declares one (R12-GOV-6126,
+    /// marking the close). `None` is a venue with no close: a continuous or
+    /// simulated venue, which declares none, and for which the check is not
+    /// applicable rather than passed. No committed feed emits an auction or a
+    /// close today, so every venue in the tree answers `None`.
+    fn close_window(&self) -> Option<CloseWindow> {
+        None
+    }
+
     /// The venue's listing surface, where a market can be listed, seeded and
     /// withdrawn (the Market Factory, R12-EXEC-5080).
     ///
@@ -456,6 +465,50 @@ impl<'de> Deserialize<'de> for SimulationSettings {
             .map(|s| s.with_latency(wire.latency))
             .map(|s| s.with_fill_rule(wire.fill_rule))
             .map_err(|e| D::Error::custom(e.message().to_string()))
+    }
+}
+
+/// The window before a venue's daily close in which an order is judged to be
+/// marking the close (R12-GOV-6126): from `margin` before the close up to and
+/// including the close, in UTC seconds of the day, wrapping at midnight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CloseWindow {
+    close_second_of_day: u32,
+    margin_secs: u32,
+}
+
+const SECONDS_PER_DAY: i64 = 86_400;
+
+impl CloseWindow {
+    /// Refused, not clamped: a close outside the day, or a margin that is
+    /// zero or covers the whole day, is a window that never fires or always
+    /// does.
+    pub fn new(close_second_of_day: u32, margin: qip_core::Duration) -> Result<Self> {
+        if i64::from(close_second_of_day) >= SECONDS_PER_DAY {
+            return Err(Error::invalid(format!(
+                "a close at second {close_second_of_day} of the day is past the day's {SECONDS_PER_DAY}"
+            )));
+        }
+        let margin_secs = margin.as_millis() / 1_000;
+        if margin_secs <= 0 || margin_secs >= SECONDS_PER_DAY {
+            return Err(Error::invalid(
+                "a close margin must be positive and shorter than a day; a zero margin marks \
+                 nothing and a whole day marks everything",
+            ));
+        }
+        Ok(Self {
+            close_second_of_day,
+            margin_secs: u32::try_from(margin_secs)
+                .map_err(|_| Error::invalid("a close margin does not fit a day"))?,
+        })
+    }
+
+    /// Whether `at` falls from `margin` before the close up to the close.
+    pub fn contains(&self, at: Timestamp) -> bool {
+        let second = at.as_secs().rem_euclid(SECONDS_PER_DAY);
+        let until_close =
+            (i64::from(self.close_second_of_day) - second).rem_euclid(SECONDS_PER_DAY);
+        until_close <= i64::from(self.margin_secs)
     }
 }
 

@@ -1627,11 +1627,101 @@
    "post_deploy_check": "",
    "remaining": "Decide the anchor for a book-found cycle (proposed above); apply B21's patch; re-point or re-drive 56 tests in 10 targets with mutations; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
    "waits_on": "An orchestrator ruling on the anchor, then a build lane."
+  },
+  {
+   "id": "R12-GOV-6126",
+   "round_2026_12_19e": {
+    "claim": "STILL-PARTIAL",
+    "reason": "All five pieces named for this round are built in qip-execution-engine and mutation-verified, three with a production caller and two without one this lane may supply. (a) Unfilled expiry: DESK_ORDER_TTL = 60 s (decision 33.433); OrderManager::expire_unfilled cancels through OrderManager::cancel, called at the top of OrderManager::submit and of work_sales (which qip-kernel calls each pass, platform.rs:29412), inclusive at the boundary, clock from acceptance and never reset by a fill, with_order_ttl refusing a longer value naming the decision. (b) Quote stuffing: DeskRateLimits, refused at step 6e before risk and the broker under gates desk_message_rate and desk_order_to_fill. (c) Coordinated drafts: OrderManager::submit_batch refuses both drafts of a crossing pair under gate coordinated_drafts. (d) Marking the close: Broker::close_window (default None) and OrderManager::close_check returning NotApplicable (not Clear) for a venue with no close; step 6f refuses inside a declared window. (e) A limit order that traded on arrival now counts in the ignition run. Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
+    "code": [
+     "qip-execution-engine/src/conduct.rs: DESK_ORDER_TTL, DeskRateLimits, MAX_TRACKED_MESSAGES, gate constants, ConductWatch message/order/fill records and quote_stuffing_refusal",
+     "qip-execution-engine/src/oms.rs: expire_unfilled, with_order_ttl, with_desk_rate_limits, close_check, CloseCheck, submit_batch, Draft, drafts_cross, counts_in_a_run, steps 6e and 6f",
+     "qip-execution-engine/src/broker.rs: CloseWindow, Broker::close_window",
+     "qip-acceptance order_placement_paths.rs: one forwarding row for submit_batch's .submit("
+    ],
+    "tests": [
+     "tests/execution.rs: an_unfilled_desk_order_is_cancelled_at_the_time_to_live_and_not_before; a_partial_fill_does_not_reset_the_expiry_clock; working_the_sales_ages_the_book_first_so_an_expired_sale_is_cancelled_not_worked; a_widened_time_to_live_is_refused_naming_the_decision_and_a_shortened_one_fires_sooner; a_desk_past_its_message_allowance_or_order_to_fill_bound_is_refused_before_the_broker; the_message_record_counts_past_five_hundred_and_twelve_and_the_default_is_its_ceiling; two_drafts_that_would_cross_or_wash_each_other_are_both_refused_before_the_venue; an_order_timed_into_a_declared_close_is_refused_and_a_venue_with_no_close_is_not_applicable; a_marketable_limit_order_is_counted_in_the_ignition_run"
+    ],
+    "mutations": [
+     "(a) >= to > (3 tests failed); ttl 90 s (3); no expiry in submit (the submit-driven assertion); no expiry in work_sales (the work_sales test); a fill resets the clock (partial-fill test and work_sales test); widened ttl accepted (widened-ttl test)",
+     "(b) message > not >=; order_sent dropped; fill_received dropped; refusal removed; message record capped at 512 instead of the allowance: each failed the quote-stuffing or message-record test",
+     "(c) crossing > not >=; instrument comparison dropped; side comparison inverted: each failed the coordinated-drafts test",
+     "(d) close boundary < not <= (found a gap, offsets 300 and 299 added, then failed); step 6f removed; no close read as Clear; midnight wrap lost: each failed the close test",
+     "(e) rests_in_a_book restored (failed the existing ignition test); counting only Market; counting untraded marketable orders: each failed"
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-execution-engine --no-fail-fast",
+      "result": "ok: 100, 69, 7, 1 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-execution-engine -p qip-kernel -p qip-edge -p qip-brokers --no-fail-fast",
+      "result": "2360 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance, 46 targets naming execution, oms, conduct, order paths, vertical slices, performance",
+      "result": "431 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "clean; zero warnings"
+     },
+     {
+      "run": "check-secrets; check-dependencies",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ],
+    "decisions_proposed": [
+     {
+      "choice": "The desk's default message allowance is the record's ceiling (100000 per second), not a venue schedule, because the acceptance suites send up to twenty thousand orders at one frozen instant through a Platform whose OrderManager qip-kernel builds. A real figure (500/s is qip-routing's assumed schedule) needs the kernel to call with_desk_rate_limits per venue.",
+      "record": "proposed"
+     },
+     {
+      "choice": "Expiry is inclusive: an order accepted at t is cancelled at t+60 s. One existing test (an_open_sale_is_worked_down_to_the_long_held...) worked a sale at exactly t+60 s, where it is now cancelled first; I moved its incidental offset to 30 s with a comment, leaving its assertions unchanged.",
+      "record": "proposed"
+     },
+     {
+      "choice": "The coordinated-draft check is submit_batch; a caller that submits one order at a time is still covered by the self-trade gate (6c) only for the second draft.",
+      "record": "proposed"
+     }
+    ],
+    "remaining": "(1) qip-kernel does not call submit_batch, so the coordinated-draft check has no production caller (qip-kernel not mine this round); (2) no venue in the tree declares a close, so marking the close fires on no deployed path; (3) the desk's message allowance is the ceiling until the kernel states per-venue schedules; (4) a kernel tick that ages orders when no submit or work_sales runs.",
+    "waits_on": "A lane in qip-kernel (1, 3, 4); a venue with a close (2)."
+   }
+  },
+  {
+   "id": "R12-EXEC-5080",
+   "round_2026_12_19e": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Slice 2 only: SimulatedBroker::fill_now caps a fill at the depth resting on the side it hits and takes that depth off the levels, best price first, for a product with a listed (created) book; a product with no listed book is filled exactly as before, tested both ways, including a created book left alone by another product's fill. Slice 3 (kernel routing a created-product fill to MarketFactory::settle_fill) is not built and the factory stays off on every committed plan. Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
+    "code": [
+     "qip-execution-engine/src/broker.rs: fill_now, depth_hit, consume_depth"
+    ],
+    "tests": [
+     "broker::listing_tests::a_created_products_fill_consumes_its_resting_depth_and_an_uncreated_products_does_not"
+    ],
+    "mutations": [
+     "no consume; no cap; sale consuming the wrong side; consuming any book (found a gap, a third product's fill added, then failed): each failed the test"
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-execution-engine --no-fail-fast",
+      "result": "ok: 100 lib (incl. listing_tests 6), 69, 7, 1 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-kernel -p qip-edge -p qip-brokers --no-fail-fast",
+      "result": "included in 2360 passed; 0 failed"
+     }
+    ],
+    "remaining": "Slice 3: qip-kernel routing a fill on a created product to MarketFactory::settle_fill; then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
+    "waits_on": "A qip-kernel lane; R12-EXEC-1169's deployed factory."
+   }
   }
  ],
  "notes": [
   "Commit e4025a9's Co-Authored-By line names a model, which the brief forbids in commit messages. It was pushed before this was noticed and cannot be amended without a force-push; every later commit carries a plain Claude attribution.",
-  "Round 2026-12-19: disk reached 0 free while building in a scratch worktree; the guard refused rm -rf of the worktree's target (outside the repo), so I ran cargo clean inside the worktree (own build output, 14 GiB then 4 GiB) and removed the worktree with git worktree remove. Nothing else was deleted. Also: the identity file is now written before the centre produces acceptable_builds, against ADR 0155 section 14's stated rollout order (consumer, producer, writer); harmless while nothing is produced (nothing narrows) but the manifest_wiring exemption that said so is gone."
+  "Round 2026-12-19: disk reached 0 free while building in a scratch worktree; the guard refused rm -rf of the worktree's target (outside the repo), so I ran cargo clean inside the worktree (own build output, 14 GiB then 4 GiB) and removed the worktree with git worktree remove. Nothing else was deleted. Also: the identity file is now written before the centre produces acceptable_builds, against ADR 0155 section 14's stated rollout order (consumer, producer, writer); harmless while nothing is produced (nothing narrows) but the manifest_wiring exemption that said so is gone.",
+  "Round 2026-12-19e: the disk reached 0 free twice (a full build of the workspace is ~58 GiB); I ran cargo clean on my own backend/target each time and set CARGO_PROFILE_DEV_DEBUG=0 for the remaining builds. Nothing else deleted."
  ],
  "passes": [
   "pass 1 at bf8876e2d; pass 2 after readers refuted RISK-4097 tests and SEC-9129, SEC-10055, SEC-9132 callers, worked under decisions 33.298, 33.300 and 33.301 as relayed by the orchestrator (not yet committed to owner-decisions-2026-12-10.md on this branch)",
@@ -2092,6 +2182,28 @@
   {
    "run": "deep brain patch in a scratch worktree",
    "result": "git apply --check clean; qip-deepbrain --lib 281 passed, --test ambient_agency 12 passed, 0 failed"
+  },
+  {
+   "run": "check-secrets; check-dependencies",
+   "result": "nothing found; 42 third-party package(s), all permitted"
+  }
+ ],
+ "gates_round_2026_12_19e": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "Finished, zero warnings"
+  },
+  {
+   "run": "cargo test -p qip-execution-engine -p qip-kernel -p qip-edge -p qip-brokers --no-fail-fast",
+   "result": "2360 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance (46 targets naming execution/oms/conduct/order paths/vertical slices/performance)",
+   "result": "431 passed; 0 failed. First run found 3 real failures (order_placement_paths needed a forwarding row; performance and vertical_slice_ship tripped the first draft of the default message allowance); fixed and re-run green. manifest_wiring and the whole suite were not run this round."
   },
   {
    "run": "check-secrets; check-dependencies",
