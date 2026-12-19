@@ -7163,6 +7163,80 @@ fn adr_0759_acceptance_patch_flips_status_and_index_together() {
     );
 }
 
+const ADR_0757_ACCEPT: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch";
+
+/// Decision 33.410 accepts ADR 0757 by a protected patch at the release step.
+/// Without it the record reads "Proposed 2026-12-13, for the owner" after the
+/// release, and R12-FABRIC-10077 waits on an act nobody is scheduled to do.
+#[test]
+fn adr_0757_acceptance_patch_flips_status_and_index_together() {
+    let release = Scratch::applying(&[ADR_0757_ACCEPT]);
+    let dir = repository_root().join("docs/adr");
+    let file = std::fs::read_dir(&dir)
+        .expect("docs/adr")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("0757-"))
+        .expect("premise: ADR 0757 exists");
+    let before = std::fs::read_to_string(dir.join(&file)).expect("read ADR 0757");
+    assert!(
+        before.contains("- **Status**: Proposed 2026-12-13"),
+        "premise: the committed record is still proposed"
+    );
+    let adr = release.read(&format!("docs/adr/{file}"));
+    let status = adr
+        .lines()
+        .find(|l| l.starts_with("- **Status**"))
+        .expect("a Status line");
+    assert!(
+        status.starts_with("- **Status**: Accepted") && !adr.contains("Proposed 2026-12-13"),
+        "after the patch the record is not Accepted: {status}"
+    );
+    assert!(
+        adr.contains("decision 33.410"),
+        "the acceptance names decision 33.410"
+    );
+    assert!(
+        adr.contains("## What it costs"),
+        "the accepted record states no cost, which documentation.rs refuses"
+    );
+    let index = release.read("docs/adr/README.md");
+    let row = index
+        .lines()
+        .find(|l| l.starts_with("| [0757]("))
+        .expect("the index lists ADR 0757");
+    assert!(
+        row.contains("*Accepted*") && !row.contains("*Proposed"),
+        "after the patch the index row is not Accepted: {row}"
+    );
+}
+
+/// The two acceptance patches edit index rows two lines apart. With three
+/// lines of context ADR 0759's patch carried ADR 0757's proposed row, so it
+/// stopped the release step whenever 0757 was accepted first. Each now carries
+/// one line, and both orders must land both rows.
+#[test]
+fn the_two_adr_acceptance_patches_apply_in_either_order() {
+    for order in [
+        [ADR_0759_ACCEPT, ADR_0757_ACCEPT],
+        [ADR_0757_ACCEPT, ADR_0759_ACCEPT],
+    ] {
+        let release = Scratch::applying(&order);
+        let index = release.read("docs/adr/README.md");
+        for prefix in ["| [0757](", "| [0759]("] {
+            let row = index
+                .lines()
+                .find(|l| l.starts_with(prefix))
+                .unwrap_or_else(|| panic!("the index lists {prefix}"));
+            assert!(
+                row.contains("*Accepted*"),
+                "applied as {order:?}, the row is not Accepted: {row}"
+            );
+        }
+    }
+}
+
 const BOUNDARY_SELFCHECK: &str =
     "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch";
 

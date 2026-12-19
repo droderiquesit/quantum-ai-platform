@@ -2979,3 +2979,20 @@ reviewer refused.
   patch listed. Until both are, the row is not ready to release.
 
   Review: none needed. Rows: R12-CICD-10088.
+
+- **33.410** ADR 0757 is accepted. The owner delegated every decision but
+  the deploy (decision 33), and 33.343 already chose this design over two
+  others after an independent judge panel; the ADR records that choice and
+  nothing beyond it. Acceptance is a protected patch at the release step,
+  `wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch`, the same
+  mechanism as ADR 0759 under 33.13. Both acceptance patches carry one line of
+  index context, so they apply in either order.
+
+  The release proof's downlink is not claimed in dev. `mesh-spine.sh watch`
+  fails on the uplink and reports the downlink SKIPPED unless a grant or
+  policy frame was verified, because dev runs no policy publisher. The
+  downlink is proven where a publisher runs, and its absence in dev does not
+  hold the row. Engaging a halt is mutating and stays with the custody-halt
+  drill, as 33.343 said.
+
+  Review: none needed. Rows: R12-FABRIC-10077.

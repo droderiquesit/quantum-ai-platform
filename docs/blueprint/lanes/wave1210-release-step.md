@@ -33,6 +33,7 @@ and its reader have run.
 - **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
 - **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
 - **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch): `git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch` sets ADR 0759's Status to Accepted and its `docs/adr/README.md` row to `*Accepted*`; `release_step_patches::adr_0759_acceptance_patch_flips_status_and_index_together` holds it. Rows: R12-ARCH-1001, R12-ARCH-9012.
+- **33.410** Accept ADR 0757 (the keyed mesh spine): protected patch `git apply docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch` sets ADR 0757's Status to Accepted and its `docs/adr/README.md` row to `*Accepted*`; `release_step_patches::adr_0757_acceptance_patch_flips_status_and_index_together` holds it. Rows: R12-FABRIC-10077.
 - **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step: `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, applied after `node-enable-newyork-1-protected.patch` and `wave1204-B82-R12-EXEC-5075-protected.patch` (the R12-SEC-9128 section below gives the order). Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Order (decision 33.305): docs/blueprint/lanes/node-enable-newyork-1-protected.patch goes after docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113). Rows: R12-ARCH-9014, R12-OBS-9159.
 - **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
@@ -1114,7 +1115,12 @@ stays false until the owner flips it in the same release.
   the B23 event-fabric-broker, fabric-token and broker-reflex-access patches.
   The release patch sets the keyed spine only where `execution_nodes_enabled`
   is true, so it follows `node-enable`.
-- ADR 0757 is numbered and accepted by the owner.
+- ADR 0757 is accepted: apply
+  `wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch` (decision
+  33.410). It and the ADR 0759 acceptance patch each carry one line of context
+  in the index, so they apply in either order;
+  `release_step_patches::the_two_adr_acceptance_patches_apply_in_either_order`
+  holds that.
 - `wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` is
   applied first. The seed-list hunks of this release (`infra.yml` and its guard
   pin) are their own patch, `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch`,
@@ -1164,8 +1170,11 @@ stays false until the owner flips it in the same release.
 `scripts/post-deploy/mesh-spine.sh`: `node` (200 with and 403 without an ID
 token, a wrong token refused, another cell's token refused when a second cell
 is served, the run.app chain at the pinned roots), `project` (min = max = 1),
-and `watch` (the applied policy sequence moves within one cycle plus one
-second). Read-only. The halt's confirmation within one cycle plus one second is
+and `watch`, which fails only on the uplink (the cell's delivered deltas rise
+over a closed circuit) and reports the downlink SKIPPED unless a grant or
+policy frame was verified in the window: dev runs no policy publisher
+(`QIP_ARBITRAGE_POLICY_PATH` is unset), so the downlink is not claimed there
+(decision 33.410). Read-only. The halt's confirmation within one cycle plus one second is
 not covered by it: engaging a halt is mutating, and it stays with the
 custody-halt drill.
 
