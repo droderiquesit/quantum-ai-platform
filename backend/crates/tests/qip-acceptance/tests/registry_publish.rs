@@ -271,3 +271,68 @@ fn the_deployment_bundle_is_a_reproducible_oci_image_layout_named_by_its_own_dig
     let (code, _) = bundle_tar(&dir, "empty", "");
     assert_eq!(code, Some(1), "an empty bundle was written");
 }
+
+/// `PACKAGE_PREFIX` puts the prefix before the package the version goes under,
+/// in single-file and crate mode alike: the deploy's marking step publishes
+/// the same bytes under `released-<package>`, and the cleanup policy keeps
+/// that prefix. The prefix changes the package and nothing else: the version
+/// is still the file's digest.
+///
+/// Mutation: drop the `package="${PACKAGE_PREFIX:-}${package}"` line (both
+/// assertions fail).
+#[test]
+fn a_package_prefix_names_the_package_and_leaves_the_version_alone() {
+    let dir = scratch("prefix");
+    stub(&dir);
+    let file = dir.join("deployment-bundle.oci.tar");
+    fs::write(&file, b"bytes").unwrap();
+    let hash = sha256(&file);
+    let run = |args: &[&str]| {
+        Command::new("bash")
+            .arg(repository_root().join("scripts/publish-to-registry.sh"))
+            .args(args)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("STUB_DIR", &dir)
+            .env("GCP_PROJECT", "p")
+            .env("GCP_REGION", "us-east4")
+            .env("PACKAGE_PREFIX", "released-")
+            .output()
+            .unwrap()
+    };
+    assert!(
+        run(&[
+            "qip-deployments-dev",
+            "deployment-bundle",
+            &file.display().to_string()
+        ])
+        .status
+        .success()
+    );
+    let crates = dir.join("crates");
+    fs::create_dir_all(&crates).unwrap();
+    fs::write(crates.join("qip-core-0.1.0.crate"), b"core").unwrap();
+    assert!(
+        run(&["--crates", "qip-rust-dev", &crates.display().to_string()])
+            .status
+            .success()
+    );
+    assert!(
+        dir.join(format!(
+            "store/qip-deployments-dev/released-deployment-bundle/sha256-{hash}/deployment-bundle.oci.tar"
+        ))
+        .is_file(),
+        "the bundle is not under the released- package at its own digest"
+    );
+    assert!(
+        fs::read_dir(dir.join("store/qip-rust-dev/released-qip-core")).is_ok(),
+        "the crate is not under the released- package"
+    );
+    assert!(
+        !dir.join("store/qip-deployments-dev/deployment-bundle")
+            .exists(),
+        "the prefixed run also wrote the unprefixed package"
+    );
+}

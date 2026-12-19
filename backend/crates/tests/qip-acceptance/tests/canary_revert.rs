@@ -211,3 +211,387 @@ fn the_release_standing_check_still_refuses_anything_but_an_explicit_200() {
         "the unconfigured-address refusal is gone"
     );
 }
+
+// --- every status combination -------------------------------------------
+
+/// What a step ended as in a simulated promotion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Status {
+    Succeeded,
+    Failed,
+    Skipped,
+}
+
+impl Status {
+    fn word(self) -> &'static str {
+        match self {
+            Status::Succeeded => "Succeeded",
+            Status::Failed => "Failed",
+            Status::Skipped => "Skipped",
+        }
+    }
+}
+
+/// The `if:` of a step as the text between `${{` and `}}`, or none.
+fn expression(step: &[String]) -> Option<String> {
+    let raw = condition(step);
+    if raw.is_empty() {
+        return None;
+    }
+    Some(
+        raw.trim()
+            .strip_prefix("${{")
+            .and_then(|r| r.strip_suffix("}}"))
+            .unwrap_or_else(|| panic!("an `if` that is not a ${{{{ }}}} expression: {raw}"))
+            .trim()
+            .to_string(),
+    )
+}
+
+/// Evaluate the expressions the promotion's tail uses: `&&`-joined clauses of
+/// `failure()`, `success()`, `status("alias") == "Word"` and
+/// `vars.argocdApplication != ""`. Anything else panics, so an expression grown
+/// beyond what this reading covers is noticed rather than guessed at. A
+/// condition that names no status function is read as `success() && <it>`, as
+/// Kargo's expression documentation describes for `if` (docs.kargo.io,
+/// reference-docs/expressions); that reading is an assumption of this suite and
+/// no Kargo has confirmed it here.
+fn evaluate(
+    text: &str,
+    failed_before: bool,
+    statuses: &std::collections::BTreeMap<String, Status>,
+    app_set: bool,
+) -> bool {
+    let names_status =
+        text.contains("failure()") || text.contains("success()") || text.contains("always()");
+    let mut result = if names_status { true } else { !failed_before };
+    for clause in text.split("&&").map(str::trim) {
+        let value = if clause == "failure()" {
+            failed_before
+        } else if clause == "success()" {
+            !failed_before
+        } else if clause == "always()" {
+            true
+        } else if let Some(rest) = clause.strip_prefix("status(\"") {
+            let (alias, word) = rest.split_once("\") == \"").unwrap_or_else(|| {
+                panic!("a status clause this reading cannot evaluate: {clause}")
+            });
+            let word = word.trim_end_matches('"');
+            statuses
+                .get(alias)
+                .copied()
+                .unwrap_or(Status::Skipped)
+                .word()
+                == word
+        } else if clause == "vars.argocdApplication != \"\"" {
+            app_set
+        } else {
+            panic!("a clause this reading cannot evaluate: {clause}")
+        };
+        result &= value;
+    }
+    result
+}
+
+/// The failure this prevents, in every combination rather than the ones a
+/// reader thought of: a revert that runs when the canary was never pushed
+/// (nothing to revert, and the revert would write a state nobody asked for), a
+/// revert that does not run when the sync failed, a revert chain whose later
+/// steps run after an earlier one failed, a revert's Argo CD notice sent for an
+/// Argo CD application that is not configured, and a revert that runs on a
+/// promotion that succeeded.
+///
+/// The promotion is simulated step by step from `api_canary` on, with each
+/// fallible step's outcome taken from the scenario, a step with no `if` read as
+/// `success()`, and every step's `if` evaluated by the exact text in
+/// `promotiontask.yaml`. For every combination of: the canary step skipped,
+/// succeeded or failed; the push succeeding or failing; the sync succeeding or
+/// failing, or Argo CD not being configured; a step added between push and sync
+/// failing; and each of the revert's own steps failing in turn, the revert's
+/// steps ran exactly when the independent rule says they should.
+///
+/// Mutation: drop `status("push") == "Succeeded"` from `api_revert` (the push-
+/// failed scenario now reverts); drop `vars.argocdApplication != ""` from the
+/// revert's own Argo CD update (the unconfigured-application scenario now sends
+/// a notice); drop `failure() &&` from any tail step (a success now reverts).
+#[test]
+fn the_revert_runs_in_exactly_the_combinations_a_pushed_failed_canary_calls_for() {
+    use std::collections::BTreeMap;
+    let task = read("infrastructure/gitops/kargo/base/promotiontask.yaml");
+    let steps = steps(&task);
+    let canary_at = position(&steps, "api_canary");
+    let tail = &steps[canary_at..];
+    // The tail's aliases, in order; a step with none is named by its place.
+    let named: Vec<String> = tail
+        .iter()
+        .enumerate()
+        .map(|(i, s)| alias(s).unwrap_or_else(|| format!("#{i}")))
+        .collect();
+    let revert_chain = [
+        "api_revert",
+        "incident_file",
+        "incident_fill",
+        "revert_commit",
+        "revert_push",
+    ];
+
+    let mut scenarios = 0usize;
+    for canary in [Status::Skipped, Status::Succeeded, Status::Failed] {
+        for push in [Status::Succeeded, Status::Failed] {
+            for sync in [Status::Succeeded, Status::Failed] {
+                for app_set in [true, false] {
+                    for external in [false, true] {
+                        for chain_failure in
+                            std::iter::once(None).chain((0..revert_chain.len()).map(Some))
+                        {
+                            scenarios += 1;
+                            let mut statuses: BTreeMap<String, Status> = BTreeMap::new();
+                            let mut failed = false;
+                            let mut ran: Vec<String> = Vec::new();
+                            for (index, step) in tail.iter().enumerate() {
+                                let name = named[index].clone();
+                                let runs = match expression(step) {
+                                    // `api_canary`'s own condition reads outputs of earlier
+                                    // steps, taken as the scenario's canary status.
+                                    _ if name == "api_canary" => canary != Status::Skipped,
+                                    Some(text) => evaluate(&text, failed, &statuses, app_set),
+                                    None => !failed,
+                                };
+                                let mut status = if runs {
+                                    Status::Succeeded
+                                } else {
+                                    Status::Skipped
+                                };
+                                if runs {
+                                    let fails = match name.as_str() {
+                                        "api_canary" => canary == Status::Failed,
+                                        "push" => push == Status::Failed,
+                                        "sync" => sync == Status::Failed,
+                                        n => chain_failure.is_some_and(|c| revert_chain[c] == n),
+                                    };
+                                    if fails {
+                                        status = Status::Failed;
+                                    }
+                                    ran.push(name.clone());
+                                }
+                                statuses.insert(name.clone(), status);
+                                if status == Status::Failed {
+                                    failed = true;
+                                }
+                                // A step a later commit adds between the push and the sync.
+                                if name == "push" && status == Status::Succeeded && external {
+                                    failed = true;
+                                }
+                            }
+                            let ran = |n: &str| ran.iter().any(|r| r == n);
+                            let canary_written = canary == Status::Succeeded;
+                            let pushed = canary_written && push == Status::Succeeded;
+                            let sync_ran = pushed && app_set;
+                            let broke = (sync_ran && sync == Status::Failed) || external;
+                            // The independent rule.
+                            let revert_expected = pushed && broke;
+                            let context = format!(
+                                "canary {canary:?}, push {push:?}, sync {sync:?}, app set {app_set}, \
+                                 external failure {external}, chain failure {chain_failure:?}"
+                            );
+                            assert_eq!(
+                                ran("api_revert"),
+                                revert_expected,
+                                "the revert's first step ran or not against the rule: {context}"
+                            );
+                            let mut upstream_ok = revert_expected;
+                            for (i, name) in revert_chain.iter().enumerate() {
+                                assert_eq!(
+                                    ran(name),
+                                    upstream_ok,
+                                    "{name} ran or not against the chain's rule: {context}"
+                                );
+                                upstream_ok = upstream_ok && chain_failure != Some(i);
+                            }
+                            // The revert's own Argo CD notice: the chain reached its push
+                            // and Argo CD is configured.
+                            let notice = tail
+                                .iter()
+                                .enumerate()
+                                .find(|(i, s)| {
+                                    s[0].contains("uses: argocd-update")
+                                        && *i > position(tail, "revert_push")
+                                })
+                                .map(|(i, _)| named[i].clone())
+                                .unwrap_or_else(|| panic!("the revert has no Argo CD update"));
+                            assert_eq!(
+                                ran(&notice),
+                                upstream_ok && app_set,
+                                "the revert's Argo CD notice ran or not against the rule: {context}"
+                            );
+                            // The promotion ends failed after a revert, and only then.
+                            let last = named.last().unwrap();
+                            assert_eq!(
+                                ran(last),
+                                ran("api_revert") && chain_failure != Some(0),
+                                "the final fail ran or not against the rule: {context}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        scenarios > 250,
+        "premise: the combinations were enumerated, {scenarios}"
+    );
+}
+
+// --- the dev fault-injection drill ---------------------------------------
+
+/// The gate's Python, from its `python3 - <<'PY'` heredoc.
+fn gate_python(path: &str) -> String {
+    let text = read(path);
+    let start = text
+        .find("python3 - <<'PY'\n")
+        .expect("the gate runs a heredoc")
+        + "python3 - <<'PY'\n".len();
+    let body = &text[start..];
+    let end = body.find("\n          PY\n").expect("the heredoc closes");
+    body[..end]
+        .lines()
+        .map(|l| l.get(10..).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Run the gate with a stub `gcloud` that reports `traffic` for the service.
+fn run_gate(tag: &str, traffic: &str, drill: Option<&str>) -> (Option<i32>, String) {
+    let dir = std::env::temp_dir().join(format!("qip-gate-drill-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("gcloud");
+    std::fs::write(
+        &stub,
+        format!("#!/bin/bash\ncase \"$*\" in\n  *'run services describe'*) echo '{{\"status\":{{\"traffic\":{traffic}}}}}' ;;\n  *) exit 1 ;;\nesac\n"),
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .arg("+x")
+        .arg(&stub)
+        .status()
+        .unwrap();
+    let script = dir.join("gate.py");
+    std::fs::write(
+        &script,
+        gate_python("infrastructure/gitops/envs/dev/slo-gate.yaml"),
+    )
+    .unwrap();
+    // Bounded: a gate that did not refuse goes on to soak for 600 seconds, and
+    // a test that waited for that would turn a mutation into a hang.
+    let mut command = std::process::Command::new("timeout");
+    command
+        .arg("20")
+        .arg("python3")
+        .arg(&script)
+        .env(
+            "PATH",
+            format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+        )
+        .env_remove("QIP_SLO_GATE_DRILL");
+    if let Some(value) = drill {
+        command.env("QIP_SLO_GATE_DRILL", value);
+    }
+    let out = command.output().unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// The drill is a committed input and a branch of the dev gate that refuses a
+/// canary that exists, before the soak, only when the input sets the variable;
+/// with no canary it changes nothing; the other environments carry neither the
+/// branch nor an input. The failure this prevents: the revert is exercised for
+/// the first time by a bad canary nobody planned, or the drill left on refuses
+/// every canary silently.
+///
+/// Mutation: delete the `QIP_SLO_GATE_DRILL` branch from the dev gate (the
+/// drill assertion fails); move it after the soak sleep (the ordering
+/// assertion fails); copy the branch into the test environment's gate (the
+/// last assertion fails); make the input set another value (the input
+/// assertion fails).
+#[test]
+fn the_dev_drill_refuses_a_canary_before_the_soak_and_only_when_asked_and_only_in_dev() {
+    let canary = r#"[{"tag":"standby","percent":10,"revisionName":"qip-dev-api-aaaaaaaaaaaa"}]"#;
+    let none = r#"[{"tag":"stable","percent":100,"revisionName":"r"}]"#;
+
+    // With the drill set and a canary, the gate refuses at once (a soak is 600
+    // seconds, so a test that returned means it did not wait).
+    let (code, out) = run_gate("drill", canary, Some("refuse"));
+    assert_ne!(code, Some(0), "the drill did not refuse a canary: {out}");
+    assert!(
+        out.contains("drill: a refusal of canary qip-dev-api-aaaaaaaaaaaa is injected"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("soaking"),
+        "the drill refused only after announcing a soak: {out}"
+    );
+    // With the drill set and no canary there is nothing to refuse.
+    let (code, out) = run_gate("drill-none", none, Some("refuse"));
+    assert_eq!(
+        code,
+        Some(0),
+        "the drill refused a promotion with no canary: {out}"
+    );
+    // Any other value is no drill: the branch compares for exactly `refuse`
+    // (a run with another value would go on to soak for 600 seconds, which
+    // this test does not wait for).
+    assert!(
+        gate_python("infrastructure/gitops/envs/dev/slo-gate.yaml")
+            .contains("os.environ.get(\"QIP_SLO_GATE_DRILL\", \"\") == \"refuse\""),
+        "the drill branch does not compare the variable with exactly `refuse`"
+    );
+
+    // The branch sits before the sleep.
+    let python = gate_python("infrastructure/gitops/envs/dev/slo-gate.yaml");
+    assert!(
+        python.find("QIP_SLO_GATE_DRILL").unwrap()
+            < python.find("time.sleep(SOAK_SECONDS)").unwrap(),
+        "the drill branch is after the soak"
+    );
+
+    // The committed input sets exactly that variable, and is not listed in the
+    // kustomization, so nothing runs it until a person adds it.
+    let input = read("infrastructure/gitops/envs/dev/drills/refuse-canary.yaml");
+    assert!(
+        input
+            .lines()
+            .any(|l| l.trim() == "- name: QIP_SLO_GATE_DRILL")
+            && input.lines().any(|l| l.trim() == "value: refuse"),
+        "the drill input does not set the variable to refuse"
+    );
+    assert!(
+        !read("infrastructure/gitops/envs/dev/kustomization.yaml").contains("refuse-canary"),
+        "the drill input is wired in by default"
+    );
+    // No other environment has the branch or an input.
+    for environment in ["test", "stage", "prod"] {
+        assert!(
+            !read(&format!(
+                "infrastructure/gitops/envs/{environment}/slo-gate.yaml"
+            ))
+            .contains("QIP_SLO_GATE_DRILL"),
+            "{environment}'s gate carries the drill branch"
+        );
+        assert!(
+            !std::path::Path::new(&format!(
+                "{}/../../../../infrastructure/gitops/envs/{environment}/drills",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .exists(),
+            "{environment} has a drills directory"
+        );
+    }
+}

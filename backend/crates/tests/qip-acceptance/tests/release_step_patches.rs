@@ -66,6 +66,12 @@ const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-1005
 /// outside those sequences.
 fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
     match name {
+        // Decision 33.469: private egress is stated in dev after the pool is
+        // flipped on, and the flip follows the switch's declaration.
+        "wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch" => Some(&[
+            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
+            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+        ]),
         "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
@@ -10294,7 +10300,7 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
         guard.contains("carry no Agent-Role trailer")
-            && guard.contains("carry no Agent-Model trailer, so a reviewer's independence"),
+            && guard.contains("resolves to the same model as a coding role"),
         "premise: the guard carries the two new refusals"
     );
     let model = |agent: &str| {
@@ -10321,10 +10327,10 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
             "{coder} runs on the reviewer's model"
         );
     }
-    assert_ne!(
+    assert_eq!(
         model("security-engineer"),
         reviewer,
-        "the distinct-models test's pair is the same"
+        "the two reviewing roles pin different models"
     );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");
@@ -10333,13 +10339,13 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         .args([
             "--test",
             "--test-name-pattern",
-            "no role or no model trailer",
+            "no role trailer|reviewing role must resolve",
             "scripts/agent-guard.test.mjs",
         ]);
     let run = node.output().expect("node runs");
     let out = String::from_utf8_lossy(&run.stdout);
     assert!(
-        out.contains("# pass 1") && out.contains("# fail 0"),
+        out.contains("# pass 2") && out.contains("# fail 0"),
         "the guard's new test does not pass on the applied tree:\n{out}"
     );
     // The order is forced: with the second patch on, the first can no longer

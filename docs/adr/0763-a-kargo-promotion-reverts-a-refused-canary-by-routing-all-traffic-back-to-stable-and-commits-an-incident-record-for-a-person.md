@@ -64,6 +64,15 @@ somebody notices.
    plane whose error budget is spent, a plane with no objective, and any answer
    but an explicit 200 (ADR 0504). The revert is for a canary; that check is
    for a release, and neither replaces the other.
+7. **A dev drill exercises it on purpose.** Waiting for a canary to be bad by
+   accident would leave the revert untried until the day it matters. The dev
+   gate has one extra branch: when `QIP_SLO_GATE_DRILL` is `refuse` it refuses
+   the canary it found before the soak. The input that sets it,
+   `envs/dev/drills/refuse-canary.yaml`, is committed and not listed in the
+   kustomization, so it does nothing until a person adds it under `patches:`
+   and is removed afterwards; no other environment has the branch or an input.
+   `scripts/post-deploy/canary-revert-drill.sh` reads the result: an open
+   incident record and traffic back at 100/0 on stable.
 
 ## What it costs
 

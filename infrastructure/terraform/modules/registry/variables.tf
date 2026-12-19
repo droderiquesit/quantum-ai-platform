@@ -143,3 +143,52 @@ variable "pack_publisher_service_account" {
     error_message = "The pack publisher is a service-account email, or null."
   }
 }
+
+variable "cleanup_policies_active" {
+  description = <<-EOT
+    Whether the crate and deployment-bundle repositories' cleanup policies
+    delete (R12-CICD-9107, decision 33.484). True by default: a published
+    version is named for the sha256 of its bytes, so a version nobody
+    deployed is not a thing anybody needs after `cleanup_after_days`, and a
+    repository that only grows is a cost with no bound. The container images'
+    repository stays in dry-run; it is not this record's.
+  EOT
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "cleanup_after_days" {
+  description = "How many days a version nobody deployed is kept before the cleanup policy deletes it. 90 by decision 33.484; no shorter than 30."
+  type        = number
+  default     = 90
+  nullable    = false
+
+  validation {
+    condition     = var.cleanup_after_days >= 30 && var.cleanup_after_days <= 3650 && floor(var.cleanup_after_days) == var.cleanup_after_days
+    error_message = "cleanup_after_days is a whole number of days from 30 to 3650."
+  }
+}
+
+variable "released_package_prefix" {
+  description = <<-EOT
+    The package-name prefix a deploy gives the copy of every crate and bundle
+    version it published, once the release is deployed (`released-<package>`,
+    the same version name, the same bytes), which the cleanup policies keep for
+    ever (R12-CICD-9107, decision 33.484). The deploy workflow's marking step
+    writes the copy and `registry_publish_step` holds that it does; the
+    module's KEEP policy matches the prefix. It is a package name and not a tag
+    because Artifact Registry's cleanup documentation says "Formats that don't
+    support tags are treated as `untagged`" and does not say a GENERIC
+    repository supports them. A version a deploy never marked is a version no
+    deployed release names, and is deleted at `cleanup_after_days`.
+  EOT
+  type        = string
+  default     = "released-"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,30}-$", var.released_package_prefix))
+    error_message = "released_package_prefix is a lowercase prefix ending in a dash, so it cannot match a package it was not written for."
+  }
+}

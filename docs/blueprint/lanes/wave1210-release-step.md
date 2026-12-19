@@ -1917,15 +1917,25 @@ fails if one is missing here.
       stages once the control plane is resumed (ADR 0093 suspension, decision
       33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
       the patches.
-   7. Not done by any step above: turning private egress on, and moving the
-      build's base image onto the remote. Moving it is
+   7. Not a lane act, after the dev deploy of step 5 shows the image id still
+      agrees: moving the build's base image onto the remote is
       `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch`
       (the Dockerfile gains `ARG BASE_REGISTRY`, empty by default, and the
       `build_pool_sources` ratchet drops its entry), then setting that argument
-      in the build environment, a release act because a build must first show
-      the image id still agrees. The switch itself is a tfvars line a person
-      writes in a later reviewed patch. Before it, show that the pool's
-      internet traffic traverses the Engineering VPC at all.
+      in the build environment.
+   8. Private egress (decision 33.469), ordered after the flip of step 3:
+      apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch`
+      (dev's `cloud_build_private_pool_private_egress = true`, and the
+      `build_pool_flip` suite's second test), `infra.yml` `up` for dev with the
+      plan shown first, and then a pool build. Whether the pool's traffic
+      traverses the Engineering VPC at all, so that the egress rules govern it,
+      is unshown; the build's log is the evidence. Read it with
+      `BUILD_ID=<the first pool build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-crates-fetch.sh`
+      (or `LOG_FILE=<saved log>`). It prints `UNMEASURED` and exits 0 before
+      any pool build and for a fully cached one, fails always on a network
+      error, and under `REQUIRE=1` (set it for the first uncached build) fails
+      unless the log shows the crates index updated and crates fetched. Before
+      the switch is applied the check is not run.
 9. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch`
    (decision 33.460; workflow sequence, after the 9112 patch): a deploy.yml step
    that fails an image built on the runner while dev's tfvars require the
@@ -1958,20 +1968,27 @@ fails if one is missing here.
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
-    (R12-CICD-9072, decision 17), after `l6-cicd-9083-lane-manifest.patch` and
-    not before it: its hunks sit on that patch's text. Twelve files in four
-    groups: `scripts/agent-guard.mjs` (step 1d: once
-    `lane_manifest.trailer_required_after` is set, every agent commit carries
-    `Agent-Role` and `Agent-Model`), its test (and the two 9083 fixtures that
-    must now carry the trailers to keep isolating the lane refusal), the
-    acceptance test `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`,
-    and the `.claude/agents` hunk, which the owner applies: eight coder agents
-    pin `claude-opus-5-5` and `code-reviewer` moves to
-    `claude-haiku-4-5-20251001`, the one listed model neither the coders nor
-    `security-engineer` (`claude-sonnet-5-5`) use. The row closes only once
-    decision 16's two preconditions land and the switch is set; the instant
-    itself is 9083's placeholder, replaced at that apply.
-
+    (R12-CICD-9072, decisions 17 and 33.480), after
+    `l6-cicd-9083-lane-manifest.patch` and not before it: its hunks sit on that
+    patch's text. Twelve files in four groups: `scripts/agent-guard.mjs` (step
+    1a resolves each coder and reviewer role's model from its committed
+    `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
+    a model with a coding role in it; there is no model trailer; step 1d
+    requires `Agent-Role` once `lane_manifest.trailer_required_after` is set),
+    its test, the acceptance test
+    `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
+    (and the old distinct-models test, now asserting the two reviewing roles pin
+    the same model), and the `.claude/agents` hunk, which the owner applies:
+    the eight coder agents pin a model and `code-reviewer` pins the one
+    `security-engineer` already uses. The guard reads the definitions from
+    `--agents <dir>` (default `.claude/agents` in the working directory); the
+    workflows' trusted checkout is `sparse-checkout: scripts`, so a workflow
+    that runs `change` must also check `.claude/agents` out and pass it, or the
+    guard refuses a change carrying both kinds of role ("no agent definitions
+    were given"). That workflow edit is a pinned-job change and is not in this
+    patch. The row closes only once decision 16's two preconditions land and
+    the switch is set; the instant is 9083's placeholder, replaced at that
+    apply.
 14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
     (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
     above): `infra.yml`'s `apps` action runs
@@ -1988,7 +2005,8 @@ fails if one is missing here.
     after the notification step that runs `scripts/oci-layout-bundle.sh`,
     `cargo package --workspace --locked --no-verify` and
     `scripts/publish-to-registry.sh`, so `qip-deployments-<env>` and
-    `qip-rust-<env>` each hold versions named `sha256-<hex of the file>`. The
+    `qip-rust-<env>` each hold versions named `sha256-<hex of the file>`, and
+    a last step that marks them released (item 16). The
     workspace manifest's path dependencies already carry `version`, and four
     dev-dependency edges that formed cycles with normal ones carry a path and
     no version, all in the tree. The first publish run is a deploy act:
@@ -1997,6 +2015,27 @@ fails if one is missing here.
     and compare the version names with `sha256sum` of the files in the run's
     artifacts. Storage is about 40 MB a commit, about $0.004 a month for the
     crates; the cost and its source are in the step's comment.
+16. The crate and bundle retention of R12-CICD-9107 (decision 33.484) needs no
+    patch of its own. `modules/registry` is in the tree, active by default:
+    a package named `released-*` is kept, anything else is deleted at 90 days,
+    and the bundle repository's delete reaches only the `deployment-bundle`
+    package. The marking is item 15's patch: its last `deploy.yml` step
+    publishes the same versions again under `released-<package>` after the
+    rollout. Apply item 15's patch before the first publish, `infra.yml` `up`
+    for dev with the plan shown first, and read what a deploy left with
+    `gcloud artifacts versions list --repository=qip-deployments-<env> --package=released-deployment-bundle --location=<region>`
+    (and the same for `qip-rust-<env>`, packages `released-qip-*`). The bound is
+    the deploy brief's "Crate and bundle retention" section.
+17. The canary-revert drill (R12-CICD-9115, decision 33.486, ADR 0763), a
+    release act on dev once the control plane is resumed and a promotion of new
+    freight into dev has a canary to refuse: add
+    `- path: drills/refuse-canary.yaml` under `patches:` in
+    `infrastructure/gitops/envs/dev/kustomization.yaml`, commit, promote new
+    freight into dev, and read the result from a checkout of the default branch
+    with `REQUIRE=1 ENVIRONMENT=dev PROMOTION=<the promotion's name> scripts/post-deploy/canary-revert-drill.sh`
+    (it prints `UNMEASURED` and exits 0 before any drill). Then remove the patch
+    line, or every canary in dev is refused. It needs no patch of this lane's:
+    the gate's branch, the input and the script are in the tree.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
