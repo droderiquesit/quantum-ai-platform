@@ -4210,3 +4210,22 @@ reviewer refused.
   per-stream counts reach the fabric through `Service::apply_catalogue`, and
   `event_fabric_partitions.rs` tests them. Built by the orchestrator. Row:
   R12-FABRIC-9182.
+- **33.480** Reviewer independence (9072) is judged from the agent definitions by role, never from a model trailer on a commit. (2026-12-19)
+  Lane B131b's patch `l6-cicd-9072-role-model-trailers-protected.patch`
+  required an `Agent-Model` trailer on every agent commit and named a model
+  identifier in a code comment. The working agreement forbids a model
+  identifier in a commit message or a code comment, so both are refused, and
+  a gate built on them would make every compliant commit a violation. The
+  ruling: (1) every agent commit at or after the cut-over carries an
+  `Agent-Role` trailer, and the guard refuses one without it; (2) the guard
+  reads each role's `model:` from its committed definition under
+  `.claude/agents/` and refuses a change whose reviewing role resolves to the
+  same model as any coding role in that change; (3) the coders keep the
+  model their definitions pin, and `code-reviewer` is pinned to the same
+  model `security-engineer` already uses, not to an older, smaller model:
+  independence is from the coder, and a weaker reviewer is not what the
+  requirement asks for; (4) no model identifier appears in any test name,
+  comment, fixture message or commit message the patch adds; fixtures use
+  role names and the placeholder `model-a`/`model-b` only inside the
+  definitions the test writes to a scratch tree. The patch still applies
+  after `l6-cicd-9083`. Lane B131b. Row: R12-CICD-9072.

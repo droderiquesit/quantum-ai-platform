@@ -1618,12 +1618,14 @@
   {
    "id": "R12-CICD-9072",
    "class": "BUILD",
-   "reason": "agent-guard.mjs step 1a compares Agent-Model only when a change has both coder and reviewer commits. It has no trailer requirement tied to trailer_required_after, coders do not pin a model, and code-reviewer has not moved model. The ruled patch l6-cicd-9072-role-model-trailers-protected.patch is not in docs/blueprint/lanes (decision 17, owner-decisions-2026-11-29.md:662).",
-   "work": "Write the four-file l6-cicd-9072-role-model-trailers-protected.patch: required Agent-Role and Agent-Model after trailer_required_after, coder model pins, code-reviewer moved, and a reviewer-against-coder acceptance test, all mutation-verified. The .claude/agents hunk is for the owner to git apply.",
+   "reason": "Protected patch l6-cicd-9072-role-model-trailers-protected.patch (applies after l6-cicd-9083): guard step 1d, agent definitions pinned, agent-guard tests pass 45 with 9083 under it; 8 mutations failed and were restored.",
+   "work": "Rework per 33.480: drop the Agent-Model trailer and the model identifier in comments; judge independence from each role's committed model; pin code-reviewer to security-engineer's model. Then the 9083 instant and decision 16 preconditions.",
    "size": "M",
    "code": "scripts/agent-guard.mjs step 1a",
    "caller": ".github/workflows/agent-boundary.yml",
-   "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models"
+   "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models",
+   "waits_on": "B131b",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (33e843d)"
   },
   {
    "id": "R12-CICD-9076",

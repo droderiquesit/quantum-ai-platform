@@ -5868,6 +5868,56 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 145,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "33e843d"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-8030",
+     "final_claim": "POST-DEPLOY-CHECK"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
+  },
+  {
+   "round": 146,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B133",
+     "head": "31d1667"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-OBS-3118",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-OBS-10057",
+     "final_claim": "POST-DEPLOY-CHECK"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }
