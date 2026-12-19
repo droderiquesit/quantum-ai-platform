@@ -1,0 +1,18 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 56f1abc0..a29c1897 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -156,6 +156,13 @@ event_fabric_broker = {
+   # refuses the plan until the real hash replaces it.
+   identities = {
+     "reflex:cell-local" = "OWNER-FILLS-sha256-of-the-newyork-1-fabric-token"
++    # Decision 33.490: the sha256 of each desk shipper's own token, the secrets
++    # `desk_ships_to_fabric` creates (qip-fabric-token-desk-fastbrain and
++    # qip-fabric-token-desk-deepbrain), seeded and hashed at release. The
++    # placeholders are not 64 hex characters, so the broker module refuses the
++    # plan until the real hashes replace them.
++    "reflex:desk"      = "OWNER-FILLS-sha256-of-the-fastbrain-fabric-token"
++    "reflex:desk-deep" = "OWNER-FILLS-sha256-of-the-deepbrain-fabric-token"
+   }
+ }
+ 

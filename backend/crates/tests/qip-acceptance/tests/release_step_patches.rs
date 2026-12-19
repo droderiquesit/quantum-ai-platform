@@ -81,6 +81,11 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075])
         }
+        // Decision 33.490: the shippers' token hashes sit in the broker's
+        // identities map the token patch adds.
+        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN])
+        }
         // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
         // node, quote-limit and broker patches leave, in that order.
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
@@ -9593,6 +9598,42 @@ fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pric
         variables.contains("strategy_plan_source = optional(string, \"\")"),
         "the root accepts no source attribute for the plan"
     );
+}
+
+/// R12-LEDGER-5018, decision 33.490: the broker's token map names each desk
+/// shipper under the identity that shipper presents (`reflex:<chain>`), as an
+/// owner-fills placeholder the broker module refuses until a real hash
+/// replaces it. A hash filed under another name would admit a token under an
+/// identity with no grant, or the wrong one with a grant.
+///
+/// Mutation: rename `reflex:desk` in the patch and the first assertion fails;
+/// replace a placeholder with 64 hex characters and the placeholder assertion
+/// fails.
+#[test]
+fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    for chain in [
+        qip_fastbrain::ship::PRODUCER_ID,
+        qip_deepbrain::node::DESK_CHAIN,
+    ] {
+        let key = format!("\"reflex:{chain}\"");
+        let line = dev
+            .lines()
+            .find(|line| line.trim_start().starts_with(&key))
+            .unwrap_or_else(|| panic!("dev's token map has no entry for {key}"));
+        let value = line.split('=').nth(1).unwrap().trim().trim_matches('"');
+        assert!(
+            value.starts_with("OWNER-FILLS-sha256-of-the-"),
+            "{key} carries {value}, which is neither the placeholder nor a reviewed hash"
+        );
+    }
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
