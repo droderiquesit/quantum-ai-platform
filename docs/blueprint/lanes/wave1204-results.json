@@ -4415,6 +4415,35 @@
     "rows": 4,
     "complete": 0
    }
+  },
+  {
+   "round": 93,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B136",
+     "head": "f2b5d867a"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GOV-6120",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   }
   }
  ]
 }
