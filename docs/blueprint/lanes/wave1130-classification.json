@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 625,
-  "DEPLOY-READY": 39,
+  "BUILD": 623,
+  "DEPLOY-READY": 41,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1152,7 +1152,7 @@
    "reason": "Decision 33 (33.41), 2026-12-10: A deploy run showing every digest attested; held for the owner's deploy.",
    "work": "A deploy run showing every digest attested; held for the owner's deploy.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r84 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1178,6 +1178,19 @@
      "Re-run git apply --check in sequence order after the revised patch"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r84": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c",
+    "build_work": [
+     "Write a runbook, e.g. docs/ops/provenance-notes.md, with the exact REST or gcloud calls that create qip-build-provenance (kind BUILD) and qip-build-sbom (kind SBOM_REFERENCE) in the build project. Add an acceptance test in infrastructure.rs or deploy_provenance.rs that pins the runbook to the note names and kinds attach.sh reads.",
+     "Register the notes-flag patch in wave1210-release-step.md under a decision number. State the order: a person creates the notes, then the flag patch is applied, then infra.yml up, then a deploy.",
+     "Add a test that docs/blueprint/lanes/wave1210-release-step.md names every patch the lane json lists under release steps. Mutate it by removing the notes-flag line.",
+     "Have the owner create the two notes, or record that decision 33.384 makes the manual note creation a named release-step act. Per the rules this is not a release-step act until it is listed.",
+     "Verify the SBOM_REFERENCE occurrence JSON shape (sbomReference.payload and payloadType) against Artifact Analysis documentation. Or add a fixture test that feeds verify-attached.sh a recorded occurrence list."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -1191,12 +1204,12 @@
   },
   {
    "id": "R12-CICD-10117",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.41, 33.48), 2026-12-10: Apply l9-CICD-10117.patch and deploy.",
-   "work": "Apply l9-CICD-10117.patch and deploy.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B131's round 92 work, callers and tests lenses both upheld). qip-acceptance branch_rules, fuzz_gate, deploy_provenance",
+   "work": "owner deploy run showing the portal-reproducibility step green (workflow dispatch of committed code)",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
+   "waits_on": "deployment: owner deploy run showing the portal-reproducibility step green (workflow dispatch of committed code)",
+   "reclassified": "2026-12-19, reader pass on lane B131's round 92 work (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -1222,6 +1235,11 @@
     "release_step_acts": [
      "owner deploy run showing the portal-reproducibility step green (deploy workflow dispatch of committed code)"
     ]
+   },
+   "reader_2026_12_19_r84": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c"
    }
   },
   {
@@ -1725,7 +1743,7 @@
    "reason": "Decision 33 (33.60), 2026-12-10: Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
    "work": "Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r84 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1753,16 +1771,30 @@
     "release_step_acts": [
      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60, in the workflow-sequence list), then a ci run"
     ]
+   },
+   "reader_2026_12_19_r84": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c",
+    "build_work": [
+     "In the 9098 patch's pipeline_scripts.rs, add \"b\",\"c\",\"d\",\"t\",\"r\",\"rustc\",\"rustdoc\",\"package\",\"publish\",\"tree\",\"fix\" to RESOLVING_SUBCOMMANDS (array length and any `nextest`-style special case adjusted).",
+     "Add cases to the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms: `cargo b`, `cargo t -p a`, `cargo r`, `cargo c` expect 1; `cargo t --locked` expect 0. Mutation-verify by removing each alias and confirming the matching case fails.",
+     "Make the workflow scan accept .yaml as well as .yml, with a test case for the extension filter.",
+     "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch and re-run git apply --check."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60), then a ci run"
+    ]
    }
   },
   {
    "id": "R12-CICD-9101",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.45, 33.61), 2026-12-10: Patch main-integrity.json with the two partition contexts and POST the rulesets as repository admin at release.",
-   "waits_on": "build lane (the reader_2026_12_18_r77 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B131's round 92 work, callers and tests lenses both upheld). qip-acceptance branch_rules, fuzz_gate, deploy_provenance",
+   "waits_on": "deployment: apply the patch; POST main-integrity.json and main-review.json as repository admin (33.45, 33.61); after the POST, run rules.yml via workflow_dispatch and confirm it is green",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Patch main-integrity.json with the two partition contexts and POST the rulesets as repository admin at release.",
+   "work": "apply the patch; POST main-integrity.json and main-review.json as repository admin (33.45, 33.61); after the POST, run rules.yml via workflow_dispatch and confirm it is green",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1787,6 +1819,12 @@
      "Keep each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main but compare the truncated context"
     ],
     "release_step_acts": []
+   },
+   "reclassified": "2026-12-19, reader pass on lane B131's round 92 work (callers and tests lenses upheld)",
+   "reader_2026_12_19_r84": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c"
    }
   },
   {

@@ -9286,6 +9286,170 @@
      "release_step_acts": []
     }
    ]
+  },
+  "callers:B131-r92": {
+   "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c",
+   "note": "Lane B131's round 92 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch passes git apply --check on the tree. It also applies in order inside the wave1210-release-step.md workflow-sequence list (on a scratch copy).",
+      "docs/blueprint/lanes/wave1210-release-step.md:62 (33.60) names the apply, and the list at :702 carries the patch.",
+      "The scanner patched into pipeline_scripts.rs:663-770 strips quotes and skips leading option tokens and the values of --config/-Z/-C/--color. It counts a leading --locked, refuses cargo update, and treats metadata/fetch/vendor as resolving. It also scans scripts/*.sh that a workflow names.",
+      "On the patched tree, grep finds no unlocked resolving cargo call in .github/workflows, the Dockerfile or scripts/. The remaining hits are fmt, audit, deny, cyclonedx and nextest --version."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch at its place in the workflow sequence (33.60)"
+     ],
+     "note": "Minor residual: only scripts/*.sh are scanned, not .github/provenance/*.sh or .github/reproducibility/*.sh. Neither runs cargo today.",
+     "tests_to_run": [
+      "pipeline_scripts::every_cargo_build_test_clippy_run_and_nextest_step_in_ci_yml_passes_locked",
+      "pipeline_scripts::the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms",
+      "prod_guard"
+     ]
+    },
+    {
+     "id": "R12-CICD-9101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B131-R12-CICD-9101-partition-contexts.patch applies cleanly (git apply --check exit 0).",
+      "After the patch, main-integrity.json holds three contexts that equal ci.yml's matrix expansion (`test (partition, packages)`) cut to 97 characters plus '...'. I computed this from ci.yml:102-109, and each is exactly 100 characters.",
+      "33.45 and 33.61 (wave1210-release-step.md:52,63) name the ruleset change and the admin POST.",
+      ".github/workflows/rules.yml compares each committed context with the live rules on main, daily and on push. It needs only github.token, so the post-deploy check can run."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9101-partition-contexts.patch (33.61)",
+      "POST .github/rulesets/main-integrity.json as repository admin (33.45)",
+      "rules.yml run to confirm the live contexts"
+     ],
+     "note": "GitHub's 100-character truncation rule is the lane's reader finding. Nothing in the tree can prove it. The rules.yml run after the POST is the check.",
+     "tests_to_run": [
+      "branch_rules",
+      "fuzz_gate"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The attach step (deploy.yml:1358-1380), attach.sh and verify-attached.sh exist, and the binaryauthorization grants are note-scoped (main.tf:291-315). Both patches apply.",
+      "attach.sh:48-52 exits 1 unless a person has first created the notes qip-build-provenance (BUILD) and qip-build-sbom (SBOM_REFERENCE). No committed runbook or command creates them. The only place the kind is named is that error text.",
+      "That is an owner act other than deploying. It is also order-critical. The note IAM bindings are for_each on provenance_notes_exist, and the flag patch sets it true in dev, so an infra apply before the notes exist binds to nothing and fails.",
+      "wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch appears only in wave1204-B131.json:83,112. wave1210-release-step.md and the owner decisions never name it. 33.384, 33.407 and 33.408 do not list it either. No decision number covers that apply.",
+      "The SBOM_REFERENCE payload fields in attach.sh:85-100 are not verified against the real API. The lane admits no committed test reaches them."
+     ],
+     "build_work": [
+      "Write a runbook, e.g. docs/ops/provenance-notes.md, with the exact REST or gcloud calls that create qip-build-provenance (kind BUILD) and qip-build-sbom (kind SBOM_REFERENCE) in the build project. Add an acceptance test in infrastructure.rs or deploy_provenance.rs that pins the runbook to the note names and kinds attach.sh reads.",
+      "Register the notes-flag patch in wave1210-release-step.md under a decision number. State the order: a person creates the notes, then the flag patch is applied, then infra.yml up, then a deploy.",
+      "Add a test that docs/blueprint/lanes/wave1210-release-step.md names every patch the lane json lists under release steps. Mutate it by removing the notes-flag line.",
+      "Have the owner create the two notes, or record that decision 33.384 makes the manual note creation a named release-step act. Per the rules this is not a release-step act until it is listed.",
+      "Verify the SBOM_REFERENCE occurrence JSON shape (sbomReference.payload and payloadType) against Artifact Analysis documentation. Or add a fixture test that feeds verify-attached.sh a recorded occurrence list."
+     ],
+     "release_step_acts": [],
+     "note": "Code and Terraform are written, but the release step depends on an unlisted manual owner act and an unregistered patch.",
+     "tests_to_run": [
+      "infrastructure::the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_rights",
+      "infrastructure::the_provenance_notes_flag_is_passed_to_the_module_false_by_default_and_true_in_dev_alone",
+      "deploy_provenance"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Complete in the tree today. The register's 33.48 (wave1210-release-step.md:55) says no apply remains, and l9-CICD-10117 is listed as not applying.",
+      ".github/reproducibility/compare-image-trees.sh has the arms the new tests drive: the type-and-mode compare via stat -c (:103-107), the symlink target compare, the compared-nothing guard (:121-123), CRLF-safe whitespace trim, and the refusal of repeated or non-plain lines.",
+      "deploy_provenance.rs holds the tests two_portal_builds_differing_only_in_mode_or_type_are_refused (:4386), a_symlink_pointing_at_a_different_target... (:4426), two_empty_trees_are_refused_as_compared_nothing (:4456), the glob and CRLF test (:4478), and the one-line, alias and symlink test (:4262).",
+      "deploy.yml:1079-1105 runs the script on the portal's second build. Its condition needs where==runner. dev tfvars:340 has cloud_build_private_pool_enabled=false, so the step runs on the committed configuration."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "owner dispatches the dev deploy (33.41) and reads the portal-reproducibility step green"
+     ],
+     "note": "The step is skipped when the private pool builds the portal. It is off in dev, so it is not a no-input arm today.",
+     "tests_to_run": [
+      "deploy_provenance"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r92": {
+   "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Tests live only in the unapplied patch docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch; git apply --check is clean on 5496ef44; tests/pipeline_scripts.rs in tree has no unlocked_cargo_invocations.",
+      "Patch: RESOLVING_SUBCOMMANDS = build,test,clippy,run,check,bench,doc,install,nextest,metadata,fetch,vendor (12). Cargo's built-in aliases b, c, d, t, r are absent, so `cargo b`, `cargo t`, `cargo r`, `cargo c` and `cargo d` pass the scan unlocked. Also absent: rustc, rustdoc, package, publish, tree, fix.",
+      "Shape-case test the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms has no alias case, so adding aliases is unmutated adjacent behaviour (refutation way 2 and 4).",
+      "File discovery only reads *.yml in .github/workflows (extension == yml). No .yaml or composite-action path is scanned; none exists in the tree today (ls .github/workflows shows only .yml; no .github/actions).",
+      "Strengths: premise asserts present (scripts/check-dependencies.sh found; needle strings per file); mutation record in lane_record covers --locked deletion per step, && split, continuation join, +toolchain, option skip, quote strip."
+     ],
+     "build_work": [
+      "In the 9098 patch's pipeline_scripts.rs, add \"b\",\"c\",\"d\",\"t\",\"r\",\"rustc\",\"rustdoc\",\"package\",\"publish\",\"tree\",\"fix\" to RESOLVING_SUBCOMMANDS (array length and any `nextest`-style special case adjusted).",
+      "Add cases to the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms: `cargo b`, `cargo t -p a`, `cargo r`, `cargo c` expect 1; `cargo t --locked` expect 0. Mutation-verify by removing each alias and confirming the matching case fails.",
+      "Make the workflow scan accept .yaml as well as .yml, with a test case for the extension filter.",
+      "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch and re-run git apply --check."
+     ],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60), then a ci run"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test pipeline_scripts (after applying the patch on a scratch copy)",
+      "cargo test -p qip-acceptance --test prod_guard (after applying the patch)",
+      "cargo test -p qip-acceptance --test deploy_provenance (after applying the patch)"
+     ]
+    },
+    {
+     "id": "R12-CICD-9101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Patch wave1204-B131-R12-CICD-9101-partition-contexts.patch applies cleanly (git apply --check). It adds three contexts to .github/rulesets/main-integrity.json; each is exactly 100 chars (measured: 36, 100, 100, 100 incl. acceptance), ending in `...`.",
+      "Tests in the patch: every_partition_of_the_ci_test_job_is_a_required_check_of_main (premise: partitions.len() >= 4), each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main (asserts exactly one running partition per fuzz crate), the_checker_fails_main_when_any_ci_partition_context_is_not_in_force (premise: committed rulesets exit 0, removed == 1; drives the real rules.yml loop), every_committed_required_context_is_at_most_the_length_github_stores (premise: at least one truncated context).",
+      "partition_context() derives contexts from ci.yml matrix (lines ~100-109) and the ruleset literal must equal it; prefix match in every_required_check_is_a_job_this_repository_runs.",
+      "Mutation record in lane_record: delete each context, loop skips contexts, untruncated spelling (4 tests fail), 97 and 100 constants (3 each); all restored.",
+      "rules.yml (.github/workflows/rules.yml:41-66) reads the live rules with the job token and compares every committed context, so the post-deploy check can run on committed config once an admin POSTs the ruleset.",
+      "Residual: the 97+`...` truncation rule is external GitHub behaviour, asserted in a comment and not provable from the tree. rules.yml proves the context is in force, not that a check run reports under it."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply the patch; POST main-integrity.json and main-review.json as repository admin (33.45, 33.61)",
+      "after the POST, run rules.yml via workflow_dispatch and confirm it is green"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test branch_rules (after applying the patch)",
+      "cargo test -p qip-acceptance --test fuzz_gate (after applying the patch)",
+      "gh workflow run rules.yml, then read the run (post-POST)"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "UPHELD",
+     "evidence": [
+      "In tree: backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs:4227 compare_with_list runs the real .github/reproducibility/compare-image-trees.sh with env_clear.",
+      "4262 an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused asserts its premise first (committed list admits the fixture, exit 0), then 8 spellings (two paths on a line, trailing comment, .., //, trailing slash, relative, duplicate, symlink) plus a directory case, each with exit code and message.",
+      "4386 two_portal_builds_differing_only_in_mode_or_type_are_refused; 4426 a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused (premise: targets exist in both trees); 4456 two_empty_trees_are_refused_as_compared_nothing; 4478 glob refused and CRLF read as the same four paths.",
+      "Each test's doc comment names the script line mutated (stat comparison, readlink comparison, compared -eq 0, [:space:] trim, -L test, [ ! -f ] half). The script's branches (compare-image-trees.sh:55-100, 105-125) all have a case that fails if deleted.",
+      "Existing tests at 1261/1273/1321 cover the admitted, differing-bytes and missing-file arms; 1216 checks deploy.yml invokes the script.",
+      "Residual, not blocking: a listed exception reached through a symlinked parent directory, and the mode of an excused file, are not exercised."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "owner deploy run showing the portal-reproducibility step green (workflow dispatch of committed code)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance portal",
+      "cargo test -p qip-acceptance --test deploy_provenance an_exceptions_list",
+      "cargo test -p qip-acceptance --test deploy_provenance two_empty_trees"
+     ]
+    }
+   ]
   }
  }
 }
