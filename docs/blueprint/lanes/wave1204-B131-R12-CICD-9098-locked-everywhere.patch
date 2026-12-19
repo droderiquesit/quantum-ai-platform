@@ -97,7 +97,7 @@ index 2be620d74..eae91ee53 100644
      if !runs_the_matrix {
          return None;
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index b0acd10ce..a070b619a 100644
+index 30ad0dd8d..53c82fa29 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 @@ -7181,8 +7181,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
@@ -112,7 +112,7 @@ index b0acd10ce..a070b619a 100644
          "check-dependencies.sh",
          "cargo audit",
 diff --git a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
-index 89d8513f0..d3c8f2af3 100644
+index 89d8513f0..9c9dcdb36 100644
 --- a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 @@ -354,11 +354,11 @@ fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
@@ -138,7 +138,7 @@ index 89d8513f0..d3c8f2af3 100644
          }),
          "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
      );
-@@ -638,9 +638,543 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
+@@ -638,9 +638,635 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
      assert!(
          lines.iter().any(|line| {
              line.starts_with(
@@ -304,13 +304,26 @@ index 89d8513f0..d3c8f2af3 100644
 +/// a script that is, and so on to a fixpoint. A name is resolved as written,
 +/// without a leading `./` or `/`, under `scripts/`, and beside the file that
 +/// names it (`"$(dirname "$0")/b.sh"` is `b.sh` beside `a.sh`). `read_file`
-+/// answers `None` for a path that is not a file, which is how a word that only
-+/// looks like a script is ignored.
-+fn reachable_scripts(roots: &[String], read_file: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
++/// answers `Ok(None)` for a path that is not a file, which is how a word that
++/// only looks like a script is ignored, and `Err` for a file that exists and
++/// cannot be read: that is refused, because a script the scan cannot read is a
++/// script that may hold an unlocked build. A chain longer than
++/// `MAX_SCRIPT_DEPTH` is refused too, so a loop of renames cannot hide one.
++const MAX_SCRIPT_DEPTH: usize = 8;
++
++fn reachable_scripts(
++    roots: &[String],
++    read_file: &dyn Fn(&str) -> Result<Option<String>, String>,
++) -> Result<Vec<String>, String> {
 +    let mut seen: Vec<String> = Vec::new();
-+    let mut queue: Vec<String> = roots.to_vec();
-+    while let Some(file) = queue.pop() {
-+        let Some(text) = read_file(&file) else {
++    let mut queue: Vec<(String, usize)> = roots.iter().map(|root| (root.clone(), 0)).collect();
++    while let Some((file, depth)) = queue.pop() {
++        if depth > MAX_SCRIPT_DEPTH {
++            return Err(format!(
++                "{file} is {depth} scripts down from a workflow, past the {MAX_SCRIPT_DEPTH} the scan follows"
++            ));
++        }
++        let Some(text) = read_file(&file)? else {
 +            continue;
 +        };
 +        let directory = file.rsplit_once('/').map_or("", |(directory, _)| directory);
@@ -333,17 +346,17 @@ index 89d8513f0..d3c8f2af3 100644
 +            for candidate in candidates {
 +                if !seen.contains(&candidate)
 +                    && !roots.contains(&candidate)
-+                    && read_file(&candidate).is_some()
++                    && read_file(&candidate)?.is_some()
 +                {
 +                    seen.push(candidate.clone());
-+                    queue.push(candidate);
++                    queue.push((candidate, depth + 1));
 +                    break;
 +                }
 +            }
 +        }
 +    }
 +    seen.sort();
-+    seen
++    Ok(seen)
 +}
 +
 +/// GitHub runs a workflow from either extension, so the scan reads both. A
@@ -389,11 +402,14 @@ index 89d8513f0..d3c8f2af3 100644
 +    let scripts = reachable_scripts(&files, &|path: &str| {
 +        let full = repo_root().join(path);
 +        if full.is_file() {
-+            std::fs::read_to_string(full).ok()
++            std::fs::read_to_string(&full)
++                .map(Some)
++                .map_err(|error| format!("{path} exists and cannot be read: {error}"))
 +        } else {
-+            None
++            Ok(None)
 +        }
-+    });
++    })
++    .unwrap_or_else(|why| panic!("the scripts the workflows run cannot all be scanned: {why}"));
 +    assert!(
 +        scripts
 +            .iter()
@@ -586,6 +602,12 @@ index 89d8513f0..d3c8f2af3 100644
 +        "env X=1 cargo build",
 +        "rustup run stable cargo build",
 +        "time cargo build --locked cargo test",
++        "timeout 600 cargo build",
++        "nice -n 5 /usr/bin/cargo test",
++        "echo start && cargo build",
++        "cargo build --locked && cargo test",
++        "cargo build --locked; cargo test",
++        "cargo build --locked || cargo test",
 +    ] {
 +        assert_eq!(
 +            found(&format!("      - run: {line}")),
@@ -599,6 +621,8 @@ index 89d8513f0..d3c8f2af3 100644
 +        "env X=1 cargo build --locked",
 +        "rustup run stable cargo build --locked",
 +        "time cargo build --locked cargo test --locked",
++        "timeout 600 cargo build --locked",
++        "cargo build --locked && cargo test --locked; cargo run --locked",
 +        "cargo build --locked --target-dir=/tmp/cargo",
 +        "cargo build --locked --config=/etc/cargo test",
 +    ] {
@@ -662,8 +686,9 @@ index 89d8513f0..d3c8f2af3 100644
 +        ("scripts/lib/c.sh", "echo ok\n"),
 +        ("scripts/unrelated.sh", "cargo build\n"),
 +    ]);
-+    let read_file = |path: &str| files.get(path).map(|text| (*text).to_string());
-+    let reached = reachable_scripts(&[".github/workflows/x.yml".to_string()], &read_file);
++    let read_file = |path: &str| Ok::<_, String>(files.get(path).map(|text| (*text).to_string()));
++    let reached = reachable_scripts(&[".github/workflows/x.yml".to_string()], &read_file)
++        .expect("the fixture's scripts are all readable");
 +    assert_eq!(
 +        reached,
 +        vec![
@@ -675,12 +700,79 @@ index 89d8513f0..d3c8f2af3 100644
 +    );
 +    let offenders: Vec<&String> = reached
 +        .iter()
-+        .filter(|path| !unlocked_cargo_invocations(&read_file(path).unwrap_or_default()).is_empty())
++        .filter(|path| {
++            !unlocked_cargo_invocations(&read_file(path).unwrap_or_default().unwrap_or_default())
++                .is_empty()
++        })
 +        .collect();
 +    assert_eq!(
 +        offenders,
 +        vec![&"scripts/lib/b.sh".to_string()],
 +        "the unlocked build two scripts down was not found"
++    );
++}
++
++/// A script the scan cannot read is refused, and a chain deeper than the scan
++/// follows is refused: neither may read as "nothing found". The unreadable one
++/// is a file that exists (the reader answers an error), the deep one a chain of
++/// scripts each calling the next.
++///
++/// Mutation: turn the unreadable error into `Ok(None)` (skip it); drop the
++/// depth check. The matching case fails.
++#[test]
++fn an_unreadable_script_and_a_chain_deeper_than_the_scan_follows_are_refused() {
++    let unreadable = |path: &str| -> Result<Option<String>, String> {
++        match path {
++            ".github/workflows/x.yml" => Ok(Some("run: scripts/a.sh".to_string())),
++            "scripts/a.sh" => {
++                Err("scripts/a.sh exists and cannot be read: permission denied".into())
++            }
++            _ => Ok(None),
++        }
++    };
++    let refused = reachable_scripts(&[".github/workflows/x.yml".to_string()], &unreadable);
++    assert!(
++        refused
++            .as_ref()
++            .is_err_and(|why| why.contains("cannot be read")),
++        "an unreadable script was skipped as if it held nothing: {refused:?}"
++    );
++    // s0 calls s1 calls s2 ... each one a script down.
++    let chain = |path: &str| -> Result<Option<String>, String> {
++        if path == ".github/workflows/x.yml" {
++            return Ok(Some("run: scripts/s0.sh".to_string()));
++        }
++        let Some(number) = path
++            .strip_prefix("scripts/s")
++            .and_then(|rest| rest.strip_suffix(".sh"))
++            .and_then(|rest| rest.parse::<usize>().ok())
++        else {
++            return Ok(None);
++        };
++        Ok(Some(format!("bash scripts/s{}.sh\n", number + 1)))
++    };
++    let refused = reachable_scripts(&[".github/workflows/x.yml".to_string()], &chain);
++    assert!(
++        refused
++            .as_ref()
++            .is_err_and(|why| why.contains("past the") && why.contains("scripts down")),
++        "an endless chain of scripts was not refused: {refused:?}"
++    );
++    // A chain within the bound is followed to its end.
++    let short = |path: &str| -> Result<Option<String>, String> {
++        match path {
++            ".github/workflows/x.yml" => Ok(Some("run: scripts/s0.sh".to_string())),
++            "scripts/s0.sh" => Ok(Some("bash scripts/s1.sh".to_string())),
++            "scripts/s1.sh" => Ok(Some("echo ok".to_string())),
++            _ => Ok(None),
++        }
++    };
++    assert_eq!(
++        reachable_scripts(&[".github/workflows/x.yml".to_string()], &short),
++        Ok(vec![
++            "scripts/s0.sh".to_string(),
++            "scripts/s1.sh".to_string()
++        ])
 +    );
 +}
 diff --git a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
