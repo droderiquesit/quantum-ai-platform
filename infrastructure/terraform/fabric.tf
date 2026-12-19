@@ -198,7 +198,7 @@ module "event_fabric_broker" {
   # workload runs, as a loopback unit beside qip-fabricd. The destination is
   # the bootstrap's `spanner.googleapis.com` cluster and the network path the
   # zone's existing rule to the restricted Google APIs range; nothing wider.
-  egress_bootstrap = file("${path.module}/../egress/envoy.yaml")
+  egress_bootstrap = module.egress_proxy.bootstrap
   egress_endpoint  = module.egress_proxy.endpoints["gcp"]
 
   # ADR 0110/0111/0112: what qip-fabricd refuses to start without outside

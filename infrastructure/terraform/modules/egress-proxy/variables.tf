@@ -59,3 +59,21 @@ variable "allowed_upstreams" {
     error_message = "An allowed upstream names a venue, broker or exchange. A route to a venue is a live-order path whatever the ceiling says; it is not added through the egress allowlist."
   }
 }
+
+variable "collector_host" {
+  description = <<-EOT
+    The metrics collector's own host, without a scheme, which the bootstrap's
+    `collector` listener and cluster dial (decision 33.468). Null renders the
+    bootstrap without either, and the proxy then has no route to a collector.
+
+    Fed from the collector's own `uri` output at the root and never typed in a
+    tfvars file, because a run.app name carries the project number.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.collector_host == null || can(regex("^[a-z0-9][a-z0-9-]*\\.[a-z0-9.-]*run\\.app$", coalesce(var.collector_host, "x")))
+    error_message = "The collector host is a Cloud Run run.app name. Any other host is a new destination, and a destination is added to the allowlist, not through this variable."
+  }
+}

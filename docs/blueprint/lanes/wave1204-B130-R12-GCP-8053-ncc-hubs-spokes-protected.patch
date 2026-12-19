@@ -673,7 +673,7 @@ diff --git a/infrastructure/terraform/modules/services/variables.tf b/infrastruc
 index d1df26f7..1d576cb5 100644
 --- a/infrastructure/terraform/modules/services/variables.tf
 +++ b/infrastructure/terraform/modules/services/variables.tf
-@@ -27,6 +27,12 @@ variable "enable_bigquery_reservations" {
+@@ -28,6 +28,12 @@ variable "enable_bigquery_reservations" {
    }
  }
  

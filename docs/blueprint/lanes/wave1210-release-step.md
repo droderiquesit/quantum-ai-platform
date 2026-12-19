@@ -2150,10 +2150,32 @@ applied, nothing here is deployed, and the order below is the safe one.
    then names an assignee per workload, which starts a cost with a $4,380
    monthly cap (33.139). The ADR is `wave1204-B130-adr-bigquery-standard-reservations.md`,
    numbered at the release step (33.287).
-4. **R12-GCP-10060.**
-   `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
-   `connectivity_probes_enabled = true`), then the owner's `infra.yml plan` for
-   dev, recorded on the row (33.149).
+4. **R12-GCP-10060 (decisions 33.150, 33.452, 33.463).** Order, because the
+   probes are advisory and the only forbidden-path evidence is a governed
+   machine's own: each machine's patch comes AFTER the image it boots, and
+   both come BEFORE the probe switch.
+   1. `wave1204-B23-R12-SEC-9128-broker-bake-protected.patch` (the
+      `qip-fabricd` bake), then
+      `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch` (the
+      broker's dev declaration; its `boot_image` is the owner's, written after
+      the bake prints the self-link);
+   2. `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` (the ledger's dev
+      declaration), then `wave1204-B28-ledgerd-deploy-image-protected.patch`
+      (the deploy matrix entry; it edits the ledger block the first one writes,
+      so it cannot go before it), then
+      `wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch` (the
+      `qip-ledgerd` bake, which follows both). The ledger's declaration is
+      applied before the ledger's bake patch because the patches depend on each
+      other in that direction; the image itself is baked, and its self-link
+      written into `boot_image`, before the plan;
+   3. (the plan refuses the broker and the ledger until each `boot_image` is
+      the baked image's self-link: bake, write, then plan);
+   4. `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
+      `connectivity_probes_enabled = true`), then the owner's `infra.yml plan`
+      for dev, recorded on the row (33.149).
+   The probe patch alone plans NO governed forbidden path (a plan test records
+   it); the broker and ledger machines' `-to-internet` tests are what carry one,
+   so a dev without both is one whose forbidden paths are unchecked.
    Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
    reads every labelled connectivity test back against its own analysis. The
    API and node probes are advisory and reachable-only (decision 33.452): no
@@ -2206,15 +2228,17 @@ The other round-4 patches, applied with the rest of the B133 chain:
 - 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
 - No new apps patch and no register-order change in this round.
 
-6. **R12-GCP-8036, decision 33.456 (the node's push to OpenObserve).**
-   `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`, an apps
-   patch (33.333) that narrows one guard (OBS-025's name rule in
-   `architecture.rs`, in three node files, trace spellings still banned), so a
-   person reads it before applying. The ADR amendment is
+6. **R12-GCP-8036, decisions 33.456, 33.462, 33.468 (the node's push to
+   OpenObserve).** `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`,
+   an apps patch (33.333) that changes no guard: the node calls only
+   `spawn_metrics`, the metrics-only entry point of `qip-telemetry-drain`, which
+   takes a registry and no tracer, and names no OBS-025 string. The entry point
+   and the egress listener are already in the tree (the listener is the `collector`
+   section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
+   from the collector's own output). The ADR amendment is
    `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). It exports nothing until the owner sets
-   `QIP_OPENOBSERVE_URL` on the node and the egress bootstrap
-   (`infrastructure/egress/envoy.yaml`) has a listener for the collector.
+   release step (33.287). The node exports nothing until the owner sets
+   `QIP_OPENOBSERVE_URL` on it.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

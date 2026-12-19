@@ -455,6 +455,99 @@
      "On a clean worktree of HEAD with the patch applied: qip-edge-node, all 63 test binaries, 417 passed 0 failed; qip-acceptance architecture 59 passed 0 failed and event_fabric_architecture 3 passed; manifest_wiring 28 passed (462 s, run before the architecture edit, which does not touch it). On the working tree: release_step_patches 73, post_deploy_scripts 15, gcp_placement 9, infrastructure 200, all 0 failed; fmt and clippy -D warnings clean."
     ],
     "paper_layers": "Untouched. An apps patch under 33.333, held, nothing applied or deployed. Stayed out of envoy.yaml, egress.rs, gitops, build-pool, qip-kernel, qip-ledgerd and qip-edge (the edge crate; qip-edge-node is the app and is the patch's subject)."
+   },
+   "round_12": {
+    "rulings_received": "33.462 (the OBS-025 narrowing is refused; the node calls a metrics-only entry point), 33.463 (GCP-10060 keeps its forbidden paths, ordered in the release chain), 33.468 (the envoy listener names its host by a token the egress-proxy module fills). Integration f20dbd645 merged with a merge commit.",
+    "terraform_plan_fix": "every_plan_harness_proves_a_refusal_and_an_admission flagged two harnesses with no refusal run: connectivity-probes (root) and, from round 8, modules/services reservations_api. The probes now have a root validation on connectivity_probes_enabled (refused with neither an application-identity zone nor a provisioned node) and a refusal run; the services validation arrived from integration with the same cases and was kept as one block.",
+    "GCP-8036": {
+     "claim": "STILL-PARTIAL. The guard is unchanged. qip-telemetry-drain gains export_metrics_once, record_metrics and spawn_metrics, which take a registry and no tracer, logger or Telemetry; the node apps patch is re-cut to re-export only spawn_metrics. The collector listener and cluster are in envoy.yaml between marker comments, filled by modules/egress-proxy from module.openobserve's uri. Nothing is exported until the owner sets QIP_OPENOBSERVE_URL on the node and a collector exists.",
+     "built": [
+      "qip-telemetry-drain/src/lib.rs + tests/metrics_only.rs (3 tests)",
+      "patch wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch re-cut: src/metrics_push.rs, one main.rs block, one Cargo.toml dependency, one Cargo.lock edge, tests/metrics_push.rs (5 tests); no architecture.rs hunk and no OBS-025 string in any node file",
+      "infrastructure/egress/envoy.yaml: collector listener (loopback 9107, POST of /api/<org>/v1/metrics only) and collector_run_app cluster, both with the host as __QIP_COLLECTOR_HOST__",
+      "modules/egress-proxy: collector_host variable (null or a run.app host), rendered bootstrap output, dialled compared with allowlist plus collector, surviving placeholder fails the plan",
+      "root main.tf feeds collector_host from module.openobserve; the node's and the broker's egress_bootstrap now take module.egress_proxy.bootstrap",
+      "with no collector the rendering is byte-identical to the previous committed file, so no object name or manifest hash moved (gitops suite passes unchanged manifests)"
+     ],
+     "tests": [
+      "release_step_patches::the_node_push_patch_reaches_only_the_metrics_only_entry_point_and_changes_no_guard (replaces the narrowing test)",
+      "egress::the_collector_sections_reach_one_host_by_token_and_route_only_the_metrics_push",
+      "modules/egress-proxy/tests/collector-listener.tftest.hcl (admission with host set, admission with host null, refusal of a non-run.app host)"
+     ],
+     "mutations": [
+      "node reaches export_once: fails the release_step_patches test",
+      "node aliases the full spawn: fails it",
+      "drain: second POST to the traces URL; record_metrics counting traces; failure never counted; failure always counted: each fails metrics_only",
+      "node metrics_push.rs lookup admits any name: fails the lookup test; main.rs push binding renamed: fails the main.rs test",
+      "egress listener bound 0.0.0.0, route widened to a prefix, SNI a literal: each fails the collector egress test",
+      "substitution dropped; strip dropped: each fails the module test"
+     ],
+     "adr_draft": "wave1204-B130-adr-0121-amendment-node-and-openobserve.md rewritten: decision 3 is now that the guard is unchanged (metrics-only entry point), the queue question is out, decision 4 records the listener by token.",
+     "weak_spots": [
+      "the committed gitops manifests name the no-collector rendering; an environment that sets a collector publishes other bytes under another name and its manifest's -c argument must move in the same change (stated in the gitops test)",
+      "the node patch's own tests are mutation-verified on a clean worktree of the merged HEAD; the held patch is applied only at the release step",
+      "nothing has been shown to receive the node's series"
+     ]
+    },
+    "GCP-10060": {
+     "claim": "STILL-PARTIAL. Ordered in the release chain, with the forbidden-path reader.",
+     "built": [
+      "wave1210-release-step.md item 4: broker bake then broker dev patch; B80 ledgerd, B28 deploy image, B135 image-ledger; then the probe patch",
+      "the 10060 dev tfvars patch re-cut so it applies after the node-enable patch, and with a blank line so terraform fmt does not realign the next line",
+      "scripts/post-deploy/connectivity-probes.sh fails where a broker or ledger machine exists and no governed expect=unreachable test was read UNREACHABLE (decision 33.463); with no machine it prints a note",
+      "the NCC held patch re-cut onto the services variables the integration changed"
+     ],
+     "tests": [
+      "release_step_patches::the_probe_patch_applies_after_both_machines_patches_each_after_its_bake",
+      "post_deploy_scripts::the_connectivity_reader_fails_unless_a_governed_forbidden_path_was_read_where_a_machine_exists",
+      "post_deploy_scripts::the_machines_forbidden_path_tests_keep_their_destination_and_their_for_each",
+      "tests/connectivity-probes.tftest.hcl::the_probe_patch_alone_plans_no_governed_forbidden_path"
+     ],
+     "mutations": [
+      "the reader check flipped (-gt to -eq) and deleted: each fails the reader test",
+      "connectivity_forbidden_destination changed; the -to-internet for_each replaced by an empty map: each fails the destination test",
+      "a probe test given expect unreachable: the plan fails, but on the module's own advisory refusal in an earlier run, so the new plan-time run is a recording and was not itself the failing run"
+     ],
+     "weak_spots": [
+      "the reader requires a governed UNREACHABLE only where gcloud lists a broker or ledger machine, so it needs a live project to run; it was tested as text and by mutation, not executed",
+      "the plan-time run records absence; it does not prove a path closed"
+     ]
+    },
+    "gates": [
+     {
+      "run": "cargo fmt --all --check",
+      "result": "exit 0"
+     },
+     {
+      "run": "cargo clippy -p qip-acceptance -p qip-telemetry-drain --all-targets -- -D warnings",
+      "result": "Finished dev profile, no warnings"
+     },
+     {
+      "run": "clean worktree of HEAD with the node patch applied: clippy -D warnings, cargo test -p qip-edge-node -p qip-telemetry-drain",
+      "result": "fmt ok; clippy finished; every test result ok, metrics_push 5 passed, metrics_only 3 passed"
+     },
+     {
+      "run": "qip-acceptance: architecture / terraform_plan / infrastructure / gcp_placement / release_step_patches / post_deploy_scripts / egress / gitops / paper_boundary",
+      "result": "59 / 14 / 202 / 9 / 89 / 19 / 37 passed, 0 failed; gitops 65, paper_boundary 5 passed"
+     },
+     {
+      "run": "terraform fmt -check -recursive; terraform validate",
+      "result": "clean; Success! The configuration is valid."
+     },
+     {
+      "run": "module tests: egress-proxy, services, connectivity-tests",
+      "result": "7, 4, 10 passed"
+     },
+     {
+      "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "qip-acceptance manifest_wiring; root terraform test",
+      "result": "29 passed (758s); Success! 189 passed, 0 failed"
+     }
+    ],
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. No order path, risk limit or autonomy value was read or changed; nothing was enabled, applied or deployed."
    }
   }
  ],
