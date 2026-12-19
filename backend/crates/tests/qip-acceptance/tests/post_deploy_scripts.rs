@@ -1402,3 +1402,126 @@ fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
         "the ledger module is not handed the committed bootstrap"
     );
 }
+
+/// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the Cloud Monitoring query
+/// that reads back what the central binaries pushed. Pinned three ways: every
+/// series name is one the binaries record, the descriptor prefix is the one
+/// the exporter writes, and the script's verdict follows the answer -- a
+/// missing series fails, a failure series that exists fails, and a clean
+/// answer passes. qip-fastbrain must not be expected: ADR 0024 gives it no
+/// egress proxy.
+///
+/// Mutations: rename a series (the names assertion fires); change PREFIX (the
+/// prefix assertion fires); let a present failure series pass (the failure
+/// case passes and fails); drop the generic_task filter (the filter assertion
+/// fires).
+#[test]
+fn the_central_metrics_export_check_reads_back_the_series_the_exporter_pushes() {
+    use qip_observability::metrics::names;
+    use std::os::unix::fs::PermissionsExt;
+    let script = read("scripts/post-deploy/central-metrics-export.sh");
+    let words = |key: &str| -> BTreeSet<String> {
+        script
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|r| r.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {key}"))
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    let series = words("SERIES=\"");
+    let absent = words("MUST_BE_ABSENT=\"");
+    let recorded: BTreeSet<String> = [
+        names::CYCLES_RUN,
+        names::KILL_SWITCH_TRIPPED,
+        names::METRICS_EXPORT_REQUESTS,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(
+        series, recorded,
+        "the check must read names the binaries record"
+    );
+    assert_eq!(
+        absent,
+        BTreeSet::from([names::METRICS_EXPORT_FAILURES.to_string()]),
+        "the one series that must be absent is the exporter's failure counter"
+    );
+    assert!(
+        script.contains(&format!(
+            "PREFIX=\"{}\"",
+            qip_observability::cloud_monitoring::METRIC_TYPE_PREFIX
+        )),
+        "the descriptor prefix must be the one the exporter writes"
+    );
+    assert!(
+        script.contains("resource.type=\\\"generic_task\\\""),
+        "the filter must name the resource the exporter writes"
+    );
+    assert!(
+        script.contains("qip-fastbrain is deliberately absent") && script.contains("ADR 0024"),
+        "the script must say why qip-fastbrain is not expected: it has no egress proxy (ADR 0024) and pushes nothing"
+    );
+
+    let dir = std::env::temp_dir().join(format!("qip-central-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    // $MISSING names a series with no point; $PRESENT names one that has one
+    // even though it must not.
+    stub(
+        "curl",
+        "case \"$*\" in *\"$MISSING\"*) echo '{}';; \
+         *qip_metrics_export_failures_total*) if [ \"${FAILURES:-0}\" = 1 ]; then echo '{\"timeSeries\":[{\"metric\":{}}]}'; else echo '{}'; fi;; \
+         *) echo '{\"timeSeries\":[{\"metric\":{}}]}';; esac",
+    );
+    let run = |missing: &str, failures: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/central-metrics-export.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .env("FAILURES", failures)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (code, text) = run("no-such-series", "0");
+    assert_eq!(code, Some(0), "a clean answer passes: {text}");
+    for name in &recorded {
+        let (code, text) = run(name, "0");
+        assert_eq!(code, Some(1), "{name} absent must fail: {text}");
+        assert!(
+            text.contains(name.as_str()),
+            "the failure names {name}: {text}"
+        );
+    }
+    let (code, text) = run("no-such-series", "1");
+    assert_eq!(
+        code,
+        Some(1),
+        "a failure series with points must fail: {text}"
+    );
+    assert!(
+        text.contains("pushes are failing"),
+        "the failure says why: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

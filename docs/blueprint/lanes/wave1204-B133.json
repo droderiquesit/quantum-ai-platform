@@ -657,5 +657,33 @@
       "secrets": "nothing found",
       "not_run": "terraform on the 40-patch chain after the envoy patch (envoy patch touches no terraform); workspace-wide clippy"
     }
+  },
+  "round6": {
+    "note": "Reader r100 refuted R12-OBS-3118 and R12-OBS-10057: no committed config set QIP_METRICS_EXPORT_PROJECT. Decision 33.464. No grades or gap fields touched.",
+    "base": "7cfa6e4b4",
+    "items": {
+      "R12-OBS-3118": {
+        "claim": "POST-DEPLOY-CHECK",
+        "work": "wave1204-B133-R12-OBS-3118-metrics-export-protected.patch: root variable metrics_export_location; QIP_METRICS_EXPORT_PROJECT/_ENDPOINT/_LOCATION on qip-api and qip-deepbrain in the catalogue and the two dev manifests; route precondition (terraform_data.metrics_export_route); manifest_wiring exceptions ended for those three on those two binaries; tests/metrics-export.tftest.hcl; scripts/post-deploy/central-metrics-export.sh pinned in post_deploy_scripts"
+      },
+      "R12-OBS-10057": {
+        "claim": "POST-DEPLOY-CHECK",
+        "work": "same patch; the Monitoring route it relies on is the round-4 monitoring-egress patch, asserted present by the new test",
+        "note": "qip-fastbrain excluded (ADR 0024)"
+      }
+    },
+    "grant_finding": "No new IAM line. modules/cloudrun grants roles/monitoring.metricWriter to every workload identity unconditionally; the new test pins that it stays unconditional. A second grant would be the widening the module comment refuses.",
+    "defect_found": "docs/ops/runbooks/environment-variables.md did not name QIP_MANIFEST_SPANNER_DATABASE/INSTANCE/PROJECT, which the round-3 deepbrain-manifest patch sets, so gitops::every_environment_variable_a_workload_reads_is_documented failed on the patched chain; documented now, with the three exporter variables.",
+    "mutations": [
+      "catalogue variable renamed in one arm (fired)",
+      "precondition needle changed (fired)",
+      "precondition drops the deep brain proxy requirement (fired)",
+      "dev location changed (fired)",
+      "dev manifest location, project, endpoint port changed (each fired)",
+      "terraform: deep brain arm key renamed (harness run 2 fired); validation made permissive (harness run 3 fired); bootstrap loses the Monitoring route with location set (precondition failed the plan)",
+      "post-deploy script: series renamed, prefix changed, resource filter dropped, failure series allowed to pass (each fired)"
+    ],
+    "chain_check": "git apply --check then apply, in a scratch worktree, of all 39 earlier B133 patches then the new one: 40 of 40 ok (only a pre-existing whitespace warning on l6-cicd-9083-lane-manifest.patch)",
+    "gates": "see report"
   }
 }
