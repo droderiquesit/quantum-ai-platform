@@ -4156,3 +4156,30 @@ reviewer refused.
   workload certificate per 33.473, and the broker maps the certificate's SAN to
   a produce grant on the desk-operations stream only (33.268). Lane B135.
   Row: R12-LEDGER-5018.
+- **33.476** Desk-operations shipping (5018) is split, and the fabric's peer-accounts wiring is its prerequisite. (2026-12-19)
+  B135 found that 33.268's SAN-to-account table reaches no deployable
+  process: `qip-streaming` has `PeerAccounts` and `Service::with_peer_accounts`,
+  but no app calls them and nothing renders a table, so 33.473's "add an entry"
+  had nothing to add to. B135 also found that `PeerAccounts::new` refuses two
+  SANs mapped to one identity. Ruling: (a) pin the shipper's two start-up
+  refusals (plaintext to a non-loopback fabric; a missing certificate) with
+  mutation-verified tests; (b) two identities, `desk-operations-fastbrain` and
+  `desk-operations-deepbrain`, each granted produce on the desk-operations
+  stream and nothing else, as two grants in the fragment with catalogue tests;
+  (c) the second shipper for `ledger.operation_recorded` and the `qip-ledgerd`
+  second-stream consumer as apps patches with a chain test; (d) the CA Service
+  requesters in `security.tf` for the fast and deep brain only, only when a
+  broker is declared, and admitted to `fabric_admitted_peers`; the
+  orchestrator runs and mutation-verifies its root tftest. Then (e)
+  R12-SEC-8100: a `qip-fabricd` apps patch that loads the committed table and
+  refuses to start without it, per 33.268, and the module that renders the
+  committed rows. B135 owns all five. Rows: R12-LEDGER-5018, R12-SEC-8100.
+- **33.477** Held-control release order (7113) is accepted on existing coverage; no ordering journal line is added. (2026-12-19)
+  B83 found both named tests in `qip-edge-node/tests/decision_loop.rs`, and
+  inverting the freeze (`if !frozen` to `if frozen`) fails both. An
+  arrival-order test cannot fail with this inbox: every poll re-serves every
+  unacknowledged frame, so each held inbound already carries the earlier
+  policies, and a last-in-first-out release journals the same `PolicyApplied`
+  sequence as first-in-first-out. A test that cannot fail guards nothing, so
+  none is added, and a scheduler journal line added only to make one possible
+  is not built. Lane B83. Row: R12-RES-7113.

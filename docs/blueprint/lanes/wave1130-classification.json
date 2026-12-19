@@ -1368,11 +1368,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "The action SHA pins are applied: tests/action_pins.rs exists and the workflow uses: lines carry a 40-hex SHA and '# vN'. Image tags are immutable. But schemas are not all locked: CycleJournalEntry's optional sub-journals cost_by, rule_review, strategy_review and family_structure (platform.rs ~:4000-4033) have no filled sample in body_schema_lock.rs. Most impl EventBody types are unlocked. envs/test, stage and prod still carry 4 TO-PIN digests each.",
-   "work": "Add filled samples for CycleJournalEntry's remaining optional sub-journals, and locks for the remaining hash-chained EventBody types, to body_schema_lock.rs. Mutation-verify each with a serde rename that has no SCHEMA_VERSION bump.",
+   "reason": "body_schema_lock.rs gains a third filled sample (rule_review, strategy_review, family_structure); three serde renames each fail with a new schema id and were restored; 1 passed.",
+   "work": "Lock the other seven sub-journals and the remaining EventBody impls.",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
-   "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs"
+   "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
+   "waits_on": "B131b",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (3a9243b)"
   },
   {
    "id": "R12-CICD-7116",
@@ -6273,11 +6275,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "round 6: the desk-operations protected patch is re-cut against the merged fabric.tf and git apply --check passes; reader r101's other build items are open",
-   "waits_on": "lane B135",
+   "reason": "Questions answered by 33.475: no egress change (manifests already Direct VPC ALL_TRAFFIC), fast and deep brain only, catalogue through the config-file mechanism, CAS identity per 33.473.",
+   "waits_on": "B135",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "reader_2026_12_19_r101 items 2-6 (manifest patch per decision 33.472, the QIP_FABRIC_URL and catalogue pairing test, the desk-operations stream binding, a post-deploy check, adjacent mutations), plus the Cloud Run private-range egress of 33.472",
+   "work": "33.473 steps (2)-(5): CA Service requester per shipper, SAN produce grant on desk-operations, second shipper on P2, ledgerd second-stream consumer, ADR 0112 amendment, security-engineer read.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6289,7 +6291,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B135 (4dd962d)",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (a7a82d2)",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -9289,11 +9291,13 @@
   {
    "id": "R12-RES-10131",
    "class": "BUILD",
-   "reason": "Decision 13 (KEEP) designs a third darkness source: the mesh uplink circuit makes the outlook Unreadable. dark.rs and control.rs show no circuit-driven outlook, so it is unbuilt. The qip-fabricd mirror.rs says nothing starts the mirror role, and ADR 0119 slices remain.",
-   "work": "Wire the mesh uplink BreakerState into the region outlook, so it reads Unreadable while the circuit is not Closed, with a mutation-verified test. Finish ADR 0119 mirror slices 2-6 (lag and catch-up) on two local fabricd.",
+   "reason": "Cell::apply_uplink_circuit is a second input beside the wire's declaration; an open uplink makes every other region Unreadable and closing it restores the wire's reading; apps patch feeds the circuit before each pass. Three cell and two node mutants fired; qip-edge 559 and qip-edge-node 414 passed.",
+   "work": "ADR 0119 mirror slices 2-6 (lag and catch-up on two local fabricd).",
    "size": "L",
    "code": "backend/crates/apps/qip-edge-node/src/dark.rs; backend/crates/apps/qip-fabricd/src/mirror.rs",
-   "tests": "backend/crates/edge/qip-edge/tests/cross_region.rs; backend/crates/apps/qip-edge-node/tests/dark.rs"
+   "tests": "backend/crates/edge/qip-edge/tests/cross_region.rs; backend/crates/apps/qip-edge-node/tests/dark.rs",
+   "waits_on": "B83",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (c6d1891)"
   },
   {
    "id": "R12-RES-10148",
