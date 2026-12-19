@@ -3432,3 +3432,41 @@ reviewer refused.
 
   Review: none needed. Each keeps or tightens a control. Rows:
   R12-GOV-6126.
+- **33.441** Until a price input reaches qip-api, every grant it issues is
+  narrowed to `OOD_FLOOR`, with the distribution shift marked unmeasured.
+  That is the accepted deployed posture of R12-RISK-4114.
+  - Reader r96 refuted the row because neither route of 33.385 is built: no
+    tape or connector variable is set for qip-api, and the brain's reading is
+    not carried to it. It offered three remedies: build a route, carry the
+    reading over, or have the owner accept the floor in writing.
+  - This decision accepts the floor in writing. A narrowing is not a
+    withholding, and a grant sized as if the shift were unknown is the
+    restrictive reading (principle 3). Building a route adds a vendor input
+    or a link and belongs to its own row.
+  - The posture still has to be held by tests that can fail. The reader's
+    other build work stands:
+    - the posture test scans every file under `infrastructure/` and
+      `.github/` for the three input names assigned to qip-api, not only
+      the catalogue slice;
+    - a behaviour test in qip-survival proves that `decide_for_grant` with
+      the distribution unmeasured returns `OOD_FLOOR` and the unmeasured
+      detail;
+    - the adjacent mutation is recorded.
+
+  Review: none needed. It accepts the narrower of two postures. Rows:
+  R12-RISK-4114.
+- **33.442** The signed ledger export loop stays unarmed on every committed
+  configuration until a person provisions its bucket and signing key.
+  R12-LEDGER-5014's claim does not rest on it.
+  - Reader r96 found `QIP_LEDGER_EXPORT_BUCKET` set nowhere, so lane B27's
+    loop receives no input. Arming it needs a bucket, a key in Secret
+    Manager and their cost. Those are release acts for R12-LEDGER-8141, not
+    lane work.
+  - What LEDGER-5014 still needs is the reader's other build work. The
+    deployed ledger is on Spanner (33.427), so lineage must be read through
+    its read API, not from a local archive. It also needs a runnable
+    post-deploy lineage check, the tamper test before `export_once`'s
+    verify, and the `--forward` exit-code test.
+
+  Review: none needed. It keeps a loop off rather than arming it on a
+  guess. Rows: R12-LEDGER-5014, R12-LEDGER-8141.

@@ -10485,6 +10485,149 @@
      "note": "Tests adequate. Minor unrecorded gap: no test shifts bytes between adjacent fingerprint fields to prove the length prefix; not required by the row. Claim should read READY TO RELEASE (patch apply plus ADR numbering), which matches the claim."
     }
    ]
+  },
+  "callers:O94-7149": {
+   "tree": "9041cb165",
+   "note": "Lane O94's round 111 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/game-day/node-independence.mjs:300-406 rules (b)(c)(d) + judgeRules, wired into check() at :431-437 and so run by the --node entry point",
+      "scripts/game-day/node-env-names.json: 48 names. My own regex pass over qip-edge-node/src and qip-peer-link/src found every QIP_ literal listed and no dead entry (set diff empty both ways)",
+      "independent_lane_deploy.rs: lex_literals:337, macro_built_qip_names:456, escaped_literals:527, env_name_list_problems:554; tests at :713,767,793,826,856,889 mirror the JS rules",
+      "independent_lane_deploy.rs:856-880 row table includes the isolating shapes (b only, c only, none)",
+      "startup.sh.tftpl:222-311 has no non-comment brain/cognition token; Cargo.toml likewise (grep). QIP_VENUE_FEED=simulated at :263, so the node runs passes",
+      "scripts/game-day/scenarios/independent-lane-deploy.json plus docs/ops/game-days/results/2026-12-18-independent-lane-deploy.json (verdict met) show the running checks hold with no brain started",
+      "wave1210-release-step.md:1276-1296 documents the post-deploy command and the IAP SSH forward; the iap_ssh rule admits tcp:22 only",
+      "docs/blueprint/lanes/wave1204-O94.json records the mutations",
+      "I did not run the tests: cargo and node were out of bounds, so '18 passed' and '21 pass' are the lane's own reports",
+      "Residual evasion outside (a)-(d): \"QIP\".to_owned()+\"_DEEPBR\"+\"AIN_URL\" starts no QIP_ literal and the joined view does not strip '+'. 33.435 states this limit, and the running half covers it"
+     ],
+     "build_work": [],
+     "note": "The 33.436 wording that the joined-literal view catches '+' on literal pieces is stronger than the code: a '+' split inside a token is not joined. This is within the 33.435 bound and does not block release.",
+     "release_step_acts": [
+      "Deploy newyork-1 under decision 33.192 (owner-held tfvars patch, image bake, dispatch)",
+      "After the node is up, run: node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p>, over the IAP SSH forward to the health port, per wave1210-release-step.md:1276-1296. Quote the JSON record in the row."
+     ],
+     "tests_to_run": []
+    }
+   ]
+  },
+  "tests:O94-7149": {
+   "tree": "9041cb165",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:712,766,792,825,855,888 hold the six new tests, one per rule plus the evading-shape table and the deployed-node pass. Each asserts its premise first: names non-empty, node.len() > 30, wire.rs in the peer-link set, written > 40 literals.",
+      "independent_lane_deploy.rs:855-886 evading-shape table pins the exact rule set per shape, so the table holds isolating rows: rule (b) alone for a split QIP_DEEPBR + AIN_URL, rule (c) alone for format!(\"QIP_VENUE_FEED\"), rule (d) alone for \\x44EEPBRAIN, and a clean row expecting no rule.",
+      "Adjacent behaviour covered: lowercase qip_ (:735), a trailing-prose literal, comments, a multi-line format! with a ')' char literal, an escaped backslash before x, a raw string, a char literal, and reformat!. The list premises (empty list, dead entry, brain token) are asserted by mutating the list at :766-790.",
+      "docs/blueprint/lanes/wave1204-O94.json R12-COVERAGE-7149 mutations record no-ops of rules (b), (c), (d) and of the list premises, each failing Rust and JS tests. They also record the five evading forms appended to mesh.rs (deployed-node tests fail naming mesh.rs, file restored byte-identical), and Cargo.toml and startup.sh.tftpl dropped from the fixed list (adjacent mutation, tests fail).",
+      "JS mirror: scripts/game-day/node-independence.spec.mjs:230,254,265,290,313,340 give six matching cases. node-env-names.json holds 48 names, as claimed. 33.435/33.436 grade the static half against (a)-(d) as worded, and peer-link gets rule (b) only, as 33.436 words it."
+     ],
+     "build_work": [],
+     "note": "Tests present and adequate. The JS spec is not in the ci.yml node --test list at :743, but the Rust suite in qip-acceptance gates it. The mutation evidence is lane-recorded, not reproduced here.",
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/node-independence.spec.mjs",
+      "cargo clippy -p qip-acceptance --all-targets -- -D warnings"
+     ],
+     "release_step_acts": [
+      "run node-independence.mjs --node against a deployed newyork-1 per 33.192 (post-deploy, needs the node deployed)"
+     ]
+    }
+   ]
+  },
+  "callers:B135-5014": {
+   "tree": "9041cb165",
+   "note": "Lane B135's round 110 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-5014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch chain applies: B133 metrics-listener, B27 export-job, cli-lineage, ledger-export, journal-export-walk all pass sequential apply --cached on a scratch index of the tree (each 'applied'); the claim's apply order holds.",
+      "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl:145 writes QIP_LEDGER_STORE=spanner on every deployed ledger. The ledger-export patch's lineage_export.rs reads only a local archive dir via LedgerStore::open(copy).fill_events (its doc: 'A ledger on Spanner has no directory to read; that export is a read of the read API and is not this command'). Decision 33.427 (owner-decisions-2026-12-10.md:3235-3241) says a Spanner ledger is read through its read API. No such read-API lineage export exists: fill_events has no non-test caller outside qip-ledgerd/src/store.rs (grep backend/crates). So the events half has no input on the committed deployed configuration (arm with no input).",
+      "The journal half (qip-edge-node journal-export) needs a deployed edge-node spool. dev has execution_nodes_enabled = false (infrastructure/environments/dev/terraform.tfvars:305) and the test/stage/prod execution_nodes are empty, so no spool exists on any committed configuration.",
+      "B27's export loop (spawn_export_loop, lib.rs patch) starts only when QIP_LEDGER_EXPORT_BUCKET is set (config.rs patch:143,447). grep of infrastructure/ for QIP_LEDGER_EXPORT_BUCKET / _KEY finds nothing: no committed config sets the bucket or key, so the signed-export arm receives no input.",
+      "Release-step file section 'Lane B135 round 3' lists post_deploy_check null and no check for lineage; lane record itself admits export_once's pre-write verify_export is untested against a tampered store and the watermark index is not walked (adjacent-behaviour mutations missing).",
+      "Operator CLI 'qip ledger-lineage' takes hand-moved JSON files; no shipped caller runs the producer-to-walk path on a deployed ledger. The tested path (vertical_slice_cell_ledger) uses a local-archive ledger, not the Spanner one deployed."
+     ],
+     "build_work": [
+      "Add a Spanner/read-API lineage producer: a read-API route (or qip-ledgerd subcommand over the Spanner store) returning fill_events as the JSON array 'qip ledger-lineage --events' reads, in a protected apps/ patch under docs/blueprint/lanes/, with a test that books a fill on the Spanner-store path and round-trips it into qip_cli::ledger_lineage::run; mutate by dropping order_id from SourceEvent.",
+      "Give the export loop an input on a committed config: add QIP_LEDGER_EXPORT_BUCKET and QIP_LEDGER_EXPORT_KEY_FILE (secret mount) to infrastructure/terraform/modules/ledgerd/startup.sh.tftpl and a protected patch with variables, or state in an owner decision that the loop stays unarmed and drop it from the row's claim; add a modules/ledgerd acceptance test asserting the env lines.",
+      "Write a runnable post-deploy check for lineage (e.g. extend scripts/game-day/ledger-spanner-check.mjs or add scripts/game-day/ledger-lineage-check.mjs) that exports from the deployed (Spanner) ledger and walks one real event, and register it in wave1210-release-step.md; confirm it can run with a node-less dev config (journal source must exist: either deploy a node or define a ledger-only walk).",
+      "Add test in qip-ledgerd/tests/store.rs that tampers the store between ExportJob::new and export_once and asserts the pre-write verify_export refuses; mutate that call out and show the test fails.",
+      "Add test in qip-cli ledger_lineage tests: '--forward' with a sequence that is not a ChainOpened signal exits 1; mutate the reached.is_empty() exit-code arm and show it fails.",
+      "Add acceptance test (qip-acceptance) that scans the ledgerd module's rendered env for every config:: constant the binary reads for an armed export, so an unreachable arm is caught regardless of code shape."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-ledgerd -p qip-edge-node -p qip-cli --no-fail-fast",
+      "cargo test -p qip-acceptance --test vertical_slice_cell_ledger"
+     ],
+     "release_step_acts": [],
+     "note": "Patches exist and chain-apply, but on the committed deployed config (Spanner ledger, no node, no export bucket) the lineage producers and export loop receive no input and no post-deploy check exists."
+    }
+   ]
+  },
+  "callers:B25-4116-4114": {
+   "tree": "9041cb165",
+   "note": "Lane B25's round 112 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4116",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists and applies: docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch passes git apply --check on bare head, and in order patches 1,2,3,4,5 all apply cleanly (checked with a scratch index).",
+      "Patch adds platform.set_joint_tail_reserve_applied(true) at run() top level in qip-api (after Platform::new_serving, main.rs:298), qip-fastbrain (after Platform::new, :239) and qip-deepbrain (after destructuring mut platform, :328-355). No call exists in the tree today (grep: only platform.rs:14435 definition, stress.rs:1324 test); owner authorisation is 33.361 (owner-decisions:2426).",
+      "Guard evasion remains in the patch's joint_tail_reserve_roots.rs refusal(): it scans lines of the text above the first #[cfg(test)] and accepts any line whose receiver is `platform` and tail is `(true);`. It never checks the line sits in fn run() or is reached. `fn unused(platform: &mut Platform) { platform.set_joint_tail_reserve_applied(true); }` (or a call before a later shadowing `let mut platform`) satisfies it while run() never applies the world.",
+      "The self-tests cover comment, string, false, alias, conditional and builder detection only; none covers a dead or nested-function call, so mutating the call out of run() while leaving a copy elsewhere would survive.",
+      "The alias refusal is by receiver text only; the multi-line form `platform\\n.set_...(true);` is refused (fails closed) but is not tested."
+     ],
+     "build_work": [
+      "Edit the patch's backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs: in refusal(), extract the body of `fn run()` (brace-matched on code_only text) and require the whole statement `platform.set_joint_tail_reserve_applied(true);` at that body's top nesting depth, after the line that binds `platform` (let mut platform, or the destructuring in deepbrain).",
+      "Add test a_call_in_a_function_run_never_calls_is_refused: source with `fn run() { let mut platform = build(); }` plus `fn unused(platform: &mut P) { platform.set_joint_tail_reserve_applied(true); }` must be refused; and a_call_before_the_platform_is_bound_is_refused. Mutation-verify both by relaxing the fn run() scope and confirming they fail.",
+      "Regenerate the patch and re-run git apply --check in order 1,2,3,4,5."
+     ],
+     "release_step_acts": [
+      "Apply patches 1,2,3,4 in the listed order (33.333) after the build work lands",
+      "Owner authorisation 33.361 already given"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test joint_tail_reserve_roots",
+      "cargo test -p qip-kernel --test stress a_default_cycle_reports_the_joint_tail_reserve"
+     ]
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Logic exists: qip-survival/src/confidence.rs:349-365 (observe_distribution, distribution_measured), :566-575 (unmeasured contraction at OOD_FLOOR), kernel call platform.rs:18202; tests mesh.rs:3845, :4118, :4159 exist; grant_distribution_posture.rs exists in the tree.",
+      "The measured arm has no input on any committed configuration: feed.rs:75 QIP_API_TAPE_PATH and the connector variables are named in no catalogue api entry nor any environment tfvars, which is exactly what grant_distribution_posture.rs asserts. Every deployed qip-api grant is therefore narrowed at OOD_FLOOR permanently; the shift is recorded in the cycle of one binary and never reaches qip-api's grants.",
+      "Owner decision 33.385 (owner-decisions:2735-2749) says the reading reaches qip-api by one of two routes (committed price input for qip-api's cycle, or the brains' reading carried over an existing link). The lane states it built neither, so that bullet is unmet and the fail-closed posture is the lane's substitution, not a release-step act.",
+      "Guard shape evasion: grant_distribution_posture.rs scans only the catalogue slice from `\\n    api = {` to `\\n    fastbrain = {` and non-comment tfvars lines for three name substrings; a price input set from another file (main.tf, a module env map, Dockerfile, workflow) or an extra-env variable evades it. Its third test is a source-substring check on confidence.rs (contains(...)), not a behaviour test, so it survives a refactor that keeps the strings.",
+      "Mutation claims in the lane record (contractions.extend(worst_ood) deleted; unmeasured contraction disabled) cannot be witnessed here; the QIP_API_TAPE_PATH mutation only exercises the catalogue api slice."
+     ],
+     "build_work": [
+      "Build one route per 33.385: (a) set QIP_API_TAPE_PATH (or connector variables) for qip-api in infrastructure/terraform/catalogue.tf and each tfvars, plus a committed caller of /cycle; or (b) carry the brain's DistributionReading to qip-api over an existing link into ConfidenceSignals::observe_distribution. Or get the owner to amend 33.385 to accept the permanent floor posture in writing.",
+      "If posture is kept: extend grant_distribution_posture.rs to scan every file under infrastructure/ and .github/ (not only the api slice) for the three variable names assigned to qip-api, and replace the contains() check in the third test with a behaviour test in qip-survival that decide_for_grant with distribution_measured=false returns OOD_FLOOR and the unmeasured detail.",
+      "Add a mutation of adjacent behaviour: remove the observe_distribution call at platform.rs:18202 and show a_cycle_observed_shift_narrows_the_attested_grant fails while the route-injection test stays green; record the output in wave1204-B25.json."
+     ],
+     "release_step_acts": [
+      "Operator key enrolment (33.288) and presence enabling from the round-2 notes, after the build work"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test grant_distribution_posture",
+      "cargo test -p qip-api --test mesh a_grant_issued_with_no_price_history",
+      "cargo test -p qip-api --test mesh a_cycle_observed_shift_narrows_the_attested_grant",
+      "cargo test -p qip-survival confidence"
+     ]
+    }
+   ]
   }
  }
 }

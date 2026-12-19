@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 615,
-  "DEPLOY-READY": 47,
+  "BUILD": 614,
+  "DEPLOY-READY": 48,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -2287,12 +2287,12 @@
   },
   {
    "id": "R12-COVERAGE-7149",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.192), 2026-12-10: Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
-   "work": "Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane O94's round 111, callers and tests lenses both upheld). Gates: lane O94 ran cargo test -p qip-acceptance --test independent_lane_deploy (18 passed, 0 failed) and node --test node-independence.spec.mjs (pass 21, fail 0); its reviewer re-ran the JS suite (pass 21, fail 0) and one rule-(d) mutation (2 failed, restored).",
+   "work": "run node-independence.mjs --node against a deployed newyork-1 per 33.192 (post-deploy, needs the node deployed)",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r93 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
+   "waits_on": "deployment: run node-independence.mjs --node against a deployed newyork-1 per 33.192 (post-deploy, needs the node deployed)",
+   "reclassified": "2026-12-19, reader pass on lane O94's round 111 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -2386,6 +2386,11 @@
      "after build: apply node-enable-newyork-1-protected.patch (after B82 EXEC-5075 patch), bake image, dispatch infra.yml up for dev (33.192)",
      "node scripts/game-day/node-independence.mjs --node <health url via IAP forward> once newyork-1 exists"
     ]
+   },
+   "r96": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "9041cb165"
    }
   },
   {
@@ -6051,7 +6056,7 @@
    "reason": "Orchestrator, 2026-12-19: the lane claimed DEPLOY-READY, but the release chain the register names (B27 export-job, cli-lineage, ledger-export, journal-export-walk) does not compile with B27's patch applied: wave1204-B27-R12-LEDGER-8141-export-job.patch adds `pub mod export;` to qip-ledgerd's lib.rs and ships no export.rs. The lane's 632-passed run was taken without B27's patch. The claim is withheld until B27's patch carries the module and the chained tree compiles and passes. Lane's own reason: Both producers the reader found missing are written as patches and run end to end: `qip-ledgerd export-lineage-events --ledger-dir --out` (LedgerStore::fill_events, on a copy of the archive) and `qip-edge-node journal-export --spool --out` (the spool's journal records through the writer's reader, on a copy; two different entries for one sequence refused). The new vertical_slice_cell_ledger test drives a real cell through the spool and the store, both exports and `qip ledger-lineage`'s run() with no hand-built JSON, asserting the export equals what the ledger booked. `--forward` on a sequence that is not a chain's signal exits 1, tested.",
    "work": "Release acts only. One defect in another lane's patch: B27's export-job patch declares `pub mod export;` and carries no export.rs, so qip-ledgerd does not compile with it applied; my ledger-export patch is cut to apply after it (its lib.rs line follows `pub mod export;`), and without B27 the same line goes after `pub mod cycles;` (rustfmt orders modules).",
    "size": "L",
-   "waits_on": "",
+   "waits_on": "build lane (the r96 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B135 (cf17f84)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
@@ -6067,6 +6072,20 @@
     "release_step_acts": [
      "git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch (applies cleanly, but is not sufficient alone)"
     ]
+   },
+   "r96": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "9041cb165",
+    "build_work": [
+     "Add a Spanner/read-API lineage producer: a read-API route (or qip-ledgerd subcommand over the Spanner store) returning fill_events as the JSON array 'qip ledger-lineage --events' reads, in a protected apps/ patch under docs/blueprint/lanes/, with a test that books a fill on the Spanner-store path and round-trips it into qip_cli::ledger_lineage::run; mutate by dropping order_id from SourceEvent.",
+     "Give the export loop an input on a committed config: add QIP_LEDGER_EXPORT_BUCKET and QIP_LEDGER_EXPORT_KEY_FILE (secret mount) to infrastructure/terraform/modules/ledgerd/startup.sh.tftpl and a protected patch with variables, or state in an owner decision that the loop stays unarmed and drop it from the row's claim; add a modules/ledgerd acceptance test asserting the env lines.",
+     "Write a runnable post-deploy check for lineage (e.g. extend scripts/game-day/ledger-spanner-check.mjs or add scripts/game-day/ledger-lineage-check.mjs) that exports from the deployed (Spanner) ledger and walks one real event, and register it in wave1210-release-step.md; confirm it can run with a node-less dev config (journal source must exist: either deploy a node or define a ledger-only walk).",
+     "Add test in qip-ledgerd/tests/store.rs that tampers the store between ExportJob::new and export_once and asserts the pre-write verify_export refuses; mutate that call out and show the test fails.",
+     "Add test in qip-cli ledger_lineage tests: '--forward' with a sequence that is not a ChainOpened signal exits 1; mutate the reached.is_empty() exit-code arm and show it fails.",
+     "Add acceptance test (qip-acceptance) that scans the ledgerd module's rendered env for every config:: constant the binary reads for an armed export, so an unreachable arm is caught regardless of code shape."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -9565,7 +9584,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r91 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the r96 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -9589,6 +9608,19 @@
     ],
     "release_step_acts": [
      "Enrolment acts of round 2 (decision 33.288), after the price-input wiring is built"
+    ]
+   },
+   "r96": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "9041cb165",
+    "build_work": [
+     "Build one route per 33.385: (a) set QIP_API_TAPE_PATH (or connector variables) for qip-api in infrastructure/terraform/catalogue.tf and each tfvars, plus a committed caller of /cycle; or (b) carry the brain's DistributionReading to qip-api over an existing link into ConfidenceSignals::observe_distribution. Or get the owner to amend 33.385 to accept the permanent floor posture in writing.",
+     "If posture is kept: extend grant_distribution_posture.rs to scan every file under infrastructure/ and .github/ (not only the api slice) for the three variable names assigned to qip-api, and replace the contains() check in the third test with a behaviour test in qip-survival that decide_for_grant with distribution_measured=false returns OOD_FLOOR and the unmeasured detail.",
+     "Add a mutation of adjacent behaviour: remove the observe_distribution call at platform.rs:18202 and show a_cycle_observed_shift_narrows_the_attested_grant fails while the route-injection test stays green; record the output in wave1204-B25.json."
+    ],
+    "release_step_acts": [
+     "Operator key enrolment (33.288) and presence enabling from the round-2 notes, after the build work"
     ]
    }
   },
@@ -9619,7 +9651,7 @@
    "reason": "The measured part holds and is tested: the generated joint world loses more of equity than the worst standard_library scenario on a single-position book and on a two-long book. The measurement also REFUTES the row's wider claim: the applied generated worlds synthetic-1 and synthetic-2 lose 0.089/0.075 (single) and 0.175/0.188 (two longs) of equity against the library's worst 0.121 and 0.241, so on these books they are inside the library's range, not outside it. Raising SYNTHETIC_AMPLIFICATION would raise the survival reserve; that is a capital-control change this lane did not make. The joint-tail reserve switch still has no composition-root caller (owner question).",
    "work": "synthetic-1 and synthetic-2 are not outside the library on single and capped-long books (numbers above). The joint-tail reserve switch Platform::set_joint_tail_reserve_applied has no composition-root caller.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_19_r91 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the r96 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-18, wave 1204 lane B27 (ad215052e)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
@@ -9634,6 +9666,20 @@
     ],
     "release_step_acts": [
      "After the above: apply patch 4 after patches 1-3 (`git apply --check` is clean in that order); owner authorisation under decision 33.361"
+    ]
+   },
+   "r96": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "9041cb165",
+    "build_work": [
+     "Edit the patch's backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs: in refusal(), extract the body of `fn run()` (brace-matched on code_only text) and require the whole statement `platform.set_joint_tail_reserve_applied(true);` at that body's top nesting depth, after the line that binds `platform` (let mut platform, or the destructuring in deepbrain).",
+     "Add test a_call_in_a_function_run_never_calls_is_refused: source with `fn run() { let mut platform = build(); }` plus `fn unused(platform: &mut P) { platform.set_joint_tail_reserve_applied(true); }` must be refused; and a_call_before_the_platform_is_bound_is_refused. Mutation-verify both by relaxing the fn run() scope and confirming they fail.",
+     "Regenerate the patch and re-run git apply --check in order 1,2,3,4,5."
+    ],
+    "release_step_acts": [
+     "Apply patches 1,2,3,4 in the listed order (33.333) after the build work lands",
+     "Owner authorisation 33.361 already given"
     ]
    }
   },
