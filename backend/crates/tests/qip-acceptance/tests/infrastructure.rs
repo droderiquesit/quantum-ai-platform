@@ -9520,6 +9520,53 @@ fn every_workload_runs_a_binary_that_exists() {
     }
 }
 
+/// R12-FABRIC-1027, R12-FABRIC-8092 (decisions 33.273, 33.447). The broker's
+/// archive is wired from one place: `fabric.tf` hands the module both the segment
+/// bucket and the retention-locked archive, only behind `enable_cloud_storage`, and
+/// the root grants the broker's own account, and no other, on the archive through
+/// the data module's `archive_replicators`, only where a broker is declared. The
+/// landing bucket expires its objects, so a broker given it alone would age its
+/// archive out; the module's own validation refuses the two being one bucket.
+///
+/// Mutation: drop `locked_bucket` from fabric.tf; widen the replicators to the
+/// deep brain's account; drop the `enable_cloud_storage` gate.
+#[test]
+fn the_brokers_archive_is_both_buckets_behind_storage_and_its_own_account_alone() {
+    let fabric = read("infrastructure/terraform/fabric.tf");
+    let at = fabric
+        .find("  archive = var.enable_cloud_storage ? {")
+        .expect("fabric.tf no longer hands the broker an archive behind enable_cloud_storage");
+    let block = &fabric[at..at + fabric[at..].find("} : null").expect("closed")];
+    assert!(
+        block.contains("bucket        = module.data.segment_bucket")
+            && block.contains("locked_bucket = module.data.archive_bucket"),
+        "the broker's archive is not the segment bucket and the locked archive: {block}"
+    );
+    let root = read("infrastructure/terraform/main.tf");
+    let at = root
+        .find("archive_replicators =")
+        .expect("the root names no archive replicators");
+    let line = &root[at..at + root[at..].find('\n').expect("a line")];
+    assert_eq!(
+        line.trim(),
+        "archive_replicators = var.event_fabric_broker == null ? [] : [google_service_account.fabricd[0].email]",
+        "the archive's replicators are not the broker's own account behind its declaration"
+    );
+    let data = read("infrastructure/terraform/modules/data/main.tf");
+    for resource in ["archive_replicator_creators", "archive_replicator_readers"] {
+        let at = data
+            .find(&format!("\"{resource}\" {{"))
+            .unwrap_or_else(|| panic!("the data module lost {resource}"));
+        let body = &data[at..at + data[at..].find("\n}\n").expect("closed")];
+        assert!(
+            body.contains(
+                "for_each = var.enable_cloud_storage ? toset(var.archive_replicators) : toset([])"
+            ),
+            "{resource} is not gated on enable_cloud_storage"
+        );
+    }
+}
+
 #[test]
 fn every_pending_workload_is_still_actually_pending() {
     let binaries = workspace_binaries();
