@@ -8143,6 +8143,168 @@ fn issue_through_the_platform(
     Ok((envelope.gross_limit(), entry))
 }
 
+/// Decision 33.426 (R12-EXEC-1067): the centre's venue-to-region declaration
+/// and the books it assigns. A book is owned by the cell of the region that
+/// hosts its venue, a tie to the lowest cell id; a venue declared nowhere and a
+/// region with no served cell are refused and named, never defaulted; a venue
+/// under two regions, a region the membership does not grant and a malformed
+/// entry stop the declaration.
+///
+/// Mutations, each restored: the tie broken to the highest cell id (the
+/// ownership assertion fails); a venue declared nowhere given the first served
+/// cell (the refusal assertion fails); the duplicate-venue check removed (the
+/// two-regions assertion fails).
+#[test]
+fn a_book_is_owned_by_the_lowest_cell_of_the_region_hosting_its_venue_and_a_missing_one_is_refused()
+-> Result<()> {
+    use qip_contracts::policy::BookKey;
+    let membership = RegionMembership::parse("eu=1000:cell-b,cell-a;us=1000:cell-c")?
+        .with_venue_regions("XNYS=eu;XNAS=us")?;
+    let venues: std::collections::BTreeMap<String, String> =
+        [("obj-A", "XNYS"), ("obj-B", "XNAS"), ("obj-C", "XOFF")]
+            .into_iter()
+            .map(|(i, v)| (i.to_string(), v.to_string()))
+            .collect();
+    let issue = membership.assign_books(["cell-a", "cell-b", "cell-c"], &venues)?;
+    let book = |venue: &str, object: &str| {
+        BookKey::new(
+            qip_contracts::venue::VenueId::new(venue),
+            ObjectId::from_string(object),
+        )
+    };
+    assert_eq!(
+        issue.assignment.owner_of(&book("XNYS", "obj-A")),
+        Some("cell-a"),
+        "the tie in region eu did not go to the lowest cell id"
+    );
+    assert_eq!(
+        issue.assignment.owner_of(&book("XNAS", "obj-B")),
+        Some("cell-c")
+    );
+    assert_eq!(
+        issue.assignment.owner_of(&book("XOFF", "obj-C")),
+        None,
+        "a venue declared under no region was given a cell"
+    );
+    assert!(
+        issue
+            .lines
+            .iter()
+            .any(|line| line.contains("XOFF") && line.contains("assigned to no cell")),
+        "the refusal is not named: {:?}",
+        issue.lines
+    );
+    // A region with no served cell refuses its books.
+    let unserved = membership.assign_books(["cell-c"], &venues)?;
+    assert_eq!(unserved.assignment.owner_of(&book("XNYS", "obj-A")), None);
+    assert!(
+        unserved
+            .lines
+            .iter()
+            .any(|line| line.contains("region eu has no served cell")),
+        "{:?}",
+        unserved.lines
+    );
+    // The declaration stops on what 33.426 says stops it.
+    let base = RegionMembership::parse("eu=1000:cell-a;us=1000:cell-c")?;
+    for (declaration, expected) in [
+        ("XNYS=eu;XNYS=us", "declared under both"),
+        ("XNYS=asia", "does not grant"),
+        ("XNYS", "is not `venue=region`"),
+    ] {
+        let refusal = base.clone().with_venue_regions(declaration).unwrap_err();
+        assert!(
+            refusal.message().contains(expected),
+            "{declaration}: {}",
+            refusal.message()
+        );
+    }
+    Ok(())
+}
+
+/// The platform's side: `Platform::issue_book_assignment` assigns the
+/// universe's own instruments at their own venue, so the centre's slot names
+/// books the cells can place on and no others.
+#[test]
+fn the_platform_assigns_its_universe_instruments_at_their_venue_to_the_hosting_cell() -> Result<()>
+{
+    let platform = platform()?;
+    let membership = RegionMembership::parse(&format!("europe-west2=1000:{CELL}"))?
+        .with_venue_regions(&format!("{VENUE}=europe-west2"))?;
+    let issue = platform.issue_book_assignment([CELL], &membership)?;
+    let owned = issue.assignment.ownership_of(CELL);
+    assert_eq!(
+        owned.books.len(),
+        2,
+        "the universe's two instruments at {VENUE}: {:?}",
+        owned.books
+    );
+    assert!(owned.books.iter().all(|book| book.venue.as_str() == VENUE));
+    Ok(())
+}
+
+/// Decision 33.424 (R12-RISK-4112): a grant's forecast disagreement is the
+/// widest spread over propositions about the instruments *its cell* may trade.
+/// One platform each, one cell trading AAA; the baseline has every proposition
+/// agreeing.
+///
+/// - disagreement on AAA, which the cell trades, narrows the grant by exactly
+///   the complement of the spread;
+/// - total disagreement only on BBB, which another cell trades, leaves it
+///   equal to the baseline;
+/// - AAA with no proposition at all is unmeasured, and unmeasured is never
+///   calm (33.385): the grant is withheld, not issued at the baseline.
+///
+/// Mutations, each restored: the scoping put back to every proposition (the
+/// BBB case narrows); a missing proposition read as calm (the unmeasured
+/// case issues).
+#[test]
+fn a_grant_is_narrowed_by_the_disagreement_on_its_own_cells_instruments_and_only_those()
+-> Result<()> {
+    let id = strategy();
+    let spreads = |aaa: Option<Decimal>, bbb: Decimal| {
+        let mut map = std::collections::BTreeMap::new();
+        if let Some(aaa) = aaa {
+            map.insert("AAA".to_string(), aaa);
+        }
+        map.insert("BBB".to_string(), bbb);
+        map
+    };
+    let grant = |spreads: std::collections::BTreeMap<String, Decimal>| -> Result<Decimal> {
+        let mut platform = platform_at_pilot(&id)?;
+        platform
+            .central_mut()
+            .set_cell_instruments(std::collections::BTreeMap::from([(
+                CELL.to_string(),
+                std::collections::BTreeSet::from([INSTRUMENT.to_string()]),
+            )]));
+        platform
+            .central_mut()
+            .set_instrument_spreads(Some(spreads))?;
+        issue_through_the_platform(&mut platform, &id).map(|(gross, _)| gross)
+    };
+    let baseline = grant(spreads(Some(Decimal::ZERO), Decimal::ZERO))?;
+    assert!(baseline.is_positive(), "premise: an agreed book is granted");
+
+    let half = dec!("0.5");
+    assert_eq!(
+        grant(spreads(Some(half), Decimal::ZERO))?,
+        baseline * (Decimal::ONE - half),
+        "a disagreement on the cell's own instrument did not narrow the grant by its complement"
+    );
+    assert_eq!(
+        grant(spreads(Some(Decimal::ZERO), Decimal::ONE))?,
+        baseline,
+        "a disagreement only on another cell's instrument narrowed this cell's grant"
+    );
+    let withheld = grant(spreads(None, Decimal::ZERO));
+    assert!(
+        withheld.is_err(),
+        "an instrument the cell trades with no proposition was taken as calm: {withheld:?}"
+    );
+    Ok(())
+}
+
 /// R12-RISK-4111 and 4114 through the platform: the confidence governor
 /// narrows the next capital grant a cell is signed, not only the desk's
 /// construction budget, and the issued record names the measurement that did

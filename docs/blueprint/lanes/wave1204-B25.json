@@ -309,5 +309,68 @@
       "scratch tree with all five patches applied in order (git apply --check clean): qip-api API=0, 328 passed; qip-acceptance operator_presence 3, joint_tail_reserve_roots 2, manifest_wiring 28 passed; qip-fastbrain and qip-deepbrain FD=0, 663 passed; 0 failed in each",
       "./scripts/check-dependencies.sh and ./scripts/check-secrets.sh: see the final lines in the report message"
     ]
+  },
+  "round4": {
+    "head_note": "Merged origin/claude/wave1204-integration-1796940926 (c9586f839) before pushing; the integration copy of wave1210-release-step.md carried an unresolved conflict marker block of its own, resolved by keeping both sections.",
+    "patch_order": [
+      "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+      "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+      "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+      "wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch (regenerated this round)",
+      "wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
+      "wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch (new)"
+    ],
+    "apply_check": "git apply --check then apply of all six in order on a fresh scratch worktree at the round head: ok x6.",
+    "rows": [
+      {
+        "id": "R12-RISK-4116",
+        "claim": "DEPLOY-READY",
+        "reason": "Reader r91 callers-lens items done in patch 4: joint_tail_reserve_roots.rs strips comments (nested) and string literals (plain and raw) before checking, requires platform.set_joint_tail_reserve_applied(true); as a whole statement, refuses (false) and any other receiver, and detects any word Platform in an app's main.rs. The alias form (let p = &mut platform; p.set...(true)) is REFUSED: a text check cannot prove the alias is the platform the root serves, and the deployed roots call it on platform so refusing costs them nothing. Self-tests: comment-only and string-only call, false beside true, other receiver or alias, conditional, builder detection. Doc text at qip-survival tail.rs and platform.rs set_joint_tail_reserve_applied now says the three deployed roots apply it once patch 4 is applied. Mutations: the call commented out, and set to false, in each of qip-api, qip-fastbrain and qip-deepbrain all fail the root test ('never applies', 'turns the joint tail reserve off'); the checker without comment stripping fails the comment and string tests (it first survived, because the refusal came from the receiver text: the tests now assert the 'never applies' reason)."
+      },
+      {
+        "id": "R12-RISK-4114",
+        "claim": "DEPLOY-READY",
+        "reason": "Chose the fail-closed form, not a route (neither (a) a committed tape or connector nor (b) a brain's reading carried over a link was built; both add surface). The deployed posture is stated and held: a deployed qip-api holds no price history, so every grant it issues is narrowed at OOD_FLOOR with the shift marked unmeasured (this is a narrowing at the floor, as decision 33.385 words it, not a withholding). grant_distribution_posture.rs reads the three price-input settings from qip-api's own feed.rs constants, slices the catalogue's api entry and every committed environment's non-comment tfvars lines, and fails the day one is set, telling the next lane to replace it with a measured-grant test; a third test holds the unmeasured contraction in decide_for_grant. The cycle-driven a_cycle_observed_shift_narrows_the_attested_grant exists (round 2). Mutations recorded with output: contractions.extend(worst_ood) deleted fails both an_out_of_distribution_spike... and a_cycle_observed_shift...; observe_distribution replaced in the cycle fails a_cycle_observed_shift... and leaves the route-injection test passing; the unmeasured contraction disabled fails a_grant_issued_with_no_price_history_... (left 375000, right 93750); QIP_API_TAPE_PATH added to the catalogue's api entry fails the new posture test."
+      },
+      {
+        "id": "R12-RISK-4112",
+        "claim": "STILL-PARTIAL",
+        "reason": "Decision 33.424 built. A grant's forecast disagreement is the widest spread over propositions about the instruments the grant's cell may trade (the universe's priced instruments at the venue of the strategies the cell runs); a tradable instrument with no proposition counts as total disagreement, so the grant is withheld (unmeasured is never calm). Kernel tests: central.rs a_grant_is_narrowed_by_the_disagreement_on_its_own_cells_instruments_and_only_those shows disagreement on the cell's instrument narrows by the complement, total disagreement only on another cell's instrument does not, and an unmeasured tradable instrument withholds. Mutations: scoping back to every proposition fails the other-cell case (the grant is withheld); a missing proposition read as calm fails the unmeasured case (it issues at 93750). Cycle-driven: mesh.rs a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments. Design choice stated: 'tradable' means listed at the strategy's venue AND priced, so an instrument nobody has priced is not unmeasured (nothing can be sized on it, R12-RISK-4096); without that filter five kernel tests that run a cycle then a grant on an untaped universe were withheld. Not built: dissent through REASON driven by the cycle."
+      },
+      {
+        "id": "R12-EXEC-1067",
+        "claim": "STILL-PARTIAL",
+        "reason": "The qip-api producer is built as patch 6, per 33.426. RegionMembership::with_venue_regions reads the committed declaration (venue under two regions, region not granted, malformed entry all stop it); assign_books gives each universe instrument at its venue to the lowest cell id of the hosting region and refuses and names a venue declared under no region and a region with no served cell; Platform::issue_book_assignment; pending_policy ships payload.books per cell (empty produced set for a cell whose region hosts none) and pending.books lines; QIP_MESH_VENUE_REGIONS read beside QIP_MESH_REGIONS. Kernel test a_book_is_owned_by_the_lowest_cell... (mutations: highest cell id, undeclared venue given a region, duplicate check removed, each fails its assertion); qip-api test the_centre_ships_each_cell_the_books_of_the_venues_its_region_hosts (mutations: assignment removed; every cell given newyork's books). Not built: decision 33.365's handover sequencing (old owner's narrower set first): the assignment is recomputed each cycle from a declaration that changes only at a restart. Declaring the venue-to-region values is a release act (register).",
+        "release_step_acts": [
+          "declare QIP_MESH_VENUE_REGIONS beside QIP_MESH_REGIONS; apply patch 6 before the lane B29 arming patch"
+        ]
+      },
+      {
+        "id": "R12-RISK-4115",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not built this round: the cycle-driven regime test and the market_regime fixed-regime mutation. Deferred behind the 33.424 and EXEC-1067 work."
+      },
+      {
+        "id": "R12-CAPITAL-9047",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not advanced this round: the funding figure's stage test and the register entry for the floor's root variable and tfvars (the register already says the figure is a person's)."
+      },
+      {
+        "id": "R12-RISK-4096",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not started (item 5, only if time remained)."
+      }
+    ],
+    "decisions_proposed": [
+      "33.424's 'tradable' is read as listed at the strategy's venue and priced; if the owner wants every listed instrument counted whether priced or not, remove the price-history filter in Platform's federation stage and seed the five kernel fixtures that then withhold."
+    ],
+    "gates": [
+      "cargo fmt --all --check: FMT=0",
+      "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-compliance -p qip-api --no-fail-fast (tree, no patches): K=0, 2187 passed, 0 failed",
+      "cargo test -p qip-acceptance --no-fail-fast (tree, no patches): ACC=0, 2130 passed, 0 failed",
+      "scratch tree with all six patches applied in order: qip-api API=0, 330 passed; qip-acceptance operator_presence, joint_tail_reserve_roots (9 tests), manifest_wiring (28): 0 failed",
+      "qip-fastbrain and qip-deepbrain were NOT re-run this round (the only change to them is patch 4's call, unchanged since round 3 where 666 passed)"
+    ]
   }
 }

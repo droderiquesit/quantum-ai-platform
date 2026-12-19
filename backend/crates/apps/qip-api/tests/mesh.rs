@@ -4191,64 +4191,106 @@ mod attested {
         Ok(())
     }
 
-    /// R12-RISK-4112, driven the way the platform runs: the forecasting
-    /// members the cycle's federation stage consults disagree, the cycle
-    /// records the widest spread (`set_forecast_spread`), and the capital
-    /// society narrows the desk's allocation by it, so the attested grant
-    /// route refuses to sign a grant the allocator sized at nothing. A rig
-    /// that has run no cycle is asked first, so the refusal cannot be the
-    /// route refusing everything. No `observe_*` is called by the test.
+    /// R12-RISK-4112 (decision 33.424), driven the way the platform runs: the
+    /// cycle's federation stage measures the forecasting members' spread per
+    /// instrument, the platform states which instruments the desk's cell may
+    /// trade, and the grant two attested signatures issue is narrowed by the
+    /// widest spread over **those** instruments, withheld when it is total.
+    /// The baseline is the same rig with every spread stated as zero, so the
+    /// only difference is the disagreement. No `observe_*` is called.
     ///
-    /// Mutation: in the federation stage, record `None` where the cycle
-    /// records the widest spread (`set_forecast_spread(None)` for
-    /// `Some(spread)`): the grant after the cycle is signed.
+    /// Mutation: in the federation stage, record `None` for the per-instrument
+    /// spreads (`set_instrument_spreads(Some(spreads))` for `None`); the
+    /// platform-wide figure answers and the first premise fails.
     #[test]
-    fn a_cycle_measured_model_disagreement_narrows_the_attested_grant_to_nothing() -> Result<()> {
+    fn a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments()
+    -> Result<()> {
         let alice = Authenticator::new("alice.chen");
         let bram = Authenticator::new("bram.oduya");
         let dir = enrol("cycle-spread", &[("capital", &alice), ("capital", &bram)]);
         let calm = noise(5, 300, 0.01);
-
-        // No cycle: the allocator sizes the desk and the first signature is taken.
-        let quiet = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
-        register_the_desk_at_pilot(
-            quiet
-                .platform
-                .lock()
-                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
-                .central_mut(),
-        )?;
-        let api = quiet.api.with_operator_presence(presence(&dir));
-        assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
-        let issued = sign_grant(&api, &bram, COUNTER_BODY)?;
-        let record = body_json(&issued)?;
-        assert_eq!(issued.status, 200, "premise: {record}");
-        assert_eq!(text(&record, "outcome"), "issued", "premise: {record}");
-
-        // After a cycle the forecasting members disagreed, and the same
-        // route, key and body is refused for want of a grant to sign.
-        let ran = rig_after_a_cycle_over(&calm, false)?;
-        {
-            let mut platform = ran
-                .platform
-                .lock()
-                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
-            register_the_desk_at_pilot(platform.central_mut())?;
+        // The desk is registered before the cycle, as a deployed one is, so
+        // the cycle can say which instruments its cell trades.
+        let run = |zero: bool| -> Result<(Decimal, serde_json::Value, Decimal, usize)> {
+            let centre = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
+            {
+                let mut platform = centre
+                    .platform
+                    .lock()
+                    .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+                register_the_desk_at_pilot(platform.central_mut())?;
+                platform.observe(bars_from_returns("AAA", &calm));
+                platform.observe(bars_from_returns("BBB", &noise(13, calm.len(), 0.01)));
+            }
+            run_cycle(&centre)?;
+            let (widest, tradable) = {
+                let mut platform = centre
+                    .platform
+                    .lock()
+                    .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+                let instruments = platform
+                    .central()
+                    .cell_instruments()
+                    .get(CELL)
+                    .cloned()
+                    .unwrap_or_default();
+                let held = platform
+                    .central()
+                    .instrument_spreads()
+                    .cloned()
+                    .ok_or_else(|| Error::not_found("the per-instrument spreads"))?;
+                let widest = instruments
+                    .iter()
+                    .map(|instrument| held.get(instrument).copied().unwrap_or(Decimal::ONE))
+                    .fold(Decimal::ZERO, Decimal::max);
+                if zero {
+                    let zeros = instruments
+                        .iter()
+                        .map(|instrument| (instrument.clone(), Decimal::ZERO))
+                        .collect();
+                    platform.central_mut().set_instrument_spreads(Some(zeros))?;
+                }
+                (widest, instruments.len())
+            };
+            let api = centre.api.with_operator_presence(presence(&dir));
+            assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
+            let second = sign_grant(&api, &bram, COUNTER_BODY)?;
+            let record = body_json(&second)?;
+            let gross = if second.status == 200 {
+                centre
+                    .platform
+                    .lock()
+                    .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+                    .central()
+                    .envelope(CELL, &desk())
+                    .map(CapitalEnvelope::gross_limit)
+                    .unwrap_or(Decimal::ZERO)
+            } else {
+                Decimal::ZERO
+            };
+            Ok((gross, record, widest, tradable))
+        };
+        let (baseline, baseline_record, _, tradable) = run(true)?;
+        assert!(
+            tradable > 0 && baseline > Decimal::ZERO,
+            "premise: the desk's cell trades priced instruments and an agreed book is granted: \
+             {baseline_record}"
+        );
+        let (gross, record, widest, _) = run(false)?;
+        if widest >= Decimal::ONE {
+            assert!(
+                gross == Decimal::ZERO && text(&record, "outcome") != "issued",
+                "a total disagreement on the cell's instruments did not withhold the grant: \
+                 {record}"
+            );
+        } else {
             assert_eq!(
-                platform.central().society_inputs().forecast_spread,
-                Some(Decimal::ONE),
-                "premise: the cycle measured the members' disagreement"
+                gross,
+                baseline * (Decimal::ONE - widest),
+                "the grant is not narrowed by the complement of the widest spread \
+                 {widest}: {record}"
             );
         }
-        let api = ran.api.with_operator_presence(presence(&dir));
-        assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
-        let refused = sign_grant(&api, &bram, COUNTER_BODY)?;
-        let json = body_json(&refused)?;
-        assert_eq!(refused.status, 409, "{json}");
-        assert!(
-            json.to_string().contains("leaves no grant to sign"),
-            "{json}"
-        );
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

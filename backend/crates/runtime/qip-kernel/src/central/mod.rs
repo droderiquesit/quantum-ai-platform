@@ -84,7 +84,9 @@ pub use plane::{
 pub use realised::{
     GrantedDay, REALISED_SESSIONS, RealisedCalendar, RealisedSeries, RealisedSession,
 };
-pub use regions::{GrantManifests, ManifestDecision, RegionMembership, RegionShare, RegionShares};
+pub use regions::{
+    BookIssue, GrantManifests, ManifestDecision, RegionMembership, RegionShare, RegionShares,
+};
 pub use structure::{CLUSTERING_WINDOW, FamilyStructureJournal, STRESS_QUANTILE};
 pub use whitelist::{
     ArbitragePolicy, WhitelistIssue, WhitelistOutcome, WhitelistedMarket, WhitelistedVenue,
