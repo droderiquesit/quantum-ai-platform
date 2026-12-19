@@ -2217,8 +2217,12 @@ applied, nothing here is deployed, and the order below is the safe one.
    The probe patch alone plans NO governed forbidden path (a plan test records
    it); the broker and ledger machines' `-to-internet` tests are what carry one,
    so a dev without both is one whose forbidden paths are unchecked.
-   Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
-   reads every labelled connectivity test back against its own analysis. The
+   Then `PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh`
+   reads every labelled connectivity test back against its own analysis. Run it
+   with `REQUIRE_FORBIDDEN=1` only after the broker and ledgerd release acts
+   above: before them it says UNMEASURED and exits 0, and with the switch set a
+   dev with no such machine is a failed release check, not a quiet pass
+   (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
 5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**
@@ -2290,8 +2294,16 @@ The other round-4 patches, applied with the rest of the B133 chain:
    section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
    from the collector's own output). The ADR amendment is
    `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). The node exports nothing until the owner sets
-   `QIP_OPENOBSERVE_URL` on it.
+   release step (33.287). The node exports nothing until
+   `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch` is applied,
+   after the node-enable patch and after the OpenObserve service exists: it
+   writes `QIP_OPENOBSERVE_URL` and `QIP_OPENOBSERVE_ORG` into the node's
+   `node.env` behind `metrics_push != null` (the root sets it only where the
+   service exists) and amends the ADR 0156 5.4 guard in that one place, which a
+   person reads first. Then
+   `OPENOBSERVE_URL=<collector run.app host> scripts/post-deploy/node-metrics-arrive.sh`
+   (UNMEASURED until a point arrives; `REQUIRE_METRIC=1` once the node has run
+   longer than one push interval, decision 33.467).
 
 ## Lane B133, round 4 addendum (reader round r97)
 
