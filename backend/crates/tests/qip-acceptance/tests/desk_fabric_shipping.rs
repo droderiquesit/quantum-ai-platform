@@ -53,13 +53,12 @@ fn the_shippers_are_exactly_the_services_whose_zone_may_publish_to_the_fabric() 
         );
     }
     // The services that do not: api keeps its NOT SHIPPED line.
-    for service in ["api"] {
-        let zone = zone_of(&catalogue, service);
-        assert!(
-            !zones.contains(&format!("\"{zone}->control-fabric\"")),
-            "{service} is in {zone}, which now has a publish path: add it to the shippers deliberately"
-        );
-    }
+    let service = "api";
+    let zone = zone_of(&catalogue, service);
+    assert!(
+        !zones.contains(&format!("\"{zone}->control-fabric\"")),
+        "{service} is in {zone}, which now has a publish path: add it to the shippers deliberately"
+    );
 }
 
 #[test]
