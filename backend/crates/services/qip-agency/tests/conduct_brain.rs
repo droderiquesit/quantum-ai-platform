@@ -1,7 +1,9 @@
 //! Acceptance tests for AGENCY-037: Communications & Conduct Brain
 //!
-//! "For each of the seven checks, a draft that fails only that check is blocked
-//! before any channel adapter is called, and a draft that passes all seven is released."
+//! "For each of the checks, a draft that fails only that check is blocked
+//! before any channel adapter is called, and a draft that passes all of them is
+//! released." The requirement was written for seven checks; the gate now runs
+//! nine per draft (overclaiming and externality were added by R12-RISK-4103).
 
 use qip_agency::conduct_brain::*;
 use std::collections::BTreeMap;
@@ -256,7 +258,7 @@ fn market_conduct_check_blocks_when_prohibited_language_present() {
 }
 
 #[test]
-fn compliant_draft_passes_all_seven_checks() {
+fn compliant_draft_passes_all_nine_checks() {
     let draft = compliant_draft();
     let gate = basic_gate();
 
@@ -264,7 +266,7 @@ fn compliant_draft_passes_all_seven_checks() {
     assert_eq!(
         results.len(),
         9,
-        "the seven checks of the original gate plus overclaiming and externality (R12-RISK-4103)"
+        "the seven original checks plus overclaiming and externality (R12-RISK-4103)"
     );
     let names: Vec<&str> = results.iter().map(|r| r.check_name.as_str()).collect();
     for original in [
@@ -824,4 +826,126 @@ fn a_finding_subject_matches_as_whole_words_whatever_its_case_and_punctuation() 
             "{content:?}: {failed:?}"
         );
     }
+}
+
+// ---- R12-RISK-4103 (decisions 33.425, 33.432): check 10 over a computed source -----
+
+/// Stand-ins for a producer: one that finds nothing, one that finds `ACME`.
+#[derive(Debug)]
+struct NoneFound;
+
+impl ExternalitySource for NoneFound {
+    fn findings(&self, _draft: &CommunicationDraft) -> Vec<ExternalityFinding> {
+        Vec::new()
+    }
+}
+
+#[derive(Debug)]
+struct FindsAcme;
+
+impl ExternalitySource for FindsAcme {
+    fn findings(&self, _draft: &CommunicationDraft) -> Vec<ExternalityFinding> {
+        vec![ExternalityFinding {
+            subject: "ACME".into(),
+            externality: "computed: holders are exposed to the unwind".into(),
+            reason: "computed by the test producer".into(),
+        }]
+    }
+}
+
+fn naming_acme() -> CommunicationDraft {
+    let mut draft = compliant_draft();
+    draft.content = "Quarterly earnings show stable growth at ACME".to_string();
+    draft
+}
+
+fn with_externality_disclosure(mut draft: CommunicationDraft) -> CommunicationDraft {
+    draft.disclosures.push(Disclosure {
+        kind: "externality".into(),
+        text: "Holders of ACME may be exposed to an unwind".into(),
+    });
+    draft
+}
+
+/// The four cells of (required, source). Failure prevented: an absent
+/// producer read as "no externality" (the restrictive reading must hold when
+/// required), a required flag that also closes the legacy path where nothing
+/// is required, and a computed finding that no disclosure is asked to answer.
+/// Mutation: change `required && source.is_none()` to `source.is_none()` -
+/// the (not required, None) assertion fails, since the legacy pass becomes a
+/// refusal.
+#[test]
+fn the_externality_check_reads_an_absent_producer_restrictively_only_when_one_is_required() {
+    use qip_agency::conduct_brain::checks::check_externality_computed;
+    let draft = naming_acme();
+    let none_found = NoneFound;
+    let finds = FindsAcme;
+
+    let required_absent = check_externality_computed(&draft, &[], None, true);
+    assert!(
+        !required_absent.passed
+            && required_absent
+                .reason
+                .as_deref()
+                .unwrap_or("")
+                .contains("no producer computes externality"),
+        "{required_absent:?}"
+    );
+
+    let required_none_found = check_externality_computed(&draft, &[], Some(&none_found), true);
+    assert!(required_none_found.passed, "{required_none_found:?}");
+
+    let legacy = check_externality_computed(&draft, &[], None, false);
+    assert!(
+        legacy.passed && legacy.reason.as_deref().unwrap_or("").contains("unchecked"),
+        "not required and no source is the legacy unchecked pass: {legacy:?}"
+    );
+
+    let undisclosed = check_externality_computed(&draft, &[], Some(&finds), false);
+    assert!(
+        !undisclosed.passed
+            && undisclosed
+                .reason
+                .as_deref()
+                .unwrap_or("")
+                .contains("'externality' disclosure"),
+        "{undisclosed:?}"
+    );
+    let disclosed = check_externality_computed(
+        &with_externality_disclosure(draft),
+        &[],
+        Some(&finds),
+        false,
+    );
+    assert!(disclosed.passed, "{disclosed:?}");
+}
+
+/// A computed finding is released once the draft discloses it, through the
+/// whole gate. Failure prevented: a source finding that is either ignored (the
+/// draft is released undisclosed) or can never be answered (every draft
+/// naming the subject is refused forever). Premise first: without the
+/// disclosure the same draft is refused on externality alone. Mutation: in
+/// `check_externality_computed`, make the disclosure test ignore disclosures
+/// (`let disclosed = false;`) - the release assertion fails.
+#[test]
+fn a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it() {
+    let gate = basic_gate()
+        .with_externality_source(std::sync::Arc::new(FindsAcme))
+        .require_externality();
+    assert!(gate.externality_computed(), "premise: a source is attached");
+    let draft = naming_acme();
+    let failed = gate.failures(&draft);
+    assert_eq!(
+        failed.len(),
+        1,
+        "premise: only externality refuses: {failed:?}"
+    );
+    assert_eq!(failed[0].check_name, "externality");
+
+    let released = with_externality_disclosure(draft);
+    assert!(
+        gate.can_release(&released),
+        "{:?}",
+        gate.failures(&released)
+    );
 }

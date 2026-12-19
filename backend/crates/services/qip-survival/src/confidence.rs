@@ -64,6 +64,22 @@ pub struct DistributionReading {
     pub shifted: Vec<ShiftReading>,
     /// Instruments whose feed has stopped being a distribution.
     pub quantised: Vec<String>,
+    /// How many instruments the statistics pass measured at all. Zero is not
+    /// a calm distribution: it is no distribution (decision 33.385).
+    pub measured: usize,
+}
+
+impl DistributionReading {
+    /// A reading that measured one instrument and found it inside its
+    /// distribution: the state of a platform whose statistics pass ran over
+    /// price history and flagged nothing. What a test that needs a calm,
+    /// measured distribution states.
+    pub fn measured_calm() -> Self {
+        Self {
+            measured: 1,
+            ..Self::default()
+        }
+    }
 }
 
 /// How many per-thesis and per-instrument signals the governor holds.
@@ -286,6 +302,11 @@ pub struct ConfidenceSignals {
     ood: BTreeMap<String, f64>,
     /// Regimes in which at least one claim has been graded informatively.
     graded_regimes: BTreeSet<MarketRegime>,
+    /// Whether the latest statistics pass measured any instrument. A process
+    /// that holds no distribution reading has not found the book calm, it has
+    /// not looked, and a grant never takes that as calm (decision 33.385).
+    #[serde(default)]
+    distribution_measured: bool,
 }
 
 fn bounded_insert<V>(map: &mut BTreeMap<String, V>, key: String, value: V) {
@@ -341,6 +362,8 @@ impl ConfidenceSignals {
             bounded_insert(&mut ood, object.clone(), f64::INFINITY);
         }
         self.ood = ood;
+        self.distribution_measured =
+            reading.measured > 0 || !reading.shifted.is_empty() || !reading.quantised.is_empty();
     }
 
     /// Forget the dissent recorded for theses that have now been sized, so the
@@ -537,6 +560,22 @@ impl ConfidenceSignals {
             }
         }
         contractions.extend(worst_ood);
+        // Decision 33.385: no reading is not a calm reading. A process issuing
+        // a grant that has measured no distribution (no price history, no
+        // statistics pass yet, or a brain's reading that never reached it)
+        // narrows at the floor and says the shift is unmeasured, rather than
+        // issue at the calm figure on a book nobody looked at.
+        if !self.distribution_measured {
+            contractions.push(Contraction {
+                trigger: Trigger::OutOfDistribution,
+                subject: None,
+                multiplier: OOD_FLOOR,
+                reason: format!(
+                    "no distribution reading is held, so the shift is unmeasured and is not \
+                     taken as calm; the grant is narrowed to {OOD_FLOOR}"
+                ),
+            });
+        }
         if let Some(last) = last {
             for trigger in [Trigger::Disagreement, Trigger::RegimeMismatch] {
                 let weakest = last
@@ -865,6 +904,7 @@ mod tests {
         DistributionReading {
             shifted: Vec::new(),
             quantised: vec![object.to_string()],
+            measured: 1,
         }
     }
 
@@ -876,10 +916,21 @@ mod tests {
     #[test]
     fn calibration_and_distribution_shift_narrow_a_grant_platform_wide() {
         let mut signals = ConfidenceSignals::default();
+        // Premise changed by decision 33.385: an unmeasured platform used to
+        // sign at one, which read "no reading" as "calm". It now signs at the
+        // floor and says the shift is unmeasured; a measured calm one signs
+        // at one.
+        let unmeasured = signals.decide_for_grant(None).unwrap();
+        assert_eq!(unmeasured.multiplier, OOD_FLOOR);
+        assert!(
+            unmeasured.contractions[0].reason.contains("unmeasured"),
+            "{unmeasured:?}"
+        );
+        signals.observe_distribution(&DistributionReading::measured_calm());
         assert_eq!(
             signals.decide_for_grant(None).unwrap().multiplier,
             Decimal::ONE,
-            "premise: an unmeasured platform signs at one"
+            "premise: a measured calm platform signs at one"
         );
         signals.observe_calibration(0.45, 60, [MarketRegime::Trending]);
         assert_eq!(
@@ -904,6 +955,7 @@ mod tests {
     #[test]
     fn disagreement_and_regime_mismatch_from_the_last_construction_narrow_a_grant() {
         let mut signals = ConfidenceSignals::default();
+        signals.observe_distribution(&DistributionReading::measured_calm());
         signals.observe_calibration(0.45, 60, [MarketRegime::Trending]);
         signals.observe_dissent("h1", 2, 3);
         let last = signals

@@ -355,6 +355,53 @@ fn a_thin_statement_is_a_margin_call_naming_its_own_venue_rather_than_an_unread_
     Ok(())
 }
 
+/// R12-CAPITAL-9047 at the stage, not only at the plane's setter: the
+/// shortfall a cycle's cross-margin review measures is what the platform hands
+/// the plane when it next issues region shares, so the coordinator's
+/// collateral claim is made on a figure the platform measured and not on one a
+/// test wrote. Before the call the plane has been told nothing; after a thin
+/// statement's cycle and an issue, it holds exactly the review's shortfall,
+/// and a platform that has seen no call hands over zero.
+///
+/// Mutations, each restored: drop `self.collateral_shortfall = Some(..)` in
+/// `review_cross_margin` (the plane is told nothing); drop the
+/// `set_collateral_shortfall` call in `issue_region_shares` (the plane is
+/// never told).
+#[test]
+fn the_shortfall_a_cycles_margin_review_measures_is_what_the_platform_hands_the_plane() -> Result<()>
+{
+    let membership = qip_kernel::central::RegionMembership::parse("europe-west2=1:london-1")?;
+    let (mut platform, counterparty) = traded()?;
+    platform.observe_statement(counterparty.clone(), "USD", dec!("1"), dec!("1"), start())?;
+    assert_eq!(
+        platform.central().collateral_shortfall(),
+        None,
+        "premise: the plane has been told no shortfall before a cycle"
+    );
+
+    platform.run_cycle(start());
+    let _ = platform.issue_region_shares(["london-1"], &membership, start());
+    let told = platform
+        .central()
+        .collateral_shortfall()
+        .expect("the platform handed the plane no collateral shortfall");
+    assert!(
+        told.is_positive(),
+        "a venue holding a dollar against its maintenance is a positive shortfall: {told}"
+    );
+
+    // A platform whose books are covered hands over zero, not nothing.
+    let (mut covered, _) = traded()?;
+    covered.run_cycle(start());
+    let _ = covered.issue_region_shares(["london-1"], &membership, start());
+    assert_ne!(
+        covered.central().collateral_shortfall(),
+        Some(told),
+        "an uncalled book was told the shortfall a called one was"
+    );
+    Ok(())
+}
+
 /// A margin call is advice, and advice is not a booked obligation.
 ///
 /// `review_cross_margin` runs `MarginModel::default`, whose own comment says

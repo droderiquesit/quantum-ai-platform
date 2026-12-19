@@ -3139,3 +3139,209 @@ reviewer refused.
     scripts make, each named.
 
   Review: none needed. Rows: R12-CICD-10088.
+- **33.419** R12-SEC-9064's assertion on the patched dev tfvars lives in
+  `release_step_patches.rs`, not `egress.rs`. The harness that applies a
+  release patch on a scratch copy is private to that suite. A copy of it in
+  `egress.rs` would be a second harness to keep in step.
+
+  Review: none needed. Rows: R12-SEC-9064.
+- **33.420** R12-SEC-9064 closes on plan-test evidence. Dev does not have to
+  declare an ingestion-discovery zone for it.
+  - The row's property is structural: a scout zone, once declared, lands in
+    a VPC of its own with no peering, VPN or custom route to the reflex,
+    fabric or service networks (ADR 0762). The plan test declares a discovery
+    zone and proves where its subnet lands. The dev tfvars patch turns the
+    scout VPC on.
+  - Dev has no scout workload. Declaring a zone in dev with nothing in it
+    would be a fixture written into an environment file so that a check has
+    something to read. The first scout workload declares its own zone in the
+    change that adds it.
+
+  Review: none needed. Rows: R12-SEC-9064.
+- **33.421** R12-RISK-4095's basis hair row sits an absolute 0.01 under the
+  figure, not a relative 1e-6 of it. With the relative row alone, a mutation
+  that moved the bound by 0.05 survived, because 0.05 was inside the row's
+  slack. The absolute row catches that shift at any notional. The 1e8
+  notional the reader asked for is kept.
+
+  Review: none needed. Rows: R12-RISK-4095.
+- **33.422** The Greeks findings and the `MaxBookGamma` and `MaxBookVega`
+  limits stay gross. They do not net a short leg against a long one.
+  - Netting would ease a control: a hedged book would read lower than its
+    legs. Nothing in the tree records that the hedge holds, so a netted
+    figure would rest on an assumption. No ADR argues for it.
+  - The reader's request that the limits equal the absolute signed sum is
+    therefore not built. The test pins gross, and its premise shows gross
+    differs from netted. Reopening this needs an ADR, not a code change.
+
+  Review: none needed. It keeps the stricter reading. Rows: R12-RISK-4095.
+- **33.423** `qip-cli` stays advisory-only for the joint tail reserve. It
+  builds throwaway platforms for storage, replay and demonstration. A replay
+  has to reproduce what the platform that wrote the log did, so the CLI must
+  not apply a reserve that writer may not have applied. It stays on
+  `LOCAL_TOOLS`. The three deployed roots apply the reserve (patch 4 of
+  lane B25).
+
+  Review: none needed. Rows: R12-RISK-4116.
+- **33.424** The capital society's forecast spread, for a grant, is the
+  widest spread over the propositions about instruments the grant's cell
+  may trade. It is not the widest spread over every proposition.
+  - This relaxes a control, and it is said out loud here. Under the current
+    reading, a disagreement about an instrument the cell cannot trade
+    withholds the grant. On the stock `Platform::new`, six cycles show
+    spread 1.0 every cycle, so no grant ever issues and the gate cannot be
+    seen to open. A gate that always fires proves nothing about the case it
+    exists for, and it charges the grant for a disagreement it does not carry
+    (ADR 0007).
+  - The scoped reading still fails closed. An instrument the cell may trade
+    with no proposition about it counts as unmeasured, and an unmeasured
+    distribution is never taken as calm (33.385), so the grant is withheld.
+    A cell with no tradable instruments has no grant to issue.
+  - The test must show both directions on the kernel rig: a disagreement on
+    an instrument the cell trades withholds; a disagreement only on another
+    cell's instrument does not.
+
+  Review: an independent reader of the R12-RISK-4112 build checks the
+  withheld case first. Rows: R12-RISK-4112.
+- **33.425** R12-RISK-4103's externality input has no computing source in the
+  tree. Until a producer computes it, the ambient door reads externality at
+  its restrictive value and never opens on externality grounds. This follows
+  33.417.
+  - The input is not a manifest value or an operator statement. An operator
+    statement may narrow the door, never widen it.
+  - The row closes when a test shows the door held shut with no externality
+    producer, and an operator's narrowing statement taking effect. A
+    producer, when one is built, is its own row.
+
+  Review: none needed. It keeps the door shut. Rows: R12-RISK-4103.
+- **33.426** The centre's venue-to-region map for R12-EXEC-1067 is a committed
+  declaration. It is read at `qip-api`'s composition root by the same path
+  that reads the region membership. It is not inferred from the cells.
+  - Decision 33.365 assigns a book to the cell of the region that hosts its
+    venue. The centre holds no such map: `CellConfig::venue_regions` is a
+    cell's own view, and `RegionMembership` files cells under regions, not
+    venues. A map built from what cells report would let a cell move a book
+    to itself by what it says.
+  - A venue missing from the map gets no cell, and its books stay with the
+    centre. It is refused, never defaulted to a region. A venue declared
+    under two regions stops the process at start-up. A declared region with
+    no cell is refused the same way.
+  - The source change to `qip-api` goes through a patch file (33.333). The
+    declaration's values are a release act, recorded in the release-step
+    register.
+
+  Review: none needed. It assigns nothing that is undeclared. Rows:
+  R12-EXEC-1067.
+- **33.427** `qip-ledgerd export-lineage-events` reads the local archive
+  directory only. A ledger on Spanner is read through its read API, never by
+  the export opening Spanner itself. The read API is the one reader of a
+  deployed ledger that the trust zones already grant. A second path would
+  need its own grant and its own audit.
+
+  Review: none needed. Rows: R12-LEDGER-5014.
+- **33.428** The desk-operations stream is class `p2_market_journal`.
+  `fabric.tf` takes exactly one P1 stream with `one()`, and that stream is
+  the reflex spine. If desk operations ever needs P1 delivery, that change
+  is an ADR, because it changes what the one P1 stream means.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+- **33.429** Until `qip-fabricd` renders a partition count per stream, the
+  broker's one global count is the P1 stream's declared count. Every stream
+  must declare that same number, and `fabric_partitions` holds that. A
+  stream declaring a different count is refused rather than silently
+  re-partitioned. Per-stream rendering (33.138's full form) is a
+  `qip-fabricd` patch and stays on R12-FABRIC-9182.
+
+  Review: none needed. Rows: R12-FABRIC-9182.
+- **33.430** `ledger.operation_recorded` moves from `reflex-outcomes.local`
+  to `desk-operations.local`, so the shipper can use the stream and grant
+  33.428 gives it.
+  - The binding change in `qip-events` and the matching change to
+    `qip-desk-ship`'s producer are argued in an ADR draft. The lane writes
+    the draft; the orchestrator numbers it at the release step (33.287).
+  - Nothing moves until the stream's flag is on in an environment. The
+    shipper refuses to start if its binding names a stream its grant does
+    not cover.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+- **33.431** Every module a release patch declares must be shipped by that
+  patch or already be in the tree.
+  - `wave1204-B27-R12-LEDGER-8141-export-job.patch` adds `pub mod export;` to
+    `qip-ledgerd`'s `lib.rs` and ships no `export.rs`. The chain the register
+    names for R12-LEDGER-5014 therefore does not compile. A lane tested
+    without that patch and claimed the row ready.
+  - The module is rebuilt from R12-LEDGER-8141's recorded design and put
+    into B27's patch. The chained tree must compile and pass before
+    R12-LEDGER-5014 is claimed again.
+  - `release_step_patches.rs` gains a check over every patch under
+    `docs/blueprint/lanes/`: each added `mod name;` line must be matched by
+    the module's file in the same patch or in the tree. It is mutation-verified
+    against this exact defect.
+
+  Review: none needed. It tightens a check. Rows: R12-LEDGER-8141,
+  R12-LEDGER-5014.
+- **33.432** Lane B83's deep-brain patch for R12-RISK-4103 is applied at
+  the release step even though no externality producer exists yet.
+  - With the patch applied, `AmbientAgency::over_with` opens the ambient door
+    held shut: every draft is withheld until an `ExternalitySource` computes
+    externality. The production door therefore writes no draft.
+  - That is the restrictive side, and it is the side decision 33.425 chose:
+    externality reads restrictive until computed, and an operator may only
+    narrow. Holding the patch back would leave the deployed door open on an
+    input nobody computes, which is a guarantee weakened for convenience.
+  - Building a producer is new work on its own row. It is not a condition of
+    R12-RISK-4103.
+
+  Review: none needed. It keeps a default restrictive. Rows: R12-RISK-4103.
+- **33.433** A desk order that has not filled is cancelled through
+  `OrderManager::cancel` once 60 seconds have passed since it was accepted.
+  - No committed figure existed. The edge cell's `RestAtMid` takes its time
+    to live from its caller and no environment sets one.
+  - 60 seconds is a named constant that cites this decision. A shorter time
+    is the restrictive side: a stale resting order is exposure nobody is
+    watching. Configuration may shorten it and may not lengthen it. A longer
+    figure needs a measured fill-time distribution and an ADR.
+
+  Review: none needed. Rows: R12-GOV-6126.
+- **33.434** The ambient door does not author an externality disclosure. When a
+  producer computes externality for the subject of the door's own draft, the
+  door withholds that draft.
+  - The door builds its own `CommunicationDraft`, and that draft carries only
+    the `internal_draft` disclosure. So a draft whose subject has a computed
+    finding never leaves the door. Reader round r92 asked for a test that
+    such a draft is released once it discloses the finding. The door has no
+    path for that, and this decision keeps it so.
+  - The release path for a disclosed finding belongs to `ConductGate`, and it
+    is proven there. The door's behaviour is pinned the other way: a finding
+    for another subject still drafts, and a finding for the draft's own
+    subject withholds it.
+  - Letting the door write an externality disclosure would make the door
+    describe a risk to a third party in its own words, with nobody
+    reviewing them. That is new behaviour. It goes on its own row with an
+    ADR, not into R12-RISK-4103.
+
+  Review: none needed. It keeps the restrictive default. Rows: R12-RISK-4103.
+- **33.435** The execution node's static brain-endpoint scan has a fixed bound.
+  Past that bound, the running half is the check.
+  - Reader rounds r88, r92 and r93 each found a new way to spell a brain
+    endpoint that the scan missed: an attribute-led line, a `concat!` or
+    line-continuation split, then `format!`, `+` on owned strings and
+    `\x`/`\u` escapes. A scan that decodes Rust string building case by
+    case only ever catches the case the last reader named.
+  - The scan therefore refuses whole shapes in `qip-edge-node/src` instead
+    of decoding them:
+    (a) a brain token anywhere in the joined-literal view (already built);
+    (b) any `std::env::var`, `var_os` or `vars` read whose name is not a
+        string literal on a committed list of names the node may read;
+    (c) `format!`, `concat!` or `stringify!` with a string-literal argument
+        that starts `QIP_`, in any letter case;
+    (d) a `\x` or `\u` escape inside any string literal.
+    Each shape is a named refusal with its own test and mutation.
+  - What the bound leaves out is a node that builds an endpoint at runtime
+    from pieces no literal reveals. That is caught where it would matter: the
+    running half (`node-independence.mjs --node`, 33.192) observes what the
+    deployed node reports and connects to. Readers grade the static half
+    against (a)-(d), not against every way Rust can build a string.
+
+  Review: none needed. It tightens a check and states its limit.
+  Rows: R12-COVERAGE-7149.

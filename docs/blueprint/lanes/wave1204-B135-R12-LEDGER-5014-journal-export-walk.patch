@@ -1,0 +1,305 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/journal_export.rs b/backend/crates/apps/qip-edge-node/src/journal_export.rs
+new file mode 100644
+index 0000000..adbfc78
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/journal_export.rs
+@@ -0,0 +1,76 @@
++//! `qip-edge-node journal-export`: the cell's journal, read back out of its
++//! spool as the JSON array `qip ledger-lineage --journal` reads
++//! (R12-LEDGER-5014).
++//!
++//! ```text
++//! qip-edge-node journal-export --spool <dir> --out <entries.json>
++//! ```
++//!
++//! The journal's record is the spool: every `ReflexJournalRecorded` record is
++//! one entry, sealed with its digest. This decodes them through the writer's
++//! own reader and opens the spool on a copy (`replay::with_spool_copy`), never
++//! in place, for the reason that function gives. Nothing here invents an entry:
++//! two records for one sequence that disagree are refused, because a lineage
++//! walked over a journal that says two things about one position is a guess.
++
++use std::path::Path;
++
++use qip_contracts::reflex::JournalEntry;
++use qip_core::error::{Error, Result};
++use qip_events::event_fabric::bindings::REFLEX_JOURNAL_RECORDED;
++
++use crate::event_fabric::writer;
++use crate::replay::with_spool_copy;
++
++/// Every journal entry the spool at `spool` holds, by sequence.
++pub fn journal_entries_in(spool: &Path) -> Result<Vec<JournalEntry>> {
++    let mut entries: Vec<JournalEntry> = with_spool_copy(spool, |log| {
++        writer::records(log)?
++            .iter()
++            .filter(|record| record.event.topic == REFLEX_JOURNAL_RECORDED.topic)
++            .map(|record| writer::journal_entry(&record.event))
++            .collect()
++    })?;
++    entries.sort_by_key(|entry| entry.sequence);
++    for pair in entries.windows(2) {
++        if pair[0].sequence == pair[1].sequence && pair[0] != pair[1] {
++            return Err(Error::invalid(format!(
++                "the spool holds two different journal entries for sequence {}; a journal \
++                 that says two things about one position cannot be walked",
++                pair[0].sequence
++            )));
++        }
++    }
++    // A re-sent record is the same entry twice: keep one.
++    entries.dedup_by_key(|entry| entry.sequence);
++    Ok(entries)
++}
++
++/// Run the subcommand: write the entries and say how many.
++pub fn run(arguments: &[String]) -> Result<Vec<String>> {
++    let flag = |name: &str| -> Result<String> {
++        arguments
++            .iter()
++            .position(|argument| argument == name)
++            .and_then(|at| arguments.get(at + 1))
++            .cloned()
++            .ok_or_else(|| Error::invalid(format!("{name} <path> is required")))
++    };
++    let spool = flag("--spool")?;
++    let out = flag("--out")?;
++    let entries = journal_entries_in(Path::new(&spool))?;
++    if entries.is_empty() {
++        return Err(Error::invalid(format!(
++            "the spool at {spool} holds no journal entries; an empty export would walk as a \
++             journal with nothing in it"
++        )));
++    }
++    let text = serde_json::to_string(&entries)
++        .map_err(|error| Error::invalid(format!("the journal does not serialise: {error}")))?;
++    std::fs::write(&out, text)
++        .map_err(|error| Error::io(format!("cannot write {out}: {error}")))?;
++    Ok(vec![format!(
++        "journal-export: {} entr(ies) from {spool} to {out}",
++        entries.len()
++    )])
++}
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a34..291f40b 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -39,6 +39,7 @@ pub mod gateway;
+ pub mod halt;
+ /// The health and scrape surface, on a thread of its own.
+ pub mod health;
++pub mod journal_export;
+ pub mod market_state;
+ /// A measured borrow rate laid over the stated one (ADR 0681).
+ pub mod measured_borrow;
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index a567ac1..77f20af 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -194,6 +194,19 @@ fn main() {
+                 std::process::exit(EX_CONFIG);
+             }
+         },
++        // R12-LEDGER-5014: the journal out of the spool, for `qip ledger-lineage`.
++        Some("journal-export") => match qip_edge_node::journal_export::run(&arguments[2..]) {
++            Ok(lines) => {
++                for line in lines {
++                    println!("{line}");
++                }
++                return;
++            }
++            Err(error) => {
++                eprintln!("qip-edge-node: {}", error.message());
++                std::process::exit(EX_CONFIG);
++            }
++        },
+         _ => run(),
+     };
+     match outcome {
+diff --git a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
+index ec6e5aa..5e00575 100644
+--- a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
++++ b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
+@@ -240,6 +240,8 @@ struct Fabric {
+     mirror: Recording,
+     // Held so the writer's heartbeat has a gauge to beat.
+     _gauge: PressureGauge,
++    /// The spool's directory, for a test that reads it the way an operator does.
++    dir: PathBuf,
+ }
+ 
+ #[derive(Debug)]
+@@ -281,6 +283,7 @@ fn fabric(label: &str) -> Fabric {
+             seen: Vec::new(),
+         },
+         _gauge: gauge,
++        dir,
+     }
+ }
+ 
+@@ -1276,3 +1279,165 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
+     );
+     Ok(())
+ }
++
++/// R12-LEDGER-5014, the producers: the lineage walk's two inputs come out of
++/// the places the platform keeps them, with no JSON built by hand.
++///
++/// ```text
++/// cell -> spool --(qip-edge-node journal-export)--> journal.json --\
++///                                                                    +-> qip ledger-lineage
++/// spool P1 -> LedgerStore --(qip-ledgerd export-lineage-events)--> events.json --/
++/// ```
++///
++/// Mutations, each run against the production export: stating `order_id` as
++/// the empty string in the exported events fails the walk at its first hop;
++/// leaving `ChainOpened` out of the exported journal makes it refuse naming
++/// `chain_opened`; a `--forward` sequence that is not a chain's signal exits 1.
++#[test]
++fn the_lineage_walk_runs_over_what_the_two_exports_produce_from_a_real_cell() -> Result<()> {
++    let terms = SettlementTerms::weekday(SettlementConvention::T2)?;
++    let (mut node, mut gateway, mut feed) = node_settling(
++        grant_with(dec!("1000000"), dec!("100000"), dec!("50000"))?,
++        true,
++        terms,
++    )?;
++    let mut fabric = fabric("lineage-export");
++    node.cell.set_chain_epoch(fabric.writer.session())?;
++    let report = one_pass(&mut node, &mut gateway, &mut feed, t(10))?;
++    assert_eq!(report.fills.len(), 1, "premise: filled");
++    let monday_nine = t(0)
++        .start_of_day()
++        .saturating_add(Duration::from_secs(4 * 86_400 + 9 * 3_600));
++    any_pass(&mut node, &mut gateway, &mut feed, monday_nine)?;
++    node.cell.flush(&mut fabric.mirror, monday_nine)?;
++    fabric.drain();
++
++    // The real store books what the spool holds, in a directory of its own.
++    let ledger_dir = scratch("lineage-export-ledger");
++    let p1_topics = [
++        RecordKind::OutcomeRecorded.binding().topic,
++        RecordKind::ChainSpan.binding().topic,
++    ];
++    let records: Vec<P1Record> = fabric
++        .records()
++        .into_iter()
++        .filter(|record| p1_topics.contains(&record.event.topic))
++        .map(|record| {
++            if record.event.topic == RecordKind::OutcomeRecorded.binding().topic {
++                P1Record::Outcome(Box::new(
++                    serde_json::from_value(record.event.payload.clone()).expect("an outcome"),
++                ))
++            } else {
++                P1Record::Span(writer::chain_span(&record.event).expect("a span"))
++            }
++        })
++        .collect();
++    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(t(0)));
++    let store = LedgerStore::open(
++        &ledger_dir,
++        qip_storage::EngineConfig::new(clock),
++        LedgerTelemetry::new(Arc::new(Metrics::new("qip-ledgerd"))),
++    )?
++    .with_settlement_cycle_venues([VENUE.to_string()])?;
++    for (offset, record) in records.iter().enumerate() {
++        store.apply(&Delivery {
++            partition: "p0".to_string(),
++            offset: offset as u64,
++            record_hash: qip_core::sha256_hex(&serde_json::to_vec(record).expect("serialises")),
++            record: record.clone(),
++        })?;
++    }
++    let booked = store.fill_events()?;
++    assert_eq!(
++        booked.len(),
++        2,
++        "premise: the fill and its settlement are booked"
++    );
++
++    // The two exports, by the entry points the binaries run.
++    let out = scratch("lineage-export-out");
++    let events_file = out.join("events.json").display().to_string();
++    let journal_file = out.join("journal.json").display().to_string();
++    let said = qip_ledgerd::lineage_export::run(&[
++        "--ledger-dir".to_string(),
++        ledger_dir.display().to_string(),
++        "--out".to_string(),
++        events_file.clone(),
++    ])?;
++    assert!(said[0].contains("2 event(s)"), "{said:?}");
++    let said = qip_edge_node::journal_export::run(&[
++        "--spool".to_string(),
++        fabric.dir.display().to_string(),
++        "--out".to_string(),
++        journal_file.clone(),
++    ])?;
++    assert!(said[0].contains("entr"), "{said:?}");
++
++    // The export carries what the ledger booked, and the journal what the
++    // cell's own journal holds.
++    let exported: Vec<qip_contracts::ledger::LedgerEvent> =
++        serde_json::from_str(&std::fs::read_to_string(&events_file).expect("events"))
++            .expect("events parse");
++    assert_eq!(exported, booked, "the export is not what the ledger booked");
++    let journal = node.cell.journal().entries().to_vec();
++    let exported_journal: Vec<qip_contracts::reflex::JournalEntry> =
++        serde_json::from_str(&std::fs::read_to_string(&journal_file).expect("journal"))
++            .expect("journal parses");
++    for entry in &journal {
++        assert!(
++            exported_journal.contains(entry),
++            "journal sequence {} is in the cell but not in its export",
++            entry.sequence
++        );
++    }
++
++    // The walk, over the exports alone.
++    let arguments = |extra: &[&str]| -> Vec<String> {
++        [
++            "--journal",
++            journal_file.as_str(),
++            "--events",
++            events_file.as_str(),
++        ]
++        .into_iter()
++        .chain(extra.iter().copied())
++        .map(str::to_string)
++        .collect()
++    };
++    let (lines, code) = qip_cli::ledger_lineage::run(&arguments(&[]))?;
++    assert_eq!(code, 0, "{lines:?}");
++    assert!(
++        lines.iter().all(|line| !line.contains("REFUSED")),
++        "{lines:?}"
++    );
++    assert!(
++        lines
++            .last()
++            .is_some_and(|line| line.contains("2 event(s) walked")),
++        "{lines:?}"
++    );
++    let signal = journal
++        .iter()
++        .find(|entry| matches!(&entry.decision, Recorded::SignalRaised { strategy, .. } if strategy == STRATEGY))
++        .expect("premise: the strategy's signal is journaled");
++    let sequence = signal.sequence.to_string();
++    let (forward, code) =
++        qip_cli::ledger_lineage::run(&arguments(&["--forward", sequence.as_str()]))?;
++    assert_eq!(code, 0, "{forward:?}");
++    assert!(forward[0].contains("reaches 2 of 2"), "{forward:?}");
++
++    // A sequence that is not a chain's signal reaches nothing, and exits 1.
++    let order_entry = journal
++        .iter()
++        .find(|entry| matches!(entry.decision, Recorded::OrderSent { .. }))
++        .expect("premise: an order was sent");
++    let not_a_signal = order_entry.sequence.to_string();
++    let (nothing, code) =
++        qip_cli::ledger_lineage::run(&arguments(&["--forward", not_a_signal.as_str()]))?;
++    assert_eq!(
++        code, 1,
++        "a non-signal sequence reached something: {nothing:?}"
++    );
++    assert!(nothing[0].contains("reaches 0 of 2"), "{nothing:?}");
++    Ok(())
++}

@@ -675,21 +675,48 @@ fn the_ledger_slo_check_tells_an_idle_ledger_from_an_unscraped_one() {
 
 // ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
 
+/// The script with backslash-continued lines joined and comment lines
+/// dropped, so a command split across lines is scanned as the one command the
+/// shell runs. A scan that read line by line saw `gcloud projects \` on one
+/// line and never the verb on the next.
+fn shell_commands(script: &str) -> String {
+    let mut joined = String::new();
+    let mut pending = String::new();
+    for line in script.lines() {
+        if pending.is_empty() && line.trim_start().starts_with('#') {
+            continue;
+        }
+        match line.strip_suffix('\\') {
+            Some(head) => {
+                pending.push_str(head);
+                pending.push(' ');
+            }
+            None => {
+                pending.push_str(line);
+                joined.push_str(&pending);
+                joined.push('\n');
+                pending.clear();
+            }
+        }
+    }
+    joined.push_str(&pending);
+    joined
+}
+
 /// Every `gcloud <words> <verb>` the script runs, by the first word that is
 /// not a flag after the command path: the verb that decides whether it writes.
 fn gcloud_verbs(script: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    for line in script.lines() {
-        let line = line.trim_start();
-        if line.starts_with('#') {
-            continue;
-        }
+    for line in shell_commands(script).lines() {
         let mut rest = line;
         while let Some(at) = rest.find("gcloud ") {
             let words: Vec<&str> = rest[at + 7..]
                 .split_whitespace()
                 .take_while(|w| {
-                    !w.starts_with('-') && !w.starts_with('"') && !w.starts_with('$') && *w != "\\"
+                    !w.starts_with('-')
+                        && !w.starts_with('"')
+                        && !w.starts_with('\'')
+                        && !w.starts_with('$')
                 })
                 .collect();
             if let Some(verb) = words.last() {
@@ -701,6 +728,62 @@ fn gcloud_verbs(script: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Whether every word of a `gcloud` command path is one of the read-only
+/// words this script is allowed to use. A word-by-word allow-list rather than
+/// the last word, because a positional argument can follow the verb.
+fn only_read_words(path: &str) -> bool {
+    const ALLOWED: [&str; 7] = [
+        "logging",
+        "read",
+        "network-management",
+        "connectivity-tests",
+        "describe",
+        "projects",
+        "get-iam-policy",
+    ];
+    path.split_whitespace().all(|w| ALLOWED.contains(&w))
+}
+
+/// Ways to run `gcloud` that the verb scan above cannot see: through a
+/// variable, an alias, a function, `eval` or a nested shell.
+fn indirect_gcloud(script: &str) -> Vec<String> {
+    let code = shell_commands(script);
+    let mut found = Vec::new();
+    for needle in [
+        "=gcloud",
+        "alias ",
+        "function gcloud",
+        "gcloud()",
+        "eval ",
+        "command gcloud",
+        "exec ",
+        "bash -c",
+        "sh -c",
+        "$G ",
+        "${G}",
+        "xargs",
+    ] {
+        if code.contains(needle) {
+            found.push(needle.to_string());
+        }
+    }
+    // Every other mention of gcloud is the command, followed by a lowercase word.
+    for (at, _) in code.match_indices("gcloud") {
+        let after = &code[at + 6..];
+        let ok = after.starts_with(' ')
+            && after[1..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase());
+        if !ok {
+            found.push(format!(
+                "`gcloud` not followed by a command word near byte {at}"
+            ));
+        }
+    }
+    found
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");
@@ -709,11 +792,10 @@ fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credent
         verbs.len() >= 3,
         "premise: the script runs gcloud at least three times: {verbs:?}"
     );
-    let allowed = ["read", "describe", "get-iam-policy"];
-    for (path, verb) in &verbs {
+    for (path, _) in &verbs {
         assert!(
-            allowed.contains(&verb.as_str()),
-            "`gcloud {path}` is not a read verb"
+            only_read_words(path),
+            "`gcloud {path}` is not a read command"
         );
     }
     // The three checks use three different read commands.
@@ -727,6 +809,11 @@ fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credent
             "no `gcloud {path}`: {verbs:?}"
         );
     }
+    assert!(
+        indirect_gcloud(&script).is_empty(),
+        "gcloud is run in a way the verb scan cannot see: {:?}",
+        indirect_gcloud(&script)
+    );
     // Nothing that spends, writes, impersonates or carries a credential.
     for forbidden in [
         "jobs execute",
@@ -745,11 +832,7 @@ fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credent
         "curl",
         "aiplatform.googleapis.com",
     ] {
-        let code: String = script
-            .lines()
-            .filter(|l| !l.trim_start().starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let code = shell_commands(&script);
         assert!(
             !code.contains(forbidden),
             "the script contains `{forbidden}`"
@@ -818,4 +901,410 @@ fn the_model_gateway_post_deploy_check_reads_names_the_gateway_and_the_fleet_roo
     }
     assert!(script.contains("roles/aiplatform.user"));
     assert!(tf.contains("\"roles/aiplatform.user\""));
+}
+
+/// The scan itself, on scripts built to evade it. Mutation: read lines one at a
+/// time in `shell_commands` - the first assertion fails; drop an entry from
+/// `indirect_gcloud`'s list - the matching case fails.
+#[test]
+fn the_gcloud_scan_sees_a_write_verb_on_a_continued_line_and_indirect_invocation() {
+    let split = "x=\"$(gcloud projects \\\n  add-iam-policy-binding p --member=m --role=r)\"\n";
+    let verbs = gcloud_verbs(split);
+    assert_eq!(verbs.len(), 1, "{verbs:?}");
+    assert!(
+        verbs[0].0.contains("add-iam-policy-binding") && !only_read_words(&verbs[0].0),
+        "a verb on the line after a backslash is still the command's verb: {verbs:?}"
+    );
+    // Premise: an honest continued read is seen as a read.
+    let honest = "x=\"$(gcloud logging read \\\n  'filter' --limit 1)\"\n";
+    assert!(only_read_words(&gcloud_verbs(honest)[0].0), "premise");
+    // A comment mentioning a write is not a command.
+    assert!(gcloud_verbs("# gcloud projects add-iam-policy-binding\n").is_empty());
+
+    assert!(
+        indirect_gcloud("gcloud logging read\n").is_empty(),
+        "premise: a plain call is direct"
+    );
+    for evasive in [
+        "G=gcloud\n$G projects add-iam-policy-binding p\n",
+        "alias g=x\n",
+        "gcloud() { :; }\n",
+        "eval \"gcloud projects add-iam-policy-binding\"\n",
+        "bash -c 'gcloud projects delete p'\n",
+        "command gcloud projects delete p\n",
+        "echo p | xargs gcloud projects delete\n",
+        "gcloud\tprojects delete p\n",
+    ] {
+        assert!(
+            !indirect_gcloud(evasive).is_empty(),
+            "`{}` runs gcloud in a way the scan did not flag",
+            evasive.trim()
+        );
+    }
+}
+
+/// The check's judgement, run on a stub `gcloud`: it passes only when a
+/// forwarded 200 is in the audit log, both connectivity probes read as the
+/// plan says, the gateway holds the model-call right and the worker does not.
+///
+/// Mutation (script lines by their text): drop `|| fail` after the forwarded
+/// check, invert the probe comparison, drop `|| fail` after the gateway-holder
+/// grep, drop `&& fail` after the worker-holder grep - each fails the case
+/// that names it.
+#[test]
+fn the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold() {
+    let dir = std::env::temp_dir().join(format!("qip-gateway-check-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("gcloud");
+    // The stub honours the flags the script must pass, so dropping one changes
+    // the answer and not only the argv: `logging read` prints $LOG_ROW only
+    // with --format (without it, the real command prints whole entries the
+    // script would not parse as an id; the stub prints nothing, which the
+    // script must refuse); `connectivity-tests describe <name>` prints
+    // $PROBE_APIS or $PROBE_INTERNET only with --format, else a raw YAML-like
+    // description; `get-iam-policy` prints $HOLDERS only with --flatten,
+    // --filter and --format all present, else the whole raw policy, in which
+    // fleet-worker holds roles/monitoring.viewer (a role the check must not
+    // mistake for the model-call right).
+    std::fs::write(
+        &stub,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$ARGV_LOG"
+has() { case " $* " in *" $FLAG "*) return 0 ;; *) return 1 ;; esac; }
+case "$1 $2" in
+  "logging read")
+    if FLAG=--format has "$@"; then printf '%s' "$LOG_ROW"; fi ;;
+  "network-management connectivity-tests")
+    if FLAG=--format has "$@"; then
+      case "$4" in
+        fleet-egress-to-google-apis) echo "$PROBE_APIS" ;;
+        fleet-egress-to-internet) echo "$PROBE_INTERNET" ;;
+        *) exit 4 ;;
+      esac
+    else
+      printf 'name: %s\nreachabilityDetails:\n  result: %s\n' "$4" "RAW"
+    fi ;;
+  "projects get-iam-policy")
+    if FLAG=--flatten has "$@" && FLAG=--filter has "$@" && FLAG=--format has "$@"; then
+      printf '%s\n' "$HOLDERS"
+    else
+      printf 'bindings:\n- members:\n  - serviceAccount:fleet-worker@p.iam.gserviceaccount.com\n  role: roles/monitoring.viewer\n- members:\n  - serviceAccount:fleet-gateway@p.iam.gserviceaccount.com\n  role: roles/aiplatform.user\n'
+    fi ;;
+  *) exit 3 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", stub.to_str().unwrap()])
+        .status()
+        .unwrap();
+    struct World<'a> {
+        log_row: &'a str,
+        apis: &'a str,
+        internet: &'a str,
+        holders: &'a str,
+    }
+    let good = World {
+        log_row: "3f2a-request-id",
+        apis: "REACHABLE",
+        internet: "UNREACHABLE",
+        holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com",
+    };
+    let argv_log = dir.join("argv.log");
+    // The script run against the stub, with the stub's argv log emptied first
+    // and `FRESHNESS_HOURS` set only when a case names it.
+    let exec_script = |script_path: &std::path::Path, w: &World, hours: Option<&str>| {
+        let _ = std::fs::remove_file(&argv_log);
+        let mut command = std::process::Command::new("bash");
+        if let Some(hours) = hours {
+            command.env("FRESHNESS_HOURS", hours);
+        }
+        let output = command
+            .arg(script_path)
+            .env("ARGV_LOG", &argv_log)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("LOG_ROW", w.log_row)
+            .env("PROBE_APIS", w.apis)
+            .env("PROBE_INTERNET", w.internet)
+            .env("HOLDERS", w.holders)
+            .env("PROJECT", "p")
+            .env("REGION", "us-east4")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    let real_script = root().join("scripts/post-deploy/model-gateway.sh");
+    let exec = |w: &World, hours: Option<&str>| exec_script(&real_script, w, hours);
+    let run = |w: &World| exec(w, None);
+    // Premise first: the all-good world passes, and says it did.
+    let (code, out) = run(&good);
+    assert_eq!(code, Some(0), "the good world must pass: {out}");
+    assert!(
+        out.contains("all model-gateway post-deploy checks passed"),
+        "{out}"
+    );
+
+    // What the script asked gcloud, not only what it did with the answers: a
+    // check that dropped its time window, its resource filter or its project
+    // would still pass against a stub that answers any question the same way.
+    let calls = |log: &std::path::Path| -> Vec<String> {
+        std::fs::read_to_string(log)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    let read_call = |log: &std::path::Path| -> String {
+        let all = calls(log);
+        let found: Vec<&String> = all
+            .iter()
+            .filter(|l| l.starts_with("logging read "))
+            .collect();
+        assert_eq!(found.len(), 1, "exactly one `logging read`: {all:?}");
+        found[0].clone()
+    };
+    let window_secs = |call: &str| -> i64 {
+        let marker = "timestamp>=\"";
+        let from = call
+            .find(marker)
+            .unwrap_or_else(|| panic!("the logging read carries no `timestamp>=` clause: {call}"))
+            + marker.len();
+        let to = from + call[from..].find('"').expect("the timestamp is quoted");
+        let then = rfc3339_epoch_secs(&call[from..to]);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        now - then
+    };
+    let default_call = read_call(&argv_log);
+    assert!(
+        default_call.contains("resource.type=cloud_run_revision"),
+        "{default_call}"
+    );
+    assert!(default_call.contains("--project p"), "{default_call}");
+    let default_window = window_secs(&default_call);
+    assert!(
+        (24 * 3600 - 120..=24 * 3600 + 120).contains(&default_window),
+        "the default window is 24h back, not {default_window}s: {default_call}"
+    );
+    // The flags, from the recorded argv and not from script text: the stub
+    // answers the same question the same way whatever else is asked, so a
+    // dropped `--limit 1` (an unbounded read of the audit log), a dropped
+    // `--format` (whole entries instead of one id) or a rewritten filter
+    // (another service, decision or status counted as the proof) passes
+    // unless the call itself is read.
+    for needle in [
+        "--limit 1",
+        "--format value(jsonPayload.id)",
+        "jsonPayload.event=model_gateway_request",
+        "jsonPayload.decision=forwarded",
+        "jsonPayload.upstream_status=200",
+        "resource.labels.service_name=fleet-gateway",
+    ] {
+        assert!(
+            delimited(&default_call, needle),
+            "the logging read lacks `{needle}`: {default_call}"
+        );
+    }
+    let all = calls(&argv_log);
+    // The connectivity tests take the project as a flag; `get-iam-policy`
+    // takes it as its positional argument, directly after the verb.
+    let connectivity: Vec<&String> = all
+        .iter()
+        .filter(|l| l.starts_with("network-management connectivity-tests describe"))
+        .collect();
+    assert_eq!(connectivity.len(), 2, "two connectivity tests: {all:?}");
+    for line in &connectivity {
+        assert!(line.contains("--project p"), "no --project p: {line}");
+        assert!(
+            delimited(line, "--format value(reachabilityDetails.result)"),
+            "a connectivity describe does not read reachabilityDetails.result: {line}"
+        );
+    }
+    for probe in ["fleet-egress-to-google-apis", "fleet-egress-to-internet"] {
+        assert!(
+            connectivity.iter().any(|l| delimited(l, probe)),
+            "no connectivity describe names {probe}: {connectivity:?}"
+        );
+    }
+    let iam: Vec<&String> = all
+        .iter()
+        .filter(|l| l.starts_with("projects get-iam-policy"))
+        .collect();
+    assert_eq!(iam.len(), 1, "{all:?}");
+    assert!(
+        iam[0].starts_with("projects get-iam-policy p "),
+        "get-iam-policy is not asked of project p: {}",
+        iam[0]
+    );
+    for needle in [
+        "--flatten bindings[].members",
+        "--filter bindings.role=roles/aiplatform.user",
+        "--format value(bindings.members)",
+    ] {
+        assert!(
+            delimited(iam[0], needle),
+            "get-iam-policy lacks `{needle}`: {}",
+            iam[0]
+        );
+    }
+    // A shorter freshness window is passed through, so a hard-coded or
+    // dropped window cannot pass.
+    let (code, out) = exec(&good, Some("1"));
+    assert_eq!(code, Some(0), "{out}");
+    let hour_window = window_secs(&read_call(&argv_log));
+    assert!(
+        (3600 - 120..=3600 + 120).contains(&hour_window),
+        "FRESHNESS_HOURS=1 must ask for an hour back, not {hour_window}s"
+    );
+
+    let cases: Vec<(&str, World, &str)> = vec![
+        (
+            "no forwarded request in the audit log",
+            World {
+                log_row: "",
+                ..good
+            },
+            "no forwarded 200 request",
+        ),
+        (
+            "google-apis probe unreachable",
+            World {
+                apis: "UNREACHABLE",
+                ..good
+            },
+            "fleet-egress-to-google-apis reads UNREACHABLE, expected REACHABLE",
+        ),
+        (
+            "internet probe reachable",
+            World {
+                internet: "REACHABLE",
+                ..good
+            },
+            "fleet-egress-to-internet reads REACHABLE, expected UNREACHABLE",
+        ),
+        (
+            "holders lack the gateway",
+            World {
+                holders: "serviceAccount:somebody-else@p.iam.gserviceaccount.com",
+                ..good
+            },
+            "fleet-gateway does not hold roles/aiplatform.user",
+        ),
+        (
+            "holders include the worker",
+            World {
+                holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com\nserviceAccount:fleet-worker@p.iam.gserviceaccount.com",
+                ..good
+            },
+            "fleet-worker still holds roles/aiplatform.user",
+        ),
+    ];
+    for (why, world, text) in &cases {
+        let (code, out) = run(world);
+        assert_eq!(code, Some(1), "{why}: must exit 1: {out}");
+        assert!(out.contains("FAIL:") && out.contains(text), "{why}: {out}");
+        assert!(
+            !out.contains("all model-gateway post-deploy checks passed"),
+            "{why}: {out}"
+        );
+    }
+    // Dropped-flag worlds: the script with one flag removed, run against the
+    // flag-honouring stub. Each must fail, because the stub then answers as the
+    // real command does without the flag. (`--limit 1` is argv-only: no answer
+    // the stub could give changes with it, so the argv assertions above hold it.)
+    let script_text = std::fs::read_to_string(&real_script).unwrap();
+    let mutant_path = dir.join("model-gateway-mutant.sh");
+    for (why, from, to) in [
+        (
+            "logging read without --format",
+            "--limit 1 --format 'value(jsonPayload.id)')",
+            "--limit 1)",
+        ),
+        (
+            "get-iam-policy without --flatten",
+            "  --flatten 'bindings[].members' \\\n",
+            "",
+        ),
+        (
+            "get-iam-policy without --filter",
+            "  --filter 'bindings.role=roles/aiplatform.user' \\\n",
+            "",
+        ),
+        (
+            "get-iam-policy without --format",
+            "\\\n  --format 'value(bindings.members)')",
+            ")",
+        ),
+        (
+            "a connectivity describe without --format",
+            "--project \"$PROJECT\" --format 'value(reachabilityDetails.result)')",
+            "--project \"$PROJECT\")",
+        ),
+    ] {
+        assert_eq!(
+            script_text.matches(from).count(),
+            1,
+            "{why}: premise, the flag text to drop is in the script exactly once"
+        );
+        std::fs::write(&mutant_path, script_text.replace(from, to)).unwrap();
+        let (code, out) = exec_script(&mutant_path, &good, None);
+        assert_eq!(code, Some(1), "{why}: must exit 1: {out}");
+        assert!(
+            out.contains("FAIL:") && !out.contains("all model-gateway post-deploy checks passed"),
+            "{why}: {out}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whether `needle` occurs in `haystack` bounded by whitespace or its ends, so
+/// `--limit 1` is not satisfied by `--limit 10` and `upstream_status=200` not
+/// by `upstream_status=2001`.
+fn delimited(haystack: &str, needle: &str) -> bool {
+    haystack.match_indices(needle).any(|(i, _)| {
+        let before = haystack[..i].chars().next_back();
+        let after = haystack[i + needle.len()..].chars().next();
+        before.is_none_or(|c| c.is_whitespace() || c == '"' || c == '(')
+            && after.is_none_or(|c| c.is_whitespace() || c == '"' || c == ')')
+    })
+}
+
+/// Seconds since the epoch of a `YYYY-MM-DDTHH:MM:SSZ` instant, by the
+/// civil-days algorithm; panics on any other shape, so a script that changed
+/// its timestamp format fails the test that reads it.
+fn rfc3339_epoch_secs(text: &str) -> i64 {
+    let bytes = text.as_bytes();
+    assert!(
+        text.len() == 20
+            && bytes[4] == b'-'
+            && bytes[7] == b'-'
+            && bytes[10] == b'T'
+            && bytes[13] == b':'
+            && bytes[16] == b':'
+            && bytes[19] == b'Z',
+        "not an RFC3339 UTC instant: {text:?}"
+    );
+    let n =
+        |a: usize, b: usize| -> i64 { text[a..b].parse().unwrap_or_else(|_| panic!("{text:?}")) };
+    let (y, m, d) = (n(0, 4), n(5, 7), n(8, 10));
+    let (hh, mm, ss) = (n(11, 13), n(14, 16), n(17, 19));
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    days * 86_400 + hh * 3_600 + mm * 60 + ss
 }

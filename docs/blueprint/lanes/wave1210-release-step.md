@@ -1401,35 +1401,52 @@ and the Cell and `Determinism::Required` types are untouched.
 
 ## R12-SEC-9064: the scout zone's own VPC (decision 33.391, lane B134)
 
-Off until the owner turns it on; the patch alone changes no environment.
+Off in test, stage and prod. The two patches below turn it on in dev, the one
+environment applied.
 
 ### Order
 
 1. Apply `docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch`
    (`git apply --check` first). It declares the root variable `scout_vpc_enabled`
    (default false) and passes it to `modules/network`. The tree already hands
-   `module.network.scout_vpc_id` to `modules/trust-zones`. No ordering
-   constraint with the other patches; it touches the root `variables.tf` tail
-   and the `module "network"` block only.
-2. To turn it on in an environment, set `scout_vpc_enabled = true` in that
-   environment's tfvars (a protected path, a person's edit) and read the plan.
-   Expect one network, one deny-ingress firewall, one private DNS zone with two
-   records, one policy association, and, where `ingestion-discovery` declares
-   egress, a second Cloud Router; the zone's subnet moves to the scout network.
-   Moving an existing subnet replaces it: do this in an environment with no
-   scout workload running.
+   `module.network.scout_vpc_id` to `modules/trust-zones`. It touches the root
+   `variables.tf` tail and the `module "network"` block only.
+2. Apply `docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch`
+   **after step 1** (it sets the variable step 1 declares; the order is held by
+   `release_step_patches::the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_patch`).
+   It appends `scout_vpc_enabled = true` to dev's tfvars. This replaces the
+   earlier wording that a person edits the tfvars by hand.
+3. Read the plan. Expect, in dev: one network `qip-dev-scout`, one deny-ingress
+   firewall, one private DNS zone with two records and one policy association.
+   Dev declares no `ingestion-discovery` zone today, so no subnet moves and no
+   second Cloud Router appears; both follow when a later change declares the
+   zone, and moving an existing subnet replaces it.
+4. **Release act (decision 33.412): re-read Google's list prices** for Cloud DNS
+   private zones and Cloud Logging before applying. The ADR's figure of about
+   USD 1 a month is from memory; the apply waits on that re-read.
+5. **Release act: ADR 0762's acceptance.** The drafted ADR is numbered and
+   accepted at the release step, not by this lane.
 
 ### Cost
 
-See the drafted ADR's cost section: about USD 1 a month per environment, from
-list prices not re-read this lane.
+About USD 1 a month for dev once step 4's re-read confirms it. See the drafted
+ADR's cost section.
 
-### Post-deploy check (read-only; runs only against the applied project)
+### Post-deploy check (read-only; runs only after steps 1 and 2 are applied and
+the root apply has run, against project `algorik-qip-dev`)
 
-`gcloud compute networks peerings list --network=qip-<env>-scout --project=<project>`
-must print nothing, and `gcloud compute networks subnets list
---filter="name~tz-ingestion-discovery" --format="value(network)"` must end in
-`/networks/qip-<env>-scout`.
+```
+gcloud compute networks describe qip-dev-scout --project=algorik-qip-dev --format='value(name)'
+gcloud compute networks peerings list --network=qip-dev-scout --project=algorik-qip-dev
+```
+
+The first prints `qip-dev-scout` (the network does not exist before the
+patches and the root apply, which is why the check cannot run first; the root
+exports no output for it, so the name is the module's `qip-<env>-scout`). The
+second prints nothing. Once dev declares an
+`ingestion-discovery` zone, `gcloud compute networks subnets list
+--project=algorik-qip-dev --filter="name~tz-ingestion-discovery"
+--format="value(network)"` must end in `/networks/qip-dev-scout`.
 
 ### Paper boundary
 
@@ -1526,6 +1543,30 @@ Release acts that remain a person's and that nothing here can do for them:
   terraform binary exists on the lane's machine. A person runs both before
   applying patch 3.
 
+## Lane B25 round 3: the patch order, and what each one needs (33.333)
+
+Five patches, applied in this order, each `git apply --check` clean on the tree
+the ones before it leave:
+
+1. `wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`
+2. `wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch`: **needs
+   patch 1 applied first.** It is written on top of it (the replay test reuses
+   the funding route and the `attested_request` helper patch 1 introduces).
+3. `wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch`
+4. `wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch`: every
+   deployed root (`qip-api`, `qip-fastbrain`, `qip-deepbrain`) calls
+   `Platform::set_joint_tail_reserve_applied(true)`; a new acceptance test
+   refuses a root that builds a platform without it. `qip-cli` is named as a
+   local tool and left alone. It only withholds more capital.
+5. `wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch`: qip-api
+   declares the treasury's reserve floor from `QIP_TREASURY_RESERVE_FLOOR`
+   (unset declares nothing). The figure is a person's; setting it is a release
+   act (a root variable in the catalogue and the tfvars, not written here).
+   Written after patch 3: both edit `manifest_wiring.rs`'s allowlist.
+
+Patch 4 and the lane B29 arming patch both touch qip-api's `main.rs`; B29's
+is released after these.
+
 ## Lane B133: the registry caller, the ledger metrics listener, the reflex publish path
 
 ## Lane B133 round 3: the broker's Spanner egress and the fabric log database
@@ -1603,6 +1644,41 @@ until step 2 and an apply.
 Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
 --project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
 
+### Lane B135, round 2 (2026-12-19): the lineage producers, the desk-operations stream, the partition count
+
+Register of the three new patches, in the order they apply. None deploys or
+enables anything. `git apply --check` was run in a scratch worktree, each in
+order, after the lineage patch.
+
+1. `wave1204-B27-R12-LEDGER-8141-export-job.patch` (existing). **Its `lib.rs`
+   hunk declares `pub mod export;` and the patch carries no `export.rs`**, so
+   `qip-ledgerd` does not compile with it applied alone; lane B27 owns the
+   missing file. Step 3 below is cut to apply after it.
+2. `wave1204-B135-R12-LEDGER-5014-cli-lineage.patch` (round 1).
+3. `wave1204-B135-R12-LEDGER-5014-ledger-export.patch`: `qip-ledgerd
+   export-lineage-events --ledger-dir <archive> --out events.json`, over
+   `LedgerStore::fill_events`, on a copy of the archive. Files: `qip-ledgerd/src/
+   {lineage_export.rs (new), lib.rs, main.rs}`. Its `lib.rs` line sits after
+   B27's `pub mod export;`, so it applies only after step 1; without B27 the
+   same line goes after `pub mod cycles;`.
+4. `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`: `qip-edge-node
+   journal-export --spool <dir> --out entries.json` (spool opened on a copy,
+   refusing two different entries for one sequence), plus
+   `vertical_slice_cell_ledger.rs`'s new test that runs real cell -> spool and
+   ledger -> both exports -> `qip ledger-lineage` with no hand-built JSON. It
+   needs step 3 for the ledger export it calls.
+5. `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`
+   (`infrastructure/terraform/variables.tf` and `fabric.tf`): the flag
+   `desk_operations_stream`, false everywhere, which adds the stream in
+   `infrastructure/event-fabric/desk-operations.stream.json` and its one
+   produce grant for identity `desk-operations`. Applies to the branch head;
+   independent of the others. Setting the flag, minting the shipper's token and
+   pointing the shipper at the stream (its producer is still hard-wired to
+   `reflex-outcomes.local`, `qip-desk-ship`) are separate acts, not built here.
+
+Not a patch: the broker now writes `QIP_EVENT_FABRIC_PARTITIONS`, taken with the
+ledger's count from the catalogue's per-stream `partitions` (all four streams
+declare 1).
 ## R12-SEC-9078: the model gateway service (decision 33.270, lane B83)
 
 Nothing here is applied, built or deployed by a lane. It is the person's
@@ -1639,11 +1715,17 @@ priced in the deploy brief.
 ### R12-RISK-4103: the deep brain's ambient door (decision 33.406)
 
 `docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch`
-changes `backend/crates/apps/qip-deepbrain/src/ambient_agency.rs` only
-(33.333): the door opens on `IntakeConfig::committed` and logs each absent
-input at start-up. Apply with `git apply` after `git apply --check`; it was
+changes `backend/crates/apps/qip-deepbrain/src/ambient_agency.rs` and its
+test `tests/ambient_agency.rs` (33.333): the door opens on
+`IntakeConfig::committed`, logs each absent input at start-up, keeps the lines
+(`AmbientAgency::startup_notices`) and a test asserts them. **After this patch the production door
+writes no draft** (decision 33.425): no producer computes externality, so
+`AmbientAgency::over_with` reads it at its restrictive value and withholds every
+draft; its notice says HELD SHUT. `over_with_externality` is the seam a producer
+will use, and the patch's tests attach a stand-in. Apply it only if that is
+wanted before a producer exists. Apply with `git apply` after `git apply --check`; it was
 proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
-scratch worktree (281 and 11 passed, 0 failed). It has no ordering constraint
+scratch worktree (281 and 13 passed, 0 failed). It has no ordering constraint
 against the other patches in this document.
 
 ## R12-RISK-4101: the node's build identity (decisions 33.254, 33.416, lane B83)

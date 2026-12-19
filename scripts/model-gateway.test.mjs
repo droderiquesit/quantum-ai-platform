@@ -883,3 +883,49 @@ test("a worker reaches the gateway only at a run.app address, with an identity t
   await assert.rejects(gatewayCompletion(URL_OK, { ...config, provider: "custom" }, [], { fetchImpl, approved: SVC_APPROVED }), /custom base URL/);
   assert.equal(seen.length, 0, "a refusal asked for no token and sent nothing");
 });
+
+test("a forwarded request is audited as one parseable JSON line on stdout by default, and through the sink when one is given", async () => {
+  const upstream = async (url) =>
+    String(url).startsWith("http://metadata.google.internal/")
+      ? reply(200, { access_token: "tok" })
+      : reply(200, { choices: [{ message: { content: "ok" } }] });
+
+  // The default sink: capture what reaches process.stdout.
+  const written = [];
+  const realWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    written.push(String(chunk));
+    return typeof rest.at(-1) === "function" ? rest.at(-1)() : true;
+  };
+  try {
+    const handle = createGatewayHandler({ project: "algorik-platform-dev", approved: SVC_APPROVED, fetchImpl: upstream });
+    assert.equal((await handle("POST", "/v1/chat", SVC_BODY())).status, 200);
+  } finally {
+    process.stdout.write = realWrite;
+  }
+  const lines = written.join("").split("\n").filter((l) => l.includes("model_gateway_request"));
+  assert.equal(lines.length, 1, "one audit line on stdout");
+  const record = JSON.parse(lines[0]);
+  assert.equal(record.event, "model_gateway_request");
+  assert.equal(record.decision, "forwarded");
+  assert.equal(record.upstream_status, 200);
+  assert.equal(record.model, "google/gemini-2.5-flash-lite");
+  assert.equal(typeof record.id, "string");
+
+  // A given sink receives the same record shape, and the default is not also written.
+  const sink = [];
+  written.length = 0;
+  process.stdout.write = (chunk) => {
+    written.push(String(chunk));
+    return true;
+  };
+  try {
+    const handle = createGatewayHandler({ project: "algorik-platform-dev", approved: SVC_APPROVED, fetchImpl: upstream, audit: (r) => sink.push(JSON.parse(JSON.stringify(r))) });
+    await handle("POST", "/v1/chat", SVC_BODY());
+  } finally {
+    process.stdout.write = realWrite;
+  }
+  assert.equal(sink.length, 1);
+  assert.deepEqual([sink[0].event, sink[0].decision, sink[0].upstream_status], ["model_gateway_request", "forwarded", 200]);
+  assert.ok(!written.join("").includes("model_gateway_request"), "a given sink replaces the default");
+});

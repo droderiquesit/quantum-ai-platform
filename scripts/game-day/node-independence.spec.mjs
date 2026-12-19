@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { brainReferences, check, modeFor, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
+import { brainReferences, joinedReferences, check, modeFor, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
 
 async function standInNode({ passes, halted = 0, expose = true }) {
   let n = 0;
@@ -180,4 +180,34 @@ test("a multi-line string literal is not cut at a slash-slash on its continuatio
   assert.equal(brainReferences('let s = "first line\n// QIP_BRAIN_URL\n";\nlet x = 1;').length, 1);
   assert.equal(brainReferences('let s = r#"first " line\n// QIP_BRAIN_URL\n"#;\nlet x = 1;').length, 1);
   assert.equal(brainReferences('let s = "a\nb";\n// QIP_BRAIN_URL').length, 0);
+});
+
+// Reader r92. Mutation: make joinedReferences return [] (disable the joined view).
+test("the scan sees a brain name split by concat or a line continuation", () => {
+  // Shapes the per-line scan reads as two harmless halves. The first three of each
+  // family split where the per-line ALIAS pattern still catches `BRAIN_URL`, so the
+  // premise is asserted on the shapes that dodge both per-line patterns.
+  const hidden = [
+    'const X: &str = concat!("QIP_DEEPBR", "AIN_URL");',
+    'const X: &str = concat!("QIP_FASTBR", "AIN_URL");',
+    'const X: &str = "QIP_DEEPBR\\\n    AIN_URL";',
+    'const X: &str = "QIP_FASTBR\\\n    AIN_URL";',
+  ];
+  const asked = [
+    'const X: &str = concat!("QIP_DEEP", "BRAIN_URL");',
+    'const X: &str = concat!("QIP_FAST", "BRAIN_URL");',
+    'const X: &str = "QIP_DEEP\\\n    BRAIN_URL";',
+    'const X: &str = "QIP_FAST\\\n    BRAIN_URL";',
+  ];
+  for (const shape of hidden) {
+    assert.equal(brainReferences(shape, "rust").length, 0, `premise: the per-line scan alone sees nothing in ${shape}`);
+    assert.ok(joinedReferences(shape).length >= 1, `the joined view sees ${shape}`);
+    assert.equal(judgeStatic({ "mesh.rs": shape })[0].ok, false);
+  }
+  for (const shape of asked) {
+    assert.ok(joinedReferences(shape).length >= 1, `the joined view sees ${shape}`);
+    assert.equal(judgeStatic({ "mesh.rs": shape })[0].ok, false);
+  }
+  assert.equal(joinedReferences('let a = concat!("qip", "_edge");\n// qip-deepbrain is not used').length, 0);
+  assert.equal(judgeStatic({ "mesh.rs": 'let a = concat!("qip", "_edge");' })[0].ok, true);
 });

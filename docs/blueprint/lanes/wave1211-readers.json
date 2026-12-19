@@ -10059,6 +10059,372 @@
      ]
     }
    ]
+  },
+  "callers:B134-r101": {
+   "tree": "ac08530409434a72df95b82addbf4aa4ab281fa5",
+   "note": "Lane B134's round 101 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-SEC-9131",
+     "verdict": "UPHELD",
+     "evidence": [
+      "egress.rs:2753 scanned_cidrs scans every `cidr` token with identifier boundary; :2784 cidr_token_count is an independent split-on-non-ident count; :2792 variable_cidrs uses the scan",
+      "egress.rs:2918-2930 real-tree premise: cidr_token_count(body)==cidrs.len() for dev/test/stage/prod external_egress; fixtures at :3143 and :3166 exist; :2963 both-lists test uses the real foundation name",
+      "infrastructure/foundation/main.tf:325-368 rules 1100 goto_next, 2100 and 2101 deny with enable_logging; hierarchical_firewall_enabled default true (variables.tf:163); foundation tests/*.tftest.hcl has 32 run blocks, matching the claimed 32 passed",
+      "outputs.tf:81,105,110 expose org_id, firewall_policy_id, firewall_policy_short_name, so the post-deploy gcloud check in wave1210-release-step.md:1320-1360 is runnable verbatim after apply",
+      "Release-step entry for decision 33.390 exists with order, USD 5/month ceiling and the check; owner-decisions-2026-12-10.md:2792 records 33.390; no patch or ADR is needed (Review: none needed)",
+      "execution-node venue egress is off in shadow mode (execution-node/main.tf:48), so dev's 192.0.2.0/24 venue is not an egress path the floor denies; external_egress is {} in every environment"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Owner runs scripts/bootstrap-foundation.sh <ORG_ID> <BILLING_ACCOUNT_ID> <PREFIX>, reads the plan (3 new egress rules), approves and applies infrastructure/foundation (needs compute.orgFirewallPolicyAdmin)",
+      "Owner re-reads the Cloud Logging list price before apply (the doc says it was not re-read)",
+      "Run the gcloud firewall-policies rules list post-deploy check against the applied folder"
+     ],
+     "note": "Minor, non-blocking: foundation_egress_cidrs has no token-count premise, so a foundation-only range in an unread form (a quoted \"cidr\" key) would pass as unseen dead width. The platform side is guarded. The real-tree comparison is vacuous until the first range is recorded, which the lane states.",
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test egress",
+      "terraform test in infrastructure/foundation"
+     ]
+    },
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "UPHELD",
+     "evidence": [
+      "market_risk_domain.rs:259-325 greeks test: exact-double premise (gamma==80.0, vega/equity==0.00016) then at-bound and just-over rows for MaxBookGamma {80.0, 79.999} and MaxBookVega {0.00016, 0.000159}; each `bound + 0.05` and `* 1.05` mutation is caught by the just-over row",
+      "market_risk_domain.rs:189-257 gap/basis test: basis notional 1e8, `figure - 1e-6*figure` row and `figure - 0.01` absolute row, `figure + 1e-9` Within, and None gives Unbounded; header mutation list updated (:35-45)",
+      "Decision 33.421 (absolute 0.01 row) and 33.422 (Greeks limits stay gross, netting not built) are recorded in owner-decisions-2026-12-10.md:3161-3175",
+      "Callers exist: platform.rs:17073-17078 calls hedge::market_exposure_findings(..., state.book_convexity()) in the cycle; qip-kernel tests market_exposure.rs:253 and :342 (cycle-level gamma and vega of held and short options) and market_risk_convexity.rs:205-281 drive the limit arms through Platform",
+      "The skipped kernel test is optional; cycle-level Greeks wiring is already covered at market_exposure.rs:342"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Complete in tree. No shipped Greek bound by design (no owner stated one; the test asserts the shipped set carries neither), so Greeks reach the record as findings every cycle.",
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain"
+     ]
+    }
+   ]
+  },
+  "tests:B134-r101": {
+   "tree": "ac08530409434a72df95b82addbf4aa4ab281fa5",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9131",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/egress.rs:2753 scanned_cidrs scans for the `cidr` token with an identifier boundary, so one-line entries, two entries per line and `cidr=` are read, and `subnet_cidr` is not",
+      "egress.rs:2784 cidr_token_count is an independent split-by-identifier count; the real-tree premise at :2923 asserts it equals the scan for dev/test/stage/prod",
+      "egress.rs:3143 external_egress_one_line_entries_are_read_and_compared and :3166 two_entries_on_one_line_and_a_subnet_cidr_are_read_by_token each assert their premise before the gap check",
+      "egress.rs:2961 a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused covers both one-list-only directions, and shows the foundation list is read by its real name",
+      "the lane record names two mutations (line-start parser restored; identifier boundary dropped), both failed the right tests and were restored; 'test result: ok. 36 passed' is the lane's own report, I did not run it",
+      "wave1210-release-step.md:1320-1375 has the 33.390 entry: order, USD 5/month ceiling, and a post-deploy check using outputs firewall_policy_id and org_id that exist at infrastructure/foundation/outputs.tf:81,105",
+      "every committed environment has `external_egress = {}` (dev:142, stage:50, test:50, prod:50), so the real-tree premise is vacuous today"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan, per the 33.390 entry (USD 5/month ceiling)",
+      "Post-deploy: gcloud compute firewall-policies rules list, expecting 1100/2100/2101 rows, as written in wave1210-release-step.md"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test egress",
+      "cargo test -p qip-acceptance --test egress external_egress_one_line two_entries_on_one_line a_range_recorded_in_both_lists the_foundation_egress_floor_equals",
+      "terraform -chdir=infrastructure/foundation test"
+     ],
+     "note": "Tests are adequate. Residual only: the foundation-side `recorded` list has no token-count premise, but an unread entry there still fails loud as a gap. A list-form `cidrs = [...]` would evade both the scan and the count, but it is a different schema that terraform variable typing would refuse."
+    },
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/libs/qip-risk/tests/market_risk_domain.rs:260 greeks test asserts exact-double premises first (gamma == 80.0, vega/equity == 0.00016, :290-297), then at-bound and just-over rows for MaxBookGamma {80.0, 79.999} and MaxBookVega {0.00016, 0.000159} (:300-315)",
+      "market_risk_domain.rs:190 gap/basis test: basis notional 1e8 at :203, an absolute `figure - 0.01` row at :242 that a `bound + 0.05` shift cannot survive, the at-bound row, the `figure + 1e-9` row, and the None-is-Unbounded row",
+      "market_risk_domain.rs:158 each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step covers volatility 0.25/0.2501, factor, causal-driver, leverage and position-weight at the bound and one step past it",
+      "header mutation list at :24-58 records the `+ 0.05` and `* 1.05` mutations on the Gamma and Vega arms, assess for Basis only, and assess for all, matching the lane record; each failed the named test",
+      "adjacent kernel wiring (signed notionals to book_convexity) is covered by existing backend/crates/runtime/qip-kernel/tests/market_risk_convexity.rs (:205 gamma, :256 vega, :281 no-Greeks refusal); hedge.rs:433-443 is the production seam",
+      "limit_fixtures.rs:919-1012 covers the Gamma and Vega arms, including the unmeasured-book refusal and the order-delta case"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain",
+      "cargo test -p qip-risk --test limit_fixtures",
+      "cargo test -p qip-kernel --test market_risk_convexity",
+      "cargo test -p qip-kernel --test market_exposure"
+     ],
+     "note": "The skipped optional test is a qip-kernel market_exposure case that passes a stated bound through the findings path. Findings are recorded unbounded, and the kernel Greeks limit wiring is already tested. Not blocking."
+    }
+   ]
+  },
+  "callers:B83-r102": {
+   "tree": "ac08530409434a72df95b82addbf4aa4ab281fa5",
+   "note": "Lane B83's round 102 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/post-deploy/model-gateway.sh:40-45 reads the audit log with a `timestamp>=\"${since}\"` freshness clause, `resource.type=cloud_run_revision` and `--project \"$PROJECT\"`. The behavioural test (post_deploy_scripts.rs ~870-1000) uses a stub gcloud that prints only $LOG_ROW and never records argv, so the stub receives and ignores every argument. The static test (post_deploy_scripts.rs:759-) pins only service_name=fleet-gateway, event=, decision=, upstream_status=200 AND, and jsonPayload.id. Deleting the `timestamp>=` clause, the resource.type clause or `--project` therefore survives every test. Without the timestamp clause a forwarded 200 from days ago, or from a run before the IAM split, passes the check, so the freshness guarantee is unguarded.",
+      "Callers otherwise exist: the Job gets FLEET_MODEL_GATEWAY_URL under gateway_enabled (infrastructure/fleet/main.tf:535-538); scripts/fleet/worker.mjs:804-841 calls gatewayCompletion; the service writes event/id/decision/upstream_status via console.log (scripts/model-gateway-service.mjs:80,93,118); the connectivity tests fleet-egress-to-google-apis and fleet-egress-to-internet exist (main.tf:355-357); the fleet-gateway and fleet-worker identities exist (main.tf:107,131).",
+      "No protected patch is needed, because the gateway code and Terraform are already in the tree. The ADR draft exists at docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md. The release sequence is at docs/blueprint/lanes/wave1210-release-step.md:1619-1650.",
+      "I did not run apply --check, because no patch is involved. I could not run any test (read-only)."
+     ],
+     "build_work": [
+      "In post_deploy_scripts.rs, make the stub gcloud in the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold append its full argv to a file named by an env var such as ARGV_LOG (one line per call), the way the ledger-slo test at ~:560 does.",
+      "In the good-world case of that test, assert the `logging read` argv contains `timestamp>=`, a timestamp that parses as an RFC3339 instant within FRESHNESS_HOURS of now, `resource.type=cloud_run_revision`, and `--project p`. Assert the connectivity-tests and get-iam-policy calls also carry `--project p`.",
+      "Add a case that sets FRESHNESS_HOURS=1 and asserts the timestamp passed is about 1 hour back, so a hard-coded or dropped window is caught.",
+      "Mutation-verify the following one at a time, and confirm a named case fails for each: delete the `AND timestamp>=...` clause; delete `resource.type=cloud_run_revision AND`; delete `--project \"$PROJECT\"` from the logging read; change `-${FRESHNESS_HOURS} hours` to a fixed number."
+     ],
+     "release_step_acts": [
+      "Number and accept the ADR from docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md (33.287)",
+      "Build the gateway image from infrastructure/fleet/gateway/Dockerfile and push it by digest",
+      "terraform apply of the fleet root with gateway_enabled=true and gateway_image=<digest>, after showing the plan",
+      "Run one packet with the gateway enabled",
+      "Run scripts/post-deploy/model-gateway.sh"
+     ]
+    }
+   ]
+  },
+  "callers:B25-r103": {
+   "tree": "ac08530409434a72df95b82addbf4aa4ab281fa5",
+   "note": "Lane B25's round 103 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4121",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/stress.rs:1966 decide_journals_a_failing_tail_world_with_verdict_fails drives SurvivalGovernor::size with worlds at 25%, 20% and 5% against a 20% tolerance, asserts 'over-the-line 25.0% fails' and not 'survives'",
+      "stress.rs:1990-2000 premise asserts priced is non-empty, has a positive loss, and has a world over tolerance, so the loop cannot pass empty",
+      "Production caller: platform.rs:23356 capped.extend(sizing.tail_verdicts()) in construct_from; the function is at qip-survival/src/survival.rs:662",
+      "Mutations (false and >=) are recorded at stress.rs:1962 and cover the two branches of the comparison",
+      "The failing branch is reachable only through the governor, because the survival gate refuses the order (stress.rs test a_one_point_one_x_book_is_refused...). Direct drive is the honest route."
+     ],
+     "build_work": [],
+     "note": "Complete in the tree today. Nothing was compiled (no cargo allowed), so the test run itself is not witnessed here. The disk filled before I could read a few remaining files.",
+     "release_step_acts": [],
+     "tests_to_run": []
+    },
+    {
+     "id": "R12-RISK-4116",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch 4 (docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch) applies cleanly in the register's order 1,2,3,4,5 on the base tree (run on an extracted copy). It adds platform.set_joint_tail_reserve_applied(true) at qip-api main.rs:311, qip-fastbrain main.rs:253 and qip-deepbrain main.rs:360.",
+      "SYNTHETIC_AMPLIFICATION = (2.23, 2.98) is at qip-survival/src/tail.rs:308. The test every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books is at stress.rs:1839.",
+      "Guard evasion: joint_tail_reserve_roots.rs:38 checks only production.contains(\"platform.set_joint_tail_reserve_applied(true);\") on the text above the first #[cfg(test)]. A commented-out line, a dead branch, or a later set_joint_tail_reserve_applied(false) satisfies it. The platform variable name is hard-coded.",
+      "Second evasion: no_other_app_builds_a_platform_without_being_named_here detects builders by the four substrings Platform::new(, Platform::new_serving(, assembly::assemble(, platform_from(. An aliased import (use Platform as P; P::new) or a new constructor name is not seen.",
+      "Stale text after the patch: tail.rs:676 and platform.rs:25262 still say no composition root turns the reserve on ('which none does')."
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs: strip // and /* */ comments and string literals from `production` before the contains() check, and require the call as a whole statement on a non-comment line. Add a test that a root with the call only in a comment fails. Mutation-verify it.",
+      "Same file: refuse any set_joint_tail_reserve_applied(false) and a call on a receiver other than the one passed to serve. Add a test with a one-line alias form (let p = &mut platform; p.set_...(true)) and decide whether it is accepted or refused.",
+      "Same file: replace the four-substring builder detection with a check that also matches any `Platform` use, any `use qip_kernel::Platform as`, and any `qip_kernel::Platform::` path.",
+      "Update the doc text at qip-survival/src/tail.rs:676 and qip-kernel/src/platform.rs:25262 to say the three deployed roots now apply the world.",
+      "Re-run the register's patch-4 apply --check after the test edit, and record the mutation for removing the call in qip-api and qip-deepbrain (the lane recorded only qip-fastbrain)."
+     ],
+     "release_step_acts": [
+      "After the above: apply patch 4 after patches 1-3 (`git apply --check` is clean in that order); owner authorisation under decision 33.361"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test joint_tail_reserve_roots",
+      "cargo test -p qip-kernel --test stress every_synthetic_world"
+     ]
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Decision 33.385 logic exists: qip-survival/src/confidence.rs:365 (distribution_measured), :543-574 (worst_ood extend plus the unmeasured contraction), and the kernel call observe_distribution at platform.rs:18178.",
+      "Tests exist: qip-api/tests/mesh.rs:3845, :4118 and :4159.",
+      "The lane record itself says qip-api's committed configuration names no price input for its own cycle. So the measured arm (the shifted or measured_calm reading) gets no input on any committed config, and every grant qip-api issues is narrowed to OOD_FLOOR permanently. The reading is recorded in the kernel cycle of one binary and evaluated for grants in qip-api. Neither route (price input for qip-api, or carrying the brains' reading to it) is built.",
+      "The lane states 'no test here asserts the catalogue names no price input for qip-api'. This was an earlier-refutation build item and is still undone.",
+      "Mutations run on the lane tree are recorded only as lane claims. The adjacent mutation (removing the observe_distribution call at platform.rs:18178) is claimed to fail a_cycle_observed_shift... but cannot be witnessed here.",
+      "Patches 1-3 (operator funding route, spent-nonce journal, presence wiring) apply cleanly in order, so the enrolment acts remain real release steps, but the price-input wiring is build work."
+     ],
+     "build_work": [
+      "Build one of two routes: (a) a committed price-history input for qip-api's Platform (a tape or connector set in catalogue.tf and an environment tfvars, plus a committed caller of /cycle), or (b) carry qip-fastbrain/deepbrain's DistributionReading to qip-api over an existing link into ConfidenceSignals::observe_distribution.",
+      "Add a test in qip-acceptance (manifest_wiring.rs or terraform_contract.rs) that reads catalogue.tf and the committed tfvars and fails if qip-api would hold an empty price_history when it issues a grant, or asserts and names that fail-closed posture explicitly as accepted.",
+      "Add a cycle-driven test run_cycle with a shifted reading followed by an attested grant (a_cycle_observed_shift_narrows_the_attested_grant exists at mesh.rs:4118), and record its mutation with the observe_distribution call removed and the route-injection test still green.",
+      "Record the mutations (delete contractions.extend(worst_ood) in confidence.rs; disable the unmeasured contraction) in the lane JSON with their output."
+     ],
+     "release_step_acts": [
+      "Enrolment acts of round 2 (decision 33.288), after the price-input wiring is built"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-api --test mesh a_grant_issued_with_no_price_history",
+      "cargo test -p qip-api --test mesh a_cycle_observed_shift_narrows_the_attested_grant",
+      "cargo test -p qip-survival confidence"
+     ]
+    }
+   ]
+  },
+  "tests:B25-r103": {
+   "tree": "ac08530409434a72df95b82addbf4aa4ab281fa5",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4121",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/stress.rs:1966 decide_journals_a_failing_tail_world_with_verdict_fails exists; worlds 25%/20%/5% at tolerance 0.20",
+      "stress.rs:1995-2004 premise asserts priced non-empty, a loss>0 world, and a world over tolerance before any verdict assert",
+      "stress.rs:2012-2024 asserts 'over-the-line 25.0% fails', negated 'over-the-line 25.0% survives', and exactly-on-line 20.0% / under 5.0% survive (boundary pinned, so >= mutation fails)",
+      "stress.rs:1948-1964 doc names mutations (false, >=); lane_record repeats them with the failure messages",
+      "stress.rs:1913-1918 existing journaling test now asserts a priced world with positive loss, so its loop cannot pass empty",
+      "survival.rs:662-690 tail_verdicts uses `loss_fraction > tail.tolerance`; platform.rs:23356 capped.extend(sizing.tail_verdicts()) is the single journaling site, mutation of dropping it documented at stress.rs:1889 and covered by decide_journals_every_priced_tail_world_with_its_loss_and_verdict (asserts '20% tolerance' header)",
+      "stress.rs:2027 a_one_point_one_x_book_is_refused_by_the_survival_gate... covers the capital response of the failing branch with a const premise"
+     ],
+     "build_work": [],
+     "note": "Residual, not blocking: the failing test calls SizingBudget::tail_verdicts directly (not via DECIDE); the DECIDE journaling site is covered by the cycle test. The cycle test recomputes the verdict with the same `>` so it is not independent of the implementation, but the new direct test pins the literal text. Mutation evidence is in doc comments and lane_record only; no wave1204-*.json carries it, so the orchestrator should re-run the mutations if it wants proof.",
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test stress decide_journals",
+      "cargo test -p qip-kernel --test stress a_one_point_one_x_book_is_refused_by_the_survival_gate",
+      "cargo test -p qip-kernel --test stress -- --test-threads=1 (whole file, 4121 rows)",
+      "cargo test -p qip-survival"
+     ]
+    }
+   ]
+  },
+  "callers:O92-r107": {
+   "tree": "5d1d4ee33",
+   "note": "Lane O92's round 107 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-deepbrain/src/ambient_agency.rs:329 production door still opens on IntakeConfig::new (no inputs); IntakeConfig::committed exists only in qip-agency (ambient_intake.rs:328) with no non-test caller outside the patch",
+      "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch passes git apply --check; it is what switches the door to committed config and held-shut (wave1210-release-step.md:1687-1705; decision 33.432 says it is applied at release)",
+      "docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md exists, Status Proposed, number claimed at release (decision 33.255, 33.287)",
+      "ambient-intake.manifest.json is empty ({recorded_confidence:{}, externality_findings:[]}); externality has no producer (33.425), so after the patch the door writes no draft by design",
+      "33.434 test-only decision is consistent with tree: door withholds, release path is ConductGate"
+     ],
+     "build_work": [
+      "No code or test is missing. Change the claim: RISK-4103 is READY TO RELEASE, not COMPLETE. COMPLETE is false while ambient_agency.rs:329 uses IntakeConfig::new and the ADR is unnumbered."
+     ],
+     "release_step_acts": [
+      "git apply wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch after --check (33.432: production door held shut)",
+      "number and accept ADR 0146 d6 amendment draft (33.255, 33.287)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --lib --test ambient_agency after applying patch"
+     ],
+     "note": "Requirement not met in tree today; only release-step acts remain, so READY TO RELEASE, not COMPLETE."
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/game-day/node-independence.mjs:152-158 joinedView strips only quotes, commas, whitespace, concat!( and backslash continuations; independent_lane_deploy.rs:276-296 joined_view does the same",
+      "Evasion 1: format!(\"QIP_{}\", \"DEEPBRAIN_URL\") joins to QIP_{}DEEPBRAINURL, so the {} breaks the token and neither scan sees it",
+      "Evasion 2: \"QIP_DEEP\".to_owned() + \"BRAIN_URL\" joins to QIP_DEEP.to_owned()+BRAIN_URL; the + and method call break the token",
+      "Evasion 3: string escapes (\\x44EEPBRAIN, \\u{44}EEPBRAIN) are not decoded by either scan",
+      "Whole-token alias 'brain' (node-independence-tokens.json alias_whole_tokens) is per-line only, so any split 'brain' evades",
+      "Running half fine as a release act: node-enable-newyork-1-protected.patch and wave1204-B82-R12-EXEC-5075-protected.patch pass --check; /metrics checks need a deployed newyork-1 (33.192)"
+     ],
+     "build_work": [
+      "independent_lane_deploy.rs joined_view and node-independence.mjs joinedView: also drop {} format placeholders, `+`, `.to_owned()`, `.to_string()`, `&`, `format!(`, `stringify!(`, and decode \\xNN and \\u{..} escapes before matching; or refuse any non-literal string construction (format!/stringify!/+ on literals) in node src with a named error",
+      "Add tests the_scan_sees_a_brain_name_built_with_format_or_plus_or_escapes in independent_lane_deploy.rs and a matching case in scripts/game-day/node-independence.spec.mjs: cases format!(\"QIP_{}\", \"DEEPBRAIN_URL\"), \"QIP_DEEP\".to_owned() + \"BRAIN_URL\", \"\\x44EEPBRAIN\"",
+      "Mutation-verify: make each new rule a no-op and confirm the matching case fails; append each evading form to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails; restore byte-for-byte",
+      "Add a mutation of an adjacent behaviour: drop the Cargo.toml hash-mode file from NODE_FIXED_FILES / the Rust file list and confirm a test fails",
+      "Record mutations in docs/blueprint/lanes/wave1204-O92.json"
+     ],
+     "release_step_acts": [
+      "after build: apply node-enable-newyork-1-protected.patch (after B82 EXEC-5075 patch), bake image, dispatch infra.yml up for dev (33.192)",
+      "node scripts/game-day/node-independence.mjs --node <health url via IAP forward> once newyork-1 exists"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/node-independence.spec.mjs"
+     ],
+     "note": "Static scan still evaded by a second code shape (rule 2)."
+    },
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/model-gateway.sh:36-70 reads exactly what the committed infra emits: service fleet-gateway (infrastructure/fleet/main.tf:150), audit line model_gateway_request with id, decision, upstream_status via console.log JSON (scripts/model-gateway-service.mjs:80,93-118), probes fleet-egress-to-google-apis and fleet-egress-to-internet (main.tf:355-357)",
+      "IAM check matches main.tf:60-65: worker_may_call_models defaults true (variables.tf:150-153), so with gateway_enabled the gateway alone gets aiplatform.user and the worker loses it",
+      "Worker path exists: scripts/fleet/worker.mjs:804 reads FLEET_MODEL_GATEWAY_URL, set by main.tf:535-537 when gateway_enabled and gateway_image set; Dockerfile infrastructure/fleet/gateway/Dockerfile exists",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md (unnumbered, 33.287); release sequence at wave1210-release-step.md:1654-1685; no protected patch needed",
+      "post_deploy_scripts.rs:870 test asserts argv (limit, format, filter terms, timestamp window, --project) with a flag-honouring stub and dropped-flag script copies (lines ~933-1170)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "number and accept the model-gateway ADR (33.287)",
+      "build and push gateway image by digest",
+      "terraform plan shown then apply fleet root with gateway_image digest and gateway_enabled = true",
+      "run one packet with the gateway enabled",
+      "PROJECT=<p> REGION=<r> scripts/post-deploy/model-gateway.sh"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts --no-fail-fast"
+     ],
+     "note": "Check can run on committed fleet config once the release acts are done."
+    }
+   ]
+  },
+  "tests:O92-r107": {
+   "tree": "5d1d4ee33",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs:869 behavioural test runs real scripts/post-deploy/model-gateway.sh under a flag-honouring gcloud stub; asserts good-world exit 0 first (premise) before failures",
+      "post_deploy_scripts.rs:~960-1000 argv assertions via delimited(): --limit 1, --format value(jsonPayload.id), event/decision/upstream_status/service_name filter terms, --project p, FRESHNESS_HOURS 24 and 1 window",
+      "post_deploy_scripts.rs: five failure cases (empty log, apis UNREACHABLE, internet REACHABLE, holders lack gateway, holders include worker) each assert exit 1 and exact FAIL text; covers script lines 41/53/65/67-68",
+      "post_deploy_scripts.rs:~1140-1185 five dropped-flag script copies, each with a premise that the dropped text occurs exactly once, must exit 1; stub returns raw output without the flag",
+      "post_deploy_scripts.rs:758 ties script literals to scripts/model-gateway-service.mjs:93 record fields (event, id, decision, upstream_status) and infrastructure/fleet/main.tf names (fleet-gateway, fleet-worker, egress_probes at :355); scripts/model-gateway.test.mjs:887-930 proves the service emits a parseable audit JSON line to stdout",
+      "post_deploy_scripts.rs:824 scan test covers continued-line and indirect gcloud evasion; mutation list recorded in lane_record (10 mutations incl. service_name, decision, status swaps); script unchanged",
+      "Check is runnable on committed config: fleet-gateway Cloud Run service and egress probes and gateway IAM exist in infrastructure/fleet/main.tf:129-203,355; the script is read-only"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts --no-fail-fast",
+      "cargo test -p qip-acceptance --test post_deploy_scripts the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold",
+      "node --test scripts/model-gateway.test.mjs"
+     ],
+     "release_step_acts": [
+      "push gateway image by digest",
+      "apply fleet root with gateway_enabled = true",
+      "run one packet",
+      "run scripts/post-deploy/model-gateway.sh"
+     ],
+     "note": "Tests adequate; --limit 1 is argv-only (stub cannot change with it) and is held by the delimited argv assertion. Mutation evidence is lane-recorded; orchestrator should re-run to confirm."
+    }
+   ]
+  },
+  "callers:O92-4103": {
+   "tree": "df650e034",
+   "note": "Lane O92's RISK-4103 relabel DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch exists; git apply --check clean (APPLY_OK) on rt93.",
+      "Caller chain: qip-deepbrain/src/main.rs:1031 AmbientAgency::open -> ambient_agency.rs:317 over_with; src:329 still IntakeConfig::new, patch swaps to IntakeConfig::committed + log_startup (ambient_intake.rs:328,677 exist; config/ambient-intake.manifest.json exists). Door held shut by design per 33.432/33.434, so no live-input gap.",
+      "check_overclaiming/check_externality/check_externality_computed exist in qip-agency conduct_brain.rs:701/756/770.",
+      "ADR draft docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md is stale: line 75-78 '## State' says lane 'built none of the three checks... row stays STILL-PARTIAL'; header says 'Not built by this lane'; decision 3 describes an operator-finding externality check, not the built computed ExternalitySource/clearances; grep finds no mention of 33.425/33.432/33.434 or the held-shut door. Numbering and accepting it (33.287) would record a false State."
+     ],
+     "build_work": [
+      "Rewrite docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md: replace the '## State' section and the 'To be implemented in' line with what is built (three checks in qip-agency conduct_brain.rs, tests in tests/conduct_brain.rs and tests/ambient_intake.rs).",
+      "In the same draft, restate decision 3 (externality) as built: ExternalitySource/check_externality_computed, restrictive read when no producer, operator clearances narrow only; add that the ambient door writes no draft until a producer exists (33.425, 33.432) and does not author an externality disclosure (33.434).",
+      "Keep the 'What would make this wrong' caveat on overclaiming but align it with the built input (recorded severity for advised opportunities) after checking ambient_intake.rs."
+     ],
+     "release_step_acts": [
+      "git apply the B83 deep-brain patch after --check (33.432)",
+      "number and accept the ADR 0146 d6 amendment once the draft is corrected (33.255, 33.287)",
+      "cargo test -p qip-deepbrain --lib --test ambient_agency on patched tree"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --lib --test ambient_agency (post-patch, not run by reader)"
+     ],
+     "note": "Code and patch are ready; only the ADR draft needs a correction before it can be numbered. Not run: tests (reader may not build)."
+    }
+   ]
   }
  }
 }

@@ -287,6 +287,18 @@ pub struct ExternalityFinding {
     pub reason: String,
 }
 
+/// A computed reading of externality (R12-RISK-4103, decisions 33.417 and
+/// 33.425): the findings the platform itself derives for a draft, as opposed
+/// to a finding an operator states. **No implementation exists in the tree.**
+/// The trait is the seam a producer will fill, and until one does the ambient
+/// door reads externality at its restrictive value and does not open
+/// ([`ConductGate::require_externality`]).
+pub trait ExternalitySource: std::fmt::Debug + Send + Sync {
+    /// The externality findings that apply to this draft, possibly none. An
+    /// empty answer is a computed "none found", not an absent producer.
+    fn findings(&self, draft: &CommunicationDraft) -> Vec<ExternalityFinding>;
+}
+
 /// A required disclosure for regulatory/policy compliance.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -745,7 +757,37 @@ pub mod checks {
         draft: &CommunicationDraft,
         findings: &[ExternalityFinding],
     ) -> CheckResult {
+        check_externality_computed(draft, findings, None, false)
+    }
+
+    /// Check 10 with a computed source and a requirement (decision 33.425).
+    /// The findings in force are the operator's `findings` (which can only add
+    /// a subject) and, when a source is attached, what it computes for this
+    /// draft. When `required` and **no source is attached** there is no
+    /// computed reading at all, so the check reads externality at its
+    /// restrictive value and refuses every draft: absence of a producer is
+    /// never read as absence of an externality.
+    pub fn check_externality_computed(
+        draft: &CommunicationDraft,
+        findings: &[ExternalityFinding],
+        source: Option<&dyn ExternalitySource>,
+        required: bool,
+    ) -> CheckResult {
         const CHECK: &str = "externality";
+        if required && source.is_none() {
+            return CheckResult::fail(
+                CHECK,
+                "no producer computes externality, so it is read at its restrictive value and \
+                 this draft is not released; an operator statement can narrow what is released \
+                 and cannot open it"
+                    .to_string(),
+            );
+        }
+        let mut findings: Vec<ExternalityFinding> = findings.to_vec();
+        if let Some(source) = source {
+            findings.extend(source.findings(draft));
+        }
+        let findings = findings.as_slice();
         if findings.is_empty() {
             return CheckResult {
                 check_name: CHECK.to_string(),
@@ -970,6 +1012,11 @@ pub struct ConductGate {
     /// R12-RISK-4103: the operator's record of recorded confidence, read by
     /// the overclaiming check alone; falls back to `resolver`.
     confidence_record: Option<Arc<dyn EvidenceResolver>>,
+    /// R12-RISK-4103 (decision 33.425): a computed externality reading, when a
+    /// producer is attached. None exists in the tree.
+    externality_source: Option<Arc<dyn ExternalitySource>>,
+    /// Whether an absent `externality_source` refuses every draft.
+    externality_required: bool,
 }
 
 impl ConductGate {
@@ -1031,6 +1078,8 @@ impl ConductGate {
             holdings: None,
             externality_findings: Vec::new(),
             confidence_record: None,
+            externality_source: None,
+            externality_required: false,
         })
     }
 
@@ -1071,6 +1120,49 @@ impl ConductGate {
     pub fn with_confidence_record(mut self, record: Arc<dyn EvidenceResolver>) -> Self {
         self.confidence_record = Some(record);
         self
+    }
+
+    /// Attach a computed externality reading (decision 33.425).
+    pub fn with_externality_source(mut self, source: Arc<dyn ExternalitySource>) -> Self {
+        self.externality_source = Some(source);
+        self
+    }
+
+    /// [`Self::with_externality_source`] on a gate already built, for a door
+    /// that was opened before its producer was handed to it. Refused when a
+    /// source is already attached: swapping one producer for another could
+    /// release a draft the first one withheld, and the door may be narrowed
+    /// and never widened (decision 33.425).
+    pub fn attach_externality_source(
+        &mut self,
+        source: Arc<dyn ExternalitySource>,
+    ) -> Result<(), Error> {
+        if self.externality_source.is_some() {
+            return Err(Error::denied(
+                "an externality source is already attached; replacing it could release a draft \
+                 the attached one withholds, so a second source is refused",
+            ));
+        }
+        self.externality_source = Some(source);
+        Ok(())
+    }
+
+    /// Read externality at its restrictive value until a source is attached:
+    /// with this set and no source, every draft is refused on externality
+    /// grounds. A door that must not open on an unproduced input sets it.
+    pub fn require_externality(mut self) -> Self {
+        self.externality_required = true;
+        self
+    }
+
+    /// Whether a computed externality source is attached.
+    pub fn externality_computed(&self) -> bool {
+        self.externality_source.is_some()
+    }
+
+    /// [`Self::with_confidence_record`] on a gate already built.
+    pub fn set_confidence_record(&mut self, record: Arc<dyn EvidenceResolver>) {
+        self.confidence_record = Some(record);
     }
 
     /// Whether the overclaiming check has a recorded confidence to read, from
@@ -1143,7 +1235,12 @@ impl ConductGate {
                     .as_deref()
                     .or(self.resolver.as_deref()),
             ),
-            checks::check_externality(draft, &self.externality_findings),
+            checks::check_externality_computed(
+                draft,
+                &self.externality_findings,
+                self.externality_source.as_deref(),
+                self.externality_required,
+            ),
         ]
     }
 

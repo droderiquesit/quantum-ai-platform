@@ -77,10 +77,12 @@ fn writes<'a>(template: &'a str, name: &str) -> Vec<(&'a str, &'a str)> {
 /// another row. Each is asserted to still be missing, so closing one fails
 /// this list and forces its removal rather than leaving a stale excuse.
 const KNOWN_GAPS: &[(&str, &str)] = &[
-    // Decision 33.138 / R12-FABRIC-9182 owns the partition count and the
-    // instance list; a value invented here would change which partition every
-    // key routes to on an existing data directory.
-    ("QIP_EVENT_FABRIC_PARTITIONS", "absent"),
+    // QIP_EVENT_FABRIC_PARTITIONS left this list in round 104 (decision
+    // 33.429): the template now writes the root's one P1 partition count, and
+    // `fabric_partitions` proves broker and ledger read that same count. A
+    // count invented here would change which partition every key routes to on
+    // an existing data directory, which is why it was a gap and not a default.
+    //
     // Written only when the module is given identities, yet required always:
     // a broker with none refuses to start. Decision 33.331 owns the producers.
     ("QIP_EVENT_FABRIC_IDENTITIES_FILE", "conditional"),

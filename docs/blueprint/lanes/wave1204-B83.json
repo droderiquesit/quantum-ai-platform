@@ -1333,6 +1333,76 @@
     ],
     "remaining": "The start-up log call in qip-deepbrain exists only in the patch, so no test drives the app's own log line; the lib test pins its content. An operator must state recorded_confidence and externality_findings for either check to fire in production.",
     "notes": "A finding subject makes any ambient draft naming it unsendable: the door's disclosures are fixed to internal_draft and cannot carry an externality disclosure. Most restrictive reading, kept."
+   },
+   "round_2026_12_19c": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Overclaiming now has a computed input on the committed door: advise copies AmbientSignal::severity_bp (qip-contracts ambient.rs) into AmbientOpportunity::recorded_severity_bp, attempt builds a ConfidenceRecord of that bound per evidence id, and the committed manifest can only lower it (min). With IntakeConfig::committed and nothing hand-built a priority above the recorded severity is withheld. Externality is OPEN: no computing source for an externality exists anywhere in the tree (grep -rli externalit backend/crates finds only qip-agency's own files), so findings come from the operator's manifest only, the committed manifest states none, and the start-up notice says so.",
+    "code": [
+     "qip-agency/src/ambient_intake.rs: recorded_severity_bp, per-draft ConfidenceRecord, manifest narrowing, startup_notices lists externality only",
+     "qip-agency/src/guard.rs, conduct_brain.rs: set_confidence_record",
+     "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (now src + tests: AmbientAgency::startup_notices and a test)"
+    ],
+    "tests": [
+     "tests/ambient_intake.rs: the_committed_configuration_alone_withholds_a_draft_claiming_more_than_the_signal_recorded; advise_records_the_signals_own_severity_whatever_priority_the_event_states; start-up and manifest tests updated",
+     "qip-deepbrain tests/ambient_agency.rs (in the patch): opening_the_ambient_agency_says_which_conduct_check_has_no_input",
+     "tests/conduct_brain.rs: renamed compliant_draft_passes_all_nine_checks, header says nine"
+    ],
+    "mutations": [
+     "bound = full scale; manifest relaxing with max; record not set; advise copying the event's priority (survived the first test, killed by the advise test); deep brain: log_startup removed -> app test failed"
+    ],
+    "caveat": "recorded_severity_bp is a public field set by advise; a hand-built opportunity can state any value, so the check catches a priority changed after advise and an advise defect, not a forger who sets both. Making it unforgeable needs a private field in qip-contracts' type, which this round did not touch.",
+    "release_step_acts": [
+     "git apply the extended deep brain patch (now two files); git apply --check clean; scratch worktree: qip-deepbrain --lib 281 passed, --test ambient_agency 12 passed, 0 failed"
+    ],
+    "remaining": "Externality has no computing source: either a producer is built (not in the tree) or an operator states findings. Unforgeable recorded severity. Apps patch not applied."
+   },
+   "round_2026_12_19d": {
+    "claim": "COMPLETE",
+    "reason": "Decision 33.425, on the computed input path of 33.417. (a) No externality producer exists in the tree, so AmbientIntake::open reads externality at its restrictive value: the gate's required mode refuses every draft when no ExternalitySource is attached, even with recorded confidence at the full scale and no operator finding. (b) An operator statement can only narrow: findings add subjects that withhold drafts naming them; an externality_clearances entry (a widening statement) makes the door refuse to open, by name. No producer was built (own row). Consequence to be read plainly: the production door, as the deep brain opens it, writes no draft until a producer is attached; the deep brain patch says so and its start-up notice says HELD SHUT.",
+    "code": [
+     "qip-agency/src/conduct_brain.rs: ExternalitySource, check_externality_computed, ConductGate::require_externality/with_externality_source",
+     "qip-agency/src/guard.rs: passthroughs",
+     "qip-agency/src/ambient_intake.rs: open (held shut), open_with_externality, ExternalityClearance, validate refuses clearances, startup notice",
+     "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (regenerated: over_with held shut, over_with_externality seam, tests attach a stand-in)"
+    ],
+    "tests": [
+     "ambient_intake.rs: the_door_is_held_shut_with_no_externality_producer_even_with_every_other_input_permissive (a); an_operator_statement_narrows_the_door_and_a_widening_one_is_refused (b); the_start_up_log_says_the_door_is_held_shut_until_externality_is_produced",
+     "qip-deepbrain (patch): opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced; the_production_ambient_door_writes_no_draft_while_no_producer_exists",
+     "existing ambient_intake and deepbrain tests re-pointed to attach a stand-in producer (NoneFound): their properties are not externality; the originals' assertions are unchanged"
+    ],
+    "mutations": [
+     "(a) default permissive (drop require_externality) -> (a) failed; gate ignoring required -> (a) failed",
+     "(b) accept a widening (clearance refusal removed) -> (b) failed; manifest silently dropping clearances -> (b) failed; computed finding ignored -> (b) failed; operator narrowing ignored -> (b) and two earlier externality tests failed",
+     "deep brain: log_startup removed -> held-shut test failed; over_with attaching a producer -> held-shut and no-draft tests failed"
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-agency --no-fail-fast",
+      "result": "ok: 35, 67, 22, 15, 24, 7, 5 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "clean; zero warnings"
+     },
+     {
+      "run": "qip-acceptance: the 17 suites that name qip-agency, the lane or the release step (agency_composite, ambient_effect_boundary, architecture, authority_paths, cas_leaf_evidence, crawler_egress_probe, identity_separation, independent_lane_deploy, infrastructure, lane_placement, order_placement_paths, phase_register, release_step_patches, release_step_series, runtime_reachability, tenant_foundation, untrusted_content)",
+      "result": "all ok, 0 failed; manifest_wiring not re-run this round (no change to what it reads) and the whole suite was not re-run"
+     },
+     {
+      "run": "deep brain patch in a scratch worktree",
+      "result": "git apply --check clean; qip-deepbrain --lib 281 passed, --test ambient_agency 13 passed, 0 failed"
+     },
+     {
+      "run": "check-secrets; check-dependencies",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ],
+    "release_step_acts": [
+     "git apply the regenerated deep brain patch only if a production door that writes no draft is wanted before a producer exists; registered in wave1210-release-step.md"
+    ],
+    "remaining": "",
+    "waits_on": "",
+    "notes": "The row's other clauses: overclaiming is computed (round 4); externality now closed restrictively. Disk reached 100% building the deep brain tests; I ran cargo clean on my own backend/target (57 GiB) and rebuilt. No other deletion."
    }
   },
   {
@@ -1490,6 +1560,47 @@
     "post_deploy_check": "scripts/post-deploy/model-gateway.sh",
     "remaining": "",
     "waits_on": "Deployment"
+   },
+   "round_2026_12_19c": {
+    "claim": "POST-DEPLOY-CHECK",
+    "reason": "Tests now execute the script: with a fake gcloud on PATH, the all-good world exits 0 (premise), and an empty audit read, google-apis UNREACHABLE, internet REACHABLE, holders without fleet-gateway and holders including fleet-worker each exit 1 with their FAIL text. The verb scan joins backslash-continued lines and a second test proves a write verb on a continued line is flagged; indirect invocation of gcloud (variable, alias, function, eval, nested shell, xargs, non-command-word) is refused. The gateway's default audit sink is pinned to stdout.",
+    "tests": [
+     "post_deploy_scripts.rs: the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold; the_gcloud_scan_sees_a_write_verb_on_a_continued_line_and_indirect_invocation; read-only test now scans joined commands and rejects indirect gcloud",
+     "model-gateway.test.mjs: a_forwarded_request_is_audited_as_one_parseable_JSON_line_on_stdout_by_default_and_through_the_sink_when_one_is_given"
+    ],
+    "mutations": [
+     "script: drop || fail on forwarded (case no forwarded request failed); invert probe comparison (the good-world premise failed); drop || fail on probe (google-apis case); drop || fail on gateway holder (holders lack gateway case); drop && fail on worker holder (holders include worker case)",
+     "scanner: line-by-line reading; xargs entry dropped: scan test failed",
+     "service: default sink to stderr and decision overwritten: audit test failed"
+    ],
+    "remaining": "",
+    "post_deploy_check": "scripts/post-deploy/model-gateway.sh"
+   },
+   "round_2026_12_19d": {
+    "claim": "POST-DEPLOY-CHECK",
+    "reason": "r91 callers lens: the stub gcloud now appends its full argv per call to ARGV_LOG, and the good-world case asserts what the script asked, not only what it did with the answers. logging read carries resource.type=cloud_run_revision, --project p and a `timestamp>=` clause whose instant parses as RFC3339 and lies 24h (+-120s) back; connectivity-tests describe (both probes) carry --project p; get-iam-policy is asked of project p (positional, directly after the verb). A FRESHNESS_HOURS=1 case asserts the instant is about an hour back, so a hard-coded or dropped window fails.",
+    "tests": [
+     "post_deploy_scripts.rs: the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold (argv assertions + FRESHNESS_HOURS=1 case); helper rfc3339_epoch_secs"
+    ],
+    "mutations": [
+     "delete the AND timestamp>= clause -> 'the logging read carries no `timestamp>=` clause' (good-world argv assertion)",
+     "delete resource.type=cloud_run_revision AND -> the default call's resource.type assertion",
+     "delete --project \"$PROJECT\" from the logging read -> the default call's `--project p` assertion",
+     "-${FRESHNESS_HOURS} hours -> -24 hours -> the FRESHNESS_HOURS=1 case ('must ask for an hour back, not 86400s')",
+     "extra: delete --project from a connectivity test -> its --project p assertion; get-iam-policy asked of another project -> the project-p assertion. All restored with cmp."
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test post_deploy_scripts",
+      "result": "test result: ok. 13 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy -p qip-acceptance --all-targets -- -D warnings; check-secrets",
+      "result": "clean; clean; nothing found"
+     }
+    ],
+    "remaining": "",
+    "post_deploy_check": "scripts/post-deploy/model-gateway.sh"
    }
   },
   {
@@ -1955,6 +2066,36 @@
   {
    "run": "./scripts/check-secrets.sh",
    "result": "secret scan: nothing found"
+  }
+ ],
+ "gates_round_2026_12_19c": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "Finished, zero warnings"
+  },
+  {
+   "run": "cargo test -p qip-agency --no-fail-fast",
+   "result": "ok: 35, 67, 20, 15, 24, 7, 5 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --test post_deploy_scripts --test manifest_wiring --test release_step_patches",
+   "result": "11 passed; 28 passed (492s); 45 passed; 0 failed. The whole acceptance suite was not re-run this round."
+  },
+  {
+   "run": "node --test scripts/model-gateway.test.mjs scripts/fleet/worker.test.mjs",
+   "result": "# pass 91 # fail 0"
+  },
+  {
+   "run": "deep brain patch in a scratch worktree",
+   "result": "git apply --check clean; qip-deepbrain --lib 281 passed, --test ambient_agency 12 passed, 0 failed"
+  },
+  {
+   "run": "check-secrets; check-dependencies",
+   "result": "nothing found; 42 third-party package(s), all permitted"
   }
  ]
 }
