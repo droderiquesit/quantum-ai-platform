@@ -705,6 +705,59 @@ run "three_brokers_admit_the_peak_one_survivor_carries_at_half" {
   }
 }
 
+# Reader r104: the same refusal at a different journal throughput, so a
+# broker-count factor in any spelling is caught by behaviour and not only by
+# the acceptance test's text. At 280 MiB/s half of one journal is 146,800,640
+# B/s: admitted at three brokers, and one byte more refused at three.
+#
+# Mutation (fired 2026-12-19): apply the broker count only above 140 MiB/s,
+# `* (var.journal_provisioned_throughput_mibps > 140 ? length(var.broker_internal_addresses) : 1)`,
+# which every 140 MiB/s run admits.
+# `three_brokers_at_280_mibps_are_refused_one_byte_over_half_a_journal`
+# fails with "Missing expected failure" (55 passed, 1 failed, 1 skipped).
+run "three_brokers_at_280_mibps_admit_half_a_journal" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second      = 146800640
+    journal_provisioned_throughput_mibps = 280
+    broker_internal_addresses            = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_instance_from_template.event_fabric_broker) == 3
+    error_message = "Three brokers at half of one 280 MiB/s journal did not plan three machines."
+  }
+}
+
+run "three_brokers_at_280_mibps_are_refused_one_byte_over_half_a_journal" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second      = 146800641
+    journal_provisioned_throughput_mibps = 280
+    broker_internal_addresses            = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
 run "no_broker_with_a_declared_catalogue_is_refused" {
   command = plan
 
