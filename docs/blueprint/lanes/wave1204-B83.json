@@ -1372,7 +1372,48 @@
    "deploy_step": "",
    "post_deploy_check": "",
    "remaining": "(1) qip_edge_halted{source=credential} gauge and halt need a new signed policy item (wire and signing-string change) per the ADR draft; (2) the centre producing PolicyPayload::acceptable_builds; (3) image.yml baking /etc/qip/build-identity: protected patch l1-risk-4101-build-set-protected.patch and its independent reader (33.254), not written.",
-   "waits_on": "A build lane for (1) and (2); the 33.254 reader for (3)."
+   "waits_on": "A build lane for (1) and (2); the 33.254 reader for (3).",
+   "round_2026_12_19b": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Round-1 defect fixed: provision.sh now writes /etc/qip/build-identity (SHA-256 of the installed qip-edge-node, 0444 root:root), cross-checks it against MANIFEST.sha256's single line for the binary (mismatch, absence or two lines stop the bake), and the post-install self-check compares it with the binary again. Without it every node baked from this tree failed at boot. The row's other clauses are open.",
+    "code": [
+     "infrastructure/images/execution-node/provision.sh",
+     "infrastructure/images/execution-node/README.md",
+     "docs/blueprint/lanes/wave1210-release-step.md (new RISK-4101 section)",
+     "backend/crates/tests/qip-acceptance/tests/infrastructure.rs"
+    ],
+    "tests": [
+     "infrastructure.rs: the_bake_writes_the_build_identity_from_the_installed_binary_before_its_self_check"
+    ],
+    "mutations": [
+     "drop the write; constant digest; skip the cross-check; drop the self-check comparison; mode 0644: each failed the test and was restored with cmp"
+    ],
+    "commands": [
+     {
+      "run": "snippet run in a sandbox (not the image)",
+      "result": "matching digest wrote a 0444 file; tampered binary stopped with 'is not the manifest's'; empty manifest stopped with 'does not carry exactly one line'"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure --test release_step_patches --test post_deploy_scripts --test cas_leaf_evidence --test crawler_egress_probe --test release_step_series",
+      "result": "198, 45, 9, 4, 12, 4 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "clean; zero warnings"
+     },
+     {
+      "run": "bash -n provision.sh",
+      "result": "ok; shellcheck not installed"
+     },
+     {
+      "run": "check-secrets; check-dependencies",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ],
+    "decisions_proposed": [],
+    "remaining": "(1) qip_edge_halted{source=credential} gauge and halt (new signed policy item); (2) the centre producing PolicyPayload::acceptable_builds; (3) the image.yml build-set protected patch and its independent reader (33.254); the bake has not been run, so the image path is proven by the test and a sandbox snippet only.",
+    "waits_on": "A build lane for (1),(2); the 33.254 reader for (3); a real bake for the image path."
+   }
   },
   {
    "id": "R12-SEC-9078",
