@@ -1403,6 +1403,30 @@
     "remaining": "",
     "waits_on": "",
     "notes": "The row's other clauses: overclaiming is computed (round 4); externality now closed restrictively. Disk reached 100% building the deep brain tests; I ran cargo clean on my own backend/target (57 GiB) and rebuilt. No other deletion."
+   },
+   "round_2026_12_19f": {
+    "claim": "COMPLETE (unchanged); the release patch re-cut",
+    "reason": "PR #355's failure was mine: round 5 held the door shut and I proved the patch in qip-deepbrain but did not re-run the deep brain tests against the qip-agency change (here, the app that calls the service). Integration bcb6dc24c fixed the tests (decision 33.437, AmbientIntake::attach_externality) and made the patch stale at tests/ambient_agency.rs:145. Re-cut on it: the src hunk unchanged; the duplicate NoneFound and the run()/a_draft_is_measured rewiring dropped; my two tests kept and rewritten to use the tree's attach_externality.",
+    "tests": [
+     "qip-deepbrain tests/ambient_agency.rs (in the patch): opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced; the_production_ambient_door_writes_no_draft_while_no_producer_exists"
+    ],
+    "mutations": [
+     "log_startup removed -> the opening test failed",
+     "over_with attaching a producer -> both tests failed"
+    ],
+    "commands": [
+     {
+      "run": "git apply --check on bcb6dc24c + merge (HEAD 1a9331d9)",
+      "result": "clean"
+     },
+     {
+      "run": "scratch worktree with the patch applied: cargo test -p qip-deepbrain --lib --test ambient_agency",
+      "result": "281 passed; 14 passed; 0 failed"
+     }
+    ],
+    "release_step_acts": [
+     "git apply the re-cut patch (wave1210-release-step.md updated: tests named, 281 and 14)"
+    ]
    }
   },
   {
@@ -1715,13 +1739,48 @@
     ],
     "remaining": "Slice 3: qip-kernel routing a fill on a created product to MarketFactory::settle_fill; then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
     "waits_on": "A qip-kernel lane; R12-EXEC-1169's deployed factory."
+   },
+   "round_2026_12_19f": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Slice 3, within the crates this round allowed (qip-kernel is B25's): MarketFactory::route_fills is the seam that takes the fills an order made on a product and routes them to the market's inventory. An uncreated product routes nothing (NotCreated), a sale routes nothing (BidSide), a fill id already routed is skipped (bounded memory, MAX_ROUTED_FILLS), the rest is settled through settle_fill, and the venue's resting ask depth is then read back: a venue still offering more than the inventory left is a journaled break and refused. With slice 2 the venue's depth and the factory's inventory now agree through the whole path. NOT done: nothing calls route_fills in production, because the caller that holds both the order manager's results and the factory is qip-kernel's Platform, which this lane may not edit; so the row's check ('a created-product fill reaches settle_fill') is met by a test through the seam and not by a deployed path. The factory stays off on every committed plan (R12-EXEC-1169). Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
+    "code": [
+     "qip-execution-engine/src/market_creation.rs: Routed, MAX_ROUTED_FILLS, MarketFactory::route_fills"
+    ],
+    "tests": [
+     "market_creation::tests::the_fills_of_an_order_on_a_created_product_are_routed_to_its_inventory_once (drives SimulatedBroker::submit, then route_fills: depth 30 to 18, inventory 40 to 28, idempotent, uncreated and sale route nothing)",
+     "market_creation::tests::a_venue_still_offering_more_than_the_inventory_left_is_a_journaled_break"
+    ],
+    "mutations": [
+     "settle_fill not called; no routed-id memory; sale routed to inventory; no offered-versus-left comparison; uncreated product not excluded: each failed a named test and was restored"
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-execution-engine -p qip-brokers --no-fail-fast",
+      "result": "284 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-deepbrain --no-fail-fast (the app that calls this service)",
+      "result": "547 passed across 37 targets; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy -p qip-execution-engine -p qip-brokers --all-targets -D warnings",
+      "result": "clean; zero warnings"
+     },
+     {
+      "run": "check-secrets; check-dependencies",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ],
+    "remaining": "A qip-kernel lane: Platform calls route_fills with each created-product submission's fills (the production caller), then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
+    "waits_on": "A qip-kernel lane (B25 holds qip-kernel this round); R12-EXEC-1169's deployed factory."
    }
   }
  ],
  "notes": [
   "Commit e4025a9's Co-Authored-By line names a model, which the brief forbids in commit messages. It was pushed before this was noticed and cannot be amended without a force-push; every later commit carries a plain Claude attribution.",
   "Round 2026-12-19: disk reached 0 free while building in a scratch worktree; the guard refused rm -rf of the worktree's target (outside the repo), so I ran cargo clean inside the worktree (own build output, 14 GiB then 4 GiB) and removed the worktree with git worktree remove. Nothing else was deleted. Also: the identity file is now written before the centre produces acceptable_builds, against ADR 0155 section 14's stated rollout order (consumer, producer, writer); harmless while nothing is produced (nothing narrows) but the manifest_wiring exemption that said so is gone.",
-  "Round 2026-12-19e: the disk reached 0 free twice (a full build of the workspace is ~58 GiB); I ran cargo clean on my own backend/target each time and set CARGO_PROFILE_DEV_DEBUG=0 for the remaining builds. Nothing else deleted."
+  "Round 2026-12-19e: the disk reached 0 free twice (a full build of the workspace is ~58 GiB); I ran cargo clean on my own backend/target each time and set CARGO_PROFILE_DEV_DEBUG=0 for the remaining builds. Nothing else deleted.",
+  "Round 2026-12-19f lesson, taken: after changing a service, run the tests of the apps that call it. Round 5 changed qip-agency and proved the deep brain only through the patch; the 9 qip-deepbrain tests it broke were found by CI. This round qip-deepbrain was run in full against the qip-execution-engine change."
  ],
  "passes": [
   "pass 1 at bf8876e2d; pass 2 after readers refuted RISK-4097 tests and SEC-9129, SEC-10055, SEC-9132 callers, worked under decisions 33.298, 33.300 and 33.301 as relayed by the orchestrator (not yet committed to owner-decisions-2026-12-10.md on this branch)",
@@ -2204,6 +2263,32 @@
   {
    "run": "cargo test -p qip-acceptance (46 targets naming execution/oms/conduct/order paths/vertical slices/performance)",
    "result": "431 passed; 0 failed. First run found 3 real failures (order_placement_paths needed a forwarding row; performance and vertical_slice_ship tripped the first draft of the default message allowance); fixed and re-run green. manifest_wiring and the whole suite were not run this round."
+  },
+  {
+   "run": "check-secrets; check-dependencies",
+   "result": "nothing found; 42 third-party package(s), all permitted"
+  }
+ ],
+ "gates_round_2026_12_19f": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy -p qip-execution-engine -p qip-brokers --all-targets -- -D warnings",
+   "result": "zero warnings"
+  },
+  {
+   "run": "cargo test -p qip-execution-engine -p qip-brokers --no-fail-fast",
+   "result": "284 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --no-fail-fast",
+   "result": "547 passed, 37 targets; 0 failed"
+  },
+  {
+   "run": "scratch worktree, patch applied: cargo test -p qip-deepbrain --lib --test ambient_agency",
+   "result": "281 and 14 passed; 0 failed"
   },
   {
    "run": "check-secrets; check-dependencies",

@@ -59,7 +59,7 @@
 //! same call — a check that only reported would be a market still quoting
 //! after its permission lapsed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use qip_core::error::{Error, Result};
 use qip_core::{Decimal, ObjectId, Timestamp};
@@ -68,6 +68,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::broker::ListingVenue;
 use crate::creation::{CreationAction, CreationAdmission, CreationPermissions, CreationRequest};
+use crate::order::{Fill, Side};
 
 /// The most markets one factory will hold, live or withdrawn. A bound, not a
 /// target: the journal is drained, and the market table is what the monitor
@@ -409,6 +410,28 @@ pub struct ValidityFinding {
     pub failure: ValidityFailure,
 }
 
+/// How many fill ids the factory remembers having routed, so that handing it
+/// the same fills twice debits once. Bounded, as every working set here is;
+/// a fill older than this many routed fills could be debited a second time,
+/// which is why the venue's own fill ids, which only increase, are what a
+/// caller routes.
+pub const MAX_ROUTED_FILLS: usize = 16_384;
+
+/// What [`MarketFactory::route_fills`] did with a batch of fills.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Routed {
+    /// A product this factory did not create: nothing here carries inventory
+    /// for it and the fills are not this factory's to settle.
+    NotCreated,
+    /// Fills on the bid side (a sale into the market's bids). Inventory is
+    /// only ever debited, so nothing moved.
+    BidSide,
+    /// Every fill had been routed already, or there were none: nothing moved.
+    Nothing,
+    /// `quantity` was debited from the market's inventory, leaving `left`.
+    Debited { quantity: Decimal, left: Decimal },
+}
+
 /// The Market Factory, bound to one simulated venue.
 #[derive(Clone, Debug)]
 pub struct MarketFactory {
@@ -416,6 +439,9 @@ pub struct MarketFactory {
     markets: BTreeMap<String, CreatedMarket>,
     journal: Vec<FactoryRecord>,
     sequence: u64,
+    /// The fill ids already routed, oldest first, beside their index.
+    routed_order: VecDeque<String>,
+    routed: BTreeSet<String>,
 }
 
 impl MarketFactory {
@@ -428,6 +454,8 @@ impl MarketFactory {
             markets: BTreeMap::new(),
             journal: Vec::new(),
             sequence: 0,
+            routed_order: VecDeque::new(),
+            routed: BTreeSet::new(),
         })
     }
 
@@ -600,6 +628,89 @@ impl MarketFactory {
             now,
         );
         Ok(())
+    }
+
+    /// Route the fills an order made on `product` to the market's inventory
+    /// (R12-EXEC-5080 slice 3, owner decision 13 of 2026-11-29): the seam a
+    /// caller that holds both the order manager's results and this factory
+    /// hands each submission's fills to, instead of settling by hand.
+    ///
+    /// * A product this factory did not create is [`Routed::NotCreated`] and
+    ///   untouched: only a created product carries inventory.
+    /// * Fills on the bid side (`side` is a sale) debit nothing: inventory is
+    ///   only ever debited, by what counterparties bought from the asks.
+    /// * A fill id already routed is skipped, so the same submission handed
+    ///   over twice debits once.
+    /// * What remains is the sum of the new fills' quantities, settled through
+    ///   [`Self::settle_fill`] (which refuses and journals one beyond the
+    ///   inventory as a break).
+    /// * Afterwards the venue's own resting ask depth is read back, and a
+    ///   venue offering more than the inventory left is a break too, journaled
+    ///   and refused: the failure slice 2 closes from the venue's side (a fill
+    ///   consumes the depth it takes) is checked here from the factory's.
+    pub fn route_fills(
+        &mut self,
+        product: &str,
+        side: Side,
+        fills: &[Fill],
+        venue: &mut dyn ListingVenue,
+        now: Timestamp,
+    ) -> Result<Routed> {
+        self.bound_to(venue)?;
+        if !self.markets.contains_key(product) {
+            return Ok(Routed::NotCreated);
+        }
+        if side == Side::Sell {
+            return Ok(Routed::BidSide);
+        }
+        let mut quantity = Decimal::ZERO;
+        let mut fresh: Vec<String> = Vec::new();
+        for fill in fills {
+            let id = fill.fill_id.as_str().to_string();
+            if self.routed.contains(&id) || fresh.contains(&id) {
+                continue;
+            }
+            quantity = quantity
+                .checked_add(fill.quantity)
+                .ok_or_else(|| Error::numeric("the fills' quantities overflowed"))?;
+            fresh.push(id);
+        }
+        if !quantity.is_positive() {
+            return Ok(Routed::Nothing);
+        }
+        let left = self.settle_fill(product, quantity, venue, now)?;
+        for id in fresh {
+            if self.routed_order.len() >= MAX_ROUTED_FILLS
+                && let Some(oldest) = self.routed_order.pop_front()
+            {
+                self.routed.remove(&oldest);
+            }
+            self.routed.insert(id.clone());
+            self.routed_order.push_back(id);
+        }
+        let offered: Decimal = venue
+            .listed_book(product)
+            .map(|book| book.asks.iter().map(|level| level.size).sum())
+            .unwrap_or(Decimal::ZERO);
+        if offered > left {
+            if let Some(rule) = self.markets.get(product).map(|market| market.rule.clone()) {
+                self.record(
+                    product,
+                    FactoryAction::Broken,
+                    format!(
+                        "the venue still offers {offered} on the ask side with {left} of inventory                          left; refused as a break"
+                    ),
+                    Vec::new(),
+                    rule,
+                    now,
+                );
+            }
+            return Err(Error::denied(format!(
+                "{} offers {offered} of {product} on the ask side with only {left} of inventory                  left; a venue offering stock the market does not hold is a break",
+                self.venue
+            )));
+        }
+        Ok(Routed::Debited { quantity, left })
     }
 
     /// Settle a fill on a created product against its inventory, answering
@@ -1354,6 +1465,129 @@ mod tests {
             before,
             "settling a fill changed the resting ask side; depth is never re-listed and the ask \
              side is withdrawn only at zero"
+        );
+        Ok(())
+    }
+
+    fn buy(id: &str, product: &str, quantity: &str) -> crate::order::Order {
+        crate::order::Order::new(
+            qip_core::ids::OrderId::from_string(id),
+            ObjectId::from_string(product),
+            Side::Buy,
+            d(quantity),
+            crate::order::OrderType::Market,
+            d("100"),
+            "prop-route",
+            vec!["hyp-route".to_string()],
+            "route",
+            at(),
+        )
+    }
+
+    fn depth(broker: &SimulatedBroker) -> Decimal {
+        asks(broker).iter().map(|level| level.size).sum()
+    }
+
+    /// R12-EXEC-5080 slice 3: the fills an order made on a created product
+    /// are routed to the market's inventory, once, and the venue's depth
+    /// (consumed by slice 2) and the factory's inventory then agree. Premise
+    /// first: an uncreated product and a sale route nothing.
+    ///
+    /// Mutations: delete the `settle_fill` call - the debit assertion fails;
+    /// delete the routed-id memory - the second routing of the same fills
+    /// debits twice and the idempotence assertion fails; route a sale to the
+    /// inventory - the bid-side assertion fails.
+    #[test]
+    fn the_fills_of_an_order_on_a_created_product_are_routed_to_its_inventory_once() -> Result<()> {
+        use crate::broker::Broker;
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = seeded(&mut broker, "40")?;
+        let order = buy("route-1", PRODUCT, "12");
+        let fills = broker.submit(&order, at())?;
+        let filled: Decimal = fills.iter().map(|f| f.quantity).sum();
+        assert_eq!(filled, d("12"), "premise: the venue filled the order");
+        assert_eq!(
+            depth(&broker),
+            d("18"),
+            "premise: slice 2 consumed 12 of the 30 resting"
+        );
+
+        // An uncreated product and a sale route nothing.
+        assert_eq!(
+            factory.route_fills("OTHER/USD", Side::Buy, &fills, &mut broker, at())?,
+            Routed::NotCreated
+        );
+        assert_eq!(
+            factory.route_fills(PRODUCT, Side::Sell, &fills, &mut broker, at())?,
+            Routed::BidSide
+        );
+        assert_eq!(
+            factory.market(PRODUCT).map(|m| m.inventory),
+            Some(d("40")),
+            "premise: nothing debited yet"
+        );
+
+        let routed = factory.route_fills(PRODUCT, Side::Buy, &fills, &mut broker, at())?;
+        assert_eq!(
+            routed,
+            Routed::Debited {
+                quantity: d("12"),
+                left: d("28")
+            }
+        );
+        assert_eq!(factory.market(PRODUCT).map(|m| m.inventory), Some(d("28")));
+        assert!(
+            depth(&broker) <= d("28"),
+            "the venue offers no more than the market holds"
+        );
+
+        // The same fills handed over again debit nothing.
+        assert_eq!(
+            factory.route_fills(PRODUCT, Side::Buy, &fills, &mut broker, at())?,
+            Routed::Nothing
+        );
+        assert_eq!(
+            factory.market(PRODUCT).map(|m| m.inventory),
+            Some(d("28")),
+            "debited twice"
+        );
+        assert_eq!(actions(&mut factory), vec![FactoryAction::Debited]);
+        Ok(())
+    }
+
+    /// A venue that did not consume what it sold (depth still resting beyond
+    /// the inventory left) is a break, journaled and refused. Built by routing
+    /// a fill the venue never made: the depth stays at 30 while the inventory
+    /// goes to 28.
+    ///
+    /// Mutation: delete the offered-versus-left comparison - the refusal
+    /// assertion fails.
+    #[test]
+    fn a_venue_still_offering_more_than_the_inventory_left_is_a_journaled_break() -> Result<()> {
+        use crate::broker::Broker;
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 7);
+        let mut factory = seeded(&mut broker, "40")?;
+        // Fills for a different order than any the venue took, so the venue's
+        // book is untouched.
+        let mut other = SimulatedBroker::new(SimulationSettings::frictionless(), 9);
+        let fills = other.submit(&buy("phantom", "ELSEWHERE/USD", "12"), at())?;
+        assert_eq!(
+            depth(&broker),
+            d("30"),
+            "premise: the venue's depth is whole"
+        );
+        let refused = factory
+            .route_fills(PRODUCT, Side::Buy, &fills, &mut broker, at())
+            .expect_err("the venue offers more than the inventory left");
+        assert!(
+            refused.message().contains("offers 30"),
+            "{}",
+            refused.message()
+        );
+        assert_eq!(
+            actions(&mut factory),
+            vec![FactoryAction::Debited, FactoryAction::Broken],
+            "the debit stands and the break is journaled"
         );
         Ok(())
     }
