@@ -103,6 +103,9 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
         }
+        // R12-SEC-9064 (decision 33.391): the dev tfvars line sets a variable
+        // the root patch declares, so it applies after it.
+        "wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch" => Some(&[SCOUT_VPC]),
         _ => None,
     }
 }
@@ -6882,4 +6885,57 @@ fn the_scout_vpc_patch_declares_one_default_off_variable_and_wires_it_to_the_net
             "{environment} sets scout_vpc_enabled before the owner decided to"
         );
     }
+}
+
+const SCOUT_VPC_TFVARS: &str =
+    "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch";
+
+/// R12-SEC-9064 (decision 33.391), round 3: dev is the one environment applied
+/// and the tfvars patch is what turns its scout VPC on. After the root patch
+/// and this one, dev's tfvars set `scout_vpc_enabled = true` exactly once, and
+/// no other environment sets it; the committed tree sets it nowhere, so the
+/// post-deploy check cannot run before the release step applies both. This
+/// holds the patched dev tfvars, which is what the check is about, and not the
+/// tree, in which the line is absent by design.
+///
+/// Mutations, each failing here: drop the line from the tfvars patch; make it
+/// `= false`; apply it to the test environment's file instead of dev's.
+#[test]
+fn the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_patch() {
+    let order =
+        perimeter_predecessors("wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch")
+            .expect("the tfvars patch has its predecessor registered");
+    assert_eq!(
+        order,
+        &[SCOUT_VPC],
+        "the tfvars patch follows the root patch"
+    );
+
+    let release = Scratch::applying(&[SCOUT_VPC, SCOUT_VPC_TFVARS]);
+    let patched_lines = |environment: &str| -> Vec<String> {
+        release
+            .read(&format!(
+                "infrastructure/environments/{environment}/terraform.tfvars"
+            ))
+            .lines()
+            .map(|line| line.trim().to_string())
+            .filter(|line| line.starts_with("scout_vpc_enabled"))
+            .collect()
+    };
+    assert_eq!(
+        patched_lines("dev"),
+        vec!["scout_vpc_enabled = true".to_string()],
+        "the patched dev tfvars do not set scout_vpc_enabled = true exactly once"
+    );
+    for environment in ["test", "stage", "prod"] {
+        assert!(
+            patched_lines(environment).is_empty(),
+            "{environment} sets scout_vpc_enabled; only dev is applied and only dev turns it on"
+        );
+    }
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables.contains("variable \"scout_vpc_enabled\""),
+        "premise: the root patch declares the variable the tfvars line sets"
+    );
 }
