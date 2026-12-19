@@ -639,3 +639,50 @@ run "a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom" {
 
   expect_failures = [var.sustained_peak_bytes_per_second]
 }
+
+# Decision 33.471: the headroom is per broker. A peak of 100,000,000 B/s is
+# 200,000,000 against one broker's 146,800,640 B/s (140 MiB/s) and is refused;
+# the same catalogue spread over three brokers is 66,666,667 B/s each, under
+# half, and admitted. No broker at all is refused while the catalogue declares
+# streams.
+run "one_broker_cannot_carry_a_peak_three_brokers_share" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 100000000
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "the_same_peak_over_three_brokers_is_admitted" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 100000000
+    broker_internal_addresses       = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_instance_from_template.event_fabric_broker) == 3
+    error_message = "Three brokers sharing a peak one cannot carry did not plan three machines."
+  }
+}
+
+run "no_broker_with_a_declared_catalogue_is_refused" {
+  command = plan
+
+  variables {
+    broker_internal_addresses = []
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}

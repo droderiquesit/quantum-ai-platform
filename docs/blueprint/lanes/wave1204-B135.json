@@ -816,5 +816,25 @@
       "4_rebind": "conflicts with 33.453/5014 as built: the shipper ships fill OutcomeRecords at P1; rebinding to a p2_market_journal operations stream changes class and needs a second ledgerd consumer; asked the orchestrator which is meant",
       "5_post_deploy_check": "depends on a producer reaching the ledger on dev config (item 2)"
     }
+  },
+  "round9": {
+    "rows": {
+      "R12-FABRIC-9182": {
+        "claim": "STILL-PARTIAL",
+        "detail": "per-broker headroom (33.471) built and pinned; Terraform not run by this lane"
+      },
+      "R12-LEDGER-5014": {
+        "claim": "POST-DEPLOY-CHECK",
+        "detail": "node URL arrives via existing node-enable+broker+token+Reflex patches; test holds the composition; exit 3 is a failed release check once the node runs"
+      },
+      "R12-LEDGER-5018": {
+        "claim": "STILL-PARTIAL",
+        "detail": "manifest patch not written: see report; manifests already use Direct VPC egress ALL_TRAFFIC, gitops services are manifests not modules/cloudrun resources"
+      }
+    },
+    "mutations": [
+      "broker-count factor dropped from the headroom condition: acceptance pin failed",
+      "Reflex patch dropped from sequence: node-URL test failed; template guard inverted: node-URL test failed"
+    ]
   }
 }

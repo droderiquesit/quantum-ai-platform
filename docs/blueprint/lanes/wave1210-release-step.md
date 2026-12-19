@@ -2357,3 +2357,8 @@ marker, `locals` included; every call that observes records into
 `platform` in qip-api sources, with the one feed route allowed by file, method
 and the `feed.sense(` that precedes it). Adding a price input to a `locals`
 map merged into the api entry now fails; before, it passed.
+
+## Lane B135 round 9 (decisions 33.471, 33.472)
+
+- **9182 (33.471):** the broker module divides the sustained peak by the declared broker count and holds one broker's share to 50% of the journal throughput; a count of zero is refused while the catalogue declares streams; three brokers are not required. tftest: one broker refused at a 100 MB/s peak, the same catalogue admitted at three, empty addresses refused. Terraform was not run by this lane.
+- **5014 (33.472):** no start-up template patch is needed. The execution node's template already writes `QIP_FABRIC_URL` whenever `fabric_url` is non-empty, and the root derives it from the broker's Reflex interface plus `execution_nodes_enabled`; both arrive with the node-enable patch, the broker patch, the token patch and the Reflex patch, in that order. `release_step_patches::the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applied` holds it. Once the node runs, the lineage check's exit 3 ("ledger booked no fills") is a failed release check, not an unmeasured one.
