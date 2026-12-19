@@ -8431,3 +8431,96 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
         "the provenance acts are not notes, flag patch, infra.yml up, deploy: {order:?}"
     );
 }
+
+/// Whether `line` names `reference` as a whole token: the character after it,
+/// if any, is not one an identifier continues with. `var.kms_protection_level`
+/// must not be found inside a longer name such as `var.kms_protection_levels`.
+fn names_token(line: &str, reference: &str) -> bool {
+    line.match_indices(reference).any(|(at, _)| {
+        line[at + reference.len()..]
+            .chars()
+            .next()
+            .is_none_or(|next| !(next.is_ascii_alphanumeric() || next == '_'))
+    })
+}
+
+/// The KMS split (`l6-sec-10053`) removes the root's single
+/// `kms_protection_level` and declares one variable per key class in its
+/// place, so any root file still naming the removed variable after the patch
+/// is a plan error at the release step. This has happened once:
+/// `module "scc"` was added on 2026-12-11 with
+/// `kms_protection_level = var.kms_protection_level`, after the patch was
+/// written. The patch still applied cleanly and left the root failing
+/// `terraform validate` with "Reference to undeclared input variable".
+/// Applying is not validating, so every root `.tf` file is read here, whether
+/// the patch touches it or not.
+///
+/// Mutation, restored byte for byte (2026-12-19): the patch as it stood before
+/// `8e9f6f9dc`, which left `module "scc"` naming the removed variable, fails
+/// this test.
+#[test]
+fn the_kms_split_leaves_no_root_reference_to_the_variable_it_removes() {
+    let release = Scratch::applying(&[BUNDLE_DATE, KMS_SPLIT]);
+
+    // Premise: the patched root no longer declares the variable, so a
+    // remaining reference is an error rather than a style point.
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        !variables
+            .lines()
+            .any(|line| code(line) == "variable \"kms_protection_level\" {"),
+        "premise: the KMS split removes the root's kms_protection_level declaration"
+    );
+
+    let root = repository_root().join("infrastructure/terraform");
+    let mut files: Vec<String> = std::fs::read_dir(&root)
+        .expect("read the Terraform root")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            name.ends_with(".tf").then_some(name)
+        })
+        .collect();
+    files.sort();
+    // Premise: the walk reads the root, not an empty or wrong directory.
+    assert!(
+        files.len() > 10 && files.iter().any(|file| file == "main.tf"),
+        "premise: the walk finds the root's .tf files, main.tf among them; found {files:?}"
+    );
+
+    let stale: Vec<&String> = files
+        .iter()
+        .filter(|file| {
+            release
+                .read(&format!("infrastructure/terraform/{file}"))
+                .lines()
+                .any(|line| names_token(&code(line), "var.kms_protection_level"))
+        })
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "after the KMS split these root files still name var.kms_protection_level, which the \
+         patch removes, so the release step leaves a root that fails to validate: {stale:?}"
+    );
+}
+
+/// Mutation, restored byte for byte (2026-12-19): `names_token` reduced to
+/// `line.contains(reference)` fails this test on `var.kms_protection_levels`.
+#[test]
+fn the_token_match_does_not_find_a_reference_inside_a_longer_name() {
+    assert!(names_token(
+        "kms_protection_level = var.kms_protection_level",
+        "var.kms_protection_level"
+    ));
+    assert!(names_token(
+        "x = [var.kms_protection_level]",
+        "var.kms_protection_level"
+    ));
+    assert!(!names_token(
+        "x = var.kms_protection_levels",
+        "var.kms_protection_level"
+    ));
+    assert!(!names_token(
+        "x = var.kms_protection_level_hsm",
+        "var.kms_protection_level"
+    ));
+}
