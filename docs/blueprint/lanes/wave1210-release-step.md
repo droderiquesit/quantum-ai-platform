@@ -1917,15 +1917,25 @@ fails if one is missing here.
       stages once the control plane is resumed (ADR 0093 suspension, decision
       33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
       the patches.
-   7. Not done by any step above: turning private egress on, and moving the
-      build's base image onto the remote. Moving it is
+   7. Not a lane act, after the dev deploy of step 5 shows the image id still
+      agrees: moving the build's base image onto the remote is
       `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch`
       (the Dockerfile gains `ARG BASE_REGISTRY`, empty by default, and the
       `build_pool_sources` ratchet drops its entry), then setting that argument
-      in the build environment, a release act because a build must first show
-      the image id still agrees. The switch itself is a tfvars line a person
-      writes in a later reviewed patch. Before it, show that the pool's
-      internet traffic traverses the Engineering VPC at all.
+      in the build environment.
+   8. Private egress (decision 33.469), ordered after the flip of step 3:
+      apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch`
+      (dev's `cloud_build_private_pool_private_egress = true`, and the
+      `build_pool_flip` suite's second test), `infra.yml` `up` for dev with the
+      plan shown first, and then a pool build. Whether the pool's traffic
+      traverses the Engineering VPC at all, so that the egress rules govern it,
+      is unshown; the build's log is the evidence. Read it with
+      `BUILD_ID=<the first pool build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-crates-fetch.sh`
+      (or `LOG_FILE=<saved log>`). It prints `UNMEASURED` and exits 0 before
+      any pool build and for a fully cached one, fails always on a network
+      error, and under `REQUIRE=1` (set it for the first uncached build) fails
+      unless the log shows the crates index updated and crates fetched. Before
+      the switch is applied the check is not run.
 9. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch`
    (decision 33.460; workflow sequence, after the 9112 patch): a deploy.yml step
    that fails an image built on the runner while dev's tfvars require the

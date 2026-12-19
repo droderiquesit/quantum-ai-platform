@@ -987,10 +987,17 @@
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
     "apply wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after the 9112 patch) with the flip",
     "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest",
-    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees"
+    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees",
+    "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch after the flip (decision 33.469), infra.yml up, then a pool build read with scripts/post-deploy/pool-crates-fetch.sh (release step 8.8)"
    ],
    "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
-   "waits_on": "the owner's ceiling and release step"
+   "waits_on": "the owner's ceiling and release step",
+   "round9_followup": {
+    "fix": "the runner-build refusal no longer fires when steps.build was skipped (promotion to a later environment, rerun of an existing digest); new test evaluates the build and refusal conditions together; three mutations failed and were restored",
+    "private_egress_on": "protected dev tfvars patch ordered after the flip, build_pool_flip's second test now holds dev true and the rest false; four mutations failed and were restored",
+    "post_deploy": "scripts/post-deploy/pool-crates-fetch.sh: UNMEASURED exit 0 before any pool build or for a cached one, exit 1 under REQUIRE=1, always fails on a network error; three mutations failed and were restored; named in release step 8.8 (the orchestrator called it 8.7; item 7 was already taken)",
+    "cost": "deploy brief 33.147 line: pool ceiling $650 a month (30 deploys, ten builds, 90 min cap, $0.024 a minute), about $110 expected, remote under $1; cited to Google's two pricing pages, read 2026-12-19"
+   }
   },
   {
    "id": "R12-CICD-8008",
