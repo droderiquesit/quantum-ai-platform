@@ -68,6 +68,7 @@ use qip_core::Clock;
 use qip_core::error::{Error, Result};
 use qip_core::sha256_hex;
 use qip_events::event_fabric::bindings;
+use qip_events::event_fabric::catalogue::{Catalogue, Permission};
 use qip_events::event_fabric::codec::{Batch, Record};
 use qip_events::event_fabric::envelope::{FabricContext, FabricEnvelope};
 use qip_events::event_fabric::policy::QosClass;
@@ -94,6 +95,15 @@ pub const FABRIC_URL_VARIABLE: &str = "QIP_FABRIC_URL";
 pub const FABRIC_TOKEN_VARIABLE: &str = "QIP_FABRIC_TOKEN";
 /// The partition the desk's chain is produced to.
 pub const FABRIC_PARTITION_VARIABLE: &str = "QIP_FABRIC_PARTITION";
+/// The stream catalogue the broker serves, as a file the process can read
+/// (decisions 33.438 and 33.449, R12-LEDGER-5018). Required wherever
+/// [`FABRIC_URL_VARIABLE`] is set: `build` refuses to start a shipper with a
+/// fabric URL and no catalogue, and with it set the file must be readable and
+/// valid, and the shipper does not start unless the desk's `reflex:<chain>` identity holds a produce grant on
+/// the stream it ships to ([`refuse_uncovered_stream`]). A shipper bound to a
+/// stream its grant does not cover is refused by the broker batch by batch
+/// while the link looks up, so the refusal belongs at start.
+pub const CATALOGUE_VARIABLE: &str = "QIP_DESK_SHIP_CATALOGUE";
 
 /// The fast brain's producer id, which is its desk chain: one desk, one id. A
 /// second process starting against the same partition under the same id
@@ -224,6 +234,20 @@ impl ShipSettings {
         clock: Arc<dyn Clock>,
         link: &LinkSecurity,
     ) -> Result<DeskShipper> {
+        self.shipper_checked(chain, clock, link, None)
+    }
+
+    /// [`Self::shipper_for`], refusing to start when `catalogue` is given and
+    /// its grants do not cover the shipper's stream for the `reflex:<chain>`
+    /// identity ([`DeskShipper::shipping_covered`]). [`build`] is the caller:
+    /// it passes the catalogue [`CATALOGUE_VARIABLE`] names.
+    pub fn shipper_checked(
+        self,
+        chain: &str,
+        clock: Arc<dyn Clock>,
+        link: &LinkSecurity,
+        catalogue: Option<&Catalogue>,
+    ) -> Result<DeskShipper> {
         qip_kernel::desk_ledger::validate_chain(chain)?;
         let scheme = format!("{}://", link.scheme());
         let Some(authority) = self.url.strip_prefix(&scheme) else {
@@ -252,12 +276,38 @@ impl ShipSettings {
             breaker_seed: seed.wrapping_add(1),
             timeouts: CALL_TIMEOUTS,
         })?;
-        DeskShipper::shipping(
-            producer,
-            DESK_REGION,
-            format!("{} over {}", self.url, link.describe()),
-        )
+        let destination = format!("{} over {}", self.url, link.describe());
+        match catalogue {
+            Some(catalogue) => DeskShipper::shipping_covered(
+                producer,
+                DESK_REGION,
+                destination,
+                catalogue,
+                &format!("reflex:{chain}"),
+            ),
+            None => DeskShipper::shipping(producer, DESK_REGION, destination),
+        }
     }
+}
+
+/// The catalogue [`CATALOGUE_VARIABLE`] names, or `None` when it is unset.
+/// A path that cannot be read or a file that does not parse is refused: a
+/// check asked for and not run is not a check that passed.
+pub fn read_catalogue(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Option<Catalogue>> {
+    let Some(path) = lookup(CATALOGUE_VARIABLE).filter(|value| !value.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(path.trim()).map_err(|error| {
+        Error::invalid(format!(
+            "configuration: {CATALOGUE_VARIABLE}={path} cannot be read: {error}"
+        ))
+    })?;
+    Catalogue::parse(&bytes).map(Some).map_err(|error| {
+        Error::invalid(format!(
+            "configuration: {CATALOGUE_VARIABLE}={path} is not a valid stream catalogue: {}",
+            error.message()
+        ))
+    })
 }
 
 /// The desk shipper a composition root starts with, and the issued workload
@@ -288,6 +338,20 @@ pub fn build(
     let Some(settings) = read_settings(lookup)? else {
         return Ok((DeskShipper::unshipped(FABRIC_URL_VARIABLE), None));
     };
+    // Read before the link is built, so a catalogue that cannot be read stops
+    // the start before a workload certificate is requested.
+    let catalogue = read_catalogue(lookup)?;
+    // Decision 33.449: fail closed. A shipper pointed at a fabric with no
+    // catalogue to check its grant against is a shipper nobody can say is
+    // covered, and the broker's refusal would arrive batch by batch at the
+    // first fill. With no fabric URL nothing ships and nothing needs checking.
+    if catalogue.is_none() {
+        return Err(Error::invalid(format!(
+            "configuration: {FABRIC_URL_VARIABLE} is set and {CATALOGUE_VARIABLE} is not; the desk \
+             shipper does not start without the stream catalogue to check its produce grant \
+             against. Mount the catalogue and name its path in {CATALOGUE_VARIABLE}"
+        )));
+    }
     let source = qip_transport::tls::link_source(deployment, lookup)
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
     let mut issued = None;
@@ -314,7 +378,7 @@ pub fn build(
         None => LinkSecurity::Plaintext,
     };
     Ok((
-        settings.shipper_for(chain, Arc::clone(clock), &link)?,
+        settings.shipper_checked(chain, Arc::clone(clock), &link, catalogue.as_ref())?,
         issued,
     ))
 }
@@ -490,6 +554,37 @@ pub struct DeskShipper {
     described: bool,
 }
 
+/// Refuse a stream `identity` holds no produce grant on in `catalogue`.
+///
+/// A shipper whose binding names a stream its grant does not cover is
+/// acknowledged by nobody: the broker refuses every batch, the desk's
+/// records queue behind a link that looks up, and the failure is found at the
+/// first fill instead of at start. The check is the start's, and both of its
+/// outcomes are tested: the grant present, and absent (decision 33.430,
+/// R12-LEDGER-5018). Only a `produce` grant counts; consuming or administering
+/// a stream does not let a shipper write to it.
+pub fn refuse_uncovered_stream(catalogue: &Catalogue, identity: &str, stream: &str) -> Result<()> {
+    if catalogue.stream(stream).is_none() {
+        return Err(Error::denied(format!(
+            "the desk shipper is bound to stream '{stream}' and the catalogue it was handed \
+             declares no such stream; it does not start rather than ship to one the broker \
+             will refuse"
+        )));
+    }
+    let covered = catalogue.grants().iter().any(|grant| {
+        grant.identity == identity
+            && grant.stream == stream
+            && grant.permission == Permission::Produce
+    });
+    if !covered {
+        return Err(Error::denied(format!(
+            "identity '{identity}' holds no produce grant on stream '{stream}'; the desk \
+             shipper does not start bound to a stream its grant does not cover"
+        )));
+    }
+    Ok(())
+}
+
 impl DeskShipper {
     /// A shipper with no fabric: records queue, and every report and the
     /// metrics say so.
@@ -499,6 +594,19 @@ impl DeskShipper {
             destination: String::new(),
             described: false,
         }
+    }
+
+    /// [`Self::shipping`], after refusing a producer whose stream `identity`
+    /// holds no produce grant on in `catalogue` ([`refuse_uncovered_stream`]).
+    pub fn shipping_covered(
+        producer: Producer,
+        region: impl Into<String>,
+        destination: impl Into<String>,
+        catalogue: &Catalogue,
+        identity: &str,
+    ) -> Result<Self> {
+        refuse_uncovered_stream(catalogue, identity, producer.stream())?;
+        Self::shipping(producer, region, destination)
     }
 
     /// A shipper delivering through `producer`, which must be the P1 outcomes

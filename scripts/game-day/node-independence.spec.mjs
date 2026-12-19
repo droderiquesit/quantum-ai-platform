@@ -10,7 +10,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { brainReferences, joinedReferences, check, modeFor, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
+import { readFileSync } from "node:fs";
+import { brainReferences, joinedReferences, check, modeFor, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig, readPeerLinkSource, peerLinkSourceFiles, judgeRules, qipLiterals, unlistedQipLiterals, macroBuiltQipNames, escapedLiterals, envNameListProblems } from "./node-independence.mjs";
+
+// The one list rule (b) reads; qip-acceptance's independent_lane_deploy.rs reads the same file.
+const NAMES = JSON.parse(readFileSync(new URL("./node-env-names.json", import.meta.url), "utf8")).names;
 
 async function standInNode({ passes, halted = 0, expose = true }) {
   let n = 0;
@@ -84,6 +88,7 @@ test("the committed node configuration names no brain, and one that does is caug
   assert.ok(nodeSourceFiles().some((p) => p.endsWith("/src/mesh.rs")), "premise: mesh.rs is among the files read");
   assert.ok(nodeSourceFiles().some((p) => p.includes("/src/event_fabric/")), "premise: the subdirectory is walked");
   assert.ok(nodeConfigFiles().some((p) => p.endsWith("qip-edge-node/Cargo.toml")), "premise: the manifest is read");
+  assert.ok(nodeConfigFiles().some((p) => p.endsWith("templates/startup.sh.tftpl")), "premise: the unit is read");
   assert.ok(real.every((c) => c.ok), JSON.stringify(real));
   assert.equal(brainReferences("let url = env(\"QIP_DEEPBRAIN_URL\");").length, 1);
   assert.equal(brainReferences("QIP_FASTBRAIN_ENDPOINT=http://x").length, 1);
@@ -101,7 +106,7 @@ test("the full check holds only when static and running both hold", async () => 
   try {
     const record = await check({ node: good.url, waitMs: 1, sleep: instant });
     assert.equal(record.held, true, JSON.stringify(record.checks));
-    assert.equal(record.checks.length, Object.keys(readNodeConfig()).length + 3, "every scanned file plus the three running checks");
+    assert.equal(record.checks.length, Object.keys(readNodeConfig()).length + 4 + 3, "every scanned file, the four rule checks and the three running checks");
   } finally { await good.close(); }
   const stalled = await standInNode({ passes: () => 1 });
   try {
@@ -210,4 +215,132 @@ test("the scan sees a brain name split by concat or a line continuation", () => 
   }
   assert.equal(joinedReferences('let a = concat!("qip", "_edge");\n// qip-deepbrain is not used').length, 0);
   assert.equal(judgeStatic({ "mesh.rs": 'let a = concat!("qip", "_edge");' })[0].ok, true);
+});
+
+// ---- Decisions 33.435 / 33.436: four named refusals, each with its own test, premise first. ----
+
+const NODE_SRC_PREMISE = () => {
+  const files = readNodeConfig();
+  assert.ok(Object.keys(files).filter((p) => p.endsWith(".rs")).length > 30, "premise: every node module was read");
+  assert.ok(Object.keys(files).some((p) => p.endsWith("/src/mesh.rs")), "premise: mesh.rs is read");
+  return files;
+};
+
+// Rule (b). Mutation: make unlistedQipLiterals return [].
+test("rule (b): every QIP_ literal in node and peer-link src is on the committed list, and an unlisted one is refused", () => {
+  assert.ok(NAMES.length > 0, "premise: the list was read and is not empty");
+  const peer = readPeerLinkSource();
+  assert.ok(peerLinkSourceFiles().some((p) => p.endsWith("/src/wire.rs")), "premise: peer-link wire.rs is read");
+  assert.ok(Object.keys(peer).length > 0, "premise: peer-link src was read");
+  const files = NODE_SRC_PREMISE();
+  const written = Object.entries({ ...files, ...peer }).filter(([p]) => p.endsWith(".rs")).flatMap(([, t]) => qipLiterals(t));
+  assert.ok(written.length > 40, `premise: the scan saw the node's names, got ${written.length}`);
+  const rule = judgeRules(files, peer).find((c) => /every QIP_ string literal/.test(c.name));
+  assert.equal(rule.ok, true, rule.detail);
+  assert.equal(unlistedQipLiterals('let n = "QIP_DEEPBRAIN_URL";', NAMES).length, 1);
+  assert.equal(unlistedQipLiterals('let n = "qip_deepbrain_url";', NAMES).length, 1, "any letter case");
+  assert.equal(unlistedQipLiterals('let n = "QIP_DEEPBR".to_owned() + "AIN_URL";', NAMES).length, 1);
+  assert.equal(unlistedQipLiterals('let n = "QIP_VENUE_FEED";', NAMES).length, 0);
+  assert.equal(unlistedQipLiterals('let m = "QIP_VENUE_FEED is not set";', NAMES).length, 0);
+  assert.equal(unlistedQipLiterals('let n = "venue_feed"; // "QIP_DEEPBRAIN_URL"', NAMES).length, 0);
+  const bad = judgeRules({ "node/src/mesh.rs": 'let n = "QIP_DEEPBRAIN_URL";' }, {}, NAMES).find((c) => /every QIP_ string literal/.test(c.name));
+  assert.equal(bad.ok, false);
+  assert.match(bad.detail, /mesh\.rs:1 QIP_DEEPBRAIN_URL/);
+  const inPeer = judgeRules({}, { "peer/src/wire.rs": 'const N: &str = "QIP_PEER_X";' }, NAMES).find((c) => /every QIP_ string literal/.test(c.name));
+  assert.equal(inPeer.ok, false, "a peer-link literal is read too");
+});
+
+// Mutation: make envNameListProblems return [].
+test("rule (b): the committed list is non-empty, has no dead entry and names no brain", () => {
+  const sources = { ...readNodeConfig(), ...readPeerLinkSource() };
+  assert.ok(Object.keys(sources).length > 40, "premise: the sources were read");
+  assert.deepEqual(envNameListProblems(NAMES, sources), []);
+  assert.equal(envNameListProblems([...NAMES, "QIP_NOT_WRITTEN_ANYWHERE"], sources).length, 1);
+  assert.ok(envNameListProblems([...NAMES, "QIP_DEEPBRAIN_URL"], sources).some((p) => /carries a brain token/.test(p)));
+  assert.equal(envNameListProblems([], sources).length, 1);
+  assert.equal(judgeRules(readNodeConfig(), readPeerLinkSource(), [])[0].ok, false, "an empty list fails the premise check");
+});
+
+// Rule (c). Mutation: make macroBuiltQipNames return [].
+test("rule (c): format!, concat! and stringify! with a QIP_ literal are refused", () => {
+  const files = NODE_SRC_PREMISE();
+  for (const [p, t] of Object.entries(files).filter(([f]) => f.endsWith(".rs"))) assert.deepEqual(macroBuiltQipNames(t), [], p);
+  for (const shape of [
+    'let n = format!("QIP_{}", "DEEPBRAIN_URL");',
+    'const N: &str = concat!("QIP_DEEP", "BRAIN_URL");',
+    'let n = format!("{}", "qip_x");',
+    'let n = stringify!("Qip_x");',
+    'let n = format!(\n    "QIP_{}",\n    other(\')\'),\n);',
+    'let n = std::format! [ "QIP_{}", a ];',
+  ]) assert.equal(macroBuiltQipNames(shape).length, 1, shape);
+  for (const shape of [
+    'let n = format!("{}:{}", a, b);',
+    'let n = "QIP_VENUE_FEED";',
+    'let n = format!("{}", a) + "QIP_VENUE_FEED";',
+    'let n = "format!(\\"QIP_x\\")";',
+    'let n = reformat!("QIP_x");',
+    '// format!("QIP_x")',
+  ]) assert.deepEqual(macroBuiltQipNames(shape), [], shape);
+  const bad = judgeRules({ "node/src/mesh.rs": 'let n = format!("QIP_{}", "X");' }, {}, NAMES).find((c) => /^rule \(c\)/.test(c.name));
+  assert.equal(bad.ok, false);
+  assert.match(bad.detail, /mesh\.rs:1 format! with QIP_\{\}/);
+});
+
+// Rule (d). Mutation: make escapedLiterals return [].
+test("rule (d): a hex or unicode escape in a string literal is refused", () => {
+  const files = NODE_SRC_PREMISE();
+  for (const [p, t] of Object.entries(files).filter(([f]) => f.endsWith(".rs"))) assert.deepEqual(escapedLiterals(t), [], p);
+  for (const shape of [
+    'let n = "\\x44EEPBRAIN";',
+    'let n = "\\u{44}EEPBRAIN";',
+    'let n = b"\\x44EEP";',
+    'let n = "a\\\\\\x44";',
+  ]) assert.equal(escapedLiterals(shape).length, 1, shape);
+  for (const shape of [
+    'let n = "a\\nb\\t\\"c\\"";',
+    'let n = "a\\\\xb";',
+    'let n = r"\\x44";',
+    "let n = '\\u{44}';",
+    'let n = "x"; // "\\x44"',
+  ]) assert.deepEqual(escapedLiterals(shape), [], shape);
+  const bad = judgeRules({ "node/src/mesh.rs": 'let n = "\\x44EEPBRAIN";' }, {}, NAMES).find((c) => /^rule \(d\)/.test(c.name));
+  assert.equal(bad.ok, false);
+  assert.match(bad.detail, /mesh\.rs:1/);
+});
+
+// Every shape the readers named is refused by at least one rule; the isolating rows show a rule
+// holding alone. Mutation: make any one rule a no-op and the row that names it fails.
+test("each evading shape is refused by the rule that owns it", () => {
+  assert.ok(NAMES.length > 0, "premise: the list was read");
+  const refusing = (text) => {
+    const file = { "node/src/mesh.rs": text };
+    const out = [];
+    if (!judgeStatic(file)[0].ok) out.push("a");
+    const [, b, c, d] = judgeRules(file, {}, NAMES);
+    if (!b.ok) out.push("b");
+    if (!c.ok) out.push("c");
+    if (!d.ok) out.push("d");
+    return out;
+  };
+  const rows = [
+    ['let n = format!("QIP_{}", "DEEPBRAIN_URL");', ["a", "b", "c"]],
+    ['let n = "QIP_DEEP".to_owned() + "BRAIN_URL";', ["a", "b"]],
+    ['let n = "\\x44EEPBRAIN";', ["d"]],
+    ['let n = "QIP_DEEPBRAIN_URL";', ["a", "b"]],
+    ['const N: &str = concat!("QIP_DEEP", "BRAIN_URL");', ["a", "b", "c"]],
+    ['let n = "QIP_DEEPBR".to_owned() + "AIN_URL";', ["b"]],
+    ['let n = format!("QIP_VENUE_FEED");', ["c"]],
+    ['let n = "QIP_VENUE_FEED";', []],
+  ];
+  for (const [shape, want] of rows) assert.deepEqual(refusing(shape), want, shape);
+});
+
+// Mutation: append an evading form to qip-edge-node/src/mesh.rs. The deployed-node check then
+// fails naming mesh.rs. Here the real tree must pass every rule.
+test("the deployed node passes rules (b), (c) and (d) in every file", () => {
+  const files = NODE_SRC_PREMISE();
+  assert.ok(Object.keys(readPeerLinkSource()).length > 0, "premise: peer-link src was read");
+  const checks = judgeRules(files, readPeerLinkSource());
+  assert.equal(checks.length, 4, "premise: four rule checks ran");
+  assert.ok(checks.every((c) => c.ok), JSON.stringify(checks.filter((c) => !c.ok)));
 });

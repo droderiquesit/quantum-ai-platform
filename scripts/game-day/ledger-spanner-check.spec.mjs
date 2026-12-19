@@ -50,6 +50,7 @@ test("names follow modules/data and modules/ledgerd, and a ledger outside dev, s
     instance: "qip-dev-global",
     database: "positions",
     writer: "serviceAccount:qip-dev-ledgerd@algorik-qip-dev.iam.gserviceaccount.com",
+    registryWriter: "serviceAccount:qip-deepbrain-dev@algorik-qip-dev.iam.gserviceaccount.com",
     machine: "qip-dev-ledgerd",
   });
   assert.throws(() => names(PROJECT, "test"), /dev, stage or prod/);
@@ -84,6 +85,22 @@ test("the isolation check admits the writer alone and refuses any other member o
   const reader = healthyPolicy();
   reader.bindings.push({ role: "roles/spanner.databaseReader", members: ["serviceAccount:qip-dev-deepbrain@algorik-qip-dev.iam.gserviceaccount.com"] });
   assert.match(judgeIsolation(reader, [], ctx).detail, /also bound to serviceAccount:qip-dev-deepbrain@/);
+  // The deep brain's registry account (R12-DATA-8014) is admitted in exactly
+  // one role. Mutations: admit it in any role (the admin case passes and fails
+  // its assertion); drop the `registryWriter` arm (the admitted case fails).
+  assert.equal(N.registryWriter, "serviceAccount:qip-deepbrain-dev@algorik-qip-dev.iam.gserviceaccount.com");
+  const registry = healthyPolicy();
+  registry.bindings.push({ role: "roles/spanner.databaseUser", members: [N.registryWriter] });
+  assert.equal(judgeIsolation(registry, [], ctx).ok, true, "premise: the registry account in databaseUser is admitted");
+  const registryAdmin = healthyPolicy();
+  registryAdmin.bindings.push({ role: "roles/spanner.databaseAdmin", members: [N.registryWriter] });
+  assert.match(judgeIsolation(registryAdmin, [], ctx).detail, /also bound to serviceAccount:qip-deepbrain-dev@.*databaseAdmin/);
+  const registryReader = healthyPolicy();
+  registryReader.bindings.push({ role: "roles/spanner.databaseReader", members: [N.registryWriter] });
+  assert.equal(judgeIsolation(registryReader, [], ctx).ok, false);
+  const second = healthyPolicy();
+  second.bindings.push({ role: "roles/spanner.databaseUser", members: [N.registryWriter, "serviceAccount:qip-fastbrain-dev@algorik-qip-dev.iam.gserviceaccount.com"] });
+  assert.match(judgeIsolation(second, [], ctx).detail, /qip-fastbrain-dev@/);
   const shared = { bindings: [{ role: "roles/spanner.databaseUser", members: [N.writer, "group:analysts@example.com"] }] };
   assert.match(judgeIsolation(shared, [], ctx).detail, /group:analysts@example\.com/);
   const federated = [{ name: "projects/1/locations/us-east4/connections/ledger", cloudSpanner: { database: `projects/${PROJECT}/instances/qip-dev-global/databases/positions` } }];

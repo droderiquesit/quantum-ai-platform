@@ -1498,3 +1498,85 @@ fn the_ledger_is_told_the_venues_the_committed_producers_fill_at() {
         "the ledger's settlement-cycle venues are not the venues the committed producers fill at"
     );
 }
+
+/// R12-RISK-4112, decision 33.444: the grant arm of the per-instrument
+/// disagreement narrowing is dormant on qip-api, an accepted posture. A grant
+/// reads spreads the cycle measured over the instruments it prices, and
+/// qip-api's committed configuration gives its cycle no price history: no tape
+/// or connector setting for its api workload, and no route or call that
+/// observes records into its platform. Until one exists the row's ceiling is
+/// DEPLOY-READY, not COMPLETE. The day a price input is committed this fails
+/// and names the row to revisit (assert, with a cycle over that input, the
+/// narrowed grant of
+/// `a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments`).
+///
+/// Mutation: add `QIP_API_TAPE_PATH = "/x"` to the api entry in
+/// `catalogue.tf`, or a `platform.observe(` call to a qip-api source file;
+/// each fails it.
+#[test]
+fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price_history_is_committed()
+ {
+    let root = repository_root();
+    let feed = std::fs::read_to_string(root.join("backend/crates/apps/qip-api/src/feed.rs"))
+        .expect("feed.rs is committed");
+    let names: Vec<String> = [
+        "TAPE_PATH_VARIABLE",
+        "CONNECTOR_SOURCE_VARIABLE",
+        "CONNECTOR_BASE_URL_VARIABLE",
+    ]
+    .iter()
+    .map(|constant| {
+        let at = feed
+            .find(&format!("pub const {constant}: &str = \""))
+            .unwrap_or_else(|| panic!("feed.rs declares {constant}"));
+        let rest = &feed[at..];
+        let start = rest.find('"').unwrap() + 1;
+        rest[start..start + rest[start..].find('"').unwrap()].to_string()
+    })
+    .collect();
+    assert_eq!(names.len(), 3, "premise: three price inputs are named");
+
+    let catalogue = std::fs::read_to_string(root.join("infrastructure/terraform/catalogue.tf"))
+        .expect("catalogue.tf is committed");
+    let start = catalogue
+        .find("\n    api = {")
+        .expect("catalogue.tf declares the api entry");
+    let end = start
+        + catalogue[start..]
+            .find("\n    fastbrain = {")
+            .expect("the api entry is followed by the fast brain's");
+    let api_entry = without_comments(&catalogue[start..end]);
+    for name in &names {
+        assert!(
+            !api_entry.contains(name.as_str()),
+            "catalogue.tf now sets {name} for qip-api: its cycle holds a price history and R12-RISK-4112's \
+             grant arm is no longer dormant (decision 33.444). Revisit the row"
+        );
+    }
+
+    let mut scanned = 0;
+    for entry in std::fs::read_dir(root.join("backend/crates/apps/qip-api/src")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let above_tests = text.split("#[cfg(test)]").next().unwrap_or("");
+        let code: String = above_tests
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        scanned += 1;
+        assert!(
+            !code.contains("platform.observe("),
+            "{} observes records into the platform: a price history can reach qip-api's cycle \
+             and R12-RISK-4112's grant arm is no longer dormant (decision 33.444). Revisit the row",
+            path.display()
+        );
+    }
+    assert!(
+        scanned >= 5,
+        "premise: the scan read qip-api's sources ({scanned})"
+    );
+}

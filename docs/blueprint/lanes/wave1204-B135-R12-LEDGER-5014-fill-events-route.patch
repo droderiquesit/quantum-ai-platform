@@ -1,0 +1,91 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/read_api.rs b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+index 365f36de..5e5d2a8e 100644
+--- a/backend/crates/apps/qip-ledgerd/src/read_api.rs
++++ b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+@@ -237,6 +237,15 @@ impl ReadApi {
+                 let parked = self.store.parked()?;
+                 Ok(Response::json(200, serde_json::to_string(&parked)?))
+             }
++            // R12-LEDGER-5014 (decision 33.427): the events the ledger booked from
++            // fills, as the JSON array `qip ledger-lineage --events` reads. The
++            // read API is how a deployed ledger on Spanner is exported: it has
++            // no archive directory to copy, and the same mTLS and admitted-peers
++            // rules cover this route as every other.
++            "/api/v1/ledger/fill-events" => {
++                let events = self.store.fill_events()?;
++                Ok(Response::json(200, serde_json::to_string(&events)?))
++            }
+             // R12-LEDGER-10114: what became of each multi-region cycle, judged
+             // from the register and the cell's own record of the cycle. The
+             // replay a reader runs to find a cycle that filled one leg and
+diff --git a/backend/crates/apps/qip-ledgerd/tests/spanner.rs b/backend/crates/apps/qip-ledgerd/tests/spanner.rs
+index 6761ffa9..0933cb98 100644
+--- a/backend/crates/apps/qip-ledgerd/tests/spanner.rs
++++ b/backend/crates/apps/qip-ledgerd/tests/spanner.rs
+@@ -426,6 +426,66 @@ fn a_ledger_on_spanner_books_each_delivery_in_one_transaction_and_holds_what_the
+     let _ = std::fs::remove_dir_all(dir);
+ }
+ 
++/// R12-LEDGER-5014 (decision 33.427): a deployed ledger is on Spanner and has
++/// no archive directory to copy, so its events are exported through its read
++/// API. The route answers, over the Spanner-backed store, exactly the fill
++/// events a local store books from the same deliveries, with each event's
++/// lineage keys intact: the order id is the one the fill carried.
++///
++/// Mutation: state `order_id: String::new()` in `qip-portfolio`'s `PaperFill`
++/// source event and the order assertion fails; remove the route arm and the
++/// request is a 404.
++#[test]
++fn the_fill_events_route_exports_what_the_spanner_ledger_booked_with_its_lineage_keys() {
++    use qip_ledgerd::read_api::{ReadApi, Readiness};
++    let double = Double::start();
++    let ledger = Arc::new(double.ledger("writer-a"));
++    let (local, dir) = local_ledger();
++    for delivery in two_fills() {
++        ledger.apply(&delivery).expect("applies on Spanner");
++        local.apply(&delivery).expect("applies locally");
++    }
++    assert_eq!(
++        ledger.backend_kind(),
++        "spanner",
++        "premise: the Spanner path"
++    );
++    let api = ReadApi::new(
++        ledger.clone(),
++        Arc::new(Readiness::default()),
++        Arc::new(Metrics::new("qip-ledgerd")),
++        Arc::new(Mutex::new(BTreeMap::new())),
++    );
++    let request = Request {
++        method: Method::Get,
++        path: "/api/v1/ledger/fill-events".to_string(),
++        query: BTreeMap::new(),
++        headers: BTreeMap::new(),
++        body: Vec::new(),
++        peer: "127.0.0.1:1".to_string(),
++    };
++    let response = api.handle(&request);
++    assert_eq!(response.status, 200, "the route is not served");
++    let exported: Vec<qip_contracts::ledger::LedgerEvent> =
++        serde_json::from_slice(&response.body).expect("the body is the events array");
++    assert_eq!(exported.len(), 2, "premise: both fills are exported");
++    assert_eq!(
++        exported,
++        local.fill_events().expect("local events"),
++        "the Spanner ledger exports something other than what the same deliveries book locally"
++    );
++    let orders: Vec<&str> = exported
++        .iter()
++        .map(|e| e.source().order_id.as_str())
++        .collect();
++    assert_eq!(
++        orders,
++        ["o-0", "o-1"],
++        "the lineage keys are not the fills' own"
++    );
++    let _ = std::fs::remove_dir_all(dir);
++}
++
+ /// Two `qip-ledgerd` processes on one database never both write: the newer
+ /// claim fences the older out, the older's commit is refused with nothing
+ /// applied, and the newer books the same record as if the older had never

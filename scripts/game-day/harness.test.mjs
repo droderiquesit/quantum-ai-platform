@@ -21,6 +21,7 @@ import "./gitops-plane-loss.spec.mjs";
 // R12-LEDGER-10041: the ledger-of-record post-deploy check. Registered here for
 // the same reason.
 import "./ledger-spanner-check.spec.mjs";
+import "./ledger-lineage-check.spec.mjs";
 // R12-COVERAGE-7149: the reflex node needs no cognitive-lane endpoint, and
 // keeps running passes without one.
 import "./node-independence.spec.mjs";

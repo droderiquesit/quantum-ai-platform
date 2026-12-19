@@ -588,6 +588,91 @@ fn the_ledger_slo_post_deploy_check_asks_cloud_monitoring_for_the_series_the_obj
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An idle ledger has committed nothing, so `qip_ledger_commits_total` and the
+/// commit-latency histogram are absent from its window while its consumer polls
+/// and writes lag checks. `ledger-slo.sh` reports that as UNMEASURED and does
+/// not fail; `REQUIRE_COMMITS=1` makes the same absence a failure; and a ledger
+/// whose lag checks are absent too (nothing is being scraped) fails in both
+/// modes. The release-step chain that feeds a dev ledger (the execution node's
+/// outbox to `reflex-outcomes.local` and the ledger's consumer of that stream)
+/// is held by `release_step_patches`, which cannot say a delivery has happened.
+///
+/// Mutations: add the lag series to `IDLE_ABSENT` (the unscraped case passes
+/// and fails its assertion); make the found floor `-ge 0` (both this test and
+/// the one above fail); drop the REQUIRE_COMMITS test (the strict case passes
+/// and fails).
+#[test]
+fn the_ledger_slo_check_tells_an_idle_ledger_from_an_unscraped_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ledger-slo-idle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    stub(
+        "curl",
+        "for m in $MISSING; do case \"$*\" in *\"$m\"*) echo '{}'; exit 0;; esac; done\necho '{\"timeSeries\":[{\"metric\":{}}]}'",
+    );
+    let run = |missing: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/ledger-slo.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .env("REQUIRE_COMMITS", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let idle = "qip_ledger_commits_total qip_ledger_commit_latency_ms";
+    // Premise: with every series present the check passes in both modes.
+    assert_eq!(run("nothing-is-missing", "0").0, Some(0));
+    assert_eq!(run("nothing-is-missing", "1").0, Some(0));
+
+    let (code, text) = run(idle, "0");
+    assert_eq!(code, Some(0), "an idle ledger must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: prometheus.googleapis.com/qip_ledger_commits_total/counter")
+            && text.contains(
+                "UNMEASURED: prometheus.googleapis.com/qip_ledger_commit_latency_ms/histogram"
+            ),
+        "the idle ledger's absent series are not named: {text}"
+    );
+
+    let (code, text) = run(idle, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip_ledger_commits_total/counter has no time series"),
+        "{text}"
+    );
+
+    let (code, text) = run(&format!("{idle} qip_ledger_lag_checks_total"), "0");
+    assert_eq!(code, Some(1), "an unscraped ledger must fail: {text}");
+    assert!(
+        text.contains("qip_ledger_lag_checks_total/counter has no time series"),
+        "{text}"
+    );
+
+    // The lag series is not one that may be idle-absent.
+    let (code, _) = run("qip_ledger_lag_checks_total", "0");
+    assert_eq!(code, Some(1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
 
 /// The script with backslash-continued lines joined and comment lines
@@ -1407,4 +1492,98 @@ fn rfc3339_epoch_secs(text: &str) -> i64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
     days * 86_400 + hh * 3_600 + mm * 60 + ss
+}
+
+/// R12-DATA-8014 (reader round r97): `manifest-round-trip.sh` needs
+/// `QIP_GCP_ENDPOINT` to be a plaintext egress proxy it can reach, and the only
+/// committed hosts that serve one are the execution node and the ledger's VM, on
+/// their loopback. The test ties every address the check and its wrapper name to
+/// the `gcp` listener the committed bootstrap serves, and each host to running
+/// that bootstrap: the script's example, the wrapper's remote end, and the
+/// listener cannot drift apart, and the wrapper stays a forward that carries no
+/// command and no credential.
+///
+/// Mutations: change the example port in `manifest-round-trip.sh`; change
+/// `REMOTE_PORT` in the wrapper; drop `--tunnel-through-iap`; add a `--command`
+/// to the SSH call; pass the token on the wrapper's command line; stop the ledger
+/// template running the committed bootstrap.
+#[test]
+fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
+    let envoy = read("infrastructure/egress/envoy.yaml");
+    let gcp = envoy
+        .split("    - name: gcp\n")
+        .nth(1)
+        .expect("the bootstrap has a gcp listener")
+        .split("\n    - name: ")
+        .next()
+        .unwrap();
+    let port: u16 = gcp
+        .lines()
+        .find_map(|line| line.split("port_value: ").nth(1))
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok())
+        .expect("the gcp listener has a port");
+    assert!(
+        gcp.contains("address: 127.0.0.1"),
+        "premise: the listener is on loopback, which is why a forward is needed"
+    );
+    // That this listener routes the Spanner path is the Spanner egress patch's
+    // (`spanner_egress.rs` ships in it and holds the route); the bootstrap in
+    // the tree before it has no such route.
+
+    let script = read("scripts/post-deploy/manifest-round-trip.sh");
+    let example = script
+        .lines()
+        .find_map(|line| {
+            line.trim_start_matches("# ")
+                .trim()
+                .strip_prefix("QIP_GCP_ENDPOINT=http://")
+        })
+        .expect("the usage names an example QIP_GCP_ENDPOINT")
+        .trim_end_matches(" \\");
+    assert_eq!(
+        example,
+        format!("127.0.0.1:{port}"),
+        "the script's example endpoint is not an address a committed host serves"
+    );
+    assert!(
+        script.contains("manifest-round-trip-via-node.sh"),
+        "the script does not say where it runs"
+    );
+
+    let wrapper = read("scripts/post-deploy/manifest-round-trip-via-node.sh");
+    assert!(
+        wrapper.contains(&format!("REMOTE_PORT={port}\n")),
+        "the wrapper forwards to a port other than the listener's {port}"
+    );
+    assert!(wrapper.contains("--tunnel-through-iap"));
+    assert!(wrapper.contains("-N -L \"${LOCAL_PORT}:127.0.0.1:${REMOTE_PORT}\""));
+    assert!(
+        wrapper.contains(
+            "QIP_GCP_ENDPOINT=\"http://127.0.0.1:${LOCAL_PORT}\" \"$here/manifest-round-trip.sh\""
+        ),
+        "the wrapper does not point the script at the local end of the forward"
+    );
+    let code: String = wrapper
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for refused in ["--command", "access-token", "TOKEN", "--impersonate"] {
+        assert!(
+            !code.contains(refused),
+            "the wrapper carries `{refused}`: it must forward a port and nothing else"
+        );
+    }
+
+    // Each host runs the committed bootstrap's proxy.
+    let node = read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(node.contains("ExecStart=/usr/local/bin/envoy -c $EGRESS_DIR/envoy.yaml"));
+    let ledger = read("infrastructure/terraform/modules/ledgerd/startup.sh.tftpl");
+    assert!(ledger.contains("ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml"));
+    let fabric = read("infrastructure/terraform/fabric.tf");
+    assert!(
+        fabric.contains("egress_bootstrap") && fabric.contains("envoy.yaml"),
+        "the ledger module is not handed the committed bootstrap"
+    );
 }

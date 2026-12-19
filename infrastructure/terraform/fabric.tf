@@ -72,8 +72,9 @@ locals {
   ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
 }
 
-# The broker's own identity: logs and metrics, nothing else. It reads no
-# Google API and holds no secret; its journal is its own disk.
+# The broker's own identity: logs, metrics and, once ADR 0111's managed log is
+# on, the one Spanner database that log lives in (below). It holds no secret;
+# its journal is its own disk.
 resource "google_service_account" "fabricd" {
   count = var.event_fabric_broker == null ? 0 : 1
 
@@ -83,6 +84,25 @@ resource "google_service_account" "fabricd" {
   description  = "qip-fabricd's machine identity: writes its own logs and metrics and nothing else (ADR 0100 §2)."
 
   depends_on = [module.services]
+}
+
+# The managed log's write grant (R12-OBS-9146, R12-FABRIC-7136 (b), ADR 0111):
+# the broker takes its Spanner lease and commits every acknowledged batch to
+# the `fabric_log` database, and to that database alone. `roles/spanner.databaseUser`
+# is the smallest predefined role that holds the read-write transaction, the
+# mutation and the session permissions a lease and a batch commit need; it
+# grants no DDL (the tables are Terraform's, from event-fabric/spanner.ddl),
+# no database administration, and nothing on the ledger's own database. Bound
+# on the database, not the project or the instance. Absent where Spanner is
+# off, as is the database.
+resource "google_spanner_database_iam_member" "fabricd_fabric_log" {
+  count = var.event_fabric_broker != null && var.enable_spanner ? 1 : 0
+
+  project  = var.project_id
+  instance = module.data.spanner_instance
+  database = module.data.spanner_fabric_log_database
+  role     = "roles/spanner.databaseUser"
+  member   = "serviceAccount:${google_service_account.fabricd[0].email}"
 }
 
 resource "google_project_iam_member" "fabricd_telemetry" {
@@ -172,6 +192,14 @@ module "event_fabric_broker" {
   # seal age and peak byte rate — rather than a second copy in the tfvars.
   qip_events_config  = file("${path.module}/../event-fabric/streams.local.json")
   qip_fabricd_config = jsonencode({ environment = var.environment, region = var.region })
+
+  # R12-OBS-9146, R12-FABRIC-7136 (c): the broker's one outbound path, to
+  # Spanner, through the same TLS-terminating proxy bootstrap every other
+  # workload runs, as a loopback unit beside qip-fabricd. The destination is
+  # the bootstrap's `spanner.googleapis.com` cluster and the network path the
+  # zone's existing rule to the restricted Google APIs range; nothing wider.
+  egress_bootstrap = file("${path.module}/../egress/envoy.yaml")
+  egress_endpoint  = module.egress_proxy.endpoints["gcp"]
 
   # ADR 0110/0111/0112: what qip-fabricd refuses to start without outside
   # `local`. The broker's preconditions above make every one non-null.
@@ -277,7 +305,6 @@ module "ledgerd" {
   boot_image            = var.ledgerd.boot_image
   machine_type          = var.ledgerd.machine_type
   archive_disk_size_gb  = var.ledgerd.archive_disk_size_gb
-  account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
   admitted_peers        = local.ledger_admitted_peers
 

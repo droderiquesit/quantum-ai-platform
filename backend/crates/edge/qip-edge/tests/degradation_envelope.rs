@@ -499,6 +499,13 @@ fn payload(
             },
             at,
         );
+        payload.venue_credentials = Slot::produced(
+            qip_contracts::policy::CredentialSchedule {
+                lead_secs: 3_600,
+                not_after: std::collections::BTreeMap::new(),
+            },
+            at,
+        );
         payload.books = Slot::produced(
             qip_contracts::policy::BookOwnership {
                 books: std::collections::BTreeSet::new(),
@@ -628,6 +635,9 @@ fn each_slot_rows_stated_reading_is_what_the_cells_accessor_does_as_the_slot_age
             .acceptable_builds()
             .map_or(Seen::Nothing, |_| Seen::Value),
         PolicyItem::Books => cell.books(now).map_or(Seen::Nothing, |_| Seen::Value),
+        PolicyItem::VenueCredentials => cell
+            .venue_credentials()
+            .map_or(Seen::Nothing, |_| Seen::Value),
         other => panic!("{} has no accessor this test reads", other.as_str()),
     };
     let held = applied(payload(t0, Some(t0)), t0);
@@ -636,7 +646,7 @@ fn each_slot_rows_stated_reading_is_what_the_cells_accessor_does_as_the_slot_age
     // accessor here panics rather than going undriven.
     assert_eq!(
         DegradationEnvelope::slot_dependencies().len(),
-        11,
+        12,
         "premise: this test drives every slot the cell reads"
     );
     for item in DegradationEnvelope::slot_dependencies() {

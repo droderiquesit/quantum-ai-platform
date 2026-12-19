@@ -621,7 +621,23 @@ module "trust_zones" {
   # The ledger's own writer (ADR 0113), granted on that database alone. Keyed
   # on `var.ledgerd` so the key is known at plan; the email is the account
   # `modules/ledgerd` creates in the same apply.
-  ledger_writers = var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email }
+  #
+  # And, where Spanner is on, the deep brain (R12-DATA-8014): its Source
+  # Manifest Registry is the `source_manifest_kv` table of this same database
+  # (`QIP_MANIFEST_SPANNER_*`, `local.manifest_registry`), and a process that
+  # holds no role on it can only refuse the registry at start. One binding,
+  # `roles/spanner.databaseUser` on this database and nothing at the instance or
+  # project; it is a database-wide role, so that the deep brain writes only its
+  # own table is the application's property, and the ledger's isolation check
+  # (scripts/game-day/ledger-spanner-check.mjs) admits this one member by name
+  # and any other by refusal. Not guarded here: the binding is made only where
+  # `local.ledger_database` is non-null, which is `var.enable_spanner`, the
+  # switch the database itself is created under, so a second guard would be a
+  # second switch for one fact.
+  ledger_writers = merge(
+    var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email },
+    { deepbrain = module.cloud_run["deepbrain"].service_account_email },
+  )
 
   # No control-fabric topic is passed, because the module no longer takes
   # one. The control fabric is the Rust Fabric (ADR 0100; §1.1 keeps Pub/Sub
@@ -1327,6 +1343,10 @@ module "gitops_control_plane" {
   master_ipv4_cidr_block = var.gitops_master_ipv4_cidr_block
 
   key_ring_id = module.secrets.key_ring_id
+
+  # The release-standing Job's account (release-verify.tf); the binding to its
+  # Kubernetes service account is made in the module, which names the pool.
+  release_verify_service_account_id = google_service_account.release_verify.name
 
   # The bootstrap applies as the account infra.yml already authenticates as.
   infra_service_account = module.cicd.infra_service_account

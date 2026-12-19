@@ -1,0 +1,21 @@
+diff --git a/infrastructure/gitops/envs/dev/deepbrain.yaml b/infrastructure/gitops/envs/dev/deepbrain.yaml
+--- a/infrastructure/gitops/envs/dev/deepbrain.yaml
++++ b/infrastructure/gitops/envs/dev/deepbrain.yaml
+@@ -61,6 +61,17 @@
+       env:
+       - name: QIP_AUTONOMY_CEILING
+         value: paper_trading
++      # The research warehouse (R12-DATA-8127, ADR 0240): the dataset and the
++      # regional segment bucket the batch load stages through. The catalogue's
++      # `local.deepbrain_warehouse` is the source of each value.
++      - name: QIP_BIGQUERY_DATASET
++        value: qip_dev_research
++      - name: QIP_BIGQUERY_LOCATION
++        value: us-east4
++      - name: QIP_BIGQUERY_PROJECT
++        value: algorik-qip-dev
++      - name: QIP_BIGQUERY_STAGING_BUCKET
++        value: qip-dev-segments-us-east4
+       - name: QIP_CAPITAL_ENVELOPE_KEY_FILE
+         value: /var/run/secrets/qip/capital-envelope-key/capital-envelope-key
+       - name: QIP_CYCLE_INTERVAL_SECONDS

@@ -18,13 +18,12 @@ variable "enable_bigquery_reservations" {
   type        = bool
   default     = false
 
-  # Reservations are slots over a warehouse. With no warehouse the root would
-  # plan neither the API nor a reservation, and a tfvars that names reservations
-  # would read as capacity bought when none was: refused here, by name, rather
-  # than planned as nothing.
+  # Reservations reserve slots for a warehouse. Asked for without one, the
+  # module used to leave the API off and say nothing, which turned a
+  # configuration mistake into a quiet no-op: refused instead.
   validation {
     condition     = !var.enable_bigquery_reservations || var.enable_bigquery
-    error_message = "enable_bigquery_reservations is true and enable_bigquery is false: there is no warehouse to reserve slots for. Enable the warehouse first, or leave bigquery_reservations empty."
+    error_message = "enable_bigquery_reservations is true while enable_bigquery is false. Reservations reserve slots for a warehouse: set enable_bigquery, or leave bigquery_reservations unset at the root."
   }
 }
 

@@ -16,7 +16,7 @@ fn read(relative: &str) -> String {
     std::fs::read_to_string(root.join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
 }
 
-const DRAFT: &str = "docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-release-verify-draft.yaml";
+const DRAFT: &str = "infrastructure/gitops/kargo/overlays/dev/release-verify.yaml";
 
 /// The header names a request script or step sends toward qip-api.
 fn header_names(text: &str) -> Vec<String> {

@@ -143,7 +143,7 @@ index b8e9ee3..c8a0a3e 100644
           docs/adr/0010-what-gets-deployed.md",
      ),
  ];
-@@ -9226,13 +9217,34 @@ fn node_binary() -> String {
+@@ -9226,13 +9217,38 @@ fn node_binary() -> String {
          .expect("the node's unit names the binary it runs")
  }
  
@@ -155,12 +155,16 @@ index b8e9ee3..c8a0a3e 100644
 +fn broker_binary() -> String {
 +    read(BROKER_STARTUP)
 +        .lines()
-+        .find_map(|line| {
++        .filter_map(|line| {
 +            line.trim()
 +                .strip_prefix("systemctl restart ")
 +                .and_then(|rest| rest.strip_suffix(".service"))
 +                .map(str::to_string)
 +        })
++        // The last restart, not the first: the script restarts a timer, the Ops
++        // Agent or the egress proxy before the unit the machine runs, and a
++        // first-match read took one of those for the binary.
++        .last()
 +        .expect("the broker's startup script restarts the unit it runs")
 +}
 +

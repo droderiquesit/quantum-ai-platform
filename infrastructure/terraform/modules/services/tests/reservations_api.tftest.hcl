@@ -22,10 +22,22 @@ run "the_reservation_api_is_on_with_a_warehouse_and_reservations" {
   }
 }
 
-# Reservations with no warehouse are refused, naming the variable, rather than
-# planned as nothing. The admitting twins are the runs above and below.
-# Mutation: delete the validation; this run then plans and fails.
-run "reservations_with_no_warehouse_are_refused" {
+run "the_reservation_api_is_off_by_default" {
+  command = plan
+
+  variables {
+    enable_bigquery = false
+  }
+
+  assert {
+    condition     = !contains(keys(output.enabled), "bigqueryreservation.googleapis.com")
+    error_message = "The reservation API is on with no warehouse to reserve for."
+  }
+}
+
+# Reservations asked for without a warehouse are refused rather than quietly
+# left off. Mutation: delete the validation on enable_bigquery_reservations.
+run "reservations_without_a_warehouse_are_refused" {
   command = plan
 
   variables {

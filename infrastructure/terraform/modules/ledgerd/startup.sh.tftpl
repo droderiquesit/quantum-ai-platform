@@ -3,7 +3,7 @@
 #
 # Rendered by Terraform's `templatefile`, which escapes nothing. Every
 # substitution is validated in variables.tf to a closed character set:
-# `account_id`, `fabric_consumer_group` and the deployment are lowercase
+# `fabric_consumer_group` and the deployment are lowercase
 # letters, digits and '-', `listen_port` and the certificate lifetime are
 # numbers, the CA Service names and the Google roots path are fixed shapes,
 # and the CA certificates arrive base64. A new substitution needs a
@@ -123,7 +123,6 @@ chmod 0400 /etc/qip/fabric-token
 # it: the file below is KEY=value lines only, which is what the binary and
 # ledger_start.rs's parser read.
 cat > /etc/qip/ledgerd.env <<EOF
-QIP_LEDGER_ACCOUNT_ID=${account_id}
 QIP_LEDGER_ARCHIVE_PATH=$archive_path
 QIP_LEDGER_LISTEN_ADDR=$internal_ip:${listen_port}
 QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}

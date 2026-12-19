@@ -221,10 +221,11 @@ impl std::fmt::Debug for Service {
 impl Service {
     /// Build a handler over `broker`, declaring `catalogue`'s streams on it.
     ///
-    /// `partitions_per_stream` is how many partitions every stream is
-    /// declared with. It is a parameter and has no default because the
-    /// catalogue does not carry it, and a count chosen silently here would
-    /// decide which partition every cell's key routes to.
+    /// `partitions_per_stream` is how many partitions a stream is declared
+    /// with when the catalogue does not state one for it. It is a parameter
+    /// and has no default of its own, because a count chosen silently here
+    /// would decide which partition every cell's key routes to; a stream that
+    /// states `partitions` is declared with that.
     pub fn new(
         broker: Arc<Broker>,
         identities: IdentityTable,
@@ -319,9 +320,14 @@ impl Service {
         let mut classes = BTreeMap::new();
         for (name, declaration) in catalogue.streams() {
             let policy = &declaration.policy;
+            // The catalogue's own count when the stream states one (decision
+            // 33.429, R12-FABRIC-9182); the process-wide count is the default
+            // for one that does not. A count stated on the stream is never
+            // overridden by the process's, so the broker and a ledger reading
+            // the catalogue cannot be given different numbers.
             self.broker.declare_stream(
                 name,
-                self.partitions_per_stream,
+                declaration.partitions.unwrap_or(self.partitions_per_stream),
                 policy.clone(),
                 (self.segments)(policy),
             )?;

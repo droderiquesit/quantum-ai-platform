@@ -1,0 +1,131 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..34052b3 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -964,6 +964,21 @@ jobs:
+             "${context:-.}"
+           docker load --input "${RUNNER_TEMP}/${{ matrix.binary }}.tar"
+ 
++      # Once the build environment's tfvars require the private pool, an image
++      # that was not built in it is refused here, before the rebuild, the push,
++      # the scan, the signature or the attestation (R12 CICD-10045: a build on
++      # a runner fails while the pool is on). The pool branch above never falls
++      # back, so this is the second lock on the same door: if a later edit
++      # lets a failed or skipped pool build reach the runner recipe, the step
++      # sees `where=runner` with the pool required and stops the line. Pull
++      # request tests on hosted runners build nothing that is shipped and are
++      # outside this step.
++      - name: refuse a runner build while the private pool is required
++        if: steps.identity.outputs.private_pool == 'true' && steps.build.outputs.where != 'pool'
++        run: |
++          echo "the build environment's tfvars require the private pool, and this image was built on the runner (where=${{ steps.build.outputs.where }}); nothing is pushed." >&2
++          exit 1
++
+       # The check R12 CICD-9097 asks for: build the commit a second time,
+       # from nothing cached, and require the same image. A build that is not
+       # reproducible cannot be verified against its source — nobody can
+diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_runner_refusal.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_runner_refusal.rs
+new file mode 100644
+index 0000000..255bf89
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/build_pool_runner_refusal.rs
+@@ -0,0 +1,99 @@
++//! R12-CICD-10045: "a build on ubuntu-latest fails" while the private pool is
++//! required. deploy.yml's build step takes the pool path when dev's tfvars say
++//! so and never falls back to the runner; this holds the second lock, a step
++//! that refuses an image whose build was not the pool's, and the order it sits
++//! in, so that it stops the line before anything is rebuilt, pushed, scanned,
++//! signed or attested.
++//!
++//! Scope, as ruled (33.460): every build or test step that ships an artifact
++//! or holds the deploy identity runs in the pool, and a runner build of it is
++//! refused. Pull request tests on hosted runners build nothing that is
++//! shipped and are outside this row.
++
++fn step_index(lines: &[&str], name: &str) -> usize {
++    lines
++        .iter()
++        .position(|line| line.trim() == format!("- name: {name}"))
++        .unwrap_or_else(|| panic!("deploy.yml has no step named `{name}`"))
++}
++
++/// Mutation: delete the step; change its condition so it never fires; let the
++/// pool branch write `where=runner`; or move the step after the push. Each
++/// fails.
++#[test]
++fn a_runner_build_is_refused_while_the_pool_is_required_and_before_anything_is_pushed() {
++    let deploy = qip_acceptance::read(".github/workflows/deploy.yml");
++    let lines: Vec<&str> = deploy.lines().collect();
++    let refusal = step_index(
++        &lines,
++        "refuse a runner build while the private pool is required",
++    );
++    let condition = lines[refusal + 1].trim();
++    assert_eq!(
++        condition,
++        "if: steps.identity.outputs.private_pool == 'true' && steps.build.outputs.where != 'pool'",
++        "the refusal does not read the pool setting and the build's `where`"
++    );
++    assert!(
++        lines[refusal..refusal + 8]
++            .iter()
++            .any(|line| line.trim() == "exit 1"),
++        "the refusal step does not fail"
++    );
++
++    // The build step writes `where=pool` on the pool branch and `where=runner`
++    // only after it, so the refusal's condition is meaningful: a pool build is
++    // never labelled a runner build, and a runner build never a pool one.
++    let build = step_index(&lines, "build");
++    assert!(
++        build < refusal,
++        "the refusal sits before the build step it judges"
++    );
++    let build_text = lines[build..refusal].join("\n");
++    let pool_at = build_text
++        .find("echo \"where=pool\" >> \"$GITHUB_OUTPUT\"")
++        .expect("the pool branch names where=pool");
++    let runner_at = build_text
++        .find("echo \"where=runner\" >> \"$GITHUB_OUTPUT\"")
++        .expect("the runner path names where=runner");
++    let exit_at = build_text[pool_at..]
++        .find("exit 0")
++        .map(|at| at + pool_at)
++        .expect("the pool branch ends by exiting");
++    assert!(
++        pool_at < exit_at && exit_at < runner_at,
++        "`where=runner` is not written only after the pool branch has exited"
++    );
++    // Counted on the lines that write the output, not on a comment that names
++    // it.
++    let writes = |value: &str| {
++        build_text
++            .lines()
++            .filter(|line| {
++                line.trim_start()
++                    .starts_with(&format!("echo \"where={value}\""))
++            })
++            .count()
++    };
++    assert_eq!(
++        writes("pool"),
++        1,
++        "where=pool is not written in exactly one place"
++    );
++    assert_eq!(
++        writes("runner"),
++        1,
++        "where=runner is not written in exactly one place"
++    );
++
++    // Before the rebuild, the push, the scan, the signature and the attestation.
++    for later in [
++        "a second build of the commit is the same image",
++        "a second build of the portal differs only in its per-build secrets",
++    ] {
++        assert!(
++            refusal < step_index(&lines, later),
++            "the refusal comes after `{later}`"
++        );
++    }
++}

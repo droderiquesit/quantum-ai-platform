@@ -2189,7 +2189,11 @@ fn an_open_sale_is_worked_down_to_the_long_held_and_an_open_purchase_is_not() ->
         (object("AAA").as_str().to_string(), dec!("500")),
         (object("BBB").as_str().to_string(), dec!("300")),
     ]);
-    let later = now().saturating_add(Duration::from_secs(60));
+    // Thirty seconds on, inside the sixty a desk order may rest unfilled
+    // (decision 33.433): this test is about what working does to a remainder,
+    // and at the sixty the remainder is cancelled before it can be worked,
+    // which the expiry tests below pin.
+    let later = now().saturating_add(Duration::from_secs(30));
     let worked = manager.work_sales(&mut broker, &controller, &held, later);
     assert_eq!(
         worked.len(),
@@ -2912,5 +2916,740 @@ fn after_a_run_of_its_own_marketable_buys_a_sale_opening_a_short_is_refused_and_
         "a sale after the window was refused: {:?}",
         result.refusal
     );
+    Ok(())
+}
+
+// ---- R12-GOV-6126 desk conduct, round 6 (owner decision 33.433) --------------------
+
+fn priced_order(id: &str, symbol: &str, side: Side, quantity: &str, price: &str) -> Order {
+    let mut order = order(symbol, side, quantity);
+    order.order_id = OrderId::from_string(id);
+    order.order_type = OrderType::Limit {
+        price: Decimal::parse(price).unwrap(),
+    };
+    order
+}
+
+fn gate() -> qip_risk::gate::DeterministicGate {
+    qip_risk::gate::DeterministicGate::minted_by_router_determination("a test of the order manager")
+}
+
+fn send_at(
+    manager: &mut OrderManager,
+    broker: &mut dyn Broker,
+    order: Order,
+    at: Timestamp,
+) -> qip_execution_engine::oms::SubmissionResult {
+    manager.submit(
+        &gate(),
+        order,
+        broker,
+        &AutonomyController::new(),
+        &risk_state(),
+        BTreeMap::new(),
+        None,
+        at,
+    )
+}
+
+fn secs(n: i64) -> Duration {
+    Duration::from_secs(n)
+}
+
+fn gate_named(result: &qip_execution_engine::oms::SubmissionResult, name: &str) -> bool {
+    matches!(
+        result.refusal.as_ref(),
+        Some(RefusalReason::Conduct { detail, .. }) if detail.contains(&format!("[gate {name}]"))
+    )
+}
+
+/// (a) An accepted desk order that has rested unfilled for the time to live
+/// is cancelled through `OrderManager::cancel`, at the boundary and not
+/// before. A buy limit far below the market rests: nothing fills it.
+///
+/// Mutations: `>=` to `>` in `expire_unfilled` - the boundary assertion fails;
+/// the 60 s constant to 90 s - the boundary assertion fails; delete the call
+/// in `submit` - the `submit`-driven assertion fails.
+#[test]
+fn an_unfilled_desk_order_is_cancelled_at_the_time_to_live_and_not_before() -> Result<()> {
+    let mut manager = manager();
+    let mut broker = simulator();
+    let resting = send_at(
+        &mut manager,
+        &mut broker,
+        priced_order("rest-1", "AAA", Side::Buy, "10", "1"),
+        now(),
+    );
+    assert!(
+        resting.accepted && resting.fills.is_empty(),
+        "premise: it rests: {resting:?}"
+    );
+    assert!(
+        manager
+            .order(&OrderId::from_string("rest-1"))
+            .unwrap()
+            .state
+            .is_open(),
+        "premise"
+    );
+
+    let before = manager.expire_unfilled(
+        &mut broker,
+        now().saturating_add(Duration::from_millis(59_999)),
+    );
+    assert!(before.is_empty(), "cancelled before its time: {before:?}");
+    assert!(
+        manager
+            .order(&OrderId::from_string("rest-1"))
+            .unwrap()
+            .state
+            .is_open()
+    );
+
+    let at_boundary = manager.expire_unfilled(&mut broker, now().saturating_add(secs(60)));
+    assert_eq!(at_boundary.len(), 1, "{at_boundary:?}");
+    assert!(at_boundary[0].cancelled.is_ok());
+    let state = &manager
+        .order(&OrderId::from_string("rest-1"))
+        .unwrap()
+        .state;
+    assert!(
+        matches!(state, OrderState::Cancelled { reason, .. } if reason.contains("33.433")),
+        "{state:?}"
+    );
+
+    // And through the seam every desk order passes: the next submit ages the book.
+    let mut manager = self::manager();
+    let mut broker = simulator();
+    send_at(
+        &mut manager,
+        &mut broker,
+        priced_order("rest-2", "AAA", Side::Buy, "10", "1"),
+        now(),
+    );
+    send_at(
+        &mut manager,
+        &mut broker,
+        order("BBB", Side::Buy, "1"),
+        now().saturating_add(secs(59)),
+    );
+    assert!(
+        manager
+            .order(&OrderId::from_string("rest-2"))
+            .unwrap()
+            .state
+            .is_open(),
+        "a submit at 59 s aged it"
+    );
+    let mut other = order("CCC", Side::Buy, "1");
+    other.order_id = OrderId::from_string("ord-CCC-late");
+    send_at(
+        &mut manager,
+        &mut broker,
+        other,
+        now().saturating_add(secs(60)),
+    );
+    assert!(
+        matches!(
+            manager
+                .order(&OrderId::from_string("rest-2"))
+                .unwrap()
+                .state,
+            OrderState::Cancelled { .. }
+        ),
+        "a submit at 60 s did not age it"
+    );
+    Ok(())
+}
+
+/// (a) A fill after acceptance does not reset the clock: a half-filled sale
+/// worked further at thirty seconds is still cancelled at sixty from its
+/// acceptance, remainder and all.
+///
+/// Mutation: record `accepted_at` anew on each fill (or in `work_sales`) - the
+/// order is still open at sixty and the assertion fails.
+#[test]
+fn a_partial_fill_does_not_reset_the_expiry_clock() -> Result<()> {
+    let mut manager = manager();
+    let mut broker = half_fills()?;
+    let controller = AutonomyController::new();
+    let sold = send_at(
+        &mut manager,
+        &mut broker,
+        order("BBB", Side::Sell, "1000"),
+        now(),
+    );
+    assert!(
+        sold.accepted && !sold.fills.is_empty(),
+        "premise: it half filled: {sold:?}"
+    );
+    let held = BTreeMap::from([(object("BBB").as_str().to_string(), dec!("300"))]);
+    let worked = manager.work_sales(
+        &mut broker,
+        &controller,
+        &held,
+        now().saturating_add(secs(30)),
+    );
+    assert_eq!(
+        worked.len(),
+        1,
+        "premise: a fill after acceptance: {worked:?}"
+    );
+    let id = OrderId::from_string("ord-BBB");
+    assert!(
+        manager.order(&id).unwrap().state.is_open(),
+        "premise: still open at 30 s"
+    );
+    let filled_before = manager.order(&id).unwrap().filled_quantity();
+
+    let expired = manager.expire_unfilled(&mut broker, now().saturating_add(secs(60)));
+    assert_eq!(
+        expired.len(),
+        1,
+        "the fill at 30 s moved the clock: {expired:?}"
+    );
+    let order = manager.order(&id).unwrap();
+    assert!(
+        matches!(order.state, OrderState::Cancelled { .. }),
+        "{:?}",
+        order.state
+    );
+    assert_eq!(order.filled_quantity(), filled_before, "the fills stay");
+    Ok(())
+}
+
+/// (a) The per-pass caller: `work_sales` ages the book before it works
+/// anything, so a sale that has rested its sixty seconds is cancelled and
+/// not worked.
+///
+/// Mutation: delete the `expire_unfilled` call in `work_sales` - the sale is
+/// worked at sixty and the first assertion fails.
+#[test]
+fn working_the_sales_ages_the_book_first_so_an_expired_sale_is_cancelled_not_worked() -> Result<()>
+{
+    let mut manager = manager();
+    let mut broker = half_fills()?;
+    let controller = AutonomyController::new();
+    let sold = send_at(
+        &mut manager,
+        &mut broker,
+        order("BBB", Side::Sell, "1000"),
+        now(),
+    );
+    assert!(
+        sold.accepted && !sold.fills.is_empty(),
+        "premise: half filled and open: {sold:?}"
+    );
+    let held = BTreeMap::from([(object("BBB").as_str().to_string(), dec!("300"))]);
+    let at_sixty = now().saturating_add(secs(60));
+    let worked = manager.work_sales(&mut broker, &controller, &held, at_sixty);
+    assert!(worked.is_empty(), "an expired sale was worked: {worked:?}");
+    assert!(
+        matches!(
+            manager
+                .order(&OrderId::from_string("ord-BBB"))
+                .unwrap()
+                .state,
+            OrderState::Cancelled { .. }
+        ),
+        "it was not cancelled"
+    );
+    Ok(())
+}
+
+/// (a) The time to live may be shortened and never widened.
+///
+/// Mutation: delete the `ttl > DESK_ORDER_TTL` refusal - the widened figure is
+/// accepted and the first assertion fails.
+#[test]
+fn a_widened_time_to_live_is_refused_naming_the_decision_and_a_shortened_one_fires_sooner()
+-> Result<()> {
+    let Err(err) = manager().with_order_ttl(secs(61)) else {
+        panic!("61 s is longer than 60 s and was admitted");
+    };
+    assert!(err.message().contains("33.433"), "{}", err.message());
+    assert!(
+        manager().with_order_ttl(secs(60)).is_ok(),
+        "the decision's own figure is admitted"
+    );
+    assert!(
+        manager().with_order_ttl(Duration::ZERO).is_err(),
+        "a zero time to live cancels on acceptance"
+    );
+
+    let mut manager = manager().with_order_ttl(secs(10))?;
+    let mut broker = simulator();
+    send_at(
+        &mut manager,
+        &mut broker,
+        priced_order("short-1", "AAA", Side::Buy, "10", "1"),
+        now(),
+    );
+    assert!(
+        manager
+            .expire_unfilled(&mut broker, now().saturating_add(secs(9)))
+            .is_empty()
+    );
+    assert_eq!(
+        manager
+            .expire_unfilled(&mut broker, now().saturating_add(secs(10)))
+            .len(),
+        1
+    );
+    Ok(())
+}
+
+/// (b) Quote stuffing: past the message allowance for the window, or past
+/// the orders-per-fill bound, the next order is refused before the broker is
+/// asked, under a named gate. The refused order never reached the venue.
+///
+/// Mutations: `>=` to `>` on the message count - the message case admits one
+/// too many; delete `order_sent` - the ratio case never fires; delete
+/// `fill_received` - the contrast (a desk that trades) is refused.
+#[test]
+fn a_desk_past_its_message_allowance_or_order_to_fill_bound_is_refused_before_the_broker()
+-> Result<()> {
+    use qip_execution_engine::conduct::{
+        DeskRateLimits, GATE_DESK_MESSAGE_RATE, GATE_DESK_ORDER_TO_FILL,
+    };
+    // Messages: three a second.
+    let mut manager = manager().with_desk_rate_limits(DeskRateLimits::new(3, secs(1), 50, 50)?);
+    let mut broker = simulator();
+    for index in 0..3 {
+        let result = send_at(
+            &mut manager,
+            &mut broker,
+            priced_order(&format!("m-{index}"), "AAA", Side::Buy, "1", "1"),
+            now(),
+        );
+        assert!(
+            result.accepted,
+            "premise: message {index} is inside the allowance: {result:?}"
+        );
+    }
+    let sent = broker.submitted_count();
+    let refused = send_at(
+        &mut manager,
+        &mut broker,
+        priced_order("m-3", "AAA", Side::Buy, "1", "1"),
+        now(),
+    );
+    assert!(
+        !refused.accepted && gate_named(&refused, GATE_DESK_MESSAGE_RATE),
+        "{refused:?}"
+    );
+    assert_eq!(
+        broker.submitted_count(),
+        sent,
+        "the refused order reached the venue"
+    );
+    let next_window = send_at(
+        &mut manager,
+        &mut broker,
+        priced_order("m-4", "AAA", Side::Buy, "1", "1"),
+        now().saturating_add(secs(1)),
+    );
+    assert!(
+        next_window.accepted,
+        "a second on, the window holds fewer: {next_window:?}"
+    );
+
+    // Order to fill: once four are placed, more than two per fill is refused.
+    let limits = DeskRateLimits::new(500, secs(1), 4, 2)?;
+    let mut idle = manager_with(limits);
+    let mut broker = simulator();
+    for index in 0..4 {
+        let result = send_at(
+            &mut idle,
+            &mut broker,
+            priced_order(&format!("i-{index}"), "AAA", Side::Buy, "1", "1"),
+            now().saturating_add(secs(index)),
+        );
+        assert!(
+            result.accepted,
+            "premise: order {index} is inside the minimum: {result:?}"
+        );
+    }
+    let sent = broker.submitted_count();
+    let stuffed = send_at(
+        &mut idle,
+        &mut broker,
+        priced_order("i-4", "AAA", Side::Buy, "1", "1"),
+        now().saturating_add(secs(4)),
+    );
+    assert!(
+        !stuffed.accepted && gate_named(&stuffed, GATE_DESK_ORDER_TO_FILL),
+        "{stuffed:?}"
+    );
+    assert_eq!(
+        broker.submitted_count(),
+        sent,
+        "the refused order reached the venue"
+    );
+
+    // Contrast: a desk whose orders trade is not refused at the same count.
+    let mut trading = manager_with(limits);
+    let mut broker = simulator();
+    for index in 0..5 {
+        let result = send_at(
+            &mut trading,
+            &mut broker,
+            order(&format!("T{index}"), Side::Buy, "1"),
+            now().saturating_add(secs(index)),
+        );
+        assert!(
+            result.accepted && !result.fills.is_empty(),
+            "a desk that trades is refused at order {index}: {result:?}"
+        );
+    }
+    Ok(())
+}
+
+fn manager_with(limits: qip_execution_engine::conduct::DeskRateLimits) -> OrderManager {
+    manager().with_desk_rate_limits(limits)
+}
+
+/// (c) Two drafts that would cross or wash each other are both refused,
+/// under a named gate, before either reaches the venue.
+///
+/// Mutations: `>=` to `>` in `drafts_cross` - the equal-price pair is
+/// admitted; `a.side == b.side` made `a.side != b.side` - the same-side
+/// contrast is refused; delete the instrument comparison - the two-instrument
+/// contrast is refused.
+#[test]
+fn two_drafts_that_would_cross_or_wash_each_other_are_both_refused_before_the_venue() -> Result<()>
+{
+    use qip_execution_engine::conduct::GATE_COORDINATED_DRAFTS;
+    use qip_execution_engine::oms::Draft;
+    let draft = |order: Order| Draft {
+        order,
+        axes: BTreeMap::new(),
+        counterparty: None,
+    };
+    let run = |drafts: Vec<Order>| {
+        let mut manager = manager();
+        let mut broker = simulator();
+        let results = manager.submit_batch(
+            &gate(),
+            drafts.into_iter().map(draft).collect(),
+            &mut broker,
+            &AutonomyController::new(),
+            &risk_state(),
+            now(),
+        );
+        (results, broker.submitted_count())
+    };
+    // Contrasts first: a buy below the sale, two instruments, and one side.
+    let (apart, sent) = run(vec![
+        priced_order("a-1", "AAA", Side::Buy, "1", "98"),
+        priced_order("a-2", "AAA", Side::Sell, "1", "99"),
+    ]);
+    assert!(
+        apart.iter().all(|r| r.accepted),
+        "premise: prices that do not meet are sent: {apart:?}"
+    );
+    assert_eq!(sent, 2);
+    let (two, _) = run(vec![
+        priced_order("b-1", "AAA", Side::Buy, "1", "100"),
+        priced_order("b-2", "BBB", Side::Sell, "1", "99"),
+    ]);
+    assert!(
+        two.iter().all(|r| r.accepted),
+        "premise: two instruments never cross: {two:?}"
+    );
+    let (same, _) = run(vec![
+        priced_order("c-1", "AAA", Side::Buy, "1", "100"),
+        priced_order("c-2", "AAA", Side::Buy, "1", "99"),
+    ]);
+    assert!(
+        same.iter().all(|r| r.accepted),
+        "premise: one side never crosses itself: {same:?}"
+    );
+
+    for (case, pair) in [
+        (
+            "a buy above the sale",
+            vec![
+                priced_order("d-1", "AAA", Side::Buy, "1", "100"),
+                priced_order("d-2", "AAA", Side::Sell, "1", "99"),
+            ],
+        ),
+        (
+            "equal prices",
+            vec![
+                priced_order("e-1", "AAA", Side::Buy, "1", "99"),
+                priced_order("e-2", "AAA", Side::Sell, "1", "99"),
+            ],
+        ),
+        (
+            "a market buy and a limit sale",
+            vec![
+                order("AAA", Side::Buy, "1"),
+                priced_order("f-2", "AAA", Side::Sell, "1", "500"),
+            ],
+        ),
+    ] {
+        let (results, sent) = run(pair);
+        assert_eq!(sent, 0, "{case}: a draft reached the venue");
+        assert!(
+            results
+                .iter()
+                .all(|r| !r.accepted && gate_named(r, GATE_COORDINATED_DRAFTS)),
+            "{case}: {results:?}"
+        );
+    }
+    // The innocent draft in a batch is still sent.
+    let (mixed, sent) = run(vec![
+        priced_order("g-1", "AAA", Side::Buy, "1", "100"),
+        priced_order("g-2", "AAA", Side::Sell, "1", "99"),
+        priced_order("g-3", "CCC", Side::Buy, "1", "1"),
+    ]);
+    assert!(
+        !mixed[0].accepted && !mixed[1].accepted && mixed[2].accepted,
+        "{mixed:?}"
+    );
+    assert_eq!(sent, 1);
+    Ok(())
+}
+
+/// A venue that declares a close, for the tests: the simulator, with a close.
+#[derive(Debug)]
+struct ClosingVenue {
+    inner: SimulatedBroker,
+    close: qip_execution_engine::broker::CloseWindow,
+}
+
+impl Broker for ClosingVenue {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+    fn is_simulated(&self) -> bool {
+        true
+    }
+    fn is_available(&self) -> bool {
+        true
+    }
+    fn capabilities(&self) -> qip_execution_engine::broker::VenueCapabilities {
+        self.inner.capabilities()
+    }
+    fn submit(&mut self, order: &Order, at: Timestamp) -> Result<Vec<Fill>> {
+        self.inner.submit(order, at)
+    }
+    fn cancel(&mut self, order: &Order, at: Timestamp) -> Result<()> {
+        self.inner.cancel(order, at)
+    }
+    fn close_window(&self) -> Option<qip_execution_engine::broker::CloseWindow> {
+        Some(self.close)
+    }
+}
+
+/// (d) Marking the close: where a venue declares a close, an order timed into
+/// its window is refused; a venue with no close declares none and the check
+/// says not applicable, which is not a pass.
+///
+/// Mutations: `<=` to `<` in `CloseWindow::contains` - the order at the close
+/// itself is admitted; delete the 6f refusal in `submit` - the refused case is
+/// accepted; make `close_check` return `Clear` for no window - the
+/// not-applicable assertion fails.
+#[test]
+fn an_order_timed_into_a_declared_close_is_refused_and_a_venue_with_no_close_is_not_applicable()
+-> Result<()> {
+    use qip_execution_engine::broker::CloseWindow;
+    use qip_execution_engine::conduct::GATE_MARKING_THE_CLOSE;
+    use qip_execution_engine::oms::CloseCheck;
+    let second_of_day = u32::try_from(now().as_secs().rem_euclid(86_400)).unwrap();
+    let close = CloseWindow::new(second_of_day + 600, secs(300))?;
+    let mut venue = ClosingVenue {
+        inner: simulator(),
+        close,
+    };
+    let mut manager = manager();
+    let at = |offset: i64| now().saturating_add(secs(offset));
+
+    // Contrast: well before the window, and after the close, orders go.
+    assert_eq!(manager.close_check(&venue, at(0)), CloseCheck::Clear);
+    assert_eq!(manager.close_check(&venue, at(601)), CloseCheck::Clear);
+    assert_eq!(
+        manager.close_check(&venue, at(299)),
+        CloseCheck::Clear,
+        "one second before the margin begins"
+    );
+    let early = send_at(
+        &mut manager,
+        &mut venue,
+        order("AAA", Side::Buy, "1"),
+        at(0),
+    );
+    assert!(
+        early.accepted,
+        "premise: outside the window is sent: {early:?}"
+    );
+
+    // Inside the window, and at the close itself.
+    for offset in [300, 301, 450, 600] {
+        let sent = venue.inner.submitted_count();
+        let mut other = order("BBB", Side::Buy, "1");
+        other.order_id = OrderId::from_string(format!("close-{offset}"));
+        let refused = send_at(&mut manager, &mut venue, other, at(offset));
+        assert!(
+            !refused.accepted && gate_named(&refused, GATE_MARKING_THE_CLOSE),
+            "{offset}: {refused:?}"
+        );
+        assert_eq!(
+            venue.inner.submitted_count(),
+            sent,
+            "{offset}: the order reached the venue"
+        );
+        assert!(matches!(
+            manager.close_check(&venue, at(offset)),
+            CloseCheck::Refused(_)
+        ));
+    }
+
+    // A venue that declares no close: not applicable, and nothing refused.
+    let plain = simulator();
+    assert_eq!(
+        manager.close_check(&plain, at(450)),
+        CloseCheck::NotApplicable
+    );
+    assert_ne!(
+        manager.close_check(&plain, at(450)),
+        CloseCheck::Clear,
+        "not applicable is not a pass"
+    );
+    let mut plain = plain;
+    let sent = send_at(
+        &mut manager,
+        &mut plain,
+        order("CCC", Side::Buy, "1"),
+        at(450),
+    );
+    assert!(sent.accepted, "{sent:?}");
+    // The window wraps midnight and is refused, not clamped, when it cannot be a window.
+    assert!(CloseWindow::new(86_400, secs(60)).is_err());
+    assert!(CloseWindow::new(100, Duration::ZERO).is_err());
+    assert!(CloseWindow::new(100, secs(86_400)).is_err());
+    let wrapping = CloseWindow::new(60, secs(300))?;
+    assert!(
+        wrapping.contains(Timestamp::from_secs(86_400 * 5 - 120)),
+        "two minutes before midnight is inside a close at 00:01 with a five-minute margin"
+    );
+    assert!(!wrapping.contains(Timestamp::from_secs(86_400 * 5 - 400)));
+    Ok(())
+}
+
+/// (e) A marketable limit order that traded on arrival is counted in the
+/// momentum-ignition run as a market order is. Premise: four limit buys that
+/// do not trade form no run; four that cross do.
+///
+/// Mutation: restore `rests_in_a_book` in place of `counts_in_a_run` - the
+/// refusal assertion fails.
+#[test]
+fn a_marketable_limit_order_is_counted_in_the_ignition_run() -> Result<()> {
+    let ignition = |result: &qip_execution_engine::oms::SubmissionResult| {
+        matches!(
+            result.refusal.as_ref(),
+            Some(RefusalReason::Conduct { detail, .. }) if detail.contains("momentum-ignition")
+        )
+    };
+    // Four limit buys priced far below the market: they rest and move nothing.
+    let mut resting = manager();
+    let mut broker = simulator();
+    for index in 0..4 {
+        let r = send_at(
+            &mut resting,
+            &mut broker,
+            priced_order(&format!("r-{index}"), "AAA", Side::Buy, "10", "1"),
+            now(),
+        );
+        assert!(
+            r.accepted && r.fills.is_empty(),
+            "premise: limit {index} rests: {r:?}"
+        );
+    }
+    let sale = send_at(
+        &mut resting,
+        &mut broker,
+        order("AAA", Side::Sell, "50"),
+        now(),
+    );
+    assert!(
+        !ignition(&sale),
+        "a run of resting limits was counted: {sale:?}"
+    );
+
+    // Four limit buys priced through the market: they trade on arrival.
+    let mut crossing = manager();
+    let mut broker = simulator();
+    for index in 0..4 {
+        let r = send_at(
+            &mut crossing,
+            &mut broker,
+            priced_order(&format!("x-{index}"), "AAA", Side::Buy, "10", "1000"),
+            now(),
+        );
+        assert!(
+            r.accepted && !r.fills.is_empty(),
+            "premise: limit {index} traded: {r:?}"
+        );
+    }
+    let sale = send_at(
+        &mut crossing,
+        &mut broker,
+        order("AAA", Side::Sell, "50"),
+        now(),
+    );
+    assert!(
+        !sale.accepted && ignition(&sale),
+        "a run of marketable limits was not counted: {sale:?}"
+    );
+    Ok(())
+}
+
+/// (b) The message record counts to the allowance it is given, past the 512
+/// that bounds every other record, and refuses an allowance it cannot count
+/// to. The default is the record's ceiling, so a frozen-clock flood of twenty
+/// thousand orders is admitted, which the acceptance suites rely on.
+///
+/// Mutation: cap the message record at `MAX_EVENTS_PER_KEY` instead of the
+/// allowance - the 601st order is admitted and the refusal assertion fails.
+#[test]
+fn the_message_record_counts_past_five_hundred_and_twelve_and_the_default_is_its_ceiling()
+-> Result<()> {
+    use qip_execution_engine::conduct::{
+        DeskRateLimits, GATE_DESK_MESSAGE_RATE, MAX_TRACKED_MESSAGES,
+    };
+    assert!(DeskRateLimits::new(MAX_TRACKED_MESSAGES + 1, secs(1), 50, 50).is_err());
+    assert!(DeskRateLimits::new(MAX_TRACKED_MESSAGES, secs(1), 50, 50).is_ok());
+    assert!(DeskRateLimits::new(0, secs(1), 50, 50).is_err());
+    assert!(DeskRateLimits::new(10, Duration::ZERO, 50, 50).is_err());
+    assert!(
+        DeskRateLimits::new(10, secs(1), 513, 50).is_err(),
+        "a ratio minimum the record cannot count to"
+    );
+
+    let mut manager = manager().with_desk_rate_limits(DeskRateLimits::new(600, secs(1), 50, 50)?);
+    let mut broker = simulator();
+    for index in 0..600 {
+        let result = send_at(
+            &mut manager,
+            &mut broker,
+            // Market orders, which trade, so the order-to-fill arm is not
+            // what is being counted.
+            order(&format!("W{index}"), Side::Buy, "1"),
+            now(),
+        );
+        assert!(
+            result.accepted,
+            "premise: message {index} is inside 600: {result:?}"
+        );
+    }
+    let refused = send_at(
+        &mut manager,
+        &mut broker,
+        order("W600", Side::Buy, "1"),
+        now(),
+    );
+    assert!(gate_named(&refused, GATE_DESK_MESSAGE_RATE), "{refused:?}");
     Ok(())
 }

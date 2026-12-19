@@ -308,6 +308,311 @@ fn joined_hits(text: &str) -> Vec<String> {
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Decisions 33.435 / 33.436: four named refusals over whole shapes. A scan that
+// decodes Rust string building case by case only ever catches the case the last
+// reader named (rounds r88, r92, r93); these refuse the shape. They mirror
+// `scripts/game-day/node-independence.mjs`, and what they leave out (a name
+// assembled at run time from pieces no literal reveals) is the running half's
+// to observe (33.192).
+// ---------------------------------------------------------------------------
+
+/// One string literal of a Rust file: `body` is the source text between the
+/// quotes with escapes unprocessed, `start..end` its span in the comment-free
+/// code.
+struct Literal {
+    body: String,
+    raw: bool,
+    start: usize,
+    end: usize,
+}
+
+struct Lexed {
+    code: Vec<char>,
+    literals: Vec<Literal>,
+    /// Spans of char literals, which a balanced-delimiter walk steps over (`'('`).
+    chars: Vec<(usize, usize)>,
+}
+
+fn lex_literals(text: &str) -> Lexed {
+    let code: Vec<char> = code_lines(text, Mode::Rust).join("\n").chars().collect();
+    let is_word = |c: Option<&char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_');
+    let mut literals = Vec::new();
+    let mut chars = Vec::new();
+    let mut i = 0;
+    while i < code.len() {
+        let word_start = i == 0
+            || !is_word(code.get(i - 1))
+            || (code[i - 1] == 'b' && (i < 2 || !is_word(code.get(i - 2))));
+        if code[i] == 'r' && word_start {
+            let mut j = i + 1;
+            while code.get(j) == Some(&'#') {
+                j += 1;
+            }
+            if code.get(j) == Some(&'"') {
+                let hashes = j - i - 1;
+                let close: Vec<char> = std::iter::once('"')
+                    .chain(std::iter::repeat_n('#', hashes))
+                    .collect();
+                let found = (j + 1..code.len()).find(|&k| code[k..].starts_with(&close));
+                let stop = found.unwrap_or(code.len());
+                let after = found.map_or(code.len(), |k| k + close.len());
+                literals.push(Literal {
+                    body: code[j + 1..stop].iter().collect(),
+                    raw: true,
+                    start: i,
+                    end: after,
+                });
+                i = after;
+                continue;
+            }
+        }
+        if code[i] == '"' {
+            let mut j = i + 1;
+            while j < code.len() && code[j] != '"' {
+                j += if code[j] == '\\' { 2 } else { 1 };
+            }
+            let stop = j.min(code.len());
+            literals.push(Literal {
+                body: code[i + 1..stop].iter().collect(),
+                raw: false,
+                start: i,
+                end: j + 1,
+            });
+            i = j + 1;
+            continue;
+        }
+        if code[i] == '\'' {
+            if code.get(i + 1) == Some(&'\\') {
+                if let Some(end) = (i + 3..(i + 8).min(code.len())).find(|&k| code[k] == '\'') {
+                    chars.push((i, end + 1));
+                    i = end + 1;
+                    continue;
+                }
+            } else if code.get(i + 1).is_some() && code.get(i + 2) == Some(&'\'') {
+                chars.push((i, i + 3));
+                i += 3;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    Lexed {
+        code,
+        literals,
+        chars,
+    }
+}
+
+fn starts_qip(body: &str) -> bool {
+    body.get(..4)
+        .is_some_and(|p| p.eq_ignore_ascii_case("qip_"))
+}
+
+/// The name a literal that starts `QIP_` carries: its leading identifier, so
+/// `QIP_DROP_COPY_ENDPOINT for the fill channel` is `QIP_DROP_COPY_ENDPOINT`.
+fn qip_name(body: &str) -> &str {
+    let end = body
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(body.len());
+    &body[..end]
+}
+
+/// Every literal in `text` that starts `QIP_` in any letter case, by name.
+fn qip_literals(text: &str) -> Vec<String> {
+    lex_literals(text)
+        .literals
+        .iter()
+        .filter(|l| starts_qip(&l.body))
+        .map(|l| qip_name(&l.body).to_string())
+        .collect()
+}
+
+/// The committed list of `QIP_` names the node may read
+/// (`scripts/game-day/node-env-names.json`, the one file the script reads too).
+fn env_names() -> Vec<String> {
+    let value: serde_json::Value =
+        serde_json::from_str(&read("scripts/game-day/node-env-names.json"))
+            .expect("the list of names the node may read is JSON");
+    value["names"]
+        .as_array()
+        .expect("names is a list")
+        .iter()
+        .map(|v| v.as_str().expect("a string").to_string())
+        .collect()
+}
+
+/// Rule (b): `QIP_` literals whose name is not on `names`.
+fn unlisted_qip_literals(text: &str, names: &[String]) -> Vec<String> {
+    qip_literals(text)
+        .into_iter()
+        .filter(|n| !names.contains(n))
+        .collect()
+}
+
+/// Rule (c): `format!`, `concat!` or `stringify!` with a string-literal
+/// argument that starts `QIP_` in any letter case, anywhere inside the macro's
+/// delimiters.
+fn macro_built_qip_names(text: &str) -> Vec<String> {
+    let lexed = lex_literals(text);
+    let code = &lexed.code;
+    let mut spans: Vec<(usize, usize)> = lexed.literals.iter().map(|l| (l.start, l.end)).collect();
+    spans.extend(&lexed.chars);
+    spans.sort_unstable();
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_');
+    let mut hits = Vec::new();
+    let mut i = 0;
+    while i < code.len() {
+        if let Some(&(_, end)) = spans.iter().find(|(s, e)| *s <= i && i < *e) {
+            i = end;
+            continue;
+        }
+        let name = ["format", "concat", "stringify"]
+            .into_iter()
+            .find(|n| code[i..].iter().take(n.len()).copied().eq(n.chars()));
+        let Some(name) = name.filter(|_| i == 0 || !word(code.get(i - 1))) else {
+            i += 1;
+            continue;
+        };
+        let mut j = i + name.len();
+        while code.get(j).is_some_and(|c| c.is_whitespace()) {
+            j += 1;
+        }
+        if code.get(j) != Some(&'!') {
+            i += 1;
+            continue;
+        }
+        j += 1;
+        while code.get(j).is_some_and(|c| c.is_whitespace()) {
+            j += 1;
+        }
+        if !matches!(code.get(j), Some('(' | '[' | '{')) {
+            i += 1;
+            continue;
+        }
+        let open = j;
+        let mut depth = 0usize;
+        let mut end = code.len();
+        let mut pos = open;
+        while pos < code.len() {
+            if let Some(&(_, skip_end)) = spans.iter().find(|(s, _)| *s == pos) {
+                pos = skip_end;
+                continue;
+            }
+            match code[pos] {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = pos;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            pos += 1;
+        }
+        for l in &lexed.literals {
+            if l.start > open && l.end <= end && starts_qip(&l.body) {
+                hits.push(format!("{name}! with {}", l.body));
+            }
+        }
+        i = open + 1;
+    }
+    hits
+}
+
+/// Rule (d): a `\x` or `\u` escape inside a non-raw string literal. `\\x` is an
+/// escaped backslash followed by `x`, not an escape.
+fn escaped_literals(text: &str) -> Vec<String> {
+    lex_literals(text)
+        .literals
+        .into_iter()
+        .filter(|l| {
+            if l.raw {
+                return false;
+            }
+            let b: Vec<char> = l.body.chars().collect();
+            let mut k = 0;
+            while k < b.len() {
+                if b[k] == '\\' {
+                    if matches!(b.get(k + 1), Some('x' | 'u')) {
+                        return true;
+                    }
+                    k += 1;
+                }
+                k += 1;
+            }
+            false
+        })
+        .map(|l| l.body)
+        .collect()
+}
+
+/// Rule (b)'s premises over a list: non-empty, no dead entry (each name is
+/// written as a literal in `sources`), no entry carrying a brain token.
+fn env_name_list_problems(names: &[String], sources: &[String]) -> Vec<String> {
+    if names.is_empty() {
+        return vec!["the list of names the node may read is empty".into()];
+    }
+    let written: Vec<String> = sources.iter().flat_map(|t| qip_literals(t)).collect();
+    let mut problems = Vec::new();
+    for name in names {
+        if !written.contains(name) {
+            problems.push(format!("dead entry {name}: no string literal carries it"));
+        }
+        if !brain_lines(name).is_empty() || !alias_lines(name).is_empty() {
+            problems.push(format!("{name} carries a brain token"));
+        }
+    }
+    problems
+}
+
+/// Which of the four rules refuse `text`, as `a`, `b`, `c`, `d`.
+fn rules_refusing(text: &str, names: &[String]) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if !brain_lines(text).is_empty()
+        || !alias_lines(text).is_empty()
+        || !joined_hits(text).is_empty()
+    {
+        out.push("a");
+    }
+    if !unlisted_qip_literals(text, names).is_empty() {
+        out.push("b");
+    }
+    if !macro_built_qip_names(text).is_empty() {
+        out.push("c");
+    }
+    if !escaped_literals(text).is_empty() {
+        out.push("d");
+    }
+    out
+}
+
+/// The sources rule (b) reads: the node's `src/` and `qip-peer-link`'s.
+fn peer_link_scan_set() -> Vec<String> {
+    rust_files("backend/crates/edge/qip-peer-link/src")
+}
+
+/// The four rules over one source file, as the failures it earns.
+fn rule_failures(file: &str, text: &str, names: &[String], node: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    for n in unlisted_qip_literals(text, names) {
+        out.push(format!(
+            "{file}: rule (b) literal {n} is not on the committed list"
+        ));
+    }
+    if node {
+        for h in macro_built_qip_names(text) {
+            out.push(format!("{file}: rule (c) {h}"));
+        }
+        for h in escaped_literals(text) {
+            out.push(format!("{file}: rule (d) escape in literal {h}"));
+        }
+    }
+    out
+}
+
 #[test]
 fn the_detector_sees_a_brain_address_and_ignores_a_comment_about_one() {
     assert_eq!(brain_lines("QIP_DEEPBRAIN_URL=http://x").len(), 1);
@@ -396,6 +701,209 @@ fn the_deployed_node_is_told_no_fast_or_deep_brain_endpoint() {
             );
         }
     }
+}
+
+/// R12-COVERAGE-7149, decision 33.436 rule (b): every string literal that
+/// starts `QIP_` in the node's or `qip-peer-link`'s `src/` is on the committed
+/// list. The node reads most names through constants in other modules, so the
+/// rule checks where a name is written. Without it `"QIP_DEEPBRAIN_URL"` was
+/// refused only by the brain token, and `"QIP_DEEPBR"` plus `"AIN_URL"` by
+/// nothing.
+#[test]
+fn rule_b_every_qip_literal_in_the_node_and_peer_link_is_on_the_committed_list() {
+    let names = env_names();
+    assert!(
+        !names.is_empty(),
+        "premise: the list was read and is not empty"
+    );
+    let node = rust_files("backend/crates/apps/qip-edge-node/src");
+    let peer = peer_link_scan_set();
+    assert!(node.len() > 30, "premise: every node module was enumerated");
+    assert!(
+        peer.iter().any(|f| f.ends_with("src/wire.rs")),
+        "premise: peer-link's wire.rs, where the mesh names are declared, is read: {peer:?}"
+    );
+    let mut written = 0;
+    for file in node.iter().chain(&peer) {
+        let text = read(file);
+        written += qip_literals(&text).len();
+        let unlisted = unlisted_qip_literals(&text, &names);
+        assert!(
+            unlisted.is_empty(),
+            "{file} writes a QIP_ name the node is not listed to read: {unlisted:?}; add it to scripts/game-day/node-env-names.json only if the node should read it"
+        );
+    }
+    assert!(
+        written > 40,
+        "premise: the scan saw the node's names: {written}"
+    );
+    // The refusals: an unlisted brain name, any letter case, and an unlisted split piece.
+    assert_eq!(
+        unlisted_qip_literals("let n = \"QIP_DEEPBRAIN_URL\";", &names).len(),
+        1
+    );
+    assert_eq!(
+        unlisted_qip_literals("let n = \"qip_deepbrain_url\";", &names).len(),
+        1
+    );
+    assert_eq!(
+        unlisted_qip_literals("let n = \"QIP_DEEPBR\".to_owned() + \"AIN_URL\";", &names).len(),
+        1
+    );
+    // A listed name, a name with trailing prose, a non-QIP literal and a comment pass.
+    assert!(unlisted_qip_literals("let n = \"QIP_VENUE_FEED\";", &names).is_empty());
+    assert!(unlisted_qip_literals("let m = \"QIP_VENUE_FEED is not set\";", &names).is_empty());
+    assert!(
+        unlisted_qip_literals("let n = \"venue_feed\"; // \"QIP_DEEPBRAIN_URL\"", &names)
+            .is_empty()
+    );
+}
+
+/// The list's own premises. An empty list refuses everything and so guards
+/// nothing; a dead entry is a name the node may read that nothing writes,
+/// which is how a list outlives the code it describes; a brain token on the
+/// list would admit the very name the other rules exist to refuse.
+#[test]
+fn rule_b_the_committed_list_is_non_empty_has_no_dead_entry_and_names_no_brain() {
+    let names = env_names();
+    let sources: Vec<String> = rust_files("backend/crates/apps/qip-edge-node/src")
+        .iter()
+        .chain(&peer_link_scan_set())
+        .map(|f| read(f))
+        .collect();
+    assert!(sources.len() > 30, "premise: the sources were read");
+    let problems = env_name_list_problems(&names, &sources);
+    assert!(problems.is_empty(), "{problems:?}");
+    let mut dead = names.clone();
+    dead.push("QIP_NOT_WRITTEN_ANYWHERE".into());
+    assert_eq!(env_name_list_problems(&dead, &sources).len(), 1);
+    let mut brain = names.clone();
+    brain.push("QIP_DEEPBRAIN_URL".into());
+    let found = env_name_list_problems(&brain, &sources);
+    assert!(
+        found.iter().any(|p| p.contains("carries a brain token")),
+        "{found:?}"
+    );
+    assert_eq!(env_name_list_problems(&[], &sources).len(), 1);
+}
+
+/// Rule (c). `format!("QIP_{}", "DEEPBRAIN_URL")` builds a name no literal
+/// holds; the shape is refused instead of decoded.
+#[test]
+fn rule_c_format_concat_and_stringify_with_a_qip_literal_are_refused() {
+    let node = rust_files("backend/crates/apps/qip-edge-node/src");
+    assert!(node.len() > 30, "premise: every node module was enumerated");
+    for file in &node {
+        let hits = macro_built_qip_names(&read(file));
+        assert!(hits.is_empty(), "{file}: {hits:?}");
+    }
+    for shape in [
+        "let n = format!(\"QIP_{}\", \"DEEPBRAIN_URL\");",
+        "const N: &str = concat!(\"QIP_DEEP\", \"BRAIN_URL\");",
+        "let n = format!(\"{}\", \"qip_x\");",
+        "let n = stringify!(\"Qip_x\");",
+        "let n = format!(\n    \"QIP_{}\",\n    other(')'),\n);",
+        "let n = std::format! [ \"QIP_{}\", a ];",
+    ] {
+        assert_eq!(macro_built_qip_names(shape).len(), 1, "{shape}");
+    }
+    // Not refused: a macro without such a literal, a QIP_ literal outside a macro,
+    // a literal after the macro closed, and a macro named inside a string.
+    for shape in [
+        "let n = format!(\"{}:{}\", a, b);",
+        "let n = \"QIP_VENUE_FEED\";",
+        "let n = format!(\"{}\", a) + \"QIP_VENUE_FEED\";",
+        "let n = \"format!(\\\"QIP_x\\\")\";",
+        "let n = reformat!(\"QIP_x\");",
+        "// format!(\"QIP_x\")",
+    ] {
+        assert!(macro_built_qip_names(shape).is_empty(), "{shape}");
+    }
+}
+
+/// Rule (d). `"\x44EEPBRAIN"` is a brain name no token scan reads.
+#[test]
+fn rule_d_a_hex_or_unicode_escape_in_a_string_literal_is_refused() {
+    let node = rust_files("backend/crates/apps/qip-edge-node/src");
+    assert!(node.len() > 30, "premise: every node module was enumerated");
+    for file in &node {
+        let hits = escaped_literals(&read(file));
+        assert!(hits.is_empty(), "{file}: {hits:?}");
+    }
+    for shape in [
+        "let n = \"\\x44EEPBRAIN\";",
+        "let n = \"\\u{44}EEPBRAIN\";",
+        "let n = b\"\\x44EEP\";",
+        "let n = \"a\\\\\\x44\";",
+    ] {
+        assert_eq!(escaped_literals(shape).len(), 1, "{shape}");
+    }
+    // Ordinary escapes, an escaped backslash before `x`, a raw string and a char are not it.
+    for shape in [
+        "let n = \"a\\nb\\t\\\"c\\\"\";",
+        "let n = \"a\\\\xb\";",
+        "let n = r\"\\x44\";",
+        "let n = '\\u{44}';",
+        "let n = \"x\"; // \"\\x44\"",
+    ] {
+        assert!(escaped_literals(shape).is_empty(), "{shape}");
+    }
+}
+
+/// Every evading shape the readers named, and the rule that refuses it. Each is
+/// refused by at least one rule; the isolating rows show a rule holding alone.
+#[test]
+fn each_evading_shape_is_refused_by_the_rule_that_owns_it() {
+    let names = env_names();
+    assert!(!names.is_empty(), "premise: the list was read");
+    let rows: [(&str, &[&str]); 8] = [
+        (
+            "let n = format!(\"QIP_{}\", \"DEEPBRAIN_URL\");",
+            &["a", "b", "c"],
+        ),
+        (
+            "let n = \"QIP_DEEP\".to_owned() + \"BRAIN_URL\";",
+            &["a", "b"],
+        ),
+        ("let n = \"\\x44EEPBRAIN\";", &["d"]),
+        ("let n = \"QIP_DEEPBRAIN_URL\";", &["a", "b"]),
+        (
+            "const N: &str = concat!(\"QIP_DEEP\", \"BRAIN_URL\");",
+            &["a", "b", "c"],
+        ),
+        // Rule (b) alone: split where no token, joined view or alias sees it.
+        ("let n = \"QIP_DEEPBR\".to_owned() + \"AIN_URL\";", &["b"]),
+        // Rule (c) alone: the name is listed, the macro is the finding.
+        ("let n = format!(\"QIP_VENUE_FEED\");", &["c"]),
+        // Nothing: a listed literal read the ordinary way.
+        ("let n = \"QIP_VENUE_FEED\";", &[]),
+    ];
+    for (shape, want) in rows {
+        assert_eq!(rules_refusing(shape, &names), want, "{shape}");
+    }
+}
+
+/// The deployed node as a whole, rule by rule, with the file named. Mutation
+/// shape: append an evading form to `mesh.rs` and this test fails naming it.
+#[test]
+fn the_deployed_node_passes_rules_b_c_and_d_in_every_file() {
+    let names = env_names();
+    let node = rust_files("backend/crates/apps/qip-edge-node/src");
+    let peer = peer_link_scan_set();
+    assert!(node.len() > 30, "premise: every node module was enumerated");
+    assert!(
+        node.iter().any(|f| f.ends_with("src/mesh.rs")),
+        "premise: mesh.rs is read"
+    );
+    assert!(!peer.is_empty(), "premise: peer-link src was enumerated");
+    let mut failures = Vec::new();
+    for file in &node {
+        failures.extend(rule_failures(file, &read(file), &names, true));
+    }
+    for file in &peer {
+        failures.extend(rule_failures(file, &read(file), &names, false));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]
