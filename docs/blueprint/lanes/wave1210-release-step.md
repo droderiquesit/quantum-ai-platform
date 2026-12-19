@@ -2418,5 +2418,34 @@ map merged into the api entry now fails; before, it passed.
 
 ## Lane B135 round 9 (decisions 33.471, 33.472)
 
-- **9182 (33.471):** the broker module divides the sustained peak by the declared broker count and holds one broker's share to 50% of the journal throughput; a count of zero is refused while the catalogue declares streams; three brokers are not required. tftest: one broker refused at a 100 MB/s peak, the same catalogue admitted at three, empty addresses refused. Terraform was not run by this lane.
+- **9182 (33.471, superseded by 33.479 on 2026-12-19: the module now holds one broker to half its journal whatever the count, so the division described next is withdrawn):** the broker module divides the sustained peak by the declared broker count and holds one broker's share to 50% of the journal throughput; a count of zero is refused while the catalogue declares streams; three brokers are not required. tftest: one broker refused at a 100 MB/s peak, the same catalogue admitted at three, empty addresses refused. Terraform was not run by this lane.
 - **5014 (33.472):** no start-up template patch is needed. The execution node's template already writes `QIP_FABRIC_URL` whenever `fabric_url` is non-empty, and the root derives it from the broker's Reflex interface plus `execution_nodes_enabled`; both arrive with the node-enable patch, the broker patch, the token patch and the Reflex patch, in that order. `release_step_patches::the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applied` holds it. Once the node runs, the lineage check's exit 3 ("ledger booked no fills") is a failed release check, not an unmeasured one.
+
+## Lane B133, round 6 (reader r100, decision 33.464)
+
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch`
+  (R12-OBS-3118, R12-OBS-10057), applied after the Spanner and Monitoring egress
+  patches and the two deep-brain manifest patches, last in the B133 chain. Reader
+  r100 refuted both rows on one ground: no committed configuration set
+  `QIP_METRICS_EXPORT_PROJECT`, so the exporter never started. The patch:
+  - declares the root variable `metrics_export_location` (null = off) and sets it
+    to the dev region in `environments/dev/terraform.tfvars`;
+  - renders `QIP_METRICS_EXPORT_PROJECT`, `_ENDPOINT` (the egress proxy's `gcp`
+    listener, loopback) and `_LOCATION` into `qip-api` and `qip-deepbrain` only,
+    in the catalogue and in the two dev manifests the gitops suite holds equal to
+    it. `qip-fastbrain` takes none of it: ADR 0024 gives it no egress proxy;
+  - adds `terraform_data.metrics_export_route`, a precondition that refuses the
+    location when the bootstrap the sidecar mounts has no Monitoring route or
+    either pushing workload carries no proxy;
+  - ends the `manifest_wiring` exceptions for those three variables on those two
+    binaries (the interval stays excused: it is left to the exporter's default),
+    and adds `tests/metrics-export.tftest.hcl`, planned both ways.
+- The grant needs no new line. `modules/cloudrun` gives every workload identity
+  `roles/monitoring.metricWriter` unconditionally, and
+  `the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_route_and_a_grant`
+  pins that it stays unconditional. Adding a second grant would be the quiet
+  widening the module's own comment refuses.
+- `scripts/post-deploy/central-metrics-export.sh` reads the pushed series back
+  from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
+  and fails if the exporter's failure counter has points. It is the only evidence
+  that a point arrived; nothing in the tree can show that without an apply.

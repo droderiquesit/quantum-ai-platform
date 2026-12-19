@@ -117,6 +117,16 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch" => {
             Some(&[B133_SPANNER_EGRESS])
         }
+        // R12-OBS-3118 (lane B133, decision 33.464): the exporter's variables
+        // sit beside the registry's and the warehouse's in the deep brain's
+        // manifest and catalogue, and name the Monitoring route the egress
+        // patches add.
+        "wave1204-B133-R12-OBS-3118-metrics-export-protected.patch" => Some(&[
+            B133_SPANNER_EGRESS,
+            B133_MONITORING_EGRESS,
+            B133_DEEPBRAIN_MANIFEST,
+            B133_WAREHOUSE_MANIFEST,
+        ]),
         // R12-DATA-8127 (lane B133): the warehouse variables follow the
         // registry's in the deep brain's environment block, whose
         // `QIP_GCP_ENDPOINT` pair they rely on.
@@ -10309,4 +10319,221 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         git(&release.dir, &["apply", "--check", "-R", &role]),
         "premise: the role-and-model patch is what sits on top and reverses cleanly"
     );
+}
+
+const B133_METRICS_EXPORT: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch";
+
+/// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the push has a committed
+/// variable, a route, a grant and a place that reads it back. Reader r100
+/// refuted both rows on one ground: nothing set `QIP_METRICS_EXPORT_PROJECT`,
+/// so the exporter never started. Pinned here, on the tree the patch leaves:
+///
+/// * the catalogue sets the three variables behind one root variable, on the
+///   api and the deep brain and not on the fast brain (ADR 0024);
+/// * the plan refuses the variable when the bootstrap the sidecar mounts has
+///   no Monitoring route, naming the same needle the bootstrap carries;
+/// * every Cloud Run workload holds `roles/monitoring.metricWriter` already,
+///   unconditionally, so the grant the push needs is not a new one;
+/// * dev sets the location, stage and prod do not, and the two dev manifests
+///   carry exactly the values the catalogue renders;
+/// * `manifest_wiring` no longer excuses the three variables for those two
+///   binaries, and still excuses all four for the fast brain.
+///
+/// Mutations: rename a variable in one catalogue arm; add the arm to the fast
+/// brain; change the precondition's needle; drop the route from the bootstrap;
+/// set the location in stage; change a manifest's location; restore one
+/// `manifest_wiring` entry.
+#[test]
+fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_route_and_a_grant() {
+    let release = Scratch::applying(&[
+        B133_SPANNER_EGRESS,
+        B133_MONITORING_EGRESS,
+        B133_DEEPBRAIN_MANIFEST,
+        B133_WAREHOUSE_MANIFEST,
+        B133_METRICS_EXPORT,
+    ]);
+    let squash = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    let arm = squash(
+        "var.metrics_export_location == null ? {} : { QIP_METRICS_EXPORT_PROJECT = var.project_id \
+         QIP_METRICS_EXPORT_ENDPOINT = local.gcp_endpoint QIP_METRICS_EXPORT_LOCATION = var.metrics_export_location },",
+    );
+    let flat = squash(&catalogue);
+    assert_eq!(
+        flat.matches(&arm).count(),
+        2,
+        "the catalogue must carry the exporter's arm exactly twice, on the api and the deep brain"
+    );
+    let at = |marker: &str| {
+        catalogue
+            .find(marker)
+            .unwrap_or_else(|| panic!("the catalogue has no {marker}"))
+    };
+    let (api, fast, deep) = (
+        at("    api = {"),
+        at("    fastbrain = {"),
+        at("    deepbrain = {"),
+    );
+    assert!(
+        api < fast && fast < deep,
+        "premise: the entries are in this order"
+    );
+    let body = |from: usize, to: usize| squash(&catalogue[from..to]);
+    assert!(
+        body(api, fast).contains(&arm),
+        "the api's env lacks the arm"
+    );
+    assert!(
+        body(deep, catalogue.len()).contains(&arm),
+        "the deep brain's env lacks the arm"
+    );
+    assert!(
+        !body(fast, deep).contains("QIP_METRICS_EXPORT"),
+        "the fast brain has no egress proxy (ADR 0024) and must not be told to push"
+    );
+
+    // The route, from the bootstrap itself, and the precondition that names it.
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    let needle = "host_rewrite_literal: monitoring.googleapis.com";
+    assert!(
+        envoy.contains(needle),
+        "premise: the Monitoring route patch is in the chain before this one"
+    );
+    assert!(
+        flat.contains(&format!(
+            "strcontains(file(\"${{path.module}}/../egress/envoy.yaml\"), \"{needle}\")"
+        )),
+        "the plan's route precondition must read the bootstrap for the route the bootstrap carries"
+    );
+    assert!(
+        flat.contains("local.cloud_run_catalogue.api.egress_proxy && local.cloud_run_catalogue.deepbrain.egress_proxy"),
+        "the precondition must also require the proxy sidecar on both pushing workloads"
+    );
+
+    // The grant: every workload the module creates holds metricWriter, with no
+    // `count` or `for_each` that could leave a workload without it.
+    let module = release.read("infrastructure/terraform/modules/cloudrun/main.tf");
+    let grant = module
+        .split("resource \"google_project_iam_member\" \"telemetry\" {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("modules/cloudrun grants telemetry");
+    assert!(
+        grant.contains("role    = \"roles/monitoring.metricWriter\"")
+            && !grant.lines().any(|l| {
+                let key = l.trim_start();
+                key.starts_with("count ") || key.starts_with("for_each ")
+            }),
+        "the workload identity's metricWriter grant must be unconditional:\n{grant}"
+    );
+
+    // The environments.
+    let tfvars = |environment: &str| {
+        release.read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ))
+    };
+    let value_of = |text: &str, key: &str| -> Option<String> {
+        text.lines().find_map(|line| {
+            let (k, v) = line.split_once('=')?;
+            (k.trim() == key).then(|| v.trim().trim_matches('"').to_string())
+        })
+    };
+    let dev = tfvars("dev");
+    let project = value_of(&dev, "project_id").expect("dev names its project");
+    let region = value_of(&dev, "region").expect("dev names its region");
+    assert_eq!(
+        value_of(&dev, "metrics_export_location").as_deref(),
+        Some(region.as_str()),
+        "dev must file its series under the region it runs in"
+    );
+    for environment in ["test", "stage", "prod"] {
+        assert_eq!(
+            value_of(&tfvars(environment), "metrics_export_location"),
+            None,
+            "{environment} has no route applied and no reader; it must keep the push off"
+        );
+    }
+    let port = envoy
+        .lines()
+        .skip_while(|l| !l.contains("name: gcp"))
+        .find_map(|l| {
+            l.split("port_value:")
+                .nth(1)
+                .map(|p| p.trim().trim_end_matches('}').trim().to_string())
+        })
+        .expect("the bootstrap's gcp listener has a port");
+    for (workload, pushes) in [("api", true), ("deepbrain", true), ("fastbrain", false)] {
+        let manifest = release.read(&format!("infrastructure/gitops/envs/dev/{workload}.yaml"));
+        let variable = |name: &str| -> Option<String> {
+            let lines: Vec<&str> = manifest.lines().collect();
+            let at = lines
+                .iter()
+                .position(|l| l.trim() == format!("- name: {name}"))?;
+            lines[at + 1]
+                .trim()
+                .strip_prefix("value:")
+                .map(|v| v.trim().trim_matches(|c| c == '\'' || c == '"').to_string())
+        };
+        if pushes {
+            assert_eq!(
+                variable("QIP_METRICS_EXPORT_PROJECT"),
+                Some(project.clone()),
+                "{workload}"
+            );
+            assert_eq!(
+                variable("QIP_METRICS_EXPORT_LOCATION"),
+                Some(region.clone()),
+                "{workload}"
+            );
+            assert_eq!(
+                variable("QIP_METRICS_EXPORT_ENDPOINT"),
+                Some(format!("http://127.0.0.1:{port}")),
+                "{workload} must reach the proxy listener the bootstrap serves"
+            );
+        } else {
+            assert!(
+                !manifest.contains("QIP_METRICS_EXPORT"),
+                "{workload} must not push"
+            );
+        }
+    }
+
+    // The exception list the wiring suite holds.
+    let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
+    let entry = |binary: &str, name: &str| {
+        squash(&wiring).contains(&format!(
+            "( \"{binary}\", \"QIP_METRICS_EXPORT_{name}\", NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET, ),"
+        ))
+    };
+    for binary in ["qip-api", "qip-deepbrain"] {
+        for name in ["PROJECT", "ENDPOINT", "LOCATION"] {
+            assert!(
+                !entry(binary, name),
+                "{binary} sets {name}; its exception must end"
+            );
+        }
+        assert!(
+            entry(binary, "INTERVAL_SECS"),
+            "{binary} leaves the interval to the default"
+        );
+    }
+    for name in ["PROJECT", "ENDPOINT", "LOCATION", "INTERVAL_SECS"] {
+        assert!(
+            entry("qip-fastbrain", name),
+            "the fast brain still sets none of the four"
+        );
+    }
+    let harness = release.read("infrastructure/terraform/tests/metrics-export.tftest.hcl");
+    for run in [
+        "an_unset_location_leaves_every_workload_without_the_exporter_variables",
+        "a_stated_location_starts_the_push_on_the_api_and_the_deep_brain_only",
+        "a_location_that_is_not_a_region_stops_the_plan",
+    ] {
+        assert!(
+            harness.contains(&format!("run \"{run}\"")),
+            "harness lacks {run}"
+        );
+    }
 }
