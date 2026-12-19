@@ -17,6 +17,15 @@ variable "enable_bigquery_reservations" {
   description = "True when the root sets bigquery_reservations (R12-FINOPS-9186). Enables bigqueryreservation.googleapis.com, which the reservations and their assignments need and nothing else does."
   type        = bool
   default     = false
+
+  # Reservations are slots over a warehouse. With no warehouse the root would
+  # plan neither the API nor a reservation, and a tfvars that names reservations
+  # would read as capacity bought when none was: refused here, by name, rather
+  # than planned as nothing.
+  validation {
+    condition     = !var.enable_bigquery_reservations || var.enable_bigquery
+    error_message = "enable_bigquery_reservations is true and enable_bigquery is false: there is no warehouse to reserve slots for. Enable the warehouse first, or leave bigquery_reservations empty."
+  }
 }
 
 variable "enable_bigquery" {

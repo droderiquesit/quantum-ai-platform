@@ -37,6 +37,21 @@ variable "connectivity_probes_enabled" {
   type        = bool
   default     = false
   nullable    = false
+
+  # A switch connected to nothing is the failure this refuses. With neither a
+  # place for the API's probe (the application-identity zone) nor a node to
+  # probe from, turning the probes on would plan no address and no test, and
+  # read in a tfvars as monitoring that exists. A variable validation runs
+  # before any module is evaluated, so the refusal names this variable and not
+  # a precondition three modules down.
+  validation {
+    condition = (
+      !var.connectivity_probes_enabled
+      || contains(keys(var.trust_zones), "application-identity")
+      || (var.execution_nodes_enabled && length(var.execution_nodes) > 0)
+    )
+    error_message = "connectivity_probes_enabled is true and there is nothing to probe from: trust_zones does not declare \"application-identity\" (the API's egress subnet) and no execution node is provisioned. The switch would plan no address and no test; declare the zone or a provisioned node, or leave the probes off."
+  }
 }
 
 locals {

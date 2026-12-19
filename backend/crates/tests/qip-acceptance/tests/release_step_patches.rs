@@ -2918,21 +2918,118 @@ fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_f
     );
 }
 
-/// R12-GCP-8036 (decision 33.456). The node's own push to the one OpenObserve is
-/// an apps patch (decision 33.333). It must add no package, name the guard it
-/// narrows, and leave the node's pass path out of reach of the drain; the
-/// patch's own tests (in the patch, run once applied) hold the rest.
+/// R12-GCP-10060 (decision 33.463). The probe switch is advisory; the only
+/// forbidden-path evidence is a governed machine's own, so the broker and the
+/// ledger must exist before the switch, each after the image it boots. The
+/// release step names that order and the patches must apply in it.
+///
+/// Mutation: swap two names in the release step's list; put the probe patch
+/// before the ledger's.
 #[test]
-fn the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule() {
+fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     if skipped_on_a_landed_release(
-        "the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule",
+        "the_probe_patch_applies_after_both_machines_patches_each_after_its_bake",
+    ) {
+        return;
+    }
+    let order = [
+        "wave1204-B23-R12-SEC-9128-broker-bake-protected.patch",
+        "wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch",
+        "wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch",
+        "wave1204-B28-ledgerd-deploy-image-protected.patch",
+        "wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch",
+        "wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    ];
+    // The release step lists them in this order, inside the 10060 entry.
+    let release = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = release
+        .find("4. **R12-GCP-10060 (decisions 33.150, 33.452, 33.463).**")
+        .expect("the release step has no ordered 10060 entry");
+    let entry = &release[start..];
+    let entry = &entry[..entry.find("\n5. **").unwrap_or(entry.len())];
+    let mut last = 0;
+    for name in order {
+        let at = entry
+            .find(name)
+            .unwrap_or_else(|| panic!("the 10060 entry does not name {name}"));
+        assert!(
+            at >= last,
+            "the 10060 entry names {name} before a patch it must follow"
+        );
+        last = at;
+    }
+    // And they apply, in that order, to a scratch copy.
+    // The workflow patches that precede the two machines' in the release
+    // sequence are the ground they stand on; the ordered six go on top.
+    let sequence = release_workflow_sequence();
+    let broker_dev = format!("docs/blueprint/lanes/{}", order[1]);
+    let before: Vec<String> = sequence
+        .iter()
+        .take_while(|p| **p != broker_dev)
+        .cloned()
+        .collect();
+    assert!(
+        !before.is_empty(),
+        "premise: the sequence has patches before the broker's"
+    );
+    // The node's enablement and its first dev patch stand under all of it
+    // (the same two the lane release order opens with).
+    let paths: Vec<String> = [NODE_ENABLE.to_string(), EXEC_5075.to_string()]
+        .into_iter()
+        .chain(before)
+        .chain(order.iter().map(|n| format!("docs/blueprint/lanes/{n}")))
+        .collect();
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let applied = Scratch::applying(&refs);
+    let tfvars = applied.read("infrastructure/environments/dev/terraform.tfvars");
+    for needle in [
+        "event_fabric_broker",
+        "ledgerd",
+        "\nconnectivity_probes_enabled = true\n",
+    ] {
+        assert!(
+            tfvars.contains(needle),
+            "after the ordered patches dev's tfvars lacks `{needle}`"
+        );
+    }
+}
+
+/// R12-GCP-8036 (decisions 33.456 and 33.462). The node's own push to the one
+/// collector is an apps patch (decision 33.333), and it reaches ONLY the
+/// metrics-only entry point of the shared drain: a function that takes a
+/// registry and no tracer, so no node file can drain a span. The patch changes
+/// no guard (architecture.rs is not in it), adds no package, and names none of
+/// the OBS-025 strings in any file it touches.
+///
+/// Mutation: make the node's module call the full drain (`spawn`, `export_once`
+/// or `record`); name the collector in lower case in `main.rs`; add a second
+/// lockfile line; touch architecture.rs.
+#[test]
+fn the_node_push_patch_reaches_only_the_metrics_only_entry_point_and_changes_no_guard() {
+    if skipped_on_a_landed_release(
+        "the_node_push_patch_reaches_only_the_metrics_only_entry_point_and_changes_no_guard",
     ) {
         return;
     }
     let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
     let text = qip_acceptance::read(patch);
-    // No new package: the lockfile hunk is one added dependency edge on an
-    // existing workspace crate, and no `[[package]]` entry is added.
+    // No guard is changed: no hunk of the patch is in a qip-acceptance file.
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-edge-node/src/main.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    assert!(
+        !touched.iter().any(|f| f.contains("qip-acceptance")),
+        "the patch edits a qip-acceptance file, which is a guard it was ruled not to touch: {touched:?}"
+    );
+    // No new package: the lockfile hunk is one added dependency edge.
     let lock_added: Vec<&str> = text
         .lines()
         .skip_while(|l| !l.starts_with("diff --git a/backend/Cargo.lock"))
@@ -2944,46 +3041,65 @@ fn the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule()
         vec!["+ \"qip-telemetry-drain\","],
         "the patch changes the lockfile by more than one dependency edge"
     );
-    // The guard it narrows is named in the header, so a person reads it.
-    assert!(
-        text.contains("ONE GUARD IS NARROWED") && text.contains("OBS-025"),
-        "the patch narrows a guard without saying so in its header"
-    );
     let release = Scratch::applying(&[patch]);
-    let guard = release.read("backend/crates/tests/qip-acceptance/tests/architecture.rs");
-    // The exception skips ONE needle, the name, in the node's drain files. A
-    // guard whose skip covered every needle in those files would let a span
-    // start there, which is what OBS-025 exists to refuse.
+    let module = release.read("backend/crates/apps/qip-edge-node/src/metrics_push.rs");
+    // The `pub use` from the drain crate is the node's whole reach into it.
+    let start = module
+        .find("pub use qip_telemetry_drain::{")
+        .expect("the node's module re-exports from the drain");
+    let reach = &module[start..start + module[start..].find("};").expect("closed")];
+    let tokens: Vec<&str> = reach
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|t| !t.is_empty())
+        .collect();
     assert!(
-        guard.contains("if needle == \"openobserve\" && is_node_drain_file(path) {"),
-        "the narrowed guard's exception is not limited to the name `openobserve` in the node's drain files"
+        tokens.contains(&"spawn_metrics"),
+        "the node does not reach the metrics-only entry point: {tokens:?}"
     );
-    for banned in [
-        "tracer.export(",
-        "tracer.start(",
-        "Tracer::new(",
-        "traces_url",
-    ] {
+    for forbidden in ["export_once", "record", "Telemetry", "export_metrics_once"] {
         assert!(
-            guard.contains(&format!("\"{banned}\"")),
-            "the narrowed guard no longer bans {banned}"
+            !tokens.contains(&forbidden),
+            "the node reaches `{forbidden}` of the drain, which is more than the metrics-only entry point"
         );
     }
-    let node = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
-    assert!(
-        node.contains("let _openobserve_drain = match"),
-        "the patch does not hold the drain's handle for the life of the run"
-    );
-    for pass_file in ["pass.rs", "scheduler.rs", "gateway.rs", "feed.rs"] {
-        let path =
-            repository_root().join(format!("backend/crates/apps/qip-edge-node/src/{pass_file}"));
+    // `spawn` only ever as the alias of `spawn_metrics`, never the full drain's.
+    for (at, token) in tokens.iter().enumerate() {
+        if *token == "spawn" {
+            assert!(
+                at >= 2 && tokens[at - 1] == "as" && tokens[at - 2] == "spawn_metrics",
+                "the node's `spawn` is not the alias of spawn_metrics: {tokens:?}"
+            );
+        }
+    }
+    // Only that one module names the drain crate in the node's source.
+    for file in ["main.rs", "lib.rs"] {
+        let body = release.read(&format!("backend/crates/apps/qip-edge-node/src/{file}"));
         assert!(
-            !std::fs::read_to_string(&path)
-                .expect("a node source file")
-                .contains("openobserve"),
-            "{pass_file} on the pass path names the drain"
+            !body.contains("qip_telemetry_drain"),
+            "{file} names the drain crate itself instead of going through metrics_push"
         );
     }
+    // None of the OBS-025 strings appears in any file the patch writes.
+    for file in ["main.rs", "lib.rs", "metrics_push.rs"] {
+        let body = release.read(&format!("backend/crates/apps/qip-edge-node/src/{file}"));
+        for banned in [
+            "tracer.export(",
+            "tracer.start(",
+            "Tracer::new(",
+            "openobserve",
+            "traces_url",
+        ] {
+            assert!(
+                !body.contains(banned),
+                "{file} holds `{banned}`, an OBS-025 string, so the architecture guard would need to move"
+            );
+        }
+    }
+    let main = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+    assert!(
+        main.contains("let _metrics_push = match"),
+        "the patch does not hold the push's handle for the life of the run"
+    );
 }
 
 /// R12-GCP-8053, 8056, 8057, 8058 (decision 33.174, ADR 0711). The hubs are held

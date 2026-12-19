@@ -1780,10 +1780,32 @@ applied, nothing here is deployed, and the order below is the safe one.
    then names an assignee per workload, which starts a cost with a $4,380
    monthly cap (33.139). The ADR is `wave1204-B130-adr-bigquery-standard-reservations.md`,
    numbered at the release step (33.287).
-4. **R12-GCP-10060.**
-   `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
-   `connectivity_probes_enabled = true`), then the owner's `infra.yml plan` for
-   dev, recorded on the row (33.149).
+4. **R12-GCP-10060 (decisions 33.150, 33.452, 33.463).** Order, because the
+   probes are advisory and the only forbidden-path evidence is a governed
+   machine's own: each machine's patch comes AFTER the image it boots, and
+   both come BEFORE the probe switch.
+   1. `wave1204-B23-R12-SEC-9128-broker-bake-protected.patch` (the
+      `qip-fabricd` bake), then
+      `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch` (the
+      broker's dev declaration; its `boot_image` is the owner's, written after
+      the bake prints the self-link);
+   2. `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` (the ledger's dev
+      declaration), then `wave1204-B28-ledgerd-deploy-image-protected.patch`
+      (the deploy matrix entry; it edits the ledger block the first one writes,
+      so it cannot go before it), then
+      `wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch` (the
+      `qip-ledgerd` bake, which follows both). The ledger's declaration is
+      applied before the ledger's bake patch because the patches depend on each
+      other in that direction; the image itself is baked, and its self-link
+      written into `boot_image`, before the plan;
+   3. (the plan refuses the broker and the ledger until each `boot_image` is
+      the baked image's self-link: bake, write, then plan);
+   4. `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
+      `connectivity_probes_enabled = true`), then the owner's `infra.yml plan`
+      for dev, recorded on the row (33.149).
+   The probe patch alone plans NO governed forbidden path (a plan test records
+   it); the broker and ledger machines' `-to-internet` tests are what carry one,
+   so a dev without both is one whose forbidden paths are unchecked.
    Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
    reads every labelled connectivity test back against its own analysis. The
    API and node probes are advisory and reachable-only (decision 33.452): no

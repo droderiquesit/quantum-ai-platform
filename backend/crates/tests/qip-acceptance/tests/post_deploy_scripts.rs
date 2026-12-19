@@ -750,11 +750,13 @@ fn the_connectivity_probe_reader_names_the_api_test_and_compares_it_to_the_label
             path.split_whitespace().all(|w| [
                 "network-management",
                 "connectivity-tests",
+                "compute",
+                "instances",
                 "describe",
                 "list"
             ]
             .contains(&w)),
-            "the reader runs a gcloud command that is not a read of connectivity tests: {path}"
+            "the reader runs a gcloud command that is not a read: {path}"
         );
     }
 }
@@ -800,6 +802,85 @@ fn every_expect_label_the_module_admits_has_a_reader_that_computes_it() {
     assert!(
         release.contains("scripts/post-deploy/connectivity-probes.sh"),
         "the release step does not tell anyone to run the connectivity reader"
+    );
+}
+
+/// R12-GCP-10060 (decision 33.463). The advisory probes claim no forbidden
+/// path, so the broker's and the ledger's own `-to-internet` tests are the only
+/// evidence one is closed. The reader must fail wherever one of those machines
+/// exists and no governed forbidden test was read as UNREACHABLE: passing there
+/// would say a path was proven closed when nothing proved it.
+///
+/// Mutation: delete the check; flip it (`-gt 0` to `-eq 0`).
+#[test]
+fn the_connectivity_reader_fails_unless_a_governed_forbidden_path_was_read_where_a_machine_exists()
+{
+    let code = shell_commands(&read(PROBE_READER));
+    assert!(
+        code.contains("name~^qip-event-fabric-broker- OR labels.component=ledgerd"),
+        "the reader does not look for the broker's and the ledger's machines by the names the modules give them"
+    );
+    assert!(
+        code.contains("if [ -n \"$machines\" ]; then"),
+        "the reader's machine check is not conditional on a machine existing"
+    );
+    assert!(
+        code.contains("[ \"$governed_forbidden\" -gt 0 ] || fail"),
+        "the reader does not fail when a machine exists and no governed forbidden path was read"
+    );
+    assert!(
+        code.contains(
+            "[ \"$want\" = \"UNREACHABLE\" ] && [ \"${evidence:-governed}\" = \"governed\" ]"
+        ),
+        "the reader counts something other than a governed UNREACHABLE read"
+    );
+    // The names it relies on are the modules' own.
+    let broker = read("infrastructure/terraform/modules/event-fabric-broker/main.tf");
+    assert!(
+        broker.contains(
+            "name         = \"qip-event-fabric-broker-${replace(each.value, \".\", \"-\")}\""
+        ),
+        "premise: the broker's instances are no longer named qip-event-fabric-broker-<ip>"
+    );
+    let ledger = read("infrastructure/terraform/modules/ledgerd/main.tf");
+    assert!(
+        ledger.contains("component = \"ledgerd\""),
+        "premise: the ledger's instance no longer carries component=ledgerd"
+    );
+}
+
+/// R12-GCP-10060 (decision 33.463). The machines' forbidden-path tests are the
+/// evidence the probes cannot give, so the root's definition of them is held:
+/// the destination, and a `-to-internet` test per machine from a `for_each`
+/// over the broker's and the ledger's instances.
+///
+/// Mutation: change `connectivity_forbidden_destination`; drop the
+/// `-to-internet` `for_each`.
+#[test]
+fn the_machines_forbidden_path_tests_keep_their_destination_and_their_for_each() {
+    let main = read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("connectivity_forbidden_destination = \"1.1.1.1\""),
+        "connectivity_forbidden_destination is no longer 1.1.1.1; the egress-range precondition and the reader were written against that address"
+    );
+    let at = main
+        .find("for name, instance in local.connectivity_sources : \"${name}-to-internet\" => {")
+        .expect("main.tf no longer builds a `-to-internet` test for each machine");
+    let body = &main[at..at + main[at..].find("\n    },").expect("block end")];
+    for needle in [
+        "source_instance = instance",
+        "destination_ip  = local.connectivity_forbidden_destination",
+        "expect          = \"unreachable\"",
+    ] {
+        assert!(
+            body.contains(needle),
+            "the machines' `-to-internet` test lost `{needle}`"
+        );
+    }
+    assert!(
+        main.contains("broker.broker_instances")
+            && main.contains("module.ledgerd[*].instance_self_link"),
+        "connectivity_sources no longer names the broker's and the ledger's machines"
     );
 }
 
