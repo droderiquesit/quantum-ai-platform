@@ -40,6 +40,11 @@
 //! - `+ 0.05` on the bound in the position-weight, leverage and volatility
 //!   arms, and `* 1.05` in the axis-weight arm (factor and causal driver),
 //!   each fails `each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step`;
+//! - `+ 0.05` and `* 1.05` on the bound in the `MaxBookGamma` and `MaxBookVega`
+//!   arms fail the at-bound rows of
+//!   `greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does`;
+//! - `assess`, for the basis finding alone (`bound + 0.05` only when the
+//!   exposure is `Basis`), fails the basis iteration of the gap-and-basis test;
 //! - `assess`: `figure > bound + 0.05` fails
 //!   `gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides` at its
 //!   hair-under row.
@@ -193,7 +198,9 @@ fn gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides() {
     assert!((gap - 400_000.0).abs() < 1e-6, "gap read {gap}");
     let legs = [BasisPosition {
         label: "es-future".into(),
-        notional: 1_000_000.0,
+        // Large enough that a millionth of the figure is far above 0.05, so the
+        // hair-under row below is not satisfied by a bound shifted by 0.05.
+        notional: 100_000_000.0,
         basis_volatility: 0.005,
     }];
     let basis = book_basis_exposure(&legs, 4.0)
@@ -227,6 +234,14 @@ fn gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides() {
             verdict(Some(figure - 1e-6 * figure)),
             Verdict::Breach,
             "{exposure:?} a hair under the figure"
+        );
+        // An absolute hair, smaller than any shift the mutations make
+        // (`bound + 0.05`), whatever the figure's scale: a relative one is
+        // wider than 0.05 once the figure is large.
+        assert_eq!(
+            verdict(Some(figure - 0.01)),
+            Verdict::Breach,
+            "{exposure:?} 0.01 under the figure"
         );
         assert_eq!(
             verdict(Some(figure + 1e-9)),
@@ -265,6 +280,38 @@ fn greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does()
     assert!(limited(LimitKind::MaxBookGamma { limit: 70.0 }));
     assert!(!limited(LimitKind::MaxBookVega { limit: 0.0002 }));
     assert!(limited(LimitKind::MaxBookVega { limit: 0.0001 }));
+    // At the bound and a hair under it (reader round 87): a bound shifted by
+    // `+ 0.05` or `* 1.05` still passes the 90 and 70 rows above, and these
+    // four do not. The premise comes first: the computed figures are the exact
+    // doubles the bounds are written as, so "at the bound" is at it.
+    let measured = book
+        .book_convexity()
+        .unwrap_or_else(|instrument| panic!("premise: {instrument} states its Greeks"));
+    #[allow(clippy::float_cmp)]
+    {
+        assert_eq!(measured.gamma, 80.0, "premise: book gamma is exactly 80");
+        assert_eq!(
+            measured.vega / book.equity.to_f64(),
+            0.00016,
+            "premise: book vega over equity is exactly 0.00016"
+        );
+    }
+    assert!(
+        !limited(LimitKind::MaxBookGamma { limit: 80.0 }),
+        "gamma exactly at its bound was refused"
+    );
+    assert!(
+        limited(LimitKind::MaxBookGamma { limit: 79.999 }),
+        "gamma just over its bound was admitted"
+    );
+    assert!(
+        !limited(LimitKind::MaxBookVega { limit: 0.00016 }),
+        "vega exactly at its bound was refused"
+    );
+    assert!(
+        limited(LimitKind::MaxBookVega { limit: 0.000159 }),
+        "vega just over its bound was admitted"
+    );
     // No owner stated a bound, so the shipped set carries neither: the Greeks
     // reach the record as findings instead (see `non_linear_book.rs`).
     let shipped = LimitSet::conservative_default();
