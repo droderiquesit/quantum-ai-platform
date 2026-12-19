@@ -1301,3 +1301,27 @@ root:
   `qip-api` (it owns the `Platform` whose `issue_region_shares` the mesh
   policy producer drives); until it does, the reserve floor is undeclared and
   no liquidity claim is made (decision 33.363). Its patch is not written.
+
+## Lane B25 round 3: the patch order, and what each one needs (33.333)
+
+Five patches, applied in this order, each `git apply --check` clean on the tree
+the ones before it leave:
+
+1. `wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`
+2. `wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch`: **needs
+   patch 1 applied first.** It is written on top of it (the replay test reuses
+   the funding route and the `attested_request` helper patch 1 introduces).
+3. `wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch`
+4. `wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch`: every
+   deployed root (`qip-api`, `qip-fastbrain`, `qip-deepbrain`) calls
+   `Platform::set_joint_tail_reserve_applied(true)`; a new acceptance test
+   refuses a root that builds a platform without it. `qip-cli` is named as a
+   local tool and left alone. It only withholds more capital.
+5. `wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch`: qip-api
+   declares the treasury's reserve floor from `QIP_TREASURY_RESERVE_FLOOR`
+   (unset declares nothing). The figure is a person's; setting it is a release
+   act (a root variable in the catalogue and the tfvars, not written here).
+   Written after patch 3: both edit `manifest_wiring.rs`'s allowlist.
+
+Patch 4 and the lane B29 arming patch both touch qip-api's `main.rs`; B29's
+is released after these.
