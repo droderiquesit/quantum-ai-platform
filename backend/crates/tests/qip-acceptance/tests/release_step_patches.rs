@@ -8515,6 +8515,8 @@ const NODE_REPRICE_ADMISSION: &str =
     "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch";
 const NODE_LEDGER_LAG: &str =
     "docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch";
+const NODE_UPLINK_OUTLOOK: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch";
 
 /// R12-EXEC-1067: the arming patch applies to the committed tree alone, and in
 /// the chain with the catalogue patch and lane B83's two apps patches, in either
@@ -8537,8 +8539,10 @@ fn the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_ne
             NODE_BOOK_OWNERSHIP,
             NODE_REPRICE_ADMISSION,
             NODE_LEDGER_LAG,
+            NODE_UPLINK_OUTLOOK,
         ],
         vec![
+            NODE_UPLINK_OUTLOOK,
             NODE_LEDGER_LAG,
             NODE_REPRICE_ADMISSION,
             NODE_BOOK_OWNERSHIP,

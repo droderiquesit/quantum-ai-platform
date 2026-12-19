@@ -2093,3 +2093,109 @@ fn a_ledger_lag_the_node_cannot_read_halts_the_cell_and_names_whether_stale_or_f
     );
     Ok(())
 }
+
+// --- the uplink circuit as the region outlook (R12-RES-10131) ----------------
+
+fn outlook_entries(cell: &Cell) -> usize {
+    cell.journal()
+        .entries()
+        .iter()
+        .filter(|entry| entry.decision.kind() == "region_outlook_changed")
+        .count()
+}
+
+/// While the uplink's circuit is not closed the cell reads the other regions as
+/// unreadable, and when it closes the wire's own declaration is the outlook
+/// again, not the lit default.
+///
+/// The failure this prevents: a cell cut off from the centre keeps a mounted
+/// declaration of "all lit" and mirrors into regions it has stopped hearing
+/// about. The second half is that the circuit does not overwrite the wire: if
+/// recovery restored `AllLit`, a cell that had been told europe-west9 was dark
+/// would light it the moment its circuit closed.
+///
+/// Mutations: ignore `uplink_unreachable` in `settle_outlook` (the first
+/// assertion fails); on recovery set `declared_outlook` to `AllLit` (the dark
+/// region comes back lit); write the circuit through `apply_region_outlook`
+/// instead of its own input (the wire's re-assertion while open lights the
+/// regions, and the journal count rises).
+#[test]
+fn an_open_uplink_circuit_makes_every_other_region_unreadable_and_closing_it_restores_the_wires_reading()
+-> Result<()> {
+    let metrics = Arc::new(Metrics::new("qip-edge-node"));
+    let config = CellConfig::new(CELL, REGION)
+        .with_venue(venue())
+        .with_venue_in_region(VenueId::new("XPAR"), "europe-west9")?
+        .with_venue_in_region(VenueId::new("XTSE"), "northamerica-northeast1")?;
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let mut cell = Cell::new(config, features)?.with_metrics(Arc::clone(&metrics));
+
+    // The wire declares europe-west9 dark and the circuit is closed.
+    cell.apply_region_outlook(RegionOutlook::declared(["europe-west9".to_string()])?, t(9));
+    assert!(
+        cell.is_region_dark("europe-west9"),
+        "premise: the declaration darkens it"
+    );
+    assert!(
+        !cell.is_region_dark("northamerica-northeast1"),
+        "premise: the other region is lit"
+    );
+    let baseline = outlook_entries(&cell);
+
+    // The circuit opens: everything abroad is unreadable, and that is one entry.
+    cell.apply_uplink_circuit(Some("the uplink's circuit is open".to_string()), t(10));
+    assert!(
+        cell.is_region_dark("northamerica-northeast1"),
+        "an open circuit left a region lit"
+    );
+    assert!(cell.is_region_dark("europe-west9"));
+    assert!(
+        !cell.is_region_dark(REGION),
+        "a cell is never dark to itself"
+    );
+    assert_eq!(outlook_entries(&cell), baseline + 1);
+    assert_eq!(
+        metrics
+            .snapshot()
+            .gauge(EDGE_REGIONS_DARK, &by("source", "unreadable")),
+        Some(2.0)
+    );
+
+    // The wire's poller re-asserts its reading every turn; the open circuit
+    // stays the last word and writes nothing more.
+    cell.apply_region_outlook(
+        RegionOutlook::declared(["europe-west9".to_string()])?,
+        t(11),
+    );
+    cell.apply_region_outlook(RegionOutlook::AllLit, t(12));
+    cell.apply_uplink_circuit(Some("the uplink's circuit is open".to_string()), t(13));
+    assert!(
+        cell.is_region_dark("northamerica-northeast1"),
+        "the wire lit a region over an open circuit"
+    );
+    assert_eq!(
+        outlook_entries(&cell),
+        baseline + 1,
+        "the circuit and the wire flip-flopped in the journal"
+    );
+
+    // The circuit closes: the wire's LAST declaration (all lit, at t(12)) is the
+    // outlook again.
+    cell.apply_uplink_circuit(None, t(14));
+    assert!(!cell.is_region_dark("northamerica-northeast1"));
+    assert!(!cell.is_region_dark("europe-west9"));
+
+    // And a declaration made before the circuit opened survives an outage.
+    cell.apply_region_outlook(
+        RegionOutlook::declared(["europe-west9".to_string()])?,
+        t(15),
+    );
+    cell.apply_uplink_circuit(Some("half-open".to_string()), t(16));
+    cell.apply_uplink_circuit(None, t(17));
+    assert!(
+        cell.is_region_dark("europe-west9"),
+        "recovery lit a region the wire declared dark"
+    );
+    assert!(!cell.is_region_dark("northamerica-northeast1"));
+    Ok(())
+}

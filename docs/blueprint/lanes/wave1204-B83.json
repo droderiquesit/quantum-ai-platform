@@ -1941,6 +1941,25 @@
     "remaining": "The address patch, after the transport ruling; poller to TlsHttpClient if (b).",
     "waits_on": "A ruling on (a) or (b)."
    }
+  },
+  {
+   "id": "R12-RES-10131",
+   "claim": "STILL-PARTIAL",
+   "reason": "The uplink's circuit now reaches the region outlook. qip-edge: Cell::apply_uplink_circuit(Some(reason)) makes the outlook the cell acts on Unreadable (every other region dark; a cell is never dark to itself), kept as a second input beside the wire's declaration so the wire's poller and the circuit do not overwrite each other every turn (written to one slot they flip-flop and journal both), and the wire's own last declaration is the outlook again when the circuit closes. Node patch wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch: mesh::uplink_unreachable(BreakerState) is None only for Closed (HalfOpen is a probe, not a recovery), and the decision turn feeds the cell the circuit the last flush read, before the pass. The patch applies with the other qip-edge-node patches in both orders. Not done: ADR 0119 mirror slices 2-6 (lag and catch-up on two local fabricd), which is a separate build the row also names. Paper boundary intact: the three layers are untouched.",
+   "code": [
+    "backend/crates/edge/qip-edge/src/cell.rs: apply_uplink_circuit, settle_outlook, declared_outlook",
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch (mesh.rs, scheduler.rs, tests/uplink_outlook.rs)"
+   ],
+   "tests": [
+    "qip-edge tests/telemetry.rs: an_open_uplink_circuit_makes_every_other_region_unreadable_and_closing_it_restores_the_wires_reading",
+    "qip-edge-node tests/uplink_outlook.rs (patch): only_a_closed_circuit_is_the_centre_being_heard; an_open_uplink_circuit_darkens_the_cells_foreign_regions_and_closing_it_lights_them"
+   ],
+   "mutations": [
+    "cell: ignore the uplink reason; recovery sets the declaration to AllLit; the wire writes the effective slot directly: each failed",
+    "patch: HalfOpen read as healthy; the turn passes None: each failed. Restored with cmp."
+   ],
+   "remaining": "ADR 0119 mirror slices 2-6 on two local fabricd; apply the patch at release.",
+   "waits_on": "A build lane for the mirror slices; the release step."
   }
  ],
  "notes": [
@@ -2533,6 +2552,7 @@
   }
  ],
  "notes_round_2026_12_19j": [
-  "R12-EXEC-1067 (lane B29's row, re-cut at the orchestrator's request): the arming patch's main.rs hunk was anchored on lines the catalogue patch adds, so it applied only after it. Re-anchored on the build-identity block's end, it applies alone, before or after the catalogue patch, and in either order with this lane's two apps patches and the ORCH and DATA-8014 node patches; held by release_step_patches the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours (mutation: restoring the old patch fails it). The B135 LEDGER-5014 patch does not apply to the tree for an unrelated reason (it needs qip-cli ledger_lineage.rs from another patch)."
+  "R12-EXEC-1067 (lane B29's row, re-cut at the orchestrator's request): the arming patch's main.rs hunk was anchored on lines the catalogue patch adds, so it applied only after it. Re-anchored on the build-identity block's end, it applies alone, before or after the catalogue patch, and in either order with this lane's two apps patches and the ORCH and DATA-8014 node patches; held by release_step_patches the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours (mutation: restoring the old patch fails it). The B135 LEDGER-5014 patch does not apply to the tree for an unrelated reason (it needs qip-cli ledger_lineage.rs from another patch).",
+  "R12-RES-7113: the rig already has its drain (rig_with_drainable_gauge hands back a DrainPublisher, and the spool side beats and sets used bytes) and both named tests exist in apps/qip-edge-node/tests/decision_loop.rs. Re-run this round: `if !frozen` flipped to `if frozen` fails the held-policy-released test and the fenced-held test; baseline passes. NOT added: a test that held control is applied in arrival order. With this inbox it is not observable: every poll re-serves every unacknowledged frame, so each held inbound already contains the earlier policies, and a LIFO release writes the same PolicyApplied sequence as FIFO. Proving it needs the loop to journal the order it released held control, which is a change to apps/qip-edge-node/src/scheduler.rs. Left for a ruling rather than writing a test that cannot fail."
  ]
 }

@@ -1800,6 +1800,15 @@ apply cleanly before and after the other patches that edit
 `qip-edge-node/src/main.rs`, which is why the variable is read at the wiring
 site and not in `Config::from_env`.
 
+### R12-RES-10131: the uplink circuit as the region outlook
+
+`docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch` (a
+`qip-edge-node` apps patch, a release act with the two lane B83 sends before it):
+the decision turn hands the cell the uplink's circuit as the last flush read it,
+and a circuit that is not `Closed` makes every other region unreadable to the
+cell until it closes. It touches no workflow, tfvars or deployed setting, and it
+applies before or after the other node patches.
+
 ### R12-RES-10127: the post-deploy read (decision 33.470)
 
 `PROJECT=<project> ENVIRONMENT=dev scripts/post-deploy/ledger-lag-halt.sh`, run by

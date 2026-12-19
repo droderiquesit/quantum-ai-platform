@@ -1,0 +1,145 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/mesh.rs b/backend/crates/apps/qip-edge-node/src/mesh.rs
+index d4e4ed436..425b1e501 100644
+--- a/backend/crates/apps/qip-edge-node/src/mesh.rs
++++ b/backend/crates/apps/qip-edge-node/src/mesh.rs
+@@ -231,6 +231,25 @@ impl MeshTick {
+     }
+ }
+ 
++/// Why the cell cannot hear the centre while the uplink's circuit is `circuit`,
++/// or `None` when it can (R12-RES-10131, §36.3).
++///
++/// `HalfOpen` is not healthy ([`BreakerState::is_healthy`]): one call is being
++/// spent to find out, so the cell does not take the next one on trust. The
++/// cell turns this into the unreadable reading of every other region
++/// ([`qip_edge::cell::Cell::apply_uplink_circuit`]).
++#[must_use]
++pub fn uplink_unreachable(circuit: BreakerState) -> Option<String> {
++    if circuit.is_healthy() {
++        return None;
++    }
++    Some(format!(
++        "the uplink's circuit to the central plane is {}; this cell cannot hear the centre, so \
++         no other region's state is known",
++        circuit.as_str()
++    ))
++}
++
+ /// Counters the health surface publishes.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct MeshHealth {
+diff --git a/backend/crates/apps/qip-edge-node/src/scheduler.rs b/backend/crates/apps/qip-edge-node/src/scheduler.rs
+index 49a86e945..93b8b3dc4 100644
+--- a/backend/crates/apps/qip-edge-node/src/scheduler.rs
++++ b/backend/crates/apps/qip-edge-node/src/scheduler.rs
+@@ -560,6 +560,13 @@ impl DecisionLoop {
+         self.apply_mesh(now);
+         self.apply_plan(now);
+         let pressure = self.apply_pressure(now)?;
++        // The circuit as the last turn's flush read it; this turn does not wait on
++        // the mesh to ask. Its own input to the cell, so the wire's poller
++        // and this never overwrite each other (R12-RES-10131).
++        if let Some(health) = self.mesh_health {
++            self.cell
++                .apply_uplink_circuit(crate::mesh::uplink_unreachable(health.circuit), now);
++        }
+         // Before the pass, so the pass states or withholds custody as the
+         // flag stood this turn, and the marker records which.
+         self.last_custody_silent = self.custody_poller.as_ref().map(CustodyPoller::silenced);
+diff --git a/backend/crates/apps/qip-edge-node/tests/uplink_outlook.rs b/backend/crates/apps/qip-edge-node/tests/uplink_outlook.rs
+new file mode 100644
+index 000000000..17f0470b5
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/uplink_outlook.rs
+@@ -0,0 +1,91 @@
++//! R12-RES-10131: the mesh uplink's circuit state reaches the cell's region
++//! outlook, so a cell that cannot hear the centre reads every other region as
++//! unreadable.
++
++#![allow(clippy::panic_in_result_fn)]
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_core::Duration;
++use qip_core::error::Result;
++use qip_core::time::Timestamp;
++use qip_edge::cell::{Cell, CellConfig};
++use qip_edge_node::mesh::uplink_unreachable;
++use qip_feature_dag::engine::FeatureEngine;
++use qip_feature_dag::state::MarketState;
++use qip_transport::breaker::BreakerState;
++
++fn t(secs: i64) -> Timestamp {
++    Timestamp::from_secs(1_760_000_000 + secs)
++}
++
++/// Only a closed circuit is the centre being heard. `HalfOpen` is a probe, not a
++/// recovery.
++///
++/// Mutation: treat `HalfOpen` as healthy in `uplink_unreachable` (the half-open
++/// assertion fails); return `None` always (open fails).
++#[test]
++fn only_a_closed_circuit_is_the_centre_being_heard() {
++    assert_eq!(uplink_unreachable(BreakerState::Closed), None);
++    for state in [BreakerState::Open, BreakerState::HalfOpen] {
++        let reason = uplink_unreachable(state).unwrap_or_else(|| {
++            panic!(
++                "a {} circuit was read as the centre being heard",
++                state.as_str()
++            )
++        });
++        assert!(
++            reason.contains(state.as_str()),
++            "the reason does not name the circuit state: {reason}"
++        );
++    }
++}
++
++/// The function's answer reaches a real cell and darkens its venues' regions.
++///
++/// Mutation: pass `None` to `apply_uplink_circuit` in `scheduler.rs`'s turn - the
++/// source assertion fails.
++#[test]
++fn an_open_uplink_circuit_darkens_the_cells_foreign_regions_and_closing_it_lights_them()
++-> Result<()> {
++    let config = CellConfig::new("london-1", "europe-west2")
++        .with_venue(qip_contracts::venue::VenueId::new("XLON"))
++        .with_venue_in_region(qip_contracts::venue::VenueId::new("XPAR"), "europe-west9")?;
++    let mut cell = Cell::new(
++        config,
++        FeatureEngine::new(MarketState::default(), Duration::from_secs(5)),
++    )?;
++    assert!(
++        !cell.is_region_dark("europe-west9"),
++        "premise: lit with a closed circuit"
++    );
++    cell.apply_uplink_circuit(uplink_unreachable(BreakerState::HalfOpen), t(1));
++    assert!(
++        cell.is_region_dark("europe-west9"),
++        "a half-open circuit left a region lit"
++    );
++    cell.apply_uplink_circuit(uplink_unreachable(BreakerState::Closed), t(2));
++    assert!(
++        !cell.is_region_dark("europe-west9"),
++        "a closed circuit left a region dark"
++    );
++
++    // The decision turn feeds the cell this circuit, before the pass.
++    let scheduler =
++        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/scheduler.rs"))
++            .expect("scheduler");
++    let turn = scheduler
++        .find("pub fn turn(&mut self")
++        .expect("premise: the turn exists");
++    let body = &scheduler[turn..];
++    let applied = body
++        .find("apply_uplink_circuit(crate::mesh::uplink_unreachable(health.circuit)")
++        .expect("the turn never hands the cell the uplink's circuit");
++    assert!(
++        applied
++            < body
++                .find("run_pass(")
++                .expect("premise: the turn runs a pass"),
++        "the circuit is applied after the pass it should shape"
++    );
++    Ok(())
++}

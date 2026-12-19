@@ -2181,6 +2181,13 @@ pub struct Cell {
     /// running with no region wire at all says so on a chart rather than
     /// looking like one whose peers are all answering.
     outlook: RegionOutlook,
+    /// What the region wire last declared, before the uplink's circuit is
+    /// taken into account (R12-RES-10131). `outlook` is the more restrictive of
+    /// this and `uplink_unreachable`.
+    declared_outlook: RegionOutlook,
+    /// Why the cell cannot hear the centre, when the uplink's circuit is not
+    /// closed. `None` is a circuit that is, or a node with no uplink.
+    uplink_unreachable: Option<String>,
     /// Cycles whose slow leg is resting at a venue while the rest of the
     /// cycle waits for it (§32.1's passive-first mechanism), by cycle id.
     ///
@@ -2392,6 +2399,8 @@ impl Cell {
             conduct: ConductWatch::new(config.conduct.clone()),
             suspended: BTreeMap::new(),
             outlook: RegionOutlook::AllLit,
+            declared_outlook: RegionOutlook::AllLit,
+            uplink_unreachable: None,
             resume: None,
             custody_stated: BTreeMap::new(),
             feed_heard: BTreeMap::new(),
@@ -2768,6 +2777,34 @@ impl Cell {
     /// polling this every pass writes one chain entry per change rather than
     /// one per pass.
     pub fn apply_region_outlook(&mut self, outlook: RegionOutlook, now: Timestamp) {
+        self.declared_outlook = outlook;
+        self.settle_outlook(now);
+    }
+
+    /// Tell the cell whether it can hear the centre (R12-RES-10131, §36.3):
+    /// `Some(reason)` while the uplink's circuit to the central plane is not
+    /// closed, `None` once it is.
+    ///
+    /// A cell that cannot hear the centre cannot tell a region that is lit from
+    /// one it has stopped hearing about, which is what
+    /// [`RegionOutlook::Unreadable`] says, so the outlook the cell acts on is that
+    /// reading while this is `Some`, whatever the wire declared. The wire's own
+    /// declaration is kept beside it and is the outlook again the moment the
+    /// circuit closes, which is why this is a second input and not a write to
+    /// the first: written to the same slot, the wire's poller and the circuit
+    /// would overwrite each other every turn and the journal would record both.
+    pub fn apply_uplink_circuit(&mut self, unreachable: Option<String>, now: Timestamp) {
+        self.uplink_unreachable = unreachable;
+        self.settle_outlook(now);
+    }
+
+    /// Recompute the outlook the cell acts on from the wire's declaration and the
+    /// uplink, journaling a change and only a change.
+    fn settle_outlook(&mut self, now: Timestamp) {
+        let outlook = match &self.uplink_unreachable {
+            Some(reason) => RegionOutlook::Unreadable(reason.clone()),
+            None => self.declared_outlook.clone(),
+        };
         if outlook != self.outlook {
             self.journal.record(
                 Decision::RegionOutlookChanged {
