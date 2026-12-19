@@ -1794,3 +1794,12 @@ applied, nothing here is deployed, and the order below is the safe one.
    after the second-region ADR is numbered and the owner has named the combined
    NCC ceiling; the costs are in `deploy-brief-2026-11-29.md`, "Network
    Connectivity Center". Naming a spoke in a tfvars is what starts a charge.
+6. **R12-GCP-8036, decision 33.456 (the node's push to OpenObserve).**
+   `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`, an apps
+   patch (33.333) that narrows one guard (OBS-025's name rule in
+   `architecture.rs`, in three node files, trace spellings still banned), so a
+   person reads it before applying. The ADR amendment is
+   `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
+   release step (33.287). It exports nothing until the owner sets
+   `QIP_OPENOBSERVE_URL` on the node and the egress bootstrap
+   (`infrastructure/egress/envoy.yaml`) has a listener for the collector.

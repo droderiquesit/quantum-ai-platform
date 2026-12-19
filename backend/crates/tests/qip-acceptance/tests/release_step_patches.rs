@@ -2918,6 +2918,74 @@ fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_f
     );
 }
 
+/// R12-GCP-8036 (decision 33.456). The node's own push to the one OpenObserve is
+/// an apps patch (decision 33.333). It must add no package, name the guard it
+/// narrows, and leave the node's pass path out of reach of the drain; the
+/// patch's own tests (in the patch, run once applied) hold the rest.
+#[test]
+fn the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule() {
+    if skipped_on_a_landed_release(
+        "the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule",
+    ) {
+        return;
+    }
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+    let text = qip_acceptance::read(patch);
+    // No new package: the lockfile hunk is one added dependency edge on an
+    // existing workspace crate, and no `[[package]]` entry is added.
+    let lock_added: Vec<&str> = text
+        .lines()
+        .skip_while(|l| !l.starts_with("diff --git a/backend/Cargo.lock"))
+        .take_while(|l| !l.starts_with("diff --git a/backend/crates"))
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .collect();
+    assert_eq!(
+        lock_added,
+        vec!["+ \"qip-telemetry-drain\","],
+        "the patch changes the lockfile by more than one dependency edge"
+    );
+    // The guard it narrows is named in the header, so a person reads it.
+    assert!(
+        text.contains("ONE GUARD IS NARROWED") && text.contains("OBS-025"),
+        "the patch narrows a guard without saying so in its header"
+    );
+    let release = Scratch::applying(&[patch]);
+    let guard = release.read("backend/crates/tests/qip-acceptance/tests/architecture.rs");
+    // The exception skips ONE needle, the name, in the node's drain files. A
+    // guard whose skip covered every needle in those files would let a span
+    // start there, which is what OBS-025 exists to refuse.
+    assert!(
+        guard.contains("if needle == \"openobserve\" && is_node_drain_file(path) {"),
+        "the narrowed guard's exception is not limited to the name `openobserve` in the node's drain files"
+    );
+    for banned in [
+        "tracer.export(",
+        "tracer.start(",
+        "Tracer::new(",
+        "traces_url",
+    ] {
+        assert!(
+            guard.contains(&format!("\"{banned}\"")),
+            "the narrowed guard no longer bans {banned}"
+        );
+    }
+    let node = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+    assert!(
+        node.contains("let _openobserve_drain = match"),
+        "the patch does not hold the drain's handle for the life of the run"
+    );
+    for pass_file in ["pass.rs", "scheduler.rs", "gateway.rs", "feed.rs"] {
+        let path =
+            repository_root().join(format!("backend/crates/apps/qip-edge-node/src/{pass_file}"));
+        assert!(
+            !std::fs::read_to_string(&path)
+                .expect("a node source file")
+                .contains("openobserve"),
+            "{pass_file} on the pass path names the drain"
+        );
+    }
+}
+
 /// R12-GCP-8053, 8056, 8057, 8058 (decision 33.174, ADR 0711). The hubs are held
 /// in a patch because the placement guard refuses any Network Connectivity
 /// resource in the tree; the patch must carry the guard's replacement with it
