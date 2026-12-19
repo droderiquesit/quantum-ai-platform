@@ -17,11 +17,15 @@
 //! variant changes only that variant's id. `CycleJournalEntry` is locked
 //! twice: once at its top level, every optional sub-journal absent, and once
 //! with its `calibration` and `counterfactuals` journals filled (every
-//! collection inside them filled too). The sub-journals are skipped when
+//! collection inside them filled too) and a third time with `rule_review`,
+//! `strategy_review` and `family_structure` filled (`cost_by` rides on the
+//! second). The sub-journals are skipped when
 //! absent, so without the second sample a field renamed inside one of them
 //! changed the sealed bytes of every cycle that scored a thesis or priced a
-//! declined path, and no lock saw it. The other optional sub-journals are not
-//! locked here, and that is stated rather than implied.
+//! declined path, and no lock saw it. The sub-journals still not locked here,
+//! and that is stated rather than implied, are `horizon_arming`,
+//! `pre_positioning`, `solver_routing`, `second_order`, `experience`,
+//! `risk_discovery` and `self_model`.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
 use qip_capital::ledger::{UserId, UserShare};
@@ -33,10 +37,13 @@ use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
 use qip_execution_engine::order::Side;
 use qip_kernel::attribution::AttributionRecorded;
+use qip_kernel::central::structure::FamilyStructureJournal;
 use qip_kernel::platform::{
     BookingBasis, CalibrationJournal, CellDeclinedScore, CounterfactualJournal, CycleJournalEntry,
     DeclinedScore, FillBooked, FillScore, LedgerEntry, RuleReading, SensedRef,
+    StrategyReviewJournal,
 };
+use qip_kernel::rule_review::RuleReviewJournal;
 use qip_twin::counterfactual::EstimationMethod;
 use qip_twin::value::Simulated;
 use std::collections::BTreeMap;
@@ -97,6 +104,11 @@ const LOCKED: &[(&str, u32, &str)] = &[
         "CycleJournalEntry/calibration+counterfactuals",
         3,
         "c0a3b61ee413d5c57bee6ec7765aa86f0f622f9dbfa4d76b0445a0a0fc8fafd5",
+    ),
+    (
+        "CycleJournalEntry/rule_review+strategy_review+family_structure",
+        3,
+        "5efca57a23c18b3e3653ae449d28e5cb5168e9b0bb1fda777c446f7500b06865",
     ),
 ];
 
@@ -350,6 +362,43 @@ fn cycle_journal_filled() -> CycleJournalEntry {
     }
 }
 
+/// The three remaining optional sub-journals filled, every collection inside
+/// them non-empty. Separate from `cycle_journal_filled` so a rename inside
+/// one of these is attributed to this lock and not to the first.
+fn cycle_journal_reviews() -> CycleJournalEntry {
+    CycleJournalEntry {
+        rule_review: Some(RuleReviewJournal {
+            defended: vec!["max-position".to_string()],
+            dormant: vec!["max-notional".to_string()],
+            proposed: vec!["max-leverage".to_string()],
+            withdrawn: vec!["max-drawdown".to_string()],
+        }),
+        strategy_review: Some(StrategyReviewJournal {
+            reviewed: 4,
+            demoted: 1,
+            retired: 1,
+            dispositioned: 1,
+            dispositions_refused: 1,
+            skipped: 1,
+        }),
+        family_structure: Some(FamilyStructureJournal {
+            sessions: 120,
+            strategies: 6,
+            excluded_unaligned: 1,
+            excluded_flat: 1,
+            families: 2,
+            stress_sessions: 12,
+            calm_sessions: 108,
+            mean_stress_excess: 0.1,
+            mean_intra_family_correlation: 0.5,
+            mean_inter_family_correlation: 0.2,
+            pairs_calm_would_have_misfiled: 1,
+            pairs_total: 15,
+        }),
+        ..cycle_journal()
+    }
+}
+
 fn computed() -> Vec<(&'static str, u32, String)> {
     vec![
         ("FillBooked", FillBooked::SCHEMA_VERSION, id_of(&fill())),
@@ -375,6 +424,11 @@ fn computed() -> Vec<(&'static str, u32, String)> {
             "CycleJournalEntry/calibration+counterfactuals",
             CycleJournalEntry::SCHEMA_VERSION,
             id_of(&cycle_journal_filled()),
+        ),
+        (
+            "CycleJournalEntry/rule_review+strategy_review+family_structure",
+            CycleJournalEntry::SCHEMA_VERSION,
+            id_of(&cycle_journal_reviews()),
         ),
     ])
     .collect()
