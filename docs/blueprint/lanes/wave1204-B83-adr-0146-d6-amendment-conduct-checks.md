@@ -100,9 +100,10 @@ from the input below, and each refuses only.
      to third parties in its own words is new behaviour and needs its own row
      and ADR.
 
-All three are evaluated by `ConductGate::evaluate` beside the existing seven
-(the gate now holds nine per-draft checks; the fingerprint comparison runs in
-`authorise`), so they reach every `engine::execute` adapter call and every
+Two of the three, the overclaiming and externality checks, are evaluated by
+`ConductGate::evaluate` beside the existing seven, so the gate holds nine
+per-draft checks. The third, the fingerprint comparison, runs in
+`authorise`. Between them they reach every `engine::execute` adapter call and every
 ambient draft. Decision 7 is unchanged: the kernel's ACT stage still does not
 call the conduct brain.
 

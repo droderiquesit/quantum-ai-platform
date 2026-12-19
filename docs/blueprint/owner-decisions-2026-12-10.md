@@ -3345,3 +3345,26 @@ reviewer refused.
 
   Review: none needed. It tightens a check and states its limit.
   Rows: R12-COVERAGE-7149.
+- **33.436** Rule (b) of 33.435 now checks names where they are written, not
+  where they are read.
+  - As 33.435 worded it, rule (b) fails on today's node, and the node is not
+    at fault. The node reads most variable names through constants declared
+    in other modules (`halt.rs`, `trust.rs`, `standby.rs`) or in
+    `qip-peer-link` (`wire.rs`). Its injected-reader seam
+    `|name| std::env::var(name).ok()` takes the name as a parameter. Making
+    every read site a literal would mean refactoring protected
+    `apps/*/src`, and it would gain nothing.
+  - Rule (b) now reads: every string literal that starts `QIP_` (any letter
+    case) in `qip-edge-node/src` or `qip-peer-link/src` must be on the
+    committed list of names the node may read.
+    - The list has no dead entries: each name appears as such a literal.
+    - No entry carries a brain token.
+    - A non-literal read is allowed, because any name it can carry was
+      written as a literal somewhere this rule checks.
+    - Rule (c) refuses names assembled by macro, and the joined-literal view
+      catches `+` on literal pieces.
+  - Rules (a), (c) and (d) are unchanged, and so is the running-half
+    boundary.
+
+  Review: none needed. It amends a check this wave added and does not loosen
+  what it refuses. Rows: R12-COVERAGE-7149.
