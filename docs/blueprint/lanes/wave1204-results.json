@@ -5681,6 +5681,39 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 138,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "4dd962d"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5014",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5018",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-9182",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5011",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }

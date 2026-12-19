@@ -4025,3 +4025,45 @@ reviewer refused.
     the node's metrics port. It reports UNMEASURED before the cell's first
     pass and fails under REQUIRE=1 when the gauge reads halted (33.467).
   Lane B83. Row: R12-RES-10127.
+- **33.471** The broker headroom check of 33.137 is per broker, and it does
+  not require three brokers. (2026-12-19)
+  Lane B135 built the check: the root sums the catalogue's peaks into
+  `sustained_peak_bytes_per_second`, and the broker module refuses a sum
+  above half a journal's throughput. The lane asked whether 33.137 also
+  requires three brokers. It does not. 33.137's figure is a single broker's
+  headroom, and the broker count is a cost and availability question that
+  R12-FABRIC-8004's ruling owns. The ruling:
+  - The module divides the sustained peak by the declared broker count, and
+    refuses when one broker's share exceeds half its journal throughput.
+  - It refuses a broker count of zero while the catalogue declares any
+    stream.
+  - A tftest proves the check refuses at one broker and admits the same
+    catalogue at three, so the division is seen working and not only
+    written.
+  Lane B135. Row: R12-FABRIC-9182.
+- **33.472** Ledger fills reach the broker from the execution node, and desk
+  operations reach it from Cloud Run over the trust zones' sanctioned
+  publish paths. (2026-12-19)
+  Lane B135 found that both committed producers exist. The node's
+  `FabricSink` produces fills, and `qip-desk-ship`'s `DeskShipper` produces
+  desk operations. Neither reaches a broker on committed configuration: no
+  manifest sets `QIP_FABRIC_URL`, and no path from Cloud Run to the broker
+  exists. The trust-zones module already sanctions
+  `cognition->control-fabric` and `intelligence->control-fabric` as
+  `publish`; what is missing is the network hop. The ruling:
+  - R12-LEDGER-5014 uses the node. The execution node's startup template
+    sets `QIP_FABRIC_URL` to the broker's internal address when a node and a
+    broker both exist, as a patch ordered after the node-enable patch and
+    the broker patch.
+  - `ledger-lineage-check.mjs` exits 0 only after the node's first
+    simulated fill is booked. Its `no-fills-booked` exit 3 is a failed
+    release check once the node runs, and is not a pass.
+  - R12-LEDGER-5018 uses Cloud Run. `modules/cloudrun` gains an optional
+    Direct VPC egress block, off by default, for private ranges only, so
+    public egress still goes through the Envoy sidecar. A tftest refuses
+    `ALL_TRAFFIC`.
+  - The manifest patch (reader r101's item) sets `QIP_FABRIC_URL` and
+    `QIP_DESK_SHIP_CATALOGUE` only on a service whose trust zone holds a
+    sanctioned publish path to `control-fabric`. An acceptance test refuses
+    the URL on any other service.
+  Lane B135. Rows: R12-LEDGER-5014, R12-LEDGER-5018.

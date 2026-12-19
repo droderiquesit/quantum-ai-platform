@@ -4842,12 +4842,12 @@
   {
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
-   "reason": "Per-stream partition rendering (33.429) is built where it belongs: qip-streaming's Service::apply_catalogue declares each stream with its catalogue `partitions` and uses the process count only as the default for a stream that states none. That is a service crate, so no qip-fabricd patch is needed; origin/wave1204-B130 touches nothing under qip-fabricd (git diff --name-only from the merge-base: 0 files). Tests: qip-streaming event_fabric_partitions (stated count wins, unstated takes the default, two defaults) with 2 mutations.",
-   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
+   "waits_on": "lane B135",
    "size": "XL",
    "class_before_decision_33": "OWNER",
-   "work": "Terraform validate/test not run (see gates).",
-   "reclassified": "2026-12-19, wave 1204 lane B135 (08d026f)",
+   "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (4dd962d)",
    "reader_2026_12_19_r98": {
     "callers": "UNVERIFIED",
     "tests": "not reached",
@@ -6178,11 +6178,11 @@
   {
    "id": "R12-LEDGER-5011",
    "class": "BUILD",
-   "reason": "The start-up gap in the row's work item (1) is closed in the module and proven against the binary's parser: the ledger's settlement-cycle venues were already written; every other required setting now is. Deployment clause still not met: no node ships P1 to a broker on committed configuration (33.14/33.15), the broker's partition count is unstated, and the node-side QIP_VENUE_SETTLEMENT pairing (B81 proposal C) is not touched here.",
-   "waits_on": "R12-FABRIC-9182, 33.14, 33.15, R12-LEDGER-7009",
+   "reason": "33.448 leftover: protected patch wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch drops the root ledgerd.account_id; release_step_patches applies it after the B80 and 5018 patches",
+   "waits_on": "release step",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+   "work": "register the patch after 5018 in the release step",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6195,7 +6195,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-18, wave 1204 lane B135 (93add99a2a3fab37e119e4c9ff3f6dc19ad9da3f)"
+   "reclassified": "2026-12-19, wave 1204 lane B135 (4dd962d)"
   },
   {
    "id": "R12-LEDGER-5013",
@@ -6220,11 +6220,11 @@
   {
    "id": "R12-LEDGER-5014",
    "class": "BUILD",
-   "reason": "round 5: one unread input removed (33.448); no fill producer yet (reader r98)",
-   "work": "a committed fill producer",
+   "reason": "round 6 (33.453 option a): ledger-lineage-check.mjs records no fills booked as its own kind (exit 3), refuses a malformed or non-array body (exit 1), and --journal takes qip ledger-lineage's exit; spec 12 pass; three mutations; the committed producers are the node's FabricSink and qip-desk-ship's DeskShipper, and neither reaches a broker on committed configuration",
+   "work": "decision 33.472: the node startup template sets QIP_FABRIC_URL when node and broker both exist, as a patch after node-enable and the broker patch; the check exits 0 only after the first booked fill",
    "size": "L",
    "waits_on": "lane B135",
-   "reclassified": "2026-12-19, wave 1204 lane B135 (b7e43d8)",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (4dd962d)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6273,11 +6273,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "Defect B closed for this row: the 5018 patch is re-cut so qip_events_config_base and the conditional qip_events_config sit in a `locals` block and the module argument reads local.qip_events_config; it applies to this branch's head and desk_operations_stream.rs holds the new text. Decision 33.430 is built in part: DESK_OPERATIONS_STREAM is defined once in qip-events bindings, and qip_desk_ship::refuse_uncovered_stream / DeskShipper::shipping_covered refuse to start a shipper whose identity holds no produce grant on its stream (both directions tested, 4 mutations). The ADR draft is docs/blueprint/lanes/wave1204-B135-adr-desk-operations-binding.md with its two required sections.",
-   "waits_on": "build lane (the reader_2026_12_19_r101 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "round 6: the desk-operations protected patch is re-cut against the merged fabric.tf and git apply --check passes; reader r101's other build items are open",
+   "waits_on": "lane B135",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "NOT built: moving ledger.operation_recorded to desk-operations.local. It needs (1) the ledger to consume a second stream (qip-ledgerd apps patch), (2) two producers in the shipper and the new constructor called by the fast brain, qip-api and deep brain roots (three apps patches), (3) the catalogue and schema-lock tests that name the topic's stream. shipping_covered has no production caller yet. The ADR draft says why this changes the booking order the ledger sees.",
+   "work": "reader_2026_12_19_r101 items 2-6 (manifest patch per decision 33.472, the QIP_FABRIC_URL and catalogue pairing test, the desk-operations stream binding, a post-deploy check, adjacent mutations), plus the Cloud Run private-range egress of 33.472",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6289,7 +6289,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B135 (08d026f)",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (4dd962d)",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
     "tests": "not reached",
