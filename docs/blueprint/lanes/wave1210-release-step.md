@@ -2268,12 +2268,21 @@ applied, nothing here is deployed, and the order below is the safe one.
    (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
-5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**
+5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482).**
    `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
-   supersedes `l6-ncc-hubs-parked.patch` (apply one, never both). Apply only
-   after the second-region ADR is numbered and the owner has named the combined
-   NCC ceiling; the costs are in `deploy-brief-2026-11-29.md`, "Network
-   Connectivity Center". Naming a spoke in a tfvars is what starts a charge.
+   supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
+   second-region ADR is numbered. Then
+   `wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch`, which names
+   the five dev spokes: latency mesh us-east4 and us-central1 (the root derives
+   each network from the region), star centre `engineering`, edges `service`
+   and `data`. Naming them is what starts the charge: five spokes are $365 a
+   month at $0.10 an hour plus 1 TiB of transfer at $0.02 a GiB ($20.48), so
+   $386, which is decision 33.478's combined ceiling and no more; a subset costs
+   $73 a spoke (three star spokes alone are $219). The costs and their cited
+   prices are in `deploy-brief-2026-11-29.md`, "Network Connectivity Center".
+   After the owner's apply: `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/ncc-hubs.sh`
+   (UNMEASURED before the apply, a failure under `REQUIRE_NCC=1` after it,
+   decision 33.467).
 
 ## Lane B133, round 4: the release-standing verification, the Monitoring route and the mirror objectives
 
