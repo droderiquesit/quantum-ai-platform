@@ -167,6 +167,12 @@ fn run(
             "registry.example/qip-portal:0123456789abcdef0123456789abcdef01234567",
         )
         .env("_SOURCE", "https://example.invalid/repo")
+        // The recipe refuses a build with no base registry prefix, because the
+        // pool's workers cannot reach Docker Hub (R12-CICD-10045).
+        .env(
+            "_BASE_REGISTRY",
+            "europe-west2-docker.pkg.dev/qip-build/qip-dev-docker-hub/library/",
+        )
         .env("STUB_FIRST_ID", first_id)
         .env("STUB_SECOND_ID", second_id)
         .env("STUB_FIRST_TREE", &first)

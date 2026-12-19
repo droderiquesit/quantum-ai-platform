@@ -996,6 +996,8 @@
     "infrastructure/terraform/modules/build-pool/variables.tf: no_external_ip, pull_through_remotes",
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch",
     "docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md"
    ],
    "caller": "deploy.yml images job reads cloud_build_private_pool_enabled from dev's tfvars and submits to qip-dev-build; infra.yml up creates module.build_pool from the root's build-pool.tf",
@@ -1004,11 +1006,12 @@
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
     "apply wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after the 9112 patch) with the flip",
     "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest",
-    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees",
+    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (the three pool Dockerfiles take their base through ARG BASE_REGISTRY, empty by default) together with wave1204-B131-R12-CICD-10045-base-registry-substitution.patch (workflow sequence, after the refuse-runner patch: deploy.yml derives the prefix and the pool submit passes _BASE_REGISTRY; the recipe hands it on and refuses an empty one), once the dev deploy shows the image id agrees; nothing is set by hand in the build environment (r106)",
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch after the flip (decision 33.469), infra.yml up, then a pool build read with scripts/post-deploy/pool-crates-fetch.sh (release step 8.8)"
    ],
    "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
    "waits_on": "the owner's ceiling and release step",
+   "reader_r106_callers": "Reader r106 refuted this row on callers: nothing passed BASE_REGISTRY, and portal and landing still pulled node:22-alpine from Docker Hub, so with private egress on the pool had no route to any base. Fixed in two patches. The Dockerfile patch moves all three pool Dockerfiles onto ARG BASE_REGISTRY (empty default) and build_pool_sources now refuses a pool FROM without the prefix, a Hub host anywhere (split lines and --platform flags read as one instruction), a non-empty default, an undeclared argument, and another variable as the base; its checker has ten refusal cases and two admitted ones. The substitution patch has deploy.yml's identity step write base_registry (the build-pool remote, `<region>-docker.pkg.dev/<project>/qip-<env>-docker-hub/library/` when the pool is on, empty off it), the pool submit pass _BASE_REGISTRY, and the recipe pass it as the build argument and refuse a value that is not that shape; build_pool_base_registry runs the identity step's block and the recipe's check in bash. Mutations: 9 on the callers (empty prefix, wrong repository name, no library/, prefix on the runner path, substitution dropped, wrong output mapped, build-arg dropped, recipe accepts anything, weak character check) and 11 on the Dockerfiles and checker (each of the five FROM lines bare, a Hub host, a Hub default, the declaration removed, Hub named in the recipe, continuation joining removed, flag skipping removed) all failed and were restored byte for byte. Not shown: a real pool build pulling through the remote.",
    "round9_followup": {
     "fix": "the runner-build refusal no longer fires when steps.build was skipped (promotion to a later environment, rerun of an existing digest); new test evaluates the build and refusal conditions together; three mutations failed and were restored",
     "private_egress_on": "protected dev tfvars patch ordered after the flip, build_pool_flip's second test now holds dev true and the rest false; four mutations failed and were restored",
