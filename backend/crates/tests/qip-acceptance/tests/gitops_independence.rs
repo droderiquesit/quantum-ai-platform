@@ -401,13 +401,38 @@ fn metadata_annotation(document: &str, key: &str) -> Vec<String> {
 }
 
 /// Findings in one environment document, by its kind.
+/// Any backslash in the live text of a Cloud Run service or of what a
+/// kustomization adds to one. A YAML double-quoted scalar decodes `\x61`,
+/// `\u0061`, `\U00000061` and a backslash before a line break into the
+/// characters they name, so `"\x61rgocd"` is `argocd` to the cluster and a
+/// run of letters the word rule never sees in the file. Decoding every form
+/// correctly is wider than it looks (the three code-point widths, the
+/// single-letter escapes, `\N`, `\_`, and the folding of a continued line),
+/// and a decoder that is wrong in one form reopens the hole. No committed
+/// service needs a backslash, so none is admitted: the scan refuses the
+/// escape rather than reading it. Block scalars, where a backslash is a
+/// literal, are refused too, which can only over-refuse.
+fn escape_finding(manifest: &Manifest, text: &str) -> Option<String> {
+    text.contains('\\').then(|| {
+        format!(
+            "{} ({}) holds a backslash; a YAML escape can spell a plane word the word rule does \
+             not see, so no backslash is admitted in what a Cloud Run service is configured with",
+            manifest.path, manifest.kind
+        )
+    })
+}
+
 fn manifest_findings(manifest: &Manifest) -> Vec<String> {
     if CLOUD_RUN_KINDS.contains(&manifest.kind.as_str()) {
         let configuration = service_configuration(&manifest.document);
-        return plane_word(&configuration)
-            .map(|word| format!("{} ({}) names `{word}`", manifest.path, manifest.kind))
+        let mut findings: Vec<String> = escape_finding(manifest, &configuration)
             .into_iter()
             .collect();
+        findings.extend(
+            plane_word(&configuration)
+                .map(|word| format!("{} ({}) names `{word}`", manifest.path, manifest.kind)),
+        );
+        return findings;
     }
     if manifest.kind == "Kustomization" {
         // A `commonLabels`, `labels` or `patches` entry here lands on every
@@ -418,6 +443,7 @@ fn manifest_findings(manifest: &Manifest) -> Vec<String> {
             .map(|word| format!("{} (Kustomization) names `{word}`", manifest.path))
             .into_iter()
             .collect();
+        findings.extend(escape_finding(manifest, &rest));
         findings.extend(resource_findings(manifest));
         return findings;
     }
@@ -1261,6 +1287,87 @@ fn the_manifest_scan_sees_every_evasion_and_ignores_a_comment() {
         "kind: Kustomization\ncommonLabels:\n  argocd.argoproj.io/instance: x\nresources:\n- a.yaml\n",
     );
     assert!(!manifest_findings(&labelled).is_empty());
+}
+
+/// R12-RES-9176, readers' second read: `"argocd-server"` written through a
+/// YAML escape decodes to the plane's name and passed the scan, because the
+/// scan reads text and not decoded scalars. The scan refuses a backslash
+/// instead of decoding it (see `escape_finding`). What it catches, exactly:
+///
+/// * a plane word written plainly, in any value, key, label or annotation of a
+///   RunService, RunJob or a kustomization's own keys, by the word rule;
+/// * the same word spelled through a double-quoted escape, whichever it is
+///   (`\x`, `\u`, `\U`, a backslash before a line break), because any backslash
+///   in that text is refused;
+/// * a backslash anywhere else in that text, benign or not (over-refusal).
+///
+/// What it does not catch, and does not claim: a plane word assembled by
+/// something other than the manifest's own text (an environment variable
+/// the service reads at start, a value fetched at run time, a name built in
+/// the container's code), and a plane word in a document kind the suite
+/// classifies as a cluster kind (`Job`, `ConfigMap` and the rest, which name
+/// Argo on purpose).
+#[test]
+fn a_yaml_escape_cannot_spell_the_plane_past_the_scan() {
+    let head = "apiVersion: run.cnrm.cloud.google.com/v1beta1\nkind: RunService\nspec:\n  env:\n";
+    let control = fixture_manifest(&format!("{head}  - name: QIP_X\n    value: \"serve\"\n"));
+    assert!(
+        control.kind == "RunService",
+        "premise: the control is a RunService"
+    );
+    assert!(
+        manifest_findings(&control).is_empty(),
+        "premise: a service with no plane word and no backslash is clean"
+    );
+    let mut missed: Vec<&str> = Vec::new();
+    for (form, value) in [
+        ("plain argocd", "argocd-server".to_string()),
+        ("\\x escape", "\"\\x61rgocd-server\"".to_string()),
+        ("\\u escape", "\"\\u0061rgocd-server\"".to_string()),
+        ("\\U escape", "\"\\U00000061rgocd-server\"".to_string()),
+        (
+            "line continuation",
+            "\"arg\\\n      ocd-server\"".to_string(),
+        ),
+    ] {
+        let manifest = fixture_manifest(&format!("{head}  - name: QIP_X\n    value: {value}\n"));
+        let findings = manifest_findings(&manifest);
+        if findings.is_empty() {
+            missed.push(form);
+        }
+        // A plain spelling is refused for naming the plane; an escaped one for
+        // the backslash, which is the reason the refusal stands in for a decoder.
+        if form == "plain argocd" {
+            assert!(
+                findings.iter().any(|f| f.contains("names `argocd`")),
+                "{findings:?}"
+            );
+        } else if !findings.is_empty() {
+            assert!(
+                findings.iter().any(|f| f.contains("holds a backslash")),
+                "{form}: {findings:?}"
+            );
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "spellings of argocd the scan did not see: {missed:?}"
+    );
+
+    // A kustomization's labels land on every service it builds, so an escape
+    // there is refused as well; its resource list is still not read.
+    let label = "kind: Kustomization\ncommonLabels:\n  app: \"\\x61rgocd\"\nresources:\n- a.yaml\n";
+    assert!(
+        !manifest_findings(&fixture_manifest(label)).is_empty(),
+        "an escaped kustomization label was not seen"
+    );
+    // A backslash in a comment is not a value.
+    let commented =
+        format!("{head}  # \\x61rgocd is only a comment\n  - name: QIP_X\n    value: serve\n");
+    assert!(
+        manifest_findings(&fixture_manifest(&commented)).is_empty(),
+        "a comment was read as a value"
+    );
 }
 
 /// The quoted strings of one array in `fixtures/plane-words.json`. The file

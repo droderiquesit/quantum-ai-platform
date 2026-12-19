@@ -97,6 +97,49 @@
     "item_5_downlink": "mesh-spine.sh watch counts only the CELL's series and only outcome verified. New: the_watch_passes_the_downlink_when_the_cell_verified_a_policy_frame_or_a_grant (PASS for each); the_watch_does_not_pass_the_downlink_on_a_refused_frame_or_another_cells_frame (refused policy frames, bad signature or wrong cell, and a verified frame under another cell's label: SKIPPED, never PASS). Mutations: cell filter dropped -> the second FAILED; outcome ignored -> the second FAILED; earlier: downlink never passes -> the first FAILED.",
     "terraform_final": "scratch L4 (lane chain landed, from commit 3e1fe5d): root fmt exit 0, validate valid, Success! 174 passed, 0 failed; modules/execution-node fmt exit 0, valid, Success! 87 passed, 0 failed. On the tree with every sequence patch landed the root configuration does not validate (module \"scc\" reads var.kms_protection_level, which nothing declares there); the same error appears with this lane's patches absent (L3b), so it is another patch's.",
     "incidents": "Container restarted mid-run; scratch trees survived; one scratch's test file was found mutated, restored from backup and cmp'd. A cp of the whole tests directory into a landed scratch clobbered its landed manifest_wiring/gitops/console_route; that scratch was rebuilt from the landing script."
+   },
+   "round_5": {
+    "row": "R12-RES-9176 (second-read findings; code and docs only, nothing deployed)",
+    "claim": "STILL-PARTIAL, unchanged. The repository scan is narrower and honest: it refuses any backslash in a RunService scalar rather than decoding YAML escapes, Scenario A can no longer be satisfied by a re-stated digest, and the post-deploy judge is tested on a v2-shaped document. No drill has run and no real Cloud Run describe document has been observed.",
+    "reason": "Refuse rather than decode: YAML double-quoted escapes span three code-point widths, single-letter escapes, \\N, \\_ and line folding, so a decoder is wider than it looks and a gap in it is a silent miss; no committed RunService needs a backslash (only prove-serving.yaml's Job has any, and a Job is a cluster kind). A re-stated digest sets the service to the value it holds, so a reconciler that kept running leaves it identical; a service label is absent until Config Connector writes it and makes no revision.",
+    "item_1_escapes": {
+     "file": "backend/crates/tests/qip-acceptance/tests/gitops_independence.rs",
+     "test": "a_yaml_escape_cannot_spell_the_plane_past_the_scan",
+     "fixtures": [
+      "plain argocd",
+      "\\x",
+      "\\u",
+      "\\U",
+      "line continuation",
+      "escaped kustomization label",
+      "backslash in a comment is not counted"
+     ]
+    },
+    "item_2_claim_corrected": "wave1204-W01.json fix_pass.claim_after rewritten, original kept as claim_after_original; states exactly the forms caught and not caught.",
+    "item_3_scenario_a": "docs/ops/game-days/gitops-plane-loss.md steps 2, 5, 9 and the record example require reconciliation.queued_change {kind: label, key, value}; validateRecord refuses anything else.",
+    "item_4_deploy_step": "W01 deploy_step names the deploy-brief tranche: Base services row of docs/blueprint/deploy-brief-2026-11-29.md.",
+    "item_5_v2_fixture": "scripts/game-day/fixtures/cloud-run-v2-service.json, shaped from the public v2 Service schema. A real describe document is STILL UNOBSERVED.",
+    "scc_question": "module \"scc\" is added by docs/blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch",
+    "tests": [
+     "gitops_independence: 9 passed",
+     "node scripts/game-day/harness.test.mjs: 90 pass, 0 fail (spec imported)",
+     "Scenario A step-2 text test",
+     "digest-only / no / empty queued_change record cases",
+     "v2 fixture test"
+    ],
+    "mutations": [
+     "gitops_independence: remove backslash refusal; refuse only \\x, only \\u, only \\U, only line continuation (each leaves the other three missed, test fails); drop argo stem; drop kustomization escape refusal. All fail the named test, file restored by cmp.",
+     "validateRecord: queued_change check forced true -> 'a digest-only queued change was accepted as met' fails; restored",
+     "doc: 'refused' reworded to 'fine' -> step-2 text test fails; restored",
+     "isReady v2 branch forced false -> 2 fail; AUDIT_KEYS exemption removed -> 3 fail; both restored"
+    ],
+    "remaining": [
+     "No drill run (Scenario A, B).",
+     "A real Cloud Run describe document is unobserved.",
+     "Plane words assembled outside manifest text and in cluster-kind documents are not scanned.",
+     "Over-refusal: any backslash in a RunService scalar is refused."
+    ],
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell / Determinism types. No protected path edited; nothing enabled, applied or deployed."
    }
   }
  ],

@@ -1,0 +1,25 @@
+{
+  "name": "projects/example-project/locations/us-east4/services/qip-dev-api",
+  "uid": "00000000-0000-0000-0000-000000000000",
+  "generation": "3",
+  "labels": { "qip-workload": "api", "managed-by-cnrm": "true" },
+  "annotations": {},
+  "creator": "qip-dev-kcc@example-project.iam.gserviceaccount.com",
+  "lastModifier": "qip-dev-kcc@example-project.iam.gserviceaccount.com",
+  "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+  "launchStage": "GA",
+  "template": {
+    "serviceAccount": "qip-dev-api@example-project.iam.gserviceaccount.com",
+    "scaling": { "minInstanceCount": 0, "maxInstanceCount": 2 },
+    "containers": [
+      {
+        "image": "us-east4-docker.pkg.dev/example-project/qip/qip-api@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "env": [{ "name": "QIP_AUTONOMY", "value": "paper" }],
+        "ports": [{ "containerPort": 8080 }]
+      }
+    ]
+  },
+  "traffic": [{ "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST", "percent": 100 }],
+  "terminalCondition": { "type": "Ready", "state": "CONDITION_SUCCEEDED" },
+  "uri": "https://qip-dev-api-x.a.run.app"
+}
