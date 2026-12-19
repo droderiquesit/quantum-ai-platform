@@ -1020,3 +1020,31 @@ fn a_never_dropped_class_cannot_be_declared_sheddable_and_only_telemetry_may_she
         );
     }
 }
+
+/// R12-FABRIC-9182: a stated partition count is carried to the declaration,
+/// and one the broker would refuse (zero, or past 1024) is refused here, in
+/// the catalogue, rather than at a process start nobody is watching. Absent
+/// stays absent: the broker still takes one global count.
+#[test]
+fn a_stated_partition_count_is_read_and_an_impossible_one_is_refused() {
+    let mut stream = valid_stream_json("control", "p0_control", "archived", 1, "none", vec![]);
+    let absent = Catalogue::parse(&catalogue_bytes(vec![stream.clone()], vec![]))
+        .expect("a stream with no count parses");
+    assert_eq!(absent.streams()["control"].partitions, None);
+
+    stream["partitions"] = serde_json::json!(4);
+    let stated = Catalogue::parse(&catalogue_bytes(vec![stream.clone()], vec![]))
+        .expect("a stated count parses");
+    assert_eq!(stated.streams()["control"].partitions, Some(4));
+
+    for impossible in [0, 1025] {
+        stream["partitions"] = serde_json::json!(impossible);
+        let err = Catalogue::parse(&catalogue_bytes(vec![stream.clone()], vec![]))
+            .expect_err("an impossible count must be refused");
+        assert!(
+            err.message().contains("partitions"),
+            "{impossible}: {}",
+            err.message()
+        );
+    }
+}

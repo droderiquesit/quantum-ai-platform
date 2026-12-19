@@ -48,16 +48,15 @@ fn the_p1_stream_declares_the_one_partition_count() {
         (1..=1024).contains(&count),
         "{count} is outside what qip-fabricd and qip-ledgerd accept"
     );
-    // Declared on a stream that is not the P1 stream would be a second
-    // source nothing reads.
+    // One global count reaches the broker, so every stream must state the
+    // same one: a stream declaring another would be a number nothing renders.
     for stream in streams {
-        if stream["qos_class"] != "p1_outcomes" {
-            assert!(
-                stream.get("partitions").is_none(),
-                "{} declares partitions, but only the P1 stream's is read",
-                stream["name"]
-            );
-        }
+        assert_eq!(
+            stream["partitions"].as_u64(),
+            Some(count),
+            "{} declares a partition count other than the P1 stream's",
+            stream["name"]
+        );
     }
 }
 
