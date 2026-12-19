@@ -215,8 +215,32 @@ impl Drop for Fabric {
     }
 }
 
+/// How many partitions the journal stream is declared with. The committed
+/// catalogue states it for the stream (decision 33.429), and a stated count
+/// wins over the process-wide `PARTITIONS` this fixture hands the service; the
+/// cell's own-key grant is scoped to the partition that count routes it to, so
+/// the producer must be pointed at it. `PARTITIONS` remains the default for a
+/// stream that states none.
+fn declared_partitions() -> u32 {
+    let committed: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../../infrastructure/event-fabric/streams.local.json"),
+        )
+        .expect("the committed local catalogue is readable"),
+    )
+    .expect("the committed local catalogue is JSON");
+    committed["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|stream| stream["name"] == JOURNAL)
+        .and_then(|stream| stream["partitions"].as_u64())
+        .map_or(PARTITIONS, |count| count as u32)
+}
+
 fn own_partition() -> u32 {
-    partition_for("cell-local", PARTITIONS).unwrap()
+    partition_for("cell-local", declared_partitions()).unwrap()
 }
 
 /// A batch of one real event of a topic the committed journal stream admits:

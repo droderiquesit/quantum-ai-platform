@@ -81,3 +81,67 @@ fn a_shipper_starts_on_a_stream_its_produce_grant_covers_and_not_otherwise() {
         consumer.message()
     );
 }
+
+// --- the production caller: `build` (decision 33.438) --------------------------
+
+const TOKEN: &str = "fixture-token-for-the-desk-shipper-0000000000000000";
+
+/// `build` over a lookup: a local deployment on a plaintext link at a port
+/// nothing listens on (the producer is built, not connected).
+fn build_with(chain: &str, catalogue: Option<&str>) -> qip_core::error::Result<bool> {
+    let catalogue_path = catalogue.map(str::to_string);
+    let lookup = move |name: &str| -> Option<String> {
+        match name {
+            "QIP_FABRIC_URL" => Some("http://127.0.0.1:9".to_string()),
+            "QIP_FABRIC_TOKEN" => Some(TOKEN.to_string()),
+            "QIP_TLS_MODE" => Some("plaintext".to_string()),
+            "QIP_DESK_SHIP_CATALOGUE" => catalogue_path.clone(),
+            _ => None,
+        }
+    };
+    let clock: std::sync::Arc<dyn qip_core::Clock> = std::sync::Arc::new(qip_core::SystemClock);
+    qip_desk_ship::build(
+        "qip-test",
+        chain,
+        qip_core::deployment::Deployment::Local,
+        &clock,
+        &lookup,
+    )
+    .map(|(shipper, _)| format!("{shipper:?}").contains("Shipping"))
+}
+
+fn committed_path() -> String {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../infrastructure/event-fabric/streams.local.json")
+        .display()
+        .to_string()
+}
+
+/// `build` is what the composition roots call, so the refusal is tested
+/// through it. Mutation: pass `None` to `shipper_checked` in `build` and the
+/// refusal arms below start succeeding; make `read_catalogue` ignore a path it
+/// cannot read and the unreadable arm does.
+#[test]
+fn build_refuses_a_shipper_its_catalogue_does_not_cover_and_starts_one_it_does() {
+    let path = committed_path();
+    // Premise: with no catalogue named the shipper starts as it always has.
+    assert!(build_with("desk-deep", None).expect("an unchecked shipper starts"));
+    // Covered: the committed catalogue grants reflex:desk-deep produce.
+    assert!(build_with("desk-deep", Some(&path)).expect("a covered shipper starts"));
+    // Not covered: a chain whose identity has no grant on the stream.
+    let refusal =
+        build_with("desk-nobody", Some(&path)).expect_err("a shipper with no grant started");
+    assert!(
+        refusal.message().contains("holds no produce grant"),
+        "{}",
+        refusal.message()
+    );
+    // A catalogue that cannot be read is a check that did not run.
+    let unreadable = build_with("desk-deep", Some("/nonexistent/streams.json"))
+        .expect_err("an unreadable catalogue was ignored");
+    assert!(
+        unreadable.message().contains("cannot be read"),
+        "{}",
+        unreadable.message()
+    );
+}

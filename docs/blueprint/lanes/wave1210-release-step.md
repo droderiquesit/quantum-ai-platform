@@ -1790,3 +1790,55 @@ of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
   `qip-fabricd` needed no patch. `origin/wave1204-B130` touches nothing under
   `qip-fabricd`.
 - **Decision 33.430 is only half built**; see lane record `round3`.
+
+### Lane B135, round 4 (2026-12-19)
+
+- `wave1204-B27-R12-LEDGER-8141-export-job.patch` is re-cut once more: its
+  `tests/store.rs` gains `a_ledger_whose_stored_balances_differ_from_its_history_does_not_sign_an_export`
+  (a backend that reads balances back edited). Same register order as round 3;
+  the five ledger apps patches pass `git apply --check` in that order.
+- `qip-desk-ship` (a runtime crate, in the tree) now has a production caller for
+  the stream-coverage refusal: `build` reads `QIP_DESK_SHIP_CATALOGUE` (a file
+  path, optional) and, when set, `DeskShipper::shipping_covered` refuses to
+  start a shipper whose `reflex:<chain>` identity holds no produce grant on
+  its stream. **Unset it checks nothing**, so no root is protected by it until a
+  composition root's manifest sets the variable: that is an apps/manifest
+  change, not written here. Proposed ruling: once a deployment mounts the
+  catalogue, make the variable required wherever `QIP_FABRIC_URL` is.
+- The per-stream partition rendering (round 3) changed what a stream declares
+  when the committed catalogue states a count, which broke four tests in
+  `qip-cli/tests/event_fabric_admin.rs` that point a producer at a partition
+  computed from their own count of 4; they now read the stream's declared count
+  from the catalogue. Found by running the workspace after the change, not
+  before: round 3's gate lines did not run `qip-cli`.
+
+#### Round 4 additions (decision 33.442: the signed export stays unarmed)
+
+- **Register order for the ledger's apps patches is now six**, each checked
+  with `git apply --check` after the one before it on a scratch worktree:
+  1. `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`
+  2. `wave1204-B27-R12-LEDGER-8141-export-job.patch`
+  3. `wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`
+  4. `wave1204-B135-R12-LEDGER-5014-ledger-export.patch` (local archive only)
+  5. `wave1204-B135-R12-LEDGER-5014-fill-events-route.patch` (new)
+  6. `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`
+- **`GET /api/v1/ledger/fill-events`** (patch 5) is how a deployed ledger on
+  Spanner is exported: its body is the array `qip ledger-lineage --events`
+  reads. Same mTLS and admitted-peers rules as every read route. The archive
+  export (patch 4) serves a workstation or a restored archive only; it is not
+  what a deployed ledger uses, and the lineage claim no longer rests on it.
+- **`qip ledger-lineage` now refuses an empty events file** (exit 1) instead of
+  printing "0 event(s) walked" and exiting 0 (a hunk of patch 6).
+- **New post-deploy check, registered:** `scripts/game-day/ledger-lineage-check.mjs`
+  (with `.spec.mjs`, imported by `harness.test.mjs`, listed in
+  `blueprint_rules.rs`). Fetch the route's body from the ledger over its
+  workload certificate and run `node scripts/game-day/ledger-lineage-check.mjs
+  --events fill-events.json`. On a node-less dev config it runs the
+  **ledger-only walk**: every event's lineage keys present and well-formed, the
+  postings balanced per unit, the settlement state one the ledger writes; the
+  record says `walk: "ledger-only"` and that the full walk was not run. With a
+  node, `qip ledger-lineage --journal` completes it.
+- **The signed export loop (B27, R12-LEDGER-8141) is unarmed on the committed
+  configuration**: the module sets no `QIP_LEDGER_EXPORT_*`. `qip-acceptance`
+  `ledger_arms` holds that by name, and fails on any constant the binary reads
+  that the module neither sets nor lists as unarmed with a reason.

@@ -197,6 +197,12 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 56] = [
     // workflow path. Its tests are imported by `harness.test.mjs`.
     "scripts/game-day/ledger-spanner-check.mjs",
     "scripts/game-day/ledger-spanner-check.spec.mjs",
+    // The deployed ledger's lineage check (R12-LEDGER-5014, decision 33.442): the
+    // same shape and the same reason; it reads an export file and judges it, and
+    // is never linked into the ledger. Its tests are imported by
+    // `harness.test.mjs`.
+    "scripts/game-day/ledger-lineage-check.mjs",
+    "scripts/game-day/ledger-lineage-check.spec.mjs",
     // The reflex node's independent-deployment check (R12-COVERAGE-7149), the
     // ambient-storm drill (R12-COVERAGE-7184) and the journal-disk check
     // (R12-FINOPS-8040, a shell script over `gcloud` and `jq`): post-deploy
