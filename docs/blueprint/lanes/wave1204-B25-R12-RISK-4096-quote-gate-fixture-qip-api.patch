@@ -1,0 +1,15 @@
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+index 3317be923..f6187b6e6 100644
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -1854,6 +1854,10 @@ mod tests {
+         for _ in 0..3 {
+             platform.run_cycle(now);
+         }
++        // R12-RISK-4096: an order on an instrument nothing has priced is
++        // refused, so the instrument it is about has observed its catalogue
++        // price as a close. The book stays empty: a close is not a fill.
++        platform.observe_close(first.object_id.as_str(), first.price, now);
+         // Premise: the kernel projected the sector axis for this instrument,
+         // and the book is empty, so the order below is the first position.
+         let axes = platform.exposure_axes_for(first.object_id.as_str());

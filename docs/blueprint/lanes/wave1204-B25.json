@@ -474,6 +474,33 @@
         ]
       }
     },
-    "held_kernel_work": "Local, unpushed, per 33.457: R12-RISK-4096 gate, 114 fixtures and quote_gate.rs (commit ddaf5f829 on wave1204-B25 locally); R12-EXEC-1169 slice 3 (uncommitted); patch for the qip-api main.rs fixture. Branch kernel-hold-4096-1169 not created; files are in the main working tree."
+    "held_kernel_work": "Released by the orchestrator after B83's typed door (2605dae58) merged: pushed in the merge commit named in the report.",
+    "kernel_release": {
+      "merged": [
+        "origin/wave1204-B25 (8aa17d871)",
+        "origin/wave1204-B83 (2605dae58)"
+      ],
+      "R12-RISK-4096": {
+        "claim": "DEPLOY-READY",
+        "reason": "gate + 114 fixtures + quote_gate.rs (4 mutations) in the tree; the qip-api main.rs fixture is patch 8 (apps source). A deployed qip-api with no price input refuses every order, the posture 33.441 accepts for grants.",
+        "release_step_acts": [
+          "apply patches 1 to 8 in order (8 is wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch)"
+        ]
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY-waiting-on-owner-choice",
+        "reason": "slice 3's kernel call into MarketFactory::route_fills; a created product must also be listed in the catalogue universe, and dev's market_factory stays null by owner choice. Proven by breadth.rs a_buy_filled_on_a_created_product_debits_its_inventory_and_nothing_else_does; mutations: call dropped, fills handed over as a sale, each fail it.",
+        "release_step_acts": [
+          "commit a breadth plan with a factory section and list the created product in the catalogue (owner choice, dev stays null)"
+        ]
+      },
+      "merge_repairs": "order_placement_paths row retargeted from stage_act_orders to submit_reasoned (B83's door moved the call site); tick_desk test seeded; kernel.rs unused mut removed.",
+      "gates": [
+        "cargo fmt --all --check: FMT=0",
+        "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0 (merged tree)",
+        "cargo test --workspace --no-fail-fast on the merged tree before the repairs: 12666 passed 5 failed (event_fabric_harness: my own future-dated mtime; order_placement_paths: stale row after B83's door; qip-api bin main.rs: needs patch 8; tick_desk: unseeded; breadth overfill test: made impossible by slice 2)",
+        "after repairs: cargo test -p qip-kernel --no-fail-fast 1539 passed 0 failed; tick_desk, event_fabric_harness, order_placement_paths, terraform_contract, grant_distribution_posture pass"
+      ]
+    }
   }
 }

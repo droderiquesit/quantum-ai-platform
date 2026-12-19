@@ -85,7 +85,11 @@ fn limits() -> LimitSet {
 fn platform() -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// Daily bars whose returns are not all the same.
@@ -972,6 +976,10 @@ fn the_contagion_worlds_read_each_positions_region_and_counterparty_from_the_pla
     let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits())?;
     platform.observe(observations("AAA", 120, 0.0));
     platform.observe(observations("BBB", 120, 0.31));
+    // R12-RISK-4096: an order needs one observed price, and one close is a
+    // price without a history: CCC's excursion stays unmeasured, which is the
+    // premise above.
+    platform.observe_close("obj-CCC", dec!("100"), start());
     buy(&mut platform, "AAA", dec!("30000"), start())?;
     buy(&mut platform, "BBB", dec!("30000"), start())?;
     buy(&mut platform, "CCC", dec!("30000"), start())?;
@@ -1443,6 +1451,9 @@ fn a_cycle_that_sizes_a_thesis_beside_a_book_long_bbb(
     };
     let (context, _clock) = Context::deterministic(start(), config.seed);
     let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     platform.observe(bars_from_returns("AAA", &quiet, count));
     platform.observe(bars_from_returns("BBB", held, count));
     buy(&mut platform, "BBB", quantity, start())?;

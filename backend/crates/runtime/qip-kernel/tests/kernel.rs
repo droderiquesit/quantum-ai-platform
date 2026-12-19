@@ -95,6 +95,15 @@ fn platform(config: PlatformConfig) -> Result<Platform> {
     Platform::new(config, context, Telemetry::silent(), universe(), limits())
 }
 
+/// The platform of [`platform`] with every listed instrument's catalogue price
+/// observed as a close (R12-RISK-4096: an order on an instrument nothing has
+/// priced is refused). Kept apart because the blind-platform tests need none.
+fn priced_platform(config: PlatformConfig) -> Result<Platform> {
+    let mut platform = platform(config)?;
+    platform.observe_listed_closes(start());
+    Ok(platform)
+}
+
 /// A price series with a jump partway through, so the detectors have something
 /// real to find.
 fn bars(symbol: &str, count: usize) -> Vec<SensedRecord> {
@@ -374,7 +383,7 @@ fn a_platform_configured_for_live_trading_says_so_and_still_needs_two_operators(
 
 #[test]
 fn an_order_that_traces_to_no_hypothesis_is_refused_by_the_assembled_platform() -> Result<()> {
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
     let order = platform.order_from(
         object("AAA"),
         Side::Buy,
@@ -395,7 +404,7 @@ fn an_order_that_traces_to_no_hypothesis_is_refused_by_the_assembled_platform() 
 
 #[test]
 fn a_traceable_order_within_the_limits_reaches_the_simulated_venue() -> Result<()> {
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
     let order = platform.order_from(
         object("AAA"),
         Side::Buy,
@@ -417,7 +426,7 @@ fn a_traceable_order_within_the_limits_reaches_the_simulated_venue() -> Result<(
 
 #[test]
 fn an_order_that_would_breach_a_limit_is_refused_by_the_assembled_platform() -> Result<()> {
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
     // 20,000 at 100 is 2m against 10m of equity: 20% in one name against a
     // 10% cap.
     let order = platform.order_from(
@@ -440,7 +449,7 @@ fn an_order_that_would_breach_a_limit_is_refused_by_the_assembled_platform() -> 
 
 #[test]
 fn a_tripped_kill_switch_stops_the_assembled_platform() -> Result<()> {
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
     platform.autonomy_mut().kill_switch_mut().trip_global(
         start(),
         "operator",
@@ -823,7 +832,7 @@ fn an_order_refused_by_a_control_is_counted_against_that_control_and_not_another
     // label is only useful if the label distinguishes them; a single
     // `orders_refused` total would say the controls fired twice and leave an
     // operator to guess which.
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
 
     let untraceable = platform.order_from(
         object("AAA"),
@@ -890,7 +899,7 @@ fn an_order_refused_by_a_control_is_counted_against_that_control_and_not_another
 #[test]
 fn an_accepted_order_is_counted_where_it_reached_a_venue_and_its_fills_are_not_live() -> Result<()>
 {
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
     let order = platform.order_from(
         object("AAA"),
         Side::Buy,
@@ -2069,7 +2078,7 @@ fn lineage_completeness_counts_records_logged_under_a_lineage_against_records_ha
 /// `is_empty()` alone again and the blank order is admitted.
 #[test]
 fn an_order_naming_only_blank_hypotheses_is_refused_like_one_naming_none() -> Result<()> {
-    let mut platform = platform(PlatformConfig::default())?;
+    let mut platform = priced_platform(PlatformConfig::default())?;
     let blank = platform.order_from(
         object("AAA"),
         Side::Buy,

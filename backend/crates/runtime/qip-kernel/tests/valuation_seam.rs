@@ -171,6 +171,9 @@ fn platform_of(universe: Universe, limits: LimitSet, equity: Decimal) -> Result<
     let config = config(equity);
     let (context, _clock) = Context::deterministic(start(), config.seed);
     let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     warm_up(&mut platform);
     Ok(platform)
 }

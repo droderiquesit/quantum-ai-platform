@@ -106,6 +106,9 @@ fn warm_platform() -> Result<Platform> {
     let clock = Arc::new(ManualClock::new(start()));
     let context = Context::new(clock, config.seed);
     let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     let mut tape: Vec<SensedRecord> = (1..=60)
         .rev()
         .map(|back| {
@@ -376,7 +379,12 @@ fn a_restart_continues_the_desk_chain_and_the_order_counter_so_no_id_is_reused()
     let boot = |at: Timestamp| -> Result<Platform> {
         let config = PlatformConfig::default().with_event_log_file(&path);
         let (context, _clock) = Context::deterministic(at, config.seed);
-        Platform::new(config, context, Telemetry::silent(), universe(), limits())
+        let mut platform =
+            Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+        // R12-RISK-4096: an order on an instrument nothing has priced is
+        // refused, so each listed instrument has observed its catalogue price.
+        platform.observe_listed_closes(at);
+        Ok(platform)
     };
 
     let mut first = boot(start())?;

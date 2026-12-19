@@ -5032,6 +5032,9 @@ fn a_risk_discovery_naming_a_concentration_refuses_nothing_and_the_limit_on_it_d
             limits,
         )
         .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is
+        // refused, so each listed instrument has observed its catalogue price.
+        platform.observe_listed_closes(t(0));
         // One position of 1,000,000 — 10% of equity — then a claimed cause
         // the position sits downstream of.
         let first = platform
