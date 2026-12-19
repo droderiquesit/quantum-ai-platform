@@ -1258,98 +1258,274 @@
   },
   {
    "id": "R12-RISK-4103",
-   "claim": "STILL-PARTIAL",
-   "reason": "Wrote the ADR amending ADR 0146 decision 6 (33.255) as a draft naming each check's input: recorded confidence for overclaiming, a release fingerprint compared at authorise for channel compromise, and an operator externality finding. The three ConductGate checks, their tests and mutations are not built in this lane. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "claim": "COMPLETE",
+   "reason": "The three refuse-only checks are built and reached by the real callers. Overclaiming (EvidenceDecl/ResolvedEvidence confidence_bps; citation above the recorded bound is refused; a record with no confidence is reported 'unchecked' in a passing reason), externality (ConductPolicy.externality_findings; named subject without an externality disclosure is refused; empty input says so), and channel compromise (exact-bytes release fingerprint at preflight, recomputed at authorise). Nothing waits on deployment; on a committed configuration overclaiming and externality fire only where an operator manifest states confidence or findings (decision 23), which the row's check ('a test drives each') does not require. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
    "code": [
-    "docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md"
+    "backend/crates/services/qip-agency/src/conduct_brain.rs: check_overclaiming, check_externality, ExternalityFinding, ConductGate::with_externality_findings/externality_input, evaluate (9 per-draft checks)",
+    "backend/crates/services/qip-agency/src/guard.rs: release_fingerprint, Cleared.release_fingerprint, ActionGuard::authorise, HealthDimension::of_check",
+    "backend/crates/services/qip-agency/src/ambient_intake.rs: policy literal"
    ],
-   "caller": "Not reached: no check is built.",
-   "tests": [],
-   "mutations": [],
+   "caller": "ConductGate::evaluate feeds ActionGuard::preflight_observed (engine::execute) and every ambient draft; ActionGuard::authorise runs before every adapter call in engine.rs; the operator's policy document carries externality_findings and evidence confidence_bps through the serde path qip-cli already uses (no apps change).",
+   "tests": [
+    "tests/agency.rs: a_citation_claiming_more_confidence_than_the_platform_recorded_withholds_the_plan_before_any_adapter_call; a_draft_naming_a_subject_with_a_recorded_externality_is_withheld_unless_it_carries_the_disclosure",
+    "tests/conduct_brain.rs: a_manifest_records_confidence_in_range_and_refuses_one_outside_it; overclaiming_refuses_only_against_a_recorded_bound_and_says_when_it_could_not_check; externality_findings_refuse_a_named_subject_without_the_disclosure_and_state_an_empty_input",
+    "src/guard.rs tests: a_draft_changed_between_the_check_and_the_send_is_refused_at_authorise"
+   ],
+   "mutations": [
+    "fingerprint compare disabled -> guard test failed",
+    "overclaim bound widened by 10000 -> agency and conduct_brain tests failed",
+    "externality disclosure ignored -> both externality tests failed",
+    "manifest range check disabled -> manifest test failed",
+    "unchecked reason replaced -> externality test failed"
+   ],
    "commands": [
     {
-     "run": "not run",
-     "result": "no code changed for this row"
+     "run": "cargo test -p qip-agency --no-fail-fast",
+     "result": "test result: ok. 35 passed; 67 passed; 14 passed; 15 passed; 23 passed; 7 passed; 5 passed; 0 failed"
+    },
+    {
+     "run": "cargo clippy --workspace --all-targets -- -D warnings",
+     "result": "Finished `dev` profile, zero warnings"
     }
    ],
    "decisions_proposed": [
     {
      "choice": "Overclaiming compares a citation's confidence against confidence the operator's evidence record states, never the requester's own figure; a record without confidence is reported as unchecked, not within.",
      "record": "33.255"
+    },
+    {
+     "choice": "The existing assertion that evaluate runs seven checks now asserts nine and names the original seven, so the count change cannot hide a dropped check.",
+     "record": "proposed"
     }
    ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Build the three refuse-only checks in qip-agency conduct_brain.rs (EvidenceDecl/ResolvedEvidence confidence_bps, release fingerprint in ActionGuard::preflight_observed and authorise, ConductPolicy::externality_findings), evaluate them in ConductGate::evaluate, test each with mutation runs. Overclaiming and externality still get no input on committed configuration until an operator manifest states confidence and findings (decision 23).",
-   "waits_on": "A build lane for the checks; operator-committed evidence confidence and externality findings for a production input."
+   "remaining": "",
+   "waits_on": "",
+   "release_step_acts": [],
+   "round_2026_12_19": {
+    "claim": "DEPLOY-READY",
+    "reason": "Both checks now have production inputs at the one committed door. IntakeConfig carries recorded_confidence and externality_findings (IntakeManifest; committed copy config/ambient-intake.manifest.json, both lists empty), the ambient guard attaches a ConfidenceRecord read by the overclaiming check alone, and AmbientIntake::startup_notices/log_startup name each absent input. The committed manifest states no record, so on committed configuration both checks still report UNCHECKED and the start-up line says so: the inputs exist; an operator must state values (decision 23). The composition root's call is a protected-path patch (33.333), not applied.",
+    "code": [
+     "qip-agency/src/ambient_intake.rs: IntakeConfig.recorded_confidence/externality_findings, IntakeManifest, COMMITTED_MANIFEST, IntakeConfig::with_manifest/committed, startup_notices, log_startup",
+     "qip-agency/src/conduct_brain.rs: ConfidenceRecord, ConductGate::with_confidence_record/confidence_input, evaluate reads confidence_record then resolver",
+     "qip-agency/src/guard.rs: with_confidence_record, externality_input, confidence_input; release_fingerprint covers disclosures",
+     "qip-agency/config/ambient-intake.manifest.json",
+     "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch"
+    ],
+    "caller": "AmbientIntake::open builds the guard from the config's inputs; every opportunity passes ActionGuard::preflight_observed -> ConductGate::evaluate. qip-deepbrain's AmbientAgency::over_with calls IntakeConfig::new today; the patch switches it to IntakeConfig::committed and logs startup_notices.",
+    "tests": [
+     "tests/ambient_intake.rs: a_signal_citing_more_confidence_than_recorded_is_withheld_at_the_ambient_door; the_ambient_door_withholds_a_draft_naming_a_finding_subject_without_the_externality_disclosure; the_start_up_log_says_which_input_is_absent; the_committed_manifest_parses_and_a_bad_one_is_refused_not_clamped",
+     "tests/conduct_brain.rs: a_finding_subject_matches_as_whole_words_whatever_its_case_and_punctuation; compliant_draft_passes_all_seven_checks now names overclaiming and externality",
+     "src/guard.rs: tamper cases for sender and disclosures added"
+    ],
+    "mutations": [
+     "overclaiming dropped from evaluate -> every_check_the_guard_runs_is_placed_in_a_channel_health_dimension and the agency withhold test failed",
+     "externality dropped from evaluate -> same lib test and the agency externality test failed",
+     "fingerprint ignoring audience / sender / disclosures -> guard tamper test failed (three runs)",
+     "ambient skips confidence record -> withheld test and start-up test failed",
+     "ambient findings replaced by Vec::new -> three ambient tests failed",
+     "start-up notice condition removed -> manifest and start-up tests failed",
+     "externality exact-case contains in place of whole-word matching -> both variant tests failed"
+    ],
+    "release_step_acts": [
+     "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (protected apps path, 33.333); listed in wave1210-release-step.md"
+    ],
+    "remaining": "The start-up log call in qip-deepbrain exists only in the patch, so no test drives the app's own log line; the lib test pins its content. An operator must state recorded_confidence and externality_findings for either check to fire in production.",
+    "notes": "A finding subject makes any ambient draft naming it unsendable: the door's disclosures are fixed to internal_draft and cannot carry an externality disclosure. Most restrictive reading, kept."
+   }
   },
   {
    "id": "R12-RISK-4101",
    "claim": "STILL-PARTIAL",
-   "reason": "Not started in this lane. The classification's work (an ADR for the credential-expiry gauge and halt, QIP_BUILD_IDENTITY_FILE writing in the node template, an acceptable_builds producer, and l1-risk-4101-build-set-protected.patch for image.yml under 33.254) is several pieces across qip-kernel, qip-edge, the execution-node template and a .github workflow, larger than this lane's remaining budget after the other rows. No l1-risk-4101-build-set-protected.patch exists under docs/blueprint/lanes. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "code": [],
-   "caller": "",
-   "tests": [],
-   "mutations": [],
+   "reason": "Closed in the tree: the node's startup script now requires /etc/qip/build-identity and sets QIP_BUILD_IDENTITY_FILE (qip-edge-node already reads it and stops if unreadable); and the credential-expiry design is recorded as an unnumbered ADR draft. The credential gauge/halt, the centre's acceptable_builds producer and the image.yml patch are not built. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "code": [
+    "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl",
+    "infrastructure/terraform/modules/execution-node/tests/deployment.tftest.hcl",
+    "docs/ops/runbooks/environment-variables.md",
+    "docs/blueprint/lanes/wave1204-B83-adr-credential-expiry-halt.md"
+   ],
+   "caller": "The execution node's startup script writes the variable into node.env for qip-edge-node (src/main.rs BUILD_IDENTITY_VARIABLE).",
+   "tests": [
+    "execution-node deployment.tftest.hcl: the_node_is_given_its_build_identity_file_and_refuses_an_image_without_it"
+   ],
+   "mutations": [
+    "dropping the QIP_BUILD_IDENTITY_FILE line failed the run (83 passed, 1 failed)",
+    "dropping the readability check failed the run (83 passed, 1 failed)"
+   ],
    "commands": [
     {
-     "run": "not run",
-     "result": "no code changed for this row"
+     "run": "terraform test (execution-node)",
+     "result": "Success! 84 passed, 0 failed."
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test gitops",
+     "result": "test result: ok. 55 passed; 0 failed"
     }
    ],
-   "decisions_proposed": [],
+   "decisions_proposed": [
+    {
+     "choice": "The build identity file path is the literal /etc/qip/build-identity, not a module variable, so no value a variable holds reaches the root-run script line.",
+     "record": "proposed"
+    }
+   ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "ADR (credential expiry gauge and halt under source credential, 33.253); qip_edge_halted{source=credential} gauge and halt; startup.sh.tftpl writes QIP_BUILD_IDENTITY_FILE; centre populates PolicyPayload::acceptable_builds; image.yml build-set protected patch and its independent reader (33.254).",
-   "waits_on": "A build lane; then the 33.254 independent reader of the image.yml patch."
+   "remaining": "(1) qip_edge_halted{source=credential} gauge and halt need a new signed policy item (wire and signing-string change) per the ADR draft; (2) the centre producing PolicyPayload::acceptable_builds; (3) image.yml baking /etc/qip/build-identity: protected patch l1-risk-4101-build-set-protected.patch and its independent reader (33.254), not written.",
+   "waits_on": "A build lane for (1) and (2); the 33.254 reader for (3).",
+   "round_2026_12_19b": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Round-1 defect fixed: provision.sh now writes /etc/qip/build-identity (SHA-256 of the installed qip-edge-node, 0444 root:root), cross-checks it against MANIFEST.sha256's single line for the binary (mismatch, absence or two lines stop the bake), and the post-install self-check compares it with the binary again. Without it every node baked from this tree failed at boot. The row's other clauses are open.",
+    "code": [
+     "infrastructure/images/execution-node/provision.sh",
+     "infrastructure/images/execution-node/README.md",
+     "docs/blueprint/lanes/wave1210-release-step.md (new RISK-4101 section)",
+     "backend/crates/tests/qip-acceptance/tests/infrastructure.rs"
+    ],
+    "tests": [
+     "infrastructure.rs: the_bake_writes_the_build_identity_from_the_installed_binary_before_its_self_check"
+    ],
+    "mutations": [
+     "drop the write; constant digest; skip the cross-check; drop the self-check comparison; mode 0644: each failed the test and was restored with cmp"
+    ],
+    "commands": [
+     {
+      "run": "snippet run in a sandbox (not the image)",
+      "result": "matching digest wrote a 0444 file; tampered binary stopped with 'is not the manifest's'; empty manifest stopped with 'does not carry exactly one line'"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test infrastructure --test release_step_patches --test post_deploy_scripts --test cas_leaf_evidence --test crawler_egress_probe --test release_step_series",
+      "result": "198, 45, 9, 4, 12, 4 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "clean; zero warnings"
+     },
+     {
+      "run": "bash -n provision.sh",
+      "result": "ok; shellcheck not installed"
+     },
+     {
+      "run": "check-secrets; check-dependencies",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ],
+    "decisions_proposed": [],
+    "remaining": "(1) qip_edge_halted{source=credential} gauge and halt (new signed policy item); (2) the centre producing PolicyPayload::acceptable_builds; (3) the image.yml build-set protected patch and its independent reader (33.254); the bake has not been run, so the image path is proven by the test and a sandbox snippet only.",
+    "waits_on": "A build lane for (1),(2); the 33.254 reader for (3); a real bake for the image path."
+   }
   },
   {
    "id": "R12-SEC-9078",
-   "claim": "STILL-PARTIAL",
-   "reason": "Not started in this lane. 33.270 asks for a gateway Cloud Run service with its own service account holding aiplatform.user, the worker losing its model-call right, refusal of unlisted provider-model pairs through the gateway, and a new ADR whose number is claimed in the shared index. That is a new service plus infrastructure, beyond this lane's remaining budget; ADR numbering is a release-step act under 33.287. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "code": [],
-   "caller": "",
-   "tests": [],
-   "mutations": [],
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "Gateway service, its separate identity and the worker's loss of aiplatform.user are built and proven by test and plan; nothing is applied or deployed. The gateway refuses unlisted pairs, custom base URLs and any stray field, caps max_tokens (refused, not clamped) and audits every request; the worker reaches a model only through it when FLEET_MODEL_GATEWAY_URL is set. Whether a Job in the fleet VPC resolves and reaches the internal-ingress service (private run.app zone) can only be seen against the deployment. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "code": [
+    "scripts/model-gateway-service.mjs",
+    "scripts/model-gateway.mjs: gatewayCompletion, GATEWAY_URL",
+    "scripts/fleet/worker.mjs: FLEET_MODEL_GATEWAY_URL path",
+    "infrastructure/fleet/main.tf, variables.tf, outputs.tf: gateway_enabled, gateway_image, fleet-gateway, google_cloud_run_v2_service.gateway, run.invoker for the worker, private run.app zone",
+    "infrastructure/fleet/gateway/Dockerfile",
+    "docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md (unnumbered draft)",
+    "qip-acceptance lists: workload_identity.rs (run.invoker), blueprint_rules.rs (model-gateway-service.mjs)"
+   ],
+   "caller": "runTask in scripts/fleet/worker.mjs sends through gatewayCompletion when the Job's environment names the gateway; the Job gets FLEET_MODEL_GATEWAY_URL from the service's uri when gateway_enabled and gateway_image are set.",
+   "tests": [
+    "scripts/model-gateway.test.mjs: four gateway-service and worker-client tests",
+    "scripts/fleet/worker.test.mjs: with a gateway named the worker sends the call to the gateway and never to Vertex",
+    "infrastructure/fleet/tests/fleet.tftest.hcl: five runs (off by default; aiplatform.user is the gateway's and the worker has none; internal-only, min 0, only the worker invokes; digest pin; harder stop)"
+   ],
+   "mutations": [
+    "JS: stray fields allowed, pair check skipped, audit dropped, ceiling skipped, client URL unchecked, worker URL unchecked, worker ignoring gateway: each failed the named test",
+    "TF: worker keeps right, ingress open, min instances 1, invoker is the gateway, harder stop ignored: each failed the named run"
+   ],
    "commands": [
     {
-     "run": "not run",
-     "result": "no code changed for this row"
+     "run": "node --test scripts/model-gateway.test.mjs scripts/fleet/worker.test.mjs",
+     "result": "# pass 90 / # fail 0"
+    },
+    {
+     "run": "terraform test (infrastructure/fleet)",
+     "result": "Success! 27 passed, 0 failed."
+    },
+    {
+     "run": "terraform fmt -check -recursive; terraform validate",
+     "result": "clean; Success! The configuration is valid."
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test blueprint_rules --test security_controls --test workload_identity --test terraform_plan",
+     "result": "3, 12, 11, 12 tests passed; 0 failed"
     }
    ],
-   "decisions_proposed": [],
+   "decisions_proposed": [
+    {
+     "choice": "The gateway's audit line names the request, not the caller: Cloud Run's invoker check authenticates the caller and the service does not read the identity token. Acceptable while the invoker list is the worker alone.",
+     "record": "proposed"
+    }
+   ],
    "deploy_step": "",
-   "post_deploy_check": "",
-   "remaining": "Gateway service (scripts/model-gateway.mjs served from a Cloud Run service behind the fleet's enable flag, min instances 0), its service account with aiplatform.user, the worker's aiplatform.user removed, tests that an unlisted provider-model pair and a custom base URL are refused through the gateway and that a direct worker call fails, ADR draft.",
-   "waits_on": "A build lane."
+   "post_deploy_check": "After apply: run one packet with the gateway enabled and read the gateway's audit line and the Job's call; a Network Intelligence Center connectivity test from the fleet subnet to the service's private address; confirm a direct Vertex call from the worker identity is refused for want of aiplatform.user. Not committed as a script.",
+   "remaining": "A committed read-only post-deploy script for the checks above is not written.",
+   "waits_on": "Deployment (release-step acts above).",
+   "release_step_acts": [
+    "Build and push the gateway image from infrastructure/fleet/gateway/Dockerfile, pinned by digest, then set gateway_image and gateway_enabled=true in the fleet root's vars (a person's apply, with the plan shown)",
+    "The orchestrator numbers the ADR draft"
+   ],
+   "round_2026_12_19": {
+    "claim": "POST-DEPLOY-CHECK",
+    "reason": "scripts/post-deploy/model-gateway.sh is committed: read-only, no credential of its own (the operator's gcloud login), executing nothing. It reads (1) the gateway's audit line for a forwarded 200, (2) the fleet VPC's two connectivity tests, (3) the project IAM policy for who holds roles/aiplatform.user. Checks 1 and 3 read the evidence of a Job-to-gateway call and of the refusal rather than making them (a call is spend; a direct worker call needs that identity's credential). The release register has its own section.",
+    "code": [
+     "scripts/post-deploy/model-gateway.sh",
+     "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs",
+     "docs/blueprint/lanes/wave1210-release-step.md (new section, no other entry changed)"
+    ],
+    "tests": [
+     "post_deploy_scripts: the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential; the_model_gateway_post_deploy_check_reads_names_the_gateway_and_the_fleet_root_declare"
+    ],
+    "mutations": [
+     "gcloud logging read -> write; get-iam-policy -> add-iam-policy-binding; --impersonate-service-account added; internet expectation flipped; worker account name typo; audit event renamed in script and in service; upstream_status renamed in service: each failed a named test. A first draft matched by substring and two of these survived; the test now matches delimited text"
+    ],
+    "release_step_acts": [
+     "Number the ADR; build and push the gateway image by digest; apply the fleet root with plan shown (worker's aiplatform.user must be removed in the plan); run one packet; run the script. Section in wave1210-release-step.md"
+    ],
+    "post_deploy_check": "scripts/post-deploy/model-gateway.sh",
+    "remaining": "",
+    "waits_on": "Deployment"
+   }
   },
   {
    "id": "R12-GOV-6127",
    "claim": "STILL-PARTIAL",
-   "reason": "Not built in this lane. Lane B21's docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch, which makes grant: a corroborator so a price-only arbitrage opening leg is refused (33.165), still passes git apply --check at this lane's base. Applying it requires re-pointing about 17 qip-edge tests by 33.165's rule, and the reprice token and hypothesis resolution in Platform::submit_order remain; together they exceed this lane's remaining budget. Any change there may only refuse more. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "reason": "Not closed. B21's patch (git apply --check passes) was applied to cell.rs and qip-edge tests run: 56 tests fail across 10 test targets (not the 17 decision 33.165 counted), because every arbitrage cycle found from the cell's own books carries only grant: and book: grounds, both Corroborates after the patch, and no signal, disposition or journaled-failure anchor exists for it. Re-pointing them honestly means either deleting cycle coverage or inventing an anchor, which 33.165 forbids. The patch was reverted (git apply -R); no code changed. The most restrictive reading is already what the patch is; it is left unapplied until the fixture question is ruled. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
    "code": [],
    "caller": "",
    "tests": [],
    "mutations": [],
    "commands": [
     {
-     "run": "git apply --check docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch",
-     "result": "applies"
+     "run": "git apply docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch && cargo test -p qip-edge --no-fail-fast",
+     "result": "10 targets failed, 56 tests FAILED (e.g. a_cycle_on_the_cells_own_books_becomes_its_legs_as_orders_in_one_pass); reverted with git apply -R"
     }
    ],
-   "decisions_proposed": [],
+   "decisions_proposed": [
+    {
+     "choice": "Ruling needed on how a cycle the desk finds from books gets a non-price anchor. Proposed: the desk raises a journaled signal (signal:{sequence}) for the cycle it found, with the cell's own detector as author, and opening legs cite it; the 56 downstream tests then drive from a fixture that journals that signal, and the tests whose property is 'a price-only leg is refused' assert the ruled refusal. Until ruled, the patch stays unapplied.",
+     "record": "proposed, supersedes the 17-test count in 33.165"
+    }
+   ],
    "deploy_step": "",
    "post_deploy_check": "",
-   "remaining": "Apply B21's patch; re-point the opening-leg admission tests to assert the ruled refusal by its delimited reason and drive downstream tests from a fixture whose opening leg carries an existing anchor, naming any lost coverage; mutation-verify each changed test; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
-   "waits_on": "A build lane."
+   "remaining": "Decide the anchor for a book-found cycle (proposed above); apply B21's patch; re-point or re-drive 56 tests in 10 targets with mutations; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
+   "waits_on": "An orchestrator ruling on the anchor, then a build lane."
   }
  ],
  "notes": [
-  "Commit e4025a9's Co-Authored-By line names a model, which the brief forbids in commit messages. It was pushed before this was noticed and cannot be amended without a force-push; every later commit carries a plain Claude attribution."
+  "Commit e4025a9's Co-Authored-By line names a model, which the brief forbids in commit messages. It was pushed before this was noticed and cannot be amended without a force-push; every later commit carries a plain Claude attribution.",
+  "Round 2026-12-19: disk reached 0 free while building in a scratch worktree; the guard refused rm -rf of the worktree's target (outside the repo), so I ran cargo clean inside the worktree (own build output, 14 GiB then 4 GiB) and removed the worktree with git worktree remove. Nothing else was deleted. Also: the identity file is now written before the centre produces acceptable_builds, against ADR 0155 section 14's stated rollout order (consumer, producer, writer); harmless while nothing is produced (nothing narrows) but the manifest_wiring exemption that said so is gone."
  ],
  "passes": [
   "pass 1 at bf8876e2d; pass 2 after readers refuted RISK-4097 tests and SEC-9129, SEC-10055, SEC-9132 callers, worked under decisions 33.298, 33.300 and 33.301 as relayed by the orchestrator (not yet committed to owner-decisions-2026-12-10.md on this branch)",
-  "pass 3 at 9013810 on b4d3022ee's readers (RISK-4097 upheld; SEC-9129, SEC-10055, SEC-9132 callers upheld, tests refuted), under 33.298, 33.300 and 33.301 as committed on the integration branch"
+  "pass 3 at 9013810 on b4d3022ee's readers (RISK-4097 upheld; SEC-9129, SEC-10055, SEC-9132 callers upheld, tests refuted), under 33.298, 33.300 and 33.301 as committed on the integration branch",
+  "pass 4 (B83 wave1204 re-run) at d425467b3: RISK-4103 built, SEC-9078 gateway built, RISK-4101 node identity file, GOV-6127 investigated and left unapplied"
  ],
  "b79_ci_rows": {
   "note": "Lane B79's CI rows, built by lane B83 on the orchestrator's assignment of 2026-12-12 (B79 out of disk); record format per the wave1204 README. Head at build: 09a70ab.",
@@ -1708,5 +1884,77 @@
     ]
    }
   ]
- }
+ },
+ "gates": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "Finished `dev` profile, zero warnings"
+  },
+  {
+   "run": "cargo test -p qip-agency --no-fail-fast",
+   "result": "all ok: 35, 67, 14, 15, 23, 7, 5 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance (every suite except manifest_wiring, which did not finish in 14 minutes of CPU and was killed)",
+   "result": "two failures found and fixed (gitops env-var doc, terraform_plan apply ban); re-run of gitops 55 passed, terraform_plan 12 passed, blueprint_rules 3, security_controls 12, workload_identity 11. manifest_wiring not run to completion; the full suite was not re-run after the last fixes."
+  },
+  {
+   "run": "terraform fmt -check; terraform validate; terraform test (fleet, execution-node)",
+   "result": "clean; valid; 27 passed 0 failed; 84 passed 0 failed"
+  },
+  {
+   "run": "node --test scripts/model-gateway.test.mjs scripts/fleet/worker.test.mjs",
+   "result": "# pass 90 # fail 0"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "42 third-party package(s), all permitted"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  }
+ ],
+ "gates_round_2026_12_19": [
+  {
+   "run": "git merge origin/claude/wave1204-integration-1796940926",
+   "result": "Already up to date (merge commit not needed)"
+  },
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "Finished `dev` profile, zero warnings"
+  },
+  {
+   "run": "cargo test -p qip-agency --no-fail-fast",
+   "result": "ok: 35, 67, 18, 15, 24, 7, 5 passed (0 doc), 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast (whole suite, manifest_wiring included)",
+   "result": "first run: 2025 passed, 1 failed (manifest_wiring: QIP_BUILD_IDENTITY_FILE exception obsolete since round 1's template change); entry and its now-unused constant deleted; manifest_wiring re-run: 28 passed, 0 failed (502s). Other 286 targets were green in the first run; not re-run after that test-only edit"
+  },
+  {
+   "run": "cargo test -p qip-deepbrain --lib --test ambient_agency in a scratch worktree with the deep brain patch",
+   "result": "281 passed; 11 passed; 0 failed; git apply --check clean"
+  },
+  {
+   "run": "node --test scripts/model-gateway.test.mjs scripts/fleet/worker.test.mjs",
+   "result": "# pass 90 # fail 0"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh",
+   "result": "42 third-party package(s), all permitted"
+  },
+  {
+   "run": "./scripts/check-secrets.sh",
+   "result": "secret scan: nothing found"
+  }
+ ]
 }

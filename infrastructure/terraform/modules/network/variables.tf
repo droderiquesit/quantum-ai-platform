@@ -68,3 +68,14 @@ variable "run_app_private_zone" {
   # network nobody decided needed it.
   description = "Whether the Reflex network resolves every run.app name to the restricted VIP, so an execution node reaches qip-api's mesh spine without an external address."
 }
+
+variable "scout_vpc_enabled" {
+  type     = bool
+  default  = false
+  nullable = false
+
+  # False by default and in every committed environment (R12-SEC-9064): the
+  # root passes it through a protected patch, and a VPC nobody asked for is a
+  # network with no owner.
+  description = "Whether to create the scout VPC that `modules/trust-zones` places the ingestion-discovery zone on, with its own deny-all ingress, private Google APIs zone and baseline firewall policy, and no peering, VPN or route to any other network."
+}

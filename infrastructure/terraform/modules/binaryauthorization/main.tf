@@ -184,6 +184,46 @@ resource "google_project_iam_member" "ci_creates_occurrences" {
   member  = "serviceAccount:${var.ci_service_account}"
 }
 
+# --- Build provenance and SBOM notes (R12-CICD-10088) -----------------------
+#
+# The pipeline attaches an in-toto SLSA provenance statement and an SBOM
+# reference to each digest it pushes (`.github/provenance/`). Both are
+# occurrences on notes a PERSON creates once (variables.tf says why), so the
+# pipeline's rights here are note-scoped and name no creation verb:
+#
+#   notes.attacher  -> containeranalysis.notes.attachOccurrence: the right to
+#                      attach an occurrence to this note and no other;
+#   notes.viewer    -> containeranalysis.notes.get: `attach.sh` reads the note
+#                      first and stops, naming it, if a person has not created
+#                      it. It cannot create it.
+#
+# Creating and listing the occurrences themselves are the project-scoped
+# `ci_creates_occurrences` grant above (occurrences.create, occurrences.list,
+# occurrences.get): occurrences have no narrower scope. No `notes.editor`, no
+# `containeranalysis.admin` and nothing carrying `notes.create` reaches this
+# account, and `qip-acceptance`'s infrastructure suite refuses the day one does.
+locals {
+  provenance_note_ids = var.provenance_notes_exist ? toset(["qip-build-provenance", "qip-build-sbom"]) : toset([])
+}
+
+resource "google_container_analysis_note_iam_member" "ci_attaches_provenance" {
+  for_each = local.provenance_note_ids
+
+  project = var.project_id
+  note    = "projects/${var.project_id}/notes/${each.value}"
+  role    = "roles/containeranalysis.notes.attacher"
+  member  = "serviceAccount:${var.ci_service_account}"
+}
+
+resource "google_container_analysis_note_iam_member" "ci_reads_provenance_notes" {
+  for_each = local.provenance_note_ids
+
+  project = var.project_id
+  note    = "projects/${var.project_id}/notes/${each.value}"
+  role    = "roles/containeranalysis.notes.viewer"
+  member  = "serviceAccount:${var.ci_service_account}"
+}
+
 # Read the attestor, which `gcloud container binauthz attestations
 # sign-and-create` does before it signs. Viewer, not editor: the pipeline may
 # not add a public key to the attestor it is signing for.

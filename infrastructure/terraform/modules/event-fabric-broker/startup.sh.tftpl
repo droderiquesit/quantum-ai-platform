@@ -279,12 +279,14 @@ systemctl daemon-reload
 systemctl enable --now qip-egress.service
 %{ endif ~}
 
+# QIP_EVENT_FABRIC_HEALTH_LISTEN serves health and /metrics on loopback only,
+# on a port that is not the protocol's. qip-fabricd refuses to start without
+# it, and the Ops Agent scrapes it below. The comment sits above the heredoc,
+# not inside it, so the environment file holds only assignments.
 cat > /etc/qip/fabricd.env <<EOF
 QIP_EVENT_FABRIC_DATA_DIR=$journal_mount
 QIP_EVENT_FABRIC_CATALOGUE=/etc/qip/events.json
 QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}
-# Health and /metrics on loopback only, on a port that is not the protocol's.
-# qip-fabricd refuses to start without it, and the Ops Agent scrapes it below.
 QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${health_port}
 %{ if reflex_access ~}
 QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port}

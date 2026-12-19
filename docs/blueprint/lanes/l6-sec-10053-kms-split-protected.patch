@@ -139,7 +139,7 @@ diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
 index 0bd34c9..8676d1f 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -252,7 +252,7 @@ module "secrets" {
+@@ -280,7 +280,7 @@ module "secrets" {
  
    # One protection level for every key in the configuration; this module owns
    # the ring the other three keys hang off.
@@ -148,7 +148,7 @@ index 0bd34c9..8676d1f 100644
  
    # Which secrets exist. Their values are never in Terraform: the resource is
    # created empty and the value is written out of band, so a state file that
-@@ -646,7 +646,7 @@ module "registry" {
+@@ -706,7 +706,7 @@ module "registry" {
    # The ring every keyed store's key lives in; the two GENERIC repositories
    # are encrypted with a key the module creates there (SEC-046).
    key_ring_id          = module.secrets.key_ring_id
@@ -157,7 +157,7 @@ index 0bd34c9..8676d1f 100644
  
    # The workloads are listed so a component can read the
    # digest of the image it is running, which is what makes a provenance claim
-@@ -673,7 +673,7 @@ module "evidence" {
+@@ -733,7 +733,7 @@ module "evidence" {
    key_ring_id = module.secrets.key_ring_id
  
    # One protection level for every key in the configuration.
@@ -166,7 +166,7 @@ index 0bd34c9..8676d1f 100644
  
    # The deep brain produces the evidence for a decision; the API serves it to
    # whoever is asking. Deliberately two identities: the component that writes
-@@ -921,9 +921,11 @@ module "binary_authorization" {
+@@ -999,9 +999,11 @@ module "binary_authorization" {
    # evidence and data keys, rather than in a second ring nobody rotates.
    key_ring_id = module.secrets.key_ring_id
  
@@ -181,7 +181,7 @@ index 0bd34c9..8676d1f 100644
  
    # The pipeline signs. That is the honest shape of this control and its main
    # limitation: whoever can run a step in that pipeline can sign an image.
-@@ -1085,7 +1087,7 @@ module "backup" {
+@@ -1163,7 +1165,7 @@ module "backup" {
    key_ring_id = module.secrets.key_ring_id
  
    # One protection level for every key in the configuration.
@@ -190,6 +190,15 @@ index 0bd34c9..8676d1f 100644
  
    snapshot_start_time  = var.snapshot_start_time
    snapshot_retain_days = var.snapshot_retain_days
+@@ -1194,7 +1196,7 @@ module "scc" {
+   # finding_notifications is set (R12-SEC-9132).
+   key_ring_id          = module.secrets.key_ring_id
+   project_number       = tostring(local.project_number)
+-  kms_protection_level = var.kms_protection_level
++  kms_protection_level = var.cmek_protection_level
+ 
+   depends_on = [module.services]
+ }
 diff --git a/infrastructure/terraform/modules/binaryauthorization/main.tf b/infrastructure/terraform/modules/binaryauthorization/main.tf
 index 6e44c35..436d7a7 100644
 --- a/infrastructure/terraform/modules/binaryauthorization/main.tf

@@ -1062,3 +1062,41 @@ test("against the committed approved list a task is refused before any ledger ob
   assert.deepEqual(world.seen.chat, [], "a model request was made");
   assert.deepEqual(world.seen.writes, [], "a ledger or output object was written for a refused pair");
 });
+
+// ---- R12-SEC-9078: with a gateway named, the worker's only path to a model is the gateway -----
+
+const GATEWAY = "https://fleet-gateway-abc123-uk.a.run.app";
+
+test("with a gateway named the worker sends the call to the gateway and never to Vertex, and a gateway address that is not run.app is refused before a reservation is written", async () => {
+  const world = fleet();
+  const hosts = [];
+  const gatewayFetch = async (url, init = {}) => {
+    const at = new URL(url);
+    hosts.push(at.host);
+    if (at.pathname.endsWith("/identity")) return { ok: true, status: 200, text: async () => "id-token" };
+    if (at.host === new URL(GATEWAY).host) {
+      assert.equal(init.headers.authorization, "Bearer id-token");
+      return completion();
+    }
+    return world.fetchImpl(url, init);
+  };
+  const code = await runTask({ env: { ...ENV, FLEET_MODEL_GATEWAY_URL: GATEWAY }, approved: APPROVED, fetchImpl: gatewayFetch, now: () => NOW, log: () => {} });
+  assert.equal(code, 0);
+  assert.equal(world.seen.chat.length, 0, "no call reached Vertex directly");
+  assert.ok(hosts.includes(new URL(GATEWAY).host), "the gateway was called");
+  assert.ok(!hosts.includes("aiplatform.googleapis.com"));
+
+  const refused = fleet();
+  const lines = [];
+  const refusedCode = await runTask({
+    env: { ...ENV, FLEET_MODEL_GATEWAY_URL: "https://attacker.example" },
+    approved: APPROVED,
+    fetchImpl: refused.fetchImpl,
+    now: () => NOW,
+    log: (line) => lines.push(line),
+  });
+  assert.equal(refusedCode, 78);
+  assert.match(lines.join("\n"), /not an https:\/\/<service>\.run\.app address/);
+  assert.deepEqual(refused.seen.writes, [], "no ledger reservation was written");
+  assert.equal(refused.seen.chat.length, 0);
+});

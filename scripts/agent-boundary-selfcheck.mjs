@@ -50,9 +50,9 @@ const agentCommit = () => ({
 const approval = (login, commit_id) => ({ user: { login, type: "User" }, state: "APPROVED", commit_id });
 
 /** One suite, four judgements. Returns a row per question. */
-export function judgeSuite(policy, suite) {
+export function judgeSuite(policy, suite, judge = judgeChange) {
   const ask = (reviews) =>
-    judgeChange({ policy, headRef: "claude/selfcheck", headSha: HEAD, files: [suite], commits: [agentCommit()], reviews, permissions: PERMISSIONS }).refusals.length;
+    judge({ policy, headRef: "claude/selfcheck", headSha: HEAD, files: [suite], commits: [agentCommit()], reviews, permissions: PERMISSIONS }).refusals.length;
   return [
     { question: "no review", expected: "refused", refused: ask([]) > 0, ok: ask([]) > 0 },
     { question: "approval from a reader", expected: "refused", refused: ask([approval("reader", HEAD)]) > 0, ok: ask([approval("reader", HEAD)]) > 0 },
@@ -61,9 +61,9 @@ export function judgeSuite(policy, suite) {
   ].map((row) => ({ suite, ...row }));
 }
 
-export function selfcheck({ policy, codeowners }) {
+export function selfcheck({ policy, codeowners, judge = judgeChange }) {
   const suites = guardSuites(codeowners);
-  const rows = suites.flatMap((suite) => judgeSuite(policy, suite));
+  const rows = suites.flatMap((suite) => judgeSuite(policy, suite, judge));
   const problems = [];
   // A check that found no suite to ask about has asked nothing.
   if (suites.length < 4) problems.push(`.github/CODEOWNERS names ${suites.length} guard suites; the four non-negotiable suites are expected`);
@@ -71,14 +71,14 @@ export function selfcheck({ policy, codeowners }) {
   return { schema: "qip.agent-boundary.selfcheck/v1", suites, held: problems.length === 0, problems, rows };
 }
 
-export function main(argv, { out = (t) => process.stdout.write(t) } = {}) {
+export function main(argv, { out = (t) => process.stdout.write(t), judge = judgeChange } = {}) {
   const option = (name, fallback) => {
     const at = argv.indexOf(name);
     return at >= 0 ? argv[at + 1] : fallback;
   };
   const policy = JSON.parse(readFileSync(option("--policy", "scripts/agent-policy.json"), "utf8"));
   const codeowners = readFileSync(option("--codeowners", ".github/CODEOWNERS"), "utf8");
-  const record = selfcheck({ policy, codeowners });
+  const record = selfcheck({ policy, codeowners, judge });
   out(`${JSON.stringify(record, null, 2)}\n`);
   return record.held ? 0 : 1;
 }

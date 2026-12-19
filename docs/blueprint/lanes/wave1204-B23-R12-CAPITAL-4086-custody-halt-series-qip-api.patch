@@ -1,8 +1,8 @@
 diff --git a/backend/crates/apps/qip-api/src/halt_intake.rs b/backend/crates/apps/qip-api/src/halt_intake.rs
-index 1165487..3f04a67 100644
+index 3b6c3f6..70457fb 100644
 --- a/backend/crates/apps/qip-api/src/halt_intake.rs
 +++ b/backend/crates/apps/qip-api/src/halt_intake.rs
-@@ -30,6 +30,7 @@ use crate::ledger_obligations::{LedgerObligationsReader, PendingHalt};
+@@ -45,6 +45,7 @@ use crate::ledger_obligations::{LedgerObligationsReader, PendingHalt};
  use crate::mesh::MeshBackbone;
  use qip_contracts::policy::HaltCommand;
  use qip_core::Timestamp;
@@ -10,7 +10,7 @@ index 1165487..3f04a67 100644
  
  /// The reason every custody halt carries, as `custody::halt_for` writes it.
  pub const CUSTODY_REASON_PREFIX: &str = "custody reconciliation break at ";
-@@ -37,6 +38,23 @@ pub const CUSTODY_REASON_PREFIX: &str = "custody reconciliation break at ";
+@@ -52,6 +53,23 @@ pub const CUSTODY_REASON_PREFIX: &str = "custody reconciliation break at ";
  /// sequence and a one-line detail; anything near this is not one.
  pub const MAX_REASON_BYTES: usize = 2048;
  
@@ -34,10 +34,10 @@ index 1165487..3f04a67 100644
  /// Why a halt the ledger offered is not carried.
  #[derive(Debug, PartialEq, Eq)]
  pub struct Refusal(pub String);
-@@ -89,10 +107,17 @@ pub struct CarrySummary {
- ///
- /// Nothing is acknowledged when the outbox could not be read. A halt is
- /// acknowledged only when [`MeshBackbone::halt_cell`] answered `sent == 1`.
+@@ -111,10 +129,17 @@ pub struct CarrySummary {
+ /// cell's own delta, stamped after the halt's issue, reports it halted; until
+ /// then it is sent on every pass, and a cell that has applied it already
+ /// absorbs the repeat.
 +///
 +/// Every pull that read the outbox records [`CUSTODY_HALTS_PULLED`] and
 +/// [`CUSTODY_HALTS_ACKNOWLEDGED`] into `metrics`, by zero when nothing was
@@ -52,7 +52,7 @@ index 1165487..3f04a67 100644
  ) -> CarrySummary {
      let mut summary = CarrySummary::default();
      let halts: Vec<PendingHalt> = match reader.pending_custody_halts() {
-@@ -104,6 +129,11 @@ pub fn carry(
+@@ -126,6 +151,11 @@ pub fn carry(
          }
      };
      summary.offered = halts.len();
@@ -64,20 +64,21 @@ index 1165487..3f04a67 100644
      for PendingHalt { key, halt } in halts {
          if let Err(Refusal(reason)) = accept(&halt) {
              summary.problems.push(format!(
-@@ -121,13 +151,21 @@ pub fn carry(
-             continue;
+@@ -135,7 +165,10 @@ pub fn carry(
          }
-         match reader.acknowledge_custody_halt(&key, halt.issued_at) {
--            Ok(()) => summary.acknowledged += 1,
-+            Ok(()) => {
-+                summary.acknowledged += 1;
-+                metrics.count(CUSTODY_HALTS_ACKNOWLEDGED, Labels::new());
-+            }
-             Err(problem) => summary.problems.push(format!(
-                 "custody halt {key} was sent and not acknowledged, so the ledger will offer it \
-                  again: {problem}"
-             )),
-         }
+         if mesh.reports_halted_since(&halt.cell, halt.issued_at) {
+             match reader.acknowledge_custody_halt(&key, halt.issued_at) {
+-                Ok(()) => summary.acknowledged += 1,
++                Ok(()) => {
++                    summary.acknowledged += 1;
++                    metrics.count(CUSTODY_HALTS_ACKNOWLEDGED, Labels::new());
++                }
+                 Err(problem) => summary.problems.push(format!(
+                     "custody halt {key} was confirmed by {}'s own delta and not acknowledged, \
+                      so the ledger will offer it again: {problem}",
+@@ -158,6 +191,11 @@ pub fn carry(
+         // says so.
+         summary.awaiting_confirmation += 1;
      }
 +    metrics.describe(
 +        CUSTODY_HALTS_ACKNOWLEDGED,
@@ -88,10 +89,10 @@ index 1165487..3f04a67 100644
  }
  
 diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
-index 4a4b6eb..e6d4089 100644
+index faa7ccf..fa8653f 100644
 --- a/backend/crates/apps/qip-api/src/routes.rs
 +++ b/backend/crates/apps/qip-api/src/routes.rs
-@@ -2598,7 +2598,12 @@ impl Api {
+@@ -2599,7 +2599,12 @@ impl Api {
                      if let Some(mesh) = &self.mesh {
                          match mesh.lock() {
                              Ok(mut mesh) => {
@@ -106,10 +107,10 @@ index 4a4b6eb..e6d4089 100644
                                      platform.note_ledger_obligations_problem(problem);
                                  }
 diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
-index 3a9d50a..ab7e093 100644
+index 542ca4c..7df499c 100644
 --- a/backend/crates/apps/qip-api/tests/mesh.rs
 +++ b/backend/crates/apps/qip-api/tests/mesh.rs
-@@ -4114,6 +4114,78 @@ impl LedgerUnderTest {
+@@ -4223,6 +4223,85 @@ impl LedgerUnderTest {
      }
  }
  
@@ -119,11 +120,14 @@ index 3a9d50a..ab7e093 100644
 +/// cannot tell the route passing the platform's registry from one passing
 +/// a registry nothing serves. This drives `POST /cycle` on an API holding a
 +/// ledger reader and a mesh, as `main` assembles it once `QIP_MESH_CELLS`
-+/// is set, and reads both series back off `GET /metrics`.
++/// is set, and reads both series back off `GET /metrics`. Since decision
++/// 33.343 a halt is acknowledged only once its cell's delta reports it
++/// halted, so one cycle pulls and sends (pulled 1, acknowledged 0 and present
++/// on the scrape); the acknowledgement's own count is held where the confirming
++/// delta is driven, in `custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carried_are_acknowledged`.
 +///
 +/// Mutation: hand `carry` a fresh `Metrics` in the `/cycle` route instead
-+/// of `platform.telemetry().metrics`; the halt is carried and acknowledged,
-+/// and neither series is on `/metrics`.
++/// of `platform.telemetry().metrics`; neither series is on `/metrics`.
 +#[test]
 +fn a_cycle_with_a_ledger_reader_and_a_mesh_serves_both_custody_halt_series_at_metrics() -> Result<()>
 +{
@@ -148,63 +152,51 @@ index 3a9d50a..ab7e093 100644
 +        String::from_utf8_lossy(&api.handle(&request(Method::Get, "/api/v1/metrics")).body)
 +            .into_owned()
 +    };
++    let cycle = |api: &Api| {
++        let answer = api.handle(&request(Method::Post, "/api/v1/cycle"));
++        assert_eq!(
++            answer.status,
++            202,
++            "{}",
++            String::from_utf8_lossy(&answer.body)
++        );
++    };
 +    assert!(
 +        !scrape(&api).contains("qip_api_custody_halts_"),
 +        "premise: no custody-halt series before a cycle has pulled"
 +    );
 +
-+    let cycle = api.handle(&request(Method::Post, "/api/v1/cycle"));
-+    assert_eq!(
-+        cycle.status,
-+        202,
-+        "{}",
-+        String::from_utf8_lossy(&cycle.body)
-+    );
-+    let scraped = scrape(&api);
-+    served.stop()?;
-+    let acks = ledger
-+        .acks
-+        .lock()
-+        .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
-+        .len();
-+    assert_eq!(
-+        acks, 1,
-+        "premise: the cycle carried and acknowledged the halt"
-+    );
++    cycle(&api);
++    let first = scrape(&api);
 +    assert!(
-+        scraped
++        first
 +            .lines()
 +            .any(|line| line == "qip_api_custody_halts_pulled_total 1")
-+            && scraped
++            && first
 +                .lines()
-+                .any(|line| line == "qip_api_custody_halts_acknowledged_total 1"),
-+        "GET /metrics does not carry both custody-halt series after the cycle:\n{scraped}"
++                .any(|line| line == "qip_api_custody_halts_acknowledged_total 0"),
++        "GET /metrics does not carry pulled 1 and acknowledged 0 after the first cycle:\n{first}"
++    );
++    assert_eq!(
++        ledger
++            .acks
++            .lock()
++            .map_err(|_| Error::unavailable("the ack lock is poisoned"))?
++            .len(),
++        0,
++        "premise: the halt was sent and not yet confirmed by its cell"
 +    );
 +    let batch = downlink.poll(at(Duration::from_secs(5)))?;
 +    assert_eq!(batch.halts.len(), 1, "{batch:?}");
++
++    served.stop()?;
 +    Ok(())
 +}
 +
  /// R12-LEDGER-10185, decision 33.341: qip-api pulls qip-ledgerd's custody
  /// halts over the 33.339 link, signs each and sends it to the one cell it
- /// names over the real socket, carrying the ledger's own instant and reason,
-@@ -4127,6 +4199,15 @@ impl LedgerUnderTest {
- /// acknowledge whatever the mesh answered (the unknown cell's halt is
- /// acknowledged and the ack count fails); drop `accept` from `carry` (the
- /// drill halt reaches the cell and is acknowledged).
-+///
-+/// The pull also counts what it did into the scrape qip-api serves
-+/// (R12-CAPITAL-4086, release step 6, which reads these and not the
-+/// ledger's gauge nothing deployed can scrape): three halts pulled, one
-+/// acknowledged, and an outbox that could not be read moves neither.
-+/// Mutations: drop the pulled count (the series is absent); count a pulled
-+/// halt as acknowledged before it is carried (the acknowledged series reads
-+/// three); count the failed pull (the pulled series moves on a read that
-+/// never happened).
- #[test]
- fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carried_are_acknowledged()
- -> Result<()> {
-@@ -4149,12 +4230,26 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+ /// names over the real socket, carrying the ledger's own instant and reason.
+@@ -4261,12 +4340,26 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
          acks: Mutex::new(Vec::new()),
      });
      let served = LedgerUnderTest::serve(ledger.clone())?;
@@ -230,12 +222,15 @@ index 3a9d50a..ab7e093 100644
 +            &metrics,
 +        )
      };
-     served.stop()?;
      assert_eq!(summary.offered, 3, "{summary:?}");
-@@ -4180,6 +4275,30 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
-         "the centre restated the ledger's halt instead of signing it"
+     assert_eq!(
+@@ -4275,6 +4368,23 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
      );
-     assert_eq!(batch.halts[0].reason(), reason);
+     assert_eq!(summary.awaiting_confirmation, 1, "{summary:?}");
+     assert_eq!(summary.problems.len(), 2, "{summary:?}");
++    // The pull counts the three halts the ledger offered and acknowledges
++    // none: the acknowledged series exists, at zero, so its absence would
++    // say no pull had run.
 +    assert_eq!(
 +        metrics
 +            .snapshot()
@@ -247,23 +242,54 @@ index 3a9d50a..ab7e093 100644
 +        metrics
 +            .snapshot()
 +            .counter(qip_api::halt_intake::CUSTODY_HALTS_ACKNOWLEDGED, &none),
-+        1,
-+        "the acknowledged series is not the one halt carried"
++        0,
++        "a halt the cell had not confirmed was counted acknowledged"
++    );
+ 
+     let batch = downlink.poll(at(Duration::from_secs(5)))?;
+     assert_eq!(batch.halts.len(), 1, "{batch:?}");
+@@ -4315,10 +4425,39 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+             .mesh
+             .lock()
+             .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
+-        qip_api::halt_intake::carry(&served.reader(), &mut mesh, at(Duration::from_secs(8)))
++        qip_api::halt_intake::carry(
++            &served.reader(),
++            &mut mesh,
++            at(Duration::from_secs(8)),
++            &metrics,
++        )
+     };
+     served.stop()?;
+     assert_eq!(confirmed.acknowledged, 1, "{confirmed:?}");
++    // The second pull offered the same three: pulled is the sum of both, and
++    // the one acknowledgement is counted once, when the cell confirmed.
++    assert_eq!(
++        (
++            metrics
++                .snapshot()
++                .counter(qip_api::halt_intake::CUSTODY_HALTS_PULLED, &none),
++            metrics
++                .snapshot()
++                .counter(qip_api::halt_intake::CUSTODY_HALTS_ACKNOWLEDGED, &none),
++        ),
++        (6, 1),
++        "the series do not say three pulled, none acknowledged, then three pulled and one acknowledged"
 +    );
 +    let scraped = metrics.snapshot().to_prometheus();
 +    assert!(
 +        scraped
 +            .lines()
-+            .any(|line| line == "qip_api_custody_halts_pulled_total 3")
++            .any(|line| line == "qip_api_custody_halts_pulled_total 6")
 +            && scraped
 +                .lines()
 +                .any(|line| line == "qip_api_custody_halts_acknowledged_total 1"),
 +        "the scrape does not carry the two custody-halt series:\n{scraped}"
 +    );
- 
-     // An outbox that cannot be read: reported, nothing acknowledged.
-     let down = Arc::new(FakeLedger {
-@@ -4192,10 +4311,27 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
+     assert_eq!(confirmed.awaiting_confirmation, 0, "{confirmed:?}");
+     assert_eq!(confirmed.problems.len(), 2, "{confirmed:?}");
+     let acks = ledger
+@@ -4343,10 +4482,27 @@ fn custody_halts_pulled_from_the_ledger_reach_their_one_cell_and_only_the_carrie
              .mesh
              .lock()
              .map_err(|_| Error::unavailable("the mesh lock is poisoned"))?;
@@ -286,9 +312,17 @@ index 3a9d50a..ab7e093 100644
 +                .snapshot()
 +                .counter(qip_api::halt_intake::CUSTODY_HALTS_ACKNOWLEDGED, &none),
 +        ),
-+        (3, 1),
++        (6, 1),
 +        "an outbox that could not be read moved a custody-halt series"
 +    );
      assert!(
          failed.problems.len() == 1 && failed.problems[0].contains("500"),
          "{failed:?}"
+@@ -4936,6 +5092,7 @@ fn a_custody_halt_is_acknowledged_to_the_ledger_only_after_that_lanes_delta_repo
+             &served.reader(),
+             &mut mesh,
+             now,
++            &qip_observability::metrics::Metrics::new("qip-api-custody-halt-ack-test"),
+         ))
+     };
+     let publish = |cell: &str, sequence: u64, halted: bool, stamped: Timestamp| -> Result<()> {

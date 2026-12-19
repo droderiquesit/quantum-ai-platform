@@ -313,3 +313,218 @@ fn the_exposure_findings_are_sealed_on_the_journal_entry_the_cycle_replays_from(
     );
     Ok(())
 }
+
+/// R12-RISK-4095, the Greeks through a whole cycle (reader round 80). A book
+/// holding one long option and one short option, each with catalogue Greeks
+/// that are not zero and not equal, runs `Platform::run_cycle`. The gamma and
+/// vega findings on the report must equal what the gamma and vega *limits*
+/// read: the sum over the **gross** marked notionals, so a short leg adds its
+/// sensitivity and never nets against the long one. That is the restrictive
+/// reading (by the triangle inequality the gross figure is never below the
+/// netted one), and it is what `risk_state_from` hands both the limits and
+/// `market_exposure_findings`, so the figure a limit refused on and the one
+/// the desk was shown cannot differ. The linear test above measures zero for
+/// both, and so cannot tell a gross sum from a netted one, nor a vega taken
+/// over equity from a raw one.
+///
+/// Until this lane the finding's detail called the figure "signed" and the
+/// qip-risk test called it "net of its short leg", both true only of a
+/// caller that hands in signed notionals, which the kernel does not.
+/// Netting the short leg would ease a control and is proposed as a decision,
+/// not done.
+///
+/// Mutations, each failing here: feed `signed_position_notionals` into
+/// `book_convexity` in `discover_risk` (the short nets: gamma and vega read
+/// low); drop the division by equity from the vega finding in
+/// `market_exposure_findings`; `record_convexity` returning `None` for an
+/// option (the findings go `unmeasured` and carry no figure).
+#[test]
+fn a_cycle_measures_the_gross_gamma_and_vega_of_a_held_option_and_a_short_one() -> Result<()> {
+    use qip_financial::asset_class::{InstrumentType, Sector};
+    use qip_financial::extensions::{
+        ExerciseStyle, Extension, OptionDetails, OptionType, SettlementStyle,
+    };
+    use qip_financial::object::FinancialObject;
+    use qip_financial::quality::Provenance;
+    use qip_financial::risk_profile::Greeks;
+
+    const LONG: &str = "obj-AAA-C";
+    const SHORT: &str = "obj-AAA-D";
+    let liquidity =
+        || qip_financial::costs::LiquidityProfile::listed(Decimal::from_int(50_000_000), 3.0);
+    let option = |id: &str, gamma: f64, vega: f64| {
+        FinancialObject::builder(
+            ObjectId::from_string(id),
+            id,
+            InstrumentType::Option,
+            liquidity(),
+        )
+        .venue("XNYS")
+        .sector(Sector::InformationTechnology)
+        .underlying(ObjectId::from_string("obj-AAA"))
+        .price(dec!("5"))
+        .contract_multiplier(Decimal::from_int(100))
+        .extension(Extension::Option(OptionDetails {
+            underlying_object_id: "obj-AAA".into(),
+            strike: dec!("100"),
+            expiry: Timestamp::from_civil(2027, 1, 15),
+            option_type: OptionType::Call,
+            exercise_style: ExerciseStyle::European,
+            contract_multiplier: Decimal::from_int(100),
+            settlement: SettlementStyle::Cash,
+            implied_volatility: 0.25,
+            greeks: Greeks {
+                delta: 0.5,
+                gamma,
+                vega,
+                ..Greeks::default()
+            },
+            open_interest: 10_000,
+        }))
+        .provenance(Provenance::synthetic("test", start()))
+        .build(start())
+        .expect("valid option")
+    };
+    // Gamma and vega differ between the legs, so the sum, the difference and
+    // the gross all read differently.
+    let (long_gamma, long_vega, short_gamma, short_vega) = (0.02, 0.30, 0.05, 0.10);
+    let mut universe = Universe::new();
+    universe
+        .insert(
+            FinancialObject::builder(
+                ObjectId::from_string("obj-AAA"),
+                "AAA",
+                InstrumentType::CommonStock,
+                liquidity(),
+            )
+            .venue("XNYS")
+            .sector(Sector::InformationTechnology)
+            .price(dec!("100"))
+            .provenance(Provenance::synthetic("test", start()))
+            .build(start())
+            .expect("valid stock"),
+        )
+        .expect("insertable");
+    universe
+        .insert(option(LONG, long_gamma, long_vega))
+        .expect("insertable");
+    universe
+        .insert(option(SHORT, short_gamma, short_vega))
+        .expect("insertable");
+
+    let limits = LimitSet::new("greeks-cycle").with(
+        Limit::new(
+            "order-notional",
+            LimitKind::MaxOrderNotional {
+                limit: Decimal::from_int(100_000_000),
+            },
+        )
+        .with_rationale("wide enough that nothing here is refused"),
+    );
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    let mut bars = Vec::new();
+    for id in ["obj-AAA", LONG, SHORT] {
+        let price = if id == "obj-AAA" {
+            dec!("100")
+        } else {
+            dec!("5")
+        };
+        for i in 0..30 {
+            bars.push(SensedRecord::Bar(Box::new(Bar {
+                object_id: ObjectId::from_string(id),
+                venue: "XNYS".to_string(),
+                interval: Interval::Day,
+                open_time: start().saturating_sub(Duration::from_days(30 - i)),
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: dec!("1000000"),
+                trade_count: 5_000,
+                vwap: Some(price),
+                quality: Default::default(),
+            })));
+        }
+    }
+    platform.observe(bars);
+    platform.observe_borrow(SHORT, dec!("1000"), start(), start())?;
+    for (id, side, quantity, name) in [
+        (LONG, Side::Buy, dec!("1000"), "prop-long-option"),
+        (SHORT, Side::Sell, dec!("600"), "prop-short-option"),
+    ] {
+        let order = platform.order_from(
+            ObjectId::from_string(id),
+            side,
+            quantity,
+            dec!("5"),
+            name,
+            vec![format!("hyp-{name}")],
+            start(),
+        );
+        platform.submit_order(order, start())?;
+    }
+    let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+
+    let state = platform.risk_state_from(platform.risk_figures());
+    let lots = platform.positions_at_cost();
+    let per_notional = |greek: f64| greek * 100.0 / 5.0;
+    let signed = |id: &str, gamma: f64, vega: f64| {
+        let gross = state
+            .position_notionals
+            .get(id)
+            .copied()
+            .unwrap_or(Decimal::ZERO)
+            .to_f64();
+        let sign = match lots.get(id) {
+            Some((quantity, _)) if quantity.is_negative() => -1.0,
+            Some((quantity, _)) if quantity.is_positive() => 1.0,
+            _ => 0.0,
+        };
+        (
+            gross,
+            sign * gross * per_notional(gamma),
+            sign * gross * per_notional(vega),
+        )
+    };
+    let (long_gross, long_g, long_v) = signed(LONG, long_gamma, long_vega);
+    let (short_gross, short_g, short_v) = signed(SHORT, short_gamma, short_vega);
+    assert!(
+        long_gross > 0.0 && short_gross > 0.0,
+        "premise: the book holds both legs ({long_gross}, {short_gross})"
+    );
+    assert!(
+        lots.get(SHORT)
+            .is_some_and(|(quantity, _)| quantity.is_negative()),
+        "premise: the second option is held short"
+    );
+    let expected_gamma = long_g.abs() + short_g.abs();
+    let netted_gamma = (long_g + short_g).abs();
+    let expected_vega = (long_v.abs() + short_v.abs()) / state.equity.to_f64();
+    assert!(
+        netted_gamma > 0.0 && (expected_gamma - netted_gamma).abs() > 1e-6,
+        "premise: the gross and the netted gamma differ, so a netting change is visible"
+    );
+
+    let gamma = finding(&report, "gamma");
+    let vega = finding(&report, "vega");
+    let close = |observed: Option<f64>, expected: f64| {
+        observed.is_some_and(|value| (value - expected).abs() <= 1e-9 * expected.max(1.0))
+    };
+    assert!(
+        close(gamma.figure, expected_gamma),
+        "gamma finding {:?} is not the gross sum {expected_gamma}: {}",
+        gamma.figure,
+        gamma.detail
+    );
+    assert!(
+        close(vega.figure, expected_vega),
+        "vega finding {:?} is not gross vega / equity {expected_vega}: {}",
+        vega.figure,
+        vega.detail
+    );
+    assert_eq!(gamma.verdict, "unbounded");
+    assert_eq!(vega.verdict, "unbounded");
+    Ok(())
+}

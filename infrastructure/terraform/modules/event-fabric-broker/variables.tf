@@ -268,8 +268,15 @@ variable "health_port" {
   nullable    = false
 
   validation {
-    condition     = var.health_port > 1024 && var.health_port < 65536 && var.health_port != var.broker_port
-    error_message = "health_port must be between 1025 and 65535 and must not be the broker_port: qip-fabricd refuses to serve health on the protocol's own address."
+    condition     = var.health_port > 1024 && var.health_port < 65536
+    error_message = "health_port must be between 1025 and 65535."
+  }
+
+  # qip-fabricd refuses a health address equal to the protocol's, and a
+  # broker that refuses to start is found at boot rather than at plan.
+  validation {
+    condition     = var.health_port != var.broker_port
+    error_message = "health_port must differ from broker_port: health is served on a listener of its own so it still answers when the protocol's does not."
   }
 }
 

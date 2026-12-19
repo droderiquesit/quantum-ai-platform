@@ -8,8 +8,8 @@
  * has two halves, and this holds both:
  *
  *   static  — read from the committed tree, no node needed. Neither the
- *             edge node's own configuration surface (its `main.rs` and
- *             `pass.rs`) nor the unit its startup script renders names an
+ *             edge node's own configuration surface (every Rust file under its `src/` tree and its
+ *             `Cargo.toml`) nor the unit its startup script renders names an
  *             endpoint of qip-fastbrain or qip-deepbrain. A node that is
  *             never told where a brain is cannot wait for one.
  *   running — read from a node that is up (`--node`, the loopback health
@@ -28,38 +28,143 @@
  * does not expose the series fails, because a check that could not read its
  * subject has not held.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { get, parsePrometheus, sumSeries } from "./harness.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** The files that decide what a node is told: its configuration reads and the unit it is started from. */
-export const NODE_CONFIG_FILES = [
-  "backend/crates/apps/qip-edge-node/src/main.rs",
-  "backend/crates/apps/qip-edge-node/src/pass.rs",
+const NODE_CRATE = "backend/crates/apps/qip-edge-node";
+
+/** The fixed files that decide what a node is told: its manifest and the unit it is started from. */
+export const NODE_FIXED_FILES = [
+  `${NODE_CRATE}/Cargo.toml`,
   "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl",
 ];
+
+/** Every `.rs` file under the node's `src/`, recursively, as repo-relative paths. A scan of
+ * three files (main.rs, pass.rs and the unit) let a brain URL read in `mesh.rs` or a
+ * dependency in `Cargo.toml` through; the node has about forty modules. */
+export function nodeSourceFiles(repo = REPO, dir = `${NODE_CRATE}/src`) {
+  return readdirSync(join(repo, dir), { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? nodeSourceFiles(repo, `${dir}/${entry.name}`)
+        : entry.name.endsWith(".rs") ? [`${dir}/${entry.name}`] : [])
+    .sort();
+}
+
+export function nodeConfigFiles(repo = REPO) {
+  return [...nodeSourceFiles(repo), ...NODE_FIXED_FILES];
+}
 
 // A configuration key or address that names a cognitive-lane service. Bounded
 // by non-alphanumerics (not \b: `_` is a word character, so `QIP_DEEPBRAIN_URL`
 // has no boundary before `DEEPBRAIN`), case-insensitive: `fastbrain` / `deepbrain` in an env key, a URL or
 // a host. A comment that explains the node does not depend on one would also
 // match, so comment lines are dropped first.
-const BRAIN = /(?<![A-Za-z0-9])(?:qip[-_])?(?:fast|deep)[-_]?brain(?![A-Za-z0-9])/i;
+const TOKENS = JSON.parse(readFileSync(join(REPO, "scripts/game-day/node-independence-tokens.json"), "utf8"));
+const escape = (t) => t.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+const any = (list) => list.map(escape).join("|");
+
+// The tokens come from node-independence-tokens.json, which the Rust suite reads too.
+// `brain_names` are whole tokens (bounded by non-alphanumerics, `_` and `-` count as
+// boundaries), so `QIP_DEEPBRAIN_URL` and `qip-fastbrain` match and `a_deepbrainish_word` does not.
+const BRAIN = new RegExp(`(?<![A-Za-z0-9])(?:${any(TOKENS.brain_names)})(?![A-Za-z0-9])`, "i");
+
+// An alias that names the cognitive lane without saying fastbrain or deepbrain
+// (`QIP_COGNITION_URL`, `QIP_SLOW_LANE_ADDR`, `QIP_BRAIN_URL`, `brain-host:8080`). The BRAIN
+// pattern alone let such a key through, and a node told where the cognitive lane is can wait for it.
+const ALIAS = new RegExp(
+  `${any(TOKENS.alias_substrings)}|(?<![A-Za-z0-9])(?:${any(TOKENS.alias_whole_tokens)})(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:${any(TOKENS.alias_left_bounded_prefixes)})`,
+  "i",
+);
+
+/**
+ * The code of each line of `text` with its comments removed, as a lexer sees it,
+ * mirroring `code_lines` in independent_lane_deploy.rs: `//` tails are cut (not
+ * the `//` of `http://` nor one inside a string), block-comment spans are cut
+ * wherever they sit and nest, code after a closing star-slash is kept, and a
+ * leading `*` is a comment only inside an open block comment. A line left with
+ * nothing, or starting `#`, is dropped. The line-start regex this replaces hid
+ * any line that merely began like a comment: a block comment followed by a QIP_BRAIN_URL literal
+ * and a dereference `*slot = "http://qip-deepbrain:8080";` passed unseen.
+ * Returns [{ line, text }] with 1-based line numbers of the original text.
+ */
+export function codeLines(text, mode = "rust") {
+  let depth = 0;
+  let state = "code"; // "code" | "str" | { raw: hashes }: strings continue onto the next line
+  const out = [];
+  String(text).split("\n").forEach((raw, index) => {
+    if (mode === "hash") {
+      // Shell, TOML and tftpl: only a `#` line is a comment and nothing opens a block comment,
+      // so a glob like `chmod 0444 /etc/qip/*` cannot hide the lines after it.
+      const t = raw.trim();
+      if (t !== "" && !t.startsWith("#")) out.push({ line: index + 1, text: raw });
+      return;
+    }
+    const c = [...raw];
+    let res = "";
+    for (let i = 0; i < c.length; ) {
+      const next = c[i + 1];
+      if (depth > 0) {
+        if (c[i] === "/" && next === "*") { depth += 1; i += 2; }
+        else if (c[i] === "*" && next === "/") { depth -= 1; i += 2; }
+        else i += 1;
+        continue;
+      }
+      if (state === "str") {
+        res += c[i];
+        if (c[i] === "\\" && i + 1 < c.length) { res += c[i + 1]; i += 2; continue; }
+        if (c[i] === '"') state = "code";
+        i += 1;
+        continue;
+      }
+      if (typeof state === "object") {
+        res += c[i];
+        if (c[i] === '"' && [...Array(state.raw).keys()].every((k) => c[i + 1 + k] === "#")) {
+          res += "#".repeat(state.raw);
+          i += 1 + state.raw;
+          state = "code";
+        } else i += 1;
+        continue;
+      }
+      if (c[i] === "r" && (i === 0 || !/[A-Za-z0-9_]/.test(c[i - 1]))) {
+        let j = i + 1;
+        while (c[j] === "#") j += 1;
+        if (c[j] === '"') { res += c.slice(i, j + 1).join(""); state = { raw: j - i - 1 }; i = j + 1; continue; }
+      }
+      if (c[i] === '"') { state = "str"; res += '"'; i += 1; }
+      else if (c[i] === "'" && next !== undefined && next !== "\\" && c[i + 2] === "'") { res += c.slice(i, i + 3).join(""); i += 3; }
+      else if (c[i] === "'" && next === "\\") {
+        let end = -1;
+        for (let k = i + 3; k < Math.min(i + 8, c.length); k += 1) if (c[k] === "'") { end = k; break; }
+        if (end < 0) { res += c[i]; i += 1; } else { res += c.slice(i, end + 1).join(""); i = end + 1; }
+      }
+      else if (c[i] === "/" && next === "/" && (i === 0 || c[i - 1] !== ":")) break;
+      else if (c[i] === "/" && next === "*") { depth = 1; i += 2; }
+      else { res += c[i]; i += 1; }
+    }
+    const t = res.trim();
+    // In Rust a leading `#` is an attribute, not a comment; comments were cut
+    // above, so the line is kept whole.
+    if (t !== "") out.push({ line: index + 1, text: res });
+  });
+  return out;
+}
+
+/** How a file's comments are read: Rust has block comments and `//`; the unit and Cargo.toml have `#` only. */
+export const modeFor = (path) => (String(path).endsWith(".rs") ? "rust" : "hash");
 
 /** Lines of `text` that are not comments and name a brain. */
-export function brainReferences(text) {
-  return String(text)
-    .split("\n")
-    .map((line, index) => ({ line: index + 1, text: line }))
-    .filter(({ text: t }) => !/^\s*(#|\/\/|\/\*|\*)/.test(t) && BRAIN.test(t));
+export function brainReferences(text, mode = "rust") {
+  return codeLines(text, mode).filter(({ text: t }) => BRAIN.test(t) || ALIAS.test(t));
 }
 
 export function judgeStatic(files) {
   return Object.entries(files).map(([path, text]) => {
-    const hits = brainReferences(text);
+    const hits = brainReferences(text, modeFor(path));
     return hits.length === 0
       ? { name: `${path} names no fast or deep brain endpoint`, ok: true, detail: "no non-comment line mentions one" }
       : { name: `${path} names no fast or deep brain endpoint`, ok: false, detail: `line ${hits.map((h) => h.line).join(", ")}: ${hits[0].text.trim()}` };
@@ -67,7 +172,7 @@ export function judgeStatic(files) {
 }
 
 export function readNodeConfig(repo = REPO) {
-  return Object.fromEntries(NODE_CONFIG_FILES.map((p) => [p, readFileSync(join(repo, p), "utf8")]));
+  return Object.fromEntries(nodeConfigFiles(repo).map((p) => [p, readFileSync(join(repo, p), "utf8")]));
 }
 
 /** Two reads of the node's own series `waitMs` apart, judged. */

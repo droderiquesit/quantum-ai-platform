@@ -192,3 +192,54 @@ fn with_no_ship_acknowledged_a_ledger_reading_is_taken_whatever_position_it_name
     );
     Ok(())
 }
+
+/// R12-CAPITAL-1098: the central treasury balance is a ledger reading and
+/// meets the same lag rule as the obligations — one helper, so one rule. A
+/// balance from a ledger behind the last acknowledged ship, or stating no
+/// position beside an acknowledged ship, is not held; a negative or older
+/// balance is refused; one at or past the ship is held.
+///
+/// Mutation: in `Platform::observe_central_treasury_balance` delete the
+/// `require_ledger_caught_up` call — the `behind` and `silent` refusals fail.
+#[test]
+fn a_central_treasury_balance_meets_the_same_lag_rule_as_the_obligations() -> Result<()> {
+    let mut platform = two_acknowledged_ships()?;
+    let amount = Decimal::from_int(1_000);
+    let behind = platform
+        .observe_central_treasury_balance(amount, start(), Some(0))
+        .expect_err("a balance from a ledger behind the acknowledged ship was read");
+    assert!(behind.message().contains("behind"), "{}", behind.message());
+    let silent = platform
+        .observe_central_treasury_balance(amount, start(), None)
+        .expect_err("a balance naming no position was read beside an acknowledged ship");
+    assert!(
+        silent
+            .message()
+            .contains("names no applied desk-chain position"),
+        "{}",
+        silent.message()
+    );
+    assert!(
+        platform.central_treasury_balance().is_none(),
+        "a refused balance was held"
+    );
+    let negative = platform
+        .observe_central_treasury_balance(Decimal::from_int(-1), start(), Some(1))
+        .expect_err("a negative balance was read");
+    assert!(
+        negative.message().contains("negative"),
+        "{}",
+        negative.message()
+    );
+    let later = start().saturating_add(Duration::from_secs(10));
+    platform.observe_central_treasury_balance(amount, later, Some(1))?;
+    assert_eq!(
+        platform.central_treasury_balance().map(|r| r.available),
+        Some(amount)
+    );
+    let older = platform
+        .observe_central_treasury_balance(amount, start(), Some(1))
+        .expect_err("an older balance replaced a newer one");
+    assert!(older.message().contains("older"), "{}", older.message());
+    Ok(())
+}

@@ -148,35 +148,90 @@ impl Scratch {
             git(&dir, &["init", "-q"]),
             "premise: git can initialise a scratch repository"
         );
-        for patch in patches {
-            let path = root.join(patch);
-            assert!(path.is_file(), "premise: {patch} exists");
-            let text = std::fs::read_to_string(&path).expect("read the patch");
-            let touched: Vec<&str> = text
-                .lines()
-                .filter_map(|line| line.strip_prefix("+++ b/"))
-                // `diff -u` writes a tab and a timestamp after the path.
-                .map(|path| path.split('\t').next().unwrap_or(path))
-                .collect();
-            assert!(!touched.is_empty(), "premise: {patch} touches no file");
-            for file in &touched {
-                let target = dir.join(file);
-                let source = root.join(file);
-                if target.exists() || !source.exists() {
+        // Every file any patch names is copied before anything is applied or
+        // reversed, so a chain is judged on the tree's files alone.
+        let copy_files = |dir: &Path, patches: &[&str]| {
+            for patch in patches {
+                let path = root.join(patch);
+                assert!(path.is_file(), "premise: {patch} exists");
+                let text = std::fs::read_to_string(&path).expect("read the patch");
+                let touched: Vec<&str> = text
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("+++ b/"))
+                    // `diff -u` writes a tab and a timestamp after the path.
+                    .map(|path| path.split('\t').next().unwrap_or(path))
+                    .collect();
+                assert!(!touched.is_empty(), "premise: {patch} touches no file");
+                for file in &touched {
+                    let target = dir.join(file);
+                    let source = root.join(file);
+                    if target.exists() || !source.exists() {
+                        continue;
+                    }
+                    std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                    std::fs::copy(&source, &target).expect("copy into the scratch");
+                }
+            }
+        };
+        copy_files(&dir, patches);
+        // First the order the release step applies them in, each patch skipped
+        // when the tree already holds it (its reverse applies). That is right
+        // for a tree where none of the chain or all of it independently has
+        // landed, and some chains here depend on that reading.
+        let sequential = |dir: &Path| -> Result<(), String> {
+            for patch in patches {
+                let patch_arg = root.join(patch).display().to_string();
+                if git(dir, &["apply", "--check", "-R", &patch_arg]) {
                     continue;
                 }
-                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
-                std::fs::copy(&source, &target).expect("copy into the scratch");
+                if !git(dir, &["apply", "--check", &patch_arg]) {
+                    return Err(format!(
+                        "{patch} applies neither forward nor in reverse on the tree with the \
+                         patches before it in the release order: it is stale, and the release \
+                         step would stop on it"
+                    ));
+                }
+                assert!(git(dir, &["apply", &patch_arg]), "applying {patch}");
             }
-            let patch_arg = path.display().to_string();
+            Ok(())
+        };
+        let Err(first) = sequential(&dir) else {
+            return Scratch { dir };
+        };
+        // A chain whose later patches edit the lines of earlier ones (the
+        // broker patch under the token and Reflex patches, the seed-list patch
+        // under the release patch) does not reverse one patch at a time once
+        // it has landed, and asking each in turn called a landed chain stale.
+        // Unwind what the tree holds in the chain's own reverse order and
+        // apply the whole chain again forward, which proves it applies.
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        assert!(
+            git(&dir, &["init", "-q"]),
+            "premise: git can initialise a scratch repository"
+        );
+        // Every patch of this lane's chain can sit on top of the ones a test
+        // names (the apps patches and the release patch over the dev chain), so
+        // the unwind covers the whole chain and not only the test's own part;
+        // each is reversed only if the tree holds it.
+        let mut unwind: Vec<&str> = LANE_RELEASE_ORDER.to_vec();
+        unwind.extend(
+            patches
+                .iter()
+                .filter(|patch| !LANE_RELEASE_ORDER.contains(patch)),
+        );
+        copy_files(&dir, &unwind);
+        for patch in unwind.iter().rev() {
+            let patch_arg = root.join(patch).display().to_string();
             if git(&dir, &["apply", "--check", "-R", &patch_arg]) {
-                continue;
+                assert!(git(&dir, &["apply", "-R", &patch_arg]), "reversing {patch}");
             }
+        }
+        for patch in patches {
+            let patch_arg = root.join(patch).display().to_string();
             assert!(
                 git(&dir, &["apply", "--check", &patch_arg]),
-                "{patch} applies neither forward nor in reverse on the tree with the patches \
-                 before it in the release order: it is stale, and the release step would stop \
-                 on it"
+                "{first}; and unwinding the chain the tree holds, {patch} still does not apply"
             );
             assert!(git(&dir, &["apply", &patch_arg]), "applying {patch}");
         }
@@ -1330,6 +1385,43 @@ fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
 
 /// The workflow patches of the release step, in order: the lines between the
 /// `workflow-sequence` markers of `docs/blueprint/lanes/wave1210-release-step.md`.
+/// The workflow sequence and this lane's release patches that are not on it
+/// (the dev chain it follows and the apps patches), in one list.
+fn sequence_and_lane(sequence: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = sequence.to_vec();
+    for patch in LANE_RELEASE_ORDER {
+        if !all.iter().any(|held| held == patch) {
+            all.push(patch.to_string());
+        }
+    }
+    all
+}
+
+/// Reverse every patch of the sequence and of this lane's release that the
+/// tree holds, until none more reverses. A landed patch that a later one
+/// edits the lines of reverses only once the later one is gone, and the dev
+/// chain sits under the sequence's broker patch without being on it, so one
+/// pass in either order does not reach the committed state. On a tree the
+/// release has not reached nothing reverses and nothing changes.
+fn unwind_held(dir: &Path, sequence: &[String]) {
+    let root = repository_root();
+    let all = sequence_and_lane(sequence);
+    for _ in 0..all.len() {
+        let mut progress = false;
+        for patch in all.iter().rev() {
+            if git(
+                dir,
+                &["apply", "-R", &root.join(patch).display().to_string()],
+            ) {
+                progress = true;
+            }
+        }
+        if !progress {
+            break;
+        }
+    }
+}
+
 fn release_workflow_sequence() -> Vec<String> {
     let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
     let start = doc
@@ -1423,8 +1515,8 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
             files.insert(format!("{dir}/{}", entry.file_name().to_string_lossy()));
         }
     }
-    for patch in &sequence {
-        for line in qip_acceptance::read(patch).lines() {
+    for patch in sequence_and_lane(&sequence) {
+        for line in qip_acceptance::read(&patch).lines() {
             if let Some(rest) = line.strip_prefix("diff --git a/")
                 && let Some((from, to)) = rest.split_once(" b/")
             {
@@ -1480,20 +1572,14 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
     // a tree holding the list cannot be replayed (a later patch changes a
     // file an earlier one creates, so the earlier one no longer reverses
     // alone), and this test would fail the moment the release landed.
-    let mut base = None;
-    for landed in (0..=sequence.len()).rev() {
-        let dir = copy("unwind");
-        if sequence[..landed]
-            .iter()
-            .rev()
-            .all(|patch| git(&dir, &["apply", "-R", &patch_path(patch)]))
-        {
-            base = Some(dir);
-            break;
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    let dir = base.expect("the empty prefix always unwinds");
+    // The longest prefix is not the only way a tree holds the list: a lane
+    // whose patches sit at the end of it (the seed-list patches of
+    // R12-CAPITAL-4086 and R12-FABRIC-10077) lands while the patches before
+    // them are still pending. So every patch the tree holds is unwound, last
+    // first, and a patch that does not reverse is one it does not hold. On a
+    // prefix landing this is the same unwinding as before.
+    let dir = copy("unwind");
+    unwind_held(&dir, &sequence);
     for patch in &sequence {
         assert!(
             git(&dir, &["apply", &patch_path(patch)]),
@@ -3300,7 +3386,7 @@ fn sequence_scratch(tag: &str) -> PathBuf {
     let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
         .into_iter()
         .collect();
-    for patch in release_workflow_sequence() {
+    for patch in sequence_and_lane(&release_workflow_sequence()) {
         for line in qip_acceptance::read(&patch).lines() {
             if let Some(rest) = line.strip_prefix("diff --git a/")
                 && let Some((from, to)) = rest.split_once(" b/")
@@ -3404,18 +3490,12 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
         );
     }
     let landed = sequence_scratch("landed");
+    // Unwind what the copy of the tree holds, last first, then apply the whole
+    // list forward: a patch that a later one edits the lines of does not
+    // reverse alone, so asking each in turn whether it reverses called a
+    // landed list stale.
+    unwind_held(&landed, &sequence);
     for patch in &sequence {
-        if git(
-            &landed,
-            &[
-                "apply",
-                "--check",
-                "-R",
-                &root.join(patch).display().to_string(),
-            ],
-        ) {
-            continue;
-        }
         assert!(
             git(&landed, &["apply", &root.join(patch).display().to_string()]),
             "{patch} does not apply in sequence"
@@ -3830,6 +3910,29 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         let target = probe.dir.join(file);
         std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
         std::fs::copy(root.join(file), &target).expect("copy");
+    }
+    // The probe holds the tree's files. Where this lane's release has landed
+    // they hold the node, quote-limit and broker patches already, so the
+    // committed state the order is judged on is rebuilt by unwinding those
+    // from the two files, last first. On a tree the release has not reached
+    // none reverses and nothing changes.
+    for patch in LANE_RELEASE_ORDER.iter().rev() {
+        let path = root.join(patch).display().to_string();
+        let scope = [
+            "apply",
+            "--check",
+            "-R",
+            "--include",
+            dev,
+            "--include",
+            "infrastructure/terraform/variables.tf",
+            &path,
+        ];
+        if git(&probe.dir, &scope) {
+            let mut apply = scope.to_vec();
+            apply.remove(1);
+            assert!(git(&probe.dir, &apply), "unwinding {patch}");
+        }
     }
     let mesh = root.join(PEER_MESH).display().to_string();
     if !git(
@@ -6845,6 +6948,1315 @@ systemctl restart qip-fabricd.service
     }
 }
 
+// --- R12-FABRIC-10077, decision 33.343 item 14: the keyed spine's release.
+
+const ORCH_KEYED_MESH: &str =
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
+const ORCH_CUSTODY_ACK: &str =
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
+const ORCH_NODE_LINK: &str =
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+const CAPITAL_SERIES: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch";
+const CAPITAL_SEED_LIST: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
+const KEYED_SPINE_SEED_LIST: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
+const KEYED_SPINE_RELEASE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch";
+
+/// The dev chain through the broker's Reflex interface, the three apps
+/// patches in their own order, then the release patch that sets what they
+/// read.
+/// R12-FABRIC-10077's whole release in the order it lands, which every patch
+/// a test applies may be sitting under in a tree the release has reached.
+const LANE_RELEASE_ORDER: [&str; 12] = [
+    NODE_ENABLE,
+    EXEC_5075,
+    FABRIC_BROKER,
+    FABRIC_TOKEN,
+    BROKER_REFLEX,
+    ORCH_KEYED_MESH,
+    ORCH_CUSTODY_ACK,
+    ORCH_NODE_LINK,
+    CAPITAL_SERIES,
+    CAPITAL_SEED_LIST,
+    KEYED_SPINE_SEED_LIST,
+    KEYED_SPINE_RELEASE,
+];
+
+const KEYED_SPINE_CHAIN: [&str; 11] = [
+    NODE_ENABLE,
+    EXEC_5075,
+    FABRIC_BROKER,
+    FABRIC_TOKEN,
+    BROKER_REFLEX,
+    ORCH_KEYED_MESH,
+    ORCH_CUSTODY_ACK,
+    ORCH_NODE_LINK,
+    // The seed-list patch below extends the line this one writes, so it is
+    // applied first (it is harmless without its flip).
+    CAPITAL_SEED_LIST,
+    KEYED_SPINE_SEED_LIST,
+    KEYED_SPINE_RELEASE,
+];
+
+/// A container env value in a rendered RunService manifest.
+fn manifest_env(manifest: &str, name: &str) -> Option<String> {
+    let lines: Vec<&str> = manifest.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.trim() == format!("- name: {name}"))?;
+    lines
+        .get(at + 1)?
+        .trim()
+        .strip_prefix("value: ")
+        .map(|value| value.trim_matches('"').to_string())
+}
+
+/// The node ids dev's tfvars declare under `execution_nodes`.
+fn declared_nodes(tfvars: &str) -> Vec<String> {
+    let block = tfvars_block(tfvars, "execution_nodes = {").expect("dev declares execution_nodes");
+    block
+        .lines()
+        .filter(|line| !line.starts_with("  ") || !line[2..].starts_with(' '))
+        .filter_map(|line| {
+            let id = line.trim().strip_suffix(" = {")?;
+            id.starts_with('"')
+                .then(|| id.trim_matches('"').to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn a_committed_configuration_arms_the_spine_sender() {
+    // r57's callers reader: `MeshBackbone::open` was the only spine sender and
+    // nothing committed set QIP_MESH_CELLS, so the dispatcher never ran in any
+    // deployment. The configuration the release applies must name the cells
+    // on the process that runs the dispatcher, in the keyed mode, with the
+    // hash file, as one instance, and the node must reach it with its token.
+    let release = Scratch::applying(&KEYED_SPINE_CHAIN);
+
+    // Premise: the process is qip-api, it constructs the dispatcher, and the
+    // variable it reads for its cells is the one asserted below.
+    let mesh = release.read("backend/crates/apps/qip-api/src/mesh.rs");
+    assert!(
+        mesh.contains("CapitalDispatcher"),
+        "qip-api no longer runs the dispatcher"
+    );
+    assert!(mesh.contains("pub const CELLS_VARIABLE: &str = \"QIP_MESH_CELLS\";"));
+    assert!(mesh.contains("pub const SERVE_VARIABLE: &str = \"QIP_MESH_SERVE\";"));
+    assert!(
+        mesh.contains("pub const TOKEN_HASHES_VARIABLE: &str = \"QIP_MESH_TOKEN_HASHES_FILE\";")
+    );
+
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let nodes = declared_nodes(&tfvars);
+    assert!(!nodes.is_empty(), "premise: dev declares a node to serve");
+    assert!(
+        tfvars
+            .lines()
+            .any(|line| code(line) == "execution_nodes_enabled = true"),
+        "premise: the chain enables dev's nodes, which is when the spine is served"
+    );
+
+    let api = release.read("infrastructure/gitops/envs/dev/api.yaml");
+    let mut cells: Vec<String> = manifest_env(&api, "QIP_MESH_CELLS")
+        .expect("dev's API manifest names no QIP_MESH_CELLS")
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    cells.sort();
+    let mut declared = nodes.clone();
+    declared.sort();
+    assert_eq!(
+        cells, declared,
+        "the served cells are not exactly dev's declared nodes"
+    );
+    assert_eq!(
+        manifest_env(&api, "QIP_MESH_SERVE").as_deref(),
+        Some("keyed")
+    );
+    assert_eq!(
+        manifest_env(&api, "QIP_MESH_TOKEN_HASHES_FILE").as_deref(),
+        Some("/var/run/secrets/qip/mesh-token-hashes/mesh-token-hashes")
+    );
+    assert!(
+        api.contains("          external: qip-mesh-token-hashes-dev\n"),
+        "the hash file's secret is not mounted"
+    );
+    assert!(
+        api.contains("      minInstanceCount: 1\n      maxInstanceCount: 1\n"),
+        "the API is not exactly one instance while it serves the spine"
+    );
+
+    let invokers = release.read("infrastructure/gitops/envs/dev/invokers.yaml");
+    for node in &nodes {
+        assert!(
+            invokers.contains(&format!("  member: serviceAccount:qip-exec-{node}-dev@")),
+            "{node}'s account is not an invoker of the API"
+        );
+    }
+
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    assert!(catalogue.contains(
+        "api_mesh_env = var.execution_nodes_enabled ? {\n    QIP_MESH_SERVE = \"keyed\"\n    QIP_MESH_CELLS = join(\",\", sort(keys(var.execution_nodes)))\n  } : {}"
+    ));
+
+    let node_template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(
+        node_template.contains(
+            "\nQIP_MESH_PEER=${mesh_centre_url}\nQIP_MESH_TOKEN_FILE=$RUN_DIR/mesh-token\n"
+        )
+    );
+    assert!(
+        release
+            .read("infrastructure/terraform/main.tf")
+            .contains("mesh_centre_url = module.cloud_run[\"api\"].uri")
+    );
+
+    for workflow in [
+        ".github/workflows/infra.yml",
+        "scripts/agent-guard-pins/infra.yml.txt",
+    ] {
+        let text = release.read(workflow);
+        let owner = text
+            .lines()
+            .find(|line| line.contains("qip-github-app-argocd qip-github-app-kargo"))
+            .unwrap_or_else(|| panic!("{workflow} has no owner_supplied list"));
+        assert!(
+            owner.contains("qip-mesh-token-hashes"),
+            "{workflow} does not seed the hash file's slot as an owner-supplied secret"
+        );
+    }
+}
+
+const ADR_0759_ACCEPT: &str =
+    "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch";
+
+/// R12-ARCH-9012 (decision 33.13): accepting ADR 0759 is two edits in two
+/// files, the record's Status and the index row. One without the other leaves
+/// the register saying the record is both Proposed and Accepted.
+#[test]
+fn adr_0759_acceptance_patch_flips_status_and_index_together() {
+    let release = Scratch::applying(&[ADR_0759_ACCEPT]);
+    let dir = repository_root().join("docs/adr");
+    let file = std::fs::read_dir(&dir)
+        .expect("docs/adr")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("0759-"))
+        .expect("premise: ADR 0759 exists");
+    let adr = release.read(&format!("docs/adr/{file}"));
+    let status = adr
+        .lines()
+        .find(|l| l.starts_with("- **Status**"))
+        .expect("a Status line");
+    assert!(
+        status.starts_with("- **Status**: Accepted") && !adr.contains("Proposed 2026-12-18"),
+        "after the patch the record is not Accepted: {status}"
+    );
+    assert!(adr.contains("33.13"), "the acceptance names decision 33.13");
+    // documentation.rs refuses any record without this heading; the drafted
+    // record lacked it, so the patch that accepts it supplies it.
+    assert!(
+        adr.contains("## What it costs"),
+        "the accepted record states no cost, which documentation.rs refuses"
+    );
+    let index = release.read("docs/adr/README.md");
+    let row = index
+        .lines()
+        .find(|l| l.starts_with("| [0759]("))
+        .expect("the index lists ADR 0759");
+    assert!(
+        row.contains("*Accepted*") && !row.contains("*Proposed"),
+        "after the patch the index row is not Accepted: {row}"
+    );
+}
+
+const ADR_0757_ACCEPT: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch";
+
+/// Decision 33.410 accepts ADR 0757 by a protected patch at the release step.
+/// Without it the record reads "Proposed 2026-12-13, for the owner" after the
+/// release, and R12-FABRIC-10077 waits on an act nobody is scheduled to do.
+///
+/// Mutations, each restored byte for byte (2026-12-19): dropping the README
+/// hunk from the patch fails this test, and so does dropping the Status hunk.
+#[test]
+fn adr_0757_acceptance_patch_flips_status_and_index_together() {
+    let release = Scratch::applying(&[ADR_0757_ACCEPT]);
+    let dir = repository_root().join("docs/adr");
+    let file = std::fs::read_dir(&dir)
+        .expect("docs/adr")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("0757-"))
+        .expect("premise: ADR 0757 exists");
+    let before = std::fs::read_to_string(dir.join(&file)).expect("read ADR 0757");
+    assert!(
+        before.contains("- **Status**: Proposed 2026-12-13"),
+        "premise: the committed record is still proposed"
+    );
+    let adr = release.read(&format!("docs/adr/{file}"));
+    let status = adr
+        .lines()
+        .find(|l| l.starts_with("- **Status**"))
+        .expect("a Status line");
+    assert!(
+        status.starts_with("- **Status**: Accepted") && !adr.contains("Proposed 2026-12-13"),
+        "after the patch the record is not Accepted: {status}"
+    );
+    assert!(
+        adr.contains("decision 33.410"),
+        "the acceptance names decision 33.410"
+    );
+    assert!(
+        adr.contains("## What it costs"),
+        "the accepted record states no cost, which documentation.rs refuses"
+    );
+    let index = release.read("docs/adr/README.md");
+    let row = index
+        .lines()
+        .find(|l| l.starts_with("| [0757]("))
+        .expect("the index lists ADR 0757");
+    assert!(
+        row.contains("*Accepted*") && !row.contains("*Proposed"),
+        "after the patch the index row is not Accepted: {row}"
+    );
+}
+
+/// The two acceptance patches edit index rows two lines apart. With three
+/// lines of context ADR 0759's patch carried ADR 0757's proposed row, so it
+/// stopped the release step whenever 0757 was accepted first. Each now carries
+/// one line, and both orders must land both rows.
+///
+/// Mutation, restored byte for byte (2026-12-19): putting back ADR 0759's
+/// patch with its earlier three lines of context fails this test.
+#[test]
+fn the_two_adr_acceptance_patches_apply_in_either_order() {
+    for order in [
+        [ADR_0759_ACCEPT, ADR_0757_ACCEPT],
+        [ADR_0757_ACCEPT, ADR_0759_ACCEPT],
+    ] {
+        let release = Scratch::applying(&order);
+        let index = release.read("docs/adr/README.md");
+        for prefix in ["| [0757](", "| [0759]("] {
+            let row = index
+                .lines()
+                .find(|l| l.starts_with(prefix))
+                .unwrap_or_else(|| panic!("the index lists {prefix}"));
+            assert!(
+                row.contains("*Accepted*"),
+                "applied as {order:?}, the row is not Accepted: {row}"
+            );
+        }
+    }
+}
+
+const BOUNDARY_SELFCHECK: &str =
+    "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch";
+
+/// R12-ARCH-9071: after the patch the boundary workflow has a dispatch trigger
+/// and a self-check job that runs the script with nothing allowed to fail
+/// quietly, while the job `branch_rules.rs` pins keeps its name.
+#[test]
+fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
+    let release = Scratch::applying(&[BOUNDARY_SELFCHECK]);
+    let text = release.read(".github/workflows/agent-boundary.yml");
+    let lines: Vec<&str> = text.lines().collect();
+    let line_at = |needle: &str| {
+        lines
+            .iter()
+            .position(|l| l.trim_end() == needle)
+            .unwrap_or_else(|| panic!("no line {needle:?} in the patched workflow"))
+    };
+    // `workflow_dispatch:` is a top-level key under `on:`.
+    let on = line_at("on:");
+    let jobs = line_at("jobs:");
+    let dispatch = lines[on..jobs]
+        .iter()
+        .position(|l| l.starts_with("  workflow_dispatch:"))
+        .expect("workflow_dispatch is not a trigger under `on:`");
+    assert!(on + dispatch < jobs);
+    // The pinned job keeps its name.
+    assert!(
+        lines.iter().any(|l| l.trim() == "name: agent boundary"),
+        "the boundary job lost the name branch_rules.rs pins"
+    );
+    assert_eq!(
+        selfcheck_job_findings(&text),
+        Vec::<String>::new(),
+        "the workflow can skip, defer or fail open"
+    );
+    // The self-check job: its name, and a block holding the run step.
+    let name_at = lines
+        .iter()
+        .position(|l| l.trim() == "name: guard-suite refusal self-check")
+        .expect("no job named `guard-suite refusal self-check`");
+    let block: Vec<&str> = lines[name_at..]
+        .iter()
+        .take_while(|l| !l.starts_with("  ") || l.starts_with("   ") || l.trim().is_empty())
+        .copied()
+        .collect();
+    assert!(
+        block
+            .iter()
+            .any(|l| l.trim() == "run: node scripts/agent-boundary-selfcheck.mjs"),
+        "the job does not run the self-check script: {block:?}"
+    );
+}
+
+/// The jobs of a workflow as (id, body lines): a job header is a line indented
+/// exactly two spaces that is a key, below `jobs:`.
+fn workflow_jobs(text: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut in_jobs = false;
+    for line in text.lines() {
+        if line.trim_end() == "jobs:" {
+            in_jobs = true;
+            continue;
+        }
+        if !in_jobs {
+            continue;
+        }
+        let header = line.starts_with("  ")
+            && !line.starts_with("   ")
+            && !line.trim_start().starts_with('#')
+            && line.trim_end().ends_with(':');
+        if header {
+            out.push((line.trim().trim_end_matches(':').to_string(), Vec::new()));
+        } else if let Some((_, body)) = out.last_mut() {
+            body.push(line.to_string());
+        }
+    }
+    out
+}
+
+/// The code part of a workflow line: the line without a full-line or trailing
+/// `#` comment.
+fn yaml_code(line: &str) -> &str {
+    if line.trim_start().starts_with('#') {
+        return "";
+    }
+    line.split(" #").next().unwrap_or(line)
+}
+
+/// The value of every `key:` occurrence on a code line, wherever it sits: at
+/// the start, after `- `, or inside a flow `{ ... }` or `[ ... ]` mapping. A
+/// key is a whole word followed by optional whitespace and a colon. The value
+/// runs to the next `,` or the closing `}` of the mapping (a `${{ ... }}`
+/// expression is taken whole), and is trimmed. The line-start test this
+/// replaced saw `if:` only at the start of a line or after `- `, so
+/// `- { run: x, if: false }` and `needs: [boundary]` in a flow mapping passed.
+fn yaml_key_values(code: &str, key: &str) -> Vec<String> {
+    let bytes = code.as_bytes();
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices(key) {
+        let before_ok = at == 0
+            || !(bytes[at - 1].is_ascii_alphanumeric()
+                || bytes[at - 1] == b'_'
+                || bytes[at - 1] == b'-');
+        let rest = &code[at + key.len()..];
+        // A YAML key may be quoted: `"if": false`, `'needs': [boundary]`. The
+        // opening quote is a non-word byte, so `before_ok` already admits it;
+        // one closing quote is stepped over before the colon.
+        let rest = rest
+            .strip_prefix('"')
+            .or_else(|| rest.strip_prefix('\''))
+            .unwrap_or(rest);
+        let Some(value) = rest.trim_start().strip_prefix(':') else {
+            continue;
+        };
+        if !before_ok || value.starts_with(':') {
+            continue;
+        }
+        let value = value.trim_start();
+        let end = if value.starts_with("${{") {
+            value.find("}}").map_or(value.len(), |e| e + 2)
+        } else {
+            value.find([',', '}']).unwrap_or(value.len())
+        };
+        out.push(value[..end].trim().to_string());
+    }
+    out
+}
+
+/// Whether an `if:` value is a constant that is never true.
+fn constant_falsy(value: &str) -> bool {
+    let v = value.trim();
+    let v = v
+        .strip_prefix("${{")
+        .and_then(|r| r.strip_suffix("}}"))
+        .unwrap_or(v)
+        .trim();
+    let v = v.trim_matches(|c| c == '\'' || c == '"').trim();
+    if matches!(v, "" | "false" | "0" | "null" | "!true") {
+        return true;
+    }
+    // `1 == 2`: two different integer literals.
+    if let Some((a, b)) = v.split_once("==")
+        && let (Ok(a), Ok(b)) = (a.trim().parse::<i64>(), b.trim().parse::<i64>())
+    {
+        return a != b;
+    }
+    false
+}
+
+/// What would let a job pass without running: a `continue-on-error` in any
+/// spelling (searched on the code part of every line), and an `if:` anywhere on
+/// a code line, in any spelling, whose value is a constant that is never true.
+fn fail_open_findings(text: &str) -> Vec<String> {
+    let mut findings = Vec::new();
+    for line in text.lines() {
+        let code = yaml_code(line);
+        if code.contains("continue-on-error") {
+            findings.push(format!("continue-on-error: {}", line.trim()));
+        }
+        for value in yaml_key_values(code, "if") {
+            if constant_falsy(&value) {
+                findings.push(format!(
+                    "a constant-false condition `{value}`: {}",
+                    line.trim()
+                ));
+            }
+        }
+    }
+    findings
+}
+
+/// Every way the patched `agent-boundary.yml` can skip, defer or fail open its
+/// two jobs, judged per job on the code part of every line: the `agent
+/// boundary` job's `if:` occurrences, wherever they are, are exactly the
+/// dispatch exemption; the self-check job has no `if` and no `needs` key at
+/// all and checks out the default branch; and nothing fails open.
+fn selfcheck_job_findings(text: &str) -> Vec<String> {
+    let mut findings = Vec::new();
+    let jobs = workflow_jobs(text);
+    let body = |id: &str| -> Vec<String> {
+        jobs.iter()
+            .find(|(j, _)| j == id)
+            .map(|(_, b)| b.iter().map(|l| yaml_code(l).to_string()).collect())
+            .unwrap_or_default()
+    };
+    let boundary = body("boundary");
+    let selfcheck = body("guard-suite-refusal");
+    if boundary.is_empty() {
+        findings.push("the `boundary` job is missing".to_string());
+    }
+    if selfcheck.is_empty() {
+        findings.push("the `guard-suite-refusal` job is missing".to_string());
+    }
+    let ifs: Vec<String> = boundary
+        .iter()
+        .flat_map(|l| yaml_key_values(l, "if"))
+        .collect();
+    if ifs != vec!["github.event_name != 'workflow_dispatch'".to_string()] {
+        findings.push(format!(
+            "the `agent boundary` job's `if:` occurrences are {ifs:?}, not exactly the dispatch exemption"
+        ));
+    }
+    for line in &selfcheck {
+        for key in ["if", "needs"] {
+            if !yaml_key_values(line, key).is_empty() {
+                findings.push(format!(
+                    "the self-check job can be skipped or reordered by `{key}:` in: {}",
+                    line.trim()
+                ));
+            }
+        }
+    }
+    if !selfcheck
+        .iter()
+        .any(|l| l.trim() == "ref: ${{ github.event.repository.default_branch }}")
+    {
+        findings.push("the self-check does not check out the default branch".to_string());
+    }
+    findings.extend(fail_open_findings(text));
+    findings
+}
+
+#[test]
+fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
+    for bad in [
+        "      - continue-on-error: true",
+        "      - { run: x, continue-on-error: true }",
+        "    continue-on-error: true",
+        "    if: false",
+        "    if: ${{ false }}",
+        "      - { run: x, if: false }",
+        "      - { if: false, run: x }",
+        "    if: ${{ 1 == 2 }}",
+        "    if: ''",
+        "    if: 0",
+        "    \"if\": false",
+        "    'if': false",
+        "      - { run: x, \"if\": false }",
+    ] {
+        assert_eq!(fail_open_findings(bad).len(), 1, "not flagged: {bad}");
+    }
+    assert!(fail_open_findings("    # a continue-on-error would hide it").is_empty());
+    assert!(fail_open_findings("    if: github.event_name != 'workflow_dispatch'").is_empty());
+    assert!(fail_open_findings("    name: modify: x # if: false").is_empty());
+    // `needs` in a flow mapping is a key the per-job scan finds.
+    assert_eq!(
+        yaml_key_values("      - { run: x, needs: [boundary] }", "needs"),
+        vec!["[boundary]".to_string()]
+    );
+    assert_eq!(
+        yaml_key_values("    needs: boundary", "needs"),
+        vec!["boundary".to_string()]
+    );
+    assert_eq!(
+        yaml_key_values("    \"needs\": boundary", "needs"),
+        vec!["boundary".to_string()]
+    );
+    assert_eq!(
+        yaml_key_values("    'needs': [boundary]", "needs"),
+        vec!["[boundary]".to_string()]
+    );
+    assert!(yaml_key_values("    name: needs", "needs").is_empty());
+    assert!(yaml_key_values("    xif: false", "if").is_empty());
+}
+
+/// The per-job check is exercised on the patched tree itself: each mutation of
+/// the self-check job, and of the boundary job, that the check exists to refuse
+/// is applied to the scratch copy and must produce a finding that names it.
+#[test]
+fn a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check() {
+    let release = Scratch::applying(&[BOUNDARY_SELFCHECK]);
+    let text = release.read(".github/workflows/agent-boundary.yml");
+    assert_eq!(
+        selfcheck_job_findings(&text),
+        Vec::<String>::new(),
+        "premise: the patched workflow is clean"
+    );
+    let run = "        run: node scripts/agent-boundary-selfcheck.mjs";
+    assert!(
+        text.contains(run),
+        "premise: the run step is where the mutations anchor"
+    );
+    let cases = [
+        (
+            "a flow-mapped step with if: false",
+            format!("      - {{ run: x, if: false }}\n{run}"),
+            "if",
+        ),
+        (
+            "needs: boundary",
+            format!("    needs: boundary\n{run}"),
+            "needs",
+        ),
+        (
+            "needs in a flow mapping",
+            format!("      - {{ run: x, needs: [boundary] }}\n{run}"),
+            "needs",
+        ),
+        (
+            "continue-on-error in a flow mapping",
+            format!("      - {{ run: x, continue-on-error: true }}\n{run}"),
+            "continue-on-error",
+        ),
+        (
+            "a quoted needs",
+            format!("    \"needs\": boundary\n{run}"),
+            "needs",
+        ),
+        (
+            "a falsy expression",
+            format!("      - {{ if: ${{{{ 1 == 2 }}}}, run: x }}\n{run}"),
+            "if",
+        ),
+    ];
+    for (name, replacement, key) in cases {
+        let mutated = text.replace(run, &replacement);
+        assert_ne!(mutated, text, "premise: {name} changed the workflow");
+        let findings = selfcheck_job_findings(&mutated);
+        assert!(
+            findings.iter().any(|f| f.contains(key)),
+            "{name} was not refused: {findings:?}"
+        );
+    }
+    // The boundary job: any other `if:` anywhere in it, or none, is refused.
+    let boundary_if = "    if: github.event_name != 'workflow_dispatch'";
+    assert!(
+        text.contains(boundary_if),
+        "premise: the exemption is present"
+    );
+    for (name, mutated) in [
+        ("if: false", text.replace(boundary_if, "    if: false")),
+        (
+            "a quoted if",
+            text.replace(boundary_if, &format!("{boundary_if}\n    \"if\": false")),
+        ),
+        (
+            "the exemption removed",
+            text.replace(&format!("{boundary_if}\n"), ""),
+        ),
+        (
+            "a second if",
+            text.replace(
+                boundary_if,
+                &format!(
+                    "{boundary_if}\n    steps_if_: x\n      - {{ run: y, if: github.actor == 'a' }}"
+                ),
+            ),
+        ),
+    ] {
+        assert!(
+            selfcheck_job_findings(&mutated)
+                .iter()
+                .any(|f| f.contains("exactly the dispatch exemption")),
+            "{name} on the boundary job was not refused"
+        );
+    }
+}
+
+/// What the include scan found in one file: the literal paths, and the
+/// include sites whose argument is not a single string literal.
+struct IncludeScan {
+    literals: Vec<String>,
+    refused: Vec<String>,
+}
+
+/// Scan one Rust source for `include_str!`, `include_bytes!` and `include!`.
+/// It reads the whole text with a small lexer (comments and string contents
+/// are skipped, so a doc comment or a test fixture naming a macro is not an
+/// include), accepts whitespace or newlines anywhere between the delimiter and
+/// the literal, and reads plain and raw (`r"..."`, `r#"..."#`) literals. An
+/// argument that is not exactly one string literal (`concat!`, `env!`, a
+/// constant) cannot be resolved to a path, so it is refused rather than
+/// skipped: a path nobody can read is a path nobody checks against the image.
+fn scan_includes(text: &str) -> IncludeScan {
+    let b: Vec<char> = text.chars().collect();
+    let mut scan = IncludeScan {
+        literals: Vec::new(),
+        refused: Vec::new(),
+    };
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    // Skip whitespace and comments from `i`.
+    fn skip_trivia(b: &[char], mut i: usize) -> usize {
+        loop {
+            while i < b.len() && b[i].is_whitespace() {
+                i += 1;
+            }
+            if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '/' {
+                while i < b.len() && b[i] != '\n' {
+                    i += 1;
+                }
+            } else if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                // Block comments nest in Rust: `/* /* */ include_str!("x") */` is
+                // all comment, and the first `*/` closes only the inner one.
+                i += 2;
+                let mut depth = 1usize;
+                while i < b.len() && depth > 0 {
+                    if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                        depth += 1;
+                        i += 2;
+                    } else if i + 1 < b.len() && b[i] == '*' && b[i + 1] == '/' {
+                        depth -= 1;
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+            } else {
+                return i;
+            }
+        }
+    }
+    // A string literal at `i` (plain or raw): its content and the index after it.
+    fn literal_at(b: &[char], i: usize) -> Option<(String, usize)> {
+        if b.get(i) == Some(&'"') {
+            let mut j = i + 1;
+            let mut out = String::new();
+            while j < b.len() && b[j] != '"' {
+                if b[j] == '\\' && j + 1 < b.len() {
+                    j += 1;
+                }
+                out.push(b[j]);
+                j += 1;
+            }
+            return (j < b.len()).then(|| (out, j + 1));
+        }
+        if b.get(i) == Some(&'r') {
+            let mut j = i + 1;
+            let mut hashes = 0;
+            while b.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if b.get(j) != Some(&'"') {
+                return None;
+            }
+            j += 1;
+            let start = j;
+            while j < b.len() {
+                if b[j] == '"' && (0..hashes).all(|k| b.get(j + 1 + k) == Some(&'#')) {
+                    return Some((b[start..j].iter().collect(), j + 1 + hashes));
+                }
+                j += 1;
+            }
+        }
+        None
+    }
+    let mut i = 0;
+    while i < b.len() {
+        // Comments.
+        if b[i] == '/' && b.get(i + 1) == Some(&'/') {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b[i] == '/' && b.get(i + 1) == Some(&'*') {
+            i = skip_trivia(&b, i);
+            continue;
+        }
+        // A char literal (`'"'`, `'\\''`, `b'"'`) is skipped whole, so the quote inside
+        // it does not open a string that swallows the real include after it. A
+        // lifetime (`'a`) has no closing quote one character on, and is left alone.
+        if b[i] == '\'' {
+            if b.get(i + 1) == Some(&'\\') {
+                if let Some(end) = (i + 3..(i + 10).min(b.len())).find(|&k| b[k] == '\'') {
+                    i = end + 1;
+                    continue;
+                }
+            } else if b.get(i + 2) == Some(&'\'') {
+                i += 3;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        // String contents (a raw string is a literal at an `r` that is not part of a word).
+        let word_start = i == 0 || !is_ident(b[i - 1]);
+        if (b[i] == '"' || (b[i] == 'r' && word_start))
+            && let Some((_, next)) = literal_at(&b, i)
+        {
+            i = next;
+            continue;
+        }
+        // A macro name at a word start.
+        if word_start && is_ident(b[i]) {
+            let end = (i..b.len()).find(|&k| !is_ident(b[k])).unwrap_or(b.len());
+            let name: String = b[i..end].iter().collect();
+            if matches!(name.as_str(), "include_str" | "include_bytes" | "include")
+                && b.get(end) == Some(&'!')
+            {
+                let open = skip_trivia(&b, end + 1);
+                if matches!(b.get(open), Some('(') | Some('[') | Some('{')) {
+                    let arg = skip_trivia(&b, open + 1);
+                    let single = literal_at(&b, arg).and_then(|(lit, after)| {
+                        let mut k = skip_trivia(&b, after);
+                        if b.get(k) == Some(&',') {
+                            k = skip_trivia(&b, k + 1);
+                        }
+                        matches!(b.get(k), Some(')') | Some(']') | Some('}')).then_some(lit)
+                    });
+                    match single {
+                        Some(lit) => scan.literals.push(lit),
+                        None => scan.refused.push(format!(
+                            "{name}! whose argument is not a single string literal"
+                        )),
+                    }
+                }
+            }
+            i = end;
+            continue;
+        }
+        i += 1;
+    }
+    scan
+}
+
+/// Every include literal in `files` (repository path, text), as (file, literal).
+fn include_literals(files: &[(String, String)]) -> Vec<(String, String)> {
+    files
+        .iter()
+        .flat_map(|(path, text)| {
+            scan_includes(text)
+                .literals
+                .into_iter()
+                .map(|l| (path.clone(), l))
+        })
+        .collect()
+}
+
+/// Lexically resolve `rel` against the directory of `file`; both are `/`
+/// separated, and the result is `None` if it climbs above the root.
+fn resolve(file: &str, rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for piece in rel.split('/') {
+        match piece {
+            "." | "" => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// The `COPY <src> <dest>` pairs of the Dockerfile's build stage that are
+/// not `--from` copies.
+fn build_stage_copies(dockerfile: &str) -> Vec<(String, String)> {
+    let mut in_build = false;
+    let mut out = Vec::new();
+    for line in dockerfile.lines() {
+        let t = line.trim();
+        if t.starts_with("FROM ") {
+            in_build = t.ends_with(" AS build");
+            continue;
+        }
+        if in_build && t.starts_with("COPY ") && !t.contains("--from") {
+            let args: Vec<&str> = t["COPY ".len()..].split_whitespace().collect();
+            if let [src, dest] = args[..] {
+                out.push((src.to_string(), dest.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// Includes in `files` (repository paths under `backend/`) whose target is
+/// outside `backend/` and has no matching COPY in the build stage. In the image
+/// `backend/` is `/src`, so a crate file's image path is `/src/<rest>`.
+fn uncopied_includes(files: &[(String, String)], dockerfile: &str) -> Vec<String> {
+    let copies = build_stage_copies(dockerfile);
+    let mut findings = Vec::new();
+    for (file, text) in files {
+        for refused in scan_includes(text).refused {
+            findings.push(format!("{file}: {refused}"));
+        }
+    }
+    for (file, literal) in include_literals(files) {
+        let Some(repo_target) = resolve(&file, &literal) else {
+            findings.push(format!("{file}: {literal} climbs above the repository"));
+            continue;
+        };
+        if repo_target.starts_with("backend/") {
+            continue; // inside the one directory the build stage copies
+        }
+        let image_file = format!("src/{}", file.trim_start_matches("backend/"));
+        let image_target = resolve(&image_file, &literal).unwrap_or_default();
+        let image_target = format!("/{image_target}");
+        let covered = copies.iter().any(|(src, dest)| {
+            src.trim_end_matches('/') == repo_target
+                && (dest == &image_target
+                    || (dest.ends_with('/')
+                        && format!(
+                            "{dest}{}",
+                            repo_target.rsplit('/').next().unwrap_or_default()
+                        ) == image_target))
+        });
+        if !covered {
+            findings.push(format!(
+                "{file}: {literal} reads {repo_target}, which is outside backend/, and the Dockerfile's build stage has no `COPY {repo_target} {image_target}`"
+            ));
+        }
+    }
+    findings
+}
+
+fn crate_sources() -> Vec<(String, String)> {
+    let root = repository_root();
+    let mut stack = vec![root.join("backend/crates")];
+    let mut out = Vec::new();
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read_dir").flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "target" && name != "tests" {
+                    stack.push(path);
+                }
+            } else if name.ends_with(".rs") && path.to_string_lossy().contains("/src/") {
+                let rel = path
+                    .strip_prefix(&root)
+                    .expect("under root")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push((rel, std::fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    out
+}
+
+const NODE_CATALOGUE_AUTHORITY: &str =
+    "docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch";
+
+/// R12-GOV-6120: the image build copies only `backend/`, so a crate that embeds
+/// a file from outside it compiles on a laptop and fails in the image. The
+/// B29 patch's `include_str!` of `data/datasets/universe.json` was that.
+#[test]
+fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
+    let dockerfile = read_repo("infrastructure/docker/Dockerfile");
+    let sources = crate_sources();
+    assert!(
+        sources.len() > 100,
+        "premise: the crate sources were read, got {}",
+        sources.len()
+    );
+    assert!(
+        !build_stage_copies(&dockerfile).is_empty(),
+        "premise: the build stage's COPY lines were parsed"
+    );
+    // A scan that finds nothing passes any tree, so the real one must find the
+    // includes that are there (qip-events embeds its consumers lock).
+    let found = include_literals(&sources);
+    assert!(
+        found
+            .iter()
+            .any(|(file, lit)| file.ends_with("qip-events/src/retirement.rs")
+                && lit.ends_with("consumers.lock.json")),
+        "premise: the scan found no include in qip-events/src/retirement.rs among {} literals",
+        found.len()
+    );
+    assert_eq!(
+        uncopied_includes(&sources, &dockerfile),
+        Vec::<String>::new()
+    );
+
+    // The patch, applied to a scratch tree, adds the include this suite exists for.
+    let release = Scratch::applying(&[NODE_CATALOGUE_AUTHORITY]);
+    let patched_path = "backend/crates/apps/qip-edge-node/src/product_classes.rs";
+    let patched = vec![(patched_path.to_string(), release.read(patched_path))];
+    let literals = include_literals(&patched);
+    assert_eq!(
+        literals.len(),
+        1,
+        "premise: the patch adds exactly one include: {literals:?}"
+    );
+    assert!(
+        literals[0].1.ends_with("data/datasets/universe.json"),
+        "premise: it is the catalogue: {literals:?}"
+    );
+    assert_eq!(
+        uncopied_includes(&patched, &dockerfile),
+        Vec::<String>::new(),
+        "the Dockerfile's build stage does not carry what the patch embeds"
+    );
+    // Without the COPY the same patch is caught, and the finding names the file.
+    let without: String = dockerfile
+        .lines()
+        .filter(|l| !l.contains("universe.json"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let findings = uncopied_includes(&patched, &without);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(
+        findings[0].contains("data/datasets/universe.json"),
+        "{findings:?}"
+    );
+}
+
+fn read_repo(relative: &str) -> String {
+    let path = repository_root().join(relative);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn the_include_scan_sees_a_wrapped_a_spaced_and_a_raw_include() {
+    let up = "../../../../../data/x.json";
+    let wrapped = format!("const A: &str = include_str!(\n    \"{up}\"\n);");
+    let spaced = format!("const B: &str = include_str!( \"{up}\" );");
+    let raw = format!("const C: &str = include_str!(r\"{up}\");");
+    let hashed = format!("const D: &[u8] = include_bytes!(r#\"{up}\"#);");
+    let bare = format!("include!(\"{up}\");");
+    for (name, src) in [
+        ("wrapped", &wrapped),
+        ("spaced", &spaced),
+        ("raw", &raw),
+        ("hashed raw", &hashed),
+        ("include!", &bare),
+    ] {
+        let found = scan_includes(src);
+        assert_eq!(
+            found.literals,
+            vec![up.to_string()],
+            "{name} include not found"
+        );
+        assert!(found.refused.is_empty(), "{name}: {:?}", found.refused);
+    }
+    // A mention in a comment or a string is not an include.
+    let quiet = format!(
+        "// include_str!(\"{up}\")\nlet s = \"include_str!(\\\"{up}\\\")\";\n/* include!(\"{up}\") */"
+    );
+    assert!(scan_includes(&quiet).literals.is_empty(), "{quiet}");
+    assert!(scan_includes(&quiet).refused.is_empty());
+}
+
+#[test]
+fn an_include_whose_argument_is_not_one_string_literal_is_refused_by_file_name() {
+    for arg in [
+        "include!(concat!(env!(\"OUT_DIR\"), \"/x.rs\"));",
+        "const A: &str = include_str!(concat!(\"../\", \"x\"));",
+        "const B: &[u8] = include_bytes!(PATH);",
+    ] {
+        let files = vec![(
+            "backend/crates/apps/qip-x/src/lib.rs".to_string(),
+            arg.to_string(),
+        )];
+        let findings = uncopied_includes(&files, "FROM x AS build\nCOPY backend/ .\n");
+        assert_eq!(findings.len(), 1, "{arg}: {findings:?}");
+        assert!(
+            findings[0].starts_with("backend/crates/apps/qip-x/src/lib.rs:"),
+            "{findings:?}"
+        );
+    }
+}
+
+/// The destination side: the file must land where `../` x5 from the crate
+/// resolves in the image, `/data/datasets/universe.json`. A COPY to
+/// `/data/universe.json` puts it somewhere the compiler never looks.
+#[test]
+fn a_copy_to_the_wrong_destination_is_reported() {
+    let dockerfile = read_repo("infrastructure/docker/Dockerfile");
+    let patched_path = "backend/crates/apps/qip-edge-node/src/product_classes.rs";
+    let files = vec![(
+        patched_path.to_string(),
+        "const CATALOGUE: &str = include_str!(\"../../../../../data/datasets/universe.json\");"
+            .to_string(),
+    )];
+    assert!(
+        uncopied_includes(&files, &dockerfile).is_empty(),
+        "premise: the real Dockerfile covers it"
+    );
+    let wrong = dockerfile.replace("/data/datasets/universe.json\n", "/data/universe.json\n");
+    assert_ne!(wrong, dockerfile, "premise: the destination was rewritten");
+    let findings = uncopied_includes(&files, &wrong);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(
+        findings[0].contains("/data/datasets/universe.json"),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn the_include_scan_survives_a_quote_char_literal_and_a_nested_comment() {
+    let up = "../../../../../data/x.json";
+    // A quote char literal must not open a string that swallows the include.
+    for (name, src) in [
+        (
+            "a quote char",
+            format!("let q = '\"'; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "a byte quote char",
+            format!("let q = b'\"'; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "an escaped quote char",
+            format!("let q = '\\''; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "a lifetime",
+            format!("fn f<'a>(x: &'a str) {{}} const A: &str = include_str!(\"{up}\");"),
+        ),
+    ] {
+        let found = scan_includes(&src);
+        assert_eq!(
+            found.literals,
+            vec![up.to_string()],
+            "{name}: include not found in {src}"
+        );
+    }
+    // The first `*/` closes only the inner comment; the include after the outer one is real.
+    let nested = "/* /* */ include_str!(\"x\") */ include_str!(\"y\")";
+    assert_eq!(
+        scan_includes(nested).literals,
+        vec!["y".to_string()],
+        "{nested}"
+    );
+}
+
+#[test]
+fn the_release_proof_names_what_the_committed_dev_configuration_has_after_the_flip() {
+    // `scripts/post-deploy/mesh-spine.sh` is run on the node and the API as the
+    // release leaves them. Every name it assumes is read off the patched tree
+    // here, so a script that asks for a service, a path, a header or a series
+    // the deployment does not have fails before a person finds out at the
+    // node. It also assumes no publisher: dev runs none.
+    let release = Scratch::applying(&KEYED_SPINE_CHAIN);
+    let script = release.read("scripts/post-deploy/mesh-spine.sh");
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let top = |key: &str| -> String {
+        tfvars
+            .lines()
+            .map(code)
+            .find_map(|line| {
+                let (name, value) = line.split_once(" = ")?;
+                (name.trim() == key).then(|| value.trim().trim_matches('"').to_string())
+            })
+            .unwrap_or_else(|| panic!("dev's tfvars set no {key}"))
+    };
+
+    // `project`: the API service the script describes is the one the patched
+    // dev manifest declares, at the bounds it expects.
+    let api = release.read("infrastructure/gitops/envs/dev/api.yaml");
+    assert!(
+        api.contains("  name: qip-dev-api\n"),
+        "premise: dev's API is qip-dev-api"
+    );
+    assert!(
+        script.contains("describe \"qip-${ENVIRONMENT}-api\""),
+        "the script names another service"
+    );
+    assert!(api.contains("      minInstanceCount: 1\n      maxInstanceCount: 1\n"));
+    assert!(script.contains("autoscaling.knative.dev/minScale"));
+
+    // `node`: the centre URL is the run.app URL the node module is given, the
+    // lane path and its leaf are the ones qip-api serves, and the two
+    // headers are the ones the centre reads.
+    let cloudrun = release.read("infrastructure/terraform/modules/cloudrun/main.tf");
+    assert!(
+        cloudrun.contains(
+            "uri = \"https://${local.name}-${var.project_number}.${var.region}.run.app\""
+        ),
+        "premise: the API's run.app URL is cloudrun's deterministic form"
+    );
+    let centre = format!(
+        "https://qip-dev-api-{}.{}.run.app",
+        top("project_number"),
+        top("region")
+    );
+    assert!(centre.ends_with(".run.app"));
+    let mesh = release.read("backend/crates/apps/qip-api/src/mesh.rs");
+    assert!(
+        mesh.contains("Leaf::Health")
+            && mesh.contains("a lane is /v1/mesh/cells/<cell>/publish, poll or health")
+    );
+    assert!(script.contains("/v1/mesh/cells/${CELL}/health"));
+    assert!(mesh.contains("pub const LANE_TOKEN_HEADER: &str = \"authorization\";"));
+    // The step that must answer 200 presents both: the ID token in the header
+    // Cloud Run checks and the mesh token in the one qip-api reads.
+    let first = script
+        .find("[ \"$status\" = \"200\" ] || fail \"1:")
+        .expect("the script's first step expects 200");
+    let request = &script[first.saturating_sub(320)..first];
+    assert!(
+        request.contains("-H \"x-serverless-authorization: Bearer ${id_token}\"")
+            && request.contains("-H \"Authorization: Bearer ${mesh_token}\""),
+        "the 200 step does not present both tokens in the headers the centre reads: {request}"
+    );
+    let transport = release.read("backend/crates/libs/qip-transport/src/mesh.rs");
+    assert!(
+        transport
+            .contains("pub const SERVERLESS_AUTHORIZATION: &str = \"x-serverless-authorization\";")
+    );
+    // The node's token file and the pinned roots are where the script looks.
+    let node =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(node.contains("readonly RUN_DIR=/run/qip/secrets"));
+    assert!(node.contains("\"$RUN_DIR/mesh-token\""));
+    assert!(script.contains("${MESH_TOKEN_FILE:-/run/qip/secrets/mesh-token}"));
+    let roots = top("google_tls_roots_file");
+    let roots_file = roots.rsplit('/').next().unwrap();
+    assert!(
+        script.contains(&format!("${{GOOGLE_ROOTS:-/etc/qip/trust/{roots_file}}}")),
+        "the script's default pinned roots are not the file dev's nodes are given ({roots_file})"
+    );
+    // The cell the script is given is a node the dev tfvars declare.
+    assert!(
+        !declared_nodes(&tfvars).is_empty(),
+        "premise: dev declares a node"
+    );
+
+    // `watch`: every series it reads is one the node records, with the
+    // outcome literal it records it under, and it fails only on the uplink.
+    let telemetry = release.read("backend/crates/apps/qip-edge-node/src/telemetry.rs");
+    for (name, outcome) in [
+        ("EDGE_MESH_DELTAS", "delivered"),
+        ("EDGE_MESH_GRANTS", "verified"),
+        ("EDGE_MESH_POLICY_FRAMES", "verified"),
+    ] {
+        assert!(
+            telemetry.contains(&format!("names::{name},\n                \"{outcome}\"")),
+            "{name} {outcome}"
+        );
+    }
+    assert!(telemetry.contains("\"closed\""));
+    for series in [
+        "qip_edge_mesh_deltas_total",
+        "qip_edge_mesh_grants_total",
+        "qip_edge_mesh_policy_frames_total",
+        "qip_edge_mesh_circuit",
+    ] {
+        assert!(script.contains(series), "the script does not read {series}");
+    }
+    // No publisher in dev, so nothing the script fails on may need one.
+    assert!(
+        !api.contains("QIP_ARBITRAGE_POLICY_PATH"),
+        "premise: dev's API declares no policy publisher"
+    );
+    let failing: Vec<&str> = script
+        .lines()
+        .filter(|line| line.contains("|| fail"))
+        .collect();
+    for line in failing {
+        assert!(
+            !line.contains("grants") && !line.contains("policy") && !line.contains("frames"),
+            "the watch fails on the downlink, which dev has no publisher to exercise: {line}"
+        );
+    }
+}
+
+const SCOUT_VPC: &str = "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch";
+
+/// R12-SEC-9064 (decision 33.391): the root wiring of the scout VPC is a
+/// protected patch, because it adds a variable to the root `variables.tf`.
+/// Applied, the root declares `scout_vpc_enabled` defaulting to false (so no
+/// environment gains a network by the patch alone) and hands it to the network
+/// module; the tree already hands the module's `scout_vpc_id` to trust-zones.
+///
+/// Mutations, each failing here: the patch's variable defaulting to true; the
+/// patch dropping the `scout_vpc_enabled = var.scout_vpc_enabled` line.
+#[test]
+fn the_scout_vpc_patch_declares_one_default_off_variable_and_wires_it_to_the_network_module() {
+    let release = Scratch::applying(&[SCOUT_VPC]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let declared = variables
+        .split("variable \"scout_vpc_enabled\"")
+        .nth(1)
+        .expect("the patched root declares scout_vpc_enabled");
+    assert_eq!(
+        variables.matches("variable \"scout_vpc_enabled\"").count(),
+        1,
+        "the variable is declared once"
+    );
+    assert!(
+        declared.contains("default     = false") && declared.contains("nullable    = false"),
+        "the patched variable is not default-off and non-null"
+    );
+    let main = release.read("infrastructure/terraform/main.tf");
+    assert!(
+        main.lines()
+            .any(|line| line.trim() == "scout_vpc_enabled = var.scout_vpc_enabled"),
+        "the patched root does not hand the flag to the network module"
+    );
+    assert!(
+        main.contains("scout_network_id = module.network.scout_vpc_id"),
+        "the root does not hand the scout network to trust-zones"
+    );
+    // The patch alone turns nothing on: no committed environment sets it.
+    for environment in ["dev", "test", "stage", "prod"] {
+        let tfvars = qip_acceptance::read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !tfvars
+                .lines()
+                .any(|line| line.trim_start().starts_with("scout_vpc_enabled")),
+            "{environment} sets scout_vpc_enabled before the owner decided to"
+        );
+    }
+}
+
 // Lane B133, round 2: the patches the registry, the ledger's metrics listener
 // and the fabric's managed-log database ship as. Each is applied in the order
 // the release step applies it, on a scratch copy, and what it claims to leave
@@ -6951,4 +8363,175 @@ fn the_spanner_egress_patch_applies_and_leaves_the_route_the_cluster_and_the_all
     assert!(envoy.contains("- name: spanner_googleapis_com"));
     let variables = release.read("infrastructure/terraform/variables.tf");
     assert!(variables.contains("\"spanner.googleapis.com\","));
+}
+
+/// R12-CICD-10088 (decision 33.409): the release step names every patch lane
+/// B131 wrote, and the provenance acts stand in the order each needs. The
+/// failure this prevents: a patch written, listed in the lane's record and
+/// never named where the person releasing reads, so it is not applied, or the
+/// flag patch applied before the notes exist (Terraform fails on a binding to
+/// a note that is not there).
+///
+/// Mutation: remove the flag-patch line from wave1210-release-step.md; swap the
+/// notes step and the flag patch; rename the 9101 patch's line. Each fails.
+#[test]
+fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order() {
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let lane: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
+        "docs/blueprint/lanes/wave1204-B131.json",
+    ))
+    .unwrap_or_else(|error| panic!("the lane record parses: {error}"));
+    // Every patch the lane's rows list under release steps.
+    let mut listed: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for row in lane["rows"].as_array().expect("rows") {
+        for act in row["release_step_acts"].as_array().into_iter().flatten() {
+            let text = act.as_str().unwrap_or_default();
+            for word in text.split(|c: char| c.is_whitespace() || "();,".contains(c)) {
+                if word.starts_with("wave1204-B131-") && word.ends_with(".patch") {
+                    listed.insert(word.to_string());
+                }
+            }
+        }
+    }
+    // And every patch file the lane left in the directory.
+    let mut on_disk: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(qip_acceptance::repository_root().join("docs/blueprint/lanes"))
+        .expect("lanes directory")
+    {
+        let name = entry
+            .expect("entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if name.starts_with("wave1204-B131-") && name.ends_with(".patch") {
+            on_disk.insert(name);
+        }
+    }
+    assert!(
+        listed.len() >= 6,
+        "premise: the lane's release steps name at least its six patches, got {listed:?}"
+    );
+    assert_eq!(
+        listed, on_disk,
+        "the lane record's release steps and the patch files in docs/blueprint/lanes differ"
+    );
+    for name in &listed {
+        assert!(
+            doc.contains(&format!("docs/blueprint/lanes/{name}")),
+            "wave1210-release-step.md does not name {name}, so the release step would not apply it"
+        );
+    }
+    let section: Vec<&str> = doc
+        .lines()
+        .skip_while(|line| !line.starts_with("## Lane B131: the CICD patches"))
+        .collect();
+    let at = |needle: &str| {
+        section
+            .iter()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("the B131 section lacks `{needle}`"))
+    };
+    let order = [
+        at("A person creates the two Container Analysis notes"),
+        at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
+        at("`infra.yml` `up`"),
+        at("run `deploy.yml` on dev"),
+    ];
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "the provenance acts are not notes, flag patch, infra.yml up, deploy: {order:?}"
+    );
+}
+
+/// Whether `line` names `reference` as a whole token: the character after it,
+/// if any, is not one an identifier continues with. `var.kms_protection_level`
+/// must not be found inside a longer name such as `var.kms_protection_levels`.
+fn names_token(line: &str, reference: &str) -> bool {
+    line.match_indices(reference).any(|(at, _)| {
+        line[at + reference.len()..]
+            .chars()
+            .next()
+            .is_none_or(|next| !(next.is_ascii_alphanumeric() || next == '_'))
+    })
+}
+
+/// The KMS split (`l6-sec-10053`) removes the root's single
+/// `kms_protection_level` and declares one variable per key class in its
+/// place, so any root file still naming the removed variable after the patch
+/// is a plan error at the release step. This has happened once:
+/// `module "scc"` was added on 2026-12-11 with
+/// `kms_protection_level = var.kms_protection_level`, after the patch was
+/// written. The patch still applied cleanly and left the root failing
+/// `terraform validate` with "Reference to undeclared input variable".
+/// Applying is not validating, so every root `.tf` file is read here, whether
+/// the patch touches it or not.
+///
+/// Mutation, restored byte for byte (2026-12-19): the patch as it stood before
+/// `8e9f6f9dc`, which left `module "scc"` naming the removed variable, fails
+/// this test.
+#[test]
+fn the_kms_split_leaves_no_root_reference_to_the_variable_it_removes() {
+    let release = Scratch::applying(&[BUNDLE_DATE, KMS_SPLIT]);
+
+    // Premise: the patched root no longer declares the variable, so a
+    // remaining reference is an error rather than a style point.
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        !variables
+            .lines()
+            .any(|line| code(line) == "variable \"kms_protection_level\" {"),
+        "premise: the KMS split removes the root's kms_protection_level declaration"
+    );
+
+    let root = repository_root().join("infrastructure/terraform");
+    let mut files: Vec<String> = std::fs::read_dir(&root)
+        .expect("read the Terraform root")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            name.ends_with(".tf").then_some(name)
+        })
+        .collect();
+    files.sort();
+    // Premise: the walk reads the root, not an empty or wrong directory.
+    assert!(
+        files.len() > 10 && files.iter().any(|file| file == "main.tf"),
+        "premise: the walk finds the root's .tf files, main.tf among them; found {files:?}"
+    );
+
+    let stale: Vec<&String> = files
+        .iter()
+        .filter(|file| {
+            release
+                .read(&format!("infrastructure/terraform/{file}"))
+                .lines()
+                .any(|line| names_token(&code(line), "var.kms_protection_level"))
+        })
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "after the KMS split these root files still name var.kms_protection_level, which the \
+         patch removes, so the release step leaves a root that fails to validate: {stale:?}"
+    );
+}
+
+/// Mutation, restored byte for byte (2026-12-19): `names_token` reduced to
+/// `line.contains(reference)` fails this test on `var.kms_protection_levels`.
+#[test]
+fn the_token_match_does_not_find_a_reference_inside_a_longer_name() {
+    assert!(names_token(
+        "kms_protection_level = var.kms_protection_level",
+        "var.kms_protection_level"
+    ));
+    assert!(names_token(
+        "x = [var.kms_protection_level]",
+        "var.kms_protection_level"
+    ));
+    assert!(!names_token(
+        "x = var.kms_protection_levels",
+        "var.kms_protection_level"
+    ));
+    assert!(!names_token(
+        "x = var.kms_protection_level_hsm",
+        "var.kms_protection_level"
+    ));
 }
