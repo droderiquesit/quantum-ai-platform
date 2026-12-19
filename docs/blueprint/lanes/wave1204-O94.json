@@ -1,0 +1,47 @@
+{
+  "lane": "O94",
+  "branch": "w1204-o94",
+  "rows": [
+    {
+      "id": "R12-COVERAGE-7149",
+      "claim": "DEPLOY-READY",
+      "reason": "The static half of the independent-deploy check is built to 33.435 as amended by 33.436: rule (a) brain token in the joined-literal view (kept), (b) every string literal starting QIP_ (any case) in qip-edge-node/src and qip-peer-link/src is on the committed list scripts/game-day/node-env-names.json (48 names; non-empty, no dead entry, no brain token), (c) format!/concat!/stringify! with a QIP_ string-literal argument refused, (d) any \\x or \\u escape in a node string literal refused. Current node src passes all four, so nothing was widened and no apps/*/src file changed. Each rule is a named refusal with its own test in independent_lane_deploy.rs and node-independence.spec.mjs, premise first. Evading shapes and the rules that refuse them: format!(\"QIP_{}\", \"DEEPBRAIN_URL\") a,b,c; \"QIP_DEEP\".to_owned() + \"BRAIN_URL\" a,b; \"\\x44EEPBRAIN\" d only; unlisted \"QIP_DEEPBRAIN_URL\" a,b; concat!(\"QIP_DEEP\", \"BRAIN_URL\") a,b,c. Isolating rows: split \"QIP_DEEPBR\" + \"AIN_URL\" is b only; format!(\"QIP_VENUE_FEED\") is c only. Only the running half remains.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs",
+        "scripts/game-day/node-independence.mjs",
+        "scripts/game-day/node-independence.spec.mjs",
+        "scripts/game-day/node-env-names.json"
+      ],
+      "tests": [
+        "rule_b_every_qip_literal_in_the_node_and_peer_link_is_on_the_committed_list",
+        "rule_b_the_committed_list_is_non_empty_has_no_dead_entry_and_names_no_brain",
+        "rule_c_format_concat_and_stringify_with_a_qip_literal_are_refused",
+        "rule_d_a_hex_or_unicode_escape_in_a_string_literal_is_refused",
+        "each_evading_shape_is_refused_by_the_rule_that_owns_it",
+        "the_deployed_node_passes_rules_b_c_and_d_in_every_file",
+        "node-independence.spec.mjs: rule (b) x2, rule (c), rule (d), each evading shape, deployed node (6 new cases)"
+      ],
+      "mutations": [
+        "rule (b) no-op: Rust 2 failed (rule_b_every_qip..., each_evading...), JS 2 failed",
+        "list premises no-op: Rust 1 failed (rule_b_the_committed_list...), JS 1 failed",
+        "rule (c) no-op: Rust 2 failed, JS 2 failed",
+        "rule (d) no-op: Rust 2 failed, JS 2 failed",
+        "each of the five evading forms appended to qip-edge-node/src/mesh.rs: Rust deployed-node tests failed naming mesh.rs and the JS deployed-node test failed naming mesh.rs:844 for every form; mesh.rs restored and cmp identical, git status shows no apps/*/src change",
+        "Cargo.toml dropped from the node fixed file list: Rust the_deployed_node_is_told_no_fast_or_deep_brain_endpoint failed, JS test 6 failed",
+        "startup.sh.tftpl dropped from the fixed list: Rust same test failed, JS tests 6 and 9 failed"
+      ],
+      "commands": [
+        "node --test scripts/game-day/node-independence.spec.mjs: # pass 21 # fail 0",
+        "cargo test -p qip-acceptance --test independent_lane_deploy: test result: ok. 18 passed; 0 failed",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "The running half: node-independence.mjs --node against a deployed newyork-1 (33.192). The static scan does not catch an endpoint a node builds at run time from pieces no literal reveals; 33.435 states that limit.",
+      "waits_on": "33.192, a deployed newyork-1",
+      "release_step_acts": [
+        "run node-independence.mjs --node against newyork-1 per 33.192"
+      ]
+    }
+  ]
+}
