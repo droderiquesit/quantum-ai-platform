@@ -539,7 +539,12 @@ resource "google_monitoring_alert_policy" "outcome_backlog" {
 
 # Calibration as a production objective (`belief-calibration-within-tolerance`
 # in the observability crate's `slo` module): a Brier score above 0.25 is worse than a
-# forecaster that says fifty percent about everything.
+# forecaster that says fifty percent about everything. The query names the
+# pushed type, `custom.googleapis.com/qip/qip_belief_brier_score`, in the
+# spelling Cloud Monitoring's PromQL gives it (`qip_observability::
+# cloud_monitoring::promql_name`): the bare name belongs to the managed-
+# Prometheus domain, which the refused collector would fill and the push
+# never does (R12-OBS-3118, ADR 0121 decision 3).
 resource "google_monitoring_alert_policy" "belief_calibration" {
   count = var.workload_metrics_exist ? 1 : 0
 
@@ -551,7 +556,7 @@ resource "google_monitoring_alert_policy" "belief_calibration" {
     display_name = "belief Brier score above 0.25 for an hour"
 
     condition_prometheus_query_language {
-      query               = "min_over_time(qip_belief_brier_score[1h]) > 0.25"
+      query               = "min_over_time(custom_googleapis_com:qip_qip_belief_brier_score{monitored_resource=\"generic_task\"}[1h]) > 0.25"
       duration            = "0s"
       evaluation_interval = "60s"
     }

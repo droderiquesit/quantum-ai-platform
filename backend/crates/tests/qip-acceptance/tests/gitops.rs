@@ -10022,3 +10022,37 @@ fn the_deep_brains_manifest_patches_carry_what_the_catalogue_renders_once_spanne
         "a wrong value is not reported"
     );
 }
+
+/// R12-OBS-9156: the release-standing AnalysisTemplate is not applied by any
+/// Kargo overlay while nothing under the bootstrap installs the Argo Rollouts
+/// CRD it is an instance of. A manifest for a CRD the cluster does not run
+/// fails the sync, and `apps` applies these overlays, so listing it early
+/// would make a cluster that works today stop reaching Synced. The release
+/// step's `wave1204-B133-R12-OBS-9156-stage-verification-release.patch` lists
+/// it and wires the Stage in one change, after the CRD is installed.
+///
+/// Mutation: list `release-verify.yaml` under the dev overlay's `resources`
+/// (the render holds an AnalysisTemplate and no bootstrap installs its CRD).
+#[test]
+fn no_kargo_overlay_renders_an_analysis_template_while_no_bootstrap_installs_its_crd() {
+    let installed = files_with_extension(BOOTSTRAP, "yaml").iter().any(|path| {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .contains("analysistemplates.argoproj.io")
+    });
+    assert!(
+        repository_root()
+            .join(KARGO)
+            .join("overlays/dev/release-verify.yaml")
+            .is_file(),
+        "premise: the template is committed, so its absence from the render is a decision"
+    );
+    for environment in ENVIRONMENTS {
+        let templates = of_kind(&kargo_rendered(environment), "AnalysisTemplate");
+        assert!(
+            installed || templates.is_empty(),
+            "{environment}'s Kargo overlay renders an AnalysisTemplate and nothing under \
+             {BOOTSTRAP} installs the CRD, so the `apps` sync would fail on it"
+        );
+    }
+}
