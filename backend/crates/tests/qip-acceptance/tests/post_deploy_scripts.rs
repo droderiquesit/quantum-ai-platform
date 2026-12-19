@@ -412,3 +412,150 @@ fi
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
+
+/// Every `gcloud <words> <verb>` the script runs, by the first word that is
+/// not a flag after the command path: the verb that decides whether it writes.
+fn gcloud_verbs(script: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in script.lines() {
+        let line = line.trim_start();
+        if line.starts_with('#') {
+            continue;
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("gcloud ") {
+            let words: Vec<&str> = rest[at + 7..]
+                .split_whitespace()
+                .take_while(|w| {
+                    !w.starts_with('-') && !w.starts_with('"') && !w.starts_with('$') && *w != "\\"
+                })
+                .collect();
+            if let Some(verb) = words.last() {
+                out.push((words.join(" "), (*verb).to_string()));
+            }
+            rest = &rest[at + 7..];
+        }
+    }
+    out
+}
+
+#[test]
+fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
+    let script = read("scripts/post-deploy/model-gateway.sh");
+    let verbs = gcloud_verbs(&script);
+    assert!(
+        verbs.len() >= 3,
+        "premise: the script runs gcloud at least three times: {verbs:?}"
+    );
+    let allowed = ["read", "describe", "get-iam-policy"];
+    for (path, verb) in &verbs {
+        assert!(
+            allowed.contains(&verb.as_str()),
+            "`gcloud {path}` is not a read verb"
+        );
+    }
+    // The three checks use three different read commands.
+    for path in [
+        "logging read",
+        "network-management connectivity-tests describe",
+        "projects get-iam-policy",
+    ] {
+        assert!(
+            verbs.iter().any(|(p, _)| p == path),
+            "no `gcloud {path}`: {verbs:?}"
+        );
+    }
+    // Nothing that spends, writes, impersonates or carries a credential.
+    for forbidden in [
+        "jobs execute",
+        "run deploy",
+        "iam service-accounts",
+        "add-iam-policy-binding",
+        "set-iam-policy",
+        "remove-iam-policy-binding",
+        " create",
+        " delete",
+        " update",
+        "--impersonate-service-account",
+        "print-access-token",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "gsutil",
+        "curl",
+        "aiplatform.googleapis.com",
+    ] {
+        let code: String = script
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !code.contains(forbidden),
+            "the script contains `{forbidden}`"
+        );
+    }
+}
+
+#[test]
+fn the_model_gateway_post_deploy_check_reads_names_the_gateway_and_the_fleet_root_declare() {
+    let script = read("scripts/post-deploy/model-gateway.sh");
+    let service = read("scripts/model-gateway-service.mjs");
+    let tf = read("infrastructure/fleet/main.tf");
+    // 1. The audit line: its event name, decision and status field are the service's.
+    // Delimited, not substrings: `model_gateway_requests` contains
+    // `model_gateway_request`, and a drifted name would still pass.
+    for (in_script, in_service) in [
+        (
+            "jsonPayload.event=model_gateway_request AND",
+            "event: \"model_gateway_request\"",
+        ),
+        (
+            "jsonPayload.decision=forwarded AND",
+            "finish({ status: upstream.status, body: await upstream.text() }, \"forwarded\")",
+        ),
+        (
+            "jsonPayload.upstream_status=200 AND",
+            "record.upstream_status = upstream.status",
+        ),
+        ("jsonPayload.id", "id,"),
+    ] {
+        assert!(
+            script.contains(in_script),
+            "the script does not read `{in_script}`"
+        );
+        assert!(
+            service.contains(in_service),
+            "the service does not write `{in_service}`"
+        );
+    }
+    assert!(script.contains("resource.labels.service_name=fleet-gateway"));
+    assert!(
+        tf.contains("name                = \"fleet-gateway\""),
+        "the Cloud Run service is not named fleet-gateway"
+    );
+    // 2. The two connectivity tests, with the result the plan says each expects.
+    for (probe, script_says, tf_says) in [
+        ("fleet-egress-to-google-apis", "REACHABLE", "reachable"),
+        ("fleet-egress-to-internet", "UNREACHABLE", "unreachable"),
+    ] {
+        assert!(
+            script.contains(&format!("\"{probe}:{script_says}\"")),
+            "{probe} is not checked for {script_says}"
+        );
+        assert!(
+            tf.contains(&format!("\"{probe}\"")) && tf.contains(&format!("expect = \"{tf_says}\"")),
+            "{probe} with expect {tf_says} is not in the fleet root"
+        );
+    }
+    // 3. The two identities and the role are the fleet root's.
+    for account in ["fleet-worker", "fleet-gateway"] {
+        assert!(script.contains(&format!("serviceAccount:{account}@")));
+        assert!(
+            tf.contains(&format!("account_id   = \"{account}\"")),
+            "{account} is not an account id in the fleet root"
+        );
+    }
+    assert!(script.contains("roles/aiplatform.user"));
+    assert!(tf.contains("\"roles/aiplatform.user\""));
+}
