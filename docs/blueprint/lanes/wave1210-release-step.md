@@ -1914,6 +1914,20 @@ fails if one is missing here.
     `wave1204-secrets-reviewed-15d1c4d-protected.patch`, whose appended line it
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
+13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
+    (R12-CICD-9072, decision 17), after `l6-cicd-9083-lane-manifest.patch` and
+    not before it: its hunks sit on that patch's text. Twelve files in four
+    groups: `scripts/agent-guard.mjs` (step 1d: once
+    `lane_manifest.trailer_required_after` is set, every agent commit carries
+    `Agent-Role` and `Agent-Model`), its test (and the two 9083 fixtures that
+    must now carry the trailers to keep isolating the lane refusal), the
+    acceptance test `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`,
+    and the `.claude/agents` hunk, which the owner applies: eight coder agents
+    pin `claude-opus-5-5` and `code-reviewer` moves to
+    `claude-haiku-4-5-20251001`, the one listed model neither the coders nor
+    `security-engineer` (`claude-sonnet-5-5`) use. The row closes only once
+    decision 16's two preconditions land and the switch is set; the instant
+    itself is 9083's placeholder, replaced at that apply.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

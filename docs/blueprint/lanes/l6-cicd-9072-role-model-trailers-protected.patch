@@ -1,0 +1,282 @@
+diff --git a/.claude/agents/backend-engineer.md b/.claude/agents/backend-engineer.md
+index 6d22b5eb6..dccd2c03a 100644
+--- a/.claude/agents/backend-engineer.md
++++ b/.claude/agents/backend-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: backend-engineer
++model: claude-opus-5-5
+ description: Implement Rust changes across libs, services, runtime and edge. The default implementer for platform work.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/cloud-platform-engineer.md b/.claude/agents/cloud-platform-engineer.md
+index 742c2770c..d2863e968 100644
+--- a/.claude/agents/cloud-platform-engineer.md
++++ b/.claude/agents/cloud-platform-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: cloud-platform-engineer
++model: claude-opus-5-5
+ description: Terraform, Kubernetes manifests, and GitHub Actions. Use for infrastructure and pipeline changes.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/code-reviewer.md b/.claude/agents/code-reviewer.md
+index 4826d9a1c..7eb1cdd96 100644
+--- a/.claude/agents/code-reviewer.md
++++ b/.claude/agents/code-reviewer.md
+@@ -1,6 +1,6 @@
+ ---
+ name: code-reviewer
+-model: claude-opus-5-5
++model: claude-haiku-4-5-20251001
+ description: Independently review a diff for correctness, clarity and house standards. Must not review code it wrote.
+ tools: Read, Grep, Glob, Bash
+ ---
+diff --git a/.claude/agents/data-ai-engineer.md b/.claude/agents/data-ai-engineer.md
+index 81b4e4686..9e59585aa 100644
+--- a/.claude/agents/data-ai-engineer.md
++++ b/.claude/agents/data-ai-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: data-ai-engineer
++model: claude-opus-5-5
+ description: Work on ingestion, normalization, world model, detectors, and the model/quantum paths. Use for data pipelines, features, and anything touching the intelligence ladder.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/frontend-engineer.md b/.claude/agents/frontend-engineer.md
+index e4b9f04a1..d924c2569 100644
+--- a/.claude/agents/frontend-engineer.md
++++ b/.claude/agents/frontend-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: frontend-engineer
++model: claude-opus-5-5
+ description: Implement and fix the Next.js console. Use for any change under frontend/.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/sre-release-engineer.md b/.claude/agents/sre-release-engineer.md
+index dcc116f46..c9a34bd22 100644
+--- a/.claude/agents/sre-release-engineer.md
++++ b/.claude/agents/sre-release-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: sre-release-engineer
++model: claude-opus-5-5
+ description: Drive deployments, diagnose CI and pipeline failures, and assess release readiness. Use for anything involving a workflow run, a Cloud Run service, an execution node group, or a rollout.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/technical-writer.md b/.claude/agents/technical-writer.md
+index 79a3ddbe6..dde0aa5ca 100644
+--- a/.claude/agents/technical-writer.md
++++ b/.claude/agents/technical-writer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: technical-writer
++model: claude-opus-5-5
+ description: Write and correct documentation so it matches what the code does. Use after behaviour changes, and whenever a document may have gone stale.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/test-engineer.md b/.claude/agents/test-engineer.md
+index a6199d6a9..d6d292993 100644
+--- a/.claude/agents/test-engineer.md
++++ b/.claude/agents/test-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: test-engineer
++model: claude-opus-5-5
+ description: Write and repair tests, and independently verify that a change is actually covered. Use after implementation and whenever coverage is claimed.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/ux-designer.md b/.claude/agents/ux-designer.md
+index 3fbd63a6b..12233aa57 100644
+--- a/.claude/agents/ux-designer.md
++++ b/.claude/agents/ux-designer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: ux-designer
++model: claude-opus-5-5
+ description: Design the operator-facing surfaces of the console. Use when a change alters what a person sees or how they act on it.
+ tools: Read, Grep, Glob, Write, Edit
+ ---
+diff --git a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs b/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
+index c7312bf30..c1b23eded 100644
+--- a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
++++ b/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
+@@ -62,6 +62,68 @@ fn code_reviewer_and_security_engineer_have_distinct_models() {
+     );
+ }
+ 
++/// The model an agent file pins in its frontmatter, or none.
++fn pinned_model(agent: &str) -> Option<String> {
++    let text = read_agent(agent).ok()?;
++    // Only the frontmatter between the first two `---` lines: a `model:` in
++    // the body is prose, not a pin.
++    text.lines()
++        .skip(1)
++        .take_while(|line| *line != "---")
++        .find_map(|line| line.strip_prefix("model:"))
++        .map(|model| model.trim().to_string())
++}
++
++/// R12-CICD-9072: a reviewer agent never runs on a model a coder agent runs
++/// on. `agent-guard.mjs` judges the `Agent-Model` trailers of one change, and
++/// those trailers say what the agent claims; this reads what each agent file
++/// actually pins, so a coder with no pin (which would run on whatever the
++/// session default is, possibly the reviewer's own model) and a reviewer moved
++/// onto a coder's model are both refused before any commit exists.
++///
++/// The roles and their kinds come from `scripts/agent-policy.json`, the same
++/// table the guard reads, so a new coder role is covered when it is added.
++///
++/// Mutation: delete the `model:` line of one coder agent file (the first
++/// assertion names it), or set code-reviewer's model back to
++/// `claude-opus-5-5` (the second names the shared model).
++#[test]
++fn a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on() {
++    let policy: serde_json::Value = serde_json::from_str(
++        &fs::read_to_string(repository_root().join("scripts/agent-policy.json")).unwrap(),
++    )
++    .unwrap();
++    let roles = policy["roles"].as_object().unwrap();
++    let of_kind = |kind: &str| -> Vec<&String> {
++        roles
++            .iter()
++            .filter(|(_, entry)| entry["kind"] == kind)
++            .map(|(name, _)| name)
++            .collect()
++    };
++    let coders = of_kind("coder");
++    let reviewers = of_kind("reviewer");
++    assert!(
++        coders.len() >= 2 && !reviewers.is_empty(),
++        "premise: the policy names coders {coders:?} and reviewers {reviewers:?}"
++    );
++
++    let mut coder_models = std::collections::BTreeSet::new();
++    for coder in &coders {
++        let model = pinned_model(coder)
++            .unwrap_or_else(|| panic!("coder {coder} pins no model in its frontmatter"));
++        coder_models.insert(model);
++    }
++    for reviewer in &reviewers {
++        let model = pinned_model(reviewer)
++            .unwrap_or_else(|| panic!("reviewer {reviewer} pins no model in its frontmatter"));
++        assert!(
++            !coder_models.contains(&model),
++            "reviewer {reviewer} runs on {model}, which a coder agent also runs on"
++        );
++    }
++}
++
+ /// Verify that both review agents exist and are properly named.
+ #[test]
+ fn review_agent_files_exist_with_correct_names() {
+diff --git a/scripts/agent-guard.mjs b/scripts/agent-guard.mjs
+index d0d345351..fa966c5de 100644
+--- a/scripts/agent-guard.mjs
++++ b/scripts/agent-guard.mjs
+@@ -374,6 +374,34 @@ export function judgeChange({ policy, headRef, headSha, files, commits, reviews,
+     }
+   }
+ 
++  // 1d. A role and a model nobody declares (CICD-9072). 1a compares a
++  //     coder's model with a reviewer's only where the change carries both, so
++  //     a commit that left `Agent-Role` or `Agent-Model` off was never part of
++  //     the comparison: the cheapest way past "a reviewer must be a different
++  //     model" was to omit the trailer on whichever side would have matched.
++  //     Once the policy names a `trailer_required_after` instant, every agent
++  //     commit committed at or after it must carry both, by the same clock as
++  //     1c: earlier history still passes, an unreadable committer date is
++  //     judged as after the instant, merge commits are exempt, and an
++  //     unreadable instant is 1c's refusal and is not repeated here.
++  if (requiredAfter !== undefined && requiredAfter !== null && !Number.isNaN(Date.parse(requiredAfter))) {
++    const cutoff1d = Date.parse(requiredAfter);
++    const atOf = (c) => Date.parse((c?.commit ?? c)?.committer?.date ?? c?.committer_date ?? "");
++    const due = agentCommits.filter((c) => {
++      if ((c?.parents?.length ?? 0) >= 2) return false;
++      const at = atOf(c);
++      return Number.isNaN(at) || at >= cutoff1d;
++    });
++    const noRole = due.filter((c) => roleOf(c) === undefined);
++    if (noRole.length > 0) {
++      refusals.push(`${noRole.length} agent commit(s) committed at or after ${requiredAfter} carry no Agent-Role trailer, so no role's boundary holds them`);
++    }
++    const noModel = due.filter((c) => modelOf(c) === undefined);
++    if (noModel.length > 0) {
++      refusals.push(`${noModel.length} agent commit(s) committed at or after ${requiredAfter} carry no Agent-Model trailer, so a reviewer's independence from the coder cannot be judged`);
++    }
++  }
++
+   // 2. Protected paths need a person's approval of the head commit. A
+   //    signature does not stand in for it here: an agent's commit signed by
+   //    its user's key is still an agent's commit. ADR 0124 §1 exempts the
+diff --git a/scripts/agent-guard.test.mjs b/scripts/agent-guard.test.mjs
+index b4bd8f842..58a151198 100644
+--- a/scripts/agent-guard.test.mjs
++++ b/scripts/agent-guard.test.mjs
+@@ -1234,6 +1234,47 @@ test("a reviewer role commit must name a different model from the coder role com
+   assert.match(unnamed[0], /carry no Agent-Model trailer/);
+ });
+ 
++// CICD-9072. 1a only compares models where a change carries both a coder's and
++// a reviewer's commit, so a commit with no Agent-Role or no Agent-Model stayed
++// outside it. After the policy's instant every agent commit must carry both.
++// Mutation: drop the `noModel` refusal (a commit with no model is admitted),
++// drop the `noRole` refusal, or compare `at > cutoff1d` (a commit at exactly
++// the instant is admitted).
++test("after the policy's trailer instant, an agent commit with no role or no model trailer is refused", () => {
++  const at = (date, { role, model, parents } = {}) => ({
++    ...(parents ? { parents } : {}),
++    commit: {
++      author: { name: "Claude", email: "noreply@anthropic.com" },
++      committer: { name: "Claude", email: "noreply@anthropic.com", date },
++      message: `Do a thing\n\n${role ? `Agent-Role: ${role}\n` : ""}${model ? `Agent-Model: ${model}\n` : ""}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
++    },
++  });
++  const instant = "2026-11-01T00:00:00Z";
++  const judge = (commits, when = instant) =>
++    judgeChange({
++      policy: { ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: when } },
++      permissions: PERMS, headRef: "claude/x", headSha: HEAD, files: [], commits, reviews: [approval("dana")],
++    }).refusals.filter((r) => !/Agent-Lane/.test(r));
++  const both = { role: "backend-engineer", model: "model-a" };
++  // Premise: a commit with both, at and after the instant, is admitted; the
++  // lane refusal 1c also raises is filtered out because this test is not about it.
++  assert.deepEqual(judge([at(instant, both), at("2026-11-02T00:00:00Z", both)]), []);
++  // Premise: before the instant, and with the switch off, nothing is judged.
++  assert.deepEqual(judge([at("2026-10-31T23:59:59Z")]), []);
++  assert.deepEqual(judge([at("2026-11-02T00:00:00Z")], null), []);
++
++  for (const date of [instant, "2026-11-02T00:00:00Z", undefined]) {
++    const noModel = judge([at(date, { role: "backend-engineer" })]);
++    assert.equal(noModel.length, 1, `a commit dated ${date} with no model was admitted`);
++    assert.match(noModel[0], /carry no Agent-Model trailer/);
++    const noRole = judge([at(date, { model: "model-a" })]);
++    assert.equal(noRole.length, 1, `a commit dated ${date} with no role was admitted`);
++    assert.match(noRole[0], /carry no Agent-Role trailer/);
++  }
++  // A merge commit is GitHub's, not an agent's.
++  assert.deepEqual(judge([at("2026-11-02T00:00:00Z", { parents: [{}, {}] })]), []);
++});
++
+ // CICD-9083. An agent commit with no Agent-Lane trailer was held to no lane.
+ // Mutation: drop the 1c check in judgeChange (an unlaned commit after the
+ // instant is admitted), or compare with `>` against the commit date while a
+@@ -1244,7 +1285,7 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
+     commit: {
+       author: { name: "Claude", email: "noreply@anthropic.com" },
+       committer: { name: "Claude", email: "noreply@anthropic.com", date },
+-      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
++      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Agent-Role: backend-engineer\nAgent-Model: model-a\nCo-Authored-By: Claude <noreply@anthropic.com>\n`,
+     },
+   });
+   const policy = (instant) => ({ ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: instant } });
+@@ -1322,7 +1363,7 @@ test("the committed policy turns the lane trailer on, against the running round'
+     commit: {
+       author: { name: "Claude", email: "noreply@anthropic.com" },
+       committer: { name: "Claude", email: "noreply@anthropic.com", date: now },
+-      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
++      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Agent-Role: cloud-platform-engineer\nAgent-Model: model-a\nCo-Authored-By: Claude <noreply@anthropic.com>\n`,
+     },
+   });
+   const judge = (lane) =>
