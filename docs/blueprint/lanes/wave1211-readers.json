@@ -11241,6 +11241,171 @@
      "release_step_acts": []
     }
    ]
+  },
+  "callers:B135-r101": {
+   "tree": "b75d3b971",
+   "note": "Lane B135's round 5 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-5018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch: git apply --check fails (infrastructure/terraform/fabric.tf:154 patch does not apply).",
+      "No file under docs/blueprint/lanes/ mounts QIP_DESK_SHIP_CATALOGUE in any manifest; decision 33.449 itself says the manifest half has not landed (owner-decisions-2026-12-10.md:3608-3621).",
+      "No committed manifest sets QIP_FABRIC_URL for a desk shipper. The only hit under infrastructure is the edge node's startup.sh.tftpl:249. The new refusal in qip-desk-ship/src/lib.rs (~:351) therefore reaches no deployed process, so it guards nothing deployed.",
+      "qip-desk-ship/src/lib.rs:266 still binds the producer to bindings::REFLEX_OUTCOMES_STREAM. The desk-operations stream move exists only as the unnumbered draft wave1204-B135-adr-desk-operations-binding.md, and its patch does not apply.",
+      "The row's check (a dev commerce receipt reaches the inventory subledger and the trial balance closes) cannot run on any committed configuration: nothing ships operations to qip-ledgerd. The traceability-matrix gap text for this row says the same and the row is still PARTIAL.",
+      "The wave1204-B135 round 5 claim is the guard plus the ledgerd module dropping QIP_LEDGER_ACCOUNT_ID. Neither one makes the inventory subledger requirement deployable; 33.449 calls that only a ceiling."
+     ],
+     "build_work": [
+      "Re-cut wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch against the current infrastructure/terraform/fabric.tf, then confirm 'git apply --check' passes.",
+      "Write the protected manifest patch (decision 33.333) that sets QIP_FABRIC_URL for the desk shipper (deepbrain, fastbrain, api) and mounts QIP_DESK_SHIP_CATALOGUE in the same place. Without it the 33.449 guard has no input on any committed configuration.",
+      "Add a qip-acceptance test (extend desk_ship_catalogue) that every manifest naming QIP_FABRIC_URL also names QIP_DESK_SHIP_CATALOGUE. Cover one-line, aliased and templated spellings (startup.sh.tftpl, cloudrun modules). Mutation-verify it against an adjacent spelling, not only the written one.",
+      "Finish the shipper's stream binding: qip-desk-ship/src/lib.rs:266 still uses REFLEX_OUTCOMES_STREAM. Either bind to the desk-operations stream (with the qip-events bindings change and the ledgerd second-stream consumer) or record a ruling that operations ride the P1 stream. Then draft the ADR text to match the chosen binding.",
+      "Add a post-deploy check that can run on the committed dev configuration: a dev commerce receipt appears as a PhysicalInventory operation in qip-ledgerd and the trial balance closes. It needs a committed config where the shipper has a fabric URL and the ledger consumes the stream. Until then keep the row PARTIAL, not DEPLOY-READY.",
+      "Add mutation tests for adjacent behaviour: url unset must ship nowhere with no catalogue; catalogue path that is whitespace-only must be refused; a catalogue lacking the produce grant must still be refused."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-desk-ship --test covered_stream",
+      "cargo test -p qip-acceptance --test desk_ship_catalogue"
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B133-r101": {
+   "tree": "b75d3b971",
+   "note": "Lane B133's round 5 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-OBS-9146",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch is in the workflow-sequence block (wave1210-release-step.md:699-726); I applied the whole sequence plus the dev chain (B80 enable-spanner, node-enable, EXEC-5075, token, reflex-access, quorum, B80 ledgerd, B28 deploy-image, B133 spanner-egress and fabric-log-database patches) in order on a scratch copy and every git apply --check passed. Run alone it fails only because image-broker.yml comes from the earlier B23 bake patch",
+      "provision.sh hunk installs /usr/local/bin/envoy and runs envoy --version; the bake hunks stage payload/envoy with ELF/INTERP checks and list it in MANIFEST.sha256 (patch lines 198-230 and 1-103)",
+      "Consumer exists: infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl:250 refuses to start without /usr/local/bin/envoy and runs it at :267; :311-315 set QIP_GCP_ENDPOINT, QIP_GCP_METADATA_SERVER and the managed-log database",
+      "Vendored envoy digest is pinned at infrastructure/egress/vendored-images.txt:164",
+      "Spanner database, grant and egress are in the tree or in listed patches: modules/data/main.tf:819 (fabric_log), fabric.tf:98 (grant), spanner-egress patch",
+      "Producer exists on a committed config: execution-node startup.sh.tftpl:249 QIP_FABRIC_URL and :263 QIP_VENUE_FEED=simulated, with node-enable patch",
+      "scripts/post-deploy/fabric-quorum.sh header (lines 22-30) says it passes only once the node runs passes, and names the committed producer"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the workflow sequence including wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch, then the dev chain through wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch (B80 enable-spanner and node-enable first)",
+      "Dispatch image-broker.yml to re-bake the boot image",
+      "Replace the OWNER-FILLS boot_image in dev event_fabric_broker (tfvars:165) with the new self-link",
+      "terraform apply on dev, flip execution_nodes_enabled via node-enable",
+      "Run scripts/post-deploy/fabric-quorum.sh once the node produces (HEALTH_ADDR=127.0.0.1:9201)"
+     ],
+     "note": "Per decisions 33.121, 33.14. The quorum check fails until the node runs passes; that is the check working, not missing build work."
+    },
+    {
+     "id": "R12-OBS-9162",
+     "verdict": "UPHELD",
+     "evidence": [
+      "metrics-listener-apps.patch and idle-lag-apps.patch both apply, in that order, on the chain tree",
+      "ledger_commit_path.rs exists at backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs; it works on comment-stripped, whitespace-collapsed source and checks three self.telemetry.commit(\"success\") sites. Alias, spacing and literal forms are caught by the any_spelling and \"success\" literal count assertions. I found the sites at store.rs:1124, :1172 and :1723",
+      "Empty-poll arm calls self.store.record_mismatch_age() at consumer.rs:598 and :687; the store reaches telemetry.mismatch_age_seconds at store.rs:2493; the idle-lag patch adds telemetry.lag(label,0) to the empty-poll arm, which gives qip_ledger_lag_checks_total (telemetry.rs:164-175)",
+      "Production input on a committed configuration: modules/ledgerd/startup.sh.tftpl:129 writes QIP_LEDGER_METRICS_LISTEN=127.0.0.1:${metrics_port} (default 9202, variables.tf:150, no clash with egress 9101); the Ops Agent receiver at :153-170 scrapes it; the template refuses an image without the agent. FABRIC_STREAM is derived from the single p1_outcomes stream in the catalogue (fabric.tf, asserted by the stream test)",
+      "image-ledger.yml already carries the Ops Agent deb and vendored envoy, and is in the workflow sequence; the B28 deploy-image patch applies in the chain",
+      "scripts/post-deploy/ledger-slo.sh reads Cloud Monitoring, treats absent commit series as UNMEASURED and lag checks as mandatory. The idle-lag patch makes those lag checks exist on an idle ledger"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch, then wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch (before B27 and B135 ledger apps patches)",
+      "Apply B80 ledgerd and B28 ledgerd-deploy-image patches and decide the ledger store (33.169)",
+      "Dispatch image-ledger bake and put the self-link in dev ledgerd boot_image (tfvars:404, OWNER-FILLS)",
+      "terraform apply on dev",
+      "Run scripts/post-deploy/ledger-slo.sh with PROJECT and roles/monitoring.viewer"
+     ],
+     "note": "Residual weakness only: the three-site scan would miss a fourth commit whose argument is a constant defined in another module. It does not block release."
+    },
+    {
+     "id": "R12-DATA-8014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches B133-R12-DATA-8014-manifest-registry-caller-apps, registry-env-protected and deepbrain-manifest-protected apply in order on the chain tree. Alone, registry-env fails because manifest_wiring.rs comes from the caller patch",
+      "The only production caller of the registry is qip-deepbrain EvolutionEngine::keep_manifest, fed by connector arms' drain_document_manifests (evolution.rs hunk in the caller patch; connectors.rs:519)",
+      "Those arms exist only when QIP_CONNECTOR_SOURCE is set, which catalogue.tf:717-719 does only for a non-null var.deepbrain_connector. It is commented out in infrastructure/environments/dev/terraform.tfvars:549, and owner decision 33.101 (owner-decisions-2026-12-10.md:222) says to keep deepbrain_connector null in every environment and to build a scout-bucket reader first",
+      "So on every committed configuration the registry sink never receives a manifest. manifest-round-trip-via-node.sh and the qip source-manifest round-trip CLI write a probe row directly through the adapter. They prove Spanner reachability, not the deep brain's registration path"
+     ],
+     "build_work": [
+      "Build the 33.101 scout-bucket reader in qip-deepbrain (new src/scout_records.rs) that re-validates the scout bucket's immutable connector records (ADR 0144 d4) and passes each resulting SourceManifest through EvolutionEngine::keep_manifest, so the registry sink gets input without deepbrain_connector",
+      "Wire it in qip-deepbrain/src/main.rs, enabled from an existing catalogue.tf variable, and prove the variable is set on dev or test (a manifest_wiring entry that fails if it is read but never set)",
+      "Test in qip-deepbrain/tests (for example a_scout_record_reaches_the_registry_sink): run the reader over a fixture bucket with a recording ManifestSink double and assert register() was called with the manifest. Mutate by dropping the keep_manifest call and by routing around the sink, and show both fail",
+      "Add a test that no other path puts a manifest in document_manifests without going through keep_manifest (scan production source with comments stripped; cover aliases and a second push site)",
+      "Make the post-deploy proof exercise the deployed path. Either add a read-back of the deep brain's own registered manifests (qip source-manifest list), or state that the check covers the adapter only and move the row claim to match"
+     ],
+     "note": "Round-trip wrapper checks (ports tied to envoy.yaml, IAP -N -L) look sound, but the production arm has no input on any committed configuration (refutation mode 3)."
+    },
+    {
+     "id": "R12-DATA-8127",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches B80-SEC-9134 cloud-storage, B133 deepbrain-manifest and warehouse-manifest apply in order on the chain tree. The warehouse arm is wired at qip-deepbrain/src/main.rs:1055 and node.rs:879 from OutcomeSink::from_lookup; the QIP_BIGQUERY_* variables are in catalogue.tf:747-751 and QIP_GCP_ENDPOINT comes from the deep brain sidecar listener",
+      "scripts/post-deploy/warehouse-load.sh header says 'nothing in the tree says a dev deep brain resolves one in any window'. On the committed dev configuration there is no connector and no market_data_connector (tfvars:549, deepbrain_connector null by 33.101), and no committed figure or test shows the synthetic exchange resolves a belief and yields Platform::evaluations()",
+      "So on the committed deployed configuration the check can only end at UNMEASURED (exit 0) at the empty table with EVALUATIONS=0. That is a skip, not a check of the load path; REQUIRE_ROWS=1 would fail. The row's own acts list 'let the deep brain resolve outcomes and load' as unbuilt",
+      "The shipped warehouse path is proven only against doubles (qip-deepbrain/tests/warehouse.rs)"
+     ],
+     "build_work": [
+      "Compute the figure nobody computes: add a qip-deepbrain integration test (for example tests/warehouse_dev_resolution.rs, a_dev_configured_deep_brain_resolves_an_outcome_within_n_cycles) that runs node::run_with over the dev environment lookup, with its default in-process synthetic exchange, and asserts platform.evaluations() is non-empty and OutcomeSink::pending() > 0 after a stated number of cycles. Record the cycle count or wall-clock bound it finds",
+      "If it cannot resolve, build an input arm: a deterministic dev-only source of resolvable claims on committed config (new, with a unit test and a manifest_wiring entry); otherwise state that the row cannot be verified post-deploy",
+      "Change warehouse-load.sh so a documented window after deploy defaults REQUIRE_ROWS=1, with the window taken from the computed bound. Add a warehouse_isolation test that the script exits non-zero on an empty table past that window",
+      "Mutation-verify: skip ship() in node.rs:879, and break the staging prefix, and show the new test fails for each"
+     ],
+     "note": "UNMEASURED exit 0 is a pass-through on the committed configuration, so the requirement (rows land via batch load) is not shown by any runnable check."
+    }
+   ]
+  },
+  "tests:B133-r101": {
+   "tree": "b75d3b971",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-OBS-9146",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:9200 the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it: asserts premise (startup.sh.tftpl has [ -x /usr/local/bin/envoy ]), applies chain, checks workflow/pin/provision.sh strings and verify-before-install order. Present, premise-first, 6 mutations recorded (wave1204-B133.json:651).",
+      "Test is string-contains on normalised text only; no test executes the bake or ties the MANIFEST.sha256 line to provision.sh's sha256sum -c file list beyond one needle.",
+      "scripts/post-deploy/fabric-quorum.sh:23-31 header: check passes only after execution_nodes_enabled is flipped and node runs passes; dev tfvars:305 execution_nodes_enabled = false. On committed deployed config it fails by design with 'the leader acknowledged nothing' (refutation mode 1).",
+      "Claim also needs re-bake and boot_image replacement (owner act other than release-step) per wave1204-B133.json round5."
+     ],
+     "build_work": [
+      "Post-deploy check cannot pass on committed config: either make fabric-quorum.sh have a broker-only mode (acks==0 reports UNMEASURED exit 0 unless REQUIRE_ACKS=1, like ledger-slo.sh) with a post_deploy_scripts.rs test for the zero-ack case, or downgrade row to build/blocked on node enablement.",
+      "Add test in release_step_patches.rs asserting the MANIFEST.sha256 generation line and the provision.sh verified file list agree on the envoy name (mutate: name envoy in only one), and that image-broker.yml sha256 list order matches the manifest list.",
+      "Add adjacent mutation test: removing the bake's envoy extraction while the startup script still requires envoy must fail (already named) plus removing the startup script's envoy requirement must fail the premise assert."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_broker_bake_installs_envoy",
+      "cargo test -p qip-acceptance --test post_deploy_scripts quorum",
+      "cargo test -p qip-acceptance --test broker_scrape"
+     ]
+    },
+    {
+     "id": "R12-OBS-9162",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs exists (239 lines): comment-stripped whitespace-normalised production(); idle-arm unconditional record_mismatch_age; exactly 3 self.telemetry.commit(\"success\") plus any_spelling equality and literal count; stream chain to catalogue p1_outcomes with premise assert of exactly one p1 stream. Adequate and mutations recorded (wave1204-B133.json:643-647).",
+      "The idle-lag defect fix is NOT in tree: consumer.rs:593-598 Ok(None) arm lacks self.telemetry.lag(&self.label, 0); it exists only in docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch.",
+      "Its test the_empty_poll_records_the_lag_reading_unconditionally is likewise only inside that patch (ledger_commit_path.rs at tree ends at line 239), not in the tree. In-tree proof is release_step_patches.rs:9167 which only string-checks the patched consumer.rs on a scratch copy.",
+      "Listener patch test release_step_patches.rs:~8754 and ~9296 run on scratch copy of an apps patch; listener not in tree (apps patch, not protected) so qip-ledgerd listener tests run only in patch scratch.",
+      "ledger-slo.sh reports commit series UNMEASURED until a simulated node emits (wave1204-B133.json round3 reason); with execution_nodes_enabled=false in dev (tfvars:305) there is no producer on committed config. Dev ledgerd boot_image stays OWNER-FILLS and B28 ledgerd-deploy-image patch no longer applies to deploy.yml (round3 reason)."
+     ],
+     "build_work": [
+      "Apply wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch into the tree (qip-ledgerd/src/consumer.rs and ledger_commit_path.rs test the_empty_poll_records_the_lag_reading_unconditionally); apps patches are code, not release acts. Likewise land the metrics listener apps patch (config.rs, lib.rs, metrics_listener.rs, tests/fabric.rs) so its tests run in the workspace.",
+      "Add mutation coverage for adjacent behaviour: mutate telemetry.lag(&self.label, 0) to a nonzero value and to the batch path only; add a test that the lag series name recorded equals the one ledger-slo.sh queries.",
+      "Extend ledger_commit_path.rs production() to handle a '//' inside a string literal (current line.find(\"//\") truncation) with a test using a URL literal before a commit(\"success\") call on the same line.",
+      "Refresh wave1204-B28-ledgerd-deploy-image-protected.patch so it applies to deploy.yml and add the chain test; add an image.yml ledgerd bake input.",
+      "ledger-slo.sh post-deploy check depends on a node producing outcomes; nothing on committed config enables the node, so add a documented UNMEASURED-only path test or mark the row blocked on execution_nodes_enabled."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test ledger_commit_path",
+      "cargo test -p qip-acceptance --test release_step_patches ledger",
+      "cargo test -p qip-acceptance --test post_deploy_scripts ledger_slo",
+      "cargo test -p qip-ledgerd"
+     ]
+    }
+   ]
   }
  }
 }

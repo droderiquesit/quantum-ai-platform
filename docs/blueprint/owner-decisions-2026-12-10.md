@@ -3929,3 +3929,25 @@ reviewer refused.
     release act.
   The row is DEPLOY-READY once these are built and tested. Lane B131b. Row:
   R12-CICD-10045.
+- **33.467** A post-deploy check that needs the execution node runs after
+  the node-enable act, and it still says UNMEASURED rather than pass when it
+  has nothing to read. (2026-12-19)
+  Reader r101 refuted R12-OBS-9146 and R12-OBS-9162 because their checks,
+  `fabric-quorum.sh` and `ledger-slo.sh`, read figures only an execution node
+  produces, and committed dev config holds `execution_nodes_enabled = false`.
+  The node is enabled by a release-step act already ordered
+  (`node-enable-newyork-1-protected.patch`, decisions 33.15 and 33.305), so the
+  check has an input after that act. What it lacks is an honest answer before
+  it. The ruling:
+  - Each such script reports UNMEASURED and exits 0 when its source has
+    produced nothing (zero acks, zero lag readings), as `ledger-slo.sh` already
+    does. A `REQUIRE_*=1` switch turns that state into a failure.
+  - The release step runs the check with the switch set, and only after the
+    node-enable step, so a node that never produced is a failed release
+    check, not a quiet pass.
+  - `post_deploy_scripts.rs` proves both: the zero case exits 0 with UNMEASURED
+    and exits non-zero with the switch set.
+  A reader item that asks for an `apps/*/src` patch to be applied into the
+  tree stays a patch (33.333). It is met by a chain test that applies the
+  patch to a scratch copy, in release-step order, and runs the patch's own
+  tests there. Rows: R12-OBS-9146, R12-OBS-9162.
