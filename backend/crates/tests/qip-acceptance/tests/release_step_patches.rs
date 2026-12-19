@@ -7068,43 +7068,10 @@ fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
         lines.iter().any(|l| l.trim() == "name: agent boundary"),
         "the boundary job lost the name branch_rules.rs pins"
     );
-    let jobs = workflow_jobs(&text);
-    let boundary = jobs
-        .iter()
-        .find(|(id, _)| id == "boundary")
-        .map(|(_, body)| body)
-        .expect("the `boundary` job survives");
-    let selfcheck = jobs
-        .iter()
-        .find(|(id, _)| id == "guard-suite-refusal")
-        .map(|(_, body)| body)
-        .expect("the patch adds the `guard-suite-refusal` job");
-    // The pinned job is skipped on a dispatch and on nothing else: its only `if:`
-    // is the one condition, so it cannot be made to skip on a pull request.
-    let boundary_ifs: Vec<&str> = boundary
-        .iter()
-        .map(|l| l.trim().trim_start_matches("- "))
-        .filter(|l| l.starts_with("if:"))
-        .collect();
     assert_eq!(
-        boundary_ifs,
-        vec!["if: github.event_name != 'workflow_dispatch'"],
-        "the `agent boundary` job must carry exactly the dispatch exemption"
-    );
-    // The self-check cannot be skipped or deferred: no `if:` at job or step
-    // level, no `needs:`, and it checks out the default branch, which a pull
-    // request cannot edit.
-    for line in selfcheck.iter().map(|l| l.trim().trim_start_matches("- ")) {
-        assert!(
-            !line.starts_with("if:") && !line.starts_with("needs:"),
-            "the self-check job can be skipped or reordered by: {line}"
-        );
-    }
-    assert!(
-        selfcheck
-            .iter()
-            .any(|l| l.trim() == "ref: ${{ github.event.repository.default_branch }}"),
-        "the self-check does not check out the default branch"
+        selfcheck_job_findings(&text),
+        Vec::<String>::new(),
+        "the workflow can skip, defer or fail open"
     );
     // The self-check job: its name, and a block holding the run step.
     let name_at = lines
@@ -7121,11 +7088,6 @@ fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
             .iter()
             .any(|l| l.trim() == "run: node scripts/agent-boundary-selfcheck.mjs"),
         "the job does not run the self-check script: {block:?}"
-    );
-    assert_eq!(
-        fail_open_findings(&text),
-        Vec::<String>::new(),
-        "the workflow can fail open"
     );
 }
 
@@ -7155,32 +7117,139 @@ fn workflow_jobs(text: &str) -> Vec<(String, Vec<String>)> {
     out
 }
 
+/// The code part of a workflow line: the line without a full-line or trailing
+/// `#` comment.
+fn yaml_code(line: &str) -> &str {
+    if line.trim_start().starts_with('#') {
+        return "";
+    }
+    line.split(" #").next().unwrap_or(line)
+}
+
+/// The value of every `key:` occurrence on a code line, wherever it sits: at
+/// the start, after `- `, or inside a flow `{ ... }` or `[ ... ]` mapping. A
+/// key is a whole word followed by optional whitespace and a colon. The value
+/// runs to the next `,` or the closing `}` of the mapping (a `${{ ... }}`
+/// expression is taken whole), and is trimmed. The line-start test this
+/// replaced saw `if:` only at the start of a line or after `- `, so
+/// `- { run: x, if: false }` and `needs: [boundary]` in a flow mapping passed.
+fn yaml_key_values(code: &str, key: &str) -> Vec<String> {
+    let bytes = code.as_bytes();
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices(key) {
+        let before_ok = at == 0
+            || !(bytes[at - 1].is_ascii_alphanumeric()
+                || bytes[at - 1] == b'_'
+                || bytes[at - 1] == b'-');
+        let rest = &code[at + key.len()..];
+        let Some(value) = rest.trim_start().strip_prefix(':') else {
+            continue;
+        };
+        if !before_ok || value.starts_with(':') {
+            continue;
+        }
+        let value = value.trim_start();
+        let end = if value.starts_with("${{") {
+            value.find("}}").map_or(value.len(), |e| e + 2)
+        } else {
+            value.find([',', '}']).unwrap_or(value.len())
+        };
+        out.push(value[..end].trim().to_string());
+    }
+    out
+}
+
+/// Whether an `if:` value is a constant that is never true.
+fn constant_falsy(value: &str) -> bool {
+    let v = value.trim();
+    let v = v
+        .strip_prefix("${{")
+        .and_then(|r| r.strip_suffix("}}"))
+        .unwrap_or(v)
+        .trim();
+    let v = v.trim_matches(|c| c == '\'' || c == '"').trim();
+    if matches!(v, "" | "false" | "0" | "null" | "!true") {
+        return true;
+    }
+    // `1 == 2`: two different integer literals.
+    if let Some((a, b)) = v.split_once("==")
+        && let (Ok(a), Ok(b)) = (a.trim().parse::<i64>(), b.trim().parse::<i64>())
+    {
+        return a != b;
+    }
+    false
+}
+
 /// What would let a job pass without running: a `continue-on-error` in any
-/// spelling (block key, a `- ` list item, inside a flow `{ ... }` mapping — so
-/// the token is searched for on the code part of every line, not at its start)
-/// and an `if:` that is the constant false.
+/// spelling (searched on the code part of every line), and an `if:` anywhere on
+/// a code line, in any spelling, whose value is a constant that is never true.
 fn fail_open_findings(text: &str) -> Vec<String> {
     let mut findings = Vec::new();
     for line in text.lines() {
-        let code = line.split(" #").next().unwrap_or(line);
-        if code.trim_start().starts_with('#') {
-            continue;
-        }
+        let code = yaml_code(line);
         if code.contains("continue-on-error") {
             findings.push(format!("continue-on-error: {}", line.trim()));
         }
-        let t = code.trim().trim_start_matches("- ");
-        if let Some(value) = t.strip_prefix("if:") {
-            let v = value
-                .trim()
-                .trim_start_matches("${{")
-                .trim_end_matches("}}")
-                .trim();
-            if v == "false" || v == "'false'" || v == "\"false\"" {
-                findings.push(format!("a constant-false condition: {}", line.trim()));
+        for value in yaml_key_values(code, "if") {
+            if constant_falsy(&value) {
+                findings.push(format!(
+                    "a constant-false condition `{value}`: {}",
+                    line.trim()
+                ));
             }
         }
     }
+    findings
+}
+
+/// Every way the patched `agent-boundary.yml` can skip, defer or fail open its
+/// two jobs, judged per job on the code part of every line: the `agent
+/// boundary` job's `if:` occurrences, wherever they are, are exactly the
+/// dispatch exemption; the self-check job has no `if` and no `needs` key at
+/// all and checks out the default branch; and nothing fails open.
+fn selfcheck_job_findings(text: &str) -> Vec<String> {
+    let mut findings = Vec::new();
+    let jobs = workflow_jobs(text);
+    let body = |id: &str| -> Vec<String> {
+        jobs.iter()
+            .find(|(j, _)| j == id)
+            .map(|(_, b)| b.iter().map(|l| yaml_code(l).to_string()).collect())
+            .unwrap_or_default()
+    };
+    let boundary = body("boundary");
+    let selfcheck = body("guard-suite-refusal");
+    if boundary.is_empty() {
+        findings.push("the `boundary` job is missing".to_string());
+    }
+    if selfcheck.is_empty() {
+        findings.push("the `guard-suite-refusal` job is missing".to_string());
+    }
+    let ifs: Vec<String> = boundary
+        .iter()
+        .flat_map(|l| yaml_key_values(l, "if"))
+        .collect();
+    if ifs != vec!["github.event_name != 'workflow_dispatch'".to_string()] {
+        findings.push(format!(
+            "the `agent boundary` job's `if:` occurrences are {ifs:?}, not exactly the dispatch exemption"
+        ));
+    }
+    for line in &selfcheck {
+        for key in ["if", "needs"] {
+            if !yaml_key_values(line, key).is_empty() {
+                findings.push(format!(
+                    "the self-check job can be skipped or reordered by `{key}:` in: {}",
+                    line.trim()
+                ));
+            }
+        }
+    }
+    if !selfcheck
+        .iter()
+        .any(|l| l.trim() == "ref: ${{ github.event.repository.default_branch }}")
+    {
+        findings.push("the self-check does not check out the default branch".to_string());
+    }
+    findings.extend(fail_open_findings(text));
     findings
 }
 
@@ -7192,11 +7261,112 @@ fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
         "    continue-on-error: true",
         "    if: false",
         "    if: ${{ false }}",
+        "      - { run: x, if: false }",
+        "      - { if: false, run: x }",
+        "    if: ${{ 1 == 2 }}",
+        "    if: ''",
+        "    if: 0",
     ] {
         assert_eq!(fail_open_findings(bad).len(), 1, "not flagged: {bad}");
     }
     assert!(fail_open_findings("    # a continue-on-error would hide it").is_empty());
     assert!(fail_open_findings("    if: github.event_name != 'workflow_dispatch'").is_empty());
+    assert!(fail_open_findings("    name: modify: x # if: false").is_empty());
+    // `needs` in a flow mapping is a key the per-job scan finds.
+    assert_eq!(
+        yaml_key_values("      - { run: x, needs: [boundary] }", "needs"),
+        vec!["[boundary]".to_string()]
+    );
+    assert_eq!(
+        yaml_key_values("    needs: boundary", "needs"),
+        vec!["boundary".to_string()]
+    );
+    assert!(yaml_key_values("    name: needs", "needs").is_empty());
+    assert!(yaml_key_values("    xif: false", "if").is_empty());
+}
+
+/// The per-job check is exercised on the patched tree itself: each mutation of
+/// the self-check job, and of the boundary job, that the check exists to refuse
+/// is applied to the scratch copy and must produce a finding that names it.
+#[test]
+fn a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check() {
+    let release = Scratch::applying(&[BOUNDARY_SELFCHECK]);
+    let text = release.read(".github/workflows/agent-boundary.yml");
+    assert_eq!(
+        selfcheck_job_findings(&text),
+        Vec::<String>::new(),
+        "premise: the patched workflow is clean"
+    );
+    let run = "        run: node scripts/agent-boundary-selfcheck.mjs";
+    assert!(
+        text.contains(run),
+        "premise: the run step is where the mutations anchor"
+    );
+    let cases = [
+        (
+            "a flow-mapped step with if: false",
+            format!("      - {{ run: x, if: false }}\n{run}"),
+            "if",
+        ),
+        (
+            "needs: boundary",
+            format!("    needs: boundary\n{run}"),
+            "needs",
+        ),
+        (
+            "needs in a flow mapping",
+            format!("      - {{ run: x, needs: [boundary] }}\n{run}"),
+            "needs",
+        ),
+        (
+            "continue-on-error in a flow mapping",
+            format!("      - {{ run: x, continue-on-error: true }}\n{run}"),
+            "continue-on-error",
+        ),
+        (
+            "a falsy expression",
+            format!("      - {{ if: ${{{{ 1 == 2 }}}}, run: x }}\n{run}"),
+            "if",
+        ),
+    ];
+    for (name, replacement, key) in cases {
+        let mutated = text.replace(run, &replacement);
+        assert_ne!(mutated, text, "premise: {name} changed the workflow");
+        let findings = selfcheck_job_findings(&mutated);
+        assert!(
+            findings.iter().any(|f| f.contains(key)),
+            "{name} was not refused: {findings:?}"
+        );
+    }
+    // The boundary job: any other `if:` anywhere in it, or none, is refused.
+    let boundary_if = "    if: github.event_name != 'workflow_dispatch'";
+    assert!(
+        text.contains(boundary_if),
+        "premise: the exemption is present"
+    );
+    for (name, mutated) in [
+        ("if: false", text.replace(boundary_if, "    if: false")),
+        (
+            "the exemption removed",
+            text.replace(&format!("{boundary_if}\n"), ""),
+        ),
+        (
+            "a second if",
+            text.replace(
+                boundary_if,
+                &format!(
+                    "{boundary_if}\n    steps_if_: x\n      - {{ run: y, if: github.actor == 'a' }}"
+                ),
+            ),
+        ),
+    ] {
+        assert!(
+            selfcheck_job_findings(&mutated)
+                .iter()
+                .any(|f| f.contains("exactly the dispatch exemption")),
+            "{name} on the boundary job was not refused"
+        );
+    }
 }
 
 /// What the include scan found in one file: the literal paths, and the
@@ -7232,11 +7402,21 @@ fn scan_includes(text: &str) -> IncludeScan {
                     i += 1;
                 }
             } else if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                // Block comments nest in Rust: `/* /* */ include_str!("x") */` is
+                // all comment, and the first `*/` closes only the inner one.
                 i += 2;
-                while i + 1 < b.len() && !(b[i] == '*' && b[i + 1] == '/') {
-                    i += 1;
+                let mut depth = 1usize;
+                while i < b.len() && depth > 0 {
+                    if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                        depth += 1;
+                        i += 2;
+                    } else if i + 1 < b.len() && b[i] == '*' && b[i + 1] == '/' {
+                        depth -= 1;
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
                 }
-                i = (i + 2).min(b.len());
             } else {
                 return i;
             }
@@ -7288,6 +7468,22 @@ fn scan_includes(text: &str) -> IncludeScan {
         }
         if b[i] == '/' && b.get(i + 1) == Some(&'*') {
             i = skip_trivia(&b, i);
+            continue;
+        }
+        // A char literal (`'"'`, `'\\''`, `b'"'`) is skipped whole, so the quote inside
+        // it does not open a string that swallows the real include after it. A
+        // lifetime (`'a`) has no closing quote one character on, and is left alone.
+        if b[i] == '\'' {
+            if b.get(i + 1) == Some(&'\\') {
+                if let Some(end) = (i + 3..(i + 10).min(b.len())).find(|&k| b[k] == '\'') {
+                    i = end + 1;
+                    continue;
+                }
+            } else if b.get(i + 2) == Some(&'\'') {
+                i += 3;
+                continue;
+            }
+            i += 1;
             continue;
         }
         // String contents (a raw string is a literal at an `r` that is not part of a word).
@@ -7466,6 +7662,17 @@ fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
         !build_stage_copies(&dockerfile).is_empty(),
         "premise: the build stage's COPY lines were parsed"
     );
+    // A scan that finds nothing passes any tree, so the real one must find the
+    // includes that are there (qip-events embeds its consumers lock).
+    let found = include_literals(&sources);
+    assert!(
+        found
+            .iter()
+            .any(|(file, lit)| file.ends_with("qip-events/src/retirement.rs")
+                && lit.ends_with("consumers.lock.json")),
+        "premise: the scan found no include in qip-events/src/retirement.rs among {} literals",
+        found.len()
+    );
     assert_eq!(
         uncopied_includes(&sources, &dockerfile),
         Vec::<String>::new()
@@ -7583,5 +7790,43 @@ fn a_copy_to_the_wrong_destination_is_reported() {
     assert!(
         findings[0].contains("/data/datasets/universe.json"),
         "{findings:?}"
+    );
+}
+
+#[test]
+fn the_include_scan_survives_a_quote_char_literal_and_a_nested_comment() {
+    let up = "../../../../../data/x.json";
+    // A quote char literal must not open a string that swallows the include.
+    for (name, src) in [
+        (
+            "a quote char",
+            format!("let q = '\"'; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "a byte quote char",
+            format!("let q = b'\"'; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "an escaped quote char",
+            format!("let q = '\\''; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "a lifetime",
+            format!("fn f<'a>(x: &'a str) {{}} const A: &str = include_str!(\"{up}\");"),
+        ),
+    ] {
+        let found = scan_includes(&src);
+        assert_eq!(
+            found.literals,
+            vec![up.to_string()],
+            "{name}: include not found in {src}"
+        );
+    }
+    // The first `*/` closes only the inner comment; the include after the outer one is real.
+    let nested = "/* /* */ include_str!(\"x\") */ include_str!(\"y\")";
+    assert_eq!(
+        scan_includes(nested).literals,
+        vec!["y".to_string()],
+        "{nested}"
     );
 }
