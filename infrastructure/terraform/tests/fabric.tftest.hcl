@@ -47,8 +47,9 @@ override_module {
 override_module {
   target = module.data
   outputs = {
-    spanner_instance = "qip-dev-global"
-    spanner_database = "positions"
+    spanner_instance            = "qip-dev-global"
+    spanner_database            = "positions"
+    spanner_fabric_log_database = "fabric_log"
   }
 }
 
@@ -508,5 +509,52 @@ run "qip_api_may_request_a_certificate_only_when_a_ledger_is_declared" {
   assert {
     condition     = !contains(keys(google_privateca_ca_pool_iam_member.requesters), "api")
     error_message = "qip-api was granted a certificate with no ledger to read."
+  }
+}
+
+# R12-OBS-9146, R12-FABRIC-7136 (b): the broker's one Spanner grant. Exactly one
+# binding exists, on the fabric log database alone, at the smallest predefined
+# role that holds a lease and a batch commit, for the broker's own account and
+# nobody else; with no broker there is none.
+run "the_broker_holds_one_database_user_grant_on_the_fabric_log_and_nothing_else" {
+  command = plan
+
+  variables {
+    event_fabric_broker = {
+      zone                 = "europe-west2-a"
+      boot_image           = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address     = "10.0.36.10"
+      additional_addresses = ["10.0.36.11", "10.0.36.12"]
+      additional_zones     = ["europe-west2-b", "europe-west2-c"]
+      dns_domain           = "fabric.qip-dev.internal"
+      managed_log = {
+        spanner_database = "projects/fabric-plan-harness/instances/qip-dev/databases/fabric"
+      }
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  assert {
+    condition     = length(google_spanner_database_iam_member.fabricd_fabric_log) == 1
+    error_message = "The broker has no single Spanner grant on the managed log's database."
+  }
+
+  assert {
+    condition     = google_spanner_database_iam_member.fabricd_fabric_log[0].role == "roles/spanner.databaseUser" && google_spanner_database_iam_member.fabricd_fabric_log[0].database == "fabric_log" && google_spanner_database_iam_member.fabricd_fabric_log[0].instance == "qip-dev-global"
+    error_message = "The grant is not roles/spanner.databaseUser on the fabric_log database of the ledger's instance."
+  }
+}
+
+run "no_broker_means_no_spanner_grant" {
+  command = plan
+
+  assert {
+    condition     = length(google_spanner_database_iam_member.fabricd_fabric_log) == 0
+    error_message = "A Spanner grant exists with no broker declared."
   }
 }

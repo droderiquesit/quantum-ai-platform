@@ -130,6 +130,8 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       qip_storage_journal_device = var.qip_storage_journal_device
       broker_port                = var.broker_port
       health_port                = var.health_port
+      egress_bootstrap           = var.egress_bootstrap == null ? "" : var.egress_bootstrap
+      egress_endpoint            = var.egress_endpoint == null ? "" : var.egress_endpoint
       deployment                 = var.deployment
       region                     = var.region
       cas_ca_pool                = var.workload_certificates.ca_pool
@@ -266,6 +268,11 @@ resource "google_compute_instance_from_template" "event_fabric_broker" {
     precondition {
       condition     = length(distinct([for address in local.brokers : local.broker_zone[address]])) == length(local.brokers)
       error_message = "Two event-fabric brokers are placed in one zone (FABRIC-008): a zone outage would take both. Name each address in broker_zones into a distinct zone of the region."
+    }
+
+    precondition {
+      condition     = var.managed_log == null || (var.egress_bootstrap != null && var.egress_endpoint != null)
+      error_message = "managed_log is set and the broker has no egress path: it would take a Spanner lease through a client with no TLS and no route. Pass egress_bootstrap (infrastructure/egress/envoy.yaml) and egress_endpoint (the proxy's gcp listener)."
     }
 
     precondition {

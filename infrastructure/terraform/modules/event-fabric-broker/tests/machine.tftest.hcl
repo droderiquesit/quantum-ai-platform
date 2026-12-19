@@ -9,6 +9,10 @@
 mock_provider "google" {}
 
 variables {
+  # The managed log needs the proxy it reaches Spanner through (R12-OBS-9146).
+  egress_bootstrap = file("../../../egress/envoy.yaml")
+  egress_endpoint  = "http://127.0.0.1:9101"
+
   project_id                = "test-project"
   region                    = "us-east4"
   zone                      = "us-east4-a"
@@ -524,5 +528,58 @@ run "a_disabled_module_plans_no_reservation" {
   assert {
     condition     = length(google_compute_reservation.event_fabric_broker) == 0
     error_message = "a disabled fabric reserves capacity for no machine"
+  }
+}
+
+# R12-OBS-9146, R12-FABRIC-7136 (c): the managed log's one outbound path. A
+# broker that takes a Spanner lease through a client with no TLS and no route
+# can only refuse to start, so the plan refuses it; with the proxy given, the
+# script writes the loopback endpoint, the metadata-server credential and the
+# proxy unit, and a broker with no managed log carries none of them.
+run "a_managed_log_with_no_egress_proxy_is_refused" {
+  command = plan
+
+  variables {
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    egress_bootstrap = null
+    egress_endpoint  = null
+  }
+
+  expect_failures = [google_compute_instance_from_template.event_fabric_broker]
+}
+
+run "a_managed_log_broker_runs_the_egress_proxy_and_reaches_spanner_through_it" {
+  command = plan
+
+  variables {
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for line in [
+        "\nQIP_GCP_ENDPOINT=http://127.0.0.1:9101\n",
+        "\nQIP_GCP_METADATA_SERVER=1\n",
+        "/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml",
+        "systemctl enable --now qip-egress.service",
+      ] : strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], line)
+    ])
+    error_message = "A managed-log broker's script does not write the loopback endpoint, the metadata credential and the proxy unit."
+  }
+}
+
+run "a_broker_without_a_managed_log_carries_no_egress_proxy" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for line in ["QIP_GCP_ENDPOINT=", "qip-egress.service", "QIP_GCP_METADATA_SERVER"] :
+      !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], line)
+    ])
+    error_message = "A broker with no managed log has an outbound proxy it does not need."
   }
 }

@@ -796,6 +796,35 @@ resource "google_spanner_database" "positions" {
   deletion_protection = var.deletion_protection
 }
 
+# The event fabric's managed log (R12-OBS-9146, R12-FABRIC-7136 (a), ADR 0111):
+# the lease, batch and checkpoint tables `qip-fabricd` reads under
+# QIP_EVENT_FABRIC_MANAGED_LOG=spanner, in a database of their own on the same
+# instance as the ledger (decision 33.169: one instance shared by the ledger
+# database and the fabric lease/log database). A database of its own so the
+# lease's transactions never contend with the ledger's rows and the two can be
+# restored independently. The statements are the committed file's, split on the
+# semicolons that end them, so the DDL has one source and `qip-acceptance`
+# holds its tables to the ones the broker writes. The broker's service account
+# is granted on this database at the root, where that account exists.
+resource "google_spanner_database" "fabric_log" {
+  count = var.enable_spanner ? 1 : 0
+
+  project  = var.project_id
+  instance = google_spanner_instance.global[0].name
+  name     = "fabric_log"
+
+  ddl = [
+    for statement in split(";", file("${path.module}/../../../event-fabric/spanner.ddl")) :
+    trimspace(statement) if length(regexall("CREATE TABLE", statement)) > 0
+  ]
+
+  encryption_config {
+    kms_key_name = google_kms_crypto_key.records[0].id
+  }
+
+  deletion_protection = var.deletion_protection
+}
+
 # The ledger's scheduled backup (R12-LEDGER-8140, owner decision 33.173):
 # daily, incremental, kept seven days. Incremental because the instance is
 # Enterprise Plus, where Spanner admits it, and because each day's backup

@@ -430,6 +430,34 @@ variable "managed_log" {
   }
 }
 
+variable "egress_bootstrap" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    The one committed egress-proxy bootstrap (infrastructure/egress/envoy.yaml),
+    which the broker runs as a loopback Envoy unit beside qip-fabricd so its
+    plaintext client reaches Spanner over TLS (R12-OBS-9146, R12-FABRIC-7136
+    (c)). Required with `managed_log`: a broker that takes a Spanner lease and
+    has no path to Spanner is a machine that can only refuse to start.
+  EOT
+
+  validation {
+    condition     = var.egress_bootstrap == null ? true : (length(var.egress_bootstrap) > 1000 && strcontains(var.egress_bootstrap, "static_resources:") && !strcontains(var.egress_bootstrap, "QIP_EGRESS_BOOTSTRAP_EOF"))
+    error_message = "egress_bootstrap is the committed envoy.yaml: a static_resources bootstrap that does not contain its own heredoc terminator."
+  }
+}
+
+variable "egress_endpoint" {
+  type        = string
+  default     = null
+  description = "The proxy's `gcp` listener as the plaintext loopback address qip-fabricd is configured with (QIP_GCP_ENDPOINT), from the egress-proxy module's `endpoints`. Required with `managed_log`."
+
+  validation {
+    condition     = var.egress_endpoint == null ? true : can(regex("^http://127\\.0\\.0\\.1:[0-9]{4,5}$", var.egress_endpoint))
+    error_message = "egress_endpoint is http://127.0.0.1:<port>: the proxy is loopback only and qip-transport refuses https by name."
+  }
+}
+
 variable "identities" {
   description = <<-EOT
     The sha256 of each producer's bearer token, by identity (decision 33.331):
