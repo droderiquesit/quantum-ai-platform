@@ -49,17 +49,23 @@ therefore makes a pool that cannot build.
    cargo's source configuration read from the two remotes in the pool build.
 4. A pool that is unavailable stops the deployment and changes nothing at
    runtime: `deploy.yml` fails naming the pool and builds nothing on a runner.
-5. **The monthly ceiling is not stated here.** No record in the tree prices
-   the pool: it bills per build minute on an e2-standard-8 worker plus the
-   peering and the staging bucket, nothing standing. The owner states the
-   figure in this record before it is Accepted; `OWNER-FILLS-monthly-ceiling`
-   marks the place, and the deploy brief prices the line (decision 33.40).
+5. **The monthly ceiling** is the one decision 33.147 states: it is priced in
+   the deploy brief before the pool is enabled, and the pool is off by default
+   and bills per build minute with nothing standing. No figure is written
+   here because no committed record states one; the deploy brief's line for
+   33.147 is where it is stated, and enabling the pool in dev waits on it
+   (ruling 33.460).
+6. **Scope** (ruling 33.460): every build or test step that ships an artifact
+   or holds the deploy identity runs in the pool, and a runner build of it is
+   refused (`deploy.yml`'s refusal step, `build_pool_runner_refusal`). Pull
+   request tests on hosted runners build nothing that is shipped and are
+   outside this decision and the rows it serves.
 
 ## What it costs
 
 Build minutes only, while a build runs; the peered range (a /24 reserved in the
 Engineering VPC); and a staging bucket that ages its objects out after a week.
-No figure is asserted.
+No figure is asserted; the ceiling is the deploy brief's 33.147 line.
 
 ## What would make it wrong
 

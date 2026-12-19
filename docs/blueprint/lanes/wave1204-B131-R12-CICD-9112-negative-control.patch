@@ -79,10 +79,10 @@ index 4fa8efc..aba0e3f 100644
        #
 diff --git a/.github/workflows/negative-control.yml b/.github/workflows/negative-control.yml
 new file mode 100644
-index 0000000..b2b9032
+index 0000000..417d222
 --- /dev/null
 +++ b/.github/workflows/negative-control.yml
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,53 @@
 +# The refusal R12-CICD-9112 asks to see fire, run with no deploy identity.
 +#
 +# deploy.yml refuses to push an image when two builds of one commit differ.
@@ -126,6 +126,10 @@ index 0000000..b2b9032
 +          [ "$status" -eq 1 ] || { echo "::error::expected refusal status 1, got ${status}: ${out}" >&2; exit 1; }
 +          grep -qF "$a" <<<"$out" && grep -qF "$b" <<<"$out" \
 +            || { echo "::error::the refusal does not name both ids: ${out}" >&2; exit 1; }
++          # The record decision 33.69 asks for: the refusal, as the script
++          # printed it, in the run's summary, written only after the status
++          # and both ids were checked above.
++          { echo "second build refused (status ${status}): ${out}"; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 +          echo "refused as required: ${out}"
 +      - name: two equal image ids are admitted
 +        run: |
@@ -149,10 +153,10 @@ index 502218f..3078d97 100644
      );
 diff --git a/backend/crates/tests/qip-acceptance/tests/negative_control.rs b/backend/crates/tests/qip-acceptance/tests/negative_control.rs
 new file mode 100644
-index 0000000..45b7229
+index 0000000..7bd3958
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/negative_control.rs
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,308 @@
 +//! The second-build refusal, watched firing with no deploy identity
 +//! (R12-CICD-9112: "a second build fails the check").
 +//!
@@ -386,5 +390,78 @@ index 0000000..45b7229
 +    assert!(
 +        !permissive.status.success(),
 +        "the refusal step passed against a comparison that admits two different images"
++    );
++}
++
++/// The second build's id comes from the rebuild and the first's from the
++/// build, by two different tags. A comparison of an image with itself is
++/// always equal, so the step would pass whatever the rebuild produced and the
++/// whole refusal would be a text nobody reads: `second` must be inspected from
++/// `qip-reproducibility/<binary>:<sha>`, the tag the rebuild is given, and
++/// `first` from the tag the build was given.
++///
++/// Mutation: make `second` inspect the built tag, or `second="$first"`; or
++/// stop tagging the rebuild with its own name. Each fails.
++#[test]
++fn the_second_build_step_takes_first_from_the_built_tag_and_second_from_the_rebuild_tag() {
++    let deploy = qip_acceptance::read(".github/workflows/deploy.yml");
++    let body = step_run(&deploy, "a second build of the commit is the same image");
++    let inspect = |name: &str| -> String {
++        body.lines()
++            .find(|line| line.trim_start().starts_with(&format!("{name}=")))
++            .unwrap_or_else(|| panic!("the step assigns no `{name}`"))
++            .trim()
++            .to_string()
++    };
++    let first = inspect("first");
++    let second = inspect("second");
++    assert_eq!(
++        first,
++        "first=\"$(docker image inspect --format '{{.Id}}' \"${prefix}/${{ matrix.binary }}:${DEPLOY_SHA}\")\"",
++        "`first` is not the id of the built tag"
++    );
++    assert_eq!(
++        second,
++        "second=\"$(docker image inspect --format '{{.Id}}' \"qip-reproducibility/${{ matrix.binary }}:${DEPLOY_SHA}\")\"",
++        "`second` is not the id of the rebuild's own tag"
++    );
++    assert_ne!(first, second, "premise: the two inspections differ");
++    assert!(
++        body.contains("--tag \"qip-reproducibility/${{ matrix.binary }}:${DEPLOY_SHA}\""),
++        "the rebuild is not given the tag `second` reads"
++    );
++}
++
++/// What the workflow's job passes on is the refusal itself: the step takes the
++/// script's status and its output, requires status 1 and both ids named, and
++/// only then writes the refusal to the run summary and ends green. A step that
++/// ended green without those checks would record a refusal that never fired.
++///
++/// Mutation: drop the status check, either id check, or the summary line; or
++/// move the summary line before the checks. Each fails.
++#[test]
++fn the_refusal_step_ends_green_only_after_the_status_and_both_ids_are_checked_and_records_the_refusal()
++ {
++    let text = qip_acceptance::read(WORKFLOW);
++    let body = step_run(&text, "two different image ids are refused");
++    let at = |needle: &str| {
++        body.find(needle)
++            .unwrap_or_else(|| panic!("the refusal step lacks `{needle}`"))
++    };
++    let order = [
++        at("if out=\"$(.github/reproducibility/image-ids-agree.sh \"$a\" \"$b\""),
++        at("[ \"$status\" -eq 1 ]"),
++        at("grep -qF \"$a\""),
++        at("grep -qF \"$b\""),
++        at("second build refused (status ${status}): ${out}"),
++        at("echo \"refused as required: ${out}\""),
++    ];
++    assert!(
++        order.windows(2).all(|pair| pair[0] < pair[1]),
++        "the refusal step does not read status, ids, record and pass in that order: {order:?}"
++    );
++    assert!(
++        body.contains(">> \"${GITHUB_STEP_SUMMARY:-/dev/null}\""),
++        "the refusal is not written to the run summary"
 +    );
 +}

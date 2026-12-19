@@ -719,6 +719,7 @@ docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
 docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1789,10 +1790,11 @@ fails if one is missing here.
    and no narrowed query; CodeQL is not installed where this was written.
 8. The private build pool (decisions 33.40, 33.147, 33.287; rows R12-CICD-10045,
    R12-CICD-8008, R12-CICD-10160), in this order. The draft
-   `wave1204-B131-adr-private-build-pool.md` is read first: it names, as
-   `OWNER-FILLS-monthly-ceiling`, the figure no record states, and asks
-   whether Artifact Registry can mirror crates.io at all.
-   1. Number and accept the ADR draft, with the ceiling the owner states.
+   `wave1204-B131-adr-private-build-pool.md` is read first: its ceiling is the
+   deploy brief's decision 33.147 line (ruling 33.460), which must state the
+   figure before the flip, and it asks whether Artifact Registry can mirror
+   crates.io at all.
+   1. Number and accept the ADR draft, once the deploy brief states the 33.147 ceiling.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that passes `no_external_ip` and both remote names to
@@ -1813,6 +1815,12 @@ fails if one is missing here.
    7. Not done by any step above: turning private egress on. It waits on the
       two remote repositories existing, the build reading from them, and a
       tfvars line a person writes in a later reviewed patch.
+9. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch`
+   (decision 33.460; workflow sequence, after the 9112 patch): a deploy.yml step
+   that fails an image built on the runner while dev's tfvars require the
+   private pool, before the rebuild, push, scan, signature and attestation, and
+   the `build_pool_runner_refusal` suite. Apply it with step 8.3's flip, so
+   the refusal and the flag that makes it bite arrive together.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

@@ -343,7 +343,7 @@
      "The module refuses no_external_ip = true without pull_through_remotes (decision 33.40's own reading, restrictive; it only adds a refusal).",
      "Private egress is a separate root switch, false everywhere and set by no file, so applying the flip leaves the workers with public addresses. Derives from the module's own description of why true cannot build today.",
      "The remote repositories are named qip-<env>-docker-hub and qip-<env>-crates-io in the project and region; the owner may change the names in the egress patch before applying.",
-     "The ADR draft states no monthly ceiling and leaves OWNER-FILLS-monthly-ceiling: no record prices the pool (decision 33.40: to be priced in the deploy brief)."
+     "Ruling 33.460 replaced the ADR draft's placeholder with a pointer to decision 33.147's deploy-brief line; no figure is written because no committed record states one."
     ],
     "deploy_step": "accept the ADR draft with the owner's ceiling; apply the egress patch then the flip patch; infra.yml up for dev with the plan shown; dispatch deploy.yml on dev; Kargo promotes the digest",
     "post_deploy_check": "the images job logs 'built <binary> for <sha> in qip-dev-build'; a build submitted to the pool shows in `gcloud builds list --region us-east4`; after Kargo's promotion the freight digest equals the one built",
@@ -499,6 +499,78 @@
     {
      "run": "release_step_patches and provenance_notes on the clean tree",
      "result": "test result: ok. 68 passed; test result: ok. 5 passed"
+    }
+   ]
+  },
+  "round6_r99": {
+   "note": "Round 6, from the orchestrator's messages queued 11:01Z and 11:12Z (reader r99 on tree deda54515; rulings 33.454, 33.459, 33.460). The first message's two items are the r97 addendum already recorded. Done below: what could be verified without CodeQL, a cloud call or a build that changes every image's bytes. NOT done, with reasons, further down.",
+   "R12-CICD-7116": {
+    "claim": "POST-DEPLOY-CHECK (unchanged; see not_done)",
+    "built": [
+     "sast_mesh_source widened (33.459 follow-up): no identifier in the production text of any crate under backend/crates (comments and string literals skipped, matching case-insensitive) matches the secret-class rule, aliases (`as`) included as plain identifiers; no file under backend calls an old name. Doing it found three more names, all renamed: TrustedKey (qip-contracts, 15 files, a public-key type) -> BundleKey, in the 7116 patch because two uses are in apps/*/src; qip-kernel federation_stage `trusted` -> `re_derived` and qip-reasoning-engine `trusted_sources` -> `sources_in_good_standing`, in the tree.",
+     "the_scan_reads_an_alias_as_a_name_and_a_message_as_a_message: the scanner finds an alias to an old name, ignores a message and a comment, applies the rule's own exclusions and is case-insensitive.",
+     "deploy_gate_needs::the_deploys_images_job_needs_the_simulation_gate_and_the_gate_job_runs_the_simulation_suites (tree): the row's own acceptance as a named test; removing `simulation-gate` or `gate` from the images job's needs, or a simulation suite from the gate job, fails it."
+    ],
+    "mutations": [
+     {
+      "change": "fourth file (qip-edge lib.rs) gains an old-named constructor / an alias to a secret-class name / a CamelCase type with the word",
+      "failed": "no_production_identifier_and_no_caller_carries_a_secret_class_name",
+      "restored": true
+     },
+     {
+      "change": "scanner reads string literals as code / drops case-insensitive matching / reads comments as code",
+      "failed": "the_scan_reads_an_alias_as_a_name_and_a_message_as_a_message",
+      "restored": true
+     },
+     {
+      "change": "images job stops needing simulation-gate / needing gate / the gate job loses a simulation suite",
+      "failed": "deploy_gate_needs, one test",
+      "restored": true
+     }
+    ],
+    "not_done": "33.459's first and third demands: break the flow itself so nothing derived from MeshLink's secret material reaches a log or format sink, and lower scripts/sast-baseline.json for qip-edge/src/mesh.rs (1), qip-api/tests/mesh.rs (5) and qip-mesh/src/spine.rs (1). Both need a CodeQL run: this lane cannot see which flow a code change breaks, and a baseline lowered without one either proves nothing or turns main's SAST job red at release. What exists is the removal of every name the rule reads as a source in this workspace; whether that clears the alert, and which baseline numbers can drop, is the first hosted `sast / Analyze (rust)` run's to say. A flow-breaking change would be a redesign of what MeshLink's accessors hand the DecisionLoop's log lines, which I would not make blind."
+   },
+   "R12-CICD-9112": {
+    "claim": "DEPLOY-READY (unchanged)",
+    "built": [
+     "scripts/post-deploy/promoted-digest-equals-built.sh STAGES_JSON BUILT_DIGESTS: reads `kubectl get stages -o json` (.status.freightHistory[0].items[].images[], the shape the committed Kargo CRD states) and the digests deploy.yml built, exits 1 on any differing digest, on an image promoted that no build recorded, and when no Stage has been promoted to; exits 2 on unreadable or malformed input. promoted_digest (2 tests) run it with a matching case and a differing case that must exit 1; 5 mutations each failed.",
+     "negative_control::the_second_build_step_takes_first_from_the_built_tag_and_second_from_the_rebuild_tag (pins both docker image inspect lines and the rebuild's own tag; mutations: second inspects the built tag, second=$first, rebuild tag renamed; each failed).",
+     "negative_control::the_refusal_step_ends_green_only_after_the_status_and_both_ids_are_checked_and_records_the_refusal: the workflow's refusal step reads status, both ids, then writes `second build refused (status N): <output>` to the run summary, then ends green, in that order (mutations: status check dropped, second id check dropped, summary line dropped; each failed). negative_control is 7 tests."
+    ],
+    "not_done": "The verifier has not been run against a real cluster: no lane calls a cloud API. Its input shape is the CRD's, read from the committed install manifest."
+   },
+   "R12-CICD-10045": {
+    "claim": "DEPLOY-READY (unchanged)",
+    "built": [
+     "Patch wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after 9112): deploy.yml step `refuse a runner build while the private pool is required`, run when the identity step says the pool is required and the build's `where` is not `pool`, before the rebuild, push, scan, signature and attestation; build_pool_runner_refusal pins its condition, its failing exit, the single writes of where=pool and where=runner (pool branch exits before the runner path) and its place before the rebuild steps; 4 mutations (step renamed away, condition never fires, pool branch labelled runner, step exits 0) each failed.",
+     "ADR draft: the OWNER-FILLS placeholder replaced by a pointer to decision 33.147's deploy-brief line (ruling 33.460), and the scope stated: every build or test step that ships an artifact or holds the deploy identity runs in the pool and a runner build of it is refused; pull request tests on hosted runners are outside the row."
+    ],
+    "not_done": "33.460's other two demands: (a) Terraform for the two Artifact Registry remote repositories with a tftest each, and a verification that crates.io is a supported remote type (or the substitute named); (b) the build reading from the remotes (infrastructure/cloudbuild/build-image.yaml, infrastructure/docker/Dockerfile) with a test that fails on docker.io or index.crates.io. I did not read Google's documentation on whether Artifact Registry mirrors crates.io, and I will not write a module for a repository type I cannot show exists. Changing the Dockerfile's base reference and cargo's source changes every build's bytes and the reproducibility proof the images job depends on, and nothing here can run a build to show the same id comes out. The remedy is a decision on the crates.io mirror first, then those two changes with a measurement. R12-CICD-8008 and R12-CICD-10160 stay STILL-PARTIAL (release acts), as instructed."
+   },
+   "gates": [
+    {
+     "run": "cargo fmt --all --check",
+     "result": "exit 0, no output"
+    },
+    {
+     "run": "cargo clippy --locked --workspace --all-targets -- -D warnings, every patch stacked (fourteen with 9083)",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 54.14s, no warnings (it first refused three expect() calls in promoted_digest.rs; fixed)"
+    },
+    {
+     "run": "26 acceptance suites stacked (pipeline_scripts provenance_notes deploy_provenance negative_control sast_mesh_source build_pool_guard build_pool_flip build_pool_runner_refusal promoted_digest deploy_gate_needs infrastructure gitops branch_rules prod_guard action_pins workload_identity cicd_governance security_controls egress event_fabric_schema_lock fuzz_gate pipeline_waivers cicd_102_attestation_check terraform_contract terraform_plan architecture_memory_index), plus post_deploy_scripts, documentation, blueprint_rules in the tree",
+     "result": "26 of 26 `test result: ok`; post_deploy_scripts 13, documentation 29, blueprint_rules 3 passed"
+    },
+    {
+     "run": "release_step_patches (tree, the new patch on the sequence)",
+     "result": "test result: ok. 68 passed; 0 failed"
+    },
+    {
+     "run": "qip-kernel, qip-reasoning-engine lib tests after the two renames; qip-contracts, qip-transport, qip-edge tests after TrustedKey -> BundleKey",
+     "result": "ok: 577 and 114 passed (kernel, reasoning), 17, 2, 3, 3 passed (contracts, transport kms, edge model_release, trust_bundle)"
+    },
+    {
+     "run": "node --test scripts/agent-lanes.test.mjs with 9083 applied without the release command",
+     "result": "1 failure, `the committed lane manifest names every lane that merged since the previous manifest`, which is what an unapplied release command leaves; release_step_patches runs the whole chain with the command and passes"
     }
    ]
   }
@@ -825,6 +897,7 @@
    "release_step_acts": [
     "accept the ADR draft wave1204-B131-adr-private-build-pool.md with the owner's stated monthly ceiling",
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+    "apply wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after the 9112 patch) with the flip",
     "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest"
    ],
    "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
