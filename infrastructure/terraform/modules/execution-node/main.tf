@@ -577,6 +577,7 @@ resource "google_compute_instance_template" "node" {
       cas_certificate_template   = var.workload_certificates.certificate_template
       cas_lifetime_secs          = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
+      strategy_plan_base64       = base64encode(var.strategy_plan_content)
       fencing_lease_path         = var.fencing_lease_path
       node_role                  = "primary"
       node_name                  = "${local.name}-primary"
@@ -1166,6 +1167,7 @@ resource "google_compute_instance_template" "standby" {
       cas_certificate_template   = var.workload_certificates.certificate_template
       cas_lifetime_secs          = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
+      strategy_plan_base64       = base64encode(var.strategy_plan_content)
       fencing_lease_path         = var.fencing_lease_path
       node_role                  = "standby"
       node_name                  = "${local.name}-standby"

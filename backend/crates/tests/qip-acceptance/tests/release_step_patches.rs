@@ -9595,6 +9595,93 @@ fn the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applie
     );
 }
 
+/// R12-LEDGER-5018 (decision 33.473): the ledger's second-stream consumer
+/// applies after the six ledger apps patches, in the register order, and
+/// leaves a config that reads the operations stream as a pair, a worker set
+/// opened as the P2 class, and the chain test that follows a funding from the
+/// shipper to the ledger's books.
+///
+/// Mutation: drop B27 from the sequence and the patch no longer applies (its
+/// hunks are written on the tree B27 leaves); remove the test file from the
+/// patch and the last assertion fails.
+#[test]
+fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_register_order() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+        "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
+    ]);
+    let config = release.read("backend/crates/apps/qip-ledgerd/src/config.rs");
+    assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_STREAM"));
+    assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS"));
+    let consumer = release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs");
+    assert!(consumer.contains("OPERATIONS_BINDINGS") && consumer.contains("fn with_class"));
+    let lib = release.read("backend/crates/apps/qip-ledgerd/src/lib.rs");
+    assert!(
+        lib.contains(".with_class(qip_events::event_fabric::policy::QosClass::P2MarketJournal)")
+    );
+    assert!(
+        release
+            .read("backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs")
+            .contains("fn the_desks_funding_rides_the_operations_stream_and_the_ledger_books_it_from_there"),
+        "the patch lost the chain test that follows a funding to the ledger's books"
+    );
+}
+
+/// R12-LEDGER-5014, decisions 33.191, 33.203 and 33.487: after the node-enable
+/// patch, the node patch gives dev's node the committed paper plan and
+/// `marketable` pricing, the plan file it names is the committed one, and that
+/// plan loads through the node's own parser as one strategy on one subject.
+/// Without them the node deploys no strategy, places nothing, and the lineage
+/// check has nothing to read (reader r105).
+///
+/// Mutation: set `default_pricing` back to "" in the patch and the pricing
+/// assertion fails; point `strategy_plan_source` at a file that does not exist
+/// and the source assertion fails; give the plan a second strategy and the
+/// loads-as-one assertion fails.
+#[test]
+fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let value = |name: &str| -> String {
+        dev.lines()
+            .find_map(|line| {
+                let line = line.trim_start();
+                let rest = line.strip_prefix(name)?;
+                let rest = rest.trim_start().strip_prefix('=')?;
+                Some(rest.trim().trim_matches('"').to_string())
+            })
+            .unwrap_or_else(|| panic!("dev's tfvars sets no {name}"))
+    };
+    assert_eq!(value("default_pricing"), "marketable");
+    let path = value("strategy_plan_path");
+    assert!(
+        path.starts_with('/') && path.ends_with(".json"),
+        "the node reads its plan from {path}"
+    );
+    let source = value("strategy_plan_source");
+    let bytes = release.read(&source);
+    let plan = qip_edge_node::strategies::StrategyPlan::from_bytes(bytes.as_bytes())
+        .unwrap_or_else(|error| panic!("the committed plan does not load: {error:?}"));
+    assert_eq!(
+        plan.strategies.len(),
+        1,
+        "the paper plan is one strategy (decision 33.191)"
+    );
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables.contains("strategy_plan_source = optional(string, \"\")"),
+        "the root accepts no source attribute for the plan"
+    );
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,
@@ -10764,7 +10851,24 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
     const ROLE_MODEL: &str =
         "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
-    let release = Scratch::applying(&[LANE_MANIFEST, ROLE_MODEL]);
+    // The patch changes `agent-boundary.yml` and is on the workflow sequence
+    // right after the credential-workflows patch, so the chain is the sequence
+    // through it: every patch that edits the guard's test file before it.
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == ROLE_MODEL)
+        .expect("the role-and-model patch is on the workflow sequence");
+    assert!(
+        sequence
+            .iter()
+            .position(|patch| patch == LANE_MANIFEST)
+            .unwrap()
+            < at,
+        "the lane-manifest patch is listed after the role-and-model patch"
+    );
+    let chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    let release = Scratch::applying(&chain);
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
         guard.contains("carry no Agent-Role trailer")
@@ -10799,6 +10903,15 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         model("security-engineer"),
         reviewer,
         "the two reviewing roles pin different models"
+    );
+    // The pull-request guard's workflow gives the guard the definitions: the
+    // checkout and the flag (`agent_boundary_agents` holds this on the applied
+    // tree; here the chain leaves both).
+    let boundary = release.read(".github/workflows/agent-boundary.yml");
+    assert!(
+        boundary.contains("            .claude/agents\n")
+            && boundary.contains("--agents .claude/agents"),
+        "the chain leaves agent-boundary.yml without the definitions or the flag"
     );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");
@@ -11047,4 +11160,337 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
             "harness lacks {run}"
         );
     }
+}
+
+/// R12-SEC-10157: the sandbox workflow the release leaves passes the guard's own
+/// sandbox rule. The compromise-drill patch moved the lane's confinement into
+/// `as-lane.sh` and left `agent-sandbox.yml` without the `--no-new-privs` and
+/// `--regid` lines the rule reads, so the guard's test of the committed sandbox
+/// workflow went red on a landed tree, with nothing here to say so. The chain
+/// is the workflow sequence up to the drill patch, the held crate that creates
+/// the wrapper, and the drill patch; the rule is the guard's own
+/// (`judgeSandboxWorkflow`), run by node on the workflow the chain leaves.
+///
+/// Mutation: in the drill patch, drop `--no-new-privs` from the exported
+/// `AS_LANE_CONFINEMENT`; or drop the `lane_gid` assignment (and with it the
+/// `--regid=$lane_gid` text). Each makes the rule report a problem.
+#[test]
+fn the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule() {
+    const HELD: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch";
+    const DRILL: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch";
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == DRILL)
+        .expect("the drill patch is on the workflow sequence");
+    let mut chain: Vec<&str> = sequence[..at].iter().map(String::as_str).collect();
+    chain.push(HELD);
+    chain.push(DRILL);
+    let release = Scratch::applying(&chain);
+    let workflow = release.dir.join(".github/workflows/agent-sandbox.yml");
+    assert!(
+        workflow.is_file(),
+        "premise: the chain leaves agent-sandbox.yml"
+    );
+    let guard = repository_root().join("scripts/agent-guard.mjs");
+    // The guard's own command for the rule: `sandbox <workflow>` exits 0 when the
+    // workflow passes and prints each problem otherwise.
+    let out = std::process::Command::new("node")
+        .arg(&guard)
+        .arg("sandbox")
+        .arg(&workflow)
+        .output()
+        .expect("node runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success(),
+        "the sandbox workflow the release leaves fails the guard's sandbox rule: {said}"
+    );
+}
+
+// --- Lane B25's qip-api patches (R12-LEDGER-5010, R12-GOV-6125, R12-RISK-4116,
+// --- R12-CAPITAL-9047, R12-EXEC-1067, R12-RISK-4096): the order they apply in
+// --- and what the guard suite says after them.
+
+/// The patches in the order the release step applies them. The api_boundary
+/// reviews come after the patches that add what they review (1 to 5; the books
+/// producer, 6, adds nothing the boundary reviews), and the quote-gate fixture
+/// last, because it edits a test in the same `main.rs` the earlier patches add
+/// to.
+const B25_API_CHAIN: [&str; 8] = [
+    "docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch",
+];
+
+/// The eight chain, in order, and what each later one rests on. The
+/// api_boundary reviews name every route, mutator and `&mut Platform` handoff
+/// the earlier patches add, and the quote-gate fixture is the call the gate
+/// needs in the one test the catalogue admits an order in. A chain that
+/// applied and left api_boundary red, which this chain did until patch 7
+/// existed, is not a chain.
+///
+/// Mutations: drop patch 7 (the reviews the chain's own code needs are
+/// missing) and put the fixture patch before the reviews (the order assertion)
+/// each fail it; swapping 7 with 6 does not, because 6 adds nothing reviewed.
+#[test]
+fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_they_add() {
+    let release = Scratch::applying(&B25_API_CHAIN);
+    let boundary = release.read("backend/crates/tests/qip-acceptance/tests/api_boundary.rs");
+    let routes = release.read("backend/crates/apps/qip-api/src/routes.rs");
+    let main = release.read("backend/crates/apps/qip-api/src/main.rs");
+    // What the earlier patches add, read from the patched sources themselves...
+    for (source, name, what) in [
+        (&routes, "fund_user_as", "the funding mutator"),
+        (
+            &routes,
+            "record_operator_nonce_spent",
+            "the spent-nonce mutator",
+        ),
+        (&main, "declare_treasury", "the treasury mutator"),
+        (
+            &main,
+            "set_joint_tail_reserve_applied",
+            "the roots' reserve mutator",
+        ),
+        (
+            &main,
+            "fn apply_treasury_declaration(",
+            "the treasury start-up step",
+        ),
+        (&routes, "fn attest(", "the attested-presence check"),
+    ] {
+        assert!(
+            source.contains(name),
+            "premise: the chain no longer adds {what} ({name})"
+        );
+    }
+    // ...and each is reviewed in the guard suite the same chain leaves.
+    for reviewed in [
+        "\"/ledger/users/:user/funding\"",
+        "\"fund_user_as\"",
+        "\"record_operator_nonce_spent\"",
+        "\"declare_treasury\"",
+        "\"set_joint_tail_reserve_applied\"",
+        "\"apply_treasury_declaration\"",
+        "\"apply_treasury_declaration_from\"",
+        "\"attest\"",
+    ] {
+        assert!(
+            boundary.contains(reviewed),
+            "api_boundary after the chain does not review {reviewed}"
+        );
+    }
+    // The fixture patch is the last: it seeds the observed close the quote gate
+    // needs in the catalogued-universe test, in the file the earlier patches
+    // also edited.
+    assert!(
+        main.contains("platform.observe_close(first.object_id.as_str(), first.price, now);"),
+        "the chain's last patch did not seed the observed close"
+    );
+    // Order matters: the patches that add what api_boundary reviews come
+    // before the reviews, and the fixture is last.
+    let position = |needle: &str| {
+        B25_API_CHAIN
+            .iter()
+            .position(|patch| patch.contains(needle))
+            .expect("the patch is in the chain")
+    };
+    for earlier in [
+        "LEDGER-5010",
+        "GOV-6125-spent-nonce",
+        "RISK-4116-joint-tail",
+        "CAPITAL-9047",
+    ] {
+        assert!(
+            position(earlier) < position("api-boundary-reviews"),
+            "{earlier} must apply before the api_boundary reviews"
+        );
+    }
+    assert!(
+        position("api-boundary-reviews") < position("quote-gate-fixture"),
+        "the quote-gate fixture is the last patch of the chain"
+    );
+}
+
+// --- R12-EXEC-1169 (decision 33.112): the factory plan dev mounts, against the
+// --- committed catalogue.
+
+/// What the patched dev configuration does with a buy on the product its
+/// factory plan creates: the plan the tfvars name after `mount_patch`, loaded
+/// against the committed catalogue, a buy filled by the simulated venue, and
+/// what the Market Factory then holds.
+struct FactoryTrade {
+    product: String,
+    seeded: qip_core::Decimal,
+    left: Option<qip_core::Decimal>,
+    debits: usize,
+    refusal: Option<String>,
+}
+
+/// Install the plan `plan_text` over the committed catalogue and buy
+/// `shares` of the product its one market names. `plan_text` is the plan as
+/// the patched dev configuration mounts it, or a copy of it with the product
+/// renamed, which is how the test proves the universe gate is what admits the
+/// order.
+fn trade_the_factory_product(plan_text: &str, catalogue_text: &str) -> FactoryTrade {
+    use qip_core::{Context, Decimal, ObjectId, dec};
+    use qip_events::Topic;
+    use qip_execution_engine::market_creation::FactoryAction;
+    use qip_kernel::breadth::BreadthPlan;
+    use qip_kernel::market_factory_stage::MarketFactoryRecorded;
+    use qip_kernel::{Platform, PlatformConfig};
+    use qip_observability::Telemetry;
+    use qip_risk::limits::LimitSet;
+    use qip_streaming::envelope::StreamEnvelope;
+    let now = qip_core::Timestamp::from_civil(2026, 9, 2);
+    let catalogue =
+        qip_financial::catalogue::load(catalogue_text, now).expect("the catalogue loads");
+    let plan = BreadthPlan::from_json(plan_text).expect("the plan parses");
+    let section = plan
+        .market_factory
+        .as_ref()
+        .expect("the plan has a factory");
+    assert_eq!(section.markets.len(), 1, "exactly one market");
+    let market = &section.markets[0];
+    assert_eq!(
+        market.venue, "simulated-venue",
+        "exactly the simulated venue"
+    );
+    let product = market.product.clone();
+    let seeded = market.inventory;
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(now, config.seed);
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        catalogue.universe,
+        LimitSet::conservative_default(),
+    )
+    .expect("the platform assembles over the committed catalogue");
+    for _ in 0..3 {
+        platform.run_cycle(now);
+    }
+    platform
+        .install_breadth_deferring_factory(&plan, now)
+        .expect("the plan installs");
+    let price = Decimal::from_int(100);
+    platform.observe_close(&product, price, now);
+    let order = platform.order_from(
+        ObjectId::from_string(product.clone()),
+        qip_execution_engine::order::Side::Buy,
+        dec!("10"),
+        price,
+        "prop-factory",
+        vec!["hyp-factory".to_string()],
+        now,
+    );
+    let refusal = platform
+        .submit_order(order, now)
+        .err()
+        .map(|error| error.message().to_string());
+    let left = platform
+        .market_factory()
+        .and_then(|stage| stage.factory().market(&product))
+        .map(|market| market.inventory);
+    let debits = platform
+        .event_log()
+        .by_topic(Topic::ComplianceEvaluated)
+        .into_iter()
+        .filter_map(|event| {
+            StreamEnvelope::from_frame(event)
+                .ok()?
+                .decode::<MarketFactoryRecorded>()
+                .ok()
+        })
+        .filter(|decoded| decoded.body.record.action == FactoryAction::Debited)
+        .count();
+    FactoryTrade {
+        product,
+        seeded,
+        left,
+        debits,
+        refusal,
+    }
+}
+
+/// R12-EXEC-1169 / R12-EXEC-5080 slice 3 on the patched dev configuration: the
+/// plan the tfvars name once the mount patch lands creates exactly one market
+/// on the simulated venue, in a product the committed catalogue already lists,
+/// and a buy filled on it reaches the factory's router (`route_fills`): the
+/// inventory falls by what filled and the log holds the debit. Decision 33.112:
+/// the plan's product is drawn from already-listed instruments and the plan
+/// lands only through the release patch.
+///
+/// Mutation, which is the second half of this test: the same plan with its
+/// product renamed to an instrument the catalogue does not list is refused at
+/// the universe gate, so nothing reaches the router.
+#[test]
+fn a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills() {
+    const PLAN: &str = "data/breadth/dev-commerce-and-factory-paper.json";
+    let release = Scratch::applying(&[FACTORY_MOUNT]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars
+            .lines()
+            .map(code)
+            .any(|l| l == format!("deepbrain_breadth_plan_file = \"{PLAN}\"")),
+        "premise: the patched dev tfvars name the factory plan"
+    );
+    let plan = release.read(PLAN);
+    let catalogue = release.read("data/datasets/universe.json");
+    assert!(
+        qip_acceptance::read("data/datasets/universe.json") == catalogue,
+        "premise: the catalogue is the committed one"
+    );
+    let trade = trade_the_factory_product(&plan, &catalogue);
+    assert!(
+        catalogue.contains(&trade.product),
+        "the plan's product {} is not an instrument the committed catalogue lists",
+        trade.product
+    );
+    assert_eq!(
+        trade.refusal, None,
+        "the buy on the listed product was refused"
+    );
+    let left = trade.left.expect("the market is installed");
+    assert!(
+        left < trade.seeded,
+        "a filled buy did not reach route_fills: the inventory is {left} of {}",
+        trade.seeded
+    );
+    assert!(
+        trade.debits >= 1,
+        "the log holds no Debited record for the fill"
+    );
+
+    // The same plan naming an instrument nobody lists: the universe gate
+    // refuses the order, and nothing is debited.
+    let unlisted = "OBJ0000000000000000UNLST";
+    assert!(
+        !catalogue.contains(unlisted),
+        "premise: the stand-in is not in the committed catalogue"
+    );
+    let renamed = plan.replace(&trade.product, unlisted);
+    let control = trade_the_factory_product(&renamed, &catalogue);
+    let refusal = control.refusal.expect("an unlisted product was admitted");
+    assert!(
+        refusal.contains("not in the universe"),
+        "the order on an unlisted product was refused at some other gate: {refusal}"
+    );
+    assert_eq!(
+        control.left,
+        Some(control.seeded),
+        "an order the universe refused debited the inventory"
+    );
 }

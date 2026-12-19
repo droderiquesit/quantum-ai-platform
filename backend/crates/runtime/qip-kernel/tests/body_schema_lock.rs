@@ -23,14 +23,17 @@
 //! absent, so without the second sample a field renamed inside one of them
 //! changed the sealed bytes of every cycle that scored a thesis or priced a
 //! declined path, and no lock saw it. A fourth sample fills `horizon_arming`,
-//! `pre_positioning`, `second_order` and `solver_routing`. The sub-journals
-//! still not locked here, and that is stated rather than implied, are
-//! `experience`, `risk_discovery`, `self_model` and the optimisation engine's
-//! `compute` decision inside `solver_routing`; the other hash-chained
-//! `EventBody` types in the kernel are unlocked too.
+//! `pre_positioning`, `second_order` and `solver_routing`, and a fifth fills
+//! `experience`, `risk_discovery` and `self_model`. Still not locked here, and
+//! that is stated rather than implied: the optimisation engine's `compute`
+//! decision inside `solver_routing`, and the other hash-chained `EventBody`
+//! types in the kernel.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
+use qip_ai::memory::{ExperienceReport, RegimeExperience};
+use qip_capital::exposure::CrowdedPosition;
 use qip_capital::ledger::{UserId, UserShare};
+use qip_contracts::degradation::{Capability, Freshness};
 use qip_contracts::signal::StrategyId;
 use qip_core::Currency;
 use qip_core::ids::{ObjectId, OrderId};
@@ -41,13 +44,17 @@ use qip_execution_engine::order::Side;
 use qip_kernel::attribution::AttributionRecorded;
 use qip_kernel::central::horizon::HorizonArming;
 use qip_kernel::central::structure::FamilyStructureJournal;
+use qip_kernel::cycle::{EmergingRisk, ExposureFinding, RiskDiscovery};
+use qip_kernel::platform::SelfModelJournal;
 use qip_kernel::platform::{
     BookingBasis, CalibrationJournal, CellDeclinedScore, CounterfactualJournal, CycleJournalEntry,
     DeclinedScore, FillBooked, FillScore, LedgerEntry, RuleReading, SecondOrderDriver,
     SecondOrderJournal, SensedRef, SolverRoutingJournal, StrategyReviewJournal,
 };
 use qip_kernel::pre_positioning::PrePositioningJournal;
+use qip_kernel::risk_pca::PrincipalRisk;
 use qip_kernel::rule_review::RuleReviewJournal;
+use qip_learning_engine::self_model::{OperationalHealth, UncertaintyReading};
 use qip_lifecycle::horizon::{HorizonBucket, HorizonStanding};
 use qip_optimization_engine::QuantumDispatch;
 use qip_twin::counterfactual::EstimationMethod;
@@ -120,6 +127,11 @@ const LOCKED: &[(&str, u32, &str)] = &[
         "CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing",
         3,
         "85da8a7a3f483009b6b4f422268298633668338ad2b414b3966e02ec64f5326b",
+    ),
+    (
+        "CycleJournalEntry/experience+risk_discovery+self_model",
+        3,
+        "339a07d3f608518cd174a51bdb6bf4cb0718f02f39e8fcc33d152bd00d9ec6dd",
     ),
 ];
 
@@ -483,6 +495,87 @@ fn cycle_journal_computed() -> CycleJournalEntry {
     }
 }
 
+/// `experience`, `risk_discovery` and `self_model` filled, every collection
+/// inside them non-empty, every optional field present, and the self model's
+/// uncertainty map holding both a reading and an absent one (a withdrawn
+/// reading is the other half of its shape).
+fn cycle_journal_judgement() -> CycleJournalEntry {
+    let exposure = || ExposureFinding {
+        exposure: "market".to_string(),
+        figure: Some(0.2),
+        bound: Some(0.3),
+        verdict: "within".to_string(),
+        detail: "a detail".to_string(),
+    };
+    CycleJournalEntry {
+        experience: Some(ExperienceReport {
+            regimes: BTreeMap::from([(
+                "calm".to_string(),
+                RegimeExperience {
+                    episodes: 4,
+                    traded: 2,
+                    last_seen: at(),
+                },
+            )]),
+            blind_spots: BTreeSet::from(["crisis".to_string()]),
+            unknown: BTreeSet::from(["mystery".to_string()]),
+            episodes_examined: 4,
+        }),
+        risk_discovery: Some(RiskDiscovery {
+            crowded: vec![CrowdedPosition {
+                instrument: "ACME".to_string(),
+                cells: vec!["newyork-1".to_string()],
+                net: Decimal::from_int(3),
+                gross: Decimal::from_int(5),
+                share_of_gross: 0.4,
+                cells_disagree: true,
+            }],
+            factor: Some(BTreeMap::from([(
+                "value".to_string(),
+                Decimal::from_int(1),
+            )])),
+            causal_drivers: Some(BTreeMap::from([(
+                "rates".to_string(),
+                Decimal::from_int(2),
+            )])),
+            emerging: vec![EmergingRisk {
+                axis: "sector".to_string(),
+                bucket: "energy".to_string(),
+                previous: Some(Decimal::from_int(1)),
+                current: Decimal::from_int(2),
+            }],
+            market_exposure: vec![exposure()],
+            principal: Some(PrincipalRisk {
+                model_id: "pca-1".to_string(),
+                window: 60,
+                loadings: BTreeMap::from([("ACME".to_string(), 0.5)]),
+                variance_share: 0.6,
+                unmodelled: vec!["BETA".to_string()],
+            }),
+            counterparty_exposure: vec![exposure()],
+        }),
+        self_model: Some(SelfModelJournal {
+            uncertainty: BTreeMap::from([
+                (
+                    "calm".to_string(),
+                    Some(UncertaintyReading {
+                        resolved: 12,
+                        prior_share: 0.4,
+                        below_minimum_sample: false,
+                    }),
+                ),
+                ("withdrawn".to_string(), None),
+            ]),
+            health: Some(OperationalHealth {
+                observed_at: at(),
+                halted: false,
+                degraded: BTreeMap::from([(Capability::Feed, Freshness::Stale)]),
+            }),
+        }),
+        ..cycle_journal()
+    }
+}
+
 fn computed() -> Vec<(&'static str, u32, String)> {
     vec![
         ("FillBooked", FillBooked::SCHEMA_VERSION, id_of(&fill())),
@@ -518,6 +611,11 @@ fn computed() -> Vec<(&'static str, u32, String)> {
             "CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing",
             CycleJournalEntry::SCHEMA_VERSION,
             id_of(&cycle_journal_computed()),
+        ),
+        (
+            "CycleJournalEntry/experience+risk_discovery+self_model",
+            CycleJournalEntry::SCHEMA_VERSION,
+            id_of(&cycle_journal_judgement()),
         ),
     ])
     .collect()

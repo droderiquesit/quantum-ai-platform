@@ -264,16 +264,23 @@ variable "sustained_peak_bytes_per_second" {
   # three brokers share and a lone survivor cannot carry, and 33.479 withdrew
   # that. Adding brokers buys availability and leaders, not throughput
   # headroom; throughput headroom is bought with journal throughput. Three
-  # brokers are not required. A count of zero while the catalogue declares
-  # streams (a positive peak) is refused, and so is a peak of zero, which
-  # would read as unlimited headroom.
+  # brokers are not required. A peak of zero is refused, because it would
+  # read as unlimited headroom.
+  #
+  # Zero brokers are refused by broker_internal_addresses' own validation,
+  # not here. This condition once also required a non-empty address list,
+  # and reader r105 showed that clause could never fire: Terraform skips a
+  # validation whose other variable is itself invalid, so an empty list
+  # reports only its own refusal and this check is never evaluated. A
+  # clause that cannot fire reads as protection and is not, so it is gone;
+  # the run no_broker_with_a_declared_catalogue_is_refused holds the empty
+  # list's refusal.
   validation {
     condition = (
-      length(var.broker_internal_addresses) > 0
-      && var.sustained_peak_bytes_per_second > 0
+      var.sustained_peak_bytes_per_second > 0
       && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576
     )
-    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, so one surviving broker could not carry it after a zone loss during maintenance; or the peak is not positive; or no broker is declared while the catalogue declares streams (decisions 33.137, 33.479). Raise the journal throughput or lower the peak: more brokers do not raise this ceiling."
+    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, so one surviving broker could not carry it after a zone loss during maintenance; or the peak is not positive (decisions 33.137, 33.479). Raise the journal throughput or lower the peak: more brokers do not raise this ceiling."
   }
 }
 

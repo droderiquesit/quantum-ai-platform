@@ -854,5 +854,51 @@
       "5_post_deploy_commerce_receipt": "depends on c"
     },
     "gates": "fmt 0; clippy workspace -D warnings 0 warnings; qip-acceptance+qip-desk-ship+qip-streaming: 272 binaries 1909 passed 1 failed; the failure fabric_log_grant::the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch also holds on the integration tip (its test expects egress_bootstrap = file(.../envoy.yaml), integration fabric.tf has module.egress_proxy.bootstrap), not touched by this lane"
+  },
+  "round11": {
+    "decisions": [
+      "33.473",
+      "33.475",
+      "33.476"
+    ],
+    "done": {
+      "c_second_shipper": "qip-desk-ship operations producer on desk-operations (in tree), operations_batch (kernel), DESK_OPERATION_RECORDED (events), identity desk-operations-<service>, ledger consume grant in fragment",
+      "c_ledgerd_consumer": "patch wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch (config pair, second worker set P2, status map, decoder, chain test vertical_slice_operations_stream)"
+    },
+    "mutations_fired": [
+      "shipper operations route off: chain test fails 'no operation reached the desk-operations stream'",
+      "ledger operations workers off: chain test times out, workers {} ",
+      "decode_batch binding selection fixed to P1: decoder test fails",
+      "P2 refuse arm off: decoder test fails",
+      "config stray count / duplicate stream: config test fails",
+      "shipper workload None / grant check skipped / route built for every catalogue: operations_producer tests fail",
+      "operations_batch built with P1 class: kernel test fails",
+      "B27 dropped from patch sequence: release_step test fails"
+    ],
+    "not_claimed": [
+      "removing with_class from the ledger's operations workers survives the end-to-end test: the ledger trusts its own context class, so the P1 context still books a P2 stream's operations; decode-level test holds the binding selection instead"
+    ],
+    "open": [
+      "shipper needs a bearer token the Terraform wiring does not issue (see release-step round 11)",
+      "e: R12-SEC-8100 fabricd peer-accounts apps patch and module rows",
+      "item 5 commerce-receipt post-deploy check"
+    ]
+  },
+  "round12": {
+    "decisions": [
+      "33.485",
+      "33.487"
+    ],
+    "done": [
+      "rename to QIP_DESK_SHIP_CATALOGUE_PATH (head 3139b739)",
+      "module strategy_plan_content + root strategy_plan_source (try-guarded)",
+      "features.rs: committed plan fills under marketable on SimulatedFeed; mutations: rest-at-mid pricing, no offer, zero size",
+      "protected patch node-plan-pricing + release_step test; mutations: pricing emptied, source absent"
+    ],
+    "not_done": [
+      "lineage-check exit 3 only when node had an input (needs statement of the input)",
+      "inline-model plan of 33.191 not committed (slice fixture used)"
+    ],
+    "terraform": "not run by this lane; three new runs in modules/execution-node/tests/deployment.tftest.hcl"
   }
 }

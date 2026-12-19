@@ -7,19 +7,21 @@
 mock_provider "google" {}
 
 variables {
-  project_id                      = "test-project"
-  region                          = "us-central1"
-  enabled                         = true
-  network_id                      = "projects/test-project/global/networks/default"
-  subnet_id                       = "projects/test-project/regions/us-central1/subnetworks/default"
-  machine_type                    = "c4-standard-4"
-  boot_image                      = "projects/test-project/global/images/qip-broker-image"
-  service_account_email           = "qip-broker@test-project.iam.gserviceaccount.com"
-  dns_zone_name                   = "event-fabric.internal"
-  managed_zone                    = "projects/test-project/managedZones/event-fabric-internal"
-  broker_internal_addresses       = ["10.0.1.10"]
-  qip_events_config               = "base64encodedconfig"
-  partitions                      = 1
+  project_id                = "test-project"
+  region                    = "us-central1"
+  enabled                   = true
+  network_id                = "projects/test-project/global/networks/default"
+  subnet_id                 = "projects/test-project/regions/us-central1/subnetworks/default"
+  machine_type              = "c4-standard-4"
+  boot_image                = "projects/test-project/global/images/qip-broker-image"
+  service_account_email     = "qip-broker@test-project.iam.gserviceaccount.com"
+  dns_zone_name             = "event-fabric.internal"
+  managed_zone              = "projects/test-project/managedZones/event-fabric-internal"
+  broker_internal_addresses = ["10.0.1.10"]
+  qip_events_config         = "base64encodedconfig"
+  partitions                = 1
+  # Required since the FABRIC-9182 zone-loss headroom check: the archive
+  # suite was written before it and planned nothing at all without it.
   sustained_peak_bytes_per_second = 1638400
   zone                            = "us-central1-a"
   qip_fabricd_config              = "base64encodedconfig"

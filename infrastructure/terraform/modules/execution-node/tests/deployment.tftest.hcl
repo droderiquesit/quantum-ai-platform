@@ -149,3 +149,48 @@ run "a_ca_pool_name_carrying_shell_syntax_is_refused" {
 
   expect_failures = [var.workload_certificates]
 }
+
+# Decisions 33.203 and 33.487: the plan the node deploys is delivered, not
+# only named. A node given content and a path writes the file before it
+# starts; content with no path is refused rather than dropped; no content
+# writes nothing, which is every node's state until a tfvars names a source.
+run "a_strategy_plan_is_written_to_the_path_the_node_reads_it_from" {
+  command = plan
+
+  variables {
+    strategy_plan_path    = "/etc/qip/strategy-plan.json"
+    strategy_plan_content = "{\"strategies\":[]}"
+  }
+
+  assert {
+    condition = alltrue([
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_STRATEGY_PLAN_PATH=/etc/qip/strategy-plan.json"),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/strategy-plan.json'"),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], base64encode("{\"strategies\":[]}")),
+    ])
+    error_message = "A node given a plan and a path does not write the plan to that path before it starts."
+  }
+}
+
+run "a_node_with_no_plan_content_writes_no_plan_file" {
+  command = plan
+
+  variables {
+    strategy_plan_path = "/etc/qip/strategy-plan.json"
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/strategy-plan.json'")
+    error_message = "A node with no plan content wrote a plan file."
+  }
+}
+
+run "plan_content_with_no_path_is_refused" {
+  command = plan
+
+  variables {
+    strategy_plan_content = "{\"strategies\":[]}"
+  }
+
+  expect_failures = [var.strategy_plan_content]
+}

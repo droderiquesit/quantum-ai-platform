@@ -111,10 +111,53 @@ fn the_requesters_the_peers_and_the_services_read_one_list_and_the_catalogue_is_
         "exactly fastbrain and deepbrain mount the shipper's catalogue"
     );
     let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
-    assert!(shipping.contains("env_file_variable = \"QIP_DESK_SHIP_CATALOGUE\""));
+    assert!(shipping.contains("env_file_variable = \"QIP_DESK_SHIP_CATALOGUE_PATH\""));
     assert!(shipping.contains("QIP_TLS_MODE                 = \"cas\""));
     assert!(
         !shipping.contains("QIP_FABRIC_TOKEN"),
         "a bearer token reached the shipper's environment (decision 33.473: none is issued)"
     );
+}
+
+/// Decision 33.485: `modules/cloudrun` accepts a configuration file's
+/// `env_file_variable` only as `^QIP_[A-Z0-9_]*_PATH$`, so a switch whose file
+/// is named otherwise can never be planned (the root plan harness found
+/// `QIP_DESK_SHIP_CATALOGUE` could not). Held here on the text, against the
+/// module's own rule, so the two cannot drift again.
+///
+/// Mutation: rename the variable in `desk-fabric-shipping.tf` back to
+/// `QIP_DESK_SHIP_CATALOGUE` and this fails (as does the shipper's own pin).
+#[test]
+fn the_shippers_catalogue_variable_is_one_the_cloud_run_module_admits_as_a_file_path() {
+    let module = fs::read_dir(
+        qip_acceptance::repository_root().join("infrastructure/terraform/modules/cloudrun"),
+    )
+    .unwrap()
+    .flatten()
+    .filter(|entry| entry.path().extension().is_some_and(|e| e == "tf"))
+    .map(|entry| fs::read_to_string(entry.path()).unwrap())
+    .collect::<String>();
+    assert!(
+        module.contains("^QIP_[A-Z0-9_]*_PATH$"),
+        "premise: the module still states its file-variable rule"
+    );
+    let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    let name = shipping
+        .lines()
+        .find_map(|line| {
+            line.trim_start()
+                .strip_prefix("env_file_variable = \"QIP_DESK_SHIP_CATALOGUE")
+        })
+        .map(|rest| format!("QIP_DESK_SHIP_CATALOGUE{}", rest.trim_end_matches('"')))
+        .expect("the shipper's catalogue file names its variable");
+    let admitted = name.starts_with("QIP_")
+        && name.ends_with("_PATH")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+    assert!(
+        admitted,
+        "{name} is not a variable modules/cloudrun admits for a file"
+    );
+    assert_eq!(name, "QIP_DESK_SHIP_CATALOGUE_PATH");
 }

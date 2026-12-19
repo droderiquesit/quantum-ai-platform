@@ -921,6 +921,34 @@ variable "strategy_plan_path" {
   }
 }
 
+variable "strategy_plan_content" {
+  description = <<-EOT
+    The compiled strategy plan's bytes, written at boot to
+    `strategy_plan_path` (mode 0444) before the node starts, so the path
+    `QIP_STRATEGY_PLAN_PATH` names is a file that exists (decisions 33.203 and
+    33.487). Empty is the default: no file is written and the node reads
+    whatever is already at the path, which on a node that sets no path is
+    nothing. Passed base64, so no character of it reaches the shell as
+    syntax. Set, it needs `strategy_plan_path`: a plan with nowhere to be
+    written is refused rather than dropped.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.strategy_plan_content == "" || var.strategy_plan_path != ""
+    error_message = "strategy_plan_content is set and strategy_plan_path is empty; the plan has nowhere to be written, and the node would deploy nothing while the plan reads as shipped. Name the path or drop the content."
+  }
+
+  validation {
+    # The startup script rides in instance metadata, which is bounded; a plan
+    # past this is a different delivery, not a larger value.
+    condition     = length(var.strategy_plan_content) <= 65536
+    error_message = "strategy_plan_content is longer than 65536 bytes; a plan that large cannot ride the startup script."
+  }
+}
+
 variable "cross_region_mirror_path" {
   description = <<-EOT
     The file the node reads its §31.1 cross-region mirror declaration from,

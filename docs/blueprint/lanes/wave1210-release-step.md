@@ -709,6 +709,7 @@ docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch
 docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch
 docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
+docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
@@ -724,6 +725,7 @@ docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
 docs/blueprint/lanes/cicd-9107-protected.patch
 <!-- workflow-sequence:end -->
@@ -1917,12 +1919,24 @@ fails if one is missing here.
       stages once the control plane is resumed (ADR 0093 suspension, decision
       33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
       the patches.
-   7. Not a lane act, after the dev deploy of step 5 shows the image id still
-      agrees: moving the build's base image onto the remote is
+   7. Base images through the remote (R12-CICD-10045, reader r106). Two
+      patches, applied together and after the dev deploy of step 5 shows the
+      image id still agrees:
       `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch`
-      (the Dockerfile gains `ARG BASE_REGISTRY`, empty by default, and the
-      `build_pool_sources` ratchet drops its entry), then setting that argument
-      in the build environment.
+      (all three pool Dockerfiles take their base through `ARG BASE_REGISTRY`,
+      empty by default so the runner path is unchanged; `build_pool_sources`
+      drops its list of implicit Docker Hub bases and refuses any pool `FROM`
+      without the prefix, a Hub host anywhere, or a non-empty default, including
+      the split-line and flagged forms) and, on the workflow sequence right
+      after the refuse-runner patch,
+      `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch`
+      (the identity step derives `base_registry` from the committed build
+      project, region and environment, empty off the pool; the pool submit
+      passes it as `_BASE_REGISTRY`; the Cloud Build recipe hands it on as the
+      build argument and refuses an empty or foreign value; the
+      `build_pool_base_registry` suite runs the identity step's decision and the
+      recipe's own check). With both applied nothing is set by hand in the
+      build environment.
    8. Private egress (decision 33.469), ordered after the flip of step 3:
       apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch`
       (dev's `cloud_build_private_pool_private_egress = true`, and the
@@ -1968,27 +1982,28 @@ fails if one is missing here.
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
-    (R12-CICD-9072, decisions 17 and 33.480), after
-    `l6-cicd-9083-lane-manifest.patch` and not before it: its hunks sit on that
-    patch's text. Twelve files in four groups: `scripts/agent-guard.mjs` (step
-    1a resolves each coder and reviewer role's model from its committed
+    (R12-CICD-9072, decisions 17, 33.480 and 33.495; on the workflow sequence
+    right after `l6-sec-9068-credential-workflows-protected.patch`, which
+    follows `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those
+    leave in `scripts/agent-guard.test.mjs`). Fourteen files: `scripts/agent-guard.mjs`
+    (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
-    a model with a coding role in it; there is no model trailer; step 1d
-    requires `Agent-Role` once `lane_manifest.trailer_required_after` is set),
-    its test, the acceptance test
-    `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
+    a model with a coding role in it; there is no model trailer; step 1d requires
+    `Agent-Role` once `lane_manifest.trailer_required_after` is set), its test,
+    the acceptance tests `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
     (and the old distinct-models test, now asserting the two reviewing roles pin
-    the same model), and the `.claude/agents` hunk, which the owner applies:
-    the eight coder agents pin a model and `code-reviewer` pins the one
-    `security-engineer` already uses. The guard reads the definitions from
-    `--agents <dir>` (default `.claude/agents` in the working directory); the
-    workflows' trusted checkout is `sparse-checkout: scripts`, so a workflow
-    that runs `change` must also check `.claude/agents` out and pass it, or the
-    guard refuses a change carrying both kinds of role ("no agent definitions
-    were given"). That workflow edit is a pinned-job change and is not in this
-    patch. The row closes only once decision 16's two preconditions land and
-    the switch is set; the instant is 9083's placeholder, replaced at that
-    apply.
+    the same model) and `agent_boundary_agents` (the pull-request guard's
+    workflow checks out `.claude/agents` and passes `--agents`; refused when
+    either is missing), `agent-boundary.yml` itself, and the `.claude/agents`
+    hunk, which the owner applies: the eight coder agents pin a model and
+    `code-reviewer` pins the one `security-engineer` already uses.
+    Decision 33.495 names the two preconditions: the owner applies the
+    `.claude/agents` hunk, and the workflow that runs the guard's `change` mode
+    checks the definitions out and passes `--agents` (this patch). Two things
+    stay release acts and are left as they are: `trailer_required_after` keeps
+    9083's placeholder until the apply commit's instant is written in the apply
+    commit, together with the committed round manifest (decision 33.320); and the
+    row closes only once both preconditions have landed and that instant is set.
 14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
     (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
     above): `infra.yml`'s `apps` action runs
@@ -2206,7 +2221,7 @@ separate from this row's per-instrument arm.
   (a backend that reads balances back edited). Same register order as round 3;
   the five ledger apps patches pass `git apply --check` in that order.
 - `qip-desk-ship` (a runtime crate, in the tree) now has a production caller for
-  the stream-coverage refusal: `build` reads `QIP_DESK_SHIP_CATALOGUE` (a file
+  the stream-coverage refusal: `build` reads `QIP_DESK_SHIP_CATALOGUE_PATH` (a file
   path, optional) and, when set, `DeskShipper::shipping_covered` refuses to
   start a shipper whose `reflex:<chain>` identity holds no produce grant on
   its stream. **Unset it checks nothing**, so no root is protected by it until a
@@ -2372,7 +2387,7 @@ The other round-4 patches, applied with the rest of the B133 chain:
 ## Lane B135 round 5 (decisions 33.448, 33.449)
 
 - 33.448: the ledgerd module no longer writes `QIP_LEDGER_ACCOUNT_ID`; the startup line, the module `account_id` variable and the root pass-through are gone, and `ledger_arms` `WRITTEN_BUT_UNREAD` is empty. Root `variables.tf` `ledgerd.account_id` (protected) is now unused; dropping it is an optional protected-path follow-up, no patch registered.
-- 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
+- 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE_PATH` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
 - No new apps patch and no register-order change in this round.
 
 ## Lane B135 round 6 (decisions 33.453, 33.137; reader r98/r99)
@@ -2604,3 +2619,16 @@ map merged into the api entry now fails; before, it passed.
   from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
   and fails if the exporter's failure counter has points. It is the only evidence
   that a point arrived; nothing in the tree can show that without an apply.
+
+## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
+
+- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `desk-operations-<service>` (`operations_identity`) produce there; a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (fastbrain, deepbrain) and the ledger's one consume grant.
+- **Apps patch, register position 7 of the ledger apps patches:** `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`, after the six in round 3/4's order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk). It adds `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS` (a pair or nothing; never the outcomes stream), a second worker set opened as P2 with its own status map (`Running::operations_statuses`), a decoder that reads operations under their P2 binding and refuses anything else arriving on that stream, and the chain test `vertical_slice_operations_stream`. The module does not set the two variables yet: reading the stream is a release act that follows `desk_operations_stream`.
+- **Finding, unresolved:** the shipper's settings still require a bearer token (`BearerToken::resolve`; the transport has no constructor without one), and `desk_ships_to_fabric` issues none (33.473). A deployed shipper therefore stops at start-up for want of `QIP_FABRIC_TOKEN`. Either the transport and settings admit no token on a mutual-TLS link (the broker already ignores it for a mapped SAN) or a token is issued; this lane has not chosen.
+
+## Lane B135 round 12 (decisions 33.485, 33.487): the node's plan, and the catalogue variable's name
+
+- **33.485:** the shipper's catalogue file variable is `QIP_DESK_SHIP_CATALOGUE_PATH` everywhere (the module accepts a file variable only as `^QIP_[A-Z0-9_]*_PATH$`); an acceptance test reads the module's own rule.
+- **33.487, in the tree:** `modules/execution-node` takes `strategy_plan_content` and writes it base64 to `strategy_plan_path` before the node starts (refused without a path); the root reads the committed file a node's `strategy_plan_source` names, `try`-guarded until the protected patch adds the attribute. `qip-edge-node`'s `features` suite runs the committed plan through `run_pass` on the simulated feed under marketable pricing and asserts the fill.
+- **33.487, protected patch, applies after `node-enable-newyork-1-protected.patch`:** `wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` sets dev's node `default_pricing = "marketable"`, `strategy_plan_path = "/etc/qip/strategy-plan.json"` and `strategy_plan_source` to `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`, and adds `strategy_plan_source` to the root `execution_nodes` object. Held by `release_step_patches::the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing`, which also loads the plan through the node's own parser as one strategy.
+- **Open:** the plan is the slice fixture (one strategy, one subject, microprice rule, no inline model); the plan with an inline model that 33.191 describes (R12-MODEL-9009) is not committed. The lineage check's "exit 3 only when the node had an input" is not built: it needs a statement of what the check reads to know the node had one.
