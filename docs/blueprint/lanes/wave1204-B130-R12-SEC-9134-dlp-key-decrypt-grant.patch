@@ -1,0 +1,196 @@
+# R12-SEC-9134: the IAM widening that discovery needs and a person reviews.
+# Grants Sensitive Data Protection's service agent roles/cloudkms.cryptoKeyDecrypter
+# on exactly the archive and warehouse keys, only while sensitive_data_protection
+# is set. Held, not in the tree, because the row says the widening needs its own
+# review: apply it WITH wave1204-B80-R12-SEC-9134-sdp-protected.patch (decision
+# 33.262), after the dev deploy holds a lake bucket, and review it then. Carries
+# its own tests (security.tftest.hcl, and infrastructure.rs's key-class check,
+# which admits this one role to this one agent and nothing else). Nothing here is
+# a protected path; it is a patch so that the grant arrives only on a person's say.
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index b0acd10c..31c0d986 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -15739,13 +15739,22 @@ fn no_principal_holds_a_grant_on_keys_of_two_classes() {
+                     // encryption account (`bq-<number>@bigquery-encryption`),
+                     // which `modules/data` grants the warehouse key and whose
+                     // address its own precondition checks.
+-                    assert_eq!(
+-                        role, "\"roles/cloudkms.cryptoKeyEncrypterDecrypter\"",
++                    // One narrower grant is admitted (R12-SEC-9134): Sensitive
++                    // Data Protection's agent may decrypt the two keys of the
++                    // stores discovery profiles, because it only reads. It is
++                    // admitted as exactly that role to exactly that agent; any
++                    // other role, or that role to any other principal, still
++                    // fails below.
++                    let dlp_read = role == "\"roles/cloudkms.cryptoKeyDecrypter\""
++                        && principal.ends_with("@dlp-api.iam.gserviceaccount.com\"");
++                    assert!(
++                        dlp_read || role == "\"roles/cloudkms.cryptoKeyEncrypterDecrypter\"",
+                         "{at}: a CMEK key grants {role}"
+                     );
+                     let service_agent = principal.contains(".iam.gserviceaccount.com")
+                         && (principal.contains("@gcp-sa-")
+-                            || principal.contains("@container-engine-robot."))
++                            || principal.contains("@container-engine-robot.")
++                            || dlp_read)
+                         || principal.contains("google_storage_project_service_account.")
+                         || principal.starts_with(
+                             "\"serviceAccount:${data.google_bigquery_default_service_account.",
+diff --git a/infrastructure/terraform/modules/data/outputs.tf b/infrastructure/terraform/modules/data/outputs.tf
+index d53b5eb8..904fba21 100644
+--- a/infrastructure/terraform/modules/data/outputs.tf
++++ b/infrastructure/terraform/modules/data/outputs.tf
+@@ -9,6 +9,16 @@ output "bigquery_dataset_id" {
+   value       = var.enable_bigquery ? google_bigquery_dataset.research[0].dataset_id : null
+ }
+ 
++output "archive_key_id" {
++  description = "The key the archive bucket (the lake) is encrypted under, or null when Cloud Storage is not enabled. Named so the root can grant Sensitive Data Protection decrypt on this key and no other (R12-SEC-9134)."
++  value       = var.enable_cloud_storage ? google_kms_crypto_key.archive[0].id : null
++}
++
++output "warehouse_key_id" {
++  description = "The key the research dataset is encrypted under, or null when BigQuery is not enabled. Named for the same grant as archive_key_id (R12-SEC-9134)."
++  value       = var.enable_bigquery ? google_kms_crypto_key.warehouse[0].id : null
++}
++
+ output "archive_bucket" {
+   description = "Event-log archive bucket, or null when Cloud Storage is not enabled."
+   value       = var.enable_cloud_storage ? google_storage_bucket.archive[0].name : null
+diff --git a/infrastructure/terraform/security.tf b/infrastructure/terraform/security.tf
+index 8222c47a..c68acc68 100644
+--- a/infrastructure/terraform/security.tf
++++ b/infrastructure/terraform/security.tf
+@@ -688,6 +688,30 @@ resource "google_data_loss_prevention_discovery_config" "lake" {
+   depends_on = [google_project_service.security]
+ }
+ 
++# Discovery reads the lake and the research dataset, and both are CMEK: with no
++# decrypt grant the service agent profiles nothing and a run reads as a clean
++# lake (R12-SEC-9134). The grant is `cryptoKeyDecrypter`, not the
++# encrypter-decrypter the platform's own agents hold, because discovery only
++# reads; it is on exactly the two keys that encrypt the two profiled stores,
++# and it exists only while discovery does, so it is off wherever
++# `sensitive_data_protection` is null. Reviewing this widening is the gate on
++# applying the sdp patch (decision 33.262), not a reason to leave the keys
++# ungranted once that patch is applied.
++resource "google_kms_crypto_key_iam_member" "dlp_discovery_decrypt" {
++  for_each = local.sdp_on ? {
++    for name, id in {
++      archive   = module.data.archive_key_id
++      warehouse = module.data.warehouse_key_id
++    } : name => id if id != null
++  } : {}
++
++  crypto_key_id = each.value
++  role          = "roles/cloudkms.cryptoKeyDecrypter"
++  member        = "serviceAccount:service-${local.project_number}@dlp-api.iam.gserviceaccount.com"
++
++  depends_on = [google_project_service.security]
++}
++
+ # The consequence of restricting Artifact Registry while no promotion reader
+ # is named (R12-SEC-10055, decision 33.296), stated by the plan rather than
+ # left for a reader to infer: no later environment can read this registry
+diff --git a/infrastructure/terraform/tests/security.tftest.hcl b/infrastructure/terraform/tests/security.tftest.hcl
+index 109664cc..5a185a96 100644
+--- a/infrastructure/terraform/tests/security.tftest.hcl
++++ b/infrastructure/terraform/tests/security.tftest.hcl
+@@ -62,6 +62,7 @@ run "every_security_service_is_off_unless_named" {
+       && length(google_privateca_certificate_template.workload) == 0
+       && length(google_access_context_manager_service_perimeter.data) == 0
+       && length(google_data_loss_prevention_discovery_config.lake) == 0
++      && length(google_kms_crypto_key_iam_member.dlp_discovery_decrypt) == 0
+       && length(google_project_service.security) == 0
+     )
+     error_message = "A security service, or its API, was planned with none named."
+@@ -101,6 +102,8 @@ run "every_security_service_plans_when_named_soundly" {
+     outputs = {
+       archive_bucket      = "qip-dev-event-archive"
+       bigquery_dataset_id = "qip_dev_research"
++      archive_key_id      = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-archive"
++      warehouse_key_id    = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-warehouse"
+     }
+   }
+ 
+@@ -703,6 +706,8 @@ run "discovery_profiles_the_lake_and_the_analytics_dataset_monthly_and_nothing_e
+     outputs = {
+       archive_bucket      = "qip-dev-event-archive"
+       bigquery_dataset_id = "qip_dev_research"
++      archive_key_id      = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-archive"
++      warehouse_key_id    = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-warehouse"
+     }
+   }
+ 
+@@ -750,6 +755,70 @@ run "discovery_profiles_the_lake_and_the_analytics_dataset_monthly_and_nothing_e
+   }
+ }
+ 
++# The discovery agent can decrypt the two stores it profiles and nothing else.
++# Mutations: widen the role to cryptoKeyEncrypterDecrypter; grant a third key;
++# drop the `sdp_on` gate; name another member.
++run "discovery_can_decrypt_exactly_the_two_keys_of_the_stores_it_profiles" {
++  command = plan
++
++  variables {
++    sensitive_data_protection = {}
++  }
++
++  override_module {
++    target = module.data
++    outputs = {
++      archive_bucket      = "qip-dev-event-archive"
++      bigquery_dataset_id = "qip_dev_research"
++      archive_key_id      = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-archive"
++      warehouse_key_id    = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-warehouse"
++    }
++  }
++
++  assert {
++    condition     = length(google_kms_crypto_key_iam_member.dlp_discovery_decrypt) == 2
++    error_message = "Premise: the discovery agent was not granted exactly two keys, so the assertions below read nothing."
++  }
++
++  assert {
++    condition = alltrue([
++      for g in values(google_kms_crypto_key_iam_member.dlp_discovery_decrypt) :
++      g.role == "roles/cloudkms.cryptoKeyDecrypter" && g.member == "serviceAccount:service-123456789012@dlp-api.iam.gserviceaccount.com"
++    ])
++    error_message = "A discovery grant is not decrypt-only for the DLP service agent."
++  }
++
++  assert {
++    condition = (
++      endswith(google_kms_crypto_key_iam_member.dlp_discovery_decrypt["archive"].crypto_key_id, "/cryptoKeys/qip-dev-archive")
++      && endswith(google_kms_crypto_key_iam_member.dlp_discovery_decrypt["warehouse"].crypto_key_id, "/cryptoKeys/qip-dev-warehouse")
++    )
++    error_message = "A discovery grant is on a key other than the one encrypting the store it profiles."
++  }
++}
++
++# With discovery off the keys stay ungranted even where both stores and their
++# keys exist: the grant follows the scan, never the other way round.
++# Mutation: drop the `sdp_on` gate on the grant.
++run "no_key_is_granted_to_the_discovery_agent_while_discovery_is_off" {
++  command = plan
++
++  override_module {
++    target = module.data
++    outputs = {
++      archive_bucket      = "qip-dev-event-archive"
++      bigquery_dataset_id = "qip_dev_research"
++      archive_key_id      = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-archive"
++      warehouse_key_id    = "projects/security-plan-harness/locations/us-east4/keyRings/qip-dev/cryptoKeys/qip-dev-warehouse"
++    }
++  }
++
++  assert {
++    condition     = length(google_data_loss_prevention_discovery_config.lake) == 0 && length(google_kms_crypto_key_iam_member.dlp_discovery_decrypt) == 0
++    error_message = "A key was granted to the discovery agent with discovery off."
++  }
++}
++
+ # Set with no lake to scope to: refused rather than planned as a scan of
+ # nothing that reads as a clean lake. Mutation: delete the precondition.
+ run "discovery_with_no_lake_or_dataset_to_scope_is_refused" {

@@ -2858,6 +2858,119 @@ fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
     }
 }
 
+/// R12-SEC-10157 (decision 33.267). The drill step in agent-sandbox.yml is
+/// held in two patches, and the reader's acceptance test asked for a check
+/// that the step exists, runs after the egress verdict, goes through the one
+/// wrapper the lane's own commands use, and has five distinct arms. It could
+/// not be written while the patches were not in the tree; it holds them in a
+/// scratch copy. Both patches also failed `git apply` against the tree until
+/// 2026-12-19 (a miscounted hunk header, and a tooling array that had moved
+/// on), and nothing in CI said so.
+#[test]
+fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms() {
+    if skipped_on_a_landed_release(
+        "the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch",
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
+    ]);
+    let workflow = release.read(".github/workflows/agent-sandbox.yml");
+    let at = |name: &str| -> Vec<usize> {
+        workflow
+            .match_indices(&format!("- name: {name}\n"))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let accept =
+        at("run the lane's acceptance commands inside the egress limit, then judge its egress");
+    let drill = at("a hostile process with the lane's identity is refused");
+    assert_eq!(accept.len(), 1, "premise: one acceptance step");
+    assert_eq!(drill.len(), 1, "premise: one drill step");
+    assert!(
+        drill[0] > accept[0],
+        "the drill runs before the verdict, so its refused requests would be judged as the lane's"
+    );
+    let drill_body = &workflow[drill[0]..];
+    let accept_body = &workflow[accept[0]..drill[0]];
+    for (what, body) in [("acceptance", accept_body), ("drill", drill_body)] {
+        assert!(
+            body.contains("/opt/agent-trusted/scripts/game-day/as-lane.sh"),
+            "the {what} step does not go through as-lane.sh"
+        );
+    }
+    assert!(
+        !drill_body.contains("env -i") && !accept_body.contains("env -i"),
+        "a step builds its own lane environment instead of using as-lane.sh"
+    );
+    let judge = release.read("scripts/game-day/agent-sandbox-drill.mjs");
+    let arms: std::collections::BTreeSet<&str> = ["secret", "direct", "proxy", "token", "checkout"]
+        .into_iter()
+        .filter(|arm| judge.contains(&format!("refused(\"{arm}\"")))
+        .collect();
+    assert_eq!(
+        arms.len(),
+        5,
+        "the drill judge has {} distinct refusal arms, not five: {arms:?}",
+        arms.len()
+    );
+}
+
+/// R12-SEC-9134 (decision 33.262). Discovery profiles two CMEK stores, and
+/// the service agent holds no decrypt grant on either key, so a run would read
+/// a clean lake. The grant is an IAM widening the row says needs its own
+/// review, so it is held in a patch, not in the tree. This holds the patch to
+/// its shape: decrypt-only, the DLP agent, two keys, gated on discovery, and
+/// the key-class check admitting that one grant and no other.
+#[test]
+fn the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys() {
+    if skipped_on_a_landed_release(
+        "the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch",
+    ]);
+    let security = release.read("infrastructure/terraform/security.tf");
+    let grant = security
+        .split("resource \"google_kms_crypto_key_iam_member\" \"dlp_discovery_decrypt\"")
+        .nth(1)
+        .expect("the patch did not add the discovery grant");
+    let grant = grant.split("\n}\n").next().unwrap_or(grant);
+    assert!(
+        grant.contains("local.sdp_on ?"),
+        "the grant is not gated on discovery"
+    );
+    assert!(
+        grant.contains("roles/cloudkms.cryptoKeyDecrypter")
+            && !grant.contains("EncrypterDecrypter"),
+        "the grant is not decrypt-only"
+    );
+    assert!(
+        grant.contains("@dlp-api.iam.gserviceaccount.com"),
+        "the grant does not name the DLP service agent"
+    );
+    assert!(
+        grant.contains("module.data.archive_key_id")
+            && grant.contains("module.data.warehouse_key_id"),
+        "the grant is not on the archive and warehouse keys"
+    );
+    let outputs = release.read("infrastructure/terraform/modules/data/outputs.tf");
+    assert!(
+        outputs.contains("output \"archive_key_id\"")
+            && outputs.contains("output \"warehouse_key_id\""),
+        "module.data does not name the two keys the grant reads"
+    );
+    let classes = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        classes.contains("principal.ends_with(\"@dlp-api.iam.gserviceaccount.com"),
+        "the key-class check was not taught the one admitted grant"
+    );
+}
+
 /// R12-SEC-9132 (decision 33.301). The SDP patch (33.262) writes its block
 /// straight after `enable_security_command_center`, so a dev hunk that
 /// carried trailing context from the original file failed once that patch had

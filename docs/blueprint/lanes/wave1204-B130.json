@@ -167,6 +167,61 @@
      "check-secrets"
     ],
     "paper_layers": "Untouched: variables.tf live-ceiling refusal, AutonomyLevel::deployable, Cell/Determinism types. No protected path edited except through a lane patch file; nothing enabled, applied or deployed."
+   },
+   "round_7": {
+    "claim": "R12-SEC-10157 and R12-SEC-9134: STILL-PARTIAL, each narrower. R12-CAPITAL-1098 and R12-EXEC-1169: nothing built, blocked outside this lane (named below).",
+    "R12-SEC-10157": {
+     "found": "Both held patches were stale: the workflow patch failed git apply because its hunk counts were wrong (patch(1) accepted it, git did not), and the crate patch failed against blueprint_rules.rs because the tooling array had grown to 56 and the 10041 check patch it was cut after is already in the tree.",
+     "built": [
+      "wave1204-B80-R12-SEC-10157-protected.patch regenerated from patch(1)'s result, applies with git apply --check",
+      "wave1204-B80-R12-SEC-10157-drill-held-crate.patch re-cut on the tree: array 56 to 58, harness import after ledger-spanner-check",
+      "the workflow patch is now on the release step's workflow sequence (the sequence test refused it as an applying workflow patch that was not listed)",
+      "release_step_patches::the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms (the reader's acceptance test: step exists, runs after the verdict, both steps through as-lane.sh with no inline env -i, five distinct refusal arms)",
+      "33.267 in wave1210-release-step.md no longer says to apply after the already-landed 10041 patch"
+     ],
+     "mutations": [
+      "rename one refusal arm in the judge -> 'has 4 distinct refusal arms, not five'",
+      "drill's --as-lane path broken -> 'does not go through as-lane.sh'",
+      "acceptance step given an inline env -i -> 'builds its own lane environment'",
+      "NOT mutation-verified: the drill-after-verdict ordering assertion (no patch edit moves a step without rewriting the whole hunk)"
+     ],
+     "node": "scripts/game-day harness.test.mjs with the crate patch applied: 99 pass, 0 fail (includes the 8 drill spec tests); blueprint_rules 3 passed with the array at 58",
+     "remaining": "Apply both patches; owner dispatches agent-sandbox.yml (decision 33.267) and the uploaded record is committed. Not run: a hosted run."
+    },
+    "R12-SEC-9134": {
+     "built": "wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch: roles/cloudkms.cryptoKeyDecrypter for the DLP service agent on the archive and warehouse keys only, gated on sensitive_data_protection; module.data names both keys; security.tftest.hcl gets two runs (the exact grant; none while discovery is off); infrastructure.rs's key-class check admits that one role to that one agent and nothing else.",
+     "why_a_patch": "the row says this IAM widening needs its own review and is not made here. It is held, applied with the sdp patch, so the review happens when that patch is applied. First built into the tree, then moved to a patch after infrastructure.rs refused it (correctly: the check admits only encrypter-decrypter to Google's agents); extending that guard is part of the patch so the reviewer sees both.",
+     "terraform_1_9_8": "scratch tree with the patch applied: fmt -check clean, validate valid, security.tftest.hcl 33 passed 0 failed; in-tree before extraction the whole root ran 178 passed 0 failed; infrastructure suite 200 passed",
+     "tests": [
+      "release_step_patches::the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys",
+      "tftest discovery_can_decrypt_exactly_the_two_keys_of_the_stores_it_profiles",
+      "tftest no_key_is_granted_to_the_discovery_agent_while_discovery_is_off"
+     ],
+     "mutations": [
+      "role to EncrypterDecrypter -> tftest and patch test fail",
+      "drop the sdp_on gate -> only the 'discovery is off' run caught it (the first version of the tests missed it; that run was added)",
+      "warehouse key swapped for the archive key -> fail",
+      "@dlp-api prefix altered in the key-class edit -> patch test fails",
+      "role cloudkms.admin on the DLP agent -> infrastructure.rs no_principal_holds_a_grant_on_keys_of_two_classes fails"
+     ],
+     "remaining": "A person reviews and applies the grant; the dev deploy must hold a lake bucket; the monthly cost cannot be named until bytes are measured (decision 33.262); then one discovery run. Unverified: that the DLP service agent address exists in a fresh project before its first use."
+    },
+    "R12-CAPITAL-1098": {
+     "built": "nothing",
+     "blocked_on": "(a) the funding pre-flight before the plane issues a grant is qip-kernel (lane B25, off limits to this round). (b) the qip-api read of the ledger's central-treasury balance has no ledgerd side to read: grep of qip-ledgerd and qip-api finds no central-treasury balance query, and ledgerd is lane B135's. Decision 33.393 requires the read and the arming of require_funded_grants as one patch, so the patch cannot be cut honestly yet."
+    },
+    "R12-EXEC-1169": {
+     "built": "nothing",
+     "blocked_on": "R12-EXEC-5080 slice 3 (the kernel routing a created-product fill to MarketFactory::settle_fill) is qip-kernel, lane B25. Slice 2 (SimulatedBroker consuming created-product depth) is in qip-execution-engine and unbuilt; it would have no caller until slice 3, and the owner decision on this row keeps dev's market_factory null, so it was not started."
+    },
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "release_step_patches 69 passed, infrastructure 200, blueprint_rules 3, security_controls 12, terraform_contract 15, all 0 failed",
+     "terraform 1.9.8 as above",
+     "check-secrets and check-dependencies see commit"
+    ],
+    "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied or deployed. Did not touch qip-ledgerd, the ledgerd module, qip-kernel or qip-edge; did not merge integration."
    }
   }
  ],
