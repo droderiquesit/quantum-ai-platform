@@ -5724,6 +5724,12 @@ fn the_global_inventory_refuses_a_unicode_escape() {
 ///   tfvars (`us-east4` in dev).
 /// * `var.location` is the SCC module's, defaulted to `global` and named in the
 ///   inventory below with its reason.
+/// * `var.execution_nodes[key].region` and
+///   `var.trust_zones["application-identity"].region` are the regions a
+///   tfvars names for a node and for the API's zone, which place the reserved
+///   probe addresses in `connectivity-probes.tf` (R12-GCP-10060). A reserved
+///   internal address takes the region of its subnet and has no global form;
+///   the tfvars scan below refuses a value of "global" in either map.
 const REVIEWED_LOCATIONS: &[&str] = &[
     "var.region",
     "var.secondary_region",
@@ -5731,6 +5737,8 @@ const REVIEWED_LOCATIONS: &[&str] = &[
     "var.bucket_location",
     "var.certificate_authority.location",
     "var.location",
+    "var.execution_nodes[key].region",
+    "var.trust_zones[\"application-identity\"].region",
 ];
 
 /// Every value of `"global"` assigned in a tfvars text, however spaced.

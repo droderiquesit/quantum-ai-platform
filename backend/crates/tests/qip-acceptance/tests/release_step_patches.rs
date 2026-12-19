@@ -2918,6 +2918,88 @@ fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_f
     );
 }
 
+/// R12-GCP-10060 (decisions 33.148 to 33.150). The probes are built in
+/// `connectivity-probes.tf`, off by default; the dev switch is a one-line
+/// tfvars patch because `environments/**` is protected. The patch must turn
+/// exactly that one variable on in dev and name no other, and the variable it
+/// sets must exist in the tree and default to false, or applying the patch
+/// would either set an undeclared variable or turn probes on elsewhere.
+#[test]
+fn the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else() {
+    if skipped_on_a_landed_release(
+        "the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else",
+    ) {
+        return;
+    }
+    let declared = qip_acceptance::read("infrastructure/terraform/connectivity-probes.tf");
+    let block = declared
+        .split("variable \"connectivity_probes_enabled\" {")
+        .nth(1)
+        .expect("the variable is not declared in the tree");
+    let block = block.split("\n}\n").next().unwrap_or(block);
+    assert!(
+        block.contains("default     = false"),
+        "connectivity_probes_enabled does not default to false"
+    );
+    let patch = qip_acceptance::read(
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    );
+    let added: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .filter(|l| !l[1..].trim().is_empty() && !l[1..].trim_start().starts_with('#'))
+        .collect();
+    assert_eq!(
+        added,
+        vec!["+connectivity_probes_enabled = true"],
+        "the dev patch adds something other than the one variable"
+    );
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    ]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nconnectivity_probes_enabled = true\n"),
+        "the patch did not turn the probes on in dev"
+    );
+}
+
+/// R12-FINOPS-9186 (decision 33.139). The reservations are built in
+/// `modules/data` and `modules/services`; the root half is a patch because
+/// root `variables.tf` is protected. The patch must declare the variable with
+/// an empty default (so applying it plans nothing) and wire it to both modules;
+/// a variable declared and not wired is a switch connected to nothing.
+#[test]
+fn the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules() {
+    if skipped_on_a_landed_release(
+        "the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch",
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let declared = variables
+        .split("variable \"bigquery_reservations\" {")
+        .nth(1)
+        .expect("the patch did not declare bigquery_reservations");
+    let declared = declared.split("\n}\n").next().unwrap_or(declared);
+    assert!(
+        declared.contains("default = {}"),
+        "the variable's default is not empty, so applying the patch would plan reservations"
+    );
+    let main = release.read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("bigquery_reservations = var.bigquery_reservations"),
+        "the root does not pass the variable to modules/data"
+    );
+    assert!(
+        main.contains("enable_bigquery_reservations   = length(var.bigquery_reservations) > 0"),
+        "the root does not turn the reservation API on from the same variable"
+    );
+}
+
 /// R12-SEC-9134 (decision 33.262). Discovery profiles two CMEK stores, and
 /// the service agent holds no decrypt grant on either key, so a run would read
 /// a clean lake. The grant is an IAM widening the row says needs its own

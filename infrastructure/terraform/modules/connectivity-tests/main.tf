@@ -17,11 +17,13 @@ resource "google_network_management_connectivity_test" "this" {
   source {
     instance   = each.value.source_instance
     ip_address = each.value.source_ip
+    network    = each.value.source_network
   }
 
   destination {
     instance   = each.value.destination_instance
     ip_address = each.value.destination_ip
+    network    = each.value.destination_network
     port       = each.value.port
   }
 

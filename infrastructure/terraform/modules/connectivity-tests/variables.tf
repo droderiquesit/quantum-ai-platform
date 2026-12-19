@@ -22,8 +22,10 @@ variable "tests" {
   type = map(object({
     source_instance      = optional(string)
     source_ip            = optional(string)
+    source_network       = optional(string)
     destination_instance = optional(string)
     destination_ip       = optional(string)
+    destination_network  = optional(string)
     protocol             = string
     port                 = number
     expect               = string
@@ -44,6 +46,20 @@ variable "tests" {
   validation {
     condition     = alltrue([for t in values(var.tests) : t.port >= 1 && t.port <= 65535])
     error_message = "port is between 1 and 65535."
+  }
+
+  validation {
+    # R12-GCP-10060 (decision 33.150): a source named by address alone is
+    # ambiguous in a project with several VPCs, and Google analyses the path
+    # from whichever network the address happens to resolve in, or refuses it.
+    # An address names its network; an instance does not need to.
+    condition     = alltrue([for t in values(var.tests) : t.source_ip == null || t.source_network != null])
+    error_message = "A connectivity test whose source is an IP address names the source's network too (decision 33.150): source_ip needs source_network."
+  }
+
+  validation {
+    condition     = alltrue([for t in values(var.tests) : t.destination_network == null || t.destination_ip != null])
+    error_message = "destination_network qualifies destination_ip; it means nothing beside a destination instance."
   }
 
   validation {

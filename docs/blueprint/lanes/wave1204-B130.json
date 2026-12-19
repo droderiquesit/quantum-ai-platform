@@ -222,6 +222,90 @@
      "check-secrets and check-dependencies see commit"
     ],
     "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied or deployed. Did not touch qip-ledgerd, the ledgerd module, qip-kernel or qip-edge; did not merge integration."
+   },
+   "round_8": {
+    "claim": "R12-FINOPS-8041: mutation recorded; the dev plan cannot run without credentials, so validate plus tests recorded instead. R12-FINOPS-9186: reservations built and tested, root half held in a patch; STILL-PARTIAL (no deploy, no assignee chosen). R12-GCP-10060: probe-sourced tests built, dev switch held in a patch; the plan is a release act. R12-GCP-8036: collector acceptance test built; the landing bucket's first writer and enable_cloud_storage are not built, with reasons. SEC-10157 ordering assertion now mutation-verified.",
+    "item_0_SEC_10157_ordering": "Swapped the drill step ahead of the acceptance step in a mutant of the workflow patch: the_sandbox_drill_step_runs_after_the_verdict... failed with 'the drill runs before the verdict, so its refused requests would be judged as the lane's'; patch restored by cmp, test passes.",
+    "R12-FINOPS-8041": {
+     "mutations": [
+      "modules/data/main.tf first Bigtable cluster min_nodes 1 to 0 -> scaling.tftest.hcl bigtable_has_two_clusters... fails (5 passed, 1 failed)",
+      "first cluster max_nodes 10 to 0 -> same run fails",
+      "second cluster's autoscaling_config replaced by num_nodes = 3 -> the run fails (0 passed, 1 failed, 5 skipped: this one may be a configuration error and not the assertion, so it is the weakest of the three)"
+     ],
+     "restored": "main.tf restored by cmp; modules/data terraform test 40 passed 0 failed before, 47 after this round's additions",
+     "dev_plan": "NOT recorded. terraform plan -refresh=false -var-file=dev tfvars -var enable_spanner=true on a scratch copy (backend overridden to local) stops at provider configuration: 'Attempted to load application default credentials since neither credentials nor access_token was set in the provider block' for google and google-beta. validate and the module tests are recorded instead; spanner_autoscales_from_the_floor plans the instance against mocks.",
+     "observation": "Decision 33.139 says Bigtable's autoscaler max is pinned to its floor of 1 node; the module declares min 1 and max 10 per cluster, and Bigtable is off in every environment. The mismatch is unresolved and not mine to resolve; it is named here so the 8041 reader sees it."
+    },
+    "R12-FINOPS-9186": {
+     "built": [
+      "infrastructure/terraform/modules/data/reservations.tf (variable bigquery_reservations, Standard edition, slot_capacity 0, autoscale max_slots 1-50, QUERY assignments, three names only, one assignee each)",
+      "modules/services: enable_bigquery_reservations enables bigqueryreservation.googleapis.com only with a warehouse",
+      "docs/blueprint/lanes/wave1204-B130-adr-bigquery-standard-reservations.md (unnumbered, 33.287)",
+      "patch wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch: root variables.tf declaration (empty default) and main.tf wiring"
+     ],
+     "tests": [
+      "modules/data/tests/bigquery_reservations.tftest.hcl 7 runs",
+      "modules/services/tests/reservations_api.tftest.hcl 3 runs",
+      "release_step_patches::the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules"
+     ],
+     "mutations": [
+      "edition ENTERPRISE, baseline 10, ceiling check 100, name check dropped, duplicate-assignee check weakened, job_type PIPELINE, enable_bigquery gate dropped: each fails the run it names",
+      "services: gate dropped, API id misspelled: each fails",
+      "patch: default made non-empty, data wiring replaced, API flag forced false: each fails the patch test",
+      "a first attempt at the duplicate-assignee mutation replaced the condition with a constant, which Terraform rejected as an invalid validation; redone with a condition that still reads the variable"
+     ],
+     "cap": "3 x 50 slots x $0.04 x 730 = $4,380, asserted in the first run",
+     "remaining": "No assignee is chosen and no environment sets the variable; a deployment must name projects or folders, one per workload, and the owner funds it. A reservation bounds slots, not bytes. Nothing planned against a real project."
+    },
+    "R12-GCP-10060": {
+     "built": [
+      "infrastructure/terraform/connectivity-probes.tf: variable connectivity_probes_enabled (false), one internal google_compute_address per path in the API zone's subnet and each provisioned node's subnet",
+      "main.tf: connectivity_probe_tests (reachable to Google APIs, unreachable to the forbidden address) merged into connectivity_tests",
+      "modules/connectivity-tests: source_network and destination_network; a source_ip without its network is refused",
+      "patch wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch: connectivity_probes_enabled = true in dev, one line"
+     ],
+     "tests": [
+      "tests/connectivity-probes.tftest.hcl 4 runs (root, mocks)",
+      "modules/connectivity-tests: 6 runs including source address with and without network",
+      "release_step_patches::the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else"
+     ],
+     "mutations": [
+      "API network swapped to reflex, node network swapped to service, probe gate dropped: each fails its run",
+      "node probes read from declared nodes instead of provisioned modules: fails an earlier run with an attribute error, not the 'declared but unprovisioned' run it was written for",
+      "module: source_network validation weakened, network dropped from the source block: each fails",
+      "patch: variable set false, extra variable added: both fail the patch test"
+     ],
+     "changed_guards": [
+      "tests/connectivity-tests.tftest.hcl: the 'no test names its source by address' assertion now excludes the probe tests, because decision 33.150 rules that node and API sources are addresses; machine-sourced tests are still held to names",
+      "qip-acceptance infrastructure.rs REVIEWED_LOCATIONS gains two expressions the probes' regions are read from, each with its reason; without them the eu-only location scan failed on the new file"
+     ],
+     "not_provable_at_plan": "The probe address is computed, so the root test shows a test is sourced by an address (the key is present, no instance) and by the right network, not the address itself. The plan is the owner's release act (33.149); nothing was planned against a project.",
+     "validate": "terraform validate valid; root terraform test 180 passed, 0 failed"
+    },
+    "R12-GCP-8036": {
+     "built": "qip-acceptance region_collectors.rs: every declared execution region renders the Ops Agent Prometheus receiver. It reads (environment, node, region) from the four tfvars, renders the startup template's receiver for each plus one synthetic region nobody declared, and requires the region and cell labels, the pipeline wiring and no unsubstituted value; a second test holds both renderings of the template to passing region and node id.",
+     "mutations": [
+      "region hard-coded in the template (caught only by the synthetic region)",
+      "pipeline receivers emptied",
+      "cell label fixed",
+      "module drops region from one rendering",
+      "tfvars key renamed (first version of the parser still matched execution_nodes_x, so the premise did not fire; parser tightened and the premise now fails)"
+     ],
+     "not_built": [
+      "the landing bucket's first writer: modules/data has a regional segments bucket with no writer grant beyond warehouse-staging; the intended writer (fabricd's identity) is an IAM grant no decision names, and nothing yet copies segments, so it was not guessed",
+      "enable_cloud_storage in dev: wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch already carries the hunk, ordered after the dev deploy by 33.262; no second patch was cut",
+      "the collector pushing to OpenObserve: the node's receiver feeds Cloud Monitoring (prometheus.googleapis.com), which is what the alert policies read; whether 33.154's 'pushing through ADR 0121's push to the one OpenObserve' means a second exporter on the node is unresolved and I did not build one"
+     ]
+    },
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "terraform fmt -check -recursive clean; validate valid",
+     "module terraform tests: data 47/0, services 3/0, connectivity-tests 6/0",
+     "release_step_patches 71, infrastructure 200, terraform_contract 15, security_controls 12, blueprint_rules 3, region_collectors 2, all 0 failed",
+     "root terraform test: Success! 180 passed, 0 failed (this includes tests/connectivity-probes.tftest.hcl and the edited connectivity-tests.tftest.hcl)"
+    ],
+    "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied, planned against a project or deployed. Did not touch the build-pool files, envoy.yaml, egress.rs, gitops or qip-edge."
    }
   }
  ],

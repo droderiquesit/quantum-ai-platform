@@ -1,0 +1,58 @@
+# R12-FINOPS-9186 (decision 33.139): the root half of the BigQuery reservations.
+# Declares the root variable bigquery_reservations (root variables.tf is a
+# protected path) and wires it to modules/data and to the reservation API in
+# modules/services. The modules, their tests and the ADR draft are already in the
+# tree; this patch only connects them. The variable is empty, so applying it plans
+# nothing. Turning reservations on needs a deployment to name an assignee in its
+# tfvars, which is a separate, priced act (ceiling $4,380 a month, 33.139).
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index dd9e8fcb..58cc4129 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -215,6 +215,7 @@ module "services" {
+   project_id = var.project_id
+ 
+   enable_bigquery                = var.enable_bigquery
++  enable_bigquery_reservations   = length(var.bigquery_reservations) > 0
+   enable_alloydb                 = var.enable_alloydb
+   enable_bigtable                = var.enable_bigtable
+   enable_memorystore             = var.enable_memorystore
+@@ -787,6 +788,9 @@ module "data" {
+   enable_memorystore   = var.enable_memorystore
+   enable_spanner       = var.enable_spanner
+ 
++  # Decision 33.139: off (empty) everywhere until a deployment names an assignee.
++  bigquery_reservations = var.bigquery_reservations
++
+   # The deep brain researches and the API reads; neither writes tick history.
+   # Narrower than "every workload", because a component that can write the
+   # archive can obscure what it did.
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b7..6f7e33f4 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1018,6 +1018,24 @@ variable "enable_bigquery" {
+   default     = false
+ }
+ 
++variable "bigquery_reservations" {
++  description = <<-EOT
++    Standard-edition autoscaling BigQuery reservations (R12-FINOPS-9186,
++    decision 33.139), keyed `research`, `backtest` or `bi`: baseline 0 slots,
++    at most `max_slots` (50 at most) autoscaled, assigned for QUERY jobs to
++    `assignee` (`projects/<id>`, `folders/<id>` or `organizations/<id>`).
++    Empty plans none, which is every environment today. Needs
++    `enable_bigquery`. Three at 50 slots is the $4,380 a month hard cap, and
++    the module refuses a fourth name, a ceiling above 50 and two reservations
++    for one assignee (`modules/data/reservations.tf`).
++  EOT
++  type = map(object({
++    assignee  = string
++    max_slots = optional(number, 50)
++  }))
++  default = {}
++}
++
+ variable "enable_cloud_storage" {
+   description = "Event-log archive and model artifacts. Requires an adapter for StorageTarget::CloudStorage."
+   type        = bool
