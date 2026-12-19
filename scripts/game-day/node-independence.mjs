@@ -92,13 +92,20 @@ const ALIAS = new RegExp(
  * and a dereference `*slot = "http://qip-deepbrain:8080";` passed unseen.
  * Returns [{ line, text }] with 1-based line numbers of the original text.
  */
-export function codeLines(text) {
+export function codeLines(text, mode = "rust") {
   let depth = 0;
+  let state = "code"; // "code" | "str" | { raw: hashes }: strings continue onto the next line
   const out = [];
   String(text).split("\n").forEach((raw, index) => {
+    if (mode === "hash") {
+      // Shell, TOML and tftpl: only a `#` line is a comment and nothing opens a block comment,
+      // so a glob like `chmod 0444 /etc/qip/*` cannot hide the lines after it.
+      const t = raw.trim();
+      if (t !== "" && !t.startsWith("#")) out.push({ line: index + 1, text: raw });
+      return;
+    }
     const c = [...raw];
     let res = "";
-    let inStr = false;
     for (let i = 0; i < c.length; ) {
       const next = c[i + 1];
       if (depth > 0) {
@@ -107,14 +114,28 @@ export function codeLines(text) {
         else i += 1;
         continue;
       }
-      if (inStr) {
+      if (state === "str") {
         res += c[i];
         if (c[i] === "\\" && i + 1 < c.length) { res += c[i + 1]; i += 2; continue; }
-        if (c[i] === '"') inStr = false;
+        if (c[i] === '"') state = "code";
         i += 1;
         continue;
       }
-      if (c[i] === '"') { inStr = true; res += '"'; i += 1; }
+      if (typeof state === "object") {
+        res += c[i];
+        if (c[i] === '"' && [...Array(state.raw).keys()].every((k) => c[i + 1 + k] === "#")) {
+          res += "#".repeat(state.raw);
+          i += 1 + state.raw;
+          state = "code";
+        } else i += 1;
+        continue;
+      }
+      if (c[i] === "r" && (i === 0 || !/[A-Za-z0-9_]/.test(c[i - 1]))) {
+        let j = i + 1;
+        while (c[j] === "#") j += 1;
+        if (c[j] === '"') { res += c.slice(i, j + 1).join(""); state = { raw: j - i - 1 }; i = j + 1; continue; }
+      }
+      if (c[i] === '"') { state = "str"; res += '"'; i += 1; }
       else if (c[i] === "'" && next !== undefined && next !== "\\" && c[i + 2] === "'") { res += c.slice(i, i + 3).join(""); i += 3; }
       else if (c[i] === "'" && next === "\\") {
         let end = -1;
@@ -131,14 +152,17 @@ export function codeLines(text) {
   return out;
 }
 
+/** How a file's comments are read: Rust has block comments and `//`; the unit and Cargo.toml have `#` only. */
+export const modeFor = (path) => (String(path).endsWith(".rs") ? "rust" : "hash");
+
 /** Lines of `text` that are not comments and name a brain. */
-export function brainReferences(text) {
-  return codeLines(text).filter(({ text: t }) => BRAIN.test(t) || ALIAS.test(t));
+export function brainReferences(text, mode = "rust") {
+  return codeLines(text, mode).filter(({ text: t }) => BRAIN.test(t) || ALIAS.test(t));
 }
 
 export function judgeStatic(files) {
   return Object.entries(files).map(([path, text]) => {
-    const hits = brainReferences(text);
+    const hits = brainReferences(text, modeFor(path));
     return hits.length === 0
       ? { name: `${path} names no fast or deep brain endpoint`, ok: true, detail: "no non-comment line mentions one" }
       : { name: `${path} names no fast or deep brain endpoint`, ok: false, detail: `line ${hits.map((h) => h.line).join(", ")}: ${hits[0].text.trim()}` };

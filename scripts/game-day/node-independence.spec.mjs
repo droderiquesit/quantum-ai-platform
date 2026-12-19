@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { brainReferences, check, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
+import { brainReferences, check, modeFor, judgeRunning, judgeStatic, nodeConfigFiles, nodeSourceFiles, readNodeConfig } from "./node-independence.mjs";
 
 async function standInNode({ passes, halted = 0, expose = true }) {
   let n = 0;
@@ -151,4 +151,24 @@ test("code after a block comment and a leading dereference are seen; a block com
   assert.equal(brainReferences("FOO=http://qip-deepbrain:8080").length, 1);
   assert.equal(brainReferences('let q = \'"\'; let u = "qip-deepbrain";').length, 1);
   assert.equal(brainReferences("fn f<'a>(x: &'a str) { let u = \"qip-deepbrain\"; }").length, 1);
+});
+
+// Mutation: read every file with the Rust lexer again (modeFor returns "rust" for all).
+test("a shell glob in the unit does not hide a later brain line", () => {
+  const unit = "chmod 0444 /etc/qip/*\nQIP_BRAIN_URL=x\n";
+  const path = "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl";
+  assert.equal(modeFor(path), "hash");
+  assert.equal(modeFor("backend/crates/apps/qip-edge-node/Cargo.toml"), "hash");
+  assert.equal(modeFor("backend/crates/apps/qip-edge-node/src/mesh.rs"), "rust");
+  assert.equal(brainReferences(unit, modeFor(path)).length, 1);
+  const bad = judgeStatic({ [path]: unit });
+  assert.equal(bad[0].ok, false);
+  assert.equal(brainReferences(unit, "rust").length, 0, "the Rust lexer is the mistake: it opens a block comment");
+});
+
+// Mutation: reset the string state at each line end.
+test("a multi-line string literal is not cut at a slash-slash on its continuation line", () => {
+  assert.equal(brainReferences('let s = "first line\n// QIP_BRAIN_URL\n";\nlet x = 1;').length, 1);
+  assert.equal(brainReferences('let s = r#"first " line\n// QIP_BRAIN_URL\n"#;\nlet x = 1;').length, 1);
+  assert.equal(brainReferences('let s = "a\nb";\n// QIP_BRAIN_URL').length, 0);
 });
