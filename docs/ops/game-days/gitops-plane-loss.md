@@ -60,10 +60,18 @@ a paperwork gap.
 
 1. **Baseline.** `config` passes. `probe` (below) returns 200 for every
    service; keep that output as `probes.before`.
-2. **Queue a change.** Commit one harmless, reviewed edit to
-   `infrastructure/gitops/envs/<e>/kustomization.yaml` (an image digest
-   already deployed, re-stated, or a label) and push it. Record its sha as
-   `reconciliation.pending_commit`. This is the object that proves the pause.
+2. **Queue a change.** Commit one harmless, reviewed edit that Config
+   Connector would write onto the Cloud Run service itself: a service-level
+   label (`qip-drill: <date>-<n>`) on one RunService manifest under
+   `infrastructure/gitops/envs/<e>/`, and push it. Record its sha as
+   `reconciliation.pending_commit` and the label as
+   `reconciliation.queued_change` (`kind: "label"`, `key`, `value`).
+   **A re-stated image digest is refused as the queued change.** It sets the
+   service to the value it already holds, so a reconciler that kept running
+   would leave the service looking identical, and "not on the service" at
+   step 5 would prove nothing. A label is absent from
+   `gcloud run services describe` until the reconciler writes it, and it does
+   not create a revision, so `revision_changed_during_hold` stays meaningful.
 3. **Fault.** Scale every Argo CD and Kargo controller Deployment and
    StatefulSet to zero replicas (`kubectl -n argocd scale ... --replicas=0`,
    and `kargo`'s namespace likewise). Record the replica counts before and
@@ -72,14 +80,15 @@ a paperwork gap.
 4. **Hold at least 600 seconds.** Probe every service every 60 seconds, at
    least five probes per service, from outside the cluster. Each must return
    200. Keep them as `probes.during`; their timestamps must span the hold.
-5. **Prove the pause.** At the end of the hold the queued commit's change is
-   not on the Cloud Run service (`gcloud run services describe`), and the
+5. **Prove the pause.** At the end of the hold the queued label is not on
+   the Cloud Run service (`gcloud run services describe`; the label is the
+   field Config Connector would write), and the
    routed revision name is the one recorded at step 1
    (`revision_changed_during_hold: false`).
 6. **Recovery.** Scale the controllers back to their recorded replica counts.
 7. Wait for the Application to read `Synced` and `Healthy`.
 8. `probe` again: `probes.after`, all 200.
-9. **Prove the catch-up.** The queued change is now on the service
+9. **Prove the catch-up.** The queued label is now on the service
    (`reconciliation.applied_after_restore: true`).
 10. `config` again.
 
@@ -119,7 +128,8 @@ One JSON file per run, committed under
   "services": ["qip-dev-api", "..."],
   "fault": {"controllers_scaled_to_zero": true, "hold_seconds": 600},
   "probes": {"before": [{"service": "...", "status": 200, "at": "<iso>"}], "during": [], "after": []},
-  "reconciliation": {"pending_commit": "<sha>", "pending_commit_during_hold": true,
+  "reconciliation": {"pending_commit": "<sha>", "queued_change": {"kind": "label", "key": "qip-drill", "value": "<date>-<n>"},
+                     "pending_commit_during_hold": true,
                      "applied_during_hold": false, "applied_after_restore": true},
   "revision_changed_during_hold": false,
   "recreate": {"cluster_destroyed": true, "cluster_recreated_from_git": true,
@@ -133,7 +143,8 @@ One JSON file per run, committed under
 `node scripts/game-day/gitops-plane-loss.mjs validate <file>`; it refuses a
 `met` the record does not support: a non-200 probe, a hold under 600 seconds,
 fewer than five probes per service, probes that do not span the hold, a
-queued commit that was not shown waiting, or a recreate that restarted a
+queued commit that was not shown waiting, a queued change that is not a
+service label (a digest re-stated cannot show a pause), or a recreate that restarted a
 service. A `missed` record is committed too, with what failed, and the row
 stays open.
 

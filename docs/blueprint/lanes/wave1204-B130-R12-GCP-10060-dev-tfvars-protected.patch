@@ -1,0 +1,38 @@
+# R12-GCP-10060 (decisions 33.150 and 33.452): turns the advisory connectivity
+# probes on in dev. Decision 33.150 rules the source (a reserved probe address
+# plus its network); decision 33.452 rules what it proves: a forbidden-path test
+# is evidence only when its source is what the rules govern, and an address is
+# not, so every probe is advisory and reachable-only and no forbidden path is
+# claimed from one. (This header cited 33.148 until 2026-12-19; that decision is
+# the broker/ledgerd tfvars patch, $3,275 a month, and covers none of this.)
+# environments/** is a protected path, so the one line is a patch. The root
+# variable it sets (connectivity_probes_enabled) is declared in
+# infrastructure/terraform/connectivity-probes.tf, already in the tree, and
+# defaults false everywhere. In dev it yields ONE probe, the API's: dev
+# declares execution node newyork-1 with execution_nodes_enabled false, so the
+# node arm exists on no committed configuration and is tested only against the
+# harness's copy of that declaration. Applying this creates one free internal
+# address and one advisory test. The plan is the owner's release act (33.149):
+# dispatch infra.yml plan for dev and record its output on the row; then run
+# scripts/post-deploy/connectivity-probes.sh.
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de951..47e77fe2 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -304,6 +304,16 @@ certificate_authority = { location = "us-east4", organization = "Algorik" }
+ 
+ execution_nodes_enabled = false
+ 
++# R12-GCP-10060 (decisions 33.150 and 33.452): reserve one internal probe
++# address in the API's egress subnet (and one in a node's subnet once a node
++# is provisioned) and test from it that Google's APIs are reachable. The test
++# is ADVISORY: an address is not what the zone's tag-based rules govern, so no
++# forbidden path is claimed from it. The address is a free reservation
++# attached to nothing; the test is Google's own analysis, not traffic. The plan
++# is a release act (33.149): dispatch infra.yml plan for dev and record it,
++# then run scripts/post-deploy/connectivity-probes.sh.
++connectivity_probes_enabled = true
++
+ 
+ # --- Where the node's boot image is baked ------------------------------------
+ #

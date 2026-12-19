@@ -2485,6 +2485,13 @@ fn every_service_account_terraform_creates_runs_something_or_signs_something() {
         // nothing else — never on a key the API signs with. No key file.
         // Created only where `artefact_signing` is set.
         ("terraform".to_string(), "model_pack_publisher".to_string()),
+        // The release-standing check's identity (decision 33.413,
+        // `release-verify.tf`): the Kargo Job `qip/qip-release-verify` acts as
+        // it through Workload Identity and sends its identity token to qip-api.
+        // `roles/run.invoker` on qip-api (catalogue `api.invokers`) and nothing
+        // else; no key, no project role. Held by `release_verify_identity`.
+        // Created only where `gitops_enabled`.
+        ("terraform".to_string(), "release_verify".to_string()),
     ];
     expected.sort();
     assert_eq!(
@@ -5724,6 +5731,12 @@ fn the_global_inventory_refuses_a_unicode_escape() {
 ///   tfvars (`us-east4` in dev).
 /// * `var.location` is the SCC module's, defaulted to `global` and named in the
 ///   inventory below with its reason.
+/// * `var.execution_nodes[key].region` and
+///   `var.trust_zones["application-identity"].region` are the regions a
+///   tfvars names for a node and for the API's zone, which place the reserved
+///   probe addresses in `connectivity-probes.tf` (R12-GCP-10060). A reserved
+///   internal address takes the region of its subnet and has no global form;
+///   the tfvars scan below refuses a value of "global" in either map.
 const REVIEWED_LOCATIONS: &[&str] = &[
     "var.region",
     "var.secondary_region",
@@ -5731,6 +5744,8 @@ const REVIEWED_LOCATIONS: &[&str] = &[
     "var.bucket_location",
     "var.certificate_authority.location",
     "var.location",
+    "var.execution_nodes[key].region",
+    "var.trust_zones[\"application-identity\"].region",
 ];
 
 /// Every value of `"global"` assigned in a tfvars text, however spaced.
@@ -10765,6 +10780,9 @@ fn permitted_kinds(relative: &str) -> &'static [&'static str] {
             "RoleBinding",
             "Secret",
             "Kustomization",
+            // The release-standing check's template (decision 33.413); the
+            // namespace and kind are pinned by gitops.rs's `kargo_admits`.
+            "AnalysisTemplate",
         ]
     } else if relative.starts_with("infrastructure/gitops/envs") {
         // Config Connector resources for the runtime, the namespace they go
@@ -15270,12 +15288,17 @@ fn the_ledger_spanner_instance_holds_only_the_positions_database() {
          this check is reading the wrong module"
     );
     let names: Vec<&str> = databases.iter().map(|(name, _)| name.as_str()).collect();
+    // (The name is kept: the register cites it.) Decision 33.169 rules one instance shared by the ledger database and the
+    // event fabric's lease/log database (R12-OBS-9146), each a database of its
+    // own so no table is shared. That names exactly one second database,
+    // `fabric_log`; any other name is still the second domain this refuses.
     assert_eq!(
         names,
-        vec!["positions"],
-        "the ledger's Spanner instance holds a database other than `positions`: {names:?}. \
-         One database per trust domain (R12-LEDGER-10197); a second domain's tables go on \
-         their own instance under their own ADR, never beside the ledger"
+        vec!["positions", "fabric_log"],
+        "the ledger's Spanner instance holds a database other than `positions` and the \
+         fabric's `fabric_log` (decision 33.169): {names:?}. One database per trust domain \
+         (R12-LEDGER-10197); any other domain's tables go on their own instance under their \
+         own ADR, never beside the ledger"
     );
     for forbidden in ["graph", "memory", "service", "world"] {
         assert!(
@@ -19004,6 +19027,172 @@ fn b82_group_check(case: &str, groups: &[(&str, &str)]) -> (Option<i32>, String)
         output.status.code(),
         String::from_utf8_lossy(&output.stderr).into_owned(),
     )
+}
+
+// ---- R12-RISK-4101 (decision 33.254): the image workflow's build-set identity ----------
+
+const BUILD_SET_PATCH: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch";
+
+/// The lines the patch adds, in order, with the leading `+` removed.
+fn patch_additions(patch: &str) -> Vec<String> {
+    patch
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .map(|l| l[1..].to_string())
+        .collect()
+}
+
+/// 33.254 approves the `image.yml` patch only if it adds the build-set
+/// identity output and changes no gate, permission or signing step. Held here
+/// as: every changed line is an addition, the file is the one workflow, none of
+/// the lines it adds touches permissions, attestation, signing or an `exit`
+/// that gates, and the patch still applies to the tree.
+///
+/// Mutation: add a `-` line (delete a gate) - the first assertion fails; add a
+/// `permissions:` or `id-token` line - the third fails.
+#[test]
+fn the_image_build_set_patch_only_adds_the_identity_output_and_changes_no_gate() {
+    let patch = read(BUILD_SET_PATCH);
+    let files: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with("diff --git "))
+        .collect();
+    assert_eq!(
+        files,
+        vec![
+            "diff --git a/.github/workflows/image.yml b/.github/workflows/image.yml",
+            "diff --git a/scripts/agent-guard-pins/image.yml.txt b/scripts/agent-guard-pins/image.yml.txt",
+        ],
+        "the patch touches the image workflow and the pin of its guarded job, which \
+         the job's change obliges (decision 33.309), and nothing else"
+    );
+    let removed: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with('-') && !l.starts_with("---"))
+        .collect();
+    assert!(
+        removed.is_empty(),
+        "the patch removes or rewrites lines: {removed:?}"
+    );
+    // Comments are prose: the patch explains itself in them, and a scan that
+    // read them would refuse its own account of what it does not do.
+    let added = patch_additions(&patch)
+        .into_iter()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        added.contains("build_identity="),
+        "premise: it adds the output"
+    );
+    for forbidden in [
+        "permissions",
+        "id-token",
+        "attest",
+        "cosign",
+        "sign ",
+        "require_attested",
+        "gcloud",
+        "crane",
+        "secrets.",
+        "vars.",
+        "uses:",
+    ] {
+        assert!(
+            !added.contains(forbidden),
+            "the patch adds `{forbidden}`, which is not the identity output"
+        );
+    }
+    let status = std::process::Command::new("git")
+        .args(["apply", "--check", BUILD_SET_PATCH])
+        .current_dir(repository_root())
+        .status()
+        .expect("git runs");
+    assert!(status.success(), "the patch no longer applies to the tree");
+}
+
+/// The identity the workflow exposes is the identity the node holds: both are
+/// the SHA-256 of the `qip-edge-node` binary, and the workflow refuses to
+/// output one the payload manifest does not carry. Run on the added lines
+/// against a scratch payload, not read.
+///
+/// Mutations: hash `envoy` instead of `qip-edge-node` in the patch - the
+/// equality assertion fails; delete the manifest cross-check - the tampered
+/// manifest is accepted and the refusal assertion fails.
+#[test]
+fn the_workflows_build_identity_is_the_sha256_of_the_node_binary_and_checked_against_the_manifest()
+{
+    let patch = read(BUILD_SET_PATCH);
+    let added = patch_additions(&patch);
+    let from = added
+        .iter()
+        .position(|l| l.contains("build_identity=\"$(cd payload"))
+        .expect("the identity is computed in the payload step");
+    let to = added
+        .iter()
+        .position(|l| l.contains("echo \"build identity ${build_identity}\""))
+        .expect("the step reports it");
+    let block = added[from..=to].join("\n");
+
+    let dir = std::env::temp_dir().join(format!("qip-build-identity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("payload")).unwrap();
+    std::fs::write(dir.join("payload/qip-edge-node"), b"the node binary").unwrap();
+    std::fs::write(dir.join("payload/envoy"), b"envoy").unwrap();
+    let script = |manifest: &str| {
+        std::fs::write(dir.join("payload/MANIFEST.sha256"), manifest).unwrap();
+        let _ = std::fs::remove_file(dir.join("out"));
+        let output = std::process::Command::new("bash")
+            .args(["-c", &format!("set -euo pipefail\n{block}\n")])
+            .env("GITHUB_OUTPUT", dir.join("out"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            std::fs::read_to_string(dir.join("out")).unwrap_or_default(),
+            String::from_utf8_lossy(&output.stderr).to_string(),
+        )
+    };
+    let sha = |name: &str| -> String {
+        let out = std::process::Command::new("sha256sum")
+            .arg(dir.join("payload").join(name))
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    let node = sha("qip-edge-node");
+    let envoy = sha("envoy");
+    assert_ne!(node, envoy, "premise: the two files differ");
+
+    let (code, out, err) = script(&format!("{node}  qip-edge-node\n{envoy}  envoy\n"));
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(
+        out.trim(),
+        format!("build_identity={node}"),
+        "the output is the node binary's digest"
+    );
+    // The node's own form: provision.sh writes the same digest of the same file.
+    let provision = read(IMAGE_PROVISION);
+    assert!(
+        provision.contains("sha256sum /usr/local/bin/qip-edge-node | awk '{ print $1 }'"),
+        "provision.sh no longer hashes the installed node binary"
+    );
+
+    // A manifest that carries a different digest for the node is refused.
+    let (code, out, err) = script(&format!("{envoy}  qip-edge-node\n{envoy}  envoy\n"));
+    assert_eq!(code, Some(1), "a tampered manifest was accepted: {out}");
+    assert!(
+        err.contains("is not the manifest's line for qip-edge-node"),
+        "{err}"
+    );
+    assert!(out.is_empty(), "nothing was output: {out}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Owner decision 33.322: a `group:` is as people-only as its membership,

@@ -560,12 +560,15 @@ resource "google_bigtable_instance" "timeseries" {
     zone         = "${var.region}-a"
     storage_type = "SSD"
 
-    # Autoscaling rather than a fixed node count: tick volume on a volatile
-    # day is a multiple of a quiet one, and a fixed cluster is either wasted
-    # on the quiet days or short on the day it matters.
+    # Pinned to one node (decision 33.139): the autoscaler's ceiling equals
+    # its floor, so the bill is one node a cluster whatever the load. Until
+    # 2026-12-19 this said 10, which is a ceiling nobody funded: Bigtable's
+    # ceiling in the decision is about $650 a month for one node, and ten
+    # would have been ten times it. A range wider than one is a measured-need
+    # ADR's to fund (decision 33.144), not a default's.
     autoscaling_config {
       min_nodes      = 1
-      max_nodes      = 10
+      max_nodes      = 1
       cpu_target     = 60
       storage_target = 8192
     }
@@ -582,7 +585,7 @@ resource "google_bigtable_instance" "timeseries" {
 
     autoscaling_config {
       min_nodes      = 1
-      max_nodes      = 10
+      max_nodes      = 1
       cpu_target     = 60
       storage_target = 8192
     }
@@ -787,6 +790,35 @@ resource "google_spanner_database" "positions" {
     # Scheduled backups are `google_spanner_backup_schedule.positions` below,
     # behind `spanner_backup_schedule` (owner decision 33.173).
     "ALTER DATABASE `positions` SET OPTIONS (version_retention_period = '${local.spanner_version_retention}')",
+  ]
+
+  encryption_config {
+    kms_key_name = google_kms_crypto_key.records[0].id
+  }
+
+  deletion_protection = var.deletion_protection
+}
+
+# The event fabric's managed log (R12-OBS-9146, R12-FABRIC-7136 (a), ADR 0111):
+# the lease, batch and checkpoint tables `qip-fabricd` reads under
+# QIP_EVENT_FABRIC_MANAGED_LOG=spanner, in a database of their own on the same
+# instance as the ledger (decision 33.169: one instance shared by the ledger
+# database and the fabric lease/log database). A database of its own so the
+# lease's transactions never contend with the ledger's rows and the two can be
+# restored independently. The statements are the committed file's, split on the
+# semicolons that end them, so the DDL has one source and `qip-acceptance`
+# holds its tables to the ones the broker writes. The broker's service account
+# is granted on this database at the root, where that account exists.
+resource "google_spanner_database" "fabric_log" {
+  count = var.enable_spanner ? 1 : 0
+
+  project  = var.project_id
+  instance = google_spanner_instance.global[0].name
+  name     = "fabric_log"
+
+  ddl = [
+    for statement in split(";", file("${path.module}/../../../event-fabric/spanner.ddl")) :
+    trimspace(statement) if length(regexall("CREATE TABLE", statement)) > 0
   ]
 
   encryption_config {

@@ -1,6 +1,8 @@
---- a/.github/workflows/agent-sandbox.yml	2026-12-11 13:24:16.703821481 +0000
-+++ b/.github/workflows/agent-sandbox.yml	2026-12-11 13:24:16.705241185 +0000
-@@ -154,6 +154,9 @@
+diff --git a/.github/workflows/agent-sandbox.yml b/.github/workflows/agent-sandbox.yml
+index f9c5994b..ec824136 100644
+--- a/.github/workflows/agent-sandbox.yml
++++ b/.github/workflows/agent-sandbox.yml
+@@ -154,6 +154,9 @@ jobs:
            sudo install -m 755 "$(command -v node)" /opt/agent-trusted/node
            sudo chown -R root:root /opt/agent-trusted
            sudo chmod -R go-w /opt/agent-trusted
@@ -10,7 +12,7 @@
            sudo groupadd --system lane-egress
            for table in iptables ip6tables; do
              sudo "$table" -A OUTPUT -m owner --gid-owner lane-egress -p udp --dport 53 -j REJECT
-@@ -177,12 +180,7 @@
+@@ -177,12 +180,7 @@ jobs:
          run: |
            {
              set -uo pipefail
@@ -24,7 +26,7 @@
                /opt/agent-trusted/node /opt/agent-trusted/scripts/agent-lanes.mjs accept \
                  --policy /opt/agent-trusted/scripts/agent-policy.json \
                  --manifest "/opt/agent-trusted/$MANIFEST" --lane "$LANE" --cwd lane
-@@ -198,38 +196,36 @@
+@@ -198,38 +196,36 @@ jobs:
        # The compromise drill's sandbox half (R12-SEC-10157): a process with
        # the lane's identity tries what a hijacked agent would — read a
        # secret, open a connection around the proxy, reach a host the policy

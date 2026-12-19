@@ -3748,6 +3748,105 @@ fn the_outcome_backlog_alert_queries_the_series_the_central_binaries_push() {
     );
 }
 
+/// R12-OBS-3118: the calibration alert queries the pushed spelling of the
+/// Brier score, and that spelling is the one the exporter's own encoding
+/// writes. Two halves, because each alone can drift: the policy's text against
+/// `promql_name`, and `promql_name`'s input (the metric type the encoder
+/// writes for the series) against the encoder, which is built from a real
+/// registry and a real snapshot here rather than read as a string.
+///
+/// Mutations: put the bare name back in the query (the pushed-spelling and
+/// bare-name assertions fail); change the resource type in the query to
+/// `global` (the resource assertion fails); change `METRIC_TYPE_PREFIX` (the
+/// encoder assertion and the literal assertion fail); remove the series from
+/// `SERIES_THAT_MUST_PAGE` (the paging test above it fails the other way, the
+/// premise here does).
+#[test]
+fn the_calibration_alert_queries_the_spelling_the_exporter_writes() {
+    let module = read("infrastructure/terraform/modules/observability/main.tf");
+    let start = module
+        .find("resource \"google_monitoring_alert_policy\" \"belief_calibration\"")
+        .expect("premise: the calibration policy is declared");
+    let block = &module[start..];
+    let end = block[1..]
+        .find("\nresource \"")
+        .map_or(block.len(), |index| index + 1);
+    let block = &block[..end];
+    let query = block
+        .lines()
+        .find(|line| line.trim_start().starts_with("query "))
+        .expect("premise: the policy has a query");
+    assert!(
+        SERIES_THAT_MUST_PAGE
+            .iter()
+            .any(|(series, _)| *series == "qip_belief_brier_score"),
+        "premise: the calibration series is on the list that must page"
+    );
+
+    let series = qip_observability::metrics::names::BELIEF_BRIER_SCORE;
+    assert_eq!(series, "qip_belief_brier_score");
+    let pushed = qip_observability::cloud_monitoring::promql_name(series);
+    assert_eq!(
+        pushed, "custom_googleapis_com:qip_qip_belief_brier_score",
+        "the PromQL spelling the owner's ruling names (decision 33, row OBS-3118)"
+    );
+    assert!(
+        query.contains(&format!("{pushed}{{")),
+        "the policy does not query the pushed series {pushed}: {query}"
+    );
+    assert_eq!(
+        query.matches(series).count(),
+        query.matches(pushed.as_str()).count(),
+        "the policy also queries the bare Prometheus name, which nothing delivers: {query}"
+    );
+    assert!(
+        query.contains(&format!(
+            "monitored_resource=\\\"{}\\\"",
+            qip_observability::cloud_monitoring::RESOURCE_TYPE
+        )),
+        "the policy does not name the resource the push writes against: {query}"
+    );
+    assert!(
+        block.contains("var.workload_metrics_exist ? 1 : 0"),
+        "the policy is not gated on a series having been ingested"
+    );
+
+    // What the exporter writes for that series: a gauge in a real registry,
+    // encoded as the exporter encodes it.
+    let metrics = qip_observability::metrics::Metrics::new("qip-deepbrain");
+    metrics.gauge(series, std::collections::BTreeMap::new(), 0.2);
+    let task = qip_observability::cloud_monitoring::MonitoredTask {
+        project_id: "p".to_string(),
+        location: "us-east4".to_string(),
+        namespace: "qip".to_string(),
+        job: "qip-deepbrain".to_string(),
+        task_id: "t".to_string(),
+    };
+    let encoding = metrics.snapshot().to_cloud_monitoring_time_series(
+        &task,
+        qip_core::Timestamp::from_millis(1_000),
+        qip_core::Timestamp::from_millis(61_000),
+    );
+    assert_eq!(
+        encoding.time_series.len(),
+        1,
+        "premise: the gauge was encoded"
+    );
+    let written = encoding.time_series[0]["metric"]["type"]
+        .as_str()
+        .expect("the encoded series has a metric type")
+        .to_string();
+    assert_eq!(
+        written, "custom.googleapis.com/qip/qip_belief_brier_score",
+        "the type the exporter writes is not the one the query's spelling derives from"
+    );
+    assert_eq!(
+        written.replacen('/', ":", 1).replace(['.', '/'], "_"),
+        pushed,
+        "the query's spelling is not Google's mapping of the type the exporter writes"
+    );
+}
+
 /// The series a person must be woken for, and why.
 ///
 /// A second copy of the policy list on purpose: a test that read the list

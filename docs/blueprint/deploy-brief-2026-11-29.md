@@ -202,6 +202,45 @@ storage operations; 1 TiB of BigQuery on-demand analysis.
 scanning is the largest single line and scales with deploys; a month of
 more than 30 deploys exceeds it.
 
+## Network Connectivity Center (decision 33.174, ADR 0711; added 2026-12-19, lane B130)
+
+The hubs and spokes are built behind two empty variables
+(`ncc_latency_spokes`, `ncc_star_spokes`) and are declared nowhere. Naming a
+spoke is what starts these costs, so each is stated before anyone names one.
+
+Prices, read from Google's Network Connectivity pricing page on 2026-12-19 (the
+page shows no last-updated date, and the page's text was read verbatim only in
+part; nothing below depends on the unread part):
+
+| Item | Price on the page | Monthly at 730 hours |
+|---|---|---|
+| Hub | "No charge" | $0 |
+| VPC spoke | "$0.10 per hour" | $73.00 per spoke |
+| Traffic originating from VPC spokes (Advanced Data Networking) | "$0.02 per Gibibyte (GiB) per month" | $0.02 per GiB; $20.48 per TiB |
+
+The page does not say whether traffic between two VPC spokes through a hub is
+charged ADN, though its own worked example charges it; the figures below
+assume it is. It states one rate, with no same-region versus inter-region
+split, so none is assumed. The waiver of spoke hours is for "up to three VPN
+spokes and three Cloud Interconnect spokes", which are hybrid spokes and not
+built.
+
+Declared shapes and their ceilings, spoke hours only (data transfer is
+priced separately because its volume is unmeasured):
+
+| Shape | Spokes | Monthly spoke hours |
+|---|---|---|
+| Latency mesh, one Fabric spoke per region (newyork-1 and the second node's region, decision 33.174) | 2 | $146 |
+| Star hub: one center (engineering) and two edges (service, data) | 3 | $219 |
+| Both | 5 | $365 |
+
+Data transfer at $0.02 per GiB: a hypothetical 1 TiB a month across the star
+is $20.48. No measured volume exists, so no ceiling is claimed for it; the
+latency mesh carries narrow control-fabric prefixes only (a /24 or narrower
+per spoke), which bounds what it can carry to broker and peer traffic. A
+ceiling for data transfer waits on a measured month, and the owner names the
+combined ceiling before the first spoke is named.
+
 ## What would make these figures wrong
 
 - The node, broker and control-plane pod costs are estimates. Prices in

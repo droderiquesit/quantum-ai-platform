@@ -111,9 +111,18 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             BROKER_REFLEX,
             "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
             B80_ENABLE_SPANNER,
-            B133_REGISTRY_CALLER,
-            B133_REGISTRY_ENV,
         ]),
+        // R12-OBS-10057 (lane B133): the Monitoring route is inserted after the
+        // Spanner route, in the same bootstrap and allowlist.
+        "wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch" => {
+            Some(&[B133_SPANNER_EGRESS])
+        }
+        // R12-DATA-8127 (lane B133): the warehouse variables follow the
+        // registry's in the deep brain's environment block, whose
+        // `QIP_GCP_ENDPOINT` pair they rely on.
+        "wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch" => {
+            Some(&[B133_DEEPBRAIN_MANIFEST])
+        }
         "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
         }
@@ -2856,6 +2865,367 @@ fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
             terraform.display()
         );
     }
+}
+
+/// R12-SEC-10157 (decision 33.267). The drill step in agent-sandbox.yml is
+/// held in two patches, and the reader's acceptance test asked for a check
+/// that the step exists, runs after the egress verdict, goes through the one
+/// wrapper the lane's own commands use, and has five distinct arms. It could
+/// not be written while the patches were not in the tree; it holds them in a
+/// scratch copy. Both patches also failed `git apply` against the tree until
+/// 2026-12-19 (a miscounted hunk header, and a tooling array that had moved
+/// on), and nothing in CI said so.
+#[test]
+fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms() {
+    if skipped_on_a_landed_release(
+        "the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch",
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
+    ]);
+    let workflow = release.read(".github/workflows/agent-sandbox.yml");
+    let at = |name: &str| -> Vec<usize> {
+        workflow
+            .match_indices(&format!("- name: {name}\n"))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let accept =
+        at("run the lane's acceptance commands inside the egress limit, then judge its egress");
+    let drill = at("a hostile process with the lane's identity is refused");
+    assert_eq!(accept.len(), 1, "premise: one acceptance step");
+    assert_eq!(drill.len(), 1, "premise: one drill step");
+    assert!(
+        drill[0] > accept[0],
+        "the drill runs before the verdict, so its refused requests would be judged as the lane's"
+    );
+    let drill_body = &workflow[drill[0]..];
+    let accept_body = &workflow[accept[0]..drill[0]];
+    for (what, body) in [("acceptance", accept_body), ("drill", drill_body)] {
+        assert!(
+            body.contains("/opt/agent-trusted/scripts/game-day/as-lane.sh"),
+            "the {what} step does not go through as-lane.sh"
+        );
+    }
+    assert!(
+        !drill_body.contains("env -i") && !accept_body.contains("env -i"),
+        "a step builds its own lane environment instead of using as-lane.sh"
+    );
+    let judge = release.read("scripts/game-day/agent-sandbox-drill.mjs");
+    let arms: std::collections::BTreeSet<&str> = ["secret", "direct", "proxy", "token", "checkout"]
+        .into_iter()
+        .filter(|arm| judge.contains(&format!("refused(\"{arm}\"")))
+        .collect();
+    assert_eq!(
+        arms.len(),
+        5,
+        "the drill judge has {} distinct refusal arms, not five: {arms:?}",
+        arms.len()
+    );
+}
+
+/// R12-GCP-8036 (decision 33.456). The node's own push to the one OpenObserve is
+/// an apps patch (decision 33.333). It must add no package, name the guard it
+/// narrows, and leave the node's pass path out of reach of the drain; the
+/// patch's own tests (in the patch, run once applied) hold the rest.
+#[test]
+fn the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule() {
+    if skipped_on_a_landed_release(
+        "the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule",
+    ) {
+        return;
+    }
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+    let text = qip_acceptance::read(patch);
+    // No new package: the lockfile hunk is one added dependency edge on an
+    // existing workspace crate, and no `[[package]]` entry is added.
+    let lock_added: Vec<&str> = text
+        .lines()
+        .skip_while(|l| !l.starts_with("diff --git a/backend/Cargo.lock"))
+        .take_while(|l| !l.starts_with("diff --git a/backend/crates"))
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .collect();
+    assert_eq!(
+        lock_added,
+        vec!["+ \"qip-telemetry-drain\","],
+        "the patch changes the lockfile by more than one dependency edge"
+    );
+    // The guard it narrows is named in the header, so a person reads it.
+    assert!(
+        text.contains("ONE GUARD IS NARROWED") && text.contains("OBS-025"),
+        "the patch narrows a guard without saying so in its header"
+    );
+    let release = Scratch::applying(&[patch]);
+    let guard = release.read("backend/crates/tests/qip-acceptance/tests/architecture.rs");
+    // The exception skips ONE needle, the name, in the node's drain files. A
+    // guard whose skip covered every needle in those files would let a span
+    // start there, which is what OBS-025 exists to refuse.
+    assert!(
+        guard.contains("if needle == \"openobserve\" && is_node_drain_file(path) {"),
+        "the narrowed guard's exception is not limited to the name `openobserve` in the node's drain files"
+    );
+    for banned in [
+        "tracer.export(",
+        "tracer.start(",
+        "Tracer::new(",
+        "traces_url",
+    ] {
+        assert!(
+            guard.contains(&format!("\"{banned}\"")),
+            "the narrowed guard no longer bans {banned}"
+        );
+    }
+    let node = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+    assert!(
+        node.contains("let _openobserve_drain = match"),
+        "the patch does not hold the drain's handle for the life of the run"
+    );
+    for pass_file in ["pass.rs", "scheduler.rs", "gateway.rs", "feed.rs"] {
+        let path =
+            repository_root().join(format!("backend/crates/apps/qip-edge-node/src/{pass_file}"));
+        assert!(
+            !std::fs::read_to_string(&path)
+                .expect("a node source file")
+                .contains("openobserve"),
+            "{pass_file} on the pass path names the drain"
+        );
+    }
+}
+
+/// R12-GCP-8053, 8056, 8057, 8058 (decision 33.174, ADR 0711). The hubs are held
+/// in a patch because the placement guard refuses any Network Connectivity
+/// resource in the tree; the patch must carry the guard's replacement with it
+/// and leave the tree's own refusal standing in the meantime. It also supersedes
+/// the parked patch, and the two declare the same files, so neither may apply
+/// after the other.
+#[test]
+fn the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch() {
+    if skipped_on_a_landed_release(
+        "the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch",
+    ) {
+        return;
+    }
+    // In the tree today the hubs are absent and the guard refuses them.
+    let guard = qip_acceptance::read("backend/crates/tests/qip-acceptance/tests/gcp_placement.rs");
+    assert!(
+        guard.contains(
+            "fn no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region"
+        ),
+        "premise: the tree's one-region guard is still standing"
+    );
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+    let release = Scratch::applying(&[patch]);
+    let guard = release.read("backend/crates/tests/qip-acceptance/tests/gcp_placement.rs");
+    assert!(
+        guard.contains("fn network_connectivity_is_declared_only_in_the_ncc_module_with_filters_and_off_by_default")
+            && !guard.contains("fn no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region"),
+        "the patch did not replace the one-region guard with the rule that holds the filters"
+    );
+    let variables = release.read("infrastructure/terraform/modules/ncc/variables.tf");
+    assert!(
+        variables.contains("length(s.include_export) + length(s.exclude_export) > 0"),
+        "the star spokes' filter requirement (ADR 0711 decision 5) is not in the patched module"
+    );
+    let root = release.read("infrastructure/terraform/ncc.tf");
+    assert_eq!(
+        root.matches("default  = {}").count(),
+        2,
+        "the root's two spoke variables are not both empty by default"
+    );
+    let inventory = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        inventory.contains("modules/ncc/main.tf: google_network_connectivity_spoke.latency")
+            && inventory
+                .contains("modules/ncc/main.tf: google_network_connectivity_spoke.services"),
+        "the two global spokes are not named in the residency inventory with their reason"
+    );
+    // The parked patch writes the same files as new files, so it can no
+    // longer apply once this one has.
+    let parked = std::process::Command::new("git")
+        .args([
+            "apply",
+            "--check",
+            &format!(
+                "{}/docs/blueprint/lanes/l6-ncc-hubs-parked.patch",
+                repository_root().display()
+            ),
+        ])
+        .current_dir(&release.dir)
+        .output()
+        .expect("git runs");
+    assert!(
+        !parked.status.success(),
+        "the parked patch still applies after the regenerated one: they would write the module twice"
+    );
+}
+
+/// R12-GCP-10060 (decisions 33.148 to 33.150). The probes are built in
+/// `connectivity-probes.tf`, off by default; the dev switch is a one-line
+/// tfvars patch because `environments/**` is protected. The patch must turn
+/// exactly that one variable on in dev and name no other, and the variable it
+/// sets must exist in the tree and default to false, or applying the patch
+/// would either set an undeclared variable or turn probes on elsewhere.
+#[test]
+fn the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else() {
+    if skipped_on_a_landed_release(
+        "the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else",
+    ) {
+        return;
+    }
+    let declared = qip_acceptance::read("infrastructure/terraform/connectivity-probes.tf");
+    let block = declared
+        .split("variable \"connectivity_probes_enabled\" {")
+        .nth(1)
+        .expect("the variable is not declared in the tree");
+    let block = block.split("\n}\n").next().unwrap_or(block);
+    assert!(
+        block.contains("default     = false"),
+        "connectivity_probes_enabled does not default to false"
+    );
+    let patch = qip_acceptance::read(
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    );
+    let added: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .filter(|l| !l[1..].trim().is_empty() && !l[1..].trim_start().starts_with('#'))
+        .collect();
+    assert_eq!(
+        added,
+        vec!["+connectivity_probes_enabled = true"],
+        "the dev patch adds something other than the one variable"
+    );
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    ]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nconnectivity_probes_enabled = true\n"),
+        "the patch did not turn the probes on in dev"
+    );
+}
+
+/// R12-FINOPS-9186 (decision 33.139). The reservations are built in
+/// `modules/data` and `modules/services`; the root half is a patch because
+/// root `variables.tf` is protected. The patch must declare the variable with
+/// an empty default (so applying it plans nothing) and wire it to both modules;
+/// a variable declared and not wired is a switch connected to nothing.
+#[test]
+fn the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules() {
+    if skipped_on_a_landed_release(
+        "the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch",
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let declared = variables
+        .split("variable \"bigquery_reservations\" {")
+        .nth(1)
+        .expect("the patch did not declare bigquery_reservations");
+    let declared = declared.split("\n}\n").next().unwrap_or(declared);
+    assert!(
+        declared.contains("default = {}"),
+        "the variable's default is not empty, so applying the patch would plan reservations"
+    );
+    let main = release.read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("bigquery_reservations = var.bigquery_reservations"),
+        "the root does not pass the variable to modules/data"
+    );
+    assert!(
+        main.contains("enable_bigquery_reservations   = length(var.bigquery_reservations) > 0"),
+        "the root does not turn the reservation API on from the same variable"
+    );
+}
+
+/// R12-SEC-9134 (decision 33.262). Discovery profiles two CMEK stores, and
+/// the service agent holds no decrypt grant on either key, so a run would read
+/// a clean lake. The grant is an IAM widening the row says needs its own
+/// review, so it is held in a patch, not in the tree. This holds the patch to
+/// its shape: decrypt-only, the DLP agent, two keys, gated on discovery, and
+/// the key-class check admitting that one grant and no other.
+#[test]
+fn the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys() {
+    if skipped_on_a_landed_release(
+        "the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch",
+    ]);
+    let security = release.read("infrastructure/terraform/security.tf");
+    let grant = security
+        .split("resource \"google_kms_crypto_key_iam_member\" \"dlp_discovery_decrypt\"")
+        .nth(1)
+        .expect("the patch did not add the discovery grant");
+    let grant = grant.split("\n}\n").next().unwrap_or(grant);
+    assert!(
+        grant.contains("local.sdp_on ?"),
+        "the grant is not gated on discovery"
+    );
+    assert!(
+        grant.contains("roles/cloudkms.cryptoKeyDecrypter")
+            && !grant.contains("EncrypterDecrypter"),
+        "the grant is not decrypt-only"
+    );
+    assert!(
+        grant.contains("@dlp-api.iam.gserviceaccount.com"),
+        "the grant does not name the DLP service agent"
+    );
+    assert!(
+        grant.contains("module.data.archive_key_id")
+            && grant.contains("module.data.warehouse_key_id"),
+        "the grant is not on the archive and warehouse keys"
+    );
+    let outputs = release.read("infrastructure/terraform/modules/data/outputs.tf");
+    assert!(
+        outputs.contains("output \"archive_key_id\"")
+            && outputs.contains("output \"warehouse_key_id\""),
+        "module.data does not name the two keys the grant reads"
+    );
+    let classes = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        classes.contains("principal.ends_with(\"@dlp-api.iam.gserviceaccount.com"),
+        "the key-class check was not taught the one admitted grant"
+    );
+}
+
+/// R12-SEC-9132 (decision 33.301). The SDP patch (33.262) writes its block
+/// straight after `enable_security_command_center`, so a dev hunk that
+/// carried trailing context from the original file failed once that patch had
+/// landed: the register orders the SDP patch first, and nothing in CI said the
+/// findings patch no longer applied. The hunk now carries one line of leading
+/// context and none after, and must apply on both sides of the SDP patch.
+#[test]
+fn the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting() {
+    if skipped_on_a_landed_release(
+        "the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting",
+    ) {
+        return;
+    }
+    let sdp = "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch";
+    let scc = format!("docs/blueprint/lanes/{SCC_FINDINGS}");
+    let release = Scratch::applying(&[sdp, scc.as_str()]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nenable_security_command_center = true\n"),
+        "the findings patch did not turn the detectors on in dev"
+    );
+    assert!(
+        tfvars.contains("\nscc_finding_notifications = {\n"),
+        "the findings patch's variable was lost after the SDP patch"
+    );
+    assert!(
+        tfvars.contains("\nsensitive_data_protection = {}\n"),
+        "premise: the SDP patch landed first, so the findings patch was applied after it"
+    );
 }
 
 #[test]
@@ -8405,8 +8775,6 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
         BROKER_REFLEX,
         "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
         B80_ENABLE_SPANNER,
-        B133_REGISTRY_CALLER,
-        B133_REGISTRY_ENV,
         B133_FABRIC_LOG,
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -8414,9 +8782,568 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
     assert!(dev.contains("databases/fabric_log\""));
     let data = release.read("infrastructure/terraform/modules/data/main.tf");
     assert!(data.contains("resource \"google_spanner_database\" \"fabric_log\""));
+}
+
+const B133_SPANNER_EGRESS: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch";
+
+/// The egress patch adds the Spanner route, its cluster and the allowlist entry
+/// together, and composes with the registry patches.
+///
+/// Mutation: drop the variables.tf hunk from the patch - the allowlist
+/// assertion fails.
+#[test]
+fn the_spanner_egress_patch_applies_and_leaves_the_route_the_cluster_and_the_allowlist_together() {
+    let release =
+        Scratch::applying(&[B133_SPANNER_EGRESS, B133_REGISTRY_CALLER, B133_REGISTRY_ENV]);
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    assert!(envoy.contains("host_rewrite_literal: spanner.googleapis.com"));
+    assert!(envoy.contains("- name: spanner_googleapis_com"));
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(variables.contains("\"spanner.googleapis.com\","));
+}
+
+const B133_DEEPBRAIN_MANIFEST: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch";
+const B133_WAREHOUSE_MANIFEST: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch";
+const B80_ENABLE_CLOUD_STORAGE: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch";
+
+/// A rendered RunService manifest's environment value, as `manifest_env` reads
+/// it, with the quoting stripped.
+fn env_value(manifest: &str, name: &str) -> Option<String> {
+    manifest_env(manifest, name)
+        .map(|value| value.trim_matches(|c| c == '\'' || c == '"').to_string())
+}
+
+/// R12-DATA-8014 and R12-DATA-8127 (reader round 87): the two manifest patches
+/// leave dev's deep brain carrying the variables the catalogue renders once
+/// B80 has turned Spanner and Cloud Storage on, with the catalogue's values, and
+/// the egress patch leaves every manifest that mounts the bootstrap naming the
+/// bootstrap's new file, one hash in all eight.
+///
+/// The failure the second half prevents: the Spanner route changed
+/// `envoy.yaml`, whose content hash is the mounted file's name, and the
+/// manifests kept the old name, so Envoy died on `Invalid path` in every
+/// workload with a proxy (infra.yml run 114 was this).
+///
+/// Mutations: drop one entry from either manifest patch (the variable
+/// assertion names it); drop one manifest's hunk from the egress patch (the
+/// hash assertion fails on that file).
+#[test]
+fn the_deep_brain_manifest_patches_and_the_egress_hash_apply_in_order_and_leave_the_manifests_true()
+{
+    let release = Scratch::applying(&[
+        B80_ENABLE_SPANNER,
+        B80_ENABLE_CLOUD_STORAGE,
+        B133_REGISTRY_CALLER,
+        B133_REGISTRY_ENV,
+        B133_SPANNER_EGRESS,
+        B133_DEEPBRAIN_MANIFEST,
+        B133_WAREHOUSE_MANIFEST,
+    ]);
+    let manifest = release.read("infrastructure/gitops/envs/dev/deepbrain.yaml");
+    for (name, value) in [
+        ("QIP_MANIFEST_SPANNER_PROJECT", "algorik-qip-dev"),
+        ("QIP_MANIFEST_SPANNER_INSTANCE", "qip-dev-global"),
+        ("QIP_MANIFEST_SPANNER_DATABASE", "positions"),
+        ("QIP_BIGQUERY_PROJECT", "algorik-qip-dev"),
+        ("QIP_BIGQUERY_DATASET", "qip_dev_research"),
+        ("QIP_BIGQUERY_STAGING_BUCKET", "qip-dev-segments-us-east4"),
+        ("QIP_BIGQUERY_LOCATION", "us-east4"),
+        ("QIP_GCP_ENDPOINT", "http://127.0.0.1:9101"),
+        ("QIP_GCP_METADATA_SERVER", "1"),
+    ] {
+        assert_eq!(
+            env_value(&manifest, name).as_deref(),
+            Some(value),
+            "dev's deep brain does not carry {name}={value} after the patches"
+        );
+    }
+    // The values are the catalogue's, not this test's own: the catalogue the
+    // patches leave names each by the local it reads.
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    for expression in [
+        "QIP_MANIFEST_SPANNER_INSTANCE = local.manifest_registry.instance",
+        "QIP_BIGQUERY_STAGING_BUCKET = local.deepbrain_warehouse.staging_bucket",
+        "QIP_GCP_ENDPOINT              = local.gcp_endpoint",
+    ] {
+        assert!(
+            catalogue
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(&expression.split_whitespace().collect::<Vec<_>>().join(" ")),
+            "the catalogue does not render `{expression}`"
+        );
+    }
+
+    // One bootstrap hash, in every manifest that mounts it, and not the one the
+    // tree holds now.
+    let hash_of = |text: &str| -> String {
+        let at = text
+            .find("/etc/envoy/envoy-")
+            .expect("the manifest mounts the bootstrap");
+        text[at + "/etc/envoy/envoy-".len()..]
+            .chars()
+            .take_while(char::is_ascii_hexdigit)
+            .collect()
+    };
+    let before = hash_of(&qip_acceptance::read(
+        "infrastructure/gitops/envs/dev/api.yaml",
+    ));
+    let mut seen = std::collections::BTreeSet::new();
+    for environment in ["dev", "test", "stage", "prod"] {
+        for workload in ["api", "deepbrain"] {
+            let text = release.read(&format!(
+                "infrastructure/gitops/envs/{environment}/{workload}.yaml"
+            ));
+            seen.insert(hash_of(&text));
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        1,
+        "the eight manifests name more than one bootstrap file: {seen:?}"
+    );
     assert!(
-        data.contains("CREATE TABLE source_manifest_kv"),
-        "both patches' hunks survive composition"
+        !seen.contains(&before),
+        "the manifests still name the bootstrap the Spanner route replaced ({before})"
+    );
+}
+
+/// R12-OBS-9162 (decision 33.387): the producer of the ledger's commit series on
+/// dev, followed from the execution node to the ledger's commit path on the tree
+/// the release step leaves. The node's passes drain P1 batches to the outcomes
+/// stream through its outbox; the ledger consumes that stream by the name the
+/// stream catalogue gives its one `p1_outcomes` stream; every record the
+/// consumer applies is a `LedgerStore::apply`, which records the commit.
+///
+/// What this does not say, and the post-deploy check does not either: that the
+/// simulated node produced an outcome in a given window. An idle window leaves
+/// the commit series absent, which `ledger-slo.sh` reports as unmeasured.
+///
+/// Mutations: rename `REFLEX_OUTCOMES_STREAM` in the library (the name
+/// assertion fails); delete `telemetry.commit("success")` from the store (the
+/// commit-path assertion fails); stop the template writing `QIP_FABRIC_URL`
+/// (the node assertion fails).
+#[test]
+fn the_ledgers_commit_series_have_a_dev_producer_that_reaches_the_commit_path() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+        B80_ENABLE_SPANNER,
+        LEDGERD_DEV,
+    ]);
+    // The node and the ledger are both declared in dev after the patches.
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let set = |key: &str| {
+        dev.lines().any(|line| {
+            line.split('#').next().unwrap_or("").replace(' ', "") == format!("{key}=true")
+        })
+    };
+    assert!(
+        set("execution_nodes_enabled"),
+        "dev does not enable its node"
+    );
+    assert!(
+        dev.lines()
+            .any(|line| line.starts_with("ledgerd") && line.contains('=')),
+        "dev declares no ledger"
+    );
+    assert!(
+        dev.lines()
+            .any(|line| line.starts_with("event_fabric_broker") && line.contains('=')),
+        "dev declares no broker for the node to produce to"
+    );
+    // The node runs passes on the simulated feed and names the broker.
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(template.contains("QIP_VENUE_FEED=simulated"));
+    assert!(template.contains("QIP_FABRIC_URL=${fabric_url}"));
+    // It drains P1 to the stream the ledger reads, by one name.
+    let bindings = release.read("backend/crates/libs/qip-events/src/event_fabric/bindings.rs");
+    assert!(
+        bindings.contains("pub const REFLEX_OUTCOMES_STREAM: &str = \"reflex-outcomes.local\";")
+    );
+    let drain = release.read("backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs");
+    assert!(drain.contains("pub const OUTCOMES_STREAM: &str = bindings::REFLEX_OUTCOMES_STREAM;"));
+    let catalogue: serde_json::Value =
+        serde_json::from_str(&release.read("infrastructure/event-fabric/streams.local.json"))
+            .expect("the stream catalogue parses");
+    let p1: Vec<&str> = catalogue["streams"]
+        .as_array()
+        .expect("streams")
+        .iter()
+        .filter(|stream| stream["qos_class"] == "p1_outcomes")
+        .filter_map(|stream| stream["name"].as_str())
+        .collect();
+    assert_eq!(
+        p1,
+        ["reflex-outcomes.local"],
+        "the ledger reads the catalogue's one p1_outcomes stream, which is not the stream the node produces to"
+    );
+    // The ledger's consumer applies each record and the store records the commit.
+    let consumer = release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs");
+    assert!(
+        consumer.contains(".apply("),
+        "the consumer no longer applies a record to the store"
+    );
+    let store = release.read("backend/crates/apps/qip-ledgerd/src/store.rs");
+    // One recording site for each way the store books a delivery (three on
+    // the tree today); a store that lost one books some deliveries without a
+    // commit series.
+    assert!(
+        store
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default()
+            .matches("self.telemetry.commit(\"success\");")
+            .count()
+            >= 3,
+        "the store no longer records a successful commit at each of its commit sites"
+    );
+}
+
+/// Decision 33.415: B28's ledgerd deploy patch applies on the workflow-sequence
+/// tree, after node-enable, EXEC-5075 and B80's ledgerd patch, with B23's broker
+/// bake before it and B135's image ledger after it. The failure this prevents:
+/// B28 checked on the committed tree, where it does not apply (the sequence
+/// edits `deploy.yml` first), read as a defect in the patch.
+///
+/// Mutation: move B28 before the sequence's broker patch (the chain stops at it
+/// with the patch named); drop `LEDGERD_DEV` from the chain (B28 names the
+/// ledgerd block it edits and fails).
+#[test]
+fn the_ledgerd_deploy_patch_applies_between_the_broker_bake_and_the_image_ledger_on_the_workflow_sequence_tree()
+ {
+    let sequence = release_workflow_sequence();
+    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let ledger = "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch";
+    let b28 = "docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch";
+    let at = |patch: &str| {
+        sequence
+            .iter()
+            .position(|held| held == patch)
+            .unwrap_or_else(|| panic!("the workflow sequence does not name {patch}"))
+    };
+    assert!(
+        at(bake) < at(ledger),
+        "premise: the sequence puts the broker bake before the image ledger"
+    );
+    assert!(
+        !sequence.iter().any(|held| held == b28),
+        "premise: B28's patch is not on the workflow sequence; it follows it"
+    );
+    let mut chain: Vec<&str> = sequence[..=at(bake)].iter().map(String::as_str).collect();
+    chain.extend([NODE_ENABLE, EXEC_5075, LEDGERD_DEV, b28]);
+    chain.extend(sequence[at(bake) + 1..].iter().map(String::as_str));
+    let release = Scratch::applying(&chain);
+    let deploy = release.read(".github/workflows/deploy.yml");
+    assert!(
+        deploy.contains("qip-ledgerd"),
+        "B28's matrix entry is not in the deploy workflow after the chain"
+    );
+    assert!(
+        release
+            .read_optional(".github/workflows/image-broker.yml")
+            .is_some()
+            && release
+                .read_optional(".github/workflows/image-ledger.yml")
+                .is_some(),
+        "the bake and the image ledger workflows are not both present after the chain"
+    );
+}
+
+const B133_MONITORING_EGRESS: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch";
+const B133_MIRROR_OBJECTIVES: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch";
+const B133_STAGE_VERIFICATION: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch";
+
+/// The Monitoring route patch follows the Spanner one on the same bootstrap and
+/// leaves one new content hash in all eight manifests that mount it, and not
+/// the hash the Spanner patch alone leaves.
+///
+/// Mutation: drop one manifest's hunk from the patch (the eight disagree); drop
+/// the cluster from the bootstrap hunk (the route assertion's pair fails).
+#[test]
+fn the_monitoring_egress_patch_follows_the_spanner_one_and_moves_every_manifest_to_the_new_hash() {
+    let hash_of = |text: &str| -> String {
+        let at = text
+            .find("/etc/envoy/envoy-")
+            .expect("the manifest mounts the bootstrap");
+        text[at + "/etc/envoy/envoy-".len()..]
+            .chars()
+            .take_while(char::is_ascii_hexdigit)
+            .collect()
+    };
+    let spanner_only = Scratch::applying(&[B133_SPANNER_EGRESS]);
+    let before = hash_of(&spanner_only.read("infrastructure/gitops/envs/dev/api.yaml"));
+    let release = Scratch::applying(&[B133_SPANNER_EGRESS, B133_MONITORING_EGRESS]);
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    assert!(envoy.contains("host_rewrite_literal: monitoring.googleapis.com"));
+    assert!(envoy.contains("- name: monitoring_googleapis_com"));
+    let mut seen = std::collections::BTreeSet::new();
+    for environment in ["dev", "test", "stage", "prod"] {
+        for workload in ["api", "deepbrain"] {
+            seen.insert(hash_of(&release.read(&format!(
+                "infrastructure/gitops/envs/{environment}/{workload}.yaml"
+            ))));
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        1,
+        "the eight manifests name more than one file: {seen:?}"
+    );
+    assert!(
+        !seen.contains(&before),
+        "the manifests still name the bootstrap the Spanner patch alone leaves ({before})"
+    );
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(variables.contains("\"monitoring.googleapis.com\","));
+}
+
+/// The mirror objectives' apps patch leaves the two checks in the one place the
+/// mirror's lag is measured.
+///
+/// Mutation: drop either `self.check(..)` from the patch's telemetry hunk.
+#[test]
+fn the_mirror_objectives_patch_records_both_readings_where_the_lag_is_measured() {
+    let release = Scratch::applying(&[B133_MIRROR_OBJECTIVES]);
+    let telemetry = release.read("backend/crates/apps/qip-fabricd/src/telemetry.rs");
+    for needle in [
+        "names::FABRIC_MIRROR_LAG_CHECKS,\n            critical_paths::FABRIC_MIRROR_LAG_OBJECTIVE,",
+        "names::FABRIC_UNDER_REPLICATION_CHECKS,\n            critical_paths::FABRIC_UNDER_REPLICATION_OBJECTIVE,",
+    ] {
+        assert!(telemetry.contains(needle), "{needle} is not recorded");
+    }
+}
+
+/// The stage-verification patch lists the template in the dev overlay, gives
+/// the `paper` Stage a verification naming it with the qip-api address, and
+/// leaves that Stage's promotion with exactly the ceiling check and the gate
+/// record: no bare standing step.
+///
+/// Mutation: drop the `steps` list from the patch (the bare steps remain and the
+/// assertion fails); rename the template (the name assertion fails).
+#[test]
+fn the_stage_verification_patch_replaces_the_bare_standing_steps_with_the_template() {
+    let release = Scratch::applying(&[B133_STAGE_VERIFICATION]);
+    let overlay = release.read("infrastructure/gitops/kargo/overlays/dev/kustomization.yaml");
+    assert!(overlay.contains("\n- release-verify.yaml\n"));
+    assert!(overlay.contains("analysisTemplates:\n        - name: release-standing"));
+    assert!(overlay.contains("- name: apiURL\n          value: https://qip-dev-api-"));
+    assert!(
+        overlay.contains("steps:\n          - task:\n              name: verify-paper-ceiling")
+    );
+    assert!(
+        !overlay
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .any(|line| line.contains("verify-release-standing")),
+        "the bare standing step is still named by the dev overlay"
+    );
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        doc.contains("Install the Argo Rollouts CRDs on the dev control plane")
+            && doc.contains("wave1204-B133-R12-OBS-9156-stage-verification-release.patch"),
+        "the release step does not name the CRD install the patch depends on"
+    );
+}
+
+const B133_IDLE_LAG: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch";
+
+/// The idle-lag patch leaves the empty poll recording a lag reading, and
+/// `ledger-slo.sh` names the patch it depends on.
+///
+/// Mutation: drop the call from the patch (the first assertion fails); remove
+/// the patch's name from the script's header (the second fails).
+#[test]
+fn the_idle_lag_patch_gives_an_empty_poll_a_lag_reading_and_the_script_names_it() {
+    let release = Scratch::applying(&[B133_IDLE_LAG]);
+    let consumer =
+        normalised_source(&release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs"));
+    assert!(
+        consumer.contains("Ok(None) => { self.failures = 0; self.report(None); self.telemetry.lag(&self.label, 0);"),
+        "the empty-poll arm records no lag reading after the patch"
+    );
+    let script = qip_acceptance::read("scripts/post-deploy/ledger-slo.sh");
+    assert!(script.contains("wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch"));
+}
+
+const B133_BROKER_BAKE_ENVOY: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
+
+/// A broker whose managed log runs the egress proxy needs Envoy on its boot
+/// image, so the bake must install it: when `startup.sh.tftpl` refuses to start
+/// without `/usr/local/bin/envoy`, the bake workflow stages the attested
+/// vendored Envoy as `payload/envoy` under the predicates `image.yml` holds it
+/// to, the manifest lists it, the provenance names its digest, and
+/// `provision.sh` installs it and runs it once. On the tree before this patch
+/// the bake had no Envoy and a dev broker with the managed log could never
+/// start (reader round r97).
+///
+/// Mutations on the patch text: drop the extraction step (the staging
+/// assertion fails); drop `envoy` from the manifest line; drop the INTERP
+/// predicate; drop the attestation check; drop the install line in
+/// `provision.sh`; drop its `--version` run.
+#[test]
+fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
+    let sequence = release_workflow_sequence();
+    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let at = sequence
+        .iter()
+        .position(|held| held == bake)
+        .expect("the workflow sequence names the broker bake");
+    let mut chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    chain.push(B133_BROKER_BAKE_ENVOY);
+    let release = Scratch::applying(&chain);
+
+    // The requirement: the broker's script refuses a managed log without it.
+    let startup = qip_acceptance::read(
+        "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl",
+    );
+    assert!(
+        startup.contains("[ -x /usr/local/bin/envoy ]") && startup.contains("managed_log_database"),
+        "premise: the broker's startup script requires /usr/local/bin/envoy for a managed log"
+    );
+
+    // Line continuations joined, so a wrapped command reads as one.
+    let workflow =
+        normalised_source(&release.read(".github/workflows/image-broker.yml")).replace(" \\ ", " ");
+    for needle in [
+        "crane export --platform linux/amd64 \"${PREFIX}/vendor/envoy@${ENVOY_DIGEST}\" - | tar -xO usr/local/bin/envoy > payload/envoy",
+        "readelf -l payload/envoy | grep -q INTERP",
+        "head -c 4 payload/envoy | grep -q \"ELF\"",
+        "--artifact-url \"${envoy_image}\"",
+        "echo \"envoy_digest=$envoy_digest\" >> \"$GITHUB_OUTPUT\"",
+        "sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb",
+        "echo \"envoy=${ENVOY_DIGEST}\"",
+    ] {
+        assert!(
+            workflow.contains(needle),
+            "the bake workflow lacks `{needle}`"
+        );
+    }
+    // The pin copies the guarded job exactly, so the same lines are in it.
+    let pin = normalised_source(&release.read("scripts/agent-guard-pins/image-broker.yml.txt"));
+    assert!(pin.contains("readelf -l payload/envoy | grep -q INTERP"));
+    assert!(
+        pin.contains("sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb")
+    );
+
+    let provision =
+        normalised_source(&release.read("infrastructure/images/event-fabric-broker/provision.sh"))
+            .replace(" \\ ", " ");
+    assert!(
+        provision.contains("install -D -m 0755 -o root -g root envoy /usr/local/bin/envoy"),
+        "provision.sh does not install the staged Envoy to /usr/local/bin/envoy"
+    );
+    assert!(provision.contains("[ -x /usr/local/bin/envoy ] || fail"));
+    assert!(
+        provision.contains("/usr/local/bin/envoy --version >/dev/null || fail"),
+        "provision.sh does not run the Envoy it installed"
+    );
+    // Where it installs: after the payload manifest was verified, so Envoy is
+    // one of the files the manifest vouched for.
+    let verified = provision
+        .find("sha256sum -c MANIFEST.sha256")
+        .expect("provision.sh verifies the manifest");
+    let installed = provision
+        .find("envoy /usr/local/bin/envoy")
+        .expect("provision.sh installs Envoy");
+    assert!(
+        verified < installed,
+        "Envoy is installed before the manifest is verified"
+    );
+}
+
+/// A source file with comments removed and whitespace collapsed, so a
+/// reformatted or one-line form reads the same.
+fn normalised_source(source: &str) -> String {
+    source
+        .lines()
+        .map(|line| line.find("//").map_or(line, |at| &line[..at]))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The metrics listener the ledger's patch adds answers `/metrics` and nothing
+/// else: a path other than `/metrics` is refused before the one successful
+/// response is built, a method other than GET and HEAD is refused first, there
+/// is exactly one success path, and no other route is named. In the
+/// configuration, a metrics address that is not loopback is refused with an
+/// error, and so is one that shares the read API's port.
+///
+/// Mutations on the patch text: flip `!=` to `==` in the path test; change the
+/// 404 to 200; add a `/health` branch; delete the `is_loopback` refusal;
+/// change it to accept non-loopback; drop the shared-port refusal; add a second
+/// `Response::new(200` path.
+#[test]
+fn the_ledger_metrics_listener_refuses_every_path_but_metrics_and_every_address_but_loopback() {
+    let release = Scratch::applying(&[B133_LEDGER_LISTENER]);
+    let listener =
+        normalised_source(&release.read("backend/crates/apps/qip-ledgerd/src/metrics_listener.rs"));
+    let handle = listener
+        .split("fn handle(&self, request: &Request) -> Response {")
+        .nth(1)
+        .expect("premise: the handler exists");
+    let method_refusal = handle
+        .find(
+            "if !matches!(request.method, Method::Get | Method::Head) { return Response::json(405,",
+        )
+        .expect("a method other than GET and HEAD is refused");
+    let path_refusal = handle
+        .find("if request.path != \"/metrics\" { return Response::json( 404,")
+        .or_else(|| handle.find("if request.path != \"/metrics\" { return Response::json(404,"))
+        .expect("a path other than /metrics answers 404");
+    let success = handle
+        .find("Response::new( 200,")
+        .or_else(|| handle.find("Response::new(200,"))
+        .expect("the one success response");
+    assert!(
+        method_refusal < path_refusal && path_refusal < success,
+        "the refusals must come before the success response"
+    );
+    assert_eq!(
+        handle.matches("Response::new(").count(),
+        1,
+        "exactly one success path"
+    );
+    for other in ["\"/health\"", "\"/api", "\"/ledger", "\"/balance"] {
+        assert!(
+            !handle.contains(other),
+            "the listener names another route: {other}"
+        );
+    }
+
+    let config = normalised_source(&release.read("backend/crates/apps/qip-ledgerd/src/config.rs"));
+    assert!(
+        config.contains("if !address.ip().is_loopback() { return Err(Error::invalid("),
+        "a non-loopback metrics address is not refused with an error"
+    );
+    assert!(
+        config.contains(
+            "if address == listen_addr && address.port() != 0 { return Err(Error::invalid("
+        ),
+        "the metrics listener may share the read API's port"
+    );
+    // Unset is the default: no listener, no refusal.
+    assert!(
+        config.contains("None | Some(\"\") => None,"),
+        "an unset metrics address is not simply off"
     );
 }
 
@@ -8740,5 +9667,242 @@ fn the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_p
     assert!(
         variables.contains("variable \"scout_vpc_enabled\""),
         "premise: the root patch declares the variable the tfvars line sets"
+    );
+}
+
+// --- decision 33.431: a patch that declares a module ships it ----------------
+
+/// The module files a patch's added `mod name;` / `pub mod name;` lines name
+/// that neither the same patch creates nor `exists` already finds, as
+/// `declaring file -> missing path`.
+///
+/// Why this is a check at all: `wave1204-B27-R12-LEDGER-8141-export-job.patch`
+/// added `pub mod export;` to qip-ledgerd's `lib.rs` and carried no `export.rs`,
+/// and no `export.rs` was ever in the history. `git apply --check` passed, the
+/// patch was registered, and the crate did not compile with it applied; nothing
+/// in this suite read a patch's content for what it declares.
+///
+/// A module declaration is `mod name;` with a semicolon: an inline `mod name {`
+/// needs no file. A declaration under `#[path = ...]` is not resolved by the
+/// usual rule and is skipped. The file sits beside the declaring file for
+/// `lib.rs`, `main.rs` and `mod.rs`, and for a crate root that is none of
+/// those — a file directly under a crate's `tests/`, `examples/` or `benches/`,
+/// or under `src/bin/` — and in a directory named for the declaring file
+/// otherwise.
+///
+/// The crate-root arm is not a nicety. Until 2026-12-19 this function treated
+/// `qip-acceptance/tests/deploy_provenance.rs` as an ordinary module and looked
+/// for its `mod container_analysis_schema;` under
+/// `tests/deploy_provenance/`, so it refused
+/// `wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch` although the module
+/// sat where rustc finds it, `tests/container_analysis_schema/mod.rs` — the
+/// `tests/common/mod.rs` pattern every integration-test crate uses. A guard
+/// that refuses a correct patch teaches its readers to route around it.
+fn missing_module_files(patch: &str, exists: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
+    // Files the patch creates: a `--- /dev/null` followed by a `+++ b/<path>`.
+    let mut created = std::collections::BTreeSet::new();
+    let mut previous_was_null = false;
+    for line in patch.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            if previous_was_null {
+                created.insert(path.to_string());
+            }
+            previous_was_null = false;
+        } else {
+            previous_was_null = line == "--- /dev/null";
+        }
+    }
+    let mut missing = Vec::new();
+    let mut file: Option<String> = None;
+    let mut path_attribute = false;
+    for line in patch.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            file = Some(path.to_string());
+            path_attribute = false;
+            continue;
+        }
+        let Some(declaring) = file.as_deref().filter(|f| f.ends_with(".rs")) else {
+            continue;
+        };
+        let Some(added) = line.strip_prefix('+') else {
+            continue;
+        };
+        let code = added.trim();
+        if code.starts_with("#[path") {
+            path_attribute = true;
+            continue;
+        }
+        let declaration = code
+            .strip_prefix("pub(crate) ")
+            .or_else(|| code.strip_prefix("pub(super) "))
+            .or_else(|| code.strip_prefix("pub "))
+            .unwrap_or(code);
+        let Some(name) = declaration
+            .strip_prefix("mod ")
+            .and_then(|rest| rest.strip_suffix(';'))
+            .filter(|name| {
+                !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            })
+        else {
+            path_attribute = false;
+            continue;
+        };
+        if path_attribute {
+            path_attribute = false;
+            continue;
+        }
+        let declaring_path = Path::new(declaring);
+        let directory = declaring_path.parent().unwrap_or_else(|| Path::new(""));
+        let stem = declaring_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        // A target's own root: `<crate>/tests/x.rs` (and examples, benches)
+        // with no `src` above it, so `src/tests/x.rs` stays a module, and
+        // `<crate>/src/bin/x.rs`.
+        let parent = directory.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        let under_src = directory
+            .components()
+            .any(|component| component.as_os_str() == "src");
+        let crate_root = (matches!(parent, "tests" | "examples" | "benches") && !under_src)
+            || directory.ends_with("src/bin");
+        let base = if crate_root || matches!(stem, "lib" | "main" | "mod") {
+            directory.to_path_buf()
+        } else {
+            directory.join(stem)
+        };
+        let flat = base.join(format!("{name}.rs")).display().to_string();
+        let nested = base.join(name).join("mod.rs").display().to_string();
+        let found = [&flat, &nested]
+            .into_iter()
+            .any(|candidate| created.contains(candidate) || exists(candidate));
+        if !found {
+            missing.push((declaring.to_string(), flat));
+        }
+    }
+    missing
+}
+
+/// Mutation record: the check was first run on the tree with
+/// `wave1204-B27-R12-LEDGER-8141-export-job.patch` as it was, and failed
+/// naming it (`src/lib.rs -> .../qip-ledgerd/src/export.rs`); it passes once
+/// that patch ships `export.rs`.
+#[test]
+fn every_module_a_patch_declares_is_shipped_by_it_or_already_in_the_tree() {
+    let root = repository_root();
+    let lanes = root.join("docs/blueprint/lanes");
+    let mut checked = 0;
+    let mut failures = Vec::new();
+    let mut entries: Vec<_> = std::fs::read_dir(&lanes)
+        .expect("the lanes directory")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "patch")
+        })
+        .collect();
+    entries.sort();
+    for path in entries {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if text.contains("+++ b/") {
+            checked += 1;
+        }
+        for (declaring, wanted) in
+            missing_module_files(&text, &|candidate| root.join(candidate).is_file())
+        {
+            failures.push(format!(
+                "{}: {declaring} declares a module whose file {wanted} is neither created by the patch nor in the tree",
+                path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+            ));
+        }
+    }
+    assert!(
+        checked >= 20,
+        "premise: the check read the patches, read {checked}"
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The check itself, on text, so a regression in it cannot hide behind a tree
+/// that happens to have no bad patch. Mutation: make the function return
+/// nothing and the first assertion fails; ignore `created` and the second does.
+#[test]
+fn the_module_check_refuses_a_declared_module_with_no_file_and_admits_one_with_a_file() {
+    let declaring = "diff --git a/crate/src/lib.rs b/crate/src/lib.rs\n--- a/crate/src/lib.rs\n+++ b/crate/src/lib.rs\n@@ -1,0 +1,1 @@\n+pub mod export;\n";
+    let none = |_: &str| false;
+    assert_eq!(
+        missing_module_files(declaring, &none),
+        vec![(
+            "crate/src/lib.rs".to_string(),
+            "crate/src/export.rs".to_string()
+        )],
+        "a declared module with no file was not found missing"
+    );
+    let shipping = format!(
+        "{declaring}diff --git a/crate/src/export.rs b/crate/src/export.rs\nnew file mode 100644\n--- /dev/null\n+++ b/crate/src/export.rs\n@@ -0,0 +1,1 @@\n+// body\n"
+    );
+    assert!(
+        missing_module_files(&shipping, &none).is_empty(),
+        "a module the patch ships was refused"
+    );
+    let in_tree = |candidate: &str| candidate == "crate/src/export.rs";
+    assert!(
+        missing_module_files(declaring, &in_tree).is_empty(),
+        "a module already in the tree was refused"
+    );
+    let nested = |candidate: &str| candidate == "crate/src/export/mod.rs";
+    assert!(
+        missing_module_files(declaring, &nested).is_empty(),
+        "a name/mod.rs module was refused"
+    );
+    let inline = "+++ b/crate/src/lib.rs\n+mod tests {\n+pub mod real;\n";
+    assert_eq!(
+        missing_module_files(inline, &none).len(),
+        1,
+        "an inline `mod tests {{` was read as a declaration"
+    );
+}
+
+/// An integration-test file is its own crate root, so its `mod common;` is
+/// `tests/common.rs` or `tests/common/mod.rs`, beside it — not under
+/// `tests/flow/`. The check refused B131's CICD-10088 patch on exactly this
+/// until 2026-12-19. The last case keeps the arm from swallowing a module
+/// that merely lives in a directory called `tests` inside `src`.
+///
+/// Mutation record: dropping `crate_root` from the `base` condition fails the
+/// first assertion; dropping `!under_src` fails the last.
+#[test]
+fn the_module_check_resolves_an_integration_test_or_bin_file_as_its_own_crate_root() {
+    let flow = "+++ b/crate/tests/flow.rs\n@@ -1,0 +1,1 @@\n+mod common;\n";
+    let common_dir = |candidate: &str| candidate == "crate/tests/common/mod.rs";
+    assert!(
+        missing_module_files(flow, &common_dir).is_empty(),
+        "tests/common/mod.rs was not found for tests/flow.rs"
+    );
+    let none = |_: &str| false;
+    assert_eq!(
+        missing_module_files(flow, &none),
+        vec![(
+            "crate/tests/flow.rs".to_string(),
+            "crate/tests/common.rs".to_string()
+        )],
+        "premise: with no file the declaration is still refused, and named beside the root"
+    );
+    let bin = "+++ b/crate/src/bin/tool.rs\n@@ -1,0 +1,1 @@\n+mod helper;\n";
+    let helper = |candidate: &str| candidate == "crate/src/bin/helper.rs";
+    assert!(
+        missing_module_files(bin, &helper).is_empty(),
+        "src/bin/helper.rs was not found for src/bin/tool.rs"
+    );
+    let inner = "+++ b/crate/src/tests/flow.rs\n@@ -1,0 +1,1 @@\n+mod common;\n";
+    let beside = |candidate: &str| candidate == "crate/src/tests/common/mod.rs";
+    assert_eq!(
+        missing_module_files(inner, &beside),
+        vec![(
+            "crate/src/tests/flow.rs".to_string(),
+            "crate/src/tests/flow/common.rs".to_string()
+        )],
+        "a module file in src/tests/ was treated as a crate root"
     );
 }

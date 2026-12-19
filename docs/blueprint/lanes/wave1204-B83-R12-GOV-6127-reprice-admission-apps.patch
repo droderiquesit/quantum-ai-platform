@@ -1,0 +1,134 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/gateway.rs b/backend/crates/apps/qip-edge-node/src/gateway.rs
+index 8f7c7697..1375c06b 100644
+--- a/backend/crates/apps/qip-edge-node/src/gateway.rs
++++ b/backend/crates/apps/qip-edge-node/src/gateway.rs
+@@ -85,7 +85,9 @@ use qip_core::Decimal;
+ use qip_core::error::{Error, Result};
+ use qip_core::ids::{ObjectId, OrderId};
+ use qip_core::time::{Duration, Timestamp};
+-use qip_edge::cell::{ExecutionReport, Placer, QuoteTerms, SettlementReport, UnreleasedOrder};
++use qip_edge::cell::{
++    ExecutionReport, Placer, QuoteTerms, ReplacementAdmitted, SettlementReport, UnreleasedOrder,
++};
+ use qip_edge::dispersion::DEFAULT_DISPERSION_BOUND;
+ use qip_edge::dropcopy::DropCopyFill;
+ use qip_edge::resume::VenueAccount;
+@@ -1182,9 +1184,16 @@ impl SimulatedGateway {
+     /// check [`Placer::place`] makes is made here too — the venue named, the
+     /// bound on followed orders, the release schedule — because both go
+     /// through one body and differ only in which venue door they use.
++    ///
++    /// `_admitted` is the proof [`qip_edge::cell::Cell::admit_replacement`]
++    /// returns and nothing else can mint (R12-GOV-6127): this door is the
++    /// replacement's, and a replacement that skipped the cell's grounds,
++    /// conduct, fence and Risk Gate cannot name the argument. Before, the call
++    /// site was where a reviewer was asked to look.
+     #[allow(clippy::too_many_arguments)]
+     pub fn place_resting(
+         &mut self,
++        _admitted: &ReplacementAdmitted,
+         order_id: &str,
+         object_id: &ObjectId,
+         venue: &VenueId,
+diff --git a/backend/crates/apps/qip-edge-node/src/reprice.rs b/backend/crates/apps/qip-edge-node/src/reprice.rs
+index 550b6859..9c95265b 100644
+--- a/backend/crates/apps/qip-edge-node/src/reprice.rs
++++ b/backend/crates/apps/qip-edge-node/src/reprice.rs
+@@ -769,7 +769,7 @@ impl Requoter {
+             };
+         };
+         let side: BookSide = replacement.side;
+-        if let Err(error) = cell.admit_replacement(
++        let admitted = match cell.admit_replacement(
+             &order_id,
+             &order.object_id,
+             &order.venue,
+@@ -778,12 +778,15 @@ impl Requoter {
+             price,
+             now,
+         ) {
+-            release(tracked, &replacement.client_id, error.message());
+-            return Requote::RiskRefused {
+-                order_id,
+-                reason: error.message().to_string(),
+-            };
+-        }
++            Ok(admitted) => admitted,
++            Err(error) => {
++                release(tracked, &replacement.client_id, error.message());
++                return Requote::RiskRefused {
++                    order_id,
++                    reason: error.message().to_string(),
++                };
++            }
++        };
+         // Through the venue's native post-only door: the replacement is
+         // priced at the resting side of the touch to sit in the book, and a
+         // venue that let it take on arrival would trade what the requote
+@@ -791,6 +794,7 @@ impl Requoter {
+         // extension refuses it, and that refusal is reported below like any
+         // other — never retried as a plain limit.
+         if let Err(error) = venue.place_resting(
++            &admitted,
+             &replacement.client_id,
+             &order.object_id,
+             &order.venue,
+diff --git a/backend/crates/apps/qip-edge-node/tests/gateway.rs b/backend/crates/apps/qip-edge-node/tests/gateway.rs
+index 8625ce65..ccede66e 100644
+--- a/backend/crates/apps/qip-edge-node/tests/gateway.rs
++++ b/backend/crates/apps/qip-edge-node/tests/gateway.rs
+@@ -17,7 +17,7 @@ use qip_core::error::Result;
+ use qip_core::ids::ObjectId;
+ use qip_core::time::{Duration, Timestamp};
+ use qip_core::{Decimal, dec};
+-use qip_edge::cell::{Cell, CellConfig, Placer, PricingPolicy};
++use qip_edge::cell::{Cell, CellConfig, Placer, PricingPolicy, ReplacementAdmitted};
+ use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
+ use qip_edge::journal::Decision;
+ use qip_edge_node::gateway::{
+@@ -394,9 +394,37 @@ fn an_order_the_node_means_only_to_rest_reaches_the_venue_through_its_native_pos
+     gateway.seed_touch(&acme, Side::Buy, dec!("99"), dec!("50"), t(1))?;
+     gateway.advance_to(t(2))?;
+ 
++    // The door is the replacement's (R12-GOV-6127): it takes the admission only
++    // `Cell::admit_replacement` returns. A cell sends one grounded order
++    // through a gateway of its own, and the replacement is admitted against
++    // that order, which is what the requoter does.
++    let mut cell = armed_cell()?;
++    let mut sending =
++        permitting_to_seed(SimulatedGateway::new(venue("XLON"), 7, start())?, &[&acme])?;
++    sending.seed_touch(&acme, Side::Sell, dec!("100"), dec!("100"), t(15))?;
++    let sent = pass(&mut cell, &mut sending, t(20))?;
++    let original = sent
++        .orders
++        .first()
++        .expect("premise: the strategy fired and sent a grounded order")
++        .order_id
++        .clone();
++    let mut admit = |price: &str| -> Result<ReplacementAdmitted> {
++        cell.admit_replacement(
++            &original,
++            &acme,
++            &xlon,
++            BookSide::Ask,
++            dec!("10"),
++            Decimal::parse(price).expect("a decimal literal"),
++            t(21),
++        )
++    };
++
+     // Premise: a buy behind the ask rests, and the venue took it through the
+     // native door rather than the plain one.
+     gateway.place_resting(
++        &admit("100")?,
+         "rest-behind",
+         &acme,
+         &xlon,
+@@ -423,6 +451,7 @@ fn an_order_the_node_means_only_to_rest_reaches_the_venue_through_its_native_pos
+     // and nothing trades or rests.
+     let refused = gateway
+         .place_resting(
++            &admit("101")?,
+             "rest-at-ask",
+             &acme,
+             &xlon,

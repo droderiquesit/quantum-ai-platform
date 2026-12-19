@@ -1498,3 +1498,160 @@ fn the_ledger_is_told_the_venues_the_committed_producers_fill_at() {
         "the ledger's settlement-cycle venues are not the venues the committed producers fill at"
     );
 }
+
+/// R12-RISK-4112, decisions 33.444 and 33.450: the grant arm of the
+/// per-instrument disagreement narrowing is dormant on qip-api, an accepted
+/// posture. A grant reads spreads the cycle measured over the instruments it
+/// prices, and qip-api's committed configuration gives its cycle no price
+/// history: no price-input setting anywhere in `catalogue.tf` outside the two
+/// brains' entries (the api entry, `locals` and every other line included), and
+/// no call that observes records into the platform except the one route that
+/// reads a configured feed. Until a price input exists the row's ceiling is
+/// DEPLOY-READY, not COMPLETE. The day one is committed this fails and names
+/// the row to revisit (assert, with a cycle over that input, the narrowed
+/// grant of
+/// `a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments`).
+///
+/// Mutations: add `QIP_API_TAPE_PATH` to a `locals` map or to the api entry of
+/// `catalogue.tf`, or a `platform.observe` call to a qip-api source file; each
+/// fails it.
+#[test]
+fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price_history_is_committed()
+ {
+    use qip_acceptance::price_inputs::{names, outside_the_brains, platform_observations};
+    let root = repository_root();
+    let names = names();
+    assert_eq!(names.len(), 3, "premise: three price inputs are named");
+
+    let catalogue = std::fs::read_to_string(root.join("infrastructure/terraform/catalogue.tf"))
+        .expect("catalogue.tf is committed");
+    let outside = without_comments(&outside_the_brains(&catalogue));
+    assert!(
+        outside.contains("cloud_run_catalogue") && outside.contains("api = {"),
+        "premise: the api entry is still read after the brains are blanked"
+    );
+    for name in &names {
+        assert!(
+            !outside.contains(name.as_str()),
+            "catalogue.tf names {name} outside the fast brain's and the deep brain's entries: \
+             qip-api's cycle may hold a price history and R12-RISK-4112's grant arm is no \
+             longer dormant (decisions 33.444, 33.450). Revisit the row"
+        );
+    }
+
+    let mut scanned = 0;
+    for entry in std::fs::read_dir(root.join("backend/crates/apps/qip-api/src")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        scanned += 1;
+        for call in platform_observations(&text) {
+            assert!(
+                is_the_feed_route(&file, &call),
+                "{} calls platform.{} in `{}`: a price history can reach qip-api's cycle and \
+                 R12-RISK-4112's grant arm is no longer dormant (decisions 33.444, 33.450). \
+                 Revisit the row",
+                path.display(),
+                call.method,
+                call.function
+            );
+        }
+    }
+    assert!(
+        scanned >= 5,
+        "premise: the scan read qip-api's sources ({scanned})"
+    );
+}
+
+/// The one site allowed to observe records into the platform: the cycle route
+/// in `routes.rs`, `observe_fresh`, **after** `feed.sense(`. It runs only when
+/// the process was given a feed, which is a price-input setting, so the
+/// dormancy of the grant arm rests on the settings the catalogue scan above
+/// reads and on nothing else.
+fn is_the_feed_route(file: &str, call: &qip_acceptance::price_inputs::ObservingCall) -> bool {
+    file == "routes.rs" && call.method == "observe_fresh" && call.before.contains("feed.sense(")
+}
+
+#[test]
+fn the_observation_scan_sees_every_way_a_platform_is_fed_and_no_way_it_is_not() {
+    use qip_acceptance::price_inputs::platform_observations;
+    for planted in [
+        "fn run() {\n    platform.observe(records);\n}\n",
+        "fn run() {\n    platform.observe_fresh(records, \"x\", now);\n}\n",
+        "fn run() {\n    platform.observe_with_lineage(records, lineage);\n}\n",
+        "fn run() {\n    platform.observe_admitted(batch, now);\n}\n",
+        "fn run() {\n    state.platform.observe(records);\n}\n",
+        "fn run() {\n    platform\n        .observe(records);\n}\n",
+        "fn run() {\n    platform.observe (records);\n}\n",
+    ] {
+        assert_eq!(
+            platform_observations(planted).len(),
+            1,
+            "a call that feeds the platform was not seen: {planted}"
+        );
+    }
+    for harmless in [
+        "fn run() {\n    // platform.observe(records);\n}\n",
+        "fn run() {\n    let note = \"platform.observe(records)\";\n}\n",
+        "fn run() {\n    pulse.observe(&platform, cells, now);\n}\n",
+        "fn run() {}\n#[cfg(test)]\nmod tests {\n    fn t() { platform.observe(records); }\n}\n",
+    ] {
+        assert!(
+            platform_observations(harmless).is_empty(),
+            "something that does not feed the platform was seen as a call: {harmless}"
+        );
+    }
+    let route = &platform_observations(
+        "fn cycle() {\n    let s = feed.sense(now);\n    platform.observe_fresh(s, \"x\", now);\n}\n",
+    )[0];
+    assert!(
+        is_the_feed_route("routes.rs", route),
+        "the feed route is allowed"
+    );
+    assert!(
+        !is_the_feed_route("main.rs", route),
+        "the same call in another file was allowed"
+    );
+    let bare =
+        &platform_observations("fn cycle() {\n    platform.observe_fresh(s, \"x\", now);\n}\n")[0];
+    assert!(
+        !is_the_feed_route("routes.rs", bare),
+        "an observe_fresh not behind a feed was allowed"
+    );
+}
+
+#[test]
+fn the_catalogue_scan_reads_locals_and_the_api_entry_and_skips_only_the_two_brains() {
+    use qip_acceptance::price_inputs::{assignment_of, outside_the_brains};
+    let names = vec![
+        "QIP_API_TAPE_PATH".to_string(),
+        "QIP_CONNECTOR_SOURCE".to_string(),
+    ];
+    let catalogue = |extra_locals: &str, api_env: &str| {
+        format!(
+            "locals {{\n{extra_locals}}}\nlocals {{\n  cloud_run_catalogue = {{\n    api = {{\n      env = {{\n{api_env}      }}\n    }}\n    fastbrain = {{\n      env = {{\n        QIP_CONNECTOR_SOURCE = var.a\n      }}\n    }}\n    deepbrain = {{\n      env = {{\n        QIP_CONNECTOR_SOURCE = var.b\n      }}\n    }}\n  }}\n}}\n"
+        )
+    };
+    let clean = catalogue("", "        OTHER = 1\n");
+    assert_eq!(
+        assignment_of(&outside_the_brains(&clean), &names),
+        None,
+        "the brains' own connector settings were read as qip-api's"
+    );
+    let planted_locals = catalogue(
+        "  api_feed_env = {\n    QIP_API_TAPE_PATH = \"/x\"\n  }\n",
+        "        OTHER = 1\n",
+    );
+    assert!(
+        assignment_of(&outside_the_brains(&planted_locals), &names).is_some(),
+        "a price input planted in a locals map was not found"
+    );
+    let planted_api = catalogue("", "        QIP_API_TAPE_PATH = \"/x\"\n");
+    assert!(
+        assignment_of(&outside_the_brains(&planted_api), &names).is_some(),
+        "a price input planted in the api entry was not found"
+    );
+}

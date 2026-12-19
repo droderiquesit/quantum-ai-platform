@@ -269,8 +269,10 @@ fn published(status: &qip_observability::SloStatus) -> (Option<f64>, Option<f64>
     )
 }
 
-/// The five measurable fabric objectives and the series each reads.
-const FABRIC_MEASURABLE: [(&str, &str); 5] = [
+/// The fabric objectives and the series each reads. Seven since
+/// R12-OBS-9160 (decisions 33.174, 33.208): the last two are written by the
+/// second-region mirror and are the pair `FABRIC_MIRROR_FED` names.
+const FABRIC_MEASURABLE: [(&str, &str); 7] = [
     (
         "fabric-publish-quorum-p99",
         names::EVENT_FABRIC_QUORUM_ACK_MS,
@@ -285,14 +287,33 @@ const FABRIC_MEASURABLE: [(&str, &str); 5] = [
         names::EVENT_FABRIC_ARCHIVE_BACKLOG_CHECKS,
     ),
     ("fabric-schema-reject-rate", names::EVENT_FABRIC_APPEND),
+    (
+        "fabric-partition-under-replication",
+        names::FABRIC_UNDER_REPLICATION_CHECKS,
+    ),
+    ("fabric-mirror-lag", names::FABRIC_MIRROR_LAG_CHECKS),
 ];
 
-/// The two fabric objectives nothing in the tree can measure.
-const FABRIC_UNBUILT: [&str; 2] = ["fabric-partition-under-replication", "fabric-mirror-lag"];
+/// The two objectives only a running mirror feeds: a broker that runs none
+/// (every broker today) records neither series.
+const FABRIC_MIRROR_FED: [&str; 2] = ["fabric-partition-under-replication", "fabric-mirror-lag"];
 
-/// A registry holding one good reading of every series the five measurable
-/// fabric objectives read, as `qip-fabricd` writes them.
+/// A registry holding one good reading of every series the seven fabric
+/// objectives read, as `qip-fabricd` and its mirror write them.
 fn fabric_registry() -> Metrics {
+    let metrics = fabric_registry_without_a_mirror();
+    for series in [
+        names::FABRIC_UNDER_REPLICATION_CHECKS,
+        names::FABRIC_MIRROR_LAG_CHECKS,
+    ] {
+        metrics.count(series, labels([("outcome", "within")]));
+    }
+    metrics
+}
+
+/// The registry of a broker that runs no mirror: one good reading of the five
+/// series `qip-fabricd` writes on its default path.
+fn fabric_registry_without_a_mirror() -> Metrics {
     let metrics = Metrics::new("qip-fabricd");
     metrics.observe_latency_ms(
         names::EVENT_FABRIC_QUORUM_ACK_MS,
@@ -323,8 +344,9 @@ fn fabric_registry() -> Metrics {
 }
 
 /// R12-OBS-9160: the seven objectives the requirement names are declared,
-/// each with a target in (0, 1]; the five the tree can measure each name the
-/// series `qip-fabricd` records, and the two it cannot name none and say why.
+/// each with a target in (0, 1] and each naming the series it reads. None is
+/// declared unbuilt any more: under-replication and mirror lag read what the
+/// second-region mirror writes (decisions 33.174 and 33.208).
 ///
 /// The failure this prevents: a requirement listing seven objectives with a
 /// declaration behind one of them, which reads as covered to anyone counting
@@ -333,15 +355,13 @@ fn fabric_registry() -> Metrics {
 /// Mutation: delete the `fabric-consumer-lag` entry from
 /// `fabric_objectives` - the length assertion fires.
 #[test]
-fn the_fabric_declares_seven_objectives_each_with_a_target_and_a_series_or_a_reason() {
-    use qip_observability::critical_paths::{
-        FABRIC_SERVICE, NO_SOURCE_SERIES, SourceRule, fabric_objectives,
-    };
+fn the_fabric_declares_seven_objectives_each_with_a_target_and_a_series() {
+    use qip_observability::critical_paths::{FABRIC_SERVICE, SourceRule, fabric_objectives};
 
     let declared = fabric_objectives();
     assert_eq!(
         declared.len(),
-        FABRIC_MEASURABLE.len() + FABRIC_UNBUILT.len(),
+        FABRIC_MEASURABLE.len(),
         "the requirement names seven objectives"
     );
     let find = |name: &str| {
@@ -367,17 +387,26 @@ fn the_fabric_declares_seven_objectives_each_with_a_target_and_a_series_or_a_rea
             "{name} is measurable"
         );
     }
-    for name in FABRIC_UNBUILT {
-        let path = find(name);
-        assert_eq!(
-            path.source_series, NO_SOURCE_SERIES,
-            "{name} names a series"
-        );
-        match path.rule {
-            SourceRule::Unbuilt { why } => assert!(!why.is_empty(), "{name} says why"),
-            other => panic!("{name} must be declared unbuilt, not {other:?}"),
-        }
-    }
+    // Under-replication is the records the mirror has not acknowledged: a
+    // ceiling of none, so any outstanding record is the miss.
+    let under = find("fabric-partition-under-replication");
+    assert_eq!(under.slo.backlog_ceiling, Some(0.0));
+    assert!(matches!(
+        under.rule,
+        SourceRule::CounterOutcome { good: "within" }
+    ));
+    let mirror = find("fabric-mirror-lag");
+    assert!(
+        mirror
+            .slo
+            .backlog_ceiling
+            .is_some_and(|ceiling| ceiling > 0.0),
+        "mirror lag is judged against a declared ceiling"
+    );
+    assert_ne!(
+        under.source_series, mirror.source_series,
+        "two objectives reading one series would be one objective twice"
+    );
     let quorum = find("fabric-publish-quorum-p99");
     assert_eq!(quorum.slo.latency_threshold_ms, Some(100.0));
     assert!(
@@ -473,24 +502,32 @@ fn the_schema_reject_objective_counts_schema_refusals_and_no_other_reason() {
     assert!(!status.is_met);
 }
 
-/// Partition under-replication and mirror lag have nothing in the tree to
-/// measure them, so they read unmeasured whatever the registry holds -
-/// including one in which every other fabric objective is measured.
+/// Partition under-replication and mirror lag are read from what the
+/// second-region mirror writes. A broker that runs no mirror records neither
+/// series, so both read unmeasured on it - while every other fabric objective
+/// is measured - and read observed once a mirror pass has recorded. A reading
+/// with records still unacknowledged is the miss: it is observed and burns
+/// the under-replication budget, and a reading with none is met.
 ///
 /// Mutation: in `fabric_objectives`, point `fabric-mirror-lag` at
 /// `names::EVENT_FABRIC_APPEND` under `CounterExcluding { bad: &[] }` -
-/// inventing a series for it - and the observations assertion fires.
+/// inventing a series for it - and the no-mirror observations assertion
+/// fires; swap `good: "within"` for `good: "over"` on under-replication and
+/// the met/missed assertions fire.
 #[test]
-fn the_unbuilt_fabric_objectives_read_unmeasured_whatever_the_registry_holds() {
-    let statuses = fabric_statuses(&fabric_registry().snapshot());
+fn the_mirror_fed_fabric_objectives_read_unmeasured_without_a_mirror_and_observed_with_one() {
+    let without = fabric_statuses(&fabric_registry_without_a_mirror().snapshot());
     for (name, _) in FABRIC_MEASURABLE {
+        if FABRIC_MIRROR_FED.contains(&name) {
+            continue;
+        }
         assert!(
-            statuses[name].is_observed(),
+            without[name].is_observed(),
             "premise: the registry measures {name}"
         );
     }
-    for name in FABRIC_UNBUILT {
-        let status = &statuses[name];
+    for name in FABRIC_MIRROR_FED {
+        let status = &without[name];
         assert_eq!(status.observations, 0, "{name} has a reading");
         assert_eq!(
             published(status),
@@ -498,6 +535,25 @@ fn the_unbuilt_fabric_objectives_read_unmeasured_whatever_the_registry_holds() {
             "{name} publishes a budget with nothing to measure it"
         );
     }
+    let with = fabric_statuses(&fabric_registry().snapshot());
+    for name in FABRIC_MIRROR_FED {
+        assert!(with[name].is_observed(), "{name} unmeasured with a mirror");
+        assert!(with[name].is_met, "{name}: one good reading meets it");
+    }
+
+    // One reading with records outstanding, beside one with none: half the
+    // under-replication readings missed, against a 99.9% target.
+    let behind = fabric_registry();
+    behind.count(
+        names::FABRIC_UNDER_REPLICATION_CHECKS,
+        labels([("outcome", "over")]),
+    );
+    let status = &fabric_statuses(&behind.snapshot())["fabric-partition-under-replication"];
+    assert_eq!(status.observations, 2);
+    assert!(
+        !status.is_met,
+        "a reading with unacknowledged records did not count against the objective: {status:?}"
+    );
 }
 
 /// R12-OBS-9164: the three AI objectives beyond freshness and the queue.

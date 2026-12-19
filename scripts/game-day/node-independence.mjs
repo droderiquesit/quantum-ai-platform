@@ -55,6 +55,14 @@ export function nodeSourceFiles(repo = REPO, dir = `${NODE_CRATE}/src`) {
     .sort();
 }
 
+/** The peer-link crate's `src/`: the node reads its variable names through constants declared
+ * there (`wire.rs`), so rule (b) of 33.435/33.436 reads these files for literals too. */
+export const PEER_LINK_SRC = "backend/crates/edge/qip-peer-link/src";
+
+export function peerLinkSourceFiles(repo = REPO) {
+  return nodeSourceFiles(repo, PEER_LINK_SRC);
+}
+
 export function nodeConfigFiles(repo = REPO) {
   return [...nodeSourceFiles(repo), ...NODE_FIXED_FILES];
 }
@@ -203,8 +211,202 @@ export function judgeStatic(files) {
   });
 }
 
+
+// ---------------------------------------------------------------------------------------
+// Decisions 33.435 / 33.436: four named refusals over whole shapes, not over every way Rust
+// can build a string. A scan that decodes string building case by case only ever catches the
+// case the last reader named (reader rounds r88, r92, r93). What these leave out is a node that
+// assembles an endpoint at run time from pieces no literal reveals; the running half
+// (`--node`, 33.192) observes that.
+// ---------------------------------------------------------------------------------------
+
+/** The committed list of `QIP_` names the node may read, beside the token file. */
+const ENV_NAMES = JSON.parse(readFileSync(join(REPO, "scripts/game-day/node-env-names.json"), "utf8"));
+
+/**
+ * Every string literal of a Rust file, read from the comment-free code (so a literal inside a
+ * comment is not one). `body` is the source text between the quotes, escapes unprocessed.
+ * Mirrors `lex_literals` in independent_lane_deploy.rs. The spans of char literals come back
+ * too: a balanced-delimiter walk must step over `'('`.
+ */
+function lexLiterals(text) {
+  const lines = codeLines(text, "rust");
+  const code = lines.map((l) => l.text).join("\n");
+  const starts = [];
+  let offset = 0;
+  for (const l of lines) { starts.push(offset); offset += l.text.length + 1; }
+  const lineAt = (pos) => {
+    let at = 0;
+    for (let k = 0; k < starts.length && starts[k] <= pos; k += 1) at = k;
+    return lines[at]?.line ?? 1;
+  };
+  const isWord = (ch) => ch !== undefined && /[A-Za-z0-9_]/.test(ch);
+  const literals = [];
+  const chars = [];
+  let i = 0;
+  while (i < code.length) {
+    const ch = code[i];
+    const wordStart = !isWord(code[i - 1]) || (code[i - 1] === "b" && !isWord(code[i - 2]));
+    if (ch === "r" && wordStart) {
+      let j = i + 1;
+      while (code[j] === "#") j += 1;
+      if (code[j] === '"') {
+        const close = `"${"#".repeat(j - i - 1)}`;
+        const found = code.indexOf(close, j + 1);
+        const stop = found < 0 ? code.length : found;
+        const after = found < 0 ? code.length : found + close.length;
+        literals.push({ line: lineAt(i), body: code.slice(j + 1, stop), raw: true, start: i, end: after });
+        i = after;
+        continue;
+      }
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < code.length && code[j] !== '"') j += code[j] === "\\" ? 2 : 1;
+      literals.push({ line: lineAt(i), body: code.slice(i + 1, j), raw: false, start: i, end: j + 1 });
+      i = j + 1;
+      continue;
+    }
+    if (ch === "'") {
+      if (code[i + 1] === "\\") {
+        let end = -1;
+        for (let k = i + 3; k < Math.min(i + 8, code.length); k += 1) if (code[k] === "'") { end = k; break; }
+        if (end >= 0) { chars.push({ start: i, end: end + 1 }); i = end + 1; continue; }
+      } else if (code[i + 1] !== undefined && code[i + 2] === "'") {
+        chars.push({ start: i, end: i + 3 });
+        i += 3;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return { code, literals, chars };
+}
+
+export const stringLiterals = (text) => lexLiterals(text).literals;
+
+const QIP_START = /^qip_/i;
+
+/** The name a literal that starts `QIP_` carries: its leading identifier, so `QIP_DROP_COPY_ENDPOINT for the fill channel` is `QIP_DROP_COPY_ENDPOINT`. */
+export const qipName = (body) => body.match(/^[A-Za-z0-9_]*/)[0];
+
+/** Every literal in `text` that starts `QIP_` in any letter case, as `{ line, name }`. */
+export function qipLiterals(text) {
+  return stringLiterals(text).filter((l) => QIP_START.test(l.body)).map((l) => ({ line: l.line, name: qipName(l.body) }));
+}
+
+/** Rule (b): `QIP_` literals whose name is not on the committed list. */
+export function unlistedQipLiterals(text, names = ENV_NAMES.names) {
+  const listed = new Set(names);
+  return qipLiterals(text).filter((l) => !listed.has(l.name));
+}
+
+/**
+ * Rule (c): `format!`, `concat!` or `stringify!` with a string-literal argument that starts `QIP_`
+ * in any letter case, anywhere inside the macro's delimiters. A name assembled from pieces
+ * (`format!("QIP_{}", "DEEPBRAIN_URL")`) is not whole in any literal, so this refuses the
+ * assembly itself rather than decoding what it builds.
+ */
+export function macroBuiltQipNames(text) {
+  const { code, literals, chars } = lexLiterals(text);
+  const skip = [...literals, ...chars].sort((a, b) => a.start - b.start);
+  const hits = [];
+  const opener = /(?<![A-Za-z0-9_])(format|concat|stringify)\s*!\s*([(\[{])/g;
+  for (let m = opener.exec(code); m !== null; m = opener.exec(code)) {
+    if (skip.some((r) => r.start <= m.index && m.index < r.end)) continue; // named inside a string or char literal
+    const open = m.index + m[0].length - 1;
+    let depth = 0;
+    let end = code.length;
+    let s = skip.findIndex((r) => r.start >= open);
+    if (s < 0) s = skip.length;
+    for (let pos = open; pos < code.length; ) {
+      if (s < skip.length && skip[s].start === pos) { pos = skip[s].end; s += 1; continue; }
+      const c = code[pos];
+      if (c === "(" || c === "[" || c === "{") depth += 1;
+      else if (c === ")" || c === "]" || c === "}") { depth -= 1; if (depth === 0) { end = pos; break; } }
+      pos += 1;
+    }
+    for (const l of literals) {
+      if (l.start > open && l.end <= end && QIP_START.test(l.body)) hits.push({ line: l.line, macro: m[1], body: l.body });
+    }
+  }
+  return hits;
+}
+
+/** Rule (d): a `\x` or `\u` escape inside a (non-raw) string literal. `\\x` is an escaped backslash, not an escape. */
+export function escapedLiterals(text) {
+  return stringLiterals(text).filter((l) => {
+    if (l.raw) return false;
+    for (let k = 0; k < l.body.length; k += 1) {
+      if (l.body[k] !== "\\") continue;
+      if (l.body[k + 1] === "x" || l.body[k + 1] === "u") return true;
+      k += 1;
+    }
+    return false;
+  }).map((l) => ({ line: l.line, body: l.body }));
+}
+
+/**
+ * Rule (b)'s premises: the list is non-empty, has no dead entry (each name appears as such a
+ * literal in the node or peer-link source) and no entry carries a brain token. Each is a problem
+ * string; none means the list is sound.
+ */
+export function envNameListProblems(names, sources) {
+  if (!Array.isArray(names) || names.length === 0) return ["the list of names the node may read is empty"];
+  const problems = [];
+  const written = new Set(Object.values(sources).flatMap((text) => qipLiterals(text).map((l) => l.name)));
+  for (const name of names) {
+    if (!written.has(name)) problems.push(`dead entry ${name}: no string literal in node or peer-link src carries it`);
+    if (BRAIN.test(name) || ALIAS.test(name)) problems.push(`${name} carries a brain token`);
+  }
+  return problems;
+}
+
+const where = (hits, show) => hits.slice(0, 3).map((h) => `${h.file}:${h.line} ${show(h)}`).join("; ");
+
+/**
+ * The four rules over the node's `.rs` files and (for rule (b)) the peer-link crate's. Rule (a)
+ * is `judgeStatic`. Each rule is one named check so a refusal says which shape it refused.
+ */
+export function judgeRules(nodeFiles, peerFiles = {}, names = ENV_NAMES.names) {
+  const rust = Object.entries(nodeFiles).filter(([p]) => modeFor(p) === "rust");
+  const all = [...rust, ...Object.entries(peerFiles).filter(([p]) => modeFor(p) === "rust")];
+  const collect = (entries, rule) => entries.flatMap(([file, text]) => rule(text).map((h) => ({ ...h, file })));
+  const unlisted = collect(all, (t) => unlistedQipLiterals(t, names));
+  const problems = envNameListProblems(names, Object.fromEntries(all));
+  const built = collect(rust, macroBuiltQipNames);
+  const escaped = collect(rust, escapedLiterals);
+  return [
+    {
+      name: "rule (b) the committed list of names the node may read is non-empty, has no dead entry and names no brain",
+      ok: problems.length === 0,
+      detail: problems.length === 0 ? `${names.length} names, each written as a literal` : problems.slice(0, 3).join("; "),
+    },
+    {
+      name: "rule (b) every QIP_ string literal in node and peer-link src is on the committed list",
+      ok: unlisted.length === 0,
+      detail: unlisted.length === 0 ? `${all.length} files read` : where(unlisted, (h) => h.name),
+    },
+    {
+      name: "rule (c) no format!, concat! or stringify! takes a string literal that starts QIP_",
+      ok: built.length === 0,
+      detail: built.length === 0 ? "none" : where(built, (h) => `${h.macro}! with ${h.body}`),
+    },
+    {
+      name: "rule (d) no string literal in node src holds a \\x or \\u escape",
+      ok: escaped.length === 0,
+      detail: escaped.length === 0 ? "none" : where(escaped, (h) => h.body),
+    },
+  ];
+}
+
 export function readNodeConfig(repo = REPO) {
   return Object.fromEntries(nodeConfigFiles(repo).map((p) => [p, readFileSync(join(repo, p), "utf8")]));
+}
+
+/** The peer-link crate's `.rs` files, by repo-relative path, for rule (b). */
+export function readPeerLinkSource(repo = REPO) {
+  return Object.fromEntries(peerLinkSourceFiles(repo).map((p) => [p, readFileSync(join(repo, p), "utf8")]));
 }
 
 /** Two reads of the node's own series `waitMs` apart, judged. */
@@ -235,7 +437,12 @@ export async function judgeRunning(node, { waitMs = 5000, fetchImpl = fetch, sle
 }
 
 export async function check({ node, waitMs, repo, fetchImpl, sleep } = {}) {
-  const checks = [...judgeStatic(readNodeConfig(repo)), ...(await judgeRunning(node, { waitMs, fetchImpl, sleep }))];
+  const config = readNodeConfig(repo);
+  const checks = [
+    ...judgeStatic(config),
+    ...judgeRules(config, readPeerLinkSource(repo)),
+    ...(await judgeRunning(node, { waitMs, fetchImpl, sleep })),
+  ];
   return { schema: "qip.post-deploy.node-independence/v1", node, held: checks.every((c) => c.ok), checks };
 }
 

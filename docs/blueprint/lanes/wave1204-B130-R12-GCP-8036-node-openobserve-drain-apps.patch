@@ -1,0 +1,463 @@
+# R12-GCP-8036 (decision 33.456): the execution node pushes its own metrics to
+# the one OpenObserve, in-process, under ADR 0121's rules. An apps patch
+# (decision 33.333: apps/*/src, Cargo.lock and data/** are edited by no agent),
+# with its tests, held.
+#
+# Why the node has to push: the Ops Agent on the node sends metrics to Cloud
+# Monitoring and "can't" be configured "to export metrics to other services"
+# (Google's Ops Agent configuration page, read 2026-12-19), so decision 33.154's
+# one OpenObserve cannot be fed by the receiver that already scrapes the node.
+#
+# What it does: qip-edge-node gains the shared qip-telemetry-drain crate (a
+# workspace crate already used by qip-api, the brains, the ledger and the
+# broker; no new package, and the lockfile gains only the edge from this app),
+# a thin src/openobserve.rs that reads the environment, and one block in
+# main.rs that starts the drain on a thread of its own, before the pass loop
+# is built, holding the handle for the life of the run. It is OFF while
+# QIP_OPENOBSERVE_URL is unset, which it is everywhere; a credential reaches
+# the node as a file (QIP_OPENOBSERVE_AUTHORIZATION_FILE), never as a value.
+#
+# What it does NOT do, stated because the decision's wording could be read to
+# promise it: the shared drain keeps no queue, so there is no buffer to drop an
+# oldest snapshot from; each pass reads the registry afresh, and a failed pass
+# is counted and backed off, never retried inline.
+#
+# ONE GUARD IS NARROWED, and a person should read it: architecture.rs's OBS-025
+# test (the Reflex path holds no trace-export machinery) banned the name
+# `openobserve` anywhere in qip-edge-node. This patch lets that name appear in
+# exactly three files (the module, main.rs, and lib.rs's `pub mod`), keeps every
+# trace spelling banned in those files and everywhere else, keeps the name
+# banned in every edge crate and every other node file (the pass path
+# included), and holds lib.rs to its `pub mod` line. Without that, the push
+# cannot land. If the owner does not want the guard narrowed, drop this patch.
+#
+# Release acts it does not perform: the egress bootstrap needs a listener for
+# the collector (infrastructure/egress/envoy.yaml, another lane's file), and
+# setting QIP_OPENOBSERVE_URL on the node is the owner's act. Neither exists
+# today, so nothing is exported until both do.
+diff --git a/backend/Cargo.lock b/backend/Cargo.lock
+index 85ab9e54..cc3eeb94 100644
+--- a/backend/Cargo.lock
++++ b/backend/Cargo.lock
+@@ -512,6 +512,7 @@ dependencies = [
+  "qip-storage",
+  "qip-strategy",
+  "qip-streaming",
++ "qip-telemetry-drain",
+  "qip-transport",
+  "serde",
+  "serde_json",
+diff --git a/backend/crates/apps/qip-edge-node/Cargo.toml b/backend/crates/apps/qip-edge-node/Cargo.toml
+index 82c7fb55..af66f71e 100644
+--- a/backend/crates/apps/qip-edge-node/Cargo.toml
++++ b/backend/crates/apps/qip-edge-node/Cargo.toml
+@@ -18,6 +18,10 @@ qip-edge.workspace = true
+ qip-arbitrage.workspace = true
+ qip-feature-dag.workspace = true
+ qip-observability.workspace = true
++# The OpenObserve drain (ADR 0121 amendment, decision 33.456): the node's
++# metrics exported on a thread of their own, the same one qip-api, the brains,
++# the ledger and the broker use. Already a workspace crate; no new package.
++qip-telemetry-drain.workspace = true
+ # The journal's durable destination. Already a workspace dependency; the node
+ # resolves a target from the environment through it rather than keeping its own
+ # separate answer to where this deployment stores things.
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a343..8255e13c 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -44,6 +44,9 @@ pub mod market_state;
+ pub mod measured_borrow;
+ pub mod mesh;
+ pub mod mirror;
++/// This node's side of the OpenObserve drain (ADR 0121 amendment, decision
++/// 33.456): the environment read, and the thread started from `main.rs`.
++pub mod openobserve;
+ /// The outbox's configuration: spool, budgets, cadence, fabric endpoint.
+ pub mod outbox;
+ /// One pass of the node: feed, decide, act, reconcile.
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index a567ac11..46a33af7 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -934,6 +934,32 @@ fn run() -> Result<()> {
+     }
+     let metrics: &Arc<Metrics> = &telemetry.metrics;
+ 
++    // The OpenObserve drain (ADR 0121 as amended, decision 33.456): unset means
++    // the node's series stay on its scrape and the Ops Agent carries them to
++    // Cloud Monitoring, as they always have. Set means a thread of its own
++    // exports the same registry on an interval, never on the cell's pass. The
++    // handle must outlive the run loop below, because dropping it stops the
++    // thread. A configuration that does not parse stops the process rather
++    // than draining nowhere. The node records metrics only, so the tracer and
++    // logger are fresh ones and export no span or log it never produced.
++    let _openobserve_drain = match qip_edge_node::openobserve::from_env()? {
++        Some(drain) => {
++            println!("qip-edge-node: telemetry draining to {}", drain.describe());
++            let base =
++                qip_observability::Telemetry::foreground("qip-edge-node", Arc::clone(&clock));
++            let drained = qip_observability::Telemetry {
++                metrics: Arc::clone(metrics),
++                ..base
++            };
++            Some(qip_edge_node::openobserve::spawn(
++                drained,
++                drain,
++                Arc::clone(&clock),
++            )?)
++        }
++        None => None,
++    };
++
+     // The venue seam, and the one decision in this binary that is not
+     // recoverable if it is wrong. Read before anything is opened and announced
+     // before anything is sent: the banner is printed first so that an operator
+diff --git a/backend/crates/apps/qip-edge-node/src/openobserve.rs b/backend/crates/apps/qip-edge-node/src/openobserve.rs
+new file mode 100644
+index 00000000..05b18717
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/openobserve.rs
+@@ -0,0 +1,47 @@
++//! This node's side of the OpenObserve drain (ADR 0121 as amended, decision
++//! 33.456, R12-GCP-8036).
++//!
++//! The regional collector on the node is the Ops Agent's Prometheus receiver,
++//! and the Ops Agent sends metrics to Cloud Monitoring and "can't" be
++//! configured "to export metrics to other services" (Google's Ops Agent
++//! configuration page, read 2026-12-19). Decision 33.154 wants the node's
++//! series in the one OpenObserve as well, so the node pushes them itself, from
++//! the same registry the scrape reads, the way every other binary here does:
++//! the exporter lives once, in `qip-telemetry-drain`.
++//!
++//! What stays here is the one thing a service crate may not do and a
++//! composition root must: read the process environment. The node hands the
++//! drain a lookup over its four documented variables and the credential's
++//! `_FILE` spelling and nothing else.
++//!
++//! The drain runs on a thread of its own and takes a snapshot of the registry
++//! on an interval; it never runs on `Cell::work`'s path and holds no lock
++//! while it talks to the collector. It keeps no queue: each pass reads the
++//! registry afresh, so there is no buffer to grow and no snapshot to drop; a
++//! failed pass is counted (`qip_telemetry_drain::record`) and backed off,
++//! never retried inline. It is off while `QIP_OPENOBSERVE_URL` is unset, which
++//! it is in every deployment: setting it is a release act, and it needs a
++//! listener for the collector in the egress bootstrap.
++
++pub use qip_telemetry_drain::{
++    BACKOFF_CEILING, CREDENTIAL_VARIABLE, DEFAULT_INTERVAL, DrainHandle, ExportPass,
++    INTERVAL_VARIABLE, ORG_VARIABLE, OpenObserveConfig, SignalOutcome, URL_VARIABLE, VARIABLES,
++    export_once, record, spawn,
++};
++
++use qip_core::error::Result;
++
++/// The drain's configuration from the process environment, or `None` when
++/// `{URL_VARIABLE}` is unset and this node exports nothing.
++///
++/// The lookup answers [`VARIABLES`] and the credential's `_FILE` spelling and
++/// refuses every other name, so a typo in the drain cannot quietly start
++/// reading something else from the environment. A credential reaches the node
++/// as a file (`QIP_OPENOBSERVE_AUTHORIZATION_FILE`), never as a value in the
++/// environment.
++pub fn from_env() -> Result<Option<OpenObserveConfig>> {
++    let file_variable = format!("{CREDENTIAL_VARIABLE}{}", qip_core::secret::FILE_SUFFIX);
++    OpenObserveConfig::read(&|name| {
++        (VARIABLES.contains(&name) || name == file_variable).then(|| std::env::var(name).ok())?
++    })
++}
+diff --git a/backend/crates/apps/qip-edge-node/tests/openobserve_drain.rs b/backend/crates/apps/qip-edge-node/tests/openobserve_drain.rs
+new file mode 100644
+index 00000000..8f2af7b0
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/openobserve_drain.rs
+@@ -0,0 +1,228 @@
++//! R12-GCP-8036 (decision 33.456): the node's series reach the OpenObserve
++//! drain, the drain is off unless a collector is named, and it never runs on
++//! the cell's pass.
++//!
++//! The Ops Agent that carries `/metrics` to Cloud Monitoring cannot be told to
++//! export anywhere else (Google's Ops Agent configuration page, read
++//! 2026-12-19: "You can't configure it to export metrics to other services"),
++//! so decision 33.154's "one OpenObserve" needs the node to push for itself.
++//! The exporter is `qip-telemetry-drain`'s and is shared with five other
++//! binaries; what is proven here is the node's side of it: that a series the
++//! cell records is in the body a collector receives, that no collector means
++//! no drain, and where in the binary the thread starts.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_core::Timestamp;
++use qip_edge::telemetry::CellMetrics;
++use qip_edge_node::openobserve::{
++    CREDENTIAL_VARIABLE, ORG_VARIABLE, OpenObserveConfig, URL_VARIABLE, VARIABLES, export_once,
++};
++use qip_observability::Telemetry;
++use qip_observability::metrics::names;
++use qip_transport::{ClientLimits, HttpClient};
++use std::io::{Read, Write};
++use std::net::TcpListener;
++use std::time::Duration;
++
++fn source(relative: &str) -> String {
++    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative))
++        .unwrap_or_else(|e| panic!("{relative}: {e}"))
++}
++
++/// Serve one metrics POST and one traces POST; return the metrics body.
++fn collector() -> (u16, std::thread::JoinHandle<String>) {
++    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++    let port = listener.local_addr().unwrap().port();
++    let thread = std::thread::spawn(move || {
++        let mut metrics_body = String::new();
++        for _ in 0..2 {
++            let (mut stream, _) = listener.accept().unwrap();
++            stream
++                .set_read_timeout(Some(Duration::from_secs(5)))
++                .unwrap();
++            let mut head = Vec::new();
++            let mut byte = [0u8; 1];
++            while !head.ends_with(b"\r\n\r\n") {
++                if stream.read(&mut byte).unwrap_or(0) == 0 {
++                    break;
++                }
++                head.push(byte[0]);
++            }
++            let head = String::from_utf8_lossy(&head).to_string();
++            let length: usize = head
++                .lines()
++                .find_map(|l| {
++                    l.to_ascii_lowercase()
++                        .strip_prefix("content-length:")
++                        .map(str::to_string)
++                })
++                .and_then(|v| v.trim().parse().ok())
++                .unwrap_or(0);
++            let mut body = vec![0u8; length];
++            let _ = stream.read_exact(&mut body);
++            if head.contains("/metrics") {
++                metrics_body = String::from_utf8_lossy(&body).to_string();
++            }
++            let _ = stream
++                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
++        }
++        metrics_body
++    });
++    (port, thread)
++}
++
++#[test]
++fn a_series_the_cell_records_is_in_the_body_the_collector_receives() {
++    let telemetry = Telemetry::silent();
++    let cell = CellMetrics::new(telemetry.metrics.clone(), "newyork-1", "us-east4");
++    cell.work_pass();
++
++    let (port, thread) = collector();
++    let config = OpenObserveConfig::read(&|name| {
++        if name == URL_VARIABLE {
++            Some(format!("http://127.0.0.1:{port}"))
++        } else if name == ORG_VARIABLE {
++            Some("qip".to_string())
++        } else {
++            None
++        }
++    })
++    .unwrap()
++    .expect("a set URL produces a configuration");
++    let client = HttpClient::new(ClientLimits {
++        connect_timeout: Duration::from_secs(2),
++        read_timeout: Duration::from_secs(5),
++        write_timeout: Duration::from_secs(5),
++        ..ClientLimits::default()
++    });
++    let pass = export_once(
++        &telemetry,
++        &client,
++        &config,
++        Timestamp::from_secs(1_790_000_000),
++    )
++    .unwrap();
++    assert!(pass.metrics.is_ok(), "{pass:?}");
++    let body = thread.join().unwrap();
++    let document: serde_json::Value = serde_json::from_str(&body).unwrap();
++    let mut names_held = Vec::new();
++    for resource in document["resourceMetrics"].as_array().unwrap() {
++        for scope in resource["scopeMetrics"].as_array().unwrap() {
++            for metric in scope["metrics"].as_array().unwrap() {
++                names_held.push(metric["name"].as_str().unwrap().to_string());
++            }
++        }
++    }
++    assert!(
++        names_held.iter().any(|n| n == names::EDGE_WORK_PASSES),
++        "the cell's pass counter did not reach the collector: {names_held:?}"
++    );
++}
++
++#[test]
++fn a_registry_nothing_recorded_into_exports_no_pass_counter() {
++    // Premise for the test above: absence is visible, so the presence it
++    // asserts is not satisfied by a body that always names the counter.
++    let telemetry = Telemetry::silent();
++    let _cell = CellMetrics::new(telemetry.metrics.clone(), "newyork-1", "us-east4");
++    let (port, thread) = collector();
++    let config = OpenObserveConfig::read(&|name| match name {
++        n if n == URL_VARIABLE => Some(format!("http://127.0.0.1:{port}")),
++        n if n == ORG_VARIABLE => Some("qip".to_string()),
++        _ => None,
++    })
++    .unwrap()
++    .unwrap();
++    let client = HttpClient::new(ClientLimits::default());
++    export_once(
++        &telemetry,
++        &client,
++        &config,
++        Timestamp::from_secs(1_790_000_000),
++    )
++    .unwrap();
++    assert!(!thread.join().unwrap().contains(names::EDGE_WORK_PASSES));
++}
++
++#[test]
++fn a_node_with_no_collector_url_exports_nothing_and_a_url_without_an_organisation_is_refused() {
++    assert!(OpenObserveConfig::read(&|_| None).unwrap().is_none());
++    // The admitting half: a url and an organisation turn the drain on.
++    assert!(
++        OpenObserveConfig::read(&|name| match name {
++            n if n == URL_VARIABLE => Some("http://127.0.0.1:5080".to_string()),
++            n if n == ORG_VARIABLE => Some("default".to_string()),
++            _ => None,
++        })
++        .unwrap()
++        .is_some()
++    );
++    // A url alone stops the process rather than draining nowhere.
++    assert!(
++        OpenObserveConfig::read(&|name| {
++            (name == URL_VARIABLE).then(|| "http://127.0.0.1:5080".to_string())
++        })
++        .is_err()
++    );
++}
++
++#[test]
++fn the_credential_is_read_from_a_file_and_the_node_asks_for_no_other_name() {
++    let module = source("src/openobserve.rs");
++    assert!(
++        module.contains("(VARIABLES.contains(&name) || name == file_variable)"),
++        "the node's lookup answers a name other than the drain's four and the credential's file spelling"
++    );
++    assert_eq!(
++        VARIABLES.len(),
++        4,
++        "premise: the drain documents four variables"
++    );
++    assert!(VARIABLES.contains(&CREDENTIAL_VARIABLE));
++}
++
++#[test]
++fn the_drain_starts_once_in_main_on_its_own_thread_and_never_on_the_cells_pass() {
++    let main = source("src/main.rs");
++    assert_eq!(
++        main.matches("qip_edge_node::openobserve::spawn(").count(),
++        1,
++        "main.rs does not start the drain exactly once"
++    );
++    // Bound to a name, never to `_`: `let _ = ...` drops the handle at once and
++    // the thread stops before it exports anything.
++    assert!(
++        main.contains("let _openobserve_drain = match"),
++        "the drain's handle is not bound for the life of the run"
++    );
++    assert!(
++        !main.contains("let _ = qip_edge_node::openobserve"),
++        "the drain's handle is dropped at once"
++    );
++    // The drain reads the registry the scrape serves, not another one.
++    assert!(
++        main.contains("metrics: Arc::clone(metrics),"),
++        "the drained telemetry does not hold the registry the cell records into"
++    );
++    // Started before the pass loop is built, so the first pass is exported too.
++    let drain = main.find("qip_edge_node::openobserve::spawn(").unwrap();
++    let pass = main
++        .find("PassMeter::new(")
++        .expect("premise: main.rs builds the pass loop");
++    assert!(
++        drain < pass,
++        "the drain starts after the pass loop is built"
++    );
++    // And nothing on the pass's own path mentions it.
++    for file in [
++        "src/pass.rs",
++        "src/scheduler.rs",
++        "src/gateway.rs",
++        "src/feed.rs",
++    ] {
++        assert!(
++            !source(file).contains("openobserve"),
++            "{file} reaches the OpenObserve drain from the cell's pass path"
++        );
++    }
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/architecture.rs b/backend/crates/tests/qip-acceptance/tests/architecture.rs
+index 60a096e1..4cffd630 100644
+--- a/backend/crates/tests/qip-acceptance/tests/architecture.rs
++++ b/backend/crates/tests/qip-acceptance/tests/architecture.rs
+@@ -3847,16 +3847,56 @@ fn no_reflex_crate_and_no_part_of_its_node_can_start_export_or_drain_a_trace() {
+         reflex.len() - edge_files
+     );
+ 
++    // The one exception (decision 33.456, R12-GCP-8036): the node's metrics
++    // drain. The Ops Agent on the node exports to Cloud Monitoring only ("You
++    // can't configure it to export metrics to other services", Google's Ops
++    // Agent configuration page, read 2026-12-19), so decision 33.154's one
++    // OpenObserve needs the node to push for itself, on a thread of its own and
++    // never on the cell's pass. The exception is the NAME `openobserve` in
++    // exactly three files of the node: the thin module over the shared drain,
++    // the line in `main.rs` that starts it, and `lib.rs`'s `pub mod` for it. It is not an exception for starting,
++    // exporting or draining a span: the four trace spellings stay banned in
++    // those two files and everywhere else, and `openobserve` stays banned in
++    // every edge crate and every other node file, the pass path included.
++    let node_drain_files = [
++        "backend/crates/apps/qip-edge-node/src/openobserve.rs",
++        "backend/crates/apps/qip-edge-node/src/main.rs",
++        "backend/crates/apps/qip-edge-node/src/lib.rs",
++    ];
++    let is_node_drain_file = |path: &std::path::Path| {
++        let shown = path.to_string_lossy().replace('\\', "/");
++        node_drain_files.iter().any(|f| shown.ends_with(f))
++    };
+     let mut found = Vec::new();
+     for path in &reflex {
+         let text = std::fs::read_to_string(path)
+             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+         for needle in TRACE_EXPORT_MACHINERY {
++            if needle == "openobserve" && is_node_drain_file(path) {
++                continue;
++            }
+             if text.contains(needle) {
+                 found.push(format!("{}: `{needle}`", path.display()));
+             }
+         }
+     }
++    // `lib.rs` may only declare the module: any other line of it that names the
++    // drain is the name spreading past the exception.
++    let lib = qip_acceptance::read("backend/crates/apps/qip-edge-node/src/lib.rs");
++    for line in lib.lines().filter(|l| l.contains("openobserve")) {
++        assert!(
++            line.trim() == "pub mod openobserve;" || line.trim_start().starts_with("///"),
++            "lib.rs names the drain somewhere other than its `pub mod`: {line}"
++        );
++    }
++    // The exception is used, and used as stated: the node's module builds on
++    // the shared drain, so it carries no exporter of its own.
++    let node_module = qip_acceptance::read("backend/crates/apps/qip-edge-node/src/openobserve.rs");
++    assert!(
++        node_module.contains("qip_telemetry_drain"),
++        "the node's openobserve.rs no longer builds on the shared drain, so the exception that \
++         lets it name the drain has nothing to stand on"
++    );
+     assert!(
+         found.is_empty(),
+         "the Reflex path holds trace-export machinery: {found:#?}. A cell carries a correlation \
