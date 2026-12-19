@@ -120,3 +120,45 @@ fn the_table_refuses_a_malformed_account_a_duplicate_san_and_a_shared_identity()
     assert!(PeerAccounts::new([row("a", ACCOUNT, "x"), row("b", ACCOUNT, "x")]).is_err());
     assert!(PeerAccounts::new(Vec::<(String, String, String)>::new()).is_err());
 }
+
+/// The committed text form: three fields a row, comments and blanks skipped, and
+/// a row of any other width refused naming its line.
+///
+/// Mutation: let `parse` take the first two fields of a short row and the
+/// two-field refusal below passes; stop skipping `#` lines and the comment
+/// fails the three-field rule.
+#[test]
+fn the_table_reads_from_committed_text_and_refuses_a_row_that_is_not_three_fields() {
+    let text = "# the broker's callers\n\
+                ledgerd.p.iam.gserviceaccount.com ledgerd@p.iam.gserviceaccount.com ledger\n\
+                \n\
+                fastbrain.p.iam.gserviceaccount.com fastbrain@p.iam.gserviceaccount.com reflex:desk\n";
+    let table = PeerAccounts::parse(text).expect("a committed table parses");
+    assert_eq!(
+        table
+            .resolve(Some("fastbrain.p.iam.gserviceaccount.com"))
+            .unwrap()
+            .identity,
+        "reflex:desk"
+    );
+    assert!(
+        table
+            .resolve(Some("nobody.p.iam.gserviceaccount.com"))
+            .is_err()
+    );
+    let short = PeerAccounts::parse("ledgerd.p.iam.gserviceaccount.com ledger\n")
+        .expect_err("a two-field row was read");
+    assert!(short.message().contains("line 1"), "{}", short.message());
+    // A fourth field is a row somebody meant differently, not a row to trim.
+    assert!(
+        PeerAccounts::parse(
+            "ledgerd.p.iam.gserviceaccount.com ledgerd@p.iam.gserviceaccount.com ledger extra\n"
+        )
+        .is_err(),
+        "a four-field row was read as three"
+    );
+    assert!(
+        PeerAccounts::parse("# only a comment\n").is_err(),
+        "an empty table is refused"
+    );
+}
