@@ -322,10 +322,19 @@ index 4fa8efcc9..368be3505 100644
    #
    # What this job did until ADR 0036 — `gcloud run services update`, the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index d8b1d118a..6c56a0cfc 100644
+index d8b1d118a..2789aedfa 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-@@ -4493,3 +4493,721 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
+@@ -12,6 +12,8 @@
+ //! failure a text check cannot see.
+ #![allow(clippy::panic_in_result_fn)]
+ 
++mod container_analysis_schema;
++
+ use std::process::Command;
+ 
+ use qip_acceptance::read;
+@@ -4493,3 +4495,977 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
      );
      let _ = std::fs::remove_dir_all(&scratch);
  }
@@ -691,11 +700,21 @@ index d8b1d118a..6c56a0cfc 100644
 +    // `kind` is output only (grafeas.v1.Occurrence): no request body names it.
 +    let bodies = std::fs::read_to_string(dir.join("bodies.jsonl")).expect("request bodies");
 +    assert_eq!(bodies.lines().count(), 2, "one body per occurrence written");
++    let schema = container_analysis_schema::Schema::load();
 +    for body in bodies.lines() {
 +        let value: serde_json::Value = serde_json::from_str(body).expect("json");
 +        assert!(
 +            value.get("kind").is_none(),
 +            "a request body names `kind`, an output-only field: {body}"
++        );
++        // Every field of the body the script POSTs is one the recorded schema
++        // (revision recorded in the fixture test) declares for an Occurrence.
++        let undeclared = schema.undeclared("Occurrence", &value);
++        assert!(
++            undeclared.is_empty(),
++            "the POST body names fields the recorded schema (revision {}) does not declare: \
++             {undeclared:?}",
++            schema.revision()
 +        );
 +    }
 +    let (code, _, stderr) = provenance_run(&dir, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
@@ -873,14 +892,42 @@ index d8b1d118a..6c56a0cfc 100644
 +            .join("\n")
 +    };
 +    let (attach, verify) = (code(&attach), code(&verify));
-+    // What the scripts do, read from them.
-+    let reads_note = attach.contains("${base}/notes/${id}");
-+    let lists = attach.contains("-G \"${base}/occurrences\"") && verify.contains("-G \"$api\"");
-+    let creates = attach.contains("-X POST") && attach.contains("\"${base}/occurrences\"");
-+    assert!(
-+        reads_note && lists && creates,
-+        "premise: the scripts' three calls were read"
++    // What the scripts do, read from them: every `curl` is classified by its
++    // method and target, and every `gcloud` is one the CI account needs no role
++    // for. A call that is neither fails naming it, so adding a call without its
++    // right is the failure, not a silent gap.
++    let mut classified: Vec<&str> = Vec::new();
++    for (name, text) in [("attach.sh", &attach), ("verify-attached.sh", &verify)] {
++        let joined = text.replace("\\\n", " ");
++        for line in joined.lines().filter(|line| line.contains("curl ")) {
++            let post = line.contains("-X POST");
++            let notes = line.contains("/notes/${id}\"");
++            let occurrences = line.contains("\"${base}/occurrences\"")
++                || line.contains("-G \"$api\"")
++                || line.contains("-G \"${base}/occurrences\"");
++            classified.push(match (post, notes, occurrences) {
++                (false, true, false) => "notes.get",
++                (false, false, true) => "occurrences.list",
++                (true, false, true) => "occurrences.create",
++                _ => panic!("{name} makes a call no role is named for: {line}"),
++            });
++        }
++    }
++    classified.sort_unstable();
++    classified.dedup();
++    assert_eq!(
++        classified,
++        vec!["notes.get", "occurrences.create", "occurrences.list"],
++        "premise: the scripts' three kinds of call were read"
 +    );
++    for text in [&attach, &verify] {
++        for line in text.lines().filter(|line| line.contains("gcloud ")) {
++            assert!(
++                line.contains("gcloud auth print-access-token"),
++                "a script runs a gcloud command no role is named for: {line}"
++            );
++        }
++    }
 +    for forbidden in [
 +        "gcloud artifacts sbom",
 +        "notes?noteId",
@@ -909,89 +956,210 @@ index d8b1d118a..6c56a0cfc 100644
 +            .take_while(|line| line.trim() != "}")
 +            .any(|line| line.contains(&format!("\"{role}\"")))
 +    };
-+    for (permission, resource, role) in [
++    // Each REST call the two scripts make, and the grant of the CI account that
++    // carries what the call needs, named. The attestation step's two `gcloud`
++    // calls (read from deploy.yml's signing step) are covered the same way.
++    let signing = step_text(&read(DEPLOY), "sign the pushed image").to_string();
++    for (call, present, permission, resource, role) in [
 +        (
++            "GET notes/<id> (attach.sh)",
++            classified.contains(&"notes.get"),
 +            "containeranalysis.notes.get",
 +            "ci_reads_provenance_notes",
 +            "roles/containeranalysis.notes.viewer",
 +        ),
 +        (
++            "POST occurrences, naming a note (attach.sh)",
++            classified.contains(&"occurrences.create"),
 +            "containeranalysis.notes.attachOccurrence",
 +            "ci_attaches_provenance",
 +            "roles/containeranalysis.notes.attacher",
 +        ),
 +        (
-+            "containeranalysis.occurrences.list and .create",
++            "POST occurrences (attach.sh)",
++            classified.contains(&"occurrences.create"),
++            "containeranalysis.occurrences.create",
 +            "ci_creates_occurrences",
 +            "roles/containeranalysis.occurrences.editor",
 +        ),
++        (
++            "GET occurrences?filter (attach.sh, verify-attached.sh)",
++            classified.contains(&"occurrences.list"),
++            "containeranalysis.occurrences.list",
++            "ci_creates_occurrences",
++            "roles/containeranalysis.occurrences.editor",
++        ),
++        (
++            "gcloud binauthz attestations list (deploy.yml)",
++            signing.contains("attestations list"),
++            "containeranalysis.notes.listOccurrences",
++            "ci_lists_occurrences",
++            "roles/containeranalysis.notes.occurrences.viewer",
++        ),
++        (
++            "gcloud binauthz attestations sign-and-create (deploy.yml): attach",
++            signing.contains("sign-and-create"),
++            "containeranalysis.notes.attachOccurrence on the attestation note",
++            "ci_attaches",
++            "roles/containeranalysis.notes.attacher",
++        ),
++        (
++            "gcloud binauthz attestations sign-and-create (deploy.yml): sign",
++            signing.contains("sign-and-create"),
++            "cloudkms.cryptoKeyVersions.useToSign",
++            "ci_signs",
++            "roles/cloudkms.signerVerifier",
++        ),
++        (
++            "gcloud binauthz attestations sign-and-create (deploy.yml): read the attestor",
++            signing.contains("sign-and-create"),
++            "binaryauthorization.attestors.get",
++            "ci_reads_attestor",
++            "roles/binaryauthorization.attestorsViewer",
++        ),
 +    ] {
 +        assert!(
++            present,
++            "premise: the call `{call}` was found in the sources"
++        );
++        assert!(
 +            held(resource, role),
-+            "the scripts need {permission}, held in Terraform as {role} by {resource}, and it is not"
++            "`{call}` needs {permission}, which {role} carries, bound to the CI account by \
++             {resource} in binaryauthorization/main.tf, and it is not"
 +        );
 +    }
 +}
 +
-+/// Cited shape, and what was and was not read. The occurrence shapes below
-+/// follow the Grafeas protos the Artifact Analysis API serves, read on
-+/// 2026-12-19 from raw.githubusercontent.com/grafeas/grafeas/master/proto/v1/:
-+/// `sbom.proto` (SBOMReferenceOccurrence: `payload`, `payload_type`,
-+/// `signatures`; SbomReferenceIntotoPayload: `_type`, `predicate_type`,
-+/// `subject`, `predicate`; SbomReferenceIntotoPredicate: `referrer_id`,
-+/// `location`, `mime_type`, `digest`), `grafeas.proto` (Occurrence:
-+/// `resource_uri`, `note_name`, output-only `kind`, the `build` and
-+/// `sbom_reference` details), `build.proto` (`in_toto_slsa_provenance_v1`) and
-+/// `intoto_statement.proto` (Subject: `name`, `digest`). Not read: the
-+/// cloud.google.com Artifact Analysis REST reference, whose Occurrence page
-+/// answered 404 at the addresses tried, so the Google-rendered documentation
-+/// and a real response were not seen; the JSON field names are the protos'
-+/// canonical lowerCamelCase forms.
-+///
-+/// The fixtures are lists as the service would return them, with its output-only
-+/// fields (`name`, `kind`, `createTime`), fed to the real verify script. Each
-+/// refusal below is one field the check relies on.
++/// The revision of the recorded Container Analysis schema the fixtures below
++/// were built from. A re-trimmed schema changes it, and this test then says to
++/// re-check the fixtures instead of passing on a shape that may have moved.
++const FIXTURE_SCHEMA_REVISION: &str = "20261210";
++
++/// The fixtures are built from the recorded schema (decision 33.418:
++/// `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json`,
++/// Google's published discovery document, source URL and read date inside it)
++/// and nothing typed from memory: `Schema::build` sets only paths the schema
++/// declares and stops naming one it does not, and each list is checked with
++/// `undeclared` before it is used. No lane calls the API; the lists are what the
++/// schema says the service returns, with its output-only fields (`name`, `kind`,
++/// `createTime`), fed to the real verify script. Each refusal below is one field
++/// the check relies on.
 +///
 +/// Mutation: drop the `payloadType` comparison, the SBOM subject comparison,
 +/// the predicate digest test or the location test from verify-attached.sh; the
-+/// matching case fails.
++/// matching case fails. Change a fixture path to a name the schema lacks; the
++/// build stops naming it.
 +#[test]
 +fn verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong() {
++    let schema = container_analysis_schema::Schema::load();
++    assert_eq!(
++        schema.revision(),
++        FIXTURE_SCHEMA_REVISION,
++        "the recorded schema is revision {}, the fixtures were built from {FIXTURE_SCHEMA_REVISION}: \
++         re-check them against it",
++        schema.revision()
++    );
 +    let dir = fake_registry("fixture");
 +    let image = format!("europe-docker.pkg.dev/p/r/qip-api@sha256:{HEX}");
-+    let build = serde_json::json!({"occurrences": [{
-+        "name": "projects/p/occurrences/1111",
-+        "resourceUri": format!("https://{image}"),
-+        "noteName": "projects/p/notes/qip-build-provenance",
-+        "kind": "BUILD",
-+        "createTime": "2026-12-19T00:00:00.000000Z",
-+        "build": {"inTotoSlsaProvenanceV1": {
-+            "_type": "https://in-toto.io/Statement/v1",
-+            "subject": [{"name": "europe-docker.pkg.dev/p/r/qip-api", "digest": {"sha256": HEX}}],
-+            "predicateType": "https://slsa.dev/provenance/v1",
-+            "predicate": {"runDetails": {
-+                "builder": {"id": "https://github.com/o/r/.github/workflows/deploy.yml"},
-+                "metadata": {"invocationId": "https://github.com/o/r/actions/runs/42/attempts/1"}}}}}
-+    }]});
++    let resource = format!("https://{image}");
++    let build = schema.build(
++        "ListOccurrencesResponse",
++        &[
++            ("occurrences[0].name", "projects/p/occurrences/1111".into()),
++            ("occurrences[0].resourceUri", resource.clone().into()),
++            (
++                "occurrences[0].noteName",
++                "projects/p/notes/qip-build-provenance".into(),
++            ),
++            ("occurrences[0].kind", "BUILD".into()),
++            ("occurrences[0].createTime", "2026-12-19T00:00:00.000000Z".into()),
++            (
++                "occurrences[0].build.inTotoSlsaProvenanceV1._type",
++                "https://in-toto.io/Statement/v1".into(),
++            ),
++            (
++                "occurrences[0].build.inTotoSlsaProvenanceV1.subject[0].name",
++                "europe-docker.pkg.dev/p/r/qip-api".into(),
++            ),
++            (
++                "occurrences[0].build.inTotoSlsaProvenanceV1.subject[0].digest.sha256",
++                HEX.into(),
++            ),
++            (
++                "occurrences[0].build.inTotoSlsaProvenanceV1.predicateType",
++                "https://slsa.dev/provenance/v1".into(),
++            ),
++            (
++                "occurrences[0].build.inTotoSlsaProvenanceV1.predicate.runDetails.builder.id",
++                "https://github.com/o/r/.github/workflows/deploy.yml".into(),
++            ),
++            (
++                "occurrences[0].build.inTotoSlsaProvenanceV1.predicate.runDetails.metadata.invocationId",
++                "https://github.com/o/r/actions/runs/42/attempts/1".into(),
++            ),
++        ],
++    );
++    assert!(
++        schema
++            .undeclared("ListOccurrencesResponse", &build)
++            .is_empty(),
++        "the BUILD fixture names a field the schema does not declare"
++    );
 +    let sbom = |change: &dyn Fn(&mut serde_json::Value)| {
-+        let mut value = serde_json::json!({"occurrences": [{
-+            "name": "projects/p/occurrences/2222",
-+            "resourceUri": format!("https://{image}"),
-+            "noteName": "projects/p/notes/qip-build-sbom",
-+            "kind": "SBOM_REFERENCE",
-+            "createTime": "2026-12-19T00:00:00.000000Z",
-+            "sbomReference": {
-+                "payloadType": "application/vnd.in-toto+json",
-+                "payload": {
-+                    "_type": "https://in-toto.io/Statement/v1",
-+                    "predicateType": "https://spdx.dev/Document",
-+                    "subject": [{"digest": {"sha256": HEX}}],
-+                    "predicate": {
-+                        "referrerId": "https://github.com/o/r",
-+                        "location": "https://github.com/o/r/actions/runs/42",
-+                        "mimeType": "application/spdx+json",
-+                        "digest": {"sha256": "d".repeat(64)}}}}
-+        }]});
++        let mut value = schema.build(
++            "ListOccurrencesResponse",
++            &[
++                ("occurrences[0].name", "projects/p/occurrences/2222".into()),
++                ("occurrences[0].resourceUri", resource.clone().into()),
++                (
++                    "occurrences[0].noteName",
++                    "projects/p/notes/qip-build-sbom".into(),
++                ),
++                ("occurrences[0].kind", "SBOM_REFERENCE".into()),
++                (
++                    "occurrences[0].createTime",
++                    "2026-12-19T00:00:00.000000Z".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payloadType",
++                    "application/vnd.in-toto+json".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload._type",
++                    "https://in-toto.io/Statement/v1".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload.predicateType",
++                    "https://spdx.dev/Document".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload.subject[0].digest.sha256",
++                    HEX.into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload.predicate.referrerId",
++                    "https://github.com/o/r".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload.predicate.location",
++                    "https://github.com/o/r/actions/runs/42".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload.predicate.mimeType",
++                    "application/spdx+json".into(),
++                ),
++                (
++                    "occurrences[0].sbomReference.payload.predicate.digest.sha256",
++                    "d".repeat(64).into(),
++                ),
++            ],
++        );
++        assert!(
++            schema
++                .undeclared("ListOccurrencesResponse", &value)
++                .is_empty(),
++            "the SBOM fixture names a field the schema does not declare"
++        );
 +        change(&mut value);
 +        value
 +    };
@@ -1046,4 +1214,101 @@ index d8b1d118a..6c56a0cfc 100644
 +        assert!(stderr.contains("no SBOM reference"), "{what}: {stderr}");
 +    }
 +    let _ = std::fs::remove_dir_all(&dir);
++}
++
++/// The jq paths in the two scripts that read the service's answers are
++/// resolved against the recorded schema (decision 33.418): the list response
++/// (`.occurrences[]`) and each occurrence's fields. A path that names a field
++/// the schema does not hold fails naming the script and the path, so a field
++/// typed from memory (or misspelt) cannot be read for ever and always come back
++/// empty. Paths are read out of each `jq … '…'` program; the schema's free-form
++/// maps (digest, `externalParameters`) accept any key under them.
++///
++/// Mutation: put a made-up field in a jq path (`.sbomReference.payload.subjects[0]`)
++/// or misspell `payloadType`; this fails naming it.
++#[test]
++fn every_jq_path_the_scripts_read_resolves_in_the_recorded_schema() {
++    let schema = container_analysis_schema::Schema::load();
++    let mut resolved: Vec<String> = Vec::new();
++    for script in [ATTACH_SCRIPT, VERIFY_SCRIPT] {
++        let text: String = read(script)
++            .lines()
++            .filter(|line| !line.trim_start().starts_with('#'))
++            .collect::<Vec<_>>()
++            .join("\n");
++        // Each jq program: the first single-quoted string after a `jq ` word.
++        let mut rest = text.as_str();
++        while let Some(at) = rest.find("jq ") {
++            rest = &rest[at + 3..];
++            let Some(open) = rest.find('\'') else { break };
++            let after = &rest[open + 1..];
++            let Some(close) = after.find('\'') else { break };
++            let program = &after[..close];
++            rest = &after[close + 1..];
++            let chars: Vec<char> = program.chars().collect();
++            let mut i = 0;
++            while i < chars.len() {
++                let leads = chars[i] == '.'
++                    && (i == 0 || " (;|,{".contains(chars[i - 1]))
++                    && chars
++                        .get(i + 1)
++                        .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_');
++                if !leads {
++                    i += 1;
++                    continue;
++                }
++                let start = i;
++                i += 1;
++                while i < chars.len() {
++                    let c = chars[i];
++                    if c.is_ascii_alphanumeric()
++                        || c == '_'
++                        || c == '.'
++                        || c == '['
++                        || c == ']'
++                        || c == '?'
++                    {
++                        i += 1;
++                    } else {
++                        break;
++                    }
++                }
++                let path: String = chars[start..i].iter().collect();
++                let path = path.trim_end_matches(['?', '.']).to_string();
++                assert!(
++                    schema
++                        .path_resolves_under_any(&["ListOccurrencesResponse", "Occurrence"], &path),
++                    "{script} reads `{path}`, which the recorded schema (revision {}) does not declare",
++                    schema.revision()
++                );
++                resolved.push(path);
++            }
++        }
++    }
++    // Premise: the walk read the paths the check relies on, and did not pass on
++    // finding none.
++    for needle in [
++        ".occurrences[]",
++        ".build.inTotoSlsaProvenanceV1.subject[0].digest.sha256",
++        ".sbomReference.payloadType",
++        ".sbomReference.payload.predicate.location",
++        ".kind",
++    ] {
++        assert!(
++            resolved.iter().any(|path| path.starts_with(needle)),
++            "premise: no jq path starting `{needle}` was read; read {resolved:?}"
++        );
++    }
++    // The checker refuses what it exists to refuse.
++    for bad in [
++        ".sbomReference.payload.subjects[0].digest",
++        ".sbomReference.payloadTyp",
++        ".build.inTotoSlsaProvenanceV2.subject",
++        ".occurrences[].notName",
++    ] {
++        assert!(
++            !schema.path_resolves_under_any(&["ListOccurrencesResponse", "Occurrence"], bad),
++            "`{bad}` resolved, so the checker admits a field the schema lacks"
++        );
++    }
 +}

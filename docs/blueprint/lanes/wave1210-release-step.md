@@ -1748,7 +1748,12 @@ fails if one is missing here.
 5. The provenance act, in this order. Each step needs the one before it:
    1. A person creates the two Container Analysis notes in the build (dev)
       project, following `docs/ops/provenance-notes.md`: `qip-build-provenance`
-      (kind `BUILD`) and `qip-build-sbom` (kind `SBOM_REFERENCE`).
+      (kind `BUILD`) and `qip-build-sbom` (kind `SBOM_REFERENCE`), by running
+      `scripts/create-provenance-notes.sh <the build project's id>` with their
+      own identity. It creates each note from the committed files in
+      `infrastructure/provenance/notes/` when absent, leaves an existing one
+      alone, and refuses a note of the wrong kind. Terraform cannot own them
+      (the provider's note resource takes an attestation authority only).
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch`
       (dev `provenance_notes_exist = true`). Applied before the notes exist,
       Terraform fails on a binding to a note that is not there.
