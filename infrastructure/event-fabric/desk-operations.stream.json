@@ -21,13 +21,13 @@
   },
   "grants": [
     {
-      "identity": "desk-operations-fastbrain",
+      "identity": "reflex:desk",
       "stream": "desk-operations.local",
       "permission": "produce",
       "key_scope": "own_key"
     },
     {
-      "identity": "desk-operations-deepbrain",
+      "identity": "reflex:desk-deep",
       "stream": "desk-operations.local",
       "permission": "produce",
       "key_scope": "own_key"

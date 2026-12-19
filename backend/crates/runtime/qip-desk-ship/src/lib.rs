@@ -249,31 +249,24 @@ impl ShipSettings {
     /// its grants do not cover the shipper's stream for the `reflex:<chain>`
     /// identity ([`DeskShipper::shipping_covered`]). [`build`] is the caller:
     /// it passes the catalogue [`CATALOGUE_VARIABLE`] names.
+    /// [`Self::shipper_for`], refusing to start when `catalogue` is given and
+    /// its grants do not cover the shipper's streams for the `reflex:<chain>`
+    /// identity ([`DeskShipper::shipping_covered`]). [`build`] is the caller:
+    /// it passes the catalogue [`CATALOGUE_VARIABLE`] names.
+    ///
+    /// When that catalogue declares the desk-operations stream the desk's ledger
+    /// operations leave the outcomes stream for it, on a producer of their own,
+    /// and the same identity must hold produce there (decisions 33.473 and
+    /// 33.491: one identity per shipping service, the one it already holds on
+    /// the outcomes stream). A catalogue that does not declare the stream
+    /// leaves the operations where they were, which is what every environment
+    /// does while the flag is off.
     pub fn shipper_checked(
         self,
         chain: &str,
         clock: Arc<dyn Clock>,
         link: &LinkSecurity,
         catalogue: Option<&Catalogue>,
-    ) -> Result<DeskShipper> {
-        self.shipper_checked_for(chain, clock, link, catalogue, None)
-    }
-
-    /// [`Self::shipper_checked`] for the service `workload` names
-    /// (`qip-fastbrain`): when `catalogue` declares the desk-operations stream
-    /// the desk's ledger operations leave the outcomes stream for it, on a
-    /// producer of their own, and the shipper refuses to start unless the
-    /// catalogue grants `desk-operations-<service>` produce on that stream
-    /// (decisions 33.473 and 33.476). A catalogue that does not declare the
-    /// stream leaves the operations where they were, which is what every
-    /// environment does while the flag is off.
-    pub fn shipper_checked_for(
-        self,
-        chain: &str,
-        clock: Arc<dyn Clock>,
-        link: &LinkSecurity,
-        catalogue: Option<&Catalogue>,
-        workload: Option<&str>,
     ) -> Result<DeskShipper> {
         qip_kernel::desk_ledger::validate_chain(chain)?;
         let scheme = format!("{}://", link.scheme());
@@ -304,12 +297,13 @@ impl ShipSettings {
             timeouts: CALL_TIMEOUTS,
         })?;
         let destination = format!("{} over {}", self.url, link.describe());
-        let operations = match (catalogue, workload) {
-            (Some(catalogue), Some(workload))
-                if catalogue.stream(bindings::DESK_OPERATIONS_STREAM).is_some() =>
-            {
-                let identity = operations_identity(workload);
-                refuse_uncovered_stream(catalogue, &identity, bindings::DESK_OPERATIONS_STREAM)?;
+        let operations = match catalogue {
+            Some(catalogue) if catalogue.stream(bindings::DESK_OPERATIONS_STREAM).is_some() => {
+                refuse_uncovered_stream(
+                    catalogue,
+                    &format!("reflex:{chain}"),
+                    bindings::DESK_OPERATIONS_STREAM,
+                )?;
                 let class = QosClass::P2MarketJournal;
                 Some(Producer::new(ProducerConfig {
                     transport: Box::new(HttpTransport::over(
@@ -351,16 +345,6 @@ impl ShipSettings {
             ),
         }
     }
-}
-
-/// The grant identity a service ships its ledger operations under
-/// (decision 33.476): `qip-fastbrain` is `desk-operations-fastbrain`, one per
-/// service because the SAN-to-account table refuses two SANs for one identity.
-pub fn operations_identity(workload: &str) -> String {
-    format!(
-        "desk-operations-{}",
-        workload.strip_prefix("qip-").unwrap_or(workload)
-    )
 }
 
 /// The catalogue [`CATALOGUE_VARIABLE`] names, or `None` when it is unset.
@@ -451,13 +435,7 @@ pub fn build(
         None => LinkSecurity::Plaintext,
     };
     Ok((
-        settings.shipper_checked_for(
-            chain,
-            Arc::clone(clock),
-            &link,
-            catalogue.as_ref(),
-            Some(workload),
-        )?,
+        settings.shipper_checked(chain, Arc::clone(clock), &link, catalogue.as_ref())?,
         issued,
     ))
 }
