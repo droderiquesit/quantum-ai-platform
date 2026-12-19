@@ -2961,3 +2961,21 @@ reviewer refused.
   that is a separate decision. No row needs it now.
 
   Review: none needed. Rows: R12-CICD-10088.
+
+- **33.409** A person creates the two Artifact Analysis notes,
+  `qip-build-provenance` (kind BUILD) and `qip-build-sbom` (kind
+  SBOM_REFERENCE), in the build project. This is a named release-step
+  act under 33.384, and its order is fixed:
+  1. A person creates the two notes.
+  2. The provenance-notes flag patch is applied.
+  3. `infra.yml up` runs.
+  4. The deploy runs.
+
+  An infra apply before the notes exist binds the note IAM to nothing
+  and fails. A committed runbook gives the exact calls that create the
+  notes, and a test pins the runbook to the names and kinds `attach.sh`
+  reads. The flag patch is registered in `wave1210-release-step.md`
+  under this decision. Reader round 84 found neither the act nor the
+  patch listed. Until both are, the row is not ready to release.
+
+  Review: none needed. Rows: R12-CICD-10088.
