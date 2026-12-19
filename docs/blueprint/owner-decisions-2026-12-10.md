@@ -3139,3 +3139,78 @@ reviewer refused.
     scripts make, each named.
 
   Review: none needed. Rows: R12-CICD-10088.
+- **33.419** R12-SEC-9064's assertion on the patched dev tfvars lives in
+  `release_step_patches.rs`, not `egress.rs`. The harness that applies a
+  release patch on a scratch copy is private to that suite. A copy of it in
+  `egress.rs` would be a second harness to keep in step.
+
+  Review: none needed. Rows: R12-SEC-9064.
+- **33.420** R12-SEC-9064 closes on plan-test evidence. Dev does not have to
+  declare an ingestion-discovery zone for it.
+  - The row's property is structural: a scout zone, once declared, lands in
+    a VPC of its own with no peering, VPN or custom route to the reflex,
+    fabric or service networks (ADR 0762). The plan test declares a discovery
+    zone and proves where its subnet lands. The dev tfvars patch turns the
+    scout VPC on.
+  - Dev has no scout workload. Declaring a zone in dev with nothing in it
+    would be a fixture written into an environment file so that a check has
+    something to read. The first scout workload declares its own zone in the
+    change that adds it.
+
+  Review: none needed. Rows: R12-SEC-9064.
+- **33.421** R12-RISK-4095's basis hair row sits an absolute 0.01 under the
+  figure, not a relative 1e-6 of it. With the relative row alone, a mutation
+  that moved the bound by 0.05 survived, because 0.05 was inside the row's
+  slack. The absolute row catches that shift at any notional. The 1e8
+  notional the reader asked for is kept.
+
+  Review: none needed. Rows: R12-RISK-4095.
+- **33.422** The Greeks findings and the `MaxBookGamma` and `MaxBookVega`
+  limits stay gross. They do not net a short leg against a long one.
+  - Netting would ease a control: a hedged book would read lower than its
+    legs. Nothing in the tree records that the hedge holds, so a netted
+    figure would rest on an assumption. No ADR argues for it.
+  - The reader's request that the limits equal the absolute signed sum is
+    therefore not built. The test pins gross, and its premise shows gross
+    differs from netted. Reopening this needs an ADR, not a code change.
+
+  Review: none needed. It keeps the stricter reading. Rows: R12-RISK-4095.
+- **33.423** `qip-cli` stays advisory-only for the joint tail reserve. It
+  builds throwaway platforms for storage, replay and demonstration. A replay
+  has to reproduce what the platform that wrote the log did, so the CLI must
+  not apply a reserve that writer may not have applied. It stays on
+  `LOCAL_TOOLS`. The three deployed roots apply the reserve (patch 4 of
+  lane B25).
+
+  Review: none needed. Rows: R12-RISK-4116.
+- **33.424** The capital society's forecast spread, for a grant, is the
+  widest spread over the propositions about instruments the grant's cell
+  may trade. It is not the widest spread over every proposition.
+  - This relaxes a control, and it is said out loud here. Under the current
+    reading, a disagreement about an instrument the cell cannot trade
+    withholds the grant. On the stock `Platform::new`, six cycles show
+    spread 1.0 every cycle, so no grant ever issues and the gate cannot be
+    seen to open. A gate that always fires proves nothing about the case it
+    exists for, and it charges the grant for a disagreement it does not carry
+    (ADR 0007).
+  - The scoped reading still fails closed. An instrument the cell may trade
+    with no proposition about it counts as unmeasured, and an unmeasured
+    distribution is never taken as calm (33.385), so the grant is withheld.
+    A cell with no tradable instruments has no grant to issue.
+  - The test must show both directions on the kernel rig: a disagreement on
+    an instrument the cell trades withholds; a disagreement only on another
+    cell's instrument does not.
+
+  Review: an independent reader of the R12-RISK-4112 build checks the
+  withheld case first. Rows: R12-RISK-4112.
+- **33.425** R12-RISK-4103's externality input has no computing source in the
+  tree. Until a producer computes it, the ambient door reads externality at
+  its restrictive value and never opens on externality grounds. This follows
+  33.417.
+  - The input is not a manifest value or an operator statement. An operator
+    statement may narrow the door, never widen it.
+  - The row closes when a test shows the door held shut with no externality
+    producer, and an operator's narrowing statement taking effect. A
+    producer, when one is built, is its own row.
+
+  Review: none needed. It keeps the door shut. Rows: R12-RISK-4103.

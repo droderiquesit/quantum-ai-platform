@@ -1116,11 +1116,11 @@
   {
    "id": "R12-CAPITAL-9047",
    "class": "BUILD",
-   "reason": "The coordinator is now fed from a production path and the shipped manifests read its settlement, for the liquidity claim only. Platform::issue_region_shares (the call qip-api's mesh policy producer makes every cycle) hands the plane the treasury's declared reserve floor; the plane claims it as one liquidity proposal per shipped cell, pro rata to the gross each cell's manifest names, truncated to a cent so the claims never sum past the floor; the coordinator settles it first in the waterfall; and grant_manifests then narrows each shipped manifest to the leading grants that fit in what the non-allocation claims left. Only narrows, by whole grants; an undeclared or zero floor moves nothing. Funding and collateral claims are still handed over by nobody: no per-cell source for either exists in the tree. Round 2 (decision 33.363): funding and collateral claims are built. qip_capital::coordinator::pro_rata shares a pooled figure across shipped cells by named gross, truncated to a cent. Platform states the unfunded requirement (the amounts of the pre-positioning moves Treasury::fund_plan refused) and the collateral shortfall (CrossMarginReview::call_shortfall, the cover the called venues lack) to the plane; the plane claims each beside the reserve floor, settled in the waterfall's order (liquidity, collateral, funding, allocation) before the manifest narrows.",
-   "work": "(1) A composition root that calls Platform::declare_treasury: qip-api, which owns the Platform whose issue_region_shares the mesh policy producer drives; reading a committed treasury declaration; apps/qip-api src patch, not written. Until then the reserve floor claims nothing. (2) The Platform stage-to-plane wiring of the funding and collateral figures (the two assignments in the pre-positioning and cross-margin stages) is exercised only through the plane setters, not by a stage-level test: building a margin call or a refused pre-position on a Platform needs fixtures this lane did not write. A reader should treat those two lines as unproven by test.",
+   "reason": "Built: patch 5 makes qip-api declare the treasury's reserve floor from QIP_TREASURY_RESERVE_FLOOR through apply_treasury_declaration_from (unset declares nothing; negative or non-decimal stops the process), with a unit test and a manifest_wiring allowlist entry. Stage-level test: collateral.rs the_shortfall_a_cycles_margin_review_measures_is_what_the_platform_hands_the_plane (two plane accessors added). Not built: the funding figure's stage assignment is still unproven by a stage test (a refused pre-position needs a forecast lane no kernel fixture builds); no environment states a floor (a person's figure).",
+   "work": "the funding figure's stage test; a root variable and tfvars carrying the floor",
    "size": "L",
-   "waits_on": "A qip-api patch declaring the treasury; a stage-level fixture.",
-   "reclassified": "2026-12-18, wave 1204 lane B29 (f4ba82a40)"
+   "waits_on": "a person's floor figure; a forecast-lane fixture",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (15fd0da)"
   },
   {
    "id": "R12-CAPITAL-9051",
@@ -3694,11 +3694,11 @@
   {
    "id": "R12-EXEC-1067",
    "class": "BUILD",
-   "reason": "ADR 0136's cell half and the centre's overlap check are built; the producer and the arming are not. Built: the additive `books` policy slot (BookKey, BookOwnership, PolicyItem::Books, off the wire while unproduced so older digests hold); CellConfig::with_book_ownership_required; the gate (a fresh slot that does not name the book refuses outright, an unproduced or stale slot admits only an order that reduces a held position net of what is already resting), refused into the report at intent_for and admit_leg so other books still trade, with Cell::send as backstop; withdrawal of resting orders on a book the next fresh payload removes (silence withdraws nothing, ADR 0008); and BookAssignment, which refuses a book given to two cells before any payload is built. Not built: the centre producing the slot in qip-api's pending_policy and qip-edge-node arming the switch, both apps src. Round 2 (decision 33.365): the node arming is built as a patch (book_ownership::armed, called from main.rs's cell_configuration), written against the tree the GOV patch leaves. The qip-api pending_policy producer of the books slot is not built.",
+   "reason": "The qip-api pending_policy producer is not built. Finding for the next lane: decision 33.365 assigns a book to the cell of the region that hosts its venue, but the centre holds no venue-to-region map (CellConfig::venue_regions is the cell's own, and RegionMembership files cells under regions, not venues). The producer needs that declaration as a new setting or a committed file before it can build a BookAssignment; that is the missing input, not code.",
    "work": "qip-api pending_policy producing payload.books from a BookAssignment, with a refused assignment journaled (apps/qip-api src, another lane's crate this round, not built). Until it lands and is released first, the armed node opens no position. No metric or alert for the new gate.",
    "size": "L",
-   "waits_on": "The qip-api producer patch, ordered before this lane's EXEC patch at release; then the two node patches.",
-   "reclassified": "2026-12-18, wave 1204 lane B29 (f4ba82a40)"
+   "waits_on": "",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (15fd0da)"
   },
   {
    "id": "R12-EXEC-1168",
@@ -9460,11 +9460,11 @@
   {
    "id": "R12-RISK-4103",
    "class": "BUILD",
-   "reason": "Wrote the ADR amending ADR 0146 decision 6 (33.255) as a draft naming each check's input: recorded confidence for overclaiming, a release fingerprint compared at authorise for channel compromise, and an operator externality finding. The three ConductGate checks, their tests and mutations are not built in this lane. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "waits_on": "build lane (the reader_2026_12_19_r89 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Overclaiming now has a computed input on the committed door: advise copies AmbientSignal::severity_bp (qip-contracts ambient.rs) into AmbientOpportunity::recorded_severity_bp, attempt builds a ConfidenceRecord of that bound per evidence id, and the committed manifest can only lower it (min). With IntakeConfig::committed and nothing hand-built a priority above the recorded severity is withheld. Externality is OPEN: no computing source for an externality exists anywhere in the tree (grep -rli externalit backend/crates finds only qip-agency's own files), so findings come from the operator's manifest only, the committed manifest states none, and the start-up notice says so.",
+   "waits_on": "",
    "class_before_decision_33": "OWNER",
-   "work": "Build the three refuse-only checks in qip-agency conduct_brain.rs (EvidenceDecl/ResolvedEvidence confidence_bps, release fingerprint in ActionGuard::preflight_observed and authorise, ConductPolicy::externality_findings), evaluate them in ConductGate::evaluate, test each with mutation runs. Overclaiming and externality still get no input on committed configuration until an operator manifest states confidence and findings (decision 23).",
-   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)",
+   "work": "Externality has no computing source: either a producer is built (not in the tree) or an operator states findings. Unforgeable recorded severity. Apps patch not applied.",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (6475bce)",
    "reader_2026_12_19_r83": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -9512,7 +9512,7 @@
   {
    "id": "R12-RISK-4112",
    "class": "BUILD",
-   "reason": "The sizing half and the grant narrowing are proven: central_sizing_tests::a_split_panel_narrows_the_construction_budget_and_the_next_grant has mutations recorded in the register notes. The grant is never issued by a shipped binary. The qip-api routes.rs capital-grant route calls Principal::authentication_instant, and auth.rs Principal::presence always returns Presence::Unattested. ADR 0120 (WebAuthn per-person presence) is Accepted. qip-compliance attestation.rs holds a WebAuthn verifier, but nothing under backend/crates/apps calls it. That wiring is code still to write.",
+   "reason": "Round 2's cycle-driven model-disagreement test stands. The spread finding is now evidenced: on the stock Platform::new (not an API rig), six consecutive cycles over 300 daily bars of two instruments end with forecast spread 1.0 and the UNDERSTAND detail 'federation of 18 model(s) arbitrated 7 proposition(s) (7 asked for more), resolved 0 to 5, 4 silent, 2 contradiction(s)' on every cycle. So it is the platform, not the rig: two members assert opposite outcomes on a proposition, the widest spread is 1.0, and the capital society keeps (1 - spread) = 0 of every line, so after any cycle on this feed the desk is sized at nothing and no grant issues. Which two members was not established: the federation journal is empty after a cycle and the review is not retained. This is by design of narrow_for_disagreement ('a total contradiction leaves nothing to grant'); the question is whether the platform-wide maximum is the right figure. Not fixed: a narrower figure (per instrument the grant's cell may trade) would ease a control. Dissent through REASON driven by the cycle is not built.",
    "work": "Wire ADR 0120's attested approval (qip_compliance::attestation) into qip-api so Principal::presence can be Attested for an enrolled key. Add a mutation-verified qip-api test that the capital-grant route issues a disagreement-narrowed grant through Platform::issue_capital.",
    "size": "L",
    "reader_2026_12_18_r74": {
@@ -9528,7 +9528,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_18_r74 build_work), then reader lane; then deployment (ready to release)"
+   "waits_on": "",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (15fd0da)"
   },
   {
    "id": "R12-RISK-4114",
@@ -10061,11 +10062,11 @@
   {
    "id": "R12-SEC-9064",
    "class": "BUILD",
-   "reason": "Built per 33.391: the scout VPC (off by default), a router per network so the scout's NAT is on its own network, peering-absence checks, the root wiring as a tested protected patch, ADR cost section. Not applied or enabled anywhere; the ADR is still unnumbered and the Google API grant has no workload to bind.",
-   "work": "Number and accept the ADR; owner enables scout_vpc_enabled in an environment; the Google API grant for the scout identity (no workload yet).",
+   "reason": "Reader r87 items 1-4 built: dev tfvars patch, release-step entry, a test that the patched dev tfvars set the flag, and the price re-read and ADR acceptance recorded as release acts. Nothing is applied. Still a release act: apply both patches, the root apply, the price re-read (33.412), ADR 0762's acceptance.",
+   "work": "Release acts above. Dev declares no ingestion-discovery zone, so applying moves no subnet: the zone's placement on the scout network is proven by plan tests only until a zone is declared.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_19_r87 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B134 (63cefc90d)",
+   "waits_on": "Release step.",
+   "reclassified": "2026-12-19, wave 1204 lane B134 (f5fef89)",
    "reader_2026_12_19_r87": {
     "callers": "REFUTED",
     "tests": "not reached",
