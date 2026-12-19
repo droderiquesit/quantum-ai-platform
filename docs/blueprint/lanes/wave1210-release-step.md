@@ -1760,6 +1760,27 @@ What a person does, and in what order. Nothing here is applied by a lane.
    producer. Until a produced `acceptable_builds` set exists nothing narrows,
    and a node reports its `deployment` halt series (present, not absent).
 
+## Lane B83: the node-side patches for R12-GOV-6127 and R12-RES-10127
+
+Both change `backend/crates/apps/qip-edge-node`, which a lane does not edit
+(decision 33.333), so each is a patch with its tests. Both apply to a tree that
+holds the `qip-edge` changes beside them (`Cell::admit_replacement` returning
+`ReplacementAdmitted`; `Cell::observe_ledger_lag`). Neither touches a workflow,
+a tfvars file or a deployed setting.
+
+1. `docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch`:
+   `SimulatedGateway::place_resting` takes the `ReplacementAdmitted` that only
+   `Cell::admit_replacement` returns, and the repricer passes it. A
+   replacement that skipped the cell's grounds, conduct, fence and Risk Gate no
+   longer compiles, where before it was a call site a reviewer had to read.
+2. `docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch`: the
+   `ledger_lag` module reads `qip_ledger_lag_records` (worst partition) from the
+   ledger's exposition text and feeds the cell. **Not wired into `main.rs`**: how
+   the node obtains that text (a loopback scrape of the ledger's health port with
+   an explicit timeout, or a file a sidecar writes) is a transport decision this
+   patch does not make. Until it is made no deployed node is fed, the gauge is
+   absent, and nothing halts.
+
 ## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
 
 Every patch lane B131 wrote, each named by its file, in the order the release

@@ -769,6 +769,17 @@ impl CellMetrics {
         );
     }
 
+    /// The ledger-lag halt (R12-RES-10127), charted under its own `source`:
+    /// written only once the node has fed the cell a reading, and absent on a
+    /// cell that reads no ledger.
+    pub fn ledger_lag_halt(&self, halted: bool) {
+        self.metrics.gauge(
+            names::EDGE_HALTED,
+            self.with("source", "ledger_lag"),
+            f64::from(u8::from(halted)),
+        );
+    }
+
     /// One venue's seconds to credential expiry, as the pass found it.
     pub fn credential_seconds_to_not_after(&self, venue: &str, seconds: i64) {
         // An `f64` gauge: seconds in a day are far inside its exact range.

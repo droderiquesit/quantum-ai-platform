@@ -52,6 +52,7 @@ use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_contracts::wire::RefusedLeg;
 use qip_core::error::{Error, Result};
 use qip_core::{Currency, Decimal, Duration, ObjectId, Timestamp};
+use qip_observability::critical_paths::LEDGER_LAG_CEILING_RECORDS;
 // LegGroup imported to make saga coordinators reachable from production cell
 // code. See [`Saga::ArbitrageCycleBreak`] — the cell's cross-leg flows are
 // documented as explicit sagas (FABRIC-079). This import documents that the
@@ -512,6 +513,29 @@ pub const GATE_DEPLOYMENT_HALT: &str = "deployment_halt";
 /// Its own gate: the release is a fresh payload whose schedule moves the
 /// expiry out, or the clock never reaching it, and neither is a halt barrier.
 pub const GATE_CREDENTIAL_EXPIRY: &str = "credential_expiry";
+
+/// The refusal a cell makes while the ledger trails by more than the committed
+/// ceiling (R12-RES-10127): orders stop, and a capital share is not re-based.
+pub const GATE_LEDGER_LAG: &str = "ledger_lag";
+
+/// Proof that [`Cell::admit_replacement`] admitted a replacement (R12-GOV-6127).
+///
+/// The node's repricer re-sends an acknowledged remainder beneath the cell's
+/// placer seam, so a replacement never passes through [`Cell::send`] and was, once,
+/// the one route to a venue no gate had seen. This value has no constructor
+/// outside this module, so a function that takes one as an argument cannot be
+/// reached by a requote that skipped the gate: the check is in the type, and
+/// not in a reviewer's reading of the call site.
+#[derive(Debug)]
+#[must_use = "a replacement is sent only with the admission that proves the gates ran"]
+pub struct ReplacementAdmitted {
+    _sealed: (),
+}
+
+/// How many cycle signals the cell remembers as anchors (R12-GOV-6127). The oldest
+/// entry is dropped first; a leg citing a dropped signal is refused, which is the
+/// restrictive failure.
+const MAX_CYCLE_SIGNALS: usize = 256;
 
 /// The gate an order is refused under when the instrument's product class is
 /// not one the envelope's authority bounds name, or the instrument has no
@@ -1912,6 +1936,12 @@ pub struct Cell {
     /// start of every pass from the applied payload and the pass's own `now`,
     /// so it can only disagree with the payload between passes.
     credential_halted: bool,
+    /// The most recent ledger lag the node read, in records (R12-RES-10127).
+    /// `None` until the node has fed one: a cell with no ledger to read has no lag
+    /// to halt on, and says so by charting nothing.
+    ledger_lag: Option<f64>,
+    /// Whether that reading is past [`LEDGER_LAG_CEILING_RECORDS`].
+    ledger_lag_halted: bool,
     /// The instant of the newest halt applied. A payload releases the policy
     /// halt only if it was issued *after* this, so a pre-halt payload still in
     /// flight cannot un-halt the cell it was racing.
@@ -2171,6 +2201,12 @@ pub struct Cell {
     /// length of one `unwind_cycle` call and emptied after it, so an offset
     /// can cite the break it answers and nothing else can cite one.
     unwinding_breaks: BTreeMap<String, u64>,
+    /// The journal sequence of the `SignalRaised` entry the desk wrote for each
+    /// book-found arbitrage cycle it admitted, by cycle id (R12-GOV-6127, decision
+    /// 33.401). The anchor a cycle's opening legs cite. Kept across passes because a
+    /// resting leg completes on a later pass, and bounded by
+    /// [`MAX_CYCLE_SIGNALS`] so an anchor table cannot grow without limit.
+    cycle_signals: BTreeMap<String, u64>,
     /// The silent venues the feed-loss playbook has already acted on, so a
     /// silence is hedged once and a venue heard again can be hedged on its
     /// next silence.
@@ -2276,6 +2312,8 @@ impl Cell {
             highest_policy_sequence: None,
             policy_halted: false,
             credential_halted: false,
+            ledger_lag: None,
+            ledger_lag_halted: false,
             policy_halt_barrier: None,
             hedge: None,
             polled_halt: None,
@@ -2325,6 +2363,7 @@ impl Cell {
             clock_lead: BTreeMap::new(),
             feed_silent: BTreeMap::new(),
             unwinding_breaks: BTreeMap::new(),
+            cycle_signals: BTreeMap::new(),
             feed_loss_handled: BTreeSet::new(),
             venue_health,
             degradation,
@@ -3375,6 +3414,7 @@ impl Cell {
             || self.polled_halt.is_some()
             || self.deployment_halted()
             || self.credential_halted
+            || self.ledger_lag_halted
     }
 
     /// The venues of `payload`'s credential schedule that this cell trades
@@ -3425,6 +3465,69 @@ impl Cell {
         }
         self.credential_halted = !self.credentials_in_lead(payload, now).is_empty();
         self.metrics.credential_halt(self.credential_halted);
+    }
+
+    /// Record how far the ledger trails the broker, in records, as the node read
+    /// it from the ledger's own gauge (R12-RES-10127, blueprint section 22).
+    ///
+    /// Refuses a reading that is not a finite, non-negative count rather than
+    /// clamping it: a lag nobody can read is not zero, and treating it as zero
+    /// would be the one reading that keeps a cell trading on capital the
+    /// ledger has not confirmed. The halt is the strict comparison
+    /// [`LEDGER_LAG_CEILING_RECORDS`] states for the objective: a lag at the
+    /// ceiling is still keeping up, and one record beyond it is not.
+    pub fn observe_ledger_lag(&mut self, records: f64, now: Timestamp) -> Result<()> {
+        if !records.is_finite() || records < 0.0 {
+            return Err(Error::invalid(format!(
+                "a ledger lag of {records} records is not a count the node can have read; \
+                 pass a finite, non-negative number or none at all"
+            )));
+        }
+        let was_halted = self.ledger_lag_halted;
+        self.ledger_lag = Some(records);
+        self.ledger_lag_halted = records > LEDGER_LAG_CEILING_RECORDS;
+        self.metrics.ledger_lag_halt(self.ledger_lag_halted);
+        if was_halted && !self.ledger_lag_halted {
+            // A share the cell declined to re-base while the ledger lagged is
+            // taken now that it has caught up, rather than waiting for the
+            // centre's next payload.
+            if let Some(sequence) = self.policy_sequence() {
+                self.apply_region_share(sequence, now);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the cell is stopped, and its capital share held, because the
+    /// ledger trails by more than the ceiling.
+    #[must_use]
+    pub fn ledger_lagging(&self) -> bool {
+        self.ledger_lag_halted
+    }
+
+    /// Refuse under [`GATE_LEDGER_LAG`] a re-base of the region table while the
+    /// ledger lags. A share is capital moved to this cell by the centre's
+    /// payload; the ledger that confirms it is the one that is behind, so the
+    /// move waits (R12-RES-10127). Journaled and counted here, because a payload
+    /// is applied outside [`Cell::work`] and has no report to push onto.
+    fn ledger_lag_holds_share(&mut self, now: Timestamp) -> bool {
+        if !self.ledger_lag_halted {
+            return false;
+        }
+        let reading = self.ledger_lag.unwrap_or_default();
+        self.metrics.refusal(GATE_LEDGER_LAG);
+        self.journal.record(
+            Decision::Refused {
+                gate: GATE_LEDGER_LAG.to_string(),
+                reason: format!(
+                    "the ledger trails by {reading} records, past the ceiling of \
+                     {LEDGER_LAG_CEILING_RECORDS}; the region share is not re-based until it \
+                     catches up"
+                ),
+            },
+            now,
+        );
+        true
     }
 
     /// Whether the applied policy's produced `acceptable_builds` set omits
@@ -4299,6 +4402,9 @@ impl Cell {
     /// narrow. A cell with no table has nothing to re-base and records
     /// nothing, exactly as it holds nothing on a pass.
     fn apply_region_share(&mut self, sequence: u64, now: Timestamp) {
+        if self.ledger_lag_holds_share(now) {
+            return;
+        }
         let Some((table, share, grants)) = self.derive_region_share(now) else {
             // Charted only for a cell that holds a table. A cell with no table
             // has no share for the centre to withhold, and counting one for it
@@ -4346,6 +4452,9 @@ impl Cell {
     /// and never from a grant by itself — and the ledger refuses the
     /// re-derivation on its own if this check is ever wrong.
     fn rederive_region_share(&mut self, now: Timestamp) {
+        if self.ledger_lag_holds_share(now) {
+            return;
+        }
         let Some(sequence) = self.policy_sequence() else {
             return;
         };
@@ -6118,6 +6227,8 @@ impl Cell {
                 GATE_DEPLOYMENT_HALT
             } else if self.credential_halted {
                 GATE_CREDENTIAL_EXPIRY
+            } else if self.ledger_lag_halted {
+                GATE_LEDGER_LAG
             } else {
                 GATE_JOURNAL_PRESSURE
             };
@@ -7697,11 +7808,12 @@ impl Cell {
         quantity: Decimal,
         price: Decimal,
         now: Timestamp,
-    ) -> Result<()> {
+    ) -> Result<ReplacementAdmitted> {
         self.replacement_grounded(order_id, now)?;
         self.replacement_conduct(venue, object_id, side, now)?;
         self.fence_admit(now)?;
-        self.risk_admit(Some(order_id), object_id, venue, side, quantity, price, now)
+        self.risk_admit(Some(order_id), object_id, venue, side, quantity, price, now)?;
+        Ok(ReplacementAdmitted { _sealed: () })
     }
 
     /// Refuse under [`GATE_CONDUCT_SPOOFING`] a replacement on a side of a
@@ -8180,7 +8292,7 @@ impl Cell {
     /// Why `justification` cannot be sent at `now`, or `None` when it can
     /// (ADR 0200).
     ///
-    /// Every evidence ground is a reference in one of seven forms. Five
+    /// Every evidence ground is a reference in one of seven forms. Four
     /// **anchor** an order — each names a reason that is not the price, held
     /// by this cell and checked against it:
     ///
@@ -8190,14 +8302,15 @@ impl Cell {
     /// - `journal:feed_silent:{sequence}` — a venue is silent, journaled at
     ///   that entry, and still silent;
     /// - `journal:cycle_broken:{sequence}` — a cycle broke at that entry and
-    ///   is being unwound now;
+    ///   is being unwound now.
+    ///
+    /// Three **corroborate** and never carry an order alone:
+    ///
     /// - `grant:{signature}` — the arbitrage desk this cell holds is funded
-    ///   by the signed grant with that signature, live at `now`: the
-    ///   operator's mandate for the strategy, which is an instruction and
-    ///   not a price.
-    ///
-    /// Two **corroborate** and never carry an order alone:
-    ///
+    ///   by the signed grant with that signature, live at `now`. Checked, but
+    ///   not an anchor (R12-GOV-6127): the mandate is permission for the
+    ///   strategy and not a reason for this order, so a leg with no signal,
+    ///   disposition or journaled-failure anchor is refused;
     /// - `book:{venue}:{object}@{sequence}` — the cell holds that book, it is
     ///   not stale, and it has applied that venue message. Checked, because a
     ///   false citation is a false record, but not an anchor: the books a
@@ -8266,10 +8379,10 @@ impl Cell {
                 Resolution::Fails
             }
         } else if let Some(rest) = reference.strip_prefix("journal:signal_raised:") {
-            anchor(
-                sequence_of(rest)
-                    .is_some_and(|entry| self.signal_sequences.values().any(|held| *held == entry)),
-            )
+            anchor(sequence_of(rest).is_some_and(|entry| {
+                self.signal_sequences.values().any(|held| *held == entry)
+                    || self.cycle_signals.values().any(|held| *held == entry)
+            }))
         } else if let Some(rest) = reference.strip_prefix("journal:feed_silent:") {
             anchor(
                 sequence_of(rest)
@@ -8281,10 +8394,19 @@ impl Cell {
                     .is_some_and(|entry| self.unwinding_breaks.values().any(|held| *held == entry)),
             )
         } else if let Some(signature) = reference.strip_prefix("grant:") {
-            anchor(self.desk.as_ref().is_some_and(|installed| {
+            // Checked, and since R12-GOV-6127 no longer an anchor. A mandate
+            // says the desk may trade, not why this order goes now, so a leg
+            // standing on the mandate and the books alone is a leg on its
+            // expected profit with a signature attached.
+            let held = self.desk.as_ref().is_some_and(|installed| {
                 let envelope = installed.desk.envelope();
                 envelope.signature() == signature && envelope.is_live(now)
-            }))
+            });
+            if held {
+                Resolution::Corroborates
+            } else {
+                Resolution::Fails
+            }
         } else if let Some(rest) = reference.strip_prefix("policy:") {
             anchor(
                 rest.split_once(":disposition:")
@@ -10352,9 +10474,10 @@ impl Cell {
                     continue;
                 }
             };
-            if let Some(admitted) =
+            if let Some(mut admitted) =
                 self.admit_cycle(opportunity, &cycle_id, legs, pending, now, report)
             {
+                admitted.signal = Some(self.raise_cycle_signal(&strategy, &admitted, now));
                 pending += admitted.notional;
                 cycles.push(admitted);
             }
@@ -10371,6 +10494,52 @@ impl Cell {
     /// route. The leg's own refusal is recorded by the gate that found it,
     /// and then the cycle's, so the series counts which rule bound and the
     /// journal says which cycle it bound.
+    /// Journal the signal a book-found cycle stands on and remember its sequence
+    /// (R12-GOV-6127, decision 33.401).
+    ///
+    /// A cycle the desk finds from books has no strategy that raised anything, so
+    /// until now its legs carried a mandate and the books they were priced from,
+    /// and nothing that is a reason other than the price. The desk is the author:
+    /// it states the edge it computed and the cycle it found, as a `SignalRaised`
+    /// entry a reader can re-read, and each opening leg cites that entry. The
+    /// conviction is zero because nothing believed anything; the desk found a
+    /// discrepancy by arithmetic and says so.
+    fn raise_cycle_signal(
+        &mut self,
+        strategy: &StrategyId,
+        cycle: &AdmittedCycle,
+        now: Timestamp,
+    ) -> u64 {
+        let raised = self
+            .journal
+            .record(
+                Decision::SignalRaised {
+                    strategy: strategy.as_str().to_string(),
+                    object: cycle.cycle_id.clone(),
+                    kind: "arbitrage_cycle".to_string(),
+                    conviction_shrunk_f64: 0.0,
+                    expected_edge_bp: cycle.edge_bp.map(f64::from),
+                },
+                now,
+            )
+            .sequence;
+        self.cycle_signals.insert(cycle.cycle_id.clone(), raised);
+        while self.cycle_signals.len() > MAX_CYCLE_SIGNALS {
+            let oldest = self
+                .cycle_signals
+                .iter()
+                .min_by_key(|(_, sequence)| **sequence)
+                .map(|(id, _)| id.clone());
+            match oldest {
+                Some(id) => {
+                    self.cycle_signals.remove(&id);
+                }
+                None => break,
+            }
+        }
+        raised
+    }
+
     fn admit_cycle(
         &mut self,
         opportunity: &Opportunity,
@@ -10602,6 +10771,7 @@ impl Cell {
             hold_id: region_hold_id_for_cycle(pass, cycle_id),
             legs: intents,
             notional,
+            signal: None,
         })
     }
 
@@ -11563,17 +11733,23 @@ impl Cell {
         };
         let price = leg.reference_price;
         let release_at = now.saturating_add(schedule.offset(&leg.venue));
-        // A leg stands on the operator's mandate for the desk — the signed
-        // grant it was admitted against, which `Cell::send` checks is the
-        // grant the installed desk holds and is live — corroborated by the
-        // books the cycle was found over, each by the venue sequence of the
-        // last message the cell applied to it (ADR 0200). The books are the
-        // price discrepancy and cannot carry the leg alone; the cycle id
-        // names the trade, not a reason for it.
+        // A leg stands on the signal the desk journaled for the cycle it found
+        // (R12-GOV-6127, decision 33.401), which is its anchor, and is
+        // corroborated by the operator's mandate — the signed grant it was
+        // admitted against, which `Cell::send` checks is the grant the
+        // installed desk holds and is live — and by the books the cycle was
+        // found over, each by the venue sequence of the last message the cell
+        // applied to it (ADR 0200). Neither corroboration carries the leg:
+        // the mandate is permission, the books are the price discrepancy, and
+        // the cycle id names the trade, not a reason for it.
         let mandate = self.desk.as_ref().map(|installed| {
             Ground::Evidence(format!("grant:{}", installed.desk.envelope().signature()))
         });
+        let signal = cycle
+            .signal
+            .map(|sequence| Ground::Evidence(format!("journal:signal_raised:{sequence}")));
         let grounds: Vec<Ground> = std::iter::once(Ground::ExpectedProfit)
+            .chain(signal)
             .chain(mandate)
             .chain(cycle.legs.iter().filter_map(|member| {
                 self.liquidity
@@ -13776,6 +13952,11 @@ struct AdmittedCycle {
     legs: Vec<Intent>,
     /// The sum of the legs' notionals, admitted against the desk's envelope.
     notional: Decimal,
+    /// The journal sequence of the signal the desk raised for this cycle, which
+    /// each opening leg cites (R12-GOV-6127). `None` only between admission and
+    /// the caller raising it; a leg sent without one cites nothing that anchors
+    /// it and is refused.
+    signal: Option<u64>,
 }
 
 /// A cycle whose slow leg is resting while the rest of it waits (§32.1).
@@ -14899,34 +15080,50 @@ mod crossing_tests {
     #[test]
     fn a_leg_on_its_desks_mandate_is_sent_only_while_that_grant_is_the_desks_and_live() -> Result<()>
     {
-        // ADR 0200. A cycle leg's books are the price discrepancy, so they
-        // corroborate and cannot carry it; the anchor is the signed grant
-        // that mandates the desk. That anchor is worth only as much as the
-        // check behind it: a grant the desk does not hold, or one that has
-        // lapsed, is no mandate.
+        // ADR 0200, decision 33.401. A cycle leg's books are the price
+        // discrepancy, so they corroborate and cannot carry it, and the
+        // mandate is permission, not a reason: the anchor is the signal the
+        // desk journaled for the cycle. The mandate is still checked, because a
+        // false citation is a false record: a grant the desk does not hold, or
+        // one that has lapsed, refuses the leg even beside a true signal.
         let mut gateway = ClassedGateway {
             simulated: true,
             placed: Vec::new(),
         };
 
-        // Premise: the desk's own live grant carries an order.
+        // Premise: the cycle's own signal beside the desk's live grant carries
+        // an order.
         let mut cell = cell_with_book()?;
         let mandate = install_desk(&mut cell, at(3600))?;
+        let signal = journal_cycle_signal(&mut cell);
         send_on(
             &mut cell,
-            vec![Ground::Evidence(format!("grant:{mandate}"))],
+            vec![signal.clone(), Ground::Evidence(format!("grant:{mandate}"))],
             &mut gateway,
         )?;
         assert_eq!(
             gateway.placed.len(),
             1,
-            "the premise failed: the mandate was refused"
+            "the premise failed: the signal and mandate were refused"
         );
+
+        // The mandate alone is no longer an anchor.
+        let before = cell.journal().entries().len();
+        let bare = send_on(
+            &mut cell,
+            vec![Ground::Evidence(format!("grant:{mandate}"))],
+            &mut gateway,
+        );
+        assert!(bare.is_err(), "a mandate alone carried an order");
+        assert_eq!(justification_refusals(&cell, before), 1);
 
         let before = cell.journal().entries().len();
         let forged = send_on(
             &mut cell,
-            vec![Ground::Evidence(format!("grant:{mandate}x"))],
+            vec![
+                signal.clone(),
+                Ground::Evidence(format!("grant:{mandate}x")),
+            ],
             &mut gateway,
         );
         assert!(
@@ -14938,16 +15135,39 @@ mod crossing_tests {
         // A grant lapsed by the send instant is no mandate.
         let mut lapsed = cell_with_book()?;
         let mandate = install_desk(&mut lapsed, at(5))?;
+        let signal = journal_cycle_signal(&mut lapsed);
         let before = lapsed.journal().entries().len();
         let late = send_on(
             &mut lapsed,
-            vec![Ground::Evidence(format!("grant:{mandate}"))],
+            vec![signal, Ground::Evidence(format!("grant:{mandate}"))],
             &mut gateway,
         );
         assert!(late.is_err(), "a lapsed grant carried an order");
         assert_eq!(justification_refusals(&lapsed, before), 1);
         assert_eq!(gateway.placed.len(), 1, "a refused order reached the venue");
         Ok(())
+    }
+
+    /// Journal the signal a book-found cycle stands on, as `raise_cycle_signal`
+    /// does, and return the ground that cites it. The fixture the downstream
+    /// tests drive from (decision 33.401).
+    fn journal_cycle_signal(cell: &mut Cell) -> Ground {
+        let raised = cell
+            .journal
+            .record(
+                Decision::SignalRaised {
+                    strategy: "arb".to_string(),
+                    object: "cycle-fixture".to_string(),
+                    kind: "arbitrage_cycle".to_string(),
+                    conviction_shrunk_f64: 0.0,
+                    expected_edge_bp: Some(10.0),
+                },
+                at(1),
+            )
+            .sequence;
+        cell.cycle_signals
+            .insert("cycle-fixture".to_string(), raised);
+        Ground::Evidence(format!("journal:signal_raised:{raised}"))
     }
 
     #[test]
@@ -15037,7 +15257,7 @@ mod crossing_tests {
             )
         };
         // Premise: the grounded order is requoted.
-        requote(&mut cell)?;
+        let _admitted = requote(&mut cell)?;
 
         for (case, grounds) in [
             ("no grounds recorded", vec![]),
@@ -15055,7 +15275,7 @@ mod crossing_tests {
             }
             let before = cell.journal().entries().len();
             let error = match requote(&mut cell) {
-                Ok(()) => panic!("{case}: the replacement was admitted"),
+                Ok(_) => panic!("{case}: the replacement was admitted"),
                 Err(error) => error,
             };
             assert_eq!(error.code(), "denied", "{case}: {error}");
@@ -15103,7 +15323,7 @@ mod crossing_tests {
     /// below the best bid of 99; the requote after that is put to
     /// `admit_replacement`. With `asks_fill`, a sell the cell sent first was
     /// filled by the venue, through the cell's own fill confirmation.
-    fn layer_bids(asks_fill: bool) -> Result<(Cell, Result<()>)> {
+    fn layer_bids(asks_fill: bool) -> Result<(Cell, Result<ReplacementAdmitted>)> {
         let mut cell = cell_with_book()?;
         deploy_marketable(&mut cell, "alpha")?;
         deploy_marketable(&mut cell, "beta")?;
@@ -15150,7 +15370,15 @@ mod crossing_tests {
         let quantity = Decimal::from_int(140);
         for (second, price) in [(20, "98"), (21, "97"), (22, "96"), (23, "95")] {
             let price = Decimal::parse(price).expect("a decimal literal");
-            cell.admit_replacement(&bid, &object(), &venue(), side, quantity, price, at(second))?;
+            let _admitted = cell.admit_replacement(
+                &bid,
+                &object(),
+                &venue(),
+                side,
+                quantity,
+                price,
+                at(second),
+            )?;
             cell.record_replacement(&bid, &venue(), "r", quantity, price, at(second));
         }
         let fifth = cell.admit_replacement(
@@ -15191,7 +15419,7 @@ mod crossing_tests {
 
         let (cell, refused) = layer_bids(true)?;
         let error = match refused {
-            Ok(()) => panic!("a bid layered while the asks filled was requoted again"),
+            Ok(_) => panic!("a bid layered while the asks filled was requoted again"),
             Err(error) => error,
         };
         assert_eq!(error.code(), "denied", "{error}");
@@ -15261,7 +15489,7 @@ mod crossing_tests {
         // Premise: requotes under the policy's minimum are admitted, each
         // recorded as the venue accepted it.
         for second in 11..14 {
-            requote(&mut cell, second)?;
+            let _admitted = requote(&mut cell, second)?;
             cell.record_replacement(
                 &order_id,
                 &venue(),
@@ -15271,7 +15499,7 @@ mod crossing_tests {
                 at(second),
             );
         }
-        requote(&mut cell, 14)?;
+        let _admitted = requote(&mut cell, 14)?;
         cell.record_replacement(
             &order_id,
             &venue(),
@@ -15284,7 +15512,7 @@ mod crossing_tests {
         // past three in four, so the fifth requote is refused, journaled.
         let before = cell.journal().entries().len();
         let error = match requote(&mut cell, 15) {
-            Ok(()) => panic!("a requote continuing a place-and-cancel pattern was admitted"),
+            Ok(_) => panic!("a requote continuing a place-and-cancel pattern was admitted"),
             Err(error) => error,
         };
         assert_eq!(error.code(), "denied", "{error}");
@@ -15302,7 +15530,7 @@ mod crossing_tests {
             "the refusal was not journaled under {GATE_CONDUCT_SPOOFING}"
         );
         // The other side of the same book has no such record.
-        cell.admit_replacement(
+        let _admitted = cell.admit_replacement(
             &order_id,
             &object(),
             &venue(),
