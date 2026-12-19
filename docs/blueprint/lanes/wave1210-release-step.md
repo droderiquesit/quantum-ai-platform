@@ -1874,3 +1874,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
   eight manifest hash hunks for the new content).
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch`
   (decision 33.333: an apps file ships as a patch), standalone.
+
+## Lane B133, round 4 addendum (reader round r97)
+
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch`
+  (decision 33.333), standalone: the ledger's empty poll records a lag of zero,
+  so an idle ledger writes `qip_ledger_lag_checks_total` and
+  `scripts/post-deploy/ledger-slo.sh` can report the commit series UNMEASURED
+  instead of failing on a ledger it cannot tell from an unscraped one. Before
+  this patch the counter moved only when a batch arrived.

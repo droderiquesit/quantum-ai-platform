@@ -8798,6 +8798,107 @@ fn the_stage_verification_patch_replaces_the_bare_standing_steps_with_the_templa
     );
 }
 
+const B133_IDLE_LAG: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch";
+
+/// The idle-lag patch leaves the empty poll recording a lag reading, and
+/// `ledger-slo.sh` names the patch it depends on.
+///
+/// Mutation: drop the call from the patch (the first assertion fails); remove
+/// the patch's name from the script's header (the second fails).
+#[test]
+fn the_idle_lag_patch_gives_an_empty_poll_a_lag_reading_and_the_script_names_it() {
+    let release = Scratch::applying(&[B133_IDLE_LAG]);
+    let consumer =
+        normalised_source(&release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs"));
+    assert!(
+        consumer.contains("Ok(None) => { self.failures = 0; self.report(None); self.telemetry.lag(&self.label, 0);"),
+        "the empty-poll arm records no lag reading after the patch"
+    );
+    let script = qip_acceptance::read("scripts/post-deploy/ledger-slo.sh");
+    assert!(script.contains("wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch"));
+}
+
+/// A source file with comments removed and whitespace collapsed, so a
+/// reformatted or one-line form reads the same.
+fn normalised_source(source: &str) -> String {
+    source
+        .lines()
+        .map(|line| line.find("//").map_or(line, |at| &line[..at]))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The metrics listener the ledger's patch adds answers `/metrics` and nothing
+/// else: a path other than `/metrics` is refused before the one successful
+/// response is built, a method other than GET and HEAD is refused first, there
+/// is exactly one success path, and no other route is named. In the
+/// configuration, a metrics address that is not loopback is refused with an
+/// error, and so is one that shares the read API's port.
+///
+/// Mutations on the patch text: flip `!=` to `==` in the path test; change the
+/// 404 to 200; add a `/health` branch; delete the `is_loopback` refusal;
+/// change it to accept non-loopback; drop the shared-port refusal; add a second
+/// `Response::new(200` path.
+#[test]
+fn the_ledger_metrics_listener_refuses_every_path_but_metrics_and_every_address_but_loopback() {
+    let release = Scratch::applying(&[B133_LEDGER_LISTENER]);
+    let listener =
+        normalised_source(&release.read("backend/crates/apps/qip-ledgerd/src/metrics_listener.rs"));
+    let handle = listener
+        .split("fn handle(&self, request: &Request) -> Response {")
+        .nth(1)
+        .expect("premise: the handler exists");
+    let method_refusal = handle
+        .find(
+            "if !matches!(request.method, Method::Get | Method::Head) { return Response::json(405,",
+        )
+        .expect("a method other than GET and HEAD is refused");
+    let path_refusal = handle
+        .find("if request.path != \"/metrics\" { return Response::json( 404,")
+        .or_else(|| handle.find("if request.path != \"/metrics\" { return Response::json(404,"))
+        .expect("a path other than /metrics answers 404");
+    let success = handle
+        .find("Response::new( 200,")
+        .or_else(|| handle.find("Response::new(200,"))
+        .expect("the one success response");
+    assert!(
+        method_refusal < path_refusal && path_refusal < success,
+        "the refusals must come before the success response"
+    );
+    assert_eq!(
+        handle.matches("Response::new(").count(),
+        1,
+        "exactly one success path"
+    );
+    for other in ["\"/health\"", "\"/api", "\"/ledger", "\"/balance"] {
+        assert!(
+            !handle.contains(other),
+            "the listener names another route: {other}"
+        );
+    }
+
+    let config = normalised_source(&release.read("backend/crates/apps/qip-ledgerd/src/config.rs"));
+    assert!(
+        config.contains("if !address.ip().is_loopback() { return Err(Error::invalid("),
+        "a non-loopback metrics address is not refused with an error"
+    );
+    assert!(
+        config.contains(
+            "if address == listen_addr && address.port() != 0 { return Err(Error::invalid("
+        ),
+        "the metrics listener may share the read API's port"
+    );
+    // Unset is the default: no listener, no refusal.
+    assert!(
+        config.contains("None | Some(\"\") => None,"),
+        "an unset metrics address is not simply off"
+    );
+}
+
 /// R12-CICD-10088 (decision 33.409): the release step names every patch lane
 /// B131 wrote, and the provenance acts stand in the order each needs. The
 /// failure this prevents: a patch written, listed in the lane's record and

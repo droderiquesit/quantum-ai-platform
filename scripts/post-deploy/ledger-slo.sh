@@ -30,8 +30,12 @@
 # histogram written only when a delivery is applied) may be absent from a
 # window in which the ledger was scraped and had nothing to apply. That case is
 # told apart from "nothing reached Monitoring" by the lag-check counter, which
-# the consumer writes every poll whether or not a record arrived and which is
-# checked first and may never be absent: by the time a commit series is judged
+# the consumer writes on every poll whether or not a record arrived (the empty
+# poll records a lag of zero: docs/blueprint/lanes/
+# wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch, which must be applied
+# for an idle ledger to have the series; before it the counter moved only when
+# a batch arrived) and which is checked first and may never be absent: by the
+# time a commit series is judged
 # the scrape is known to work, and an absent commit series is reported as UNMEASURED
 # (the objective has not been exercised, which is not the objective being met)
 # and does not fail. REQUIRE_COMMITS=1 turns that report into a failure, and is

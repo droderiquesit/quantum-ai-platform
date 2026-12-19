@@ -1,0 +1,48 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/consumer.rs b/backend/crates/apps/qip-ledgerd/src/consumer.rs
+--- a/backend/crates/apps/qip-ledgerd/src/consumer.rs
++++ b/backend/crates/apps/qip-ledgerd/src/consumer.rs
+@@ -593,6 +593,13 @@
+             Ok(None) => {
+                 self.failures = 0;
+                 self.report(None);
++                // An empty poll is a reading of the lag too: nothing is past
++                // this worker's position at the high watermark, so the lag is
++                // zero, and the objective counts that as a reading within its
++                // ceiling. Without it a ledger with nothing to apply wrote no
++                // lag reading at all, and `ledger-slo.sh` could not tell an
++                // idle ledger from one nothing scrapes (R12-OBS-9162).
++                self.telemetry.lag(&self.label, 0);
+                 // The age of a park grows while nothing is delivered, so an
+                 // idle poll reads it too.
+                 self.store.record_mismatch_age();
+diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs b/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs
+--- a/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs
++++ b/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs
+@@ -237,3 +237,27 @@
+         p1[0]
+     );
+ }
++
++/// The empty poll records the lag reading as well as the mismatch age, so that
++/// an idle ledger has lag checks in Monitoring and `ledger-slo.sh` can tell it
++/// from a ledger nothing scrapes. Holds on the tree the idle-lag patch leaves;
++/// the tree before it records the lag only when a batch arrives.
++///
++/// Mutations: guard the call with `if self.last_batch.is_some()`; delete it;
++/// move it out of the empty-poll arm into the batch path.
++#[test]
++fn the_empty_poll_records_the_lag_reading_unconditionally() {
++    let consumer = production(&read(CONSUMER));
++    let step = function_body(&consumer, "pub fn step(&mut self) -> Step");
++    let idle = idle_arm(&step);
++    let call = "self.telemetry.lag(&self.label, 0);";
++    assert!(
++        idle.contains(call),
++        "the empty-poll arm records no lag reading: {idle}"
++    );
++    let before_call = &idle[..idle.find(call).unwrap()];
++    assert!(
++        !before_call.contains("if ") && !before_call.contains("match "),
++        "the lag reading is guarded in the empty-poll arm: {before_call}"
++    );
++}
