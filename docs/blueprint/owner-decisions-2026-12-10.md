@@ -3232,3 +3232,51 @@ reviewer refused.
 
   Review: none needed. It assigns nothing that is undeclared. Rows:
   R12-EXEC-1067.
+- **33.427** `qip-ledgerd export-lineage-events` reads the local archive
+  directory only. A ledger on Spanner is read through its read API, never by
+  the export opening Spanner itself. The read API is the one reader of a
+  deployed ledger that the trust zones already grant. A second path would
+  need its own grant and its own audit.
+
+  Review: none needed. Rows: R12-LEDGER-5014.
+- **33.428** The desk-operations stream is class `p2_market_journal`.
+  `fabric.tf` takes exactly one P1 stream with `one()`, and that stream is
+  the reflex spine. If desk operations ever needs P1 delivery, that change
+  is an ADR, because it changes what the one P1 stream means.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+- **33.429** Until `qip-fabricd` renders a partition count per stream, the
+  broker's one global count is the P1 stream's declared count. Every stream
+  must declare that same number, and `fabric_partitions` holds that. A
+  stream declaring a different count is refused rather than silently
+  re-partitioned. Per-stream rendering (33.138's full form) is a
+  `qip-fabricd` patch and stays on R12-FABRIC-9182.
+
+  Review: none needed. Rows: R12-FABRIC-9182.
+- **33.430** `ledger.operation_recorded` moves from `reflex-outcomes.local`
+  to `desk-operations.local`, so the shipper can use the stream and grant
+  33.428 gives it.
+  - The binding change in `qip-events` and the matching change to
+    `qip-desk-ship`'s producer are argued in an ADR draft. The lane writes
+    the draft; the orchestrator numbers it at the release step (33.287).
+  - Nothing moves until the stream's flag is on in an environment. The
+    shipper refuses to start if its binding names a stream its grant does
+    not cover.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+- **33.431** Every module a release patch declares must be shipped by that
+  patch or already be in the tree.
+  - `wave1204-B27-R12-LEDGER-8141-export-job.patch` adds `pub mod export;` to
+    `qip-ledgerd`'s `lib.rs` and ships no `export.rs`. The chain the register
+    names for R12-LEDGER-5014 therefore does not compile. A lane tested
+    without that patch and claimed the row ready.
+  - The module is rebuilt from R12-LEDGER-8141's recorded design and put
+    into B27's patch. The chained tree must compile and pass before
+    R12-LEDGER-5014 is claimed again.
+  - `release_step_patches.rs` gains a check over every patch under
+    `docs/blueprint/lanes/`: each added `mod name;` line must be matched by
+    the module's file in the same patch or in the tree. It is mutation-verified
+    against this exact defect.
+
+  Review: none needed. It tightens a check. Rows: R12-LEDGER-8141,
+  R12-LEDGER-5014.
