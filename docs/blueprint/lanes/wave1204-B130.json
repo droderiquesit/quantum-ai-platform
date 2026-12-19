@@ -306,6 +306,78 @@
      "root terraform test: Success! 180 passed, 0 failed (this includes tests/connectivity-probes.tftest.hcl and the edited connectivity-tests.tftest.hcl)"
     ],
     "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied, planned against a project or deployed. Did not touch the build-pool files, envoy.yaml, egress.rs, gitops or qip-edge."
+   },
+   "round_9": {
+    "claims": {
+     "R12-GCP-10060": "DEPLOY-READY with the caveat that no plan has run against a project (reported to the orchestrator before the work)",
+     "R12-GCP-8036": "STILL-PARTIAL: the bucket grant is built; the OpenObserve push is not",
+     "R12-GCP-8053, 8056, 8057, 8058, 10009": "STILL-PARTIAL: built and held in one patch; no second-region ADR numbered, no ceiling named, nothing planned",
+     "R12-FINOPS-8041": "STILL-PARTIAL (decision 33.144 keeps the data-store clause open); the Bigtable ceiling is now the decision's"
+    },
+    "item_1_bigtable": {
+     "change": "modules/data/main.tf: both clusters' autoscaling max_nodes 10 to 1 (decision 33.139: max pinned to the floor of 1)",
+     "test": "scaling.tftest.hcl: every cluster has min_nodes == 1 and max_nodes == 1",
+     "mutations": "max_nodes back to 10 on the first cluster, then on the second: each fails the new assertion (the older assertion still passes at 10, so only the new one can be the cause); main.tf restored by cmp",
+     "not_done": "Decision 33.139 says a SINGLE cluster; the module declares two (R12-DATA-8126 and 9184 ask for two, in different zones, and an existing test requires it). I pinned the ceiling as ruled and did not remove a cluster; the orchestrator's ruling named only the ceiling. The cluster count is an open conflict between 33.139 and those two rows."
+    },
+    "item_2_GCP_8036": {
+     "bucket_grant": {
+      "built": "fabric.tf google_storage_bucket_iam_member.fabricd_segment_writer: roles/storage.objectCreator for the broker's own identity on module.data.segment_bucket only, count gated on a broker AND enable_cloud_storage (decision 33.447). modules/data already outputs segment_bucket.",
+      "tests": [
+       "tests/fabric.tftest.hcl: two runs (planned with a broker and storage on, on the right bucket with the right role and the telemetry roles unchanged; none with storage off)",
+       "qip-acceptance fabric_segment_writer.rs: 2 tests reading the source for the member (computed, unknown at plan), the role, the bucket, the gate, and that the broker holds no other storage grant and no storage role at project level"
+      ],
+      "mutations": [
+       "tftest: objectAdmin, gate dropped, other bucket: each fails",
+       "acceptance: objectUser, another member, gate dropped, a second storage grant for the broker: each fails",
+       "the member cannot be asserted at plan, so naming another member is held only by the acceptance test"
+      ]
+     },
+     "openobserve_push": {
+      "built": "nothing",
+      "why": "33.154 wants the node's regional collector to push through ADR 0121's push to the one OpenObserve, 'beside' the Cloud Monitoring export. The collector on the node is the Ops Agent, whose metrics pipelines take receivers and processors and export to Google Cloud only, as far as I know its configuration; I did not re-fetch the Ops Agent documentation this round, so treat that as unverified. If it holds, a second exporter cannot be a line in the Ops Agent configuration. It would be (a) an in-process push from qip-edge-node, ADR 0121's own pattern, which is an apps patch to code under decision 33.333 plus an ADR for the exporter, or (b) a second collector on the node (an OpenTelemetry collector or vmagent), which is a new vendored image and a supply-chain admission that needs its own ADR under ADR 0109. Neither was built and neither is a guess I should make for the owner.",
+      "per_region_test": "region_collectors.rs (round 8) already renders the Ops Agent receiver per declared region; a per-region push test has nothing to hold until a push exists."
+     }
+    },
+    "item_3_NCC": {
+     "built": "One held patch, wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch, regenerated from the parked patch and superseding it: modules/ncc (a MESH latency hub and a STAR hub), the root ncc.tf with two empty variables, the services API switch, module and root tests, the replacement guard test in gcp_placement.rs, and two global-spoke entries in infrastructure.rs's residency inventory with their reasons. It is a patch and not tree code because gcp_placement.rs refuses any Network Connectivity resource until its own replacement lands (ADR 0711 decision 4).",
+     "rules_held": [
+      "latency mesh: Fabric network only, /24 or narrower IPv4 prefixes, never the default route, a non-empty list (ADR 0156 6c; Reflex and Service refused)",
+      "star hub: a center and an edge, every spoke carries an include or exclude range (ADR 0711 d5), an include is /16 or narrower",
+      "every refusal is also at the root, so a root plan names the root variable",
+      "default off: both root variables empty, no hub, no API",
+      "hybrid spokes are not an option (modules/connectivity/NOT-ORDERED.md); the guard test refuses any VPN, Interconnect or router-appliance spoke and any peering"
+     ],
+     "test_seen_failing_first": "a_star_spoke_with_no_filter_is_refused was written and run before the star validation existed: terraform test reported 'Missing expected failure' (5 passed, 1 failed, 5 skipped); it passes once the validation is added.",
+     "tests": [
+      "modules/ncc 11 runs",
+      "root tests/ncc.tftest.hcl 7 runs",
+      "gcp_placement::network_connectivity_is_declared_only_in_the_ncc_module_with_filters_and_off_by_default",
+      "release_step_patches::the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch"
+     ],
+     "mutations": [
+      "module: star filter requirement dropped, star include /16 to /8 and /0, latency /24 to /16, latency empty export allowed, star center requirement dropped, latency topology STAR, star include and exclude not passed to the plan: each fails the run it names",
+      "root: latency /24 to /16, star filter requirement dropped, latency networks admit service, star networks admit reflex, API flag forced off: each fails",
+      "guard: peering added, hub outside modules/ncc, hybrid spoke, latency filter dropped, filter validation lost, root default made non-empty: each fails",
+      "patch: star validation weakened, root default made non-empty, inventory entry dropped: each fails the patch test"
+     ],
+     "costs": "docs/blueprint/deploy-brief-2026-11-29.md, 'Network Connectivity Center': hub no charge, VPC spoke $0.10 per hour ($73 per spoke-month), ADN $0.02 per GiB, from Google's Network Connectivity pricing page read 2026-12-19. The page shows no date, was read verbatim only in part, gives one rate with no regional split, and does not say whether spoke-to-spoke traffic through a hub is charged though its own example charges it. Five spokes are $365 a month in spoke hours; data transfer has no measured volume and no ceiling is claimed.",
+     "verification": "The patch was applied to a clean worktree of HEAD: terraform fmt clean, validate valid, modules/ncc 11/0, services 3/0, gcp_placement 9, infrastructure 200, terraform_contract 15; full root run in K8 recorded in gates.",
+     "not_proven": [
+      "No plan against a project; the spokes' behaviour and Google's acceptance of the filters are unobserved.",
+      "Whether NCC is on the EU-only org policy's supported-services page was not re-read; the residency entry argues from the spokes being global and holding no data, and says so.",
+      "R12-GCP-10009 (hybrid spokes) is unmet by design and stays EXTERNAL.",
+      "The star's wide-prefix bound (/16) and the latency /24 are my proposals for the numbers ADR 0711 leaves to the build; the /24 is the parked patch's own, the /16 is new."
+     ]
+    },
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "release_step_patches 72, infrastructure 200, gcp_placement 9, fabric_segment_writer 2, region_collectors 2, security_controls 12, blueprint_rules 3, terraform_contract 15, all 0 failed",
+     "terraform fmt -check clean, validate valid; modules/data 47/0",
+     "root terraform test on the working tree: Success! 182 passed, 0 failed; on a clean worktree of HEAD with the NCC patch applied: Success! 187 passed, 0 failed"
+    ],
+    "paper_layers": "Untouched. Protected paths only through patch files. Nothing applied, planned against a project or deployed. Stayed out of the build-pool files, envoy.yaml, egress.rs, gitops, qip-edge, qip-kernel and ledgerd."
    }
   }
  ],

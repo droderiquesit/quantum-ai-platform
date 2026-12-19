@@ -113,6 +113,22 @@ resource "google_project_iam_member" "fabricd_telemetry" {
   member  = "serviceAccount:${google_service_account.fabricd[0].email}"
 }
 
+# The regional segment bucket's first writer (R12-GCP-8036, decision 33.447):
+# the broker's own runtime identity, `objectCreator` on that one bucket and
+# nothing else. objectCreator can add an object and cannot list, read, overwrite
+# or delete one, so a stolen broker token can put a segment there and cannot
+# take one out or remove the retention that protects it. It is granted on the
+# bucket, never on the project, and only where the bucket exists, because the
+# bucket is behind `enable_cloud_storage` and a grant naming a bucket that was
+# never created fails at apply after the machine already exists.
+resource "google_storage_bucket_iam_member" "fabricd_segment_writer" {
+  count = var.event_fabric_broker != null && var.enable_cloud_storage ? 1 : 0
+
+  bucket = module.data.segment_bucket
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${google_service_account.fabricd[0].email}"
+}
+
 # The private zone the SRV record lives in (FABRIC-087), visible on the
 # Fabric network alone. `modules/dns-zone` is the public `algorik.ai` zone
 # and must never carry an internal address.
