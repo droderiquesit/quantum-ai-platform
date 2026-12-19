@@ -1,7 +1,9 @@
 //! Acceptance tests for AGENCY-037: Communications & Conduct Brain
 //!
-//! "For each of the seven checks, a draft that fails only that check is blocked
-//! before any channel adapter is called, and a draft that passes all seven is released."
+//! "For each of the checks, a draft that fails only that check is blocked
+//! before any channel adapter is called, and a draft that passes all of them is
+//! released." The requirement was written for seven checks; the gate now runs
+//! nine per draft (overclaiming and externality were added by R12-RISK-4103).
 
 use qip_agency::conduct_brain::*;
 use std::collections::BTreeMap;
@@ -256,7 +258,7 @@ fn market_conduct_check_blocks_when_prohibited_language_present() {
 }
 
 #[test]
-fn compliant_draft_passes_all_seven_checks() {
+fn compliant_draft_passes_all_nine_checks() {
     let draft = compliant_draft();
     let gate = basic_gate();
 
@@ -264,7 +266,7 @@ fn compliant_draft_passes_all_seven_checks() {
     assert_eq!(
         results.len(),
         9,
-        "the seven checks of the original gate plus overclaiming and externality (R12-RISK-4103)"
+        "the seven original checks plus overclaiming and externality (R12-RISK-4103)"
     );
     let names: Vec<&str> = results.iter().map(|r| r.check_name.as_str()).collect();
     for original in [

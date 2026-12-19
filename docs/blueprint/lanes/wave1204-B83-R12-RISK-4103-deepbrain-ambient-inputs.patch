@@ -1,21 +1,80 @@
 diff --git a/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs b/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs
-index ce3ead8..a3b2787 100644
+index ce3ead8..60c73c7 100644
 --- a/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs
 +++ b/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs
-@@ -325,8 +325,14 @@ impl AmbientAgency {
+@@ -302,6 +302,9 @@ pub struct AmbientAgency {
+     pending: BTreeMap<(SignalClass, String), PendingDraft>,
+     /// Whether the channel-health series' help text has been registered.
+     described: bool,
++    /// The start-up lines naming each conduct check that has no input, as
++    /// written when the door opened (R12-RISK-4103).
++    startup_notices: Vec<String>,
+ }
+ 
+ impl AmbientAgency {
+@@ -325,8 +328,20 @@ impl AmbientAgency {
  
      /// Open the door on an outbox and a learning journal the caller built.
      pub fn over_with(outbox: EventLog, learning: EventLog) -> Result<Self> {
 -        let intake =
 -            AmbientIntake::open(IntakeConfig::new(ACTING_IDENTITY, PLAN_APPROVER), outbox)?;
-+        // R12-RISK-4103 (decision 33.406): the door stands on the committed
-+        // intake manifest, and a check with no recorded input says so at
-+        // start-up instead of passing as unchecked in silence.
++        // R12-RISK-4103 (decisions 33.406, 33.417): the door stands on the
++        // committed intake manifest, and a check with no input says so at
++        // start-up instead of passing as unchecked in silence. The lines are
++        // kept as well as written, so the composition root's own behaviour
++        // can be asserted.
 +        let intake = AmbientIntake::open(
 +            IntakeConfig::committed(ACTING_IDENTITY, PLAN_APPROVER)?,
 +            outbox,
 +        )?;
-+        intake.log_startup(&mut |line| eprintln!("qip-deepbrain: {line}"));
++        let mut startup_notices = Vec::new();
++        intake.log_startup(&mut |line| {
++            eprintln!("qip-deepbrain: {line}");
++            startup_notices.push(line.to_string());
++        });
          learning.verify_retained_chain().map_err(|sequence| {
              Error::denied(format!(
                  "the learning journal's hash chain breaks at sequence {sequence}; move the file \
+@@ -348,9 +363,15 @@ impl AmbientAgency {
+             policy,
+             pending: BTreeMap::new(),
+             described: false,
++            startup_notices,
+         })
+     }
+ 
++    /// The lines the door wrote at start-up for each check it cannot check.
++    pub fn startup_notices(&self) -> &[String] {
++        &self.startup_notices
++    }
++
+     pub fn intake(&self) -> &AmbientIntake {
+         &self.intake
+     }
+diff --git a/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs b/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs
+index fe07825..6a37235 100644
+--- a/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs
++++ b/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs
+@@ -827,3 +827,22 @@ fn a_draft_is_measured_against_the_reading_it_was_written_on_not_the_follow_up_r
+     );
+     assert_eq!(kept.effect, qip_core::Decimal::from_int(4));
+ }
++
++/// R12-RISK-4103 (decision 33.417): the composition root opens the ambient door
++/// on the committed intake manifest and says, when it opens, which conduct
++/// check has no input. The committed manifest states no externality finding
++/// and no computing source for one exists, so the line is the one an operator
++/// reads. Mutation: delete the `log_startup` call in `over_with` - the
++/// assertions fail.
++#[test]
++fn opening_the_ambient_agency_says_which_conduct_check_has_no_input() {
++    let agency = AmbientAgency::over_with(EventLog::in_memory(), EventLog::in_memory()).unwrap();
++    let lines = agency.startup_notices();
++    assert_eq!(lines.len(), 1, "{lines:?}");
++    assert!(
++        lines[0].contains("externality") && lines[0].contains("UNCHECKED"),
++        "{lines:?}"
++    );
++    // The same lines the door itself reports, not a second opinion.
++    assert_eq!(lines, agency.intake().startup_notices().as_slice());
++}

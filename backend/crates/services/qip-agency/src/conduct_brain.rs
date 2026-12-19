@@ -1073,6 +1073,11 @@ impl ConductGate {
         self
     }
 
+    /// [`Self::with_confidence_record`] on a gate already built.
+    pub fn set_confidence_record(&mut self, record: Arc<dyn EvidenceResolver>) {
+        self.confidence_record = Some(record);
+    }
+
     /// Whether the overclaiming check has a recorded confidence to read, from
     /// either the confidence record or the evidence resolver.
     pub fn confidence_input(&self) -> bool {
