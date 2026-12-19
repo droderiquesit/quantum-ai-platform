@@ -2113,3 +2113,38 @@ applied, nothing here is deployed, and the order below is the safe one.
    after the second-region ADR is numbered and the owner has named the combined
    NCC ceiling; the costs are in `deploy-brief-2026-11-29.md`, "Network
    Connectivity Center". Naming a spoke in a tfvars is what starts a charge.
+
+## Lane B133, round 4: the release-standing verification, the Monitoring route and the mirror objectives
+
+R12-OBS-9156 (decision 33.413, ADR 0093 resume). Each is a person's act, in
+this order, and none is done by a patch:
+
+1. Resume the dev control plane (ADR 0093) with `infra.yml` `up`.
+2. **Install the Argo Rollouts CRDs on the dev control plane.** Kargo's
+   verification runs AnalysisTemplates, which are instances of an Argo Rollouts
+   CRD the bootstrap does not carry (upstream's bytes, mirrored and attested
+   like the other vendored manifests); a manifest for a CRD that is not there
+   fails the `apps` sync. Confirm with `kubectl get crd analysistemplates.argoproj.io`.
+3. Create the Secret `qip-release-standing` in namespace `qip`, as
+   `docs/ops/runbooks/release-standing-secret.md` says; the Job mounts it as a
+   file.
+4. Deploy qip-api (`deploy.yml`), so the address the check asks answers.
+5. Apply `docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch`,
+   which lists the template and service account in the dev Kargo overlay, removes
+   the two bare `verify-release-standing` steps from dev's `paper` Stage and gives
+   that Stage a `verification` naming `release-standing`, with the qip-api address
+   as its argument. Then dispatch `apps`.
+
+Note what the swap changes. The bare steps ran before `record-gate`, so a
+refused standing recorded nothing. A verification runs after the promotion
+completes: the gate commit exists, and the freight reaches `stage` only once it
+is *verified* in `paper`. The refusal is the same, the place it bites moves from
+the commit to the freight's availability.
+
+The other round-4 patches, applied with the rest of the B133 chain:
+
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch`,
+  after the Spanner egress patch (it edits the same bootstrap and carries the
+  eight manifest hash hunks for the new content).
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch`
+  (decision 33.333: an apps file ships as a patch), standalone.

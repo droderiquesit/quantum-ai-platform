@@ -353,7 +353,7 @@
     "STRICT mode (every reporting binary covers all five classes) stays off: qip-edge-node holds no model-health series, so two binaries together covering the five classes is the check.",
     "The storage_target hunk of 33.91/33.273 concerns the fabric archive and is left to R12-FABRIC-10156; this row needs only enable_cloud_storage."
   ],
-  "round": 3,
+  "round": 4,
   "round2_note": "Round 2 (reader round 78). Per the round's rule this lane does not change a grade: the round-1 edits to docs/blueprint/assessment/R12-M3.json, traceability-matrix.md and wave1130-classification.json were reverted (git diff against 31a52ab is empty for all three). Claims below are this lane's view only.",
   "process_finding": "Sharing one CARGO_TARGET_DIR between worktrees bakes the first worktree's CARGO_MANIFEST_DIR into qip_acceptance; 18 release_step_patches tests then read another tree's tfvars. cargo clean -p qip-acceptance fixed it. Several patched-tree runs early in the round used the shared directory and were redone or are cited with that caveat.",
   "round3": {
@@ -500,5 +500,140 @@
     ],
     "waits_on": "Argo Rollouts AnalysisTemplate CRD and the ADR 0093 cluster resume (9156); a person applying the protected patches in the order in wave1210-release-step.md; whether the simulated node produces an outcome in a window (9162).",
     "claims_from_lane_message": "2026-12-19T06:37Z, one line per row, recorded by the orchestrator"
+  },
+  "round3_claims": {
+    "R12-OBS-9146": "DEPLOY-READY",
+    "R12-DATA-8014": "DEPLOY-READY",
+    "R12-DATA-8127": "POST-DEPLOY-CHECK",
+    "R12-OBS-9162": "POST-DEPLOY-CHECK",
+    "R12-OBS-9156": "STILL-PARTIAL"
+  },
+  "round4": {
+    "note": "Round 4. No grade, assessment status, gap field or traceability row changed; every claim is this lane's view.",
+    "items": [
+      {
+        "n": 1,
+        "what": "The four infrastructure.rs failures on a tree holding only the workflow sequence",
+        "root_cause": "One defect in two patches. wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch adds broker_binary() and wave1204-B28-ledgerd-deploy-image-protected.patch adds ledger_binary(); each took the FIRST `systemctl restart <x>.service` in the machine's startup script as the binary it runs. The broker script restarts the Ops Agent (google-cloud-ops-agent) before qip-fabricd and the ledger script restarts qip-egress before qip-ledgerd, so deployed_binaries() held a unit no crate builds and omitted the binary the matrix builds. Assertions: every_image_the_matrix_builds_has_a_workload_that_runs_it, every_workload_runs_a_binary_that_exists, the_pipeline_builds_an_image_for_every_workload_it_deploys, every_deployable_binary_in_the_workspace_has_a_workload. Fix is in the patches, not the assertions: both functions read the last restart.",
+        "also_found": "B28's tfvars hunk left `zone` alone in an alignment block beside its new comment, so terraform fmt refused the patched dev tfvars; the hunk now writes `zone = ` aligned.",
+        "evidence": [
+          "infrastructure.rs on the workflow-sequence tree: 200 passed (was 3 failed)",
+          "infrastructure.rs on the full 39-patch chain: 200 passed (was 4 failed)"
+        ],
+        "mutations": [
+          "broker script ends by restarting a unit no crate builds: 3 tests fail",
+          "ledger script ends by restarting a unit no crate builds: 4 tests fail",
+          "broker_binary reads the first restart again: 3 tests fail (the original failure)"
+        ]
+      },
+      {
+        "n": 2,
+        "id": "R12-OBS-9156 remainder",
+        "claim": "STILL-PARTIAL (release acts remain)",
+        "what": "Stage verification wired as docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch (not protected, but safe only after the Rollouts CRDs exist): lists release-verify.yaml in the dev overlay, gives paper a verification naming release-standing with the qip-api address, replaces its steps with verify-paper-ceiling + record-gate (the two bare http standing steps leave). In tree: the template is NOT in the overlay's resources (a manifest for an absent CRD fails the apps sync - I had listed it in round 3, which was a defect), with a test that refuses it until a bootstrap installs the CRD.",
+        "release_acts": [
+          "resume the dev control plane (ADR 0093)",
+          "Install the Argo Rollouts CRDs on the dev control plane",
+          "create the qip-release-standing Secret (runbook)",
+          "deploy qip-api",
+          "apply the stage-verification patch, then dispatch apps"
+        ],
+        "changed_behaviour": "A verification runs after the promotion: the gate commit exists and the freight reaches stage once verified in paper; the refusal moves from the commit to the freight's availability.",
+        "tests": [
+          "gitops: a_stage_that_verifies_names_a_template_its_overlay_renders; no_kargo_overlay_renders_an_analysis_template_while_no_bootstrap_installs_its_crd; expected_calls and the standing test hold both states (65 passed on tree and on patched chain)",
+          "release_step_patches: the_stage_verification_patch_replaces_the_bare_standing_steps_with_the_template"
+        ],
+        "mutations": [
+          "verification names a template nobody renders",
+          "Job given another address than the Stage and console",
+          "template dropped from the overlay",
+          "bare step kept beside the verification",
+          "(in tree) template listed in the overlay while no CRD is installed",
+          "(chain) template renamed; template file mislisted"
+        ]
+      },
+      {
+        "n": 3,
+        "id": "R12-OBS-10057",
+        "claim": "POST-DEPLOY-CHECK (the rest of the row's work is the owner-ruled central/edge gate split and the push enablement; this lane did the route)",
+        "what": "monitoring.googleapis.com cluster and /v3/projects/ route on the gcp listener, allowlist entry, egress.rs ALLOWED_UPSTREAMS entry, monitoring_egress.rs tying the prefix to the exporter's own path, and the new bootstrap hash in the eight manifests (wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch, after the Spanner patch).",
+        "mutations": [
+          "host rewrite changed",
+          "prefix widened to /v3/",
+          "SAN wildcard",
+          "allowlist entry dropped",
+          "exporter path moved",
+          "egress.rs entry renamed",
+          "one manifest hash hunk dropped (chain test)"
+        ]
+      },
+      {
+        "n": 4,
+        "id": "R12-OBS-3118",
+        "claim": "DEPLOY-READY on the query and its test; the policy is created by the central-gate flip after a read-back (post-deploy)",
+        "what": "belief_calibration queries custom_googleapis_com:qip_qip_belief_brier_score{monitored_resource=\"generic_task\"}; manifest_wiring the_calibration_alert_queries_the_spelling_the_exporter_writes encodes a real registry's gauge and ties the policy spelling to what the exporter writes; the observability module's own terraform test now pins the pushed spelling.",
+        "found": "the test I wrote first passed while manifest_wiring's every_metric_an_alert_policy_queries_is_one_the_platform_emits failed on a comment of mine; both fixed.",
+        "mutations": [
+          "bare name back",
+          "resource type changed",
+          "metric type prefix changed",
+          "single qip in the spelling",
+          "terraform: bare query back"
+        ]
+      },
+      {
+        "n": 5,
+        "id": "R12-OBS-9160",
+        "claim": "STILL-PARTIAL (no qip-fabricd main starts the mirror; second region unauthorised; StreamPolicy refuses mirroring)",
+        "what": "Both mirror-fed objectives replace SourceRule::Unbuilt: fabric-partition-under-replication reads qip_fabric_under_replication_checks_total (ceiling none: a record the mirror has not acknowledged is held in one region), fabric-mirror-lag reads qip_fabric_mirror_lag_checks_total against a PROPOSED ceiling (the consumer-lag figure, 1000 records; no stream has committed a bound). Recorded in FabricdTelemetry::mirror_lag by an apps patch (decision 33.333) with its test; a broker running no mirror still publishes both unmeasured. Draft ADR wave1204-B133-adr-fabric-mirror-objectives.md (unnumbered, 33.287).",
+        "mutations": [
+          "under-replication reads the wrong outcome as good",
+          "mirror lag reads an invented series",
+          "ceiling loosened",
+          "both read one series",
+          "mirror-lag check deleted",
+          "under-replication check deleted",
+          "under-replication judged against the mirror-lag objective"
+        ]
+      }
+    ],
+    "gates": [
+      {
+        "run": "cargo fmt --all --check",
+        "result": "exit 0"
+      },
+      {
+        "run": "cargo clippy --workspace --all-targets -- -D warnings",
+        "result": "Finished `dev` profile; no warning"
+      },
+      {
+        "run": "cargo test -p qip-acceptance --no-fail-fast (full, on the round-4 head before this record)",
+        "result": "301 test binaries, 301 `test result: ok.`, 2150 passed, 0 failed"
+      },
+      {
+        "run": "terraform (patched chain of 39): fmt terraform/ and environments/ clean; validate Success each; test root 189, data 43, ledgerd 24, egress-proxy 4, broker 48, trust-zones 37, gitops-control-plane 3, observability 15",
+        "result": "0 failed"
+      },
+      {
+        "run": "manifest_wiring on the final patched tree",
+        "result": "test result: ok. 29 passed; 0 failed; finished in 873.81s"
+      },
+      {
+        "run": "qip-fabricd + qip-observability (apps patch applied)",
+        "result": "157 passed, 0 failed"
+      },
+      {
+        "run": "./scripts/check-dependencies.sh",
+        "result": "dependency policy: 42 third-party package(s), all permitted"
+      },
+      {
+        "run": "./scripts/check-secrets.sh",
+        "result": "secret scan: nothing found"
+      }
+    ],
+    "decisions_proposed": [
+      "The mirror-lag ceiling is the consumer-lag figure (1000 records) until a stream commits its own bound (ADR 0119 §2); the owner replaces it.",
+      "Under-replication of the RF1 broker will burn its budget under any steady write rate while the mirror is asynchronous; that is the finding the ruling asks for."
+    ]
   }
 }
