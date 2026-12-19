@@ -4004,3 +4004,24 @@ reviewer refused.
     draft cites that line, so release step 8.1 is "number and accept" only
     (33.287).
   Lane B131b. Row: R12-CICD-10045.
+- **33.470** A ledger scrape that answers without a lag series halts the cell
+  as a failed scrape, and the node learns the ledger's address from the
+  deploying change. (2026-12-19)
+  Lane B83 proposed holding a scrape that succeeds but carries no lag series
+  as ScrapeFailed, not as a ledger keeping up. Accepted, and stricter than
+  33.458's text on purpose: the ledger records the series only once it has
+  measured a lag, so a node cannot tell an idle ledger from one that has not
+  looked. Reading silence as zero lag would let the cell re-base capital on
+  a ledger nobody has checked.
+  The poller reads `QIP_LEDGER_METRICS_URL`, and nothing sets it, because no
+  ledger and node are deployed together. The ruling:
+  - The lane writes the address patch: the execution node's startup
+    template sets the variable from the ledgerd module's metrics listener
+    address, as a patch ordered after the ledgerd deploy patch and the
+    node-enable patch.
+  - Its manifest_wiring entry lives in the same patch, because the
+    committed binary does not read the variable until the apps patch lands.
+  - The post-deploy check reads `qip_edge_halted{source="ledger_lag"}` on
+    the node's metrics port. It reports UNMEASURED before the cell's first
+    pass and fails under REQUIRE=1 when the gauge reads halted (33.467).
+  Lane B83. Row: R12-RES-10127.

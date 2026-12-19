@@ -5066,11 +5066,11 @@
   {
    "id": "R12-GCP-10060",
    "class": "BUILD",
-   "reason": "Decision 33 (33.148, 33.149, 33.150), 2026-12-10: Connectivity-test sources by reserved probe IP and network for node and API paths; dev tfvars patch; record the dev plan.",
-   "work": "Connectivity-test sources by reserved probe IP and network for node and API paths; dev tfvars patch; record the dev plan.",
+   "reason": "round 12 (33.463): release-step item 4 ordered and applied in that order by release_step_patches; connectivity-probes.sh fails where a broker or ledger machine exists without a governed UNREACHABLE read; the forbidden destination and the to-internet for_each are held by a test; plan-time run records the absence",
+   "work": "the forbidden-path reader has been tested as text and mutations only, never executed against a project",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r100 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers",
+   "waits_on": "lane B130",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
@@ -5193,13 +5193,13 @@
   {
    "id": "R12-GCP-8036",
    "class": "BUILD",
-   "reason": "round 11 under decision 33.456: node drain apps patch over qip-telemetry-drain; it narrows the OBS-025 guard, which decision 33.462 refuses",
+   "reason": "round 12 (33.462, 33.468): qip-telemetry-drain gains metrics-only entry points that take a registry and no tracer, logger or Telemetry; the node apps patch re-exports only spawn_metrics; envoy.yaml carries the collector listener and cluster between markers, filled by modules/egress-proxy from module.openobserve's uri, with a null rendering byte-identical to the old file; egress-proxy module 7 passed, egress 37, root 189",
    "waits_on": "lane B130",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "re-cut without narrowing OBS-025 (decision 33.462); OpenObserve listener in the egress bootstrap",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (f683247)"
+   "work": "QIP_OPENOBSERVE_URL on the node and a collector that exists; the lane's remaining build items in round_12",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)"
   },
   {
    "id": "R12-GCP-8037",
@@ -9270,10 +9270,12 @@
   {
    "id": "R12-RES-10127",
    "class": "BUILD",
-   "reason": "Nothing is built. b52-30.json records NOT_BUILT: no ledger-lag halt source in qip-edge, no node feed from ledgerd, no transfer gating. A grep finds no ledger-lag reference in qip-edge or qip-edge-node src. A committed ceiling exists: critical_paths.rs LEDGER_LAG_CEILING_RECORDS.",
-   "work": "Add a ledger-lag halt source to qip-edge, fed by the node from ledgerd's LEDGER_LAG against the committed ceiling. Refuse transfers and position actions while lagging, with mutation-verified tests that orders stop past the threshold and transfers are refused.",
+   "reason": "round 10 (33.458): qip-edge halts the cell on an unreadable ledger lag and names whether stale or failed; apps patch wave1204-B83-R12-RES-10127-ledger-lag-apps.patch adds LedgerLagPoller (qip-transport, plaintext HTTP/1.1, 2 s timeout, 5 s interval, stale after 15 s) wired in DecisionLoop::turn and main.rs from QIP_LEDGER_METRICS_URL; 8 node tests and 9 mutations in the patch; 2983 passed with patches applied",
+   "work": "the address patch that sets QIP_LEDGER_METRICS_URL on the node from the ledger's metrics listener, and a post-deploy check of qip_edge_halted{source=ledger_lag} (decision 33.470); apply the apps patch at release",
    "size": "M",
-   "tests": "backend/crates/apps/qip-edge-node/tests/degraded.rs (envelope expiry only)"
+   "tests": "backend/crates/apps/qip-edge-node/tests/degraded.rs (envelope expiry only)",
+   "waits_on": "lane B83",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (208c1f7)"
   },
   {
    "id": "R12-RES-10130",
