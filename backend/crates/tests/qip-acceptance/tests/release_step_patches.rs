@@ -7183,6 +7183,9 @@ const ADR_0757_ACCEPT: &str =
 /// Decision 33.410 accepts ADR 0757 by a protected patch at the release step.
 /// Without it the record reads "Proposed 2026-12-13, for the owner" after the
 /// release, and R12-FABRIC-10077 waits on an act nobody is scheduled to do.
+///
+/// Mutations, each restored byte for byte (2026-12-19): dropping the README
+/// hunk from the patch fails this test, and so does dropping the Status hunk.
 #[test]
 fn adr_0757_acceptance_patch_flips_status_and_index_together() {
     let release = Scratch::applying(&[ADR_0757_ACCEPT]);
@@ -7230,6 +7233,9 @@ fn adr_0757_acceptance_patch_flips_status_and_index_together() {
 /// lines of context ADR 0759's patch carried ADR 0757's proposed row, so it
 /// stopped the release step whenever 0757 was accepted first. Each now carries
 /// one line, and both orders must land both rows.
+///
+/// Mutation, restored byte for byte (2026-12-19): putting back ADR 0759's
+/// patch with its earlier three lines of context fails this test.
 #[test]
 fn the_two_adr_acceptance_patches_apply_in_either_order() {
     for order in [
