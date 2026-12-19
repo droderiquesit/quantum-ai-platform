@@ -113,9 +113,27 @@ fn the_requesters_the_peers_and_the_services_read_one_list_and_the_catalogue_is_
     let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
     assert!(shipping.contains("env_file_variable = \"QIP_DESK_SHIP_CATALOGUE_PATH\""));
     assert!(shipping.contains("QIP_TLS_MODE                 = \"cas\""));
+    // Decision 33.490: the shipper's token is a mounted file, never a value in
+    // its environment. Every mention of the variable is the `_FILE` spelling.
     assert!(
-        !shipping.contains("QIP_FABRIC_TOKEN"),
-        "a bearer token reached the shipper's environment (decision 33.473: none is issued)"
+        shipping
+            .match_indices("QIP_FABRIC_TOKEN")
+            .all(|(at, _)| shipping[at..].starts_with("QIP_FABRIC_TOKEN_FILE")),
+        "a bearer token reached the shipper's environment as a value"
+    );
+    assert!(shipping.contains("env_file_variable = \"QIP_FABRIC_TOKEN_FILE\""));
+    assert!(
+        shipping.contains("\"qip-fabric-token-desk-${name}\""),
+        "each shipping service has no secret of its own"
+    );
+    assert!(
+        catalogue.contains("lookup(local.desk_ship_secret_mounts, each.key, {})"),
+        "the services' secret mounts do not carry the shipper's token"
+    );
+    let root = code(&read("infrastructure/terraform/main.tf"));
+    assert!(
+        root.contains("values(local.desk_ship_token_secret_names)"),
+        "the tokens' secrets are never created"
     );
 }
 

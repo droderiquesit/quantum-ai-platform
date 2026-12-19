@@ -446,6 +446,9 @@ module "secrets" {
     # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
     local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
     values(local.mesh_token_secret_names),
+    # Each desk shipper's own broker token (decision 33.490), while
+    # desk_ships_to_fabric is on.
+    values(local.desk_ship_token_secret_names),
   )
 
   # The venue credential is granted nowhere in this module. Its one reader is

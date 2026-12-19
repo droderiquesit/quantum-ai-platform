@@ -37,6 +37,24 @@ variable "desk_ships_to_fabric" {
 }
 
 locals {
+  # Each shipping service's own broker token (decision 33.490): one Secret
+  # Manager secret per service, mounted as a file the shipper reads through the
+  # `_FILE` indirection, its sha256 in the broker's token map under the
+  # identity the service already holds (`reflex:desk`, `reflex:desk-deep`).
+  # Seeded at release, never a value in a committed file.
+  desk_ship_token_secret_names = { for name in local.desk_shippers : name => "qip-fabric-token-desk-${name}" }
+
+  # The mount, per service, in the shape `modules/cloudrun` takes.
+  desk_ship_secret_mounts = {
+    for name in local.desk_shippers : name => {
+      fabric-token = {
+        secret_id         = module.secrets.secret_ids[local.desk_ship_token_secret_names[name]]
+        file_name         = "fabric-token"
+        env_file_variable = "QIP_FABRIC_TOKEN_FILE"
+      }
+    }
+  }
+
   # The services that run a DeskShipper, and only those. Written once: the
   # requester set (security.tf), the broker's admitted peers (fabric.tf) and
   # the catalogue's environment below all read it, so the three cannot name
