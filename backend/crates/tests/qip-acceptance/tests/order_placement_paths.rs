@@ -1070,10 +1070,13 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
     ),
     // The ACT stage's door, carrying whether construction targeted the sell
     // at zero weight (R12-ASSET-1160).
+    // The ACT stage no longer calls `submit_released` itself: it submits through
+    // `submit_reasoned`, which takes the anchor only a DECIDE thesis mints
+    // (R12-GOV-6127, decision 33.457), and `submit_reasoned` forwards.
     (
         "runtime/qip-kernel/src/platform.rs",
         ".submit_released(",
-        "stage_act_orders",
+        "submit_reasoned",
         1,
         Class::Forwards {
             to: "OrderManager::submit via Platform::submit_released",

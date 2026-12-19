@@ -532,6 +532,38 @@ pub struct ReplacementAdmitted {
     _sealed: (),
 }
 
+/// Why a cell is held on the ledger (R12-RES-10127, decision 33.458). Told
+/// apart because they are different faults with different doors: a ledger that
+/// is behind is the ledger's to catch up, and a node that cannot read the
+/// ledger is the node's scrape to repair, and an operator staring at a quiet
+/// cell needs to know which.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LedgerLagCause {
+    /// The reading is over the ceiling, in records.
+    Over(f64),
+    /// The newest reading is older than the node's horizon.
+    Stale,
+    /// The node's latest scrape of the ledger failed.
+    ScrapeFailed,
+}
+
+impl LedgerLagCause {
+    fn describe(self) -> String {
+        match self {
+            Self::Over(records) => format!(
+                "the ledger trails by {records} records, past the ceiling of \
+                 {LEDGER_LAG_CEILING_RECORDS}"
+            ),
+            Self::Stale => "the newest ledger lag reading is older than the node's horizon, so \
+                            the lag is treated as over the ceiling"
+                .to_string(),
+            Self::ScrapeFailed => "the node's scrape of the ledger failed, so the lag is \
+                                   treated as over the ceiling"
+                .to_string(),
+        }
+    }
+}
+
 /// How many cycle signals the cell remembers as anchors (R12-GOV-6127). The oldest
 /// entry is dropped first; a leg citing a dropped signal is refused, which is the
 /// restrictive failure.
@@ -1942,6 +1974,9 @@ pub struct Cell {
     ledger_lag: Option<f64>,
     /// Whether that reading is past [`LEDGER_LAG_CEILING_RECORDS`].
     ledger_lag_halted: bool,
+    /// Why the cell is held on the ledger, when it is: the lag is over the
+    /// ceiling, or the node cannot say what it is (R12-RES-10127, decision 33.458).
+    ledger_lag_cause: Option<LedgerLagCause>,
     /// The instant of the newest halt applied. A payload releases the policy
     /// halt only if it was issued *after* this, so a pre-halt payload still in
     /// flight cannot un-halt the cell it was racing.
@@ -2314,6 +2349,7 @@ impl Cell {
             credential_halted: false,
             ledger_lag: None,
             ledger_lag_halted: false,
+            ledger_lag_cause: None,
             policy_halt_barrier: None,
             hedge: None,
             polled_halt: None,
@@ -3486,6 +3522,9 @@ impl Cell {
         let was_halted = self.ledger_lag_halted;
         self.ledger_lag = Some(records);
         self.ledger_lag_halted = records > LEDGER_LAG_CEILING_RECORDS;
+        self.ledger_lag_cause = self
+            .ledger_lag_halted
+            .then_some(LedgerLagCause::Over(records));
         self.metrics.ledger_lag_halt(self.ledger_lag_halted);
         if was_halted && !self.ledger_lag_halted {
             // A share the cell declined to re-base while the ledger lagged is
@@ -3496,6 +3535,30 @@ impl Cell {
             }
         }
         Ok(())
+    }
+
+    /// The node could not tell what the ledger's lag is (R12-RES-10127,
+    /// decision 33.458): its newest reading is older than its horizon, or its
+    /// scrape failed. Treated as over the ceiling, because an unread lag is the
+    /// one reading that must not be taken as keeping up; the cause says which, so
+    /// a stale reading and a lagging ledger are not one alarm.
+    pub fn observe_ledger_unreadable(&mut self, cause: LedgerLagCause) -> Result<()> {
+        if matches!(cause, LedgerLagCause::Over(_)) {
+            return Err(Error::invalid(
+                "a measured lag is passed to observe_ledger_lag; this door is for a lag that \
+                 could not be read",
+            ));
+        }
+        self.ledger_lag_halted = true;
+        self.ledger_lag_cause = Some(cause);
+        self.metrics.ledger_lag_halt(true);
+        Ok(())
+    }
+
+    /// Why the cell is held on the ledger, or `None` when it is not.
+    #[must_use]
+    pub fn ledger_lag_cause(&self) -> Option<LedgerLagCause> {
+        self.ledger_lag_cause
     }
 
     /// Whether the cell is stopped, and its capital share held, because the
@@ -3514,15 +3577,16 @@ impl Cell {
         if !self.ledger_lag_halted {
             return false;
         }
-        let reading = self.ledger_lag.unwrap_or_default();
+        let cause = self
+            .ledger_lag_cause
+            .map_or_else(|| "the ledger lags".to_string(), LedgerLagCause::describe);
         self.metrics.refusal(GATE_LEDGER_LAG);
         self.journal.record(
             Decision::Refused {
                 gate: GATE_LEDGER_LAG.to_string(),
                 reason: format!(
-                    "the ledger trails by {reading} records, past the ceiling of \
-                     {LEDGER_LAG_CEILING_RECORDS}; the region share is not re-based until it \
-                     catches up"
+                    "{cause}; the region share is not re-based until the ledger is read and \
+                     within it"
                 ),
             },
             now,
@@ -6232,7 +6296,15 @@ impl Cell {
             } else {
                 GATE_JOURNAL_PRESSURE
             };
-            self.refuse(report, gate, "the cell is halted", now);
+            let reason = if gate == GATE_LEDGER_LAG {
+                self.ledger_lag_cause.map_or_else(
+                    || "the cell is halted".to_string(),
+                    LedgerLagCause::describe,
+                )
+            } else {
+                "the cell is halted".to_string()
+            };
+            self.refuse(report, gate, &reason, now);
             return Ok(());
         }
         self.apply_feed_loss_playbook(gateway, now, report);
