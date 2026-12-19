@@ -1026,6 +1026,18 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
             to: "OrderManager::submit, the gated row above",
         },
     ),
+    // R12-GOV-6126: the coordinated-draft check refuses crossing pairs and
+    // hands every other draft to `OrderManager::submit` whole; it adds no
+    // route of its own.
+    (
+        "services/qip-execution-engine/src/oms.rs",
+        ".submit(",
+        "submit_batch",
+        1,
+        Class::Forwards {
+            to: "OrderManager::submit, the gated row above",
+        },
+    ),
     (
         "runtime/qip-kernel/src/platform.rs",
         ".submit(",

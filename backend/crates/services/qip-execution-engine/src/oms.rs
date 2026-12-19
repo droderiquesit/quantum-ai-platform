@@ -50,7 +50,10 @@
 //! not computed for an order that was never going to be sent.
 
 use crate::broker::Broker;
-use crate::conduct::{ConductPolicy, ConductWatch};
+use crate::conduct::{
+    ConductPolicy, ConductWatch, DESK_ORDER_TTL, DeskRateLimits, GATE_COORDINATED_DRAFTS,
+    GATE_MARKING_THE_CLOSE,
+};
 use crate::feasibility::{self, VenueFeasibility};
 use crate::market_creation::{LadderAdmission, PricingRule};
 use crate::order::{Fill, Order, OrderState, OrderType, Side};
@@ -58,7 +61,7 @@ use crate::session::{RecordedInstruction, RecordedSession, SealOutcome, SessionR
 use qip_core::Decimal;
 use qip_core::error::{Error, Result};
 use qip_core::ids::OrderId;
-use qip_core::time::Timestamp;
+use qip_core::time::{Duration, Timestamp};
 use qip_risk::gate::DeterministicGate;
 use qip_risk::limits::{LimitBreach, RiskState};
 use qip_risk_engine::autonomy::{AutonomyController, AutonomyLevel};
@@ -489,7 +492,45 @@ pub struct OrderManager {
     /// [`Self::cancel_scope`] is an event the desk did not choose, and
     /// counting it would convict the desk of a pattern it never ran.
     conduct: ConductWatch,
+    /// How long an accepted order may rest unfilled before the desk cancels
+    /// it: [`DESK_ORDER_TTL`] unless shortened by [`Self::with_order_ttl`]
+    /// (decision 33.433).
+    order_ttl: Duration,
+    /// When each accepted-and-open order was accepted, keyed and pruned as
+    /// [`Self::working_axes`] is, so the expiry walks the open orders and
+    /// never every order ever sent. A partial fill does not move it.
+    accepted_at: BTreeMap<String, Timestamp>,
     sequence: u64,
+}
+
+/// What [`OrderManager::close_check`] found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CloseCheck {
+    /// The venue declares no close, so there is nothing to mark. Reported as
+    /// such and never as a pass: a check that passes for want of anything to
+    /// check reads as protection.
+    NotApplicable,
+    /// The venue declares a close and `at` is outside its window.
+    Clear,
+    /// The venue declares a close and `at` falls inside its window.
+    Refused(String),
+}
+
+/// An order the desk cancelled because it rested unfilled past its time to
+/// live, and what the venue said to the cancel.
+#[derive(Clone, Debug)]
+pub struct ExpiredOrder {
+    pub order_id: OrderId,
+    pub cancelled: Result<()>,
+}
+
+/// One order proposed in a batch, with the axes and counterparty a submission
+/// of it would carry.
+#[derive(Clone, Debug)]
+pub struct Draft {
+    pub order: Order,
+    pub axes: BTreeMap<String, String>,
+    pub counterparty: Option<String>,
 }
 
 impl OrderManager {
@@ -516,7 +557,98 @@ impl OrderManager {
             working_axes: BTreeMap::new(),
             working_venues: BTreeMap::new(),
             conduct: ConductWatch::new(ConductPolicy::default()),
+            order_ttl: DESK_ORDER_TTL,
+            accepted_at: BTreeMap::new(),
             sequence: 0,
+        }
+    }
+
+    /// Shorten the time an accepted order may rest unfilled (R12-GOV-6126,
+    /// decision 33.433). Longer than [`DESK_ORDER_TTL`] is refused, naming the
+    /// decision, and so is a non-positive one: a time to live that cannot
+    /// elapse is no expiry.
+    pub fn with_order_ttl(mut self, ttl: Duration) -> Result<Self> {
+        if ttl <= Duration::ZERO {
+            return Err(Error::invalid(
+                "an order time to live must be positive; zero cancels every order as it is accepted",
+            ));
+        }
+        if ttl > DESK_ORDER_TTL {
+            return Err(Error::invalid(format!(
+                "an order time to live of {} s is longer than the {} s owner decision 33.433 \
+                 allows a desk order to rest unfilled; shorten it, it is not widened",
+                ttl.as_millis() / 1_000,
+                DESK_ORDER_TTL.as_millis() / 1_000
+            )));
+        }
+        self.order_ttl = ttl;
+        Ok(self)
+    }
+
+    /// Replace the desk's rate limits (R12-GOV-6126, quote stuffing). The
+    /// default is always in force; this states a different one.
+    pub fn with_desk_rate_limits(mut self, rates: DeskRateLimits) -> Self {
+        self.conduct = ConductWatch::with_rate_limits(ConductPolicy::default(), rates);
+        self
+    }
+
+    /// Cancel every open order at `broker`'s venue that has rested unfilled
+    /// for the time to live, through [`Self::cancel`] (R12-GOV-6126, decision
+    /// 33.433). The boundary is inclusive: an order accepted at `t` is
+    /// cancelled at `t + ttl`, and not a moment before. A partial fill does
+    /// not reset the clock; what is left of a partly filled order is
+    /// cancelled on the same schedule. [`Self::submit`] and
+    /// [`Self::work_sales`] call this, so a desk that keeps sending ages its
+    /// book; a caller may also call it on its own tick.
+    pub fn expire_unfilled(&mut self, broker: &mut dyn Broker, at: Timestamp) -> Vec<ExpiredOrder> {
+        let orders = &self.orders;
+        self.accepted_at
+            .retain(|id, _| orders.get(id).is_some_and(|order| order.state.is_open()));
+        let venue = broker.name().to_string();
+        let ttl = self.order_ttl;
+        let due: Vec<String> = self
+            .accepted_at
+            .iter()
+            .filter(|(id, accepted)| {
+                at.since(**accepted) >= ttl
+                    && self
+                        .working_venues
+                        .get(id.as_str())
+                        .is_some_and(|v| *v == venue)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        due.into_iter()
+            .map(|id| {
+                let order_id = OrderId::from_string(id);
+                let cancelled = self.cancel(
+                    &order_id,
+                    broker,
+                    format!(
+                        "unfilled after {} s (owner decision 33.433)",
+                        ttl.as_millis() / 1_000
+                    ),
+                    at,
+                );
+                ExpiredOrder {
+                    order_id,
+                    cancelled,
+                }
+            })
+            .collect()
+    }
+
+    /// Whether `at` falls in a close `broker`'s venue declares
+    /// (R12-GOV-6126, marking the close).
+    pub fn close_check(&self, broker: &dyn Broker, at: Timestamp) -> CloseCheck {
+        match broker.close_window() {
+            None => CloseCheck::NotApplicable,
+            Some(window) if window.contains(at) => CloseCheck::Refused(format!(
+                "{} declares a close and this order is timed into its closing window; an order \
+                 sent there is marking the close, so it is refused until the window has passed",
+                broker.name()
+            )),
+            Some(_) => CloseCheck::Clear,
         }
     }
 
@@ -699,6 +831,11 @@ impl OrderManager {
         counterparty: Option<String>,
         at: Timestamp,
     ) -> SubmissionResult {
+        // Decision 33.433: an order the desk left resting past its time to
+        // live is cancelled here, on the seam every desk order passes, before
+        // anything else is judged. Cancelling reduces what rests, so it is
+        // done whether or not this order is then refused.
+        self.expire_unfilled(broker, at);
         let refuse = |order: &Order, reason: RefusalReason| SubmissionResult {
             order_id: order.order_id.clone(),
             at,
@@ -949,6 +1086,37 @@ impl OrderManager {
             return result;
         }
 
+        // 6e. Quote stuffing (R12-GOV-6126): the desk's own message rate and
+        //     order-to-fill ratio at this venue, judged before the broker is
+        //     asked and before risk spends a check. The gate that fired is
+        //     named in the refusal's detail.
+        if let Some((gate_name, detail)) = self.conduct.quote_stuffing_refusal(&conduct_venue, at) {
+            let result = refuse(
+                &order,
+                RefusalReason::Conduct {
+                    venue: broker.name().to_string(),
+                    detail: format!("[gate {gate_name}] {detail}"),
+                },
+            );
+            self.record_refusal(order, at, result.clone());
+            return result;
+        }
+
+        // 6f. Marking the close (R12-GOV-6126): where the venue declares a
+        //     close, an order timed into its window is refused. A venue that
+        //     declares none has nothing to mark, and `close_check` says so.
+        if let CloseCheck::Refused(detail) = self.close_check(&*broker, at) {
+            let result = refuse(
+                &order,
+                RefusalReason::Conduct {
+                    venue: broker.name().to_string(),
+                    detail: format!("[gate {GATE_MARKING_THE_CLOSE}] {detail}"),
+                },
+            );
+            self.record_refusal(order, at, result.clone());
+            return result;
+        }
+
         // 7. Pre-trade risk, against the state the order would produce.
         if let Some(counterparty) = counterparty {
             axes.insert(
@@ -1066,6 +1234,10 @@ impl OrderManager {
             at,
         });
 
+        // The order and its message are the desk's whether the venue accepts
+        // them or not: a venue counts what arrived.
+        self.conduct.message_sent(&conduct_venue, at);
+        self.conduct.order_sent(&conduct_venue, at);
         match broker.submit(&order, at) {
             Ok(fills) => {
                 for fill in &fills {
@@ -1098,6 +1270,7 @@ impl OrderManager {
                 // not here: a submission is a placement, never a requote.
                 if !order.fills.is_empty() {
                     self.conduct.filled(&order.object_id, book_side, at);
+                    self.conduct.fill_received(&conduct_venue, at);
                 }
                 self.reconciliation_breaks.extend(breaks.iter().cloned());
                 let result = SubmissionResult {
@@ -1113,6 +1286,8 @@ impl OrderManager {
                     routed: gate.rationale().to_string(),
                 };
                 if order.state.is_open() {
+                    self.accepted_at
+                        .insert(order.order_id.as_str().to_string(), at);
                     self.working_axes
                         .insert(order.order_id.as_str().to_string(), proposed.axes);
                     self.working_venues.insert(
@@ -1126,7 +1301,7 @@ impl OrderManager {
                 // takes rather than rests (every type but a limit, as
                 // `rests_in_a_book` says) and traded. A marketable order the
                 // venue left unfilled moved no price, so it is no run.
-                if !rests_in_a_book(&order.order_type) && !order.fills.is_empty() {
+                if counts_in_a_run(&order.order_type) && !order.fills.is_empty() {
                     self.conduct
                         .placed_marketable(&conduct_venue, &order.object_id, book_side, at);
                 }
@@ -1171,6 +1346,81 @@ impl OrderManager {
         }
     }
 
+    /// Submit a batch of drafts, refusing every pair that would cross or wash
+    /// each other before either exists at the venue (R12-GOV-6126, the
+    /// coordinated-draft check). Two drafts for one instrument on opposite
+    /// sides cross when the buy is priced at or above the sale, and a draft
+    /// with no price of its own (a market order, a scheduled type) crosses
+    /// any opposite draft: a price nobody here sees is read restrictively.
+    /// Both drafts of a pair are refused, under the `coordinated_drafts` gate,
+    /// naming the other; the rest are submitted in order through
+    /// [`Self::submit`]. [`Self::submit`] alone judges a draft against orders
+    /// already working (6c), which catches the second of a pair only after the
+    /// first has gone out; this is the check that sees them together.
+    ///
+    /// Results come back in the drafts' order.
+    #[allow(clippy::too_many_arguments)]
+    pub fn submit_batch(
+        &mut self,
+        gate: &DeterministicGate,
+        drafts: Vec<Draft>,
+        broker: &mut dyn Broker,
+        autonomy: &AutonomyController,
+        risk_state: &RiskState,
+        at: Timestamp,
+    ) -> Vec<SubmissionResult> {
+        let mut crossed: BTreeMap<usize, usize> = BTreeMap::new();
+        for (i, a) in drafts.iter().enumerate() {
+            for (j, b) in drafts.iter().enumerate().skip(i + 1) {
+                if drafts_cross(&a.order, &b.order) {
+                    crossed.entry(i).or_insert(j);
+                    crossed.entry(j).or_insert(i);
+                }
+            }
+        }
+        let mut results = Vec::with_capacity(drafts.len());
+        for (index, draft) in drafts.into_iter().enumerate() {
+            let Some(other) = crossed.get(&index).copied() else {
+                results.push(self.submit(
+                    gate,
+                    draft.order,
+                    broker,
+                    autonomy,
+                    risk_state,
+                    draft.axes,
+                    draft.counterparty,
+                    at,
+                ));
+                continue;
+            };
+            let order = draft.order;
+            let result = SubmissionResult {
+                order_id: order.order_id.clone(),
+                at,
+                accepted: false,
+                refusal: Some(RefusalReason::Conduct {
+                    venue: broker.name().to_string(),
+                    detail: format!(
+                        "[gate {GATE_COORDINATED_DRAFTS}] this {} of {} would cross draft {other} \
+                         of the same batch, the other way; the two would trade with or wash each \
+                         other, so neither is sent",
+                        order.side.as_str(),
+                        order.object_id.as_str()
+                    ),
+                }),
+                fills: Vec::new(),
+                venue: None,
+                simulated: broker.is_simulated(),
+                reduced_to: None,
+                reconciliation_breaks: Vec::new(),
+                routed: gate.rationale().to_string(),
+            };
+            self.record_refusal(order, at, result.clone());
+            results.push(result);
+        }
+        results
+    }
+
     /// Work the unfilled remainder of every open sale, up to the long
     /// `held` names for its instrument, at the venue that accepted it
     /// (ADR 0424). Returns what each worked order filled, in order-id order.
@@ -1196,6 +1446,8 @@ impl OrderManager {
         at: Timestamp,
     ) -> Vec<WorkedOrder> {
         let mut worked = Vec::new();
+        // Decision 33.433, on the per-pass path as well as the per-order one.
+        self.expire_unfilled(broker, at);
         if !broker.is_simulated()
             || self.is_withdrawn(broker.name())
             || !autonomy.level().executes()
@@ -1422,6 +1674,10 @@ impl OrderManager {
         }
         broker.cancel(order, at)?;
         order.transition(OrderState::Cancelled { at, reason }, at)?;
+        // A cancellation is a message to the venue, chosen or not (a kill
+        // switch's sweep still arrives as one).
+        self.conduct
+            .message_sent(&qip_contracts::venue::VenueId::new(broker.name()), at);
         // The desk's own withdrawal, with nothing of it traded: the event
         // the place-and-cancel pattern is made of (R12-GOV-6126).
         if chosen && order.filled_quantity().is_zero() {
@@ -1740,6 +1996,35 @@ pub fn order_type_for(participation: f64, window_minutes: u32) -> Result<OrderTy
 /// would let a wash trade through.
 const fn rests_in_a_book(order_type: &OrderType) -> bool {
     !matches!(order_type, OrderType::Market)
+}
+
+/// Whether two drafts would trade with or wash each other: one instrument,
+/// opposite sides, and prices that meet. A draft with no price of its own
+/// meets any price.
+fn drafts_cross(a: &Order, b: &Order) -> bool {
+    if a.object_id != b.object_id || a.side == b.side {
+        return false;
+    }
+    let price = |order: &Order| match order.order_type {
+        OrderType::Limit { price } => Some(price),
+        _ => None,
+    };
+    let (buy, sale) = if a.side == Side::Buy { (a, b) } else { (b, a) };
+    match (price(buy), price(sale)) {
+        (Some(bid), Some(ask)) => bid >= ask,
+        _ => true,
+    }
+}
+
+/// Whether an order of this type that traded on submission took liquidity,
+/// and so counts in a momentum-ignition run (R12-GOV-6126). A market order
+/// does. So does a limit order that traded the moment it was sent: a resting
+/// order cannot fill on arrival, so a limit that did was marketable, however
+/// [`rests_in_a_book`] treats the remainder it might leave. The scheduled
+/// types are worked as child orders whose prices nobody here sees and stay
+/// out, as before.
+const fn counts_in_a_run(order_type: &OrderType) -> bool {
+    matches!(order_type, OrderType::Market | OrderType::Limit { .. })
 }
 
 /// The book an order takes from, in the cell's vocabulary: a buy lifts the
