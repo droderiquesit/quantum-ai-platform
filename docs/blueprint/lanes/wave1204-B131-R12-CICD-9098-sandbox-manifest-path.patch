@@ -1,0 +1,169 @@
+diff --git a/.github/workflows/agent-sandbox.yml b/.github/workflows/agent-sandbox.yml
+index f9c5994b2..5fbdc60c0 100644
+--- a/.github/workflows/agent-sandbox.yml
++++ b/.github/workflows/agent-sandbox.yml
+@@ -45,7 +45,7 @@ on:
+   workflow_dispatch:
+     inputs:
+       manifest:
+-        description: "The lane manifest, a path on the default branch (for example docs/lanes/round-2.json)."
++        description: "The lane manifest, a path on the default branch directly under scripts/lanes/ (for example scripts/lanes/round-3.json). Any other path is refused: only that directory is scanned for cargo commands without --locked."
+         required: true
+         type: string
+       lane:
+@@ -92,6 +92,14 @@ jobs:
+           case "$MANIFEST" in
+             ''|/*|*..*|*[!A-Za-z0-9._/-]*) echo "manifest is not a repository-relative path" >&2; exit 1 ;;
+           esac
++          # The acceptance commands in a manifest run under bash in the sandbox,
++          # and the locked-cargo scan reads scripts/lanes/ and nowhere else, so
++          # a manifest anywhere else is a command list nobody scanned.
++          case "$MANIFEST" in
++            scripts/lanes/*/*) echo "manifest must be a file directly under scripts/lanes/" >&2; exit 1 ;;
++            scripts/lanes/*.json) ;;
++            *) echo "manifest must be scripts/lanes/<name>.json; any other path is not scanned for unlocked cargo commands" >&2; exit 1 ;;
++          esac
+           case "$LANE" in
+             ''|*[!a-z0-9-]*) echo "lane is not a lane id" >&2; exit 1 ;;
+           esac
+diff --git a/backend/crates/tests/qip-acceptance/tests/agent_sandbox_manifest.rs b/backend/crates/tests/qip-acceptance/tests/agent_sandbox_manifest.rs
+new file mode 100644
+index 000000000..11b4bdee6
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/agent_sandbox_manifest.rs
+@@ -0,0 +1,135 @@
++//! The agent sandbox runs a lane's acceptance commands (`agent-lanes.mjs
++//! accept`, under `bash -c`), and `pipeline_scripts` scans for cargo commands
++//! without `--locked` in `scripts/lanes/` and nowhere else. So the workflow
++//! must take its manifest from there and from nowhere else, and no lane
++//! manifest may live anywhere else in the repository: a manifest dispatched
++//! from `docs/` would be a command list the scan never read.
++
++use qip_acceptance::{files_with_extension, read, repository_root};
++use std::process::Command;
++
++const WORKFLOW: &str = ".github/workflows/agent-sandbox.yml";
++const STEP: &str = "the inputs are the shapes they claim";
++
++/// The body of the `run: |` block of step `name`, dedented.
++fn step_run(text: &str, name: &str) -> String {
++    let lines: Vec<&str> = text.lines().collect();
++    let at = lines
++        .iter()
++        .position(|line| line.trim() == format!("- name: {name}"))
++        .unwrap_or_else(|| panic!("no step named `{name}`"));
++    let run = lines[at..]
++        .iter()
++        .position(|line| line.trim() == "run: |")
++        .unwrap_or_else(|| panic!("step `{name}` has no run block"))
++        + at;
++    let indent = |line: &str| line.len() - line.trim_start().len();
++    let base = indent(lines[run]) + 2;
++    lines[run + 1..]
++        .iter()
++        .take_while(|line| line.trim().is_empty() || indent(line) >= base)
++        .map(|line| line.get(base.min(line.len())..).unwrap_or(""))
++        .collect::<Vec<_>>()
++        .join("\n")
++}
++
++fn run_step(manifest: &str) -> (Option<i32>, String) {
++    let body = step_run(&read(WORKFLOW), STEP);
++    let output = Command::new("bash")
++        .arg("-c")
++        .arg(&body)
++        .env("MANIFEST", manifest)
++        .env("LANE", "a-lane")
++        .env("LANE_REF", "wave1204-B131")
++        .current_dir(repository_root())
++        .output()
++        .unwrap_or_else(|error| panic!("bash could not run the step: {error}"));
++    (
++        output.status.code(),
++        String::from_utf8_lossy(&output.stderr).into_owned(),
++    )
++}
++
++/// The step admits `scripts/lanes/<name>.json` and refuses every other path:
++/// another directory, a subdirectory of `scripts/lanes/` (fixtures are not
++/// dispatchable), another extension, an absolute path and a `..`.
++///
++/// Mutation: delete the `case` that holds the pattern; widen it to `*/*.json`;
++/// drop the subdirectory refusal. Each lets a refused path through and fails.
++#[test]
++fn agent_sandbox_refuses_a_manifest_outside_scripts_lanes() {
++    let (code, why) = run_step("scripts/lanes/round-3.json");
++    assert_eq!(
++        code,
++        Some(0),
++        "premise: a scripts/lanes manifest was refused: {why}"
++    );
++    for refused in [
++        "docs/lanes/round-2.json",
++        "scripts/other/round-3.json",
++        "scripts/lanes/fixtures/round-wave1031.json",
++        "scripts/lanes/generate-round.mjs",
++        "round-3.json",
++        "/scripts/lanes/round-3.json",
++        "scripts/lanes/../../docs/x.json",
++    ] {
++        let (code, why) = run_step(refused);
++        assert_eq!(code, Some(1), "`{refused}` was admitted: {why}");
++    }
++}
++
++/// Every JSON file in the repository with a top-level `lanes` array whose
++/// lanes carry `acceptance` lives under `scripts/lanes/`. The failure this
++/// prevents: a lane manifest committed elsewhere, which the workflow refuses
++/// to dispatch today and which the locked scan would not read if the pattern
++/// were ever widened.
++///
++/// Mutation: copy `scripts/lanes/round-3.json` to `docs/lanes/x.json`.
++#[test]
++fn every_lane_manifest_in_the_repository_lives_under_scripts_lanes() {
++    let mut manifests = 0;
++    let mut elsewhere = Vec::new();
++    for root in [
++        "scripts",
++        "docs",
++        "infrastructure",
++        "data",
++        ".github",
++        "backend/crates",
++    ] {
++        for path in files_with_extension(root, "json") {
++            let relative = path
++                .strip_prefix(repository_root())
++                .unwrap_or(&path)
++                .to_string_lossy()
++                .into_owned();
++            if relative.contains("/target/") || relative.contains("/node_modules/") {
++                continue;
++            }
++            let Ok(text) = std::fs::read_to_string(&path) else {
++                continue;
++            };
++            let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
++                continue;
++            };
++            let carries_acceptance = value["lanes"].as_array().is_some_and(|lanes| {
++                !lanes.is_empty() && lanes.iter().any(|lane| lane["acceptance"].is_array())
++            });
++            if !carries_acceptance {
++                continue;
++            }
++            manifests += 1;
++            if !relative.starts_with("scripts/lanes/") {
++                elsewhere.push(relative);
++            }
++        }
++    }
++    assert!(
++        manifests >= 1,
++        "premise: the walk found a lane manifest, found {manifests}"
++    );
++    assert!(
++        elsewhere.is_empty(),
++        "lane manifests outside scripts/lanes/, where nothing scans their commands: {elsewhere:?}"
++    );
++}

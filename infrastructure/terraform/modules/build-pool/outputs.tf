@@ -17,3 +17,21 @@ output "peered_network" {
   description = "The network the pool's workers are peered into, as planned."
   value       = google_cloudbuild_worker_pool.pool.network_config[0].peered_network
 }
+
+output "docker_hub_remote" {
+  description = "The Docker Hub remote repository's name, as a one-element list, or empty while it is not created."
+  value       = google_artifact_registry_repository.docker_hub[*].repository_id
+}
+
+output "egress_rules" {
+  description = "The names of the pool's egress rules (allow, then deny), or empty while restrict_egress is false."
+  value = concat(
+    google_compute_network_firewall_policy_rule.pool_egress_allow[*].rule_name,
+    google_compute_network_firewall_policy_rule.pool_egress_deny[*].rule_name,
+  )
+}
+
+output "docker_hub_remote_named" {
+  description = "The Docker Hub remote repository the pool was told to use, as stated; null while the workers have public addresses."
+  value       = var.docker_hub_remote
+}

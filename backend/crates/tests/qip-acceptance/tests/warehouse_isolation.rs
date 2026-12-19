@@ -284,3 +284,163 @@ fn the_cloud_storage_patch_gives_dev_both_switches_the_warehouse_catalogue_entry
             .contains("deepbrain_warehouse = var.enable_bigquery && var.enable_cloud_storage ? {")
     );
 }
+
+/// R12-DATA-8127 (reader round r97): an empty table is told apart from a broken
+/// load by one number the person supplies, the deep brain's evaluation count.
+/// Empty with none resolved is UNMEASURED and exits 0; empty with some resolved
+/// or an unstated count is a failure; `REQUIRE_ROWS=1` makes any empty table a
+/// failure; a table with rows is judged exactly as before.
+///
+/// Mutations: drop the `EVALUATIONS = 0` condition (the unstated and non-zero
+/// cases stop failing); drop the `REQUIRE_ROWS` test (the strict case passes);
+/// make the empty-table branch exit 1 (the UNMEASURED case fails); let the
+/// UNMEASURED branch fall through to the staging check (the staging stub, which
+/// holds nothing, turns it into a failure).
+#[test]
+fn an_empty_warehouse_is_unmeasured_only_when_the_deep_brain_resolved_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-warehouse-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let p = dir.join(name);
+        std::fs::write(&p, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // `bq` answers a table of the given size; `gcloud` lists nothing staged.
+    let run = |rows: &str, evaluations: Option<&str>, require: Option<&str>| {
+        stub("bq", &format!("printf 'n\\n{rows}\\n'"));
+        stub("gcloud", "true");
+        let mut command = Command::new("bash");
+        command
+            .arg(root().join("scripts/post-deploy/warehouse-load.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .env("REGION", "us-east4");
+        if let Some(value) = evaluations {
+            command.env("EVALUATIONS", value);
+        }
+        if let Some(value) = require {
+            command.env("REQUIRE_ROWS", value);
+        }
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (code, text) = run("0", Some("0"), None);
+    assert_eq!(
+        code,
+        Some(0),
+        "an empty table with nothing resolved must not fail: {text}"
+    );
+    assert!(text.contains("UNMEASURED"), "{text}");
+    assert!(
+        !text.contains("staged object"),
+        "the unmeasured branch went on to the staging check: {text}"
+    );
+    let (code, text) = run("0", None, None);
+    assert_eq!(
+        code,
+        Some(1),
+        "an unstated evaluation count is not evidence of none: {text}"
+    );
+    assert!(text.contains("no load has landed"), "{text}");
+    let (code, text) = run("0", Some("7"), None);
+    assert_eq!(
+        code,
+        Some(1),
+        "resolved outcomes and an empty table is the defect: {text}"
+    );
+    let (code, text) = run("0", Some("0"), Some("1"));
+    assert_eq!(code, Some(1), "REQUIRE_ROWS=1 is the strict case: {text}");
+    assert!(text.contains("no load has landed"), "{text}");
+    // Rows present: judged as before (the stub lists nothing staged, so it
+    // fails on the staging half, never on the evaluation count).
+    let (code, text) = run("12", Some("0"), None);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("did not arrive by batch load"), "{text}");
+    // A malformed count is refused rather than read as zero.
+    let (code, text) = run("0", Some("none"), None);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("EVALUATIONS is a whole number"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The warehouse arm reaches Google through the sidecar listener: the
+/// catalogue's arm sets `QIP_GCP_ENDPOINT` from `local.gcp_endpoint`, which is
+/// the egress module's `gcp` endpoint, which is the committed bootstrap's `gcp`
+/// listener on loopback, and the deep brain's catalogue entry carries the
+/// proxy. A load staged through an endpoint no listener serves would fail the
+/// first upload, not the start.
+///
+/// Mutations: point the arm at another local; change the `gcp` listener's port in
+/// the bootstrap so it differs from the manifest's endpoint; set the deep
+/// brain's `egress_proxy = false`.
+#[test]
+fn the_warehouse_arms_endpoint_is_the_listener_the_deep_brains_sidecar_serves() {
+    let catalogue = read("infrastructure/terraform/catalogue.tf");
+    assert!(
+        catalogue.contains("gcp_endpoint = module.egress_proxy.endpoints[\"gcp\"]"),
+        "local.gcp_endpoint is not the egress module's gcp endpoint"
+    );
+    let arm = catalogue
+        .split("local.deepbrain_warehouse == null ? {} : {")
+        .nth(1)
+        .and_then(|rest| rest.split("},").next())
+        .expect("premise: the warehouse arm");
+    assert!(
+        arm.contains("QIP_GCP_ENDPOINT") && arm.contains("local.gcp_endpoint"),
+        "the warehouse arm does not set QIP_GCP_ENDPOINT from local.gcp_endpoint: {arm}"
+    );
+    let envoy = read("infrastructure/egress/envoy.yaml");
+    let gcp = envoy
+        .split("    - name: gcp\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n    - name: ").next())
+        .expect("the bootstrap's gcp listener");
+    let port = gcp
+        .lines()
+        .find_map(|line| line.split("port_value: ").nth(1))
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .expect("the listener's port");
+    assert!(gcp.contains("address: 127.0.0.1"));
+    let module = read("infrastructure/terraform/modules/egress-proxy/outputs.tf");
+    assert!(
+        module.contains("\"http://127.0.0.1:${listener.port}\""),
+        "the module's endpoints are not loopback listeners"
+    );
+    // The deep brain's entry is the one carrying the proxy.
+    let deepbrain = catalogue
+        .split("    deepbrain = {")
+        .nth(1)
+        .expect("the deep brain's catalogue entry");
+    let deepbrain = &deepbrain[..deepbrain.find("\n    }\n").unwrap_or(deepbrain.len())];
+    assert!(
+        deepbrain
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("egress_proxy = true"),
+        "the deep brain's entry carries no egress proxy sidecar"
+    );
+    // And the manifest the entry renders names the sidecar listening on `port`.
+    let manifest = read("infrastructure/gitops/envs/dev/deepbrain.yaml");
+    assert!(
+        manifest.contains("name: qip-egress"),
+        "the deep brain's manifest has no egress sidecar"
+    );
+    assert_eq!(
+        port, "9101",
+        "the gcp listener moved; the examples that name it must move with it"
+    );
+}

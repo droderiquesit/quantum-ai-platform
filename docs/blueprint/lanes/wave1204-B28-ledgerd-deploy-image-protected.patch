@@ -57,7 +57,7 @@ index ba213f9..216408e 100644
  ];
  
  /// Images `deploy.yml` builds that are not workspace binaries: the crate
-@@ -9250,8 +9232,26 @@ fn broker_binary() -> String {
+@@ -9250,8 +9232,30 @@ fn broker_binary() -> String {
  const BROKER_STARTUP: &str =
      "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl";
  
@@ -70,12 +70,16 @@ index ba213f9..216408e 100644
 +fn ledger_binary() -> String {
 +    read(LEDGER_STARTUP)
 +        .lines()
-+        .find_map(|line| {
++        .filter_map(|line| {
 +            line.trim()
 +                .strip_prefix("systemctl restart ")
 +                .and_then(|rest| rest.strip_suffix(".service"))
 +                .map(str::to_string)
 +        })
++        // The last restart, not the first: the script restarts a timer, the Ops
++        // Agent or the egress proxy before the unit the machine runs, and a
++        // first-match read took one of those for the binary.
++        .last()
 +        .expect("the ledger's startup script restarts the unit it runs")
 +}
 +
@@ -137,7 +141,8 @@ index 16b2ba0..fc86f67 100644
 +# the Spanner instance above. Its image is built and attested by deploy.yml's
 +# matrix (qip-ledgerd), then baked into a boot image by the owner.
  ledgerd = {
-   zone             = "us-east4-a"
+-  zone             = "us-east4-a"
++  zone = "us-east4-a"
 -  boot_image       = "projects/algorik-qip-dev/global/images/qip-ledgerd-not-yet-baked"
 +  # OWNER FILLS (decision 33.131): the `self_link` the owner's bake of the
 +  # attested `qip-ledgerd` artefact printed. The placeholder fails the

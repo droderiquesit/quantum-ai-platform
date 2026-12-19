@@ -18,7 +18,8 @@
  *                  autoscaler is pinned at 1000 processing units both ways
  *                  (R12-LEDGER-8132, 8137; decision 33.121).
  *   2. isolation — the ledger database's IAM policy binds the ledger writer
- *                  and nobody else, and no BigQuery connection names it, so
+ *                  and, in databaseUser alone, the deep brain's registry
+ *                  account (R12-DATA-8014) and nobody else, and no BigQuery connection names it, so
  *                  no analytics workload reads the book of record directly
  *                  (R12-LEDGER-10041).
  *   3. committed — the ledger's table holds at least one row: a delivery
@@ -67,6 +68,11 @@ export function names(project, environment) {
     instance: `qip-${environment}-global`,
     database: EXPECTED.database,
     writer: `serviceAccount:qip-${environment}-ledgerd@${project}.iam.gserviceaccount.com`,
+    // The deep brain, bound for its Source Manifest Registry table in this
+    // database (R12-DATA-8014): the one other member the database admits, in
+    // `roles/spanner.databaseUser` and no other role. `main.tf`'s
+    // `ledger_writers` makes the binding and `fabric.tftest.hcl` holds it.
+    registryWriter: `serviceAccount:qip-deepbrain-${environment}@${project}.iam.gserviceaccount.com`,
     machine: `qip-${environment}-ledgerd`,
   };
 }
@@ -94,14 +100,18 @@ export function judgeInstance(described) {
 /**
  * 2. `gcloud spanner databases get-iam-policy --format=json` and
  * `bq ls --connection --format=json`. Every member of every binding must be
- * the writer; a reader of any kind is a workload reading the ledger directly.
+ * the writer, or the deep brain's registry account in `roles/spanner.databaseUser`
+ * alone; a reader of any kind, or that account in any other role, is a workload
+ * reading or administering the ledger directly. The registry account is admitted
+ * and not required: its absence is not an isolation failure.
  */
-export function judgeIsolation(policy, connections, { writer, project, instance, database }) {
+export function judgeIsolation(policy, connections, { writer, registryWriter, project, instance, database }) {
   const check = "isolation";
   const bindings = Array.isArray(policy?.bindings) ? policy.bindings : [];
   const members = bindings.flatMap((b) => (Array.isArray(b.members) ? b.members.map((m) => ({ role: b.role, member: m })) : []));
   if (!members.some((m) => m.member === writer)) return fail(check, `the ledger writer ${writer} holds no role on the database, so it cannot have committed`);
-  const others = members.filter((m) => m.member !== writer);
+  const admitted = (m) => m.member === writer || (m.member === registryWriter && m.role === "roles/spanner.databaseUser");
+  const others = members.filter((m) => !admitted(m));
   if (others.length > 0) return fail(check, `the ledger database is also bound to ${others.map((m) => `${m.member} (${m.role})`).join(", ")}`);
   const path = `projects/${project}/instances/${instance}/databases/${database}`;
   const federated = (Array.isArray(connections) ? connections : []).filter((c) => JSON.stringify(c?.cloudSpanner ?? {}).includes(path));

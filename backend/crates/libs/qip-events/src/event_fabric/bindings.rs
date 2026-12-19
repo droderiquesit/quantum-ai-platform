@@ -28,6 +28,16 @@ use super::policy::QosClass;
 /// acknowledged by the broker and booked by nobody.
 pub const REFLEX_OUTCOMES_STREAM: &str = "reflex-outcomes.local";
 
+/// The desk-operations shipper's own stream (decision 33.399, R12-LEDGER-5018):
+/// where `ledger.operation_recorded` is bound once decision 33.430 is carried
+/// out. Defined once, here, for the reason [`REFLEX_OUTCOMES_STREAM`] is: a
+/// stream name typed twice is two names that drift. It is declared in
+/// `infrastructure/event-fabric/desk-operations.stream.json` and present in the
+/// broker's catalogue only while `desk_operations_stream` is set, which no
+/// environment does; a shipper bound to it with the flag off therefore refuses
+/// to start (see `qip_desk_ship::refuse_uncovered_stream`).
+pub const DESK_OPERATIONS_STREAM: &str = "desk-operations.local";
+
 /// One reflex topic's fixed binding: the schema version this build writes,
 /// and the catalogue class the fabric carries it on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

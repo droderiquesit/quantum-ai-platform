@@ -231,7 +231,7 @@ impl TrustRegistry {
     }
 
     /// Sources in good standing (trust >= 70% of ceiling).
-    pub fn trusted_sources(&self) -> Vec<&SourceTrust> {
+    pub fn sources_in_good_standing(&self) -> Vec<&SourceTrust> {
         self.sources.values().filter(|s| s.is_trusted()).collect()
     }
 
@@ -403,7 +403,7 @@ mod tests {
             .unwrap();
         s2.current_score = 0.15; // Discredited
 
-        assert_eq!(registry.trusted_sources().len(), 1);
+        assert_eq!(registry.sources_in_good_standing().len(), 1);
         assert_eq!(registry.discredited_sources().len(), 1);
     }
 }

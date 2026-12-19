@@ -1,0 +1,346 @@
+# R12-GCP-8036 (decisions 33.456 and 33.462): the execution node pushes its own
+# metrics to the one collector, in-process, through a METRICS-ONLY entry point.
+# An apps patch (decision 33.333: apps/*/src, Cargo.lock and data/** are edited
+# by no agent), with its tests, held. It requires the metrics-only entry points
+# in qip-telemetry-drain (export_metrics_once, record_metrics, spawn_metrics),
+# which are in the tree.
+#
+# Why the node pushes: the Ops Agent on the node sends metrics to Cloud
+# Monitoring and "can't" be configured "to export metrics to other services"
+# (Google's Ops Agent configuration page, read 2026-12-19), so decision 33.154's
+# one collector cannot be fed by the receiver that already scrapes the node.
+#
+# Why metrics-only (decision 33.462): the full drain takes a tracer and posts
+# spans, and OBS-025 holds that a cell never makes a trace call. The node's
+# module re-exports `spawn_metrics` only, which takes a registry and no tracer,
+# so a node file cannot reach a span however it is edited. NO GUARD IS CHANGED:
+# architecture.rs is untouched, no node file names the collector in lower case
+# or any other OBS-025 string, and the module is called metrics_push for that
+# reason.
+#
+# What it does: qip-edge-node gains the shared drain crate (a workspace crate
+# already used by qip-api, the brains, the ledger and the broker; the lockfile
+# gains one dependency edge and no package), a thin src/metrics_push.rs, and
+# one block in main.rs that starts the push on its own thread before the pass
+# loop is built and holds the handle for the life of the run. It is OFF while
+# QIP_OPENOBSERVE_URL is unset, which it is everywhere; a credential reaches
+# the node as a file (QIP_OPENOBSERVE_AUTHORIZATION_FILE), never as a value.
+# It keeps no queue: each pass reads the registry afresh, so there is nothing to
+# bound or drop, and a failed pass is counted on
+# qip_telemetry_export_failures_total{signal="metrics"} and backed off.
+#
+# Release acts it does not perform: the egress bootstrap
+# (infrastructure/egress/envoy.yaml) has no listener for the collector, and
+# setting QIP_OPENOBSERVE_URL on the node is the owner's act. Neither exists
+# today, so nothing is pushed until both do.
+diff --git a/backend/Cargo.lock b/backend/Cargo.lock
+index 85ab9e54b..cc3eeb94f 100644
+--- a/backend/Cargo.lock
++++ b/backend/Cargo.lock
+@@ -512,6 +512,7 @@ dependencies = [
+  "qip-storage",
+  "qip-strategy",
+  "qip-streaming",
++ "qip-telemetry-drain",
+  "qip-transport",
+  "serde",
+  "serde_json",
+diff --git a/backend/crates/apps/qip-edge-node/Cargo.toml b/backend/crates/apps/qip-edge-node/Cargo.toml
+index 82c7fb559..af66f71e5 100644
+--- a/backend/crates/apps/qip-edge-node/Cargo.toml
++++ b/backend/crates/apps/qip-edge-node/Cargo.toml
+@@ -18,6 +18,10 @@ qip-edge.workspace = true
+ qip-arbitrage.workspace = true
+ qip-feature-dag.workspace = true
+ qip-observability.workspace = true
++# The OpenObserve drain (ADR 0121 amendment, decision 33.456): the node's
++# metrics exported on a thread of their own, the same one qip-api, the brains,
++# the ledger and the broker use. Already a workspace crate; no new package.
++qip-telemetry-drain.workspace = true
+ # The journal's durable destination. Already a workspace dependency; the node
+ # resolves a target from the environment through it rather than keeping its own
+ # separate answer to where this deployment stores things.
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a3438..c33cd0964 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -43,6 +43,9 @@ pub mod market_state;
+ /// A measured borrow rate laid over the stated one (ADR 0681).
+ pub mod measured_borrow;
+ pub mod mesh;
++/// This node's metrics push to the one collector: the environment read and
++/// the metrics-only entry point, nothing that can drain a span.
++pub mod metrics_push;
+ pub mod mirror;
+ /// The outbox's configuration: spool, budgets, cadence, fabric endpoint.
+ pub mod outbox;
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index a567ac119..322c504f4 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -934,6 +934,26 @@ fn run() -> Result<()> {
+     }
+     let metrics: &Arc<Metrics> = &telemetry.metrics;
+ 
++    // The metrics push (ADR 0121 as amended, decisions 33.456 and 33.462): unset
++    // means the node's series stay on its scrape and the Ops Agent carries them
++    // to Cloud Monitoring, as they always have. Set means a thread of its own
++    // pushes the same registry on an interval, never on the cell's pass. It
++    // takes the registry and no tracer, so it cannot send a span. The handle
++    // must outlive the run loop below, because dropping it stops the thread. A
++    // configuration that does not parse stops the process rather than pushing
++    // nowhere.
++    let _metrics_push = match qip_edge_node::metrics_push::from_env()? {
++        Some(push) => {
++            println!("qip-edge-node: metrics pushing to {}", push.describe());
++            Some(qip_edge_node::metrics_push::spawn(
++                Arc::clone(metrics),
++                push,
++                Arc::clone(&clock),
++            )?)
++        }
++        None => None,
++    };
++
+     // The venue seam, and the one decision in this binary that is not
+     // recoverable if it is wrong. Read before anything is opened and announced
+     // before anything is sent: the banner is printed first so that an operator
+diff --git a/backend/crates/apps/qip-edge-node/src/metrics_push.rs b/backend/crates/apps/qip-edge-node/src/metrics_push.rs
+new file mode 100644
+index 000000000..b75ad13dd
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/metrics_push.rs
+@@ -0,0 +1,46 @@
++//! This node's metrics push to the one collector (ADR 0121 as amended,
++//! decision 33.456, R12-GCP-8036; decision 33.462).
++//!
++//! The regional collector on the node is the Ops Agent's Prometheus receiver,
++//! and the Ops Agent sends metrics to Cloud Monitoring and "can't" be
++//! configured "to export metrics to other services" (Google's Ops Agent
++//! configuration page, read 2026-12-19). Decision 33.154 wants the node's
++//! series in the one OTLP collector as well, so the node pushes them itself,
++//! from the registry the scrape reads.
++//!
++//! **This module reaches the metrics-only entry point and nothing else.** The
++//! shared drain crate has a full drain that also takes a tracer and posts
++//! spans; the node must not be able to call it (OBS-025: a cell never makes a
++//! distributed-trace network call), so this module re-exports only
++//! `spawn_metrics`, which takes a registry and carries no tracer; a node file that
++//! names any other part of the drain is refused by a test.
++//!
++//! What stays here is the one thing a service crate may not do and a
++//! composition root must: read the process environment, through a lookup over
++//! the drain's four documented variables and the credential's `_FILE` spelling
++//! and nothing else. A credential reaches the node as a file.
++//!
++//! The push runs on a thread of its own and never on the cell's pass. It keeps
++//! no queue: each pass reads the registry afresh, so a failed pass leaves
++//! nothing to grow and nothing to retry inline; it is counted and backed off.
++//! It is off while the collector URL is unset, which it is everywhere.
++
++pub use qip_telemetry_drain::{
++    CREDENTIAL_VARIABLE, DrainHandle, INTERVAL_VARIABLE, ORG_VARIABLE,
++    OpenObserveConfig as PushConfig, URL_VARIABLE, VARIABLES, spawn_metrics as spawn,
++};
++
++use qip_core::error::Result;
++
++/// The push's configuration from the process environment, or `None` when the
++/// collector URL is unset and this node exports nothing.
++///
++/// The lookup answers [`VARIABLES`] and the credential's `_FILE` spelling and
++/// refuses every other name, so a typo cannot quietly start reading something
++/// else from the environment.
++pub fn from_env() -> Result<Option<PushConfig>> {
++    let file_variable = format!("{CREDENTIAL_VARIABLE}{}", qip_core::secret::FILE_SUFFIX);
++    PushConfig::read(&|name| {
++        (VARIABLES.contains(&name) || name == file_variable).then(|| std::env::var(name).ok())?
++    })
++}
+diff --git a/backend/crates/apps/qip-edge-node/tests/metrics_push.rs b/backend/crates/apps/qip-edge-node/tests/metrics_push.rs
+new file mode 100644
+index 000000000..900795a61
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/metrics_push.rs
+@@ -0,0 +1,181 @@
++//! R12-GCP-8036 (decisions 33.456 and 33.462): the node's series reach the
++//! collector through the metrics-only entry point, the push is off unless a
++//! collector is named, and it never runs on the cell's pass.
++//!
++//! The Ops Agent that carries `/metrics` to Cloud Monitoring cannot be told to
++//! export anywhere else (Google's Ops Agent configuration page, read
++//! 2026-12-19), so the node pushes for itself with the shared drain's
++//! metrics-only entry point, which takes a registry and no tracer: a node that
++//! reaches it cannot drain a span (OBS-025).
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_core::Timestamp;
++use qip_edge::telemetry::CellMetrics;
++use qip_edge_node::metrics_push::{
++    CREDENTIAL_VARIABLE, ORG_VARIABLE, PushConfig, URL_VARIABLE, VARIABLES,
++};
++use qip_observability::Telemetry;
++use qip_observability::metrics::names;
++use qip_telemetry_drain::export_metrics_once;
++use qip_transport::{ClientLimits, HttpClient};
++use std::io::{Read, Write};
++use std::net::TcpListener;
++use std::time::Duration;
++
++fn source(relative: &str) -> String {
++    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative))
++        .unwrap_or_else(|e| panic!("{relative}: {e}"))
++}
++
++/// Serve exactly one POST and return its body.
++fn collector() -> (u16, std::thread::JoinHandle<String>) {
++    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++    let port = listener.local_addr().unwrap().port();
++    let thread = std::thread::spawn(move || {
++        let (mut stream, _) = listener.accept().unwrap();
++        stream
++            .set_read_timeout(Some(Duration::from_secs(5)))
++            .unwrap();
++        let mut head = Vec::new();
++        let mut byte = [0u8; 1];
++        while !head.ends_with(b"\r\n\r\n") {
++            if stream.read(&mut byte).unwrap_or(0) == 0 {
++                break;
++            }
++            head.push(byte[0]);
++        }
++        let head = String::from_utf8_lossy(&head).to_string();
++        let length: usize = head
++            .lines()
++            .find_map(|l| {
++                l.to_ascii_lowercase()
++                    .strip_prefix("content-length:")
++                    .map(str::to_string)
++            })
++            .and_then(|v| v.trim().parse().ok())
++            .unwrap_or(0);
++        let mut body = vec![0u8; length];
++        let _ = stream.read_exact(&mut body);
++        let _ =
++            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
++        String::from_utf8_lossy(&body).to_string()
++    });
++    (port, thread)
++}
++
++fn config(port: u16) -> PushConfig {
++    PushConfig::read(&|name| match name {
++        n if n == URL_VARIABLE => Some(format!("http://127.0.0.1:{port}")),
++        n if n == ORG_VARIABLE => Some("qip".to_string()),
++        _ => None,
++    })
++    .unwrap()
++    .expect("a set URL produces a configuration")
++}
++
++fn pushed(telemetry: &Telemetry) -> String {
++    let (port, thread) = collector();
++    let client = HttpClient::new(ClientLimits::default());
++    let outcome = export_metrics_once(
++        &telemetry.metrics,
++        &client,
++        &config(port),
++        Timestamp::from_secs(1_790_000_000),
++    )
++    .unwrap();
++    assert!(outcome.is_ok(), "{outcome:?}");
++    thread.join().unwrap()
++}
++
++#[test]
++fn a_series_the_cell_records_is_in_the_body_the_collector_receives() {
++    let telemetry = Telemetry::silent();
++    CellMetrics::new(telemetry.metrics.clone(), "newyork-1", "us-east4").work_pass();
++    let body = pushed(&telemetry);
++    assert!(
++        body.contains(names::EDGE_WORK_PASSES),
++        "the cell's pass counter did not reach the collector: {body}"
++    );
++}
++
++#[test]
++fn a_registry_nothing_recorded_into_pushes_no_pass_counter() {
++    // Premise for the test above: absence is visible, so the presence it
++    // asserts is not satisfied by a body that always names the counter.
++    let telemetry = Telemetry::silent();
++    let _cell = CellMetrics::new(telemetry.metrics.clone(), "newyork-1", "us-east4");
++    assert!(!pushed(&telemetry).contains(names::EDGE_WORK_PASSES));
++}
++
++#[test]
++fn a_node_with_no_collector_url_pushes_nothing_and_a_url_without_an_organisation_is_refused() {
++    assert!(PushConfig::read(&|_| None).unwrap().is_none());
++    // The admitting half: a url and an organisation turn the push on.
++    assert!(
++        PushConfig::read(&|name| match name {
++            n if n == URL_VARIABLE => Some("http://127.0.0.1:5080".to_string()),
++            n if n == ORG_VARIABLE => Some("default".to_string()),
++            _ => None,
++        })
++        .unwrap()
++        .is_some()
++    );
++    // A url alone stops the process rather than pushing nowhere.
++    assert!(
++        PushConfig::read(
++            &|name| (name == URL_VARIABLE).then(|| "http://127.0.0.1:5080".to_string())
++        )
++        .is_err()
++    );
++}
++
++#[test]
++fn the_lookup_answers_the_four_documented_names_and_the_credential_file_and_no_other() {
++    let module = source("src/metrics_push.rs");
++    assert!(
++        module.contains("(VARIABLES.contains(&name) || name == file_variable)"),
++        "the node's lookup answers a name other than the four and the credential's file spelling"
++    );
++    assert_eq!(
++        VARIABLES.len(),
++        4,
++        "premise: the drain documents four variables"
++    );
++    assert!(VARIABLES.contains(&CREDENTIAL_VARIABLE));
++}
++
++#[test]
++fn the_push_starts_once_in_main_on_its_own_thread_and_never_on_the_cells_pass() {
++    let main = source("src/main.rs");
++    assert_eq!(
++        main.matches("qip_edge_node::metrics_push::spawn(").count(),
++        1,
++        "main.rs does not start the push exactly once"
++    );
++    // Bound to a name, never to `_`: `let _ = ...` drops the handle at once and
++    // the thread stops before it pushes anything.
++    assert!(main.contains("let _metrics_push = match"));
++    // The push gets the registry the scrape serves, and no telemetry bundle:
++    // a bundle carries a tracer.
++    assert!(
++        main.contains("Arc::clone(metrics),"),
++        "the push does not hold the registry the cell records into"
++    );
++    // Started before the pass loop is built, so the first pass is pushed too.
++    let push = main.find("qip_edge_node::metrics_push::spawn(").unwrap();
++    let pass = main
++        .find("PassMeter::new(")
++        .expect("premise: main.rs builds the pass loop");
++    assert!(push < pass, "the push starts after the pass loop is built");
++    for file in [
++        "src/pass.rs",
++        "src/scheduler.rs",
++        "src/gateway.rs",
++        "src/feed.rs",
++    ] {
++        assert!(
++            !source(file).contains("metrics_push"),
++            "{file} reaches the push from the cell's pass path"
++        );
++    }
++}

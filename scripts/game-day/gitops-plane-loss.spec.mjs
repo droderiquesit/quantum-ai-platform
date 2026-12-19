@@ -110,7 +110,7 @@ const record = () => {
     services,
     fault: { controllers_scaled_to_zero: true, hold_seconds: 600 },
     probes: { before: rows([0]), during: rows([60, 180, 300, 420, 540, 600]), after: rows([700]) },
-    reconciliation: { pending_commit_during_hold: true, applied_during_hold: false, applied_after_restore: true },
+    reconciliation: { queued_change: { kind: "label", key: "qip-drill", value: "d-1" }, pending_commit_during_hold: true, applied_during_hold: false, applied_after_restore: true },
     revision_changed_during_hold: false,
     recreate: { cluster_destroyed: true, cluster_recreated_from_git: true, application_synced_healthy: true, services_restarted: 0, services_continuously_answering: true },
     verdict: "met",
@@ -127,6 +127,9 @@ test("a drill record that held is accepted, and every way of overstating one is 
     "too few probes of one service": (r) => (r.probes.during = r.probes.during.filter((p, i) => !(p.service === "qip-dev-api" && i > 4))),
     "probes that do not span the hold": (r) => r.probes.during.forEach((p, i) => (p.at = when(i))),
     "controllers not scaled": (r) => (r.fault.controllers_scaled_to_zero = false),
+    "a digest-only queued change": (r) => (r.reconciliation.queued_change = { kind: "digest", key: "images", value: "sha256:0" }),
+    "no queued change": (r) => delete r.reconciliation.queued_change,
+    "a label with no value": (r) => (r.reconciliation.queued_change.value = ""),
     "no pending commit": (r) => (r.reconciliation.pending_commit_during_hold = false),
     "applied during the hold": (r) => (r.reconciliation.applied_during_hold = true),
     "never caught up": (r) => (r.reconciliation.applied_after_restore = false),
@@ -169,6 +172,41 @@ test("the recreate-from-Git procedure's every step exists in the repository", ()
   for (const phrase of ["action: suspend", "action: apps", "deletion-policy", "probes.during", "gitops-plane-loss.mjs config", "gitops-plane-loss.mjs validate"]) {
     assert.ok(spec.includes(phrase), `the game-day spec lacks "${phrase}"`);
   }
+});
+
+test("Scenario A's step 2 refuses a re-stated digest and names a label visible on the service", () => {
+  // Mutation: restore "an image digest already deployed, re-stated" as an allowed queued change.
+  const spec = readFileSync(join(REPOSITORY, "docs/ops/game-days/gitops-plane-loss.md"), "utf8");
+  const step2 = spec.slice(spec.indexOf("2. **Queue a change.**"), spec.indexOf("3. **Fault.**"));
+  assert.ok(step2.length > 100, "premise: step 2 was found");
+  assert.match(step2, /service-level\s+label/);
+  assert.match(step2, /A re-stated image digest is refused/);
+  assert.doesNotMatch(step2, /already deployed, re-stated, or a label/);
+  assert.match(spec, /"queued_change": \{"kind": "label"/);
+});
+
+test("a Cloud Run v2 Service document shaped from the public schema is judged as the Knative one is", () => {
+  // The fixture is written from the public run.googleapis.com/v2 Service
+  // schema, NOT captured from a deployed service: a real describe document is
+  // still unobserved, so this proves the judge's handling of the v2 shape and
+  // nothing about what Cloud Run returns. Mutation: make isReady read only
+  // status.conditions, or drop AUDIT_KEYS' creator/lastModifier exemption.
+  const load = () => JSON.parse(readFileSync(new URL("./fixtures/cloud-run-v2-service.json", import.meta.url), "utf8"));
+  const clean = load();
+  assert.ok(isReady(clean), "premise: terminalCondition SUCCEEDED reads as Ready");
+  assert.match(clean.creator, /kcc/, "premise: the audit fields name the reconciler and must be exempt");
+  assert.equal(clean.labels["managed-by-cnrm"], "true", "premise: the marker label is present");
+  assert.deepEqual(planeReferences(clean), []);
+  assert.deepEqual(judgeDeployed(["qip-dev-api"], { "qip-dev-api": clean }), []);
+  const env = load();
+  env.template.containers[0].env.push({ name: "SYNC", value: "argocd" });
+  assert.ok(judgeDeployed(["qip-dev-api"], { "qip-dev-api": env }).some((f) => /argo/.test(f)));
+  const label = load();
+  label.labels["app.kubernetes.io/managed-by"] = "kargo";
+  assert.ok(planeReferences(label).length > 0);
+  const failed = load();
+  failed.terminalCondition.state = "CONDITION_FAILED";
+  assert.ok(judgeDeployed(["qip-dev-api"], { "qip-dev-api": failed }).some((f) => /not Ready/.test(f)));
 });
 
 test("Config Connector's own management label does not fail a healthy deployed service, and nothing else cnrm passes", () => {

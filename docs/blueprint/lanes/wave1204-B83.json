@@ -1726,6 +1726,33 @@
     ],
     "remaining": "Move hypothesis resolution into submit_order, or the ruled alternative (qip-kernel, B25); apply the two apps patches at release.",
     "waits_on": "A ruling on the submit_order door, then B25."
+   },
+   "round_2026_12_19i": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Decision 33.457 built in qip-kernel by this lane (head 2605dae5). The ACT stage takes a justification::ThesisAnchor, which has a private field and one constructor, JustifiedHypotheses::anchor, over the registry only a JustifiedThesis enters, and submits through the private Platform::submit_reasoned. Platform::submit_order is unchanged for operator and hand-built orders. A source test refuses a stage that calls submit_order or submit_released and an anchor that gains a visible field or a second constructor. The order_placement_paths row for the ACT stage now names submit_reasoned. What remains is release acts: the reprice-admission apps patch. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+    "code": [
+     "backend/crates/runtime/qip-kernel/src/platform.rs: ThesisAnchor, JustifiedHypotheses::anchor, Platform::submit_reasoned (unused resolve removed)",
+     "backend/crates/runtime/qip-kernel/tests/act_door.rs",
+     "backend/crates/tests/qip-acceptance/tests/order_placement_paths.rs (row for submit_reasoned)"
+    ],
+    "tests": [
+     "qip-kernel tests/act_door.rs: the_act_stage_submits_through_the_typed_door_and_cannot_reach_the_untyped_ones; a_thesis_anchor_has_one_constructor_and_it_reads_the_registry_decide_fills"
+    ],
+    "mutations": [
+     "stage calls submit_released; stage calls submit_order; anchor field made pub: each failed the right test and was restored with cmp"
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-kernel -p qip-api -p qip-deepbrain -p qip-fastbrain --no-fail-fast",
+      "result": "2523 passed; 0 failed"
+     },
+     {
+      "run": "cargo clippy -p qip-kernel --all-targets -- -D warnings",
+      "result": "zero warnings"
+     }
+    ],
+    "remaining": "Apply the reprice-admission apps patch at release.",
+    "waits_on": "The release step."
    }
   },
   {
@@ -1850,6 +1877,89 @@
     "remaining": "A qip-kernel lane: Platform calls route_fills with each created-product submission's fills (the production caller), then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
     "waits_on": "A qip-kernel lane (B25 holds qip-kernel this round); R12-EXEC-1169's deployed factory."
    }
+  },
+  {
+   "id": "R12-RES-10127",
+   "claim": "STILL-PARTIAL",
+   "reason": "Cell side built (round 9, 38e9a425) and node side built as a patch, with the transport and staleness of decision 33.458 (round 10). qip-edge: Cell::observe_ledger_lag refuses a reading that is not a finite non-negative count, halts the cell when the lag is strictly past LEDGER_LAG_CEILING_RECORDS (1000; at the ceiling is still keeping up), charts qip_edge_halted{source=ledger_lag} (absent on a cell never fed), refuses the pass under gate ledger_lag, and holds the region-share re-base, the capital transfer, until the ledger catches up. observe_ledger_unreadable(LedgerLagCause::{Stale,ScrapeFailed}) holds the cell as over the ceiling under its own cause, and the refusal names which. Node patch: LedgerLagPoller scrapes the ledger's own metrics listener over qip-transport (plaintext HTTP/1.1, 2 s timeout) on its own thread every 5 s; a reading older than 15 s (three intervals) is Stale, and a failed scrape, an error status or a text with no lag series is ScrapeFailed. It is wired into the decision turn before the pass and into main.rs from QIP_LEDGER_METRICS_URL, read at the wiring site so the patch applies with and without the other patches that edit main.rs (checked in both orders). No environment sets the variable (no ledger or node is deployed), so the patch carries its READ_BUT_NOT_SET argument in manifest_wiring.rs. A scrape that succeeds with no lag series is held, not read as keeping up; that is stricter than 33.458 states and is named for a ruling. Open: the deployment that names the address, which waits on a deployed ledger and node. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "code": [
+    "backend/crates/edge/qip-edge/src/{cell,telemetry}.rs: observe_ledger_lag, observe_ledger_unreadable, LedgerLagCause, GATE_LEDGER_LAG, ledger_lag_holds_share",
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch (ledger_lag poller, scheduler, main.rs, manifest_wiring entry, tests)"
+   ],
+   "tests": [
+    "qip-edge tests/telemetry.rs: orders_stop_past_the_ledger_lag_ceiling_and_resume_when_the_ledger_catches_up; a_ledger_lag_that_is_not_a_count_is_refused_and_leaves_the_cell_as_it_was; a_region_share_is_not_rebased_while_the_ledger_lags_and_is_taken_once_it_catches_up; a_ledger_lag_the_node_cannot_read_halts_the_cell_and_names_whether_stale_or_failed",
+    "qip-edge-node tests/ledger_lag.rs (in the patch, 8): worst partition; unreadable line refused; exposition halts the cell; poller scrapes and the cell halts; failed scrape, error status, no series; stale is not failed; horizon not longer than interval refused; the turn applies the lag before the pass and main wires it"
+   ],
+   "mutations": [
+    "qip-edge: >= on the ceiling; drop the halted term; drop the gate arm; drop validation; drop the share hold; drop the re-apply on catch-up; no halt on unreadable; stale and failed share one text; measured lag through the unreadable door: each failed",
+    "patch: max to min; parse errors swallowed; feed ignores the reading; apply ignores a measured reading; no-series read as zero; age comparison dropped; error status ignored (a 500 whose body holds a lag line); turn does not apply the poller; main does not wire it: each failed. Restored with cmp."
+   ],
+   "commands": [
+    {
+     "run": "cargo test -p qip-contracts -p qip-edge -p qip-edge-node -p qip-kernel --no-fail-fast, apps patches applied",
+     "result": "2983 passed; 0 failed"
+    },
+    {
+     "run": "cargo test -p qip-acceptance --test manifest_wiring every_, patches applied",
+     "result": "12 passed; 0 failed"
+    },
+    {
+     "run": "git apply --cached of both B83 apps patches in both orders, with the other patches that edit qip-edge-node main.rs, scheduler.rs and lib.rs",
+     "result": "clean"
+    }
+   ],
+   "decisions_proposed": [
+    {
+     "choice": "A scrape that succeeds but carries no lag series is held as a failed scrape, not read as keeping up. Proposed: keep, because the ledger records the series only once it has measured a lag and a node cannot tell an idle ledger from one that has not looked.",
+     "record": "proposed"
+    }
+   ],
+   "deploy_step": "",
+   "post_deploy_check": "",
+   "remaining": "Name the ledger's metrics address in a deployment, in the change that deploys a ledger and a node; apply the apps patch at release.",
+   "waits_on": "A deployed ledger and execution node.",
+   "round_2026_12_19j": {
+    "claim": "STILL-PARTIAL",
+    "reason": "The post-deploy read is built: scripts/post-deploy/ledger-lag-halt.sh reads each node's /metrics over IAP SSH for qip_edge_halted{source=ledger_lag}: absent is UNMEASURED and exits 0, 0 passes, 1 is HELD and fails only under REQUIRE=1, no node fails. The address patch (decision 33.470) is NOT written, because the ledger's metrics listener cannot be reached from a node: qip-ledgerd's config refuses a non-loopback QIP_LEDGER_METRICS_LISTEN by design (the listener has no handshake), and the ledger module binds it to 127.0.0.1 for its own Ops Agent. A QIP_LEDGER_METRICS_URL pointing at that address would be unreachable from the node's machine, so every deployed node would read ScrapeFailed and halt. Writing it would ship a halt, so it waits for a ruling between: (a) the ledger serves a second, non-loopback plaintext metrics listener on its internal address, restricted by a firewall rule to the node tag, which relaxes a refusal ledgerd was built to make (needs an ADR and a security review); (b) the node scrapes the ledger's mutual-TLS read API /metrics with its CAS certificate, which keeps the refusal and needs the poller to use TlsHttpClient and the ledger's SAN. Proposed: (b).",
+    "code": [
+     "scripts/post-deploy/ledger-lag-halt.sh",
+     "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs: the_ledger_lag_check_tells_an_unmeasured_node_from_a_held_one_and_fails_a_held_one_only_when_required",
+     "docs/blueprint/lanes/wave1210-release-step.md (post-deploy read)"
+    ],
+    "tests": [
+     "post_deploy_scripts.rs: the ledger-lag check (UNMEASURED with and without REQUIRE, the journal source's series not mistaken, HELD reported, REQUIRE=1 fails, a value of 2 refused, no node fails, argv asks for the project, IAP and the metrics port, read-only verbs)"
+    ],
+    "mutations": [
+     "match source loosely; absent read as 0; drop the REQUIRE branch; drop the no-node refusal: each failed the test, restored with cmp"
+    ],
+    "decisions_proposed": [
+     {
+      "choice": "How the node reaches the ledger's metrics: the ledger's loopback-only listener is unreachable from a node. Proposed (b): scrape the ledger's mutual-TLS read API /metrics with the node's CAS certificate, which keeps ledgerd's refusal of a handshake-free non-loopback listener. (a) relaxes that refusal and needs an ADR and a security review.",
+      "record": "proposed"
+     }
+    ],
+    "remaining": "The address patch, after the transport ruling; poller to TlsHttpClient if (b).",
+    "waits_on": "A ruling on (a) or (b)."
+   }
+  },
+  {
+   "id": "R12-RES-10131",
+   "claim": "STILL-PARTIAL",
+   "reason": "The uplink's circuit now reaches the region outlook. qip-edge: Cell::apply_uplink_circuit(Some(reason)) makes the outlook the cell acts on Unreadable (every other region dark; a cell is never dark to itself), kept as a second input beside the wire's declaration so the wire's poller and the circuit do not overwrite each other every turn (written to one slot they flip-flop and journal both), and the wire's own last declaration is the outlook again when the circuit closes. Node patch wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch: mesh::uplink_unreachable(BreakerState) is None only for Closed (HalfOpen is a probe, not a recovery), and the decision turn feeds the cell the circuit the last flush read, before the pass. The patch applies with the other qip-edge-node patches in both orders. Not done: ADR 0119 mirror slices 2-6 (lag and catch-up on two local fabricd), which is a separate build the row also names. Paper boundary intact: the three layers are untouched.",
+   "code": [
+    "backend/crates/edge/qip-edge/src/cell.rs: apply_uplink_circuit, settle_outlook, declared_outlook",
+    "docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch (mesh.rs, scheduler.rs, tests/uplink_outlook.rs)"
+   ],
+   "tests": [
+    "qip-edge tests/telemetry.rs: an_open_uplink_circuit_makes_every_other_region_unreadable_and_closing_it_restores_the_wires_reading",
+    "qip-edge-node tests/uplink_outlook.rs (patch): only_a_closed_circuit_is_the_centre_being_heard; an_open_uplink_circuit_darkens_the_cells_foreign_regions_and_closing_it_lights_them"
+   ],
+   "mutations": [
+    "cell: ignore the uplink reason; recovery sets the declaration to AllLit; the wire writes the effective slot directly: each failed",
+    "patch: HalfOpen read as healthy; the turn passes None: each failed. Restored with cmp."
+   ],
+   "remaining": "ADR 0119 mirror slices 2-6 on two local fabricd; apply the patch at release.",
+   "waits_on": "A build lane for the mirror slices; the release step."
   }
  ],
  "notes": [
@@ -2418,5 +2528,31 @@
    "run": "git apply --check of both apps patches on the committed tree",
    "result": "clean"
   }
+ ],
+ "gates_round_2026_12_19i": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy -p qip-contracts -p qip-edge -p qip-edge-node -p qip-kernel -p qip-acceptance --all-targets -- -D warnings",
+   "result": "zero warnings (apps patches applied)"
+  },
+  {
+   "run": "cargo test -p qip-contracts -p qip-edge -p qip-edge-node -p qip-kernel --no-fail-fast",
+   "result": "2983 passed; 0 failed (apps patches applied)"
+  },
+  {
+   "run": "cargo test -p qip-kernel -p qip-api -p qip-deepbrain -p qip-fastbrain --no-fail-fast",
+   "result": "2523 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast, apps tree clean",
+   "result": "2133 passed; 0 failed"
+  }
+ ],
+ "notes_round_2026_12_19j": [
+  "R12-EXEC-1067 (lane B29's row, re-cut at the orchestrator's request): the arming patch's main.rs hunk was anchored on lines the catalogue patch adds, so it applied only after it. Re-anchored on the build-identity block's end, it applies alone, before or after the catalogue patch, and in either order with this lane's two apps patches and the ORCH and DATA-8014 node patches; held by release_step_patches the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours (mutation: restoring the old patch fails it). The B135 LEDGER-5014 patch does not apply to the tree for an unrelated reason (it needs qip-cli ledger_lineage.rs from another patch).",
+  "R12-RES-7113: the rig already has its drain (rig_with_drainable_gauge hands back a DrainPublisher, and the spool side beats and sets used bytes) and both named tests exist in apps/qip-edge-node/tests/decision_loop.rs. Re-run this round: `if !frozen` flipped to `if frozen` fails the held-policy-released test and the fenced-held test; baseline passes. NOT added: a test that held control is applied in arrival order. With this inbox it is not observable: every poll re-serves every unacknowledged frame, so each held inbound already contains the earlier policies, and a LIFO release writes the same PolicyApplied sequence as FIFO. Proving it needs the loop to journal the order it released held control, which is a change to apps/qip-edge-node/src/scheduler.rs. Left for a ruling rather than writing a test that cannot fail."
  ]
 }

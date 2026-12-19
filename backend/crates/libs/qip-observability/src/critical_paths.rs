@@ -499,16 +499,22 @@ pub const FABRIC_PUBLISH_QUORUM_THRESHOLD_MS: f64 = 100.0;
 /// consumer group, and two ceilings for one lag would disagree about it.
 pub const FABRIC_CONSUMER_LAG_CEILING_RECORDS: f64 = 1000.0;
 
-/// Why partition under-replication is declared and not measured.
-pub const FABRIC_UNDER_REPLICATION_UNBUILT: &str = "the broker holds no replica set to count: by default it is one broker on one \
-     disk at replication factor one (ADR 0100 §3), which cannot be under-replicated, and a \
-     managed_majority stream's copies are the regional Spanner instance's (ADR 0111 §1), \
-     whose replica health no commit answer reports to the broker";
-/// Why mirror lag is declared and not measured.
-pub const FABRIC_MIRROR_LAG_UNBUILT: &str = "no fabric mirror runs: ADR 0119 is accepted and \
-     `qip_streaming::event_fabric::mirror` holds its copy plan, but no binary runs it, \
-     `StreamPolicy` still refuses every mirroring policy but none (C8), and nothing records \
-     the mirror-lag series ADR 0119 §2 names";
+/// The most committed records the second-region mirror may still have to
+/// acknowledge at a reading that still counts as replicated: none. For the
+/// replication-factor-one broker (ADR 0100 §3) the mirror is the only second
+/// copy (ADR 0119), so a record it has not acknowledged is held in one region
+/// and the partition holding it is under-replicated at that reading
+/// (decisions 33.174 and 33.208, R12-OBS-9160). Zero is the definition, not a
+/// tolerance; what the target admits is the fraction of readings it may miss.
+pub const FABRIC_UNDER_REPLICATION_CEILING_RECORDS: f64 = 0.0;
+/// The most committed records the mirror may trail the source by at a reading
+/// that still counts as keeping up. Declared, as the consumer's is, and the
+/// same figure for the same reason: two ceilings for one kind of lag would
+/// disagree about it. ADR 0119 §2 bounds lag "by a stated figure" per stream
+/// and no stream has committed one (every `mirroring` is `none`), so this is
+/// a proposed ruling, not a measurement, and the owner replaces it with the
+/// stream's own bound when one exists.
+pub const FABRIC_MIRROR_LAG_CEILING_RECORDS: f64 = FABRIC_CONSUMER_LAG_CEILING_RECORDS;
 
 /// The fabric's objectives (R12-OBS-9160): publish quorum p99, broker
 /// availability, partition under-replication, consumer lag, mirror lag,
@@ -518,10 +524,11 @@ pub const FABRIC_MIRROR_LAG_UNBUILT: &str = "no fabric mirror runs: ADR 0119 is 
 /// `qip-fabricd`, whose registry is the one that holds these series; the
 /// deep brain would publish each as permanently unmeasured.
 ///
-/// Two of the seven cannot be measured by anything in the tree and are
-/// declared [`SourceRule::Unbuilt`] with the reason, so the requirement's
-/// list is visible in full and those two publish zero observations and no
-/// budget until what they measure exists.
+/// Two of the seven (under-replication and mirror lag) are read from series
+/// the second-region mirror writes when it runs. A broker that runs no mirror,
+/// which is every broker today, records neither, so both publish zero
+/// observations and no budget rather than a budget a dashboard would read as
+/// healthy.
 ///
 /// Targets and ceilings are declared, not measured against a healthy
 /// fabric: nothing has run long enough to say what one looks like.
@@ -561,22 +568,24 @@ pub fn fabric_objectives() -> Vec<CriticalPath> {
             names::EVENT_FABRIC_SERVING_CHECKS,
             SourceRule::CounterOutcome { good: "serving" },
         ),
+        // Decisions 33.174 and 33.208: under-replication of the RF1 broker is
+        // the records the second-region mirror has not yet acknowledged,
+        // read at each mirror pass from the lag series the mirror writes.
         p(
             Slo {
-                description: "fraction of readings at which no partition held fewer replicas \
-                              than its policy declares"
+                description: "fraction of mirror readings at which every committed record \
+                               had been acknowledged by the second-region mirror"
                     .into(),
-                ..Slo::availability(
+                ..Slo::backlog_at_most(
                     FABRIC_UNDER_REPLICATION_OBJECTIVE,
                     FABRIC_SERVICE,
+                    FABRIC_UNDER_REPLICATION_CEILING_RECORDS,
                     0.999,
                     SloWindow::Day,
                 )
             },
-            NO_SOURCE_SERIES,
-            SourceRule::Unbuilt {
-                why: FABRIC_UNDER_REPLICATION_UNBUILT,
-            },
+            names::FABRIC_UNDER_REPLICATION_CHECKS,
+            SourceRule::CounterOutcome { good: "within" },
         ),
         // Each group-lag reading, judged against the ceiling where the lag
         // becomes known: a group commit or a lag query.
@@ -591,24 +600,24 @@ pub fn fabric_objectives() -> Vec<CriticalPath> {
             names::EVENT_FABRIC_GROUP_LAG_CHECKS,
             SourceRule::CounterOutcome { good: "within" },
         ),
-        // ADR 0119 §2 bounds mirror lag by each stream's committed bound and
-        // states no single figure, so no ceiling is invented here.
+        // ADR 0119 §2: mirror lag, read at each mirror pass against the
+        // declared ceiling (see FABRIC_MIRROR_LAG_CEILING_RECORDS for why the
+        // figure is a proposal).
         p(
             Slo {
-                description: "fraction of mirror-lag readings within the mirrored stream's \
-                              committed bound (ADR 0119 §2)"
+                description: "fraction of mirror-lag readings within the declared ceiling of \
+                              records the mirror may trail by (ADR 0119 §2)"
                     .into(),
-                ..Slo::availability(
+                ..Slo::backlog_at_most(
                     FABRIC_MIRROR_LAG_OBJECTIVE,
                     FABRIC_SERVICE,
+                    FABRIC_MIRROR_LAG_CEILING_RECORDS,
                     0.99,
                     SloWindow::Hour,
                 )
             },
-            NO_SOURCE_SERIES,
-            SourceRule::Unbuilt {
-                why: FABRIC_MIRROR_LAG_UNBUILT,
-            },
+            names::FABRIC_MIRROR_LAG_CHECKS,
+            SourceRule::CounterOutcome { good: "within" },
         ),
         // The objective `qip-fabricd` has evaluated since R12-OBS-9157, from
         // the one constructor, so its ceiling is stated once.

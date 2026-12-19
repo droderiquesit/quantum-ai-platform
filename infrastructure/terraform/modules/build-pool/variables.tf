@@ -81,9 +81,45 @@ variable "no_external_ip" {
     NAT does not translate a peered producer network. True is correct once
     both are served from inside the project (a pull-through Artifact Registry
     remote for each); until then it is a pool that cannot build.
+
+    True is therefore refused unless `docker_hub_remote` names the Docker Hub
+    remote and `restrict_egress` is on, which writes the rule that lets the
+    pool reach crates.io (decisions 33.40, 33.466; Artifact Registry has no
+    Cargo remote). The refusal is the point: a flag set to true on a pool whose
+    base image and crates have nowhere to come from produces no error at plan
+    time and a build that fails at its first `cargo fetch`.
   EOT
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.no_external_ip || (var.docker_hub_remote != null && var.restrict_egress)
+    error_message = "no_external_ip = true needs docker_hub_remote naming the Docker Hub remote repository and restrict_egress on: a worker with no public address has no other route to its base image, and crates.io is reachable only through the egress rule that names it, so the pool could not build."
+  }
+}
+
+variable "docker_hub_remote" {
+  description = <<-EOT
+    The Artifact Registry remote repository, in this project and this region,
+    that a worker with no public address pulls its base image through:
+    `projects/<project>/locations/<region>/repositories/<name>`. Null while the
+    workers have public addresses. This module can create it
+    (`docker_hub_remote_enabled`); it does not make any build read from it,
+    which is a release act. There is no crates.io counterpart, because Artifact
+    Registry has no Cargo remote.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.docker_hub_remote == null ? true : can(regex("^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/locations/[a-z]+-[a-z]+[0-9]+/repositories/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$", var.docker_hub_remote))
+    error_message = "docker_hub_remote must name a repository as projects/<project>/locations/<region>/repositories/<name>."
+  }
+
+  validation {
+    condition     = var.docker_hub_remote == null ? true : try(startswith(var.docker_hub_remote, "projects/${var.project_id}/locations/${var.region}/repositories/"), false)
+    error_message = "The Docker Hub remote must be a repository of this project in this region: a remote served from elsewhere is a route out of the build plane, not one inside it."
+  }
 }
 
 variable "ci_service_account" {
@@ -106,5 +142,75 @@ variable "kms_protection_level" {
     # module is callable on its own.
     condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
     error_message = "kms_protection_level must be exactly \"SOFTWARE\" or \"HSM\"."
+  }
+}
+
+variable "docker_hub_remote_enabled" {
+  description = <<-EOT
+    Whether this module creates the one Artifact Registry remote repository
+    that mirrors Docker Hub (`qip-<env>-docker-hub`, the DOCKER_HUB preset).
+    Off by default: nothing reads from it until the build's base image is moved
+    onto it, which is a release act and not a change here (decision 33.466).
+
+    There is no remote for crates.io. Artifact Registry offers remote
+    repositories for Docker, Go, Maven, npm, Python and Apt/Yum, and none for
+    Cargo, so a worker with no public address reaches crates.io only through
+    the egress rule `restrict_egress` writes, to `index.crates.io` and
+    `static.crates.io` and nothing else.
+  EOT
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "egress_firewall_policy" {
+  description = "The name of the Engineering network's firewall policy (modules/network's baseline policy), which the egress rules are added to. Null while restrict_egress is false."
+  type        = string
+  default     = null
+}
+
+variable "restrict_egress" {
+  description = <<-EOT
+    Whether the pool's reserved range may reach only `index.crates.io`,
+    `static.crates.io` and this region's Artifact Registry host
+    (`<region>-docker.pkg.dev`), on 443, and nothing else: one allow rule on
+    those three names and one deny rule on everything else from the range, in the
+    network firewall policy named by `egress_firewall_policy`. Off by default.
+
+    What this does not show: the rules govern traffic that reaches the
+    Engineering VPC from the range. Whether a Cloud Build private pool's
+    internet-bound traffic traverses the consumer network at all is a property
+    of Google's service that no test here can observe, and it is the first thing
+    the release step's first pool build must show.
+  EOT
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.restrict_egress || var.egress_firewall_policy != null
+    error_message = "restrict_egress writes rules into a firewall policy, so egress_firewall_policy must name one."
+  }
+}
+
+variable "egress_rule_priority" {
+  description = "The priority of the allow rule; the deny rule takes the next number, so the allow is evaluated first. Lower numbers win."
+  type        = number
+  default     = 2000
+
+  validation {
+    condition     = var.egress_rule_priority >= 100 && var.egress_rule_priority <= 65000 && floor(var.egress_rule_priority) == var.egress_rule_priority
+    error_message = "egress_rule_priority must be a whole number between 100 and 65000, so the deny rule after it is a valid priority."
+  }
+}
+
+variable "project_number" {
+  description = "The project's number, which names the Artifact Registry service agent the remote's key is granted to. Null while docker_hub_remote_enabled is false."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = !var.docker_hub_remote_enabled || var.project_number != null
+    error_message = "docker_hub_remote_enabled needs project_number: the remote's key is granted to the Artifact Registry service agent, which the number names."
   }
 }

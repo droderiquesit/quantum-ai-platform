@@ -1,0 +1,36 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs
+index db3d81fce..e644559f2 100644
+--- a/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs
++++ b/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs
+@@ -25,10 +25,8 @@ const POOL_DOCKERFILES: [&str; 3] = [
+ /// The implicit Docker Hub references the build path holds today, each pinned
+ /// by digest. Moving one onto the remote removes it from here in the same
+ /// reviewed change; adding one is refused.
+-const IMPLICIT_DOCKER_HUB_BASES: [&str; 2] = [
+-    "rust:1.94-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08",
+-    "node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32",
+-];
++const IMPLICIT_DOCKER_HUB_BASES: [&str; 1] =
++    ["node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32"];
+ 
+ const DOCKER_HUB_HOSTS: [&str; 4] = [
+     "docker.io",
+diff --git a/infrastructure/docker/Dockerfile b/infrastructure/docker/Dockerfile
+index ece8b63cc..5804aac37 100644
+--- a/infrastructure/docker/Dockerfile
++++ b/infrastructure/docker/Dockerfile
+@@ -42,7 +42,13 @@
+ # from Docker Hub's registry v2 API. Moving to a newer base is an edit to this
+ # line, which is a line a reviewer sees.
+ 
+-FROM rust:1.94-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08 AS build
++# Where the base image is pulled from. Empty is Docker Hub, as it has always
++# been. The release step sets it to the Docker Hub remote repository's prefix
++# (`<region>-docker.pkg.dev/<project>/qip-<env>-docker-hub/library/`) in the
++# build environment, once a build there has shown the image id still agrees.
++# The digest below is the same either way: it names the image, not the place.
++ARG BASE_REGISTRY=
++FROM ${BASE_REGISTRY}rust:1.94-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08 AS build
+ 
+ ARG BINARY
+ ARG SOURCE_DATE_EPOCH

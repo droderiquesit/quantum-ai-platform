@@ -2485,6 +2485,13 @@ fn every_service_account_terraform_creates_runs_something_or_signs_something() {
         // nothing else — never on a key the API signs with. No key file.
         // Created only where `artefact_signing` is set.
         ("terraform".to_string(), "model_pack_publisher".to_string()),
+        // The release-standing check's identity (decision 33.413,
+        // `release-verify.tf`): the Kargo Job `qip/qip-release-verify` acts as
+        // it through Workload Identity and sends its identity token to qip-api.
+        // `roles/run.invoker` on qip-api (catalogue `api.invokers`) and nothing
+        // else; no key, no project role. Held by `release_verify_identity`.
+        // Created only where `gitops_enabled`.
+        ("terraform".to_string(), "release_verify".to_string()),
     ];
     expected.sort();
     assert_eq!(
@@ -5724,6 +5731,12 @@ fn the_global_inventory_refuses_a_unicode_escape() {
 ///   tfvars (`us-east4` in dev).
 /// * `var.location` is the SCC module's, defaulted to `global` and named in the
 ///   inventory below with its reason.
+/// * `var.execution_nodes[key].region` and
+///   `var.trust_zones["application-identity"].region` are the regions a
+///   tfvars names for a node and for the API's zone, which place the reserved
+///   probe addresses in `connectivity-probes.tf` (R12-GCP-10060). A reserved
+///   internal address takes the region of its subnet and has no global form;
+///   the tfvars scan below refuses a value of "global" in either map.
 const REVIEWED_LOCATIONS: &[&str] = &[
     "var.region",
     "var.secondary_region",
@@ -5731,6 +5744,8 @@ const REVIEWED_LOCATIONS: &[&str] = &[
     "var.bucket_location",
     "var.certificate_authority.location",
     "var.location",
+    "var.execution_nodes[key].region",
+    "var.trust_zones[\"application-identity\"].region",
 ];
 
 /// Every value of `"global"` assigned in a tfvars text, however spaced.
@@ -7921,13 +7936,79 @@ fn every_docker_repository_in_the_tree_makes_its_tags_immutable() {
                 .collect::<Vec<_>>()
         );
     }
+    // One kind of DOCKER repository is exempt, by name and by what it is: the
+    // Docker Hub pull-through remote (decision 33.466). Its tags are Docker
+    // Hub's, not ours to make immutable, and the control that stands in for
+    // immutability is checked below: every `FROM` in the tree's Dockerfiles
+    // names its image by digest (or `scratch`, or a build argument), so a tag
+    // moving upstream cannot change the bytes a build starts from. Any other
+    // remote, or a standard repository, is held to `immutable_tags` as before.
+    let remote_exempt = |name: &str, block: &str| {
+        name == "docker_hub"
+            && sets(block, "mode", "\"REMOTE_REPOSITORY\"")
+            && sets(block, "public_repository", "\"DOCKER_HUB\"")
+    };
     for (file, name, block) in &docker {
+        if remote_exempt(name, block) {
+            continue;
+        }
         assert!(
             block.contains("docker_config") && sets(block, "immutable_tags", "true"),
             "{file}: DOCKER repository `{name}` does not set `immutable_tags = true` in a \
              `docker_config` block, so one of its tags can be moved onto different bytes"
         );
     }
+}
+
+/// The compensating control for the Docker Hub remote's mutable tags: every
+/// `FROM` of every Dockerfile under `infrastructure/` names its
+/// image by digest, or is `scratch`, or takes a build argument (whose own
+/// default or value is checked where it is set). A `FROM` by tag alone would
+/// let a tag moved upstream change the bytes of a build.
+///
+/// Mutation: remove the digest from one `FROM`; each fails naming the file.
+#[test]
+fn every_dockerfile_from_names_its_image_by_digest_so_a_remote_with_mutable_tags_changes_nothing() {
+    let mut checked = 0;
+    let mut dockerfiles = Vec::new();
+    let mut pending = vec![repository_root().join("infrastructure")];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with("Dockerfile"))
+            {
+                dockerfiles.push(path);
+            }
+        }
+    }
+    dockerfiles.sort();
+    for path in dockerfiles {
+        let relative = path
+            .strip_prefix(repository_root())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for line in text.lines().filter(|l| l.starts_with("FROM ")) {
+            checked += 1;
+            let image = line.split_whitespace().nth(1).unwrap_or_default();
+            assert!(
+                image == "scratch" || image.starts_with("${") || image.contains("@sha256:"),
+                "{relative}: `{line}` names its image by tag alone"
+            );
+        }
+    }
+    assert!(
+        checked >= 6,
+        "premise: the walk read the tree's FROM lines, read {checked}"
+    );
 }
 
 #[test]
@@ -10699,6 +10780,9 @@ fn permitted_kinds(relative: &str) -> &'static [&'static str] {
             "RoleBinding",
             "Secret",
             "Kustomization",
+            // The release-standing check's template (decision 33.413); the
+            // namespace and kind are pinned by gitops.rs's `kargo_admits`.
+            "AnalysisTemplate",
         ]
     } else if relative.starts_with("infrastructure/gitops/envs") {
         // Config Connector resources for the runtime, the namespace they go
@@ -15204,12 +15288,17 @@ fn the_ledger_spanner_instance_holds_only_the_positions_database() {
          this check is reading the wrong module"
     );
     let names: Vec<&str> = databases.iter().map(|(name, _)| name.as_str()).collect();
+    // (The name is kept: the register cites it.) Decision 33.169 rules one instance shared by the ledger database and the
+    // event fabric's lease/log database (R12-OBS-9146), each a database of its
+    // own so no table is shared. That names exactly one second database,
+    // `fabric_log`; any other name is still the second domain this refuses.
     assert_eq!(
         names,
-        vec!["positions"],
-        "the ledger's Spanner instance holds a database other than `positions`: {names:?}. \
-         One database per trust domain (R12-LEDGER-10197); a second domain's tables go on \
-         their own instance under their own ADR, never beside the ledger"
+        vec!["positions", "fabric_log"],
+        "the ledger's Spanner instance holds a database other than `positions` and the \
+         fabric's `fabric_log` (decision 33.169): {names:?}. One database per trust domain \
+         (R12-LEDGER-10197); any other domain's tables go on their own instance under their \
+         own ADR, never beside the ledger"
     );
     for forbidden in ["graph", "memory", "service", "world"] {
         assert!(
@@ -19360,8 +19449,8 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
     }
     assert!(
         main.lines().any(|line| collapsed(line)
-            == "provenance_note_ids = var.provenance_notes_exist ? toset([\"qip-build-provenance\", \"qip-build-sbom\"]) : toset([])"),
-        "the notes the grants cover are no longer exactly qip-build-provenance and qip-build-sbom, or the flag no longer gates them"
+            == "provenance_note_ids = var.provenance_notes_exist ? toset([\"qip-build-provenance\", \"qip-build-sbom\", \"qip-build-scan\"]) : toset([])"),
+        "the notes the grants cover are no longer exactly qip-build-provenance, qip-build-sbom and qip-build-scan, or the flag no longer gates them"
     );
     let variables = without_comments(&read(
         "infrastructure/terraform/modules/binaryauthorization/variables.tf",
@@ -19441,38 +19530,39 @@ fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their
         .collect();
     assert_eq!(
         ids,
-        vec!["qip-build-provenance", "qip-build-sbom"],
-        "premise: the two note ids were read from the Terraform"
+        vec!["qip-build-provenance", "qip-build-sbom", "qip-build-scan"],
+        "premise: the three note ids were read from the Terraform"
     );
-    for (id, kind, detail) in [
-        (ids[0], "BUILD", "\"build\":{\"builderVersion\""),
-        (ids[1], "SBOM_REFERENCE", "\"sbomReference\":{\"format\""),
+    for (id, kind) in [
+        (ids[0], "BUILD"),
+        (ids[1], "SBOM_REFERENCE"),
+        (ids[2], "DSSE_ATTESTATION"),
     ] {
         assert!(
             runbook.contains(&format!("| `{id}` | `{kind}` |")),
             "the runbook's table does not give {id} the kind {kind}"
         );
-        let create = runbook
-            .lines()
-            .position(|l| l.contains(&format!("notes?noteId={id}\"")))
-            .unwrap_or_else(|| panic!("the runbook has no create call for {id}"));
-        let body = runbook
-            .lines()
-            .nth(create + 1)
-            .expect("the create call has a body line");
+        // The bodies and the kind check are the committed note files and the
+        // script, held by `provenance_notes.rs`; the runbook must send a
+        // person to them and not carry a second copy that could drift.
         assert!(
-            body.trim_start().starts_with("-d '") && body.contains(detail),
-            "the body that creates {id} lacks {detail}, so it would not be a {kind} note: {body}"
-        );
-        assert!(
-            !body.contains("\"kind\""),
-            "the body that creates {id} names a kind, which is output only: {body}"
-        );
-        assert!(
-            runbook.contains(&format!("/notes/{id}\" | jq")),
-            "the runbook does not read {id} back to check its kind"
+            runbook.contains(&format!("{id}.json`")),
+            "the runbook does not name the committed note file for {id}"
         );
     }
+    assert!(
+        runbook.contains("scripts/create-provenance-notes.sh <the build project's id>"),
+        "the runbook does not tell a person to run the committed script"
+    );
+    assert!(
+        runbook.contains("google_container_analysis_note")
+            && runbook.contains("attestation authority"),
+        "the runbook no longer says why Terraform does not own the notes"
+    );
+    assert!(
+        !runbook.contains("-X POST") && !runbook.contains("curl "),
+        "the runbook carries a raw REST call that the committed script already makes"
+    );
     let section: Vec<&str> = runbook
         .lines()
         .skip_while(|l| !l.starts_with("## Where this sits in the release"))
@@ -19484,7 +19574,7 @@ fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their
             .unwrap_or_else(|| panic!("the release-order section lacks `{needle}`"))
     };
     let order = [
-        at("**Create the two notes**"),
+        at("**Create the three notes**"),
         at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
         at("**`infra.yml` `up`**"),
         at("**`deploy.yml`**"),

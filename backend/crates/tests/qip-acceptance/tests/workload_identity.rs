@@ -74,7 +74,17 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
         ),
         (
             "infrastructure/terraform/fabric.tf",
-            set(&["roles/logging.logWriter", "roles/monitoring.metricWriter"]),
+            // Plus the one database right the broker's managed log needs: the
+            // `fabric_log` database only, never the instance (decision 33.169).
+            // And the segment bucket's first writer: objectCreator, bound on
+            // that one bucket and not the project, held there by
+            // tests/fabric.tftest.hcl's segment-writer run (lane B130 round 9).
+            set(&[
+                "roles/logging.logWriter",
+                "roles/monitoring.metricWriter",
+                "roles/spanner.databaseUser",
+                "roles/storage.objectCreator",
+            ]),
         ),
         // The identities R12-SEC-10050 left uncovered on 2026-10-18. Each
         // list is the ceiling of the file today, pinned so that widening one

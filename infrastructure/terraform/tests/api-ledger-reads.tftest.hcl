@@ -52,8 +52,9 @@ override_module {
 override_module {
   target = module.data
   outputs = {
-    spanner_instance = "qip-dev-global"
-    spanner_database = "positions"
+    spanner_instance            = "qip-dev-global"
+    spanner_database            = "positions"
+    spanner_fabric_log_database = "fabric_log"
   }
 }
 

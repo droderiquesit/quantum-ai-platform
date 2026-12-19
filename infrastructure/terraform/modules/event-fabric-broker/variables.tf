@@ -249,6 +249,34 @@ variable "journal_provisioned_throughput_mibps" {
   }
 }
 
+variable "sustained_peak_bytes_per_second" {
+  type        = number
+  description = "The region's sustained peak ingest across every stream the broker carries, in bytes per second: the sum of the catalogue's peak_bytes_per_second (decision 33.137)."
+  nullable    = false
+
+  # Decisions 33.137 and 33.479: any single broker carries the region's whole
+  # sustained peak at or below 50% of its journal's provisioned throughput,
+  # whatever the declared broker count. A region holds at most three brokers,
+  # one per zone, so a zone loss while a second broker is under maintenance
+  # leaves one broker carrying everything, and that is the case this figure
+  # sizes. The broker count is therefore deliberately absent from the
+  # comparison: decision 33.471 divided the peak by it, which admitted a peak
+  # three brokers share and a lone survivor cannot carry, and 33.479 withdrew
+  # that. Adding brokers buys availability and leaders, not throughput
+  # headroom; throughput headroom is bought with journal throughput. Three
+  # brokers are not required. A count of zero while the catalogue declares
+  # streams (a positive peak) is refused, and so is a peak of zero, which
+  # would read as unlimited headroom.
+  validation {
+    condition = (
+      length(var.broker_internal_addresses) > 0
+      && var.sustained_peak_bytes_per_second > 0
+      && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576
+    )
+    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, so one surviving broker could not carry it after a zone loss during maintenance; or the peak is not positive; or no broker is declared while the catalogue declares streams (decisions 33.137, 33.479). Raise the journal throughput or lower the peak: more brokers do not raise this ceiling."
+  }
+}
+
 variable "broker_port" {
   type        = number
   description = "Port for event fabric broker protocol (TCP, ADR 0100 §1)"
@@ -445,6 +473,34 @@ variable "managed_log" {
   validation {
     condition     = var.managed_log == null || try(var.managed_log.lease_ttl_ms >= 1500 && var.managed_log.lease_ttl_ms <= 120000 && floor(var.managed_log.lease_ttl_ms) == var.managed_log.lease_ttl_ms, false)
     error_message = "managed_log.lease_ttl_ms is a whole number of milliseconds from 1500 to 120000, the bounds qip-fabricd enforces."
+  }
+}
+
+variable "egress_bootstrap" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    The one committed egress-proxy bootstrap (infrastructure/egress/envoy.yaml),
+    which the broker runs as a loopback Envoy unit beside qip-fabricd so its
+    plaintext client reaches Spanner over TLS (R12-OBS-9146, R12-FABRIC-7136
+    (c)). Required with `managed_log`: a broker that takes a Spanner lease and
+    has no path to Spanner is a machine that can only refuse to start.
+  EOT
+
+  validation {
+    condition     = var.egress_bootstrap == null ? true : try(length(var.egress_bootstrap) > 1000 && strcontains(var.egress_bootstrap, "static_resources:") && !strcontains(var.egress_bootstrap, "QIP_EGRESS_BOOTSTRAP_EOF"), false)
+    error_message = "egress_bootstrap is the committed envoy.yaml: a static_resources bootstrap that does not contain its own heredoc terminator."
+  }
+}
+
+variable "egress_endpoint" {
+  type        = string
+  default     = null
+  description = "The proxy's `gcp` listener as the plaintext loopback address qip-fabricd is configured with (QIP_GCP_ENDPOINT), from the egress-proxy module's `endpoints`. Required with `managed_log`."
+
+  validation {
+    condition     = var.egress_endpoint == null ? true : can(regex("^http://127\\.0\\.0\\.1:[0-9]{4,5}$", var.egress_endpoint))
+    error_message = "egress_endpoint is http://127.0.0.1:<port>: the proxy is loopback only and qip-transport refuses https by name."
   }
 }
 

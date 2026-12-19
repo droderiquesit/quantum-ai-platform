@@ -231,6 +231,11 @@ export function validateRecord(record) {
   }
   const stamps = during.map((row) => Date.parse(row.at)).filter(Number.isFinite);
   need(stamps.length === during.length && Math.max(...stamps) - Math.min(...stamps) >= 540_000, "probes.during does not span the hold (540 s of the 600 s minimum)");
+  // A re-stated digest leaves the service identical whether or not the
+  // reconciler ran, so only a service-level label (a field Config Connector
+  // would write, and revert) can show the pause.
+  const queued = record?.reconciliation?.queued_change;
+  need(queued?.kind === "label" && typeof queued.key === "string" && queued.key.length > 0 && typeof queued.value === "string" && queued.value.length > 0, "reconciliation.queued_change is not a service label {kind, key, value}: a re-stated digest cannot prove reconciliation paused");
   need(record?.reconciliation?.pending_commit_during_hold === true, "reconciliation.pending_commit_during_hold is not true: no commit waited unreconciled, so a pause was not shown");
   need(record?.reconciliation?.applied_during_hold === false, "reconciliation.applied_during_hold is not false");
   need(record?.reconciliation?.applied_after_restore === true, "reconciliation.applied_after_restore is not true");

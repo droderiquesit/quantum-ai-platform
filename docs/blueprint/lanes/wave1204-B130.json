@@ -97,6 +97,523 @@
     "item_5_downlink": "mesh-spine.sh watch counts only the CELL's series and only outcome verified. New: the_watch_passes_the_downlink_when_the_cell_verified_a_policy_frame_or_a_grant (PASS for each); the_watch_does_not_pass_the_downlink_on_a_refused_frame_or_another_cells_frame (refused policy frames, bad signature or wrong cell, and a verified frame under another cell's label: SKIPPED, never PASS). Mutations: cell filter dropped -> the second FAILED; outcome ignored -> the second FAILED; earlier: downlink never passes -> the first FAILED.",
     "terraform_final": "scratch L4 (lane chain landed, from commit 3e1fe5d): root fmt exit 0, validate valid, Success! 174 passed, 0 failed; modules/execution-node fmt exit 0, valid, Success! 87 passed, 0 failed. On the tree with every sequence patch landed the root configuration does not validate (module \"scc\" reads var.kms_protection_level, which nothing declares there); the same error appears with this lane's patches absent (L3b), so it is another patch's.",
     "incidents": "Container restarted mid-run; scratch trees survived; one scratch's test file was found mutated, restored from backup and cmp'd. A cp of the whole tests directory into a landed scratch clobbered its landed manifest_wiring/gitops/console_route; that scratch was rebuilt from the landing script."
+   },
+   "round_5": {
+    "row": "R12-RES-9176 (second-read findings; code and docs only, nothing deployed)",
+    "claim": "STILL-PARTIAL, unchanged. The repository scan is narrower and honest: it refuses any backslash in a RunService scalar rather than decoding YAML escapes, Scenario A can no longer be satisfied by a re-stated digest, and the post-deploy judge is tested on a v2-shaped document. No drill has run and no real Cloud Run describe document has been observed.",
+    "reason": "Refuse rather than decode: YAML double-quoted escapes span three code-point widths, single-letter escapes, \\N, \\_ and line folding, so a decoder is wider than it looks and a gap in it is a silent miss; no committed RunService needs a backslash (only prove-serving.yaml's Job has any, and a Job is a cluster kind). A re-stated digest sets the service to the value it holds, so a reconciler that kept running leaves it identical; a service label is absent until Config Connector writes it and makes no revision.",
+    "item_1_escapes": {
+     "file": "backend/crates/tests/qip-acceptance/tests/gitops_independence.rs",
+     "test": "a_yaml_escape_cannot_spell_the_plane_past_the_scan",
+     "fixtures": [
+      "plain argocd",
+      "\\x",
+      "\\u",
+      "\\U",
+      "line continuation",
+      "escaped kustomization label",
+      "backslash in a comment is not counted"
+     ]
+    },
+    "item_2_claim_corrected": "wave1204-W01.json fix_pass.claim_after rewritten, original kept as claim_after_original; states exactly the forms caught and not caught.",
+    "item_3_scenario_a": "docs/ops/game-days/gitops-plane-loss.md steps 2, 5, 9 and the record example require reconciliation.queued_change {kind: label, key, value}; validateRecord refuses anything else.",
+    "item_4_deploy_step": "W01 deploy_step names the deploy-brief tranche: Base services row of docs/blueprint/deploy-brief-2026-11-29.md.",
+    "item_5_v2_fixture": "scripts/game-day/fixtures/cloud-run-v2-service.json, shaped from the public v2 Service schema. A real describe document is STILL UNOBSERVED.",
+    "scc_question": "module \"scc\" is added by docs/blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch",
+    "tests": [
+     "gitops_independence: 9 passed",
+     "node scripts/game-day/harness.test.mjs: 90 pass, 0 fail (spec imported)",
+     "Scenario A step-2 text test",
+     "digest-only / no / empty queued_change record cases",
+     "v2 fixture test"
+    ],
+    "mutations": [
+     "gitops_independence: remove backslash refusal; refuse only \\x, only \\u, only \\U, only line continuation (each leaves the other three missed, test fails); drop argo stem; drop kustomization escape refusal. All fail the named test, file restored by cmp.",
+     "validateRecord: queued_change check forced true -> 'a digest-only queued change was accepted as met' fails; restored",
+     "doc: 'refused' reworded to 'fine' -> step-2 text test fails; restored",
+     "isReady v2 branch forced false -> 2 fail; AUDIT_KEYS exemption removed -> 3 fail; both restored"
+    ],
+    "remaining": [
+     "No drill run (Scenario A, B).",
+     "A real Cloud Run describe document is unobserved.",
+     "Plane words assembled outside manifest text and in cluster-kind documents are not scanned.",
+     "Over-refusal: any backslash in a RunService scalar is refused."
+    ],
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell / Determinism types. No protected path edited; nothing enabled, applied or deployed."
+   },
+   "round_6": {
+    "row": "R12-FABRIC-10077 (still partial); items 1 and 2 are release-chain hygiene",
+    "claim": "STILL-PARTIAL, unchanged. The SEC-9132 patch now applies on both sides of the SDP patch and the root plans clean with it. The undeclared-variable premise did not reproduce and the t5-04 staleness did not reproduce on integration head bcb6dc24 (merged here as aecce883).",
+    "item_1_scc": {
+     "premise_checked": "No hunk of wave1204-B83-R12-SEC-9132-protected.patch mentions kms_protection_level (grep: none). The scc module call already exists in main.tf; l6-sec-10053-kms-split-protected.patch rewrites its kms_protection_level argument to var.cmek_protection_level and declares cmek_protection_level in root variables.tf. On HEAD, on HEAD+10053+9132 in either order, and on the full chain, terraform validate says valid; no read of an undeclared var.kms_protection_level was found. The undeclared error I recorded in round 4 came from a hand-built tree, not from the register chain.",
+     "defect_found_and_fixed": "The patch's dev tfvars hunk carried three trailing context lines that the SDP patch (33.262, applied earlier in the register) overwrites, so the findings patch failed against the chain at infrastructure/environments/dev/terraform.tfvars. Re-cut that hunk with one leading context line and none after; the variable declaration was not added because nothing was missing, and adding a second declaration would break validate.",
+     "terraform_1_9_8": "On a scratch copy with the lane chain landed plus the register's patches: fmt -check clean, init -backend=false, validate 'The configuration is valid.', test 'Success! 203 passed, 0 failed' (203 includes scc-notifications.tftest.hcl). Before the re-cut the same chain without the findings patch: 200 passed, 0 failed. Root counts: 203 pass / 0 fail.",
+     "caveat": "Not every register patch could be applied in my reconstructed order (a dozen reported stale or already-applied against later ones in the crude order); the chain used is the workflow sequence plus the register patches that applied cleanly, not a byte-exact replay of a person's release."
+    },
+    "item_2_t5_04": "Not reproduced. t5-04-R12-REASON-7203.patch applies cleanly on integration head; reflex_publish_path 2 passed, release_step_patches 67 passed, infrastructure 200 passed, prod_guard 1 and committed_model_packs 3 passed. No re-cut was made because nothing is stale; making one would only churn a patch other patches stack on. If a reader sees 11 failures, ask for the tree and order they used.",
+    "item_3_fabric_10077": "No change this round. Still partial: the spine is unobserved on any deployed process; no drill or deploy run (owner-held).",
+    "tests": [
+     "release_step_patches::the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting (new)"
+    ],
+    "mutations": [
+     "restored the patch's original hunk (git show HEAD) -> new test FAILED: 'applies neither forward nor in reverse ... it is stale'; restored by cmp, 67 passed"
+    ],
+    "gates": [
+     "cargo fmt --all --check",
+     "clippy -D warnings qip-acceptance",
+     "release_step_patches 67 passed",
+     "infrastructure 200 passed",
+     "terraform_contract 15 passed",
+     "check-secrets"
+    ],
+    "paper_layers": "Untouched: variables.tf live-ceiling refusal, AutonomyLevel::deployable, Cell/Determinism types. No protected path edited except through a lane patch file; nothing enabled, applied or deployed."
+   },
+   "round_7": {
+    "claim": "R12-SEC-10157 and R12-SEC-9134: STILL-PARTIAL, each narrower. R12-CAPITAL-1098 and R12-EXEC-1169: nothing built, blocked outside this lane (named below).",
+    "R12-SEC-10157": {
+     "found": "Both held patches were stale: the workflow patch failed git apply because its hunk counts were wrong (patch(1) accepted it, git did not), and the crate patch failed against blueprint_rules.rs because the tooling array had grown to 56 and the 10041 check patch it was cut after is already in the tree.",
+     "built": [
+      "wave1204-B80-R12-SEC-10157-protected.patch regenerated from patch(1)'s result, applies with git apply --check",
+      "wave1204-B80-R12-SEC-10157-drill-held-crate.patch re-cut on the tree: array 56 to 58, harness import after ledger-spanner-check",
+      "the workflow patch is now on the release step's workflow sequence (the sequence test refused it as an applying workflow patch that was not listed)",
+      "release_step_patches::the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms (the reader's acceptance test: step exists, runs after the verdict, both steps through as-lane.sh with no inline env -i, five distinct refusal arms)",
+      "33.267 in wave1210-release-step.md no longer says to apply after the already-landed 10041 patch"
+     ],
+     "mutations": [
+      "rename one refusal arm in the judge -> 'has 4 distinct refusal arms, not five'",
+      "drill's --as-lane path broken -> 'does not go through as-lane.sh'",
+      "acceptance step given an inline env -i -> 'builds its own lane environment'",
+      "NOT mutation-verified: the drill-after-verdict ordering assertion (no patch edit moves a step without rewriting the whole hunk)"
+     ],
+     "node": "scripts/game-day harness.test.mjs with the crate patch applied: 99 pass, 0 fail (includes the 8 drill spec tests); blueprint_rules 3 passed with the array at 58",
+     "remaining": "Apply both patches; owner dispatches agent-sandbox.yml (decision 33.267) and the uploaded record is committed. Not run: a hosted run."
+    },
+    "R12-SEC-9134": {
+     "built": "wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch: roles/cloudkms.cryptoKeyDecrypter for the DLP service agent on the archive and warehouse keys only, gated on sensitive_data_protection; module.data names both keys; security.tftest.hcl gets two runs (the exact grant; none while discovery is off); infrastructure.rs's key-class check admits that one role to that one agent and nothing else.",
+     "why_a_patch": "the row says this IAM widening needs its own review and is not made here. It is held, applied with the sdp patch, so the review happens when that patch is applied. First built into the tree, then moved to a patch after infrastructure.rs refused it (correctly: the check admits only encrypter-decrypter to Google's agents); extending that guard is part of the patch so the reviewer sees both.",
+     "terraform_1_9_8": "scratch tree with the patch applied: fmt -check clean, validate valid, security.tftest.hcl 33 passed 0 failed; in-tree before extraction the whole root ran 178 passed 0 failed; infrastructure suite 200 passed",
+     "tests": [
+      "release_step_patches::the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys",
+      "tftest discovery_can_decrypt_exactly_the_two_keys_of_the_stores_it_profiles",
+      "tftest no_key_is_granted_to_the_discovery_agent_while_discovery_is_off"
+     ],
+     "mutations": [
+      "role to EncrypterDecrypter -> tftest and patch test fail",
+      "drop the sdp_on gate -> only the 'discovery is off' run caught it (the first version of the tests missed it; that run was added)",
+      "warehouse key swapped for the archive key -> fail",
+      "@dlp-api prefix altered in the key-class edit -> patch test fails",
+      "role cloudkms.admin on the DLP agent -> infrastructure.rs no_principal_holds_a_grant_on_keys_of_two_classes fails"
+     ],
+     "remaining": "A person reviews and applies the grant; the dev deploy must hold a lake bucket; the monthly cost cannot be named until bytes are measured (decision 33.262); then one discovery run. Unverified: that the DLP service agent address exists in a fresh project before its first use."
+    },
+    "R12-CAPITAL-1098": {
+     "built": "nothing",
+     "blocked_on": "(a) the funding pre-flight before the plane issues a grant is qip-kernel (lane B25, off limits to this round). (b) the qip-api read of the ledger's central-treasury balance has no ledgerd side to read: grep of qip-ledgerd and qip-api finds no central-treasury balance query, and ledgerd is lane B135's. Decision 33.393 requires the read and the arming of require_funded_grants as one patch, so the patch cannot be cut honestly yet."
+    },
+    "R12-EXEC-1169": {
+     "built": "nothing",
+     "blocked_on": "R12-EXEC-5080 slice 3 (the kernel routing a created-product fill to MarketFactory::settle_fill) is qip-kernel, lane B25. Slice 2 (SimulatedBroker consuming created-product depth) is in qip-execution-engine and unbuilt; it would have no caller until slice 3, and the owner decision on this row keeps dev's market_factory null, so it was not started."
+    },
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "release_step_patches 69 passed, infrastructure 200, blueprint_rules 3, security_controls 12, terraform_contract 15, all 0 failed",
+     "terraform 1.9.8 as above",
+     "check-secrets and check-dependencies see commit"
+    ],
+    "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied or deployed. Did not touch qip-ledgerd, the ledgerd module, qip-kernel or qip-edge; did not merge integration."
+   },
+   "round_8": {
+    "claim": "R12-FINOPS-8041: mutation recorded; the dev plan cannot run without credentials, so validate plus tests recorded instead. R12-FINOPS-9186: reservations built and tested, root half held in a patch; STILL-PARTIAL (no deploy, no assignee chosen). R12-GCP-10060: probe-sourced tests built, dev switch held in a patch; the plan is a release act. R12-GCP-8036: collector acceptance test built; the landing bucket's first writer and enable_cloud_storage are not built, with reasons. SEC-10157 ordering assertion now mutation-verified.",
+    "item_0_SEC_10157_ordering": "Swapped the drill step ahead of the acceptance step in a mutant of the workflow patch: the_sandbox_drill_step_runs_after_the_verdict... failed with 'the drill runs before the verdict, so its refused requests would be judged as the lane's'; patch restored by cmp, test passes.",
+    "R12-FINOPS-8041": {
+     "mutations": [
+      "modules/data/main.tf first Bigtable cluster min_nodes 1 to 0 -> scaling.tftest.hcl bigtable_has_two_clusters... fails (5 passed, 1 failed)",
+      "first cluster max_nodes 10 to 0 -> same run fails",
+      "second cluster's autoscaling_config replaced by num_nodes = 3 -> the run fails (0 passed, 1 failed, 5 skipped: this one may be a configuration error and not the assertion, so it is the weakest of the three)"
+     ],
+     "restored": "main.tf restored by cmp; modules/data terraform test 40 passed 0 failed before, 47 after this round's additions",
+     "dev_plan": "NOT recorded. terraform plan -refresh=false -var-file=dev tfvars -var enable_spanner=true on a scratch copy (backend overridden to local) stops at provider configuration: 'Attempted to load application default credentials since neither credentials nor access_token was set in the provider block' for google and google-beta. validate and the module tests are recorded instead; spanner_autoscales_from_the_floor plans the instance against mocks.",
+     "observation": "Decision 33.139 says Bigtable's autoscaler max is pinned to its floor of 1 node; the module declares min 1 and max 10 per cluster, and Bigtable is off in every environment. The mismatch is unresolved and not mine to resolve; it is named here so the 8041 reader sees it."
+    },
+    "R12-FINOPS-9186": {
+     "built": [
+      "infrastructure/terraform/modules/data/reservations.tf (variable bigquery_reservations, Standard edition, slot_capacity 0, autoscale max_slots 1-50, QUERY assignments, three names only, one assignee each)",
+      "modules/services: enable_bigquery_reservations enables bigqueryreservation.googleapis.com only with a warehouse",
+      "docs/blueprint/lanes/wave1204-B130-adr-bigquery-standard-reservations.md (unnumbered, 33.287)",
+      "patch wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch: root variables.tf declaration (empty default) and main.tf wiring"
+     ],
+     "tests": [
+      "modules/data/tests/bigquery_reservations.tftest.hcl 7 runs",
+      "modules/services/tests/reservations_api.tftest.hcl 3 runs",
+      "release_step_patches::the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules"
+     ],
+     "mutations": [
+      "edition ENTERPRISE, baseline 10, ceiling check 100, name check dropped, duplicate-assignee check weakened, job_type PIPELINE, enable_bigquery gate dropped: each fails the run it names",
+      "services: gate dropped, API id misspelled: each fails",
+      "patch: default made non-empty, data wiring replaced, API flag forced false: each fails the patch test",
+      "a first attempt at the duplicate-assignee mutation replaced the condition with a constant, which Terraform rejected as an invalid validation; redone with a condition that still reads the variable"
+     ],
+     "cap": "3 x 50 slots x $0.04 x 730 = $4,380, asserted in the first run",
+     "remaining": "No assignee is chosen and no environment sets the variable; a deployment must name projects or folders, one per workload, and the owner funds it. A reservation bounds slots, not bytes. Nothing planned against a real project."
+    },
+    "R12-GCP-10060": {
+     "built": [
+      "infrastructure/terraform/connectivity-probes.tf: variable connectivity_probes_enabled (false), one internal google_compute_address per path in the API zone's subnet and each provisioned node's subnet",
+      "main.tf: connectivity_probe_tests (reachable to Google APIs, unreachable to the forbidden address) merged into connectivity_tests",
+      "modules/connectivity-tests: source_network and destination_network; a source_ip without its network is refused",
+      "patch wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch: connectivity_probes_enabled = true in dev, one line"
+     ],
+     "tests": [
+      "tests/connectivity-probes.tftest.hcl 4 runs (root, mocks)",
+      "modules/connectivity-tests: 6 runs including source address with and without network",
+      "release_step_patches::the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else"
+     ],
+     "mutations": [
+      "API network swapped to reflex, node network swapped to service, probe gate dropped: each fails its run",
+      "node probes read from declared nodes instead of provisioned modules: fails an earlier run with an attribute error, not the 'declared but unprovisioned' run it was written for",
+      "module: source_network validation weakened, network dropped from the source block: each fails",
+      "patch: variable set false, extra variable added: both fail the patch test"
+     ],
+     "changed_guards": [
+      "tests/connectivity-tests.tftest.hcl: the 'no test names its source by address' assertion now excludes the probe tests, because decision 33.150 rules that node and API sources are addresses; machine-sourced tests are still held to names",
+      "qip-acceptance infrastructure.rs REVIEWED_LOCATIONS gains two expressions the probes' regions are read from, each with its reason; without them the eu-only location scan failed on the new file"
+     ],
+     "not_provable_at_plan": "The probe address is computed, so the root test shows a test is sourced by an address (the key is present, no instance) and by the right network, not the address itself. The plan is the owner's release act (33.149); nothing was planned against a project.",
+     "validate": "terraform validate valid; root terraform test 180 passed, 0 failed"
+    },
+    "R12-GCP-8036": {
+     "built": "qip-acceptance region_collectors.rs: every declared execution region renders the Ops Agent Prometheus receiver. It reads (environment, node, region) from the four tfvars, renders the startup template's receiver for each plus one synthetic region nobody declared, and requires the region and cell labels, the pipeline wiring and no unsubstituted value; a second test holds both renderings of the template to passing region and node id.",
+     "mutations": [
+      "region hard-coded in the template (caught only by the synthetic region)",
+      "pipeline receivers emptied",
+      "cell label fixed",
+      "module drops region from one rendering",
+      "tfvars key renamed (first version of the parser still matched execution_nodes_x, so the premise did not fire; parser tightened and the premise now fails)"
+     ],
+     "not_built": [
+      "the landing bucket's first writer: modules/data has a regional segments bucket with no writer grant beyond warehouse-staging; the intended writer (fabricd's identity) is an IAM grant no decision names, and nothing yet copies segments, so it was not guessed",
+      "enable_cloud_storage in dev: wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch already carries the hunk, ordered after the dev deploy by 33.262; no second patch was cut",
+      "the collector pushing to OpenObserve: the node's receiver feeds Cloud Monitoring (prometheus.googleapis.com), which is what the alert policies read; whether 33.154's 'pushing through ADR 0121's push to the one OpenObserve' means a second exporter on the node is unresolved and I did not build one"
+     ]
+    },
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "terraform fmt -check -recursive clean; validate valid",
+     "module terraform tests: data 47/0, services 3/0, connectivity-tests 6/0",
+     "release_step_patches 71, infrastructure 200, terraform_contract 15, security_controls 12, blueprint_rules 3, region_collectors 2, all 0 failed",
+     "root terraform test: Success! 180 passed, 0 failed (this includes tests/connectivity-probes.tftest.hcl and the edited connectivity-tests.tftest.hcl)"
+    ],
+    "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied, planned against a project or deployed. Did not touch the build-pool files, envoy.yaml, egress.rs, gitops or qip-edge."
+   },
+   "round_9": {
+    "claims": {
+     "R12-GCP-10060": "DEPLOY-READY with the caveat that no plan has run against a project (reported to the orchestrator before the work)",
+     "R12-GCP-8036": "STILL-PARTIAL: the bucket grant is built; the OpenObserve push is not",
+     "R12-GCP-8053, 8056, 8057, 8058, 10009": "STILL-PARTIAL: built and held in one patch; no second-region ADR numbered, no ceiling named, nothing planned",
+     "R12-FINOPS-8041": "STILL-PARTIAL (decision 33.144 keeps the data-store clause open); the Bigtable ceiling is now the decision's"
+    },
+    "item_1_bigtable": {
+     "change": "modules/data/main.tf: both clusters' autoscaling max_nodes 10 to 1 (decision 33.139: max pinned to the floor of 1)",
+     "test": "scaling.tftest.hcl: every cluster has min_nodes == 1 and max_nodes == 1",
+     "mutations": "max_nodes back to 10 on the first cluster, then on the second: each fails the new assertion (the older assertion still passes at 10, so only the new one can be the cause); main.tf restored by cmp",
+     "not_done": "Decision 33.139 says a SINGLE cluster; the module declares two (R12-DATA-8126 and 9184 ask for two, in different zones, and an existing test requires it). I pinned the ceiling as ruled and did not remove a cluster; the orchestrator's ruling named only the ceiling. The cluster count is an open conflict between 33.139 and those two rows."
+    },
+    "item_2_GCP_8036": {
+     "bucket_grant": {
+      "built": "fabric.tf google_storage_bucket_iam_member.fabricd_segment_writer: roles/storage.objectCreator for the broker's own identity on module.data.segment_bucket only, count gated on a broker AND enable_cloud_storage (decision 33.447). modules/data already outputs segment_bucket.",
+      "tests": [
+       "tests/fabric.tftest.hcl: two runs (planned with a broker and storage on, on the right bucket with the right role and the telemetry roles unchanged; none with storage off)",
+       "qip-acceptance fabric_segment_writer.rs: 2 tests reading the source for the member (computed, unknown at plan), the role, the bucket, the gate, and that the broker holds no other storage grant and no storage role at project level"
+      ],
+      "mutations": [
+       "tftest: objectAdmin, gate dropped, other bucket: each fails",
+       "acceptance: objectUser, another member, gate dropped, a second storage grant for the broker: each fails",
+       "the member cannot be asserted at plan, so naming another member is held only by the acceptance test"
+      ]
+     },
+     "openobserve_push": {
+      "built": "nothing",
+      "why": "33.154 wants the node's regional collector to push through ADR 0121's push to the one OpenObserve, 'beside' the Cloud Monitoring export. The collector on the node is the Ops Agent, whose metrics pipelines take receivers and processors and export to Google Cloud only, as far as I know its configuration; I did not re-fetch the Ops Agent documentation this round, so treat that as unverified. If it holds, a second exporter cannot be a line in the Ops Agent configuration. It would be (a) an in-process push from qip-edge-node, ADR 0121's own pattern, which is an apps patch to code under decision 33.333 plus an ADR for the exporter, or (b) a second collector on the node (an OpenTelemetry collector or vmagent), which is a new vendored image and a supply-chain admission that needs its own ADR under ADR 0109. Neither was built and neither is a guess I should make for the owner.",
+      "per_region_test": "region_collectors.rs (round 8) already renders the Ops Agent receiver per declared region; a per-region push test has nothing to hold until a push exists."
+     }
+    },
+    "item_3_NCC": {
+     "built": "One held patch, wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch, regenerated from the parked patch and superseding it: modules/ncc (a MESH latency hub and a STAR hub), the root ncc.tf with two empty variables, the services API switch, module and root tests, the replacement guard test in gcp_placement.rs, and two global-spoke entries in infrastructure.rs's residency inventory with their reasons. It is a patch and not tree code because gcp_placement.rs refuses any Network Connectivity resource until its own replacement lands (ADR 0711 decision 4).",
+     "rules_held": [
+      "latency mesh: Fabric network only, /24 or narrower IPv4 prefixes, never the default route, a non-empty list (ADR 0156 6c; Reflex and Service refused)",
+      "star hub: a center and an edge, every spoke carries an include or exclude range (ADR 0711 d5), an include is /16 or narrower",
+      "every refusal is also at the root, so a root plan names the root variable",
+      "default off: both root variables empty, no hub, no API",
+      "hybrid spokes are not an option (modules/connectivity/NOT-ORDERED.md); the guard test refuses any VPN, Interconnect or router-appliance spoke and any peering"
+     ],
+     "test_seen_failing_first": "a_star_spoke_with_no_filter_is_refused was written and run before the star validation existed: terraform test reported 'Missing expected failure' (5 passed, 1 failed, 5 skipped); it passes once the validation is added.",
+     "tests": [
+      "modules/ncc 11 runs",
+      "root tests/ncc.tftest.hcl 7 runs",
+      "gcp_placement::network_connectivity_is_declared_only_in_the_ncc_module_with_filters_and_off_by_default",
+      "release_step_patches::the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch"
+     ],
+     "mutations": [
+      "module: star filter requirement dropped, star include /16 to /8 and /0, latency /24 to /16, latency empty export allowed, star center requirement dropped, latency topology STAR, star include and exclude not passed to the plan: each fails the run it names",
+      "root: latency /24 to /16, star filter requirement dropped, latency networks admit service, star networks admit reflex, API flag forced off: each fails",
+      "guard: peering added, hub outside modules/ncc, hybrid spoke, latency filter dropped, filter validation lost, root default made non-empty: each fails",
+      "patch: star validation weakened, root default made non-empty, inventory entry dropped: each fails the patch test"
+     ],
+     "costs": "docs/blueprint/deploy-brief-2026-11-29.md, 'Network Connectivity Center': hub no charge, VPC spoke $0.10 per hour ($73 per spoke-month), ADN $0.02 per GiB, from Google's Network Connectivity pricing page read 2026-12-19. The page shows no date, was read verbatim only in part, gives one rate with no regional split, and does not say whether spoke-to-spoke traffic through a hub is charged though its own example charges it. Five spokes are $365 a month in spoke hours; data transfer has no measured volume and no ceiling is claimed.",
+     "verification": "The patch was applied to a clean worktree of HEAD: terraform fmt clean, validate valid, modules/ncc 11/0, services 3/0, gcp_placement 9, infrastructure 200, terraform_contract 15; full root run in K8 recorded in gates.",
+     "not_proven": [
+      "No plan against a project; the spokes' behaviour and Google's acceptance of the filters are unobserved.",
+      "Whether NCC is on the EU-only org policy's supported-services page was not re-read; the residency entry argues from the spokes being global and holding no data, and says so.",
+      "R12-GCP-10009 (hybrid spokes) is unmet by design and stays EXTERNAL.",
+      "The star's wide-prefix bound (/16) and the latency /24 are my proposals for the numbers ADR 0711 leaves to the build; the /24 is the parked patch's own, the /16 is new."
+     ]
+    },
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "release_step_patches 72, infrastructure 200, gcp_placement 9, fabric_segment_writer 2, region_collectors 2, security_controls 12, blueprint_rules 3, terraform_contract 15, all 0 failed",
+     "terraform fmt -check clean, validate valid; modules/data 47/0",
+     "root terraform test on the working tree: Success! 182 passed, 0 failed; on a clean worktree of HEAD with the NCC patch applied: Success! 187 passed, 0 failed"
+    ],
+    "paper_layers": "Untouched. Protected paths only through patch files. Nothing applied, planned against a project or deployed. Stayed out of the build-pool files, envoy.yaml, egress.rs, gitops, qip-edge, qip-kernel and ledgerd."
+   },
+   "round_10": {
+    "row": "R12-GCP-10060, reader r98 (callers lens REFUTED on a37426b76)",
+    "claim": "STILL-PARTIAL until the readers regrade; the row is DEPLOY-READY on release acts only if the advisory design is accepted. Decision 33.452 (cited in the patch header, which no longer cites 33.148).",
+    "finding_accepted": "The forbidden-path probe was sourced from a reserved address, which the zone's tag-based egress rules do not govern: UNREACHABLE from it would have been true whatever the rules said, and the test would have read as the rules holding. That is right and the earlier design was wrong.",
+    "design": {
+     "decision": "Drop the forbidden-path claim from every probe-sourced test, and label the probes ADVISORY and reachable-only.",
+     "why_not_a_revision": "The provider (google 6.50.0 in the module's lock; the schema was read from it) does have source.cloud_run_revision, but it takes a revision uri that exists only after a deploy and changes with every one, so it cannot be committed. A tagged instance standing in for a workload would be a machine this configuration does not create for the API. Neither is available without inventing a resource, so the claim is dropped rather than approximated.",
+     "module": "connectivity-tests: a per-test `evidence` field (governed by default, or advisory), written to the test's labels. An advisory test expecting unreachable is refused. At least one GOVERNED forbidden path is still required whenever any governed test is declared; a suite made only of advisory tests is admitted as what it is.",
+     "root": "main.tf: connectivity_probe_tests is one `<source>-to-google-apis` per probe, expect reachable, evidence advisory. The `-to-internet` probe tests are gone for the API and for the node. Forbidden paths remain only the machines' own (broker, ledger), which are tagged instances."
+    },
+    "reader_script": "scripts/post-deploy/connectivity-probes.sh (read-only: describe and list): reads qip-<env>-api-to-google-apis and requires REACHABLE; fails if qip-<env>-api-to-internet exists; then reads every test with an expect label and compares reachabilityDetails.result to it; fails on an advisory test expecting UNREACHABLE, and fails when it found nothing to read. Named in the release step.",
+    "tests": [
+     "modules/connectivity-tests: 10 runs (four new: an advisory source expecting unreachable is refused; an advisory-only suite is admitted and labelled; an advisory test is no substitute for a governed forbidden path; an unknown evidence level is refused)",
+     "root tests/connectivity-probes.tftest.hcl: 5 runs; the API run asserts the one test is advisory, reachable and sourced by its address and network, and that api-to-internet is absent; a new run holds every probe, node arm included, to reachable and advisory",
+     "post_deploy_scripts.rs: the_connectivity_probe_reader_names_the_api_test_and_compares_it_to_the_label and every_expect_label_the_module_admits_has_a_reader_that_computes_it"
+    ],
+    "mutations": [
+     "module: advisory-unreachable admitted, advisory-only suite refused, evidence label dropped, evidence list unchecked: each fails a run (the last one only after I fixed a test that passed for the wrong reason: the unknown-evidence run was refused by the 'no governed forbidden path' rule, not by its evidence value, so it gained a governed forbidden path beside it)",
+     "module, an equivalent mutant: dropping `&& evidence == governed` from the forbidden-path count changes nothing observable, because the sibling validation already refuses advisory with unreachable; kept as defence, named here",
+     "root: probe expect flipped to unreachable and probe evidence set to governed: each is refused at plan by the module's own validation (a refusal by the rule, not the assertion); the forbidden probe restored: fails the API run",
+     "reader and acceptance: expected value flipped, absence check deleted, a write verb added, a mapping flipped, the label filter fixed, 'found nothing' passing, the advisory-unreachable refusal removed, the release-step mention removed, the reader removed: each fails the named test"
+    ],
+    "node_arm": "Recorded, not fixed: dev declares newyork-1 with execution_nodes_enabled false, so dev yields only the API probe and the node arm exists on no committed configuration. It is tested against the harness's copy of that declaration, as before.",
+    "patch_header": "wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch now cites 33.150 and 33.452, says the probes are advisory and that dev yields one probe, and its tfvars comment no longer claims a forbidden path.",
+    "not_proven": "No plan against a project; Google's analysis of an address-sourced test is unobserved, and so the reader has never run. The reader's `list` filter syntax (name~/.../, labels.expect:*) is written from gcloud's filter grammar and was not run against a project.",
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "post_deploy_scripts 15, release_step_patches 72, infrastructure 200, gcp_placement 9, terraform_contract 15, region_collectors 2, fabric_segment_writer 2, all 0 failed",
+     "terraform fmt -check clean, validate valid; modules/connectivity-tests 10/0",
+     "root terraform test on the working tree: Success! 183 passed, 0 failed"
+    ],
+    "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied, planned against a project or deployed."
+   },
+   "round_11": {
+    "row": "R12-GCP-8036, decision 33.456: the node's push to the one OpenObserve",
+    "rulings_received": "33.455 (two Bigtable clusters, min = max = 1; round 9's pin is the implementation, no further change) and 33.456 (option (a), an in-process push, no second collector image). Items 2 (GCP-10060 under 33.452) and 3 (NCC accepted as the held patch, costs unclaimed) were done in rounds 9 and 10.",
+    "claim": "STILL-PARTIAL. Built and tested as a held apps patch; it exports nothing until the owner sets QIP_OPENOBSERVE_URL and the egress bootstrap has a listener for the collector.",
+    "ops_agent_confirmed": "Read this round, quoted in the ADR draft: Google's Ops Agent configuration page (https://docs.cloud.google.com/stackdriver/docs/solutions/agents/ops-agent/configuration, no last-updated date shown) says 'The Ops Agent sends metrics to Cloud Monitoring. You can't configure it to export metrics to other services', its metrics pipelines take `receivers` and `processors` and have no `exporters` key, and `remote_write` does not appear in the text read. That settles round 9's 'as far as I know' as read, not as remembered.",
+    "found": "The shared exporter already exists: qip-telemetry-drain, used by qip-api, the two brains, qip-fabricd and qip-ledgerd. The node was the one binary on the metrics path that did not run it, because architecture.rs's OBS-025 test banned the NAME openobserve anywhere under qip-edge-node. So the push is a small apps change plus a narrowed guard, not a new exporter.",
+    "built": [
+     "patch wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch: qip-edge-node gains the shared drain crate (a dependency edge on an existing workspace crate; the lockfile gains that one line and no package), a thin src/openobserve.rs, one block in main.rs that starts the drain on its own thread before the pass loop is built and holds the handle for the life of the run, and its own tests",
+     "ADR draft wave1204-B130-adr-0121-amendment-node-and-openobserve.md (unnumbered, 33.287) with the Ops Agent page cited",
+     "release-step entry 6"
+    ],
+    "rules_33_456_and_how_each_is_met": {
+     "own_thread_never_Cell_work": "started in main.rs before the pass loop; a test refuses any pass-path file naming the drain",
+     "explicit_timeout_through_the_egress_proxy": "the shared drain's client carries connect, read and write timeouts; the egress proxy listener for the collector does NOT exist (envoy.yaml, another lane's file) and is a stated prerequisite, so 'through the proxy' is not yet true",
+     "bounded_buffer_drop_oldest_count_each_drop": "NOT as worded. The drain keeps no queue: each pass reads the registry afresh, so there is no buffer to grow and no snapshot to drop; a failed pass is counted and backed off. I did not invent a buffer. The ADR draft says so and asks the owner to say if a queue spanning a collector outage is wanted",
+     "failed_push_counted_not_retried_inline": "yes, the drain's own record() and backoff",
+     "off_while_endpoint_unset": "yes; a URL with no organisation is refused",
+     "credential_as_a_secret_manager_file": "yes, QIP_OPENOBSERVE_AUTHORIZATION_FILE; the node's lookup answers the four documented names and that file spelling only"
+    },
+    "guard_narrowed": "architecture.rs::no_reflex_crate_and_no_part_of_its_node_can_start_export_or_drain_a_trace: the NAME openobserve may now appear in exactly three node files (the module, main.rs, lib.rs's pub mod). The four trace spellings stay banned in those files and everywhere; the name stays banned in every edge crate and every other node file, the pass path included; lib.rs is held to its pub mod line; the module must build on the shared drain. This loosens a protected guard suite, and it is the one thing in this change a person should read first. It is in the patch, called out in the header, and the orchestrator can drop the patch if it does not want it.",
+    "tests": [
+     "qip-edge-node tests/openobserve_drain.rs (5): a series the cell records reaches the collector's body; an unrecorded registry exports no pass counter (so absence is visible); no URL means no drain and a URL without an organisation is refused; the lookup answers no other name; main.rs starts the drain exactly once, bound to a name, on the cell's registry, before the pass loop is built, and no pass-path file names it",
+     "architecture.rs: the narrowed test, with the exception's limits",
+     "release_step_patches::the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule"
+    ],
+    "mutations": [
+     "spawn renamed: compile error (the call no longer resolves), so the count assertion was not what failed; handle dropped to `_`; a pass-path file naming the drain; a second registry handed to the drain; the lookup widened; a spawn string placed before the pass marker (fails the count, not the order); a pass marker placed before the drain (fails the order assertion): each fails the test it names",
+     "architecture: a trace spelling in the node's drain module, the name in a pass-path file, lib.rs naming it beyond its pub mod: each fails; the module renamed off the shared drain is caught by the compiler before the test",
+     "patch test: a second lockfile line, a header silent about the guard, the handle not held, and the exception widened to every needle: each fails"
+    ],
+    "weak_spots": [
+     "the order assertion and the pass-path scan read source text, so a comment can satisfy or defeat them; the mutations above show the comparisons fire, not that text is meaning",
+     "the node's real thread was exercised by a fake collector only through export_once, not by a running node: no node has run with the drain on",
+     "manifest_wiring needed no allow-list entry for the node's four variables (28 passed, 462 s); I did not establish why it does not see them, and a later change to that suite could start asking"
+    ],
+    "gates": [
+     "cargo fmt --all --check clean on the patched tree",
+     "clippy -p qip-edge-node -p qip-acceptance --all-targets -D warnings clean on the patched tree",
+     "check-dependencies: 42 third-party package(s), all permitted; check-secrets: nothing found, both on the patched tree",
+     "On a clean worktree of HEAD with the patch applied: qip-edge-node, all 63 test binaries, 417 passed 0 failed; qip-acceptance architecture 59 passed 0 failed and event_fabric_architecture 3 passed; manifest_wiring 28 passed (462 s, run before the architecture edit, which does not touch it). On the working tree: release_step_patches 73, post_deploy_scripts 15, gcp_placement 9, infrastructure 200, all 0 failed; fmt and clippy -D warnings clean."
+    ],
+    "paper_layers": "Untouched. An apps patch under 33.333, held, nothing applied or deployed. Stayed out of envoy.yaml, egress.rs, gitops, build-pool, qip-kernel, qip-ledgerd and qip-edge (the edge crate; qip-edge-node is the app and is the patch's subject)."
+   },
+   "round_12": {
+    "rulings_received": "33.462 (the OBS-025 narrowing is refused; the node calls a metrics-only entry point), 33.463 (GCP-10060 keeps its forbidden paths, ordered in the release chain), 33.468 (the envoy listener names its host by a token the egress-proxy module fills). Integration f20dbd645 merged with a merge commit.",
+    "terraform_plan_fix": "every_plan_harness_proves_a_refusal_and_an_admission flagged two harnesses with no refusal run: connectivity-probes (root) and, from round 8, modules/services reservations_api. The probes now have a root validation on connectivity_probes_enabled (refused with neither an application-identity zone nor a provisioned node) and a refusal run; the services validation arrived from integration with the same cases and was kept as one block.",
+    "GCP-8036": {
+     "claim": "STILL-PARTIAL. The guard is unchanged. qip-telemetry-drain gains export_metrics_once, record_metrics and spawn_metrics, which take a registry and no tracer, logger or Telemetry; the node apps patch is re-cut to re-export only spawn_metrics. The collector listener and cluster are in envoy.yaml between marker comments, filled by modules/egress-proxy from module.openobserve's uri. Nothing is exported until the owner sets QIP_OPENOBSERVE_URL on the node and a collector exists.",
+     "built": [
+      "qip-telemetry-drain/src/lib.rs + tests/metrics_only.rs (3 tests)",
+      "patch wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch re-cut: src/metrics_push.rs, one main.rs block, one Cargo.toml dependency, one Cargo.lock edge, tests/metrics_push.rs (5 tests); no architecture.rs hunk and no OBS-025 string in any node file",
+      "infrastructure/egress/envoy.yaml: collector listener (loopback 9107, POST of /api/<org>/v1/metrics only) and collector_run_app cluster, both with the host as __QIP_COLLECTOR_HOST__",
+      "modules/egress-proxy: collector_host variable (null or a run.app host), rendered bootstrap output, dialled compared with allowlist plus collector, surviving placeholder fails the plan",
+      "root main.tf feeds collector_host from module.openobserve; the node's and the broker's egress_bootstrap now take module.egress_proxy.bootstrap",
+      "with no collector the rendering is byte-identical to the previous committed file, so no object name or manifest hash moved (gitops suite passes unchanged manifests)"
+     ],
+     "tests": [
+      "release_step_patches::the_node_push_patch_reaches_only_the_metrics_only_entry_point_and_changes_no_guard (replaces the narrowing test)",
+      "egress::the_collector_sections_reach_one_host_by_token_and_route_only_the_metrics_push",
+      "modules/egress-proxy/tests/collector-listener.tftest.hcl (admission with host set, admission with host null, refusal of a non-run.app host)"
+     ],
+     "mutations": [
+      "node reaches export_once: fails the release_step_patches test",
+      "node aliases the full spawn: fails it",
+      "drain: second POST to the traces URL; record_metrics counting traces; failure never counted; failure always counted: each fails metrics_only",
+      "node metrics_push.rs lookup admits any name: fails the lookup test; main.rs push binding renamed: fails the main.rs test",
+      "egress listener bound 0.0.0.0, route widened to a prefix, SNI a literal: each fails the collector egress test",
+      "substitution dropped; strip dropped: each fails the module test"
+     ],
+     "adr_draft": "wave1204-B130-adr-0121-amendment-node-and-openobserve.md rewritten: decision 3 is now that the guard is unchanged (metrics-only entry point), the queue question is out, decision 4 records the listener by token.",
+     "weak_spots": [
+      "the committed gitops manifests name the no-collector rendering; an environment that sets a collector publishes other bytes under another name and its manifest's -c argument must move in the same change (stated in the gitops test)",
+      "the node patch's own tests are mutation-verified on a clean worktree of the merged HEAD; the held patch is applied only at the release step",
+      "nothing has been shown to receive the node's series"
+     ]
+    },
+    "GCP-10060": {
+     "claim": "STILL-PARTIAL. Ordered in the release chain, with the forbidden-path reader.",
+     "built": [
+      "wave1210-release-step.md item 4: broker bake then broker dev patch; B80 ledgerd, B28 deploy image, B135 image-ledger; then the probe patch",
+      "the 10060 dev tfvars patch re-cut so it applies after the node-enable patch, and with a blank line so terraform fmt does not realign the next line",
+      "scripts/post-deploy/connectivity-probes.sh fails where a broker or ledger machine exists and no governed expect=unreachable test was read UNREACHABLE (decision 33.463); with no machine it prints a note",
+      "the NCC held patch re-cut onto the services variables the integration changed"
+     ],
+     "tests": [
+      "release_step_patches::the_probe_patch_applies_after_both_machines_patches_each_after_its_bake",
+      "post_deploy_scripts::the_connectivity_reader_fails_unless_a_governed_forbidden_path_was_read_where_a_machine_exists",
+      "post_deploy_scripts::the_machines_forbidden_path_tests_keep_their_destination_and_their_for_each",
+      "tests/connectivity-probes.tftest.hcl::the_probe_patch_alone_plans_no_governed_forbidden_path"
+     ],
+     "mutations": [
+      "the reader check flipped (-gt to -eq) and deleted: each fails the reader test",
+      "connectivity_forbidden_destination changed; the -to-internet for_each replaced by an empty map: each fails the destination test",
+      "a probe test given expect unreachable: the plan fails, but on the module's own advisory refusal in an earlier run, so the new plan-time run is a recording and was not itself the failing run"
+     ],
+     "weak_spots": [
+      "the reader requires a governed UNREACHABLE only where gcloud lists a broker or ledger machine, so it needs a live project to run; it was tested as text and by mutation, not executed",
+      "the plan-time run records absence; it does not prove a path closed"
+     ]
+    },
+    "gates": [
+     {
+      "run": "cargo fmt --all --check",
+      "result": "exit 0"
+     },
+     {
+      "run": "cargo clippy -p qip-acceptance -p qip-telemetry-drain --all-targets -- -D warnings",
+      "result": "Finished dev profile, no warnings"
+     },
+     {
+      "run": "clean worktree of HEAD with the node patch applied: clippy -D warnings, cargo test -p qip-edge-node -p qip-telemetry-drain",
+      "result": "fmt ok; clippy finished; every test result ok, metrics_push 5 passed, metrics_only 3 passed"
+     },
+     {
+      "run": "qip-acceptance: architecture / terraform_plan / infrastructure / gcp_placement / release_step_patches / post_deploy_scripts / egress / gitops / paper_boundary",
+      "result": "59 / 14 / 202 / 9 / 89 / 19 / 37 passed, 0 failed; gitops 65, paper_boundary 5 passed"
+     },
+     {
+      "run": "terraform fmt -check -recursive; terraform validate",
+      "result": "clean; Success! The configuration is valid."
+     },
+     {
+      "run": "module tests: egress-proxy, services, connectivity-tests",
+      "result": "7, 4, 10 passed"
+     },
+     {
+      "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     },
+     {
+      "run": "qip-acceptance manifest_wiring; root terraform test",
+      "result": "29 passed (758s); Success! 189 passed, 0 failed"
+     }
+    ],
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. No order path, risk limit or autonomy value was read or changed; nothing was enabled, applied or deployed."
+   },
+   "round_13": {
+    "rulings_received": "Round 12 merged as round 137; integration 6b3f1cd09 merged (fast-forward). Asks: make the 10060 reader a post-deploy check with UNMEASURED/REQUIRE (33.467) and claim the row; write the node's collector URL as a patch with a metric-arrival post-deploy check and claim the row. Then round 13's six rows after these two.",
+    "GCP-10060": {
+     "claim": "Build done. The forbidden-path reader reports UNMEASURED and exits 0 where no broker or ledger machine exists, and fails with REQUIRE_FORBIDDEN=1; with a machine and no governed UNREACHABLE read it fails in both modes.",
+     "tests": [
+      "post_deploy_scripts::the_connectivity_reader_says_unmeasured_without_machines_and_fails_when_required (runs the script against a stub gcloud)"
+     ],
+     "mutations": [
+      "strict branch removed; UNMEASURED turned into a failure: each fails the test, restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "owner applies the broker and ledgerd release acts, then the 10060 tfvars patch, then infra.yml plan/apply for dev (33.149)",
+      "run connectivity-probes.sh with REQUIRE_FORBIDDEN=1 only after the machines exist"
+     ],
+     "weak_spots": [
+      "the reader has been executed only against a stub gcloud, never a project"
+     ]
+    },
+    "GCP-8036": {
+     "claim": "Build done. The node's collector URL is a held patch ordered after node enable and the OpenObserve service, with a post-deploy check that a metric arrives.",
+     "built": [
+      "wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch: execution-node variable metrics_push (validated loopback endpoint and org), two node.env lines behind metrics_push != null on primary and standby, root passes the collector endpoint only where module.openobserve exists, module test metrics-push.tftest.hcl (5 runs), and the ADR 0156 5.4 guard amended in one place only",
+      "scripts/post-deploy/node-metrics-arrive.sh: reads qip_edge_work_passes_total from the collector; UNMEASURED on zero points, failure under REQUIRE_METRIC=1"
+     ],
+     "tests": [
+      "release_step_patches::the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignment",
+      "post_deploy_scripts::the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches",
+      "execution-node module suite in a clean tree with the patch applied: 89 passed",
+      "manifest_wiring the_otlp_exporter test passes with the patch and fails when the condition is changed or the URL is assigned in catalogue.tf"
+     ],
+     "mutations": [
+      "template lines removed; made unconditional; loopback validation widened; patch condition changed; guard hunk widened; metric check strict branch removed; count made always positive: each fails its test, restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "owner enables the OpenObserve service and the node",
+      "apply the node drain apps patch (33.333) and the node-collector-url-guard patch, reading the guard hunk first",
+      "run node-metrics-arrive.sh; REQUIRE_METRIC=1 once the node has run longer than a push interval"
+     ],
+     "weak_spots": [
+      "org is the fixed literal default in the root; another org needs a root variable (protected file)",
+      "the check was run only against stubs",
+      "nothing has been shown to receive a node's series"
+     ]
+    },
+    "gates": [
+     {
+      "run": "cargo fmt --all --check; clippy -p qip-acceptance --all-targets -D warnings",
+      "result": "fmt ok; no warnings"
+     },
+     {
+      "run": "qip-acceptance release_step_patches / post_deploy_scripts",
+      "result": "90 / 21 passed, 0 failed"
+     },
+     {
+      "run": "scratch tree with the patch applied: execution-node terraform test; terraform fmt/validate; manifest_wiring the_otlp_exporter",
+      "result": "89 passed; clean; valid; ok"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "nothing found"
+     }
+    ],
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. Nothing enabled, applied or deployed."
    }
   }
  ],

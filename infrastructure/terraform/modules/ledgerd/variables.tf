@@ -102,17 +102,6 @@ variable "archive_disk_size_gb" {
   }
 }
 
-variable "account_id" {
-  type        = string
-  description = "The ledger's book identifier (QIP_LEDGER_ACCOUNT_ID): an internal name such as `paper-book`, never a venue or bank account number."
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{0,62}$", var.account_id))
-    error_message = "account_id is an internal book name of lowercase letters, digits and '-', starting with a letter. A venue or bank account number does not belong in committed configuration."
-  }
-}
-
 variable "fabric_consumer_group" {
   type        = string
   description = "The event-fabric consumer group the ledger reads P1 outcomes as (QIP_LEDGER_FABRIC_CONSUMER_GROUP)."

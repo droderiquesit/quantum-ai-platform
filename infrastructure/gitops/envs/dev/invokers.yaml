@@ -39,6 +39,21 @@ spec:
 apiVersion: iam.cnrm.cloud.google.com/v1beta1
 kind: IAMPolicyMember
 metadata:
+  name: qip-dev-api-invoker-qip-dev-release-verify
+  annotations:
+    cnrm.cloud.google.com/deletion-policy: abandon
+    qip.algorik.ai/why: The release-standing check, a Kargo verification Job under Workload Identity, reads the API's release routes as this one named invoker (decision 33.413, release-verify.tf); catalogue.tf's api.invokers.
+spec:
+  member: serviceAccount:qip-dev-release-verify@algorik-qip-dev.iam.gserviceaccount.com
+  role: roles/run.invoker
+  resourceRef:
+    apiVersion: run.cnrm.cloud.google.com/v1beta1
+    kind: RunService
+    name: qip-dev-api
+---
+apiVersion: iam.cnrm.cloud.google.com/v1beta1
+kind: IAMPolicyMember
+metadata:
   name: qip-dev-portal-invoker-iap
   annotations:
     cnrm.cloud.google.com/deletion-policy: abandon

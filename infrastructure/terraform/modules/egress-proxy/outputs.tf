@@ -44,3 +44,13 @@ output "image" {
   description = "The Envoy image every rendering runs, by digest, in the environment's own registry."
   value       = local.image
 }
+
+output "bootstrap" {
+  description = <<-EOT
+    The rendered bootstrap: the committed file with the collector's host
+    substituted, or its two marked sections stripped when there is none
+    (decision 33.468). Every rendering, the node unit and the broker included,
+    runs this text and never the committed file, which carries a token.
+  EOT
+  value       = local.bootstrap
+}

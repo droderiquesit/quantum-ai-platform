@@ -1,0 +1,140 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs
+new file mode 100644
+index 0000000..738639d
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs
+@@ -0,0 +1,121 @@
++//! The release step's flip of the private build pool (R12-CICD-10045,
++//! R12-CICD-8008, R12-CICD-10160; decision 33.40).
++//!
++//! These read the tree the flip patch leaves. The flip turns the pool on in
++//! dev, the one environment that builds; it must not turn on private egress,
++//! which needs two remote repositories that nothing in this repository
++//! creates, and it must not reach any other environment.
++
++use qip_acceptance::{files_with_extension, read, repository_root};
++
++const POOL_LINE: &str = "cloud_build_private_pool_enabled";
++const EGRESS_LINE: &str = "cloud_build_private_pool_private_egress";
++
++/// The value a tfvars file gives `key`, on an uncommented line, or `None`.
++fn tfvars_value(text: &str, key: &str) -> Vec<String> {
++    text.lines()
++        .map(str::trim)
++        .filter(|line| !line.starts_with('#'))
++        .filter_map(|line| {
++            let (name, value) = line.split_once('=')?;
++            (name.trim() == key).then(|| {
++                value
++                    .split('#')
++                    .next()
++                    .unwrap_or_default()
++                    .trim()
++                    .to_string()
++            })
++        })
++        .collect()
++}
++
++/// Dev sets the pool on exactly once and no other environment sets it on.
++/// deploy.yml reads the same line from the build environment's file, so this
++/// is also the line that moves builds off the runner.
++///
++/// Mutation: set it in `test`, or leave dev false, or state it twice.
++#[test]
++fn the_flip_turns_the_pool_on_in_dev_alone() {
++    let dev = tfvars_value(
++        &read("infrastructure/environments/dev/terraform.tfvars"),
++        POOL_LINE,
++    );
++    assert_eq!(
++        dev,
++        ["true"],
++        "dev must state the pool once, and true, after the flip"
++    );
++    let environments = ["test", "stage", "prod"];
++    for environment in environments {
++        let text = read(&format!(
++            "infrastructure/environments/{environment}/terraform.tfvars"
++        ));
++        assert!(
++            !text.trim().is_empty(),
++            "premise: {environment}'s tfvars was read"
++        );
++        assert!(
++            tfvars_value(&text, POOL_LINE)
++                .iter()
++                .all(|value| value == "false"),
++            "{environment} turns the build pool on; only the build environment builds"
++        );
++    }
++    let deploy = read(".github/workflows/deploy.yml");
++    assert!(
++        deploy.contains("grep -E '^[[:space:]]*cloud_build_private_pool_enabled[[:space:]]*='"),
++        "premise: deploy.yml reads this very line from the build environment's tfvars"
++    );
++}
++
++/// The flip does not take the workers' addresses away. Private egress needs
++/// a Docker Hub remote and a crates.io remote that no file here creates and a
++/// build that reads from them; with neither, `no_external_ip` produces a pool
++/// that cannot build. No tfvars states the switch, so it stays at the root's
++/// default of false, and the module's own default is false too.
++///
++/// Mutation: state the egress switch true in dev, or default the module's
++/// `no_external_ip` to true.
++#[test]
++fn the_flip_leaves_private_egress_off_everywhere() {
++    let tfvars = files_with_extension("infrastructure/environments", "tfvars");
++    assert!(
++        tfvars.len() >= 4,
++        "premise: the walk saw every environment's tfvars, saw {}",
++        tfvars.len()
++    );
++    for file in tfvars {
++        let relative = file
++            .strip_prefix(repository_root())
++            .expect("under the root")
++            .to_string_lossy()
++            .into_owned();
++        assert!(
++            tfvars_value(&read(&relative), EGRESS_LINE)
++                .iter()
++                .all(|value| value == "false"),
++            "{relative} turns private egress on"
++        );
++    }
++    let root = read("infrastructure/terraform/build-pool.tf");
++    let declared = root
++        .split("variable \"cloud_build_private_pool_private_egress\" {")
++        .nth(1)
++        .expect("the root declares the private egress switch");
++    let block = &declared[..declared.find("\n}\n").expect("the block ends")];
++    assert!(
++        block.contains("default     = false"),
++        "the private egress switch no longer defaults to false"
++    );
++    let module = read("infrastructure/terraform/modules/build-pool/variables.tf");
++    let declared = module
++        .split("variable \"no_external_ip\" {")
++        .nth(1)
++        .expect("the module declares no_external_ip");
++    let block = &declared[..declared.find("\n}\n").expect("the block ends")];
++    assert!(
++        block.contains("default     = false"),
++        "the module's no_external_ip no longer defaults to false"
++    );
++}
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..a1c9d53 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -337,7 +337,7 @@ execution_nodes_enabled = false
+ # plan, applies, and only then does the next deploy run build in the pool;
+ # a deploy run before the apply would submit to a pool that does not exist
+ # and stop, naming it. Dev only: it is the one environment that builds.
+-cloud_build_private_pool_enabled = false
++cloud_build_private_pool_enabled = true
+ 
+ # The two service-account-key constraints are enforced on the platform folder
+ # this project lives in (ADR 0118, infrastructure/foundation); see the
