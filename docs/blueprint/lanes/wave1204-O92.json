@@ -65,6 +65,43 @@
       "release_step_acts": [
         "node scripts/game-day/node-independence.mjs --node <health url> once newyork-1 exists"
       ]
+    },
+    {
+      "id": "R12-SEC-9078",
+      "claim": "POST-DEPLOY-CHECK",
+      "reason": "The gateway post-deploy test now asserts from the recorded gcloud argv that the logging read carries --limit 1, --format value(jsonPayload.id) and a filter naming event=model_gateway_request, decision=forwarded, upstream_status=200 and service_name=fleet-gateway; each connectivity describe names its probe with --format value(reachabilityDetails.result); get-iam-policy carries --flatten, --filter and --format. The stub now honours the flags (raw whole policy with fleet-worker holding roles/monitoring.viewer unless all three IAM flags are present; log row and probe results only with --format), and five dropped-flag script copies are run and must exit 1. The script was not changed; no test proved it wrong. Only running the script against a deployed fleet remains, which a person does after the release acts.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs"
+      ],
+      "tests": [
+        "the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold: good-world argv carries every flag and filter term, stub honours flags, five dropped-flag script copies fail"
+      ],
+      "mutations": [
+        "drop --limit 1: the logging read lacks `--limit 1`",
+        "drop --format from the logging read: the good world must pass (script reports no forwarded 200 request)",
+        "drop --flatten: the good world must pass (FAIL: fleet-gateway does not hold roles/aiplatform.user)",
+        "drop --filter: the good world must pass (FAIL: fleet-gateway does not hold roles/aiplatform.user)",
+        "drop --format from get-iam-policy: the good world must pass (FAIL: fleet-gateway does not hold roles/aiplatform.user)",
+        "drop --format from a connectivity describe: the good world must pass (FAIL: fleet-egress-to-google-apis reads name: ...)",
+        "service_name=fleet-gateway -> other-gateway: the logging read lacks `resource.labels.service_name=fleet-gateway`",
+        "decision=forwarded -> refused: the logging read lacks `jsonPayload.decision=forwarded`",
+        "upstream_status=200 -> 201: the logging read lacks `jsonPayload.upstream_status=200`",
+        "test stub prints LOG_ROW regardless of --format: logging read without --format: must exit 1"
+      ],
+      "commands": [
+        "cargo test -p qip-acceptance --test post_deploy_scripts --no-fail-fast: test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "Run scripts/post-deploy/model-gateway.sh against the deployed fleet after the release acts.",
+      "waits_on": "Deployment of the gateway image, fleet root applied with gateway_enabled = true, and one packet run.",
+      "release_step_acts": [
+        "push gateway image by digest",
+        "apply fleet root with gateway_enabled = true",
+        "run one packet",
+        "run scripts/post-deploy/model-gateway.sh"
+      ]
     }
   ]
 }
