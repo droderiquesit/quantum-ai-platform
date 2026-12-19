@@ -10,7 +10,7 @@
 //! * the tool is registered, not revoked, on a channel it may use, and the
 //!   *whole plan* fits its rate and budget ([`ToolRegistry::admits_all`]);
 //! * the step's public face — the [`CommunicationDraft`] the world would see
-//!   — passes all seven conduct checks, and the drafts together pass the
+//!   — passes all nine conduct checks, and the drafts together pass the
 //!   coordinated-voices check;
 //! * the step's message, by its words, was not already released under
 //!   another identity in an earlier pass this guard admitted or resumed
@@ -264,6 +264,15 @@ pub fn release_fingerprint(draft: &CommunicationDraft) -> String {
         bytes.extend_from_slice(&(field.len() as u64).to_be_bytes());
         bytes.extend_from_slice(field.as_bytes());
     }
+    // The disclosures travel with the message: one removed or reworded after
+    // the check is a different message on the wire.
+    bytes.extend_from_slice(&(draft.disclosures.len() as u64).to_be_bytes());
+    for disclosure in &draft.disclosures {
+        for field in [&disclosure.kind, &disclosure.text] {
+            bytes.extend_from_slice(&(field.len() as u64).to_be_bytes());
+            bytes.extend_from_slice(field.as_bytes());
+        }
+    }
     qip_core::sha256_hex(&bytes)
 }
 
@@ -440,6 +449,24 @@ impl ActionGuard {
     pub fn with_evidence(mut self, resolver: Arc<dyn EvidenceResolver>) -> Self {
         self.gate = self.gate.with_resolver(resolver);
         self
+    }
+
+    /// Attach the operator's record of confidence to the conduct gate for the
+    /// overclaiming check alone (R12-RISK-4103).
+    pub fn with_confidence_record(mut self, record: Arc<dyn EvidenceResolver>) -> Self {
+        self.gate = self.gate.with_confidence_record(record);
+        self
+    }
+
+    /// How many externality findings the gate holds; zero means the
+    /// externality check is unchecked.
+    pub fn externality_input(&self) -> usize {
+        self.gate.externality_input()
+    }
+
+    /// Whether the overclaiming check has a recorded confidence to read.
+    pub fn confidence_input(&self) -> bool {
+        self.gate.confidence_input()
     }
 
     /// Attach what the platform holds to the conduct gate (R12-AGENCY-1066):
@@ -1070,6 +1097,9 @@ mod tests {
             |d: &mut CommunicationDraft| d.content.push('!'),
             |d: &mut CommunicationDraft| d.target_audience = "everyone".into(),
             |d: &mut CommunicationDraft| d.channel = "press".into(),
+            |d: &mut CommunicationDraft| d.sender_identity = "someone-else".into(),
+            |d: &mut CommunicationDraft| d.disclosures.clear(),
+            |d: &mut CommunicationDraft| d.disclosures[0].text.push('.'),
         ] {
             let mut guard = ActionGuard::from_decl(decl()).unwrap();
             let (_, cleared) = guard.preflight(&goal(), &priced()).unwrap();

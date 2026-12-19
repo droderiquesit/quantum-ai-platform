@@ -1574,3 +1574,46 @@ until step 2 and an apply.
 
 Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
 --project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
+
+## R12-SEC-9078: the model gateway service (decision 33.270, lane B83)
+
+Nothing here is applied, built or deployed by a lane. It is the person's
+sequence, and each step is theirs.
+
+1. **Number the ADR.** `docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md`
+   is unnumbered; the orchestrator claims its number in the shared index
+   first (33.287).
+2. **Build and push the gateway image, pinned by digest.**
+   `podman build -f infrastructure/fleet/gateway/Dockerfile -t fleet-gateway scripts/`,
+   push to the fleet repository (`fleet`, immutable tags), and read the digest
+   the registry reports. A tag is never the reference.
+3. **Apply the fleet root with the plan shown.** Set `gateway_image` to that
+   digest and `gateway_enabled = true` in the fleet root's variables, then
+   `terraform plan` and show it. The plan must add `fleet-gateway`, its
+   `roles/aiplatform.user` binding, the Cloud Run service, the worker's
+   `roles/run.invoker` on that service, and the private `run.app.` zone, and
+   it must **remove** the worker's `roles/aiplatform.user`. A plan that does
+   not remove it is not this change. `worker_may_call_models = false` remains
+   the harder stop.
+4. **Run one packet** with the gateway enabled (the Job now carries
+   `FLEET_MODEL_GATEWAY_URL`), at the ceilings ADR 0102 states.
+5. **Run the post-deploy check.**
+   `PROJECT=<project> REGION=<region> scripts/post-deploy/model-gateway.sh`.
+   Read-only: it reads the gateway's audit log for a forwarded 200, the two
+   connectivity tests, and the project IAM policy for who holds
+   `roles/aiplatform.user`. `qip-acceptance`'s `post_deploy_scripts` suite pins
+   what it reads.
+
+Cost ceiling (33.270): inside ADR 0102's USD 5/day non-model reserve
+(USD 150/month); the gateway scales to zero with no minimum instances. To be
+priced in the deploy brief.
+
+### R12-RISK-4103: the deep brain's ambient door (decision 33.406)
+
+`docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch`
+changes `backend/crates/apps/qip-deepbrain/src/ambient_agency.rs` only
+(33.333): the door opens on `IntakeConfig::committed` and logs each absent
+input at start-up. Apply with `git apply` after `git apply --check`; it was
+proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
+scratch worktree (281 and 11 passed, 0 failed). It has no ordering constraint
+against the other patches in this document.

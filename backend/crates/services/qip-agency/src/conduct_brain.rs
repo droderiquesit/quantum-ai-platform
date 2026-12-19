@@ -1,5 +1,5 @@
 //! Communications & Conduct Brain: gates every external intervention through
-//! seven checks, and a set of interventions through one more.
+//! nine checks, and a set of interventions through one more.
 //!
 //! AGENCY-037, R12-AGENCY-1056..1069. Every proposed external communication —
 //! and [`crate::engine::execute`] treats every adapter call as one, because
@@ -170,6 +170,57 @@ impl EvidenceManifest {
 impl EvidenceResolver for EvidenceManifest {
     fn resolve(&self, evidence_id: &str) -> Option<ResolvedEvidence> {
         self.records.get(evidence_id).cloned()
+    }
+}
+
+/// The operator's record of the most confidence a piece of evidence may be
+/// cited at (R12-RISK-4103, decision 33.405/33.406): a map from the id a
+/// citation names to basis points, `0..=10000`. It is an
+/// [`EvidenceResolver`] that answers only the confidence, for the overclaiming
+/// check alone, because a door whose evidence ids are a detector's own labels
+/// has no statement or source for factual support and provenance to compare.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ConfidenceRecord {
+    records: BTreeMap<String, i64>,
+}
+
+impl ConfidenceRecord {
+    /// Refuses a blank id and a value outside `0..=10000`: refused, not
+    /// clamped.
+    pub fn new(records: BTreeMap<String, i64>) -> Result<Self, Error> {
+        for (id, bps) in &records {
+            if id.trim().is_empty() {
+                return Err(Error::invalid(
+                    "a recorded confidence names no evidence id; a record that names nothing \
+                     guards nothing",
+                ));
+            }
+            if !(0..=10_000).contains(bps) {
+                return Err(Error::invalid(format!(
+                    "evidence `{id}` records confidence {bps} bps, outside 0..=10000; refused, \
+                     not clamped"
+                )));
+            }
+        }
+        Ok(Self { records })
+    }
+
+    pub fn len(&self) -> usize {
+        self.records.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.records.is_empty()
+    }
+}
+
+impl EvidenceResolver for ConfidenceRecord {
+    fn resolve(&self, evidence_id: &str) -> Option<ResolvedEvidence> {
+        self.records.get(evidence_id).map(|bps| ResolvedEvidence {
+            source_id: String::new(),
+            statement_fingerprint: String::new(),
+            confidence_bps: Some(*bps),
+        })
     }
 }
 
@@ -408,7 +459,7 @@ impl ConductRule {
     }
 }
 
-/// The seven per-draft checks and the one across drafts, each a pure
+/// The nine per-draft checks and the one across drafts, each a pure
 /// function of what it is given.
 pub mod checks {
     use super::*;
@@ -916,6 +967,9 @@ pub struct ConductGate {
     holdings: Option<Arc<dyn HoldingsResolver>>,
     /// R12-RISK-4103: what the operator recorded as externalities.
     externality_findings: Vec<ExternalityFinding>,
+    /// R12-RISK-4103: the operator's record of recorded confidence, read by
+    /// the overclaiming check alone; falls back to `resolver`.
+    confidence_record: Option<Arc<dyn EvidenceResolver>>,
 }
 
 impl ConductGate {
@@ -976,6 +1030,7 @@ impl ConductGate {
             resolver: None,
             holdings: None,
             externality_findings: Vec::new(),
+            confidence_record: None,
         })
     }
 
@@ -1008,6 +1063,20 @@ impl ConductGate {
         }
         self.externality_findings = findings;
         Ok(self)
+    }
+
+    /// Attach the operator's record of confidence for the overclaiming check
+    /// alone (R12-RISK-4103). Unlike [`Self::with_resolver`] it does not make
+    /// factual support and provenance demand a claim and a source.
+    pub fn with_confidence_record(mut self, record: Arc<dyn EvidenceResolver>) -> Self {
+        self.confidence_record = Some(record);
+        self
+    }
+
+    /// Whether the overclaiming check has a recorded confidence to read, from
+    /// either the confidence record or the evidence resolver.
+    pub fn confidence_input(&self) -> bool {
+        self.confidence_record.is_some() || self.resolver.is_some()
     }
 
     /// How many externality findings the gate holds. Zero means the
@@ -1049,7 +1118,7 @@ impl ConductGate {
         &self.conduct_rules
     }
 
-    /// Run all seven checks on a draft communication.
+    /// Run the nine per-draft checks on a draft communication.
     /// Returns all results; draft passes if all checks pass.
     pub fn evaluate(&self, draft: &CommunicationDraft) -> Vec<CheckResult> {
         vec![
@@ -1068,12 +1137,17 @@ impl ConductGate {
             checks::check_audience_permissions(draft, &self.channel_policies),
             checks::check_jurisdiction(draft, &self.permitted_jurisdictions),
             checks::check_market_conduct(draft, &self.conduct_rules),
-            checks::check_overclaiming(draft, self.resolver.as_deref()),
+            checks::check_overclaiming(
+                draft,
+                self.confidence_record
+                    .as_deref()
+                    .or(self.resolver.as_deref()),
+            ),
             checks::check_externality(draft, &self.externality_findings),
         ]
     }
 
-    /// Check if a draft passes all seven checks.
+    /// Check if a draft passes all nine per-draft checks.
     pub fn can_release(&self, draft: &CommunicationDraft) -> bool {
         self.evaluate(draft).iter().all(|r| r.passed)
     }
@@ -1093,7 +1167,7 @@ impl ConductGate {
     }
 
     /// Every failure across a set of drafts released together: each draft's
-    /// own seven, tagged with its id, then the cross-draft check. Empty means
+    /// own nine, tagged with its id, then the cross-draft check. Empty means
     /// the whole set may be released.
     pub fn campaign_failures(&self, drafts: &[&CommunicationDraft]) -> Vec<(String, CheckResult)> {
         self.campaign_results(drafts)
@@ -1103,7 +1177,7 @@ impl ConductGate {
     }
 
     /// Every result across a set of drafts released together, passed and
-    /// failed: each draft's own seven, tagged with its id, then the
+    /// failed: each draft's own nine, tagged with its id, then the
     /// cross-draft check under `*`. [`Self::campaign_failures`] is this,
     /// filtered; the guard reads it whole, because a dimension that passed
     /// is a channel-health fact too (R12-OBS-7132).

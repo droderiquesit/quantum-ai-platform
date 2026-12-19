@@ -275,6 +275,8 @@ fn compliant_draft_passes_all_seven_checks() {
         "audience_permissions",
         "jurisdiction",
         "market_conduct",
+        "overclaiming",
+        "externality",
     ] {
         assert!(
             names.contains(&original),
@@ -776,4 +778,50 @@ fn externality_findings_refuse_a_named_subject_without_the_disclosure_and_state_
             .with_externality_findings(vec![finding("ACME"), finding("acme")])
             .is_err()
     );
+}
+
+#[test]
+fn a_finding_subject_matches_as_whole_words_whatever_its_case_and_punctuation() {
+    let finding = |subject: &str| ExternalityFinding {
+        subject: subject.into(),
+        externality: "e".into(),
+        reason: "r".into(),
+    };
+    let gate = |subject: &str| {
+        basic_gate()
+            .with_externality_findings(vec![finding(subject)])
+            .unwrap()
+    };
+    let say = |content: &str| {
+        let mut d = compliant_draft();
+        d.content = content.to_string();
+        d
+    };
+    // Empty and whitespace-only subjects name nothing and are refused.
+    for blank in ["", " ", "\t\n", "..."] {
+        assert!(
+            basic_gate()
+                .with_externality_findings(vec![finding(blank)])
+                .is_err(),
+            "{blank:?} names nothing"
+        );
+    }
+    let acme = gate("ACME Corp");
+    for (content, named) in [
+        ("Earnings at ACME Corp are stable", true),
+        ("earnings at acme corp are stable", true),
+        ("Earnings at ACME-Corp, are stable", true),
+        ("Earnings at (ACME Corp).", true),
+        ("Earnings at ACME   Corp are stable", true),
+        ("Earnings at ACME Corporation are stable", false),
+        ("Earnings at SuperACME Corp are stable", false),
+        ("Earnings at ACME are stable", false),
+    ] {
+        let failed = acme.failures(&say(content));
+        assert_eq!(
+            failed.iter().any(|f| f.check_name == "externality"),
+            named,
+            "{content:?}: {failed:?}"
+        );
+    }
 }
