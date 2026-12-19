@@ -97,6 +97,19 @@ pub const LEDGER_OPERATION_RECORDED: TopicBinding = TopicBinding {
     qos_class: QosClass::P1Outcomes,
 };
 
+/// The same topic and body as [`LEDGER_OPERATION_RECORDED`], bound to the P2
+/// class the desk-operations stream carries (R12-LEDGER-5018, decision 33.473).
+/// A topic is bound to one class per reading: an envelope opened under a stream
+/// of another class than its binding's is refused, so the operation that rides
+/// the P1 outcomes stream and the one that rides this P2 stream are opened
+/// under their own constants and a stream of the wrong class refuses both.
+/// Not in [`ALL`].
+pub const DESK_OPERATION_RECORDED: TopicBinding = TopicBinding {
+    topic: Topic::LedgerOperationRecorded,
+    schema_version: 1,
+    qos_class: QosClass::P2MarketJournal,
+};
+
 /// ADR 0100 §5's P1 row: "`ChainSpan` continuity records."
 pub const REFLEX_CHAIN_SPAN: TopicBinding = TopicBinding {
     topic: Topic::ReflexChainSpan,

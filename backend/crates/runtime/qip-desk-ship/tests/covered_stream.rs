@@ -102,7 +102,7 @@ fn build_at(url: &str, chain: &str, catalogue: Option<&str>) -> qip_core::error:
             "QIP_FABRIC_URL" => Some(url.clone()),
             "QIP_FABRIC_TOKEN" => Some(TOKEN.to_string()),
             "QIP_TLS_MODE" => Some("plaintext".to_string()),
-            "QIP_DESK_SHIP_CATALOGUE" => catalogue_path.clone(),
+            "QIP_DESK_SHIP_CATALOGUE_PATH" => catalogue_path.clone(),
             _ => None,
         }
     };
@@ -137,7 +137,7 @@ fn build_refuses_a_shipper_its_catalogue_does_not_cover_and_starts_one_it_does()
         let refusal = build_with("desk-deep", unnamed)
             .expect_err("a shipper with a fabric URL and no catalogue started");
         assert!(
-            refusal.message().contains("QIP_DESK_SHIP_CATALOGUE"),
+            refusal.message().contains("QIP_DESK_SHIP_CATALOGUE_PATH"),
             "{}",
             refusal.message()
         );

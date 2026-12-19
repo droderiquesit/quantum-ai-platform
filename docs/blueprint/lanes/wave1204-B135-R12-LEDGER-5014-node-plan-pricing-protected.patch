@@ -1,0 +1,35 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 04649c7f..f72872c0 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -276,8 +276,14 @@ execution_nodes = {
+     # placeholder is not a decimal, so execution-nodes-enabled.tf refuses the
+     # plan until it is replaced.
+     region_allocation  = "OWNER-FILLS-a-positive-decimal"
+-    default_pricing    = ""
+-    strategy_plan_path = ""
++    # Decisions 33.191, 33.203 and 33.487: the committed paper plan (one
++    # instrument, simulated venue only, shadow mode), written to the path
++    # below at boot, priced marketable so the one fill the lineage check needs
++    # does not wait on a resting order. The venue is simulated; no live-class
++    # venue can be named.
++    default_pricing      = "marketable"
++    strategy_plan_path   = "/etc/qip/strategy-plan.json"
++    strategy_plan_source = "backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json"
+     # §31.1. Empty is every venue in the node's own region, which is the only
+     # state any node has run in. A path here declares which venues are abroad
+     # and the band this region mirrors each instrument under; it cannot widen
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b7..95e87a0e 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -348,6 +348,9 @@ variable "execution_nodes" {
+     # module validates both.
+     default_pricing    = optional(string, "")
+     strategy_plan_path = optional(string, "")
++    # A file in this repository whose bytes are written to `strategy_plan_path`
++    # on the node at boot (decisions 33.203, 33.487). Empty writes nothing.
++    strategy_plan_source = optional(string, "")
+     # Which of this node's venues are abroad, and under what discipline this
+     # region mirrors each instrument (§31.1). Empty is every venue at home,
+     # which is what every node has run as and what a node naming no file runs

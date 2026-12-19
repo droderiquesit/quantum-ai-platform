@@ -25,7 +25,7 @@ fn build(deployment: Deployment, url: &str, mode: Option<&str>) -> qip_core::err
         match name {
             "QIP_FABRIC_URL" => Some(url.clone()),
             "QIP_FABRIC_TOKEN" => Some(TOKEN.to_string()),
-            "QIP_DESK_SHIP_CATALOGUE" => Some(catalogue.clone()),
+            "QIP_DESK_SHIP_CATALOGUE_PATH" => Some(catalogue.clone()),
             "QIP_TLS_MODE" => mode.clone(),
             _ => None,
         }

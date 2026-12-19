@@ -190,6 +190,22 @@ pub fn p1_batch(records: Vec<Record>) -> Result<Batch> {
     .map(|batch| batch.with_provenance(qip_events::event_fabric::codec::Provenance::Desk))
 }
 
+/// A P2 batch of ledger-operation `records` bound for the desk-operations
+/// stream (R12-LEDGER-5018, decision 33.473), stamped as [`p1_batch`] stamps its
+/// own but with the P2 class's schema id: the broker registers one id per
+/// declared stream and refuses a batch naming any other (FABRIC-024), so a P1
+/// batch sent to this stream would be refused whole.
+pub fn operations_batch(records: Vec<Record>) -> Result<Batch> {
+    Batch::new(
+        MessageType::Data,
+        QosClass::P2MarketJournal.batch_schema_id(),
+        BATCH_SCHEMA_VERSION,
+        PayloadCodec::CanonicalJson,
+        records,
+    )
+    .map(|batch| batch.with_provenance(qip_events::event_fabric::codec::Provenance::Desk))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,5 +291,21 @@ mod tests {
         let mut outcomes = outcome(&["o1"]);
         outcomes[0].record.journal_sequence = 9;
         assert!(fabric_record(&outcomes[0]).is_err());
+    }
+
+    /// The operations batch carries the P2 schema id the broker registers for
+    /// the desk-operations stream, and the desk's provenance; the P1 batch
+    /// carries the P1 id. Mutation: build the operations batch with the P1
+    /// class and the first assertion fails.
+    #[test]
+    fn an_operations_batch_names_the_p2_class_and_a_fills_batch_the_p1() {
+        // Batch construction does not look at the topic, so one record serves.
+        let records = fabric_records(&outcome(&["o1"])).expect("a record builds");
+        let ops = operations_batch(records.clone()).expect("a batch builds");
+        let fills = p1_batch(records).expect("a batch builds");
+        assert_eq!(ops.schema_id, QosClass::P2MarketJournal.batch_schema_id());
+        assert_eq!(fills.schema_id, QosClass::P1Outcomes.batch_schema_id());
+        assert_ne!(ops.schema_id, fills.schema_id);
+        assert_eq!(ops.provenance, fills.provenance);
     }
 }

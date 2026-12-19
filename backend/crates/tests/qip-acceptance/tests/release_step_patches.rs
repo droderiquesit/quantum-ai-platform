@@ -9502,6 +9502,93 @@ fn the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applie
     );
 }
 
+/// R12-LEDGER-5018 (decision 33.473): the ledger's second-stream consumer
+/// applies after the six ledger apps patches, in the register order, and
+/// leaves a config that reads the operations stream as a pair, a worker set
+/// opened as the P2 class, and the chain test that follows a funding from the
+/// shipper to the ledger's books.
+///
+/// Mutation: drop B27 from the sequence and the patch no longer applies (its
+/// hunks are written on the tree B27 leaves); remove the test file from the
+/// patch and the last assertion fails.
+#[test]
+fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_register_order() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+        "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
+    ]);
+    let config = release.read("backend/crates/apps/qip-ledgerd/src/config.rs");
+    assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_STREAM"));
+    assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS"));
+    let consumer = release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs");
+    assert!(consumer.contains("OPERATIONS_BINDINGS") && consumer.contains("fn with_class"));
+    let lib = release.read("backend/crates/apps/qip-ledgerd/src/lib.rs");
+    assert!(
+        lib.contains(".with_class(qip_events::event_fabric::policy::QosClass::P2MarketJournal)")
+    );
+    assert!(
+        release
+            .read("backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs")
+            .contains("fn the_desks_funding_rides_the_operations_stream_and_the_ledger_books_it_from_there"),
+        "the patch lost the chain test that follows a funding to the ledger's books"
+    );
+}
+
+/// R12-LEDGER-5014, decisions 33.191, 33.203 and 33.487: after the node-enable
+/// patch, the node patch gives dev's node the committed paper plan and
+/// `marketable` pricing, the plan file it names is the committed one, and that
+/// plan loads through the node's own parser as one strategy on one subject.
+/// Without them the node deploys no strategy, places nothing, and the lineage
+/// check has nothing to read (reader r105).
+///
+/// Mutation: set `default_pricing` back to "" in the patch and the pricing
+/// assertion fails; point `strategy_plan_source` at a file that does not exist
+/// and the source assertion fails; give the plan a second strategy and the
+/// loads-as-one assertion fails.
+#[test]
+fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let value = |name: &str| -> String {
+        dev.lines()
+            .find_map(|line| {
+                let line = line.trim_start();
+                let rest = line.strip_prefix(name)?;
+                let rest = rest.trim_start().strip_prefix('=')?;
+                Some(rest.trim().trim_matches('"').to_string())
+            })
+            .unwrap_or_else(|| panic!("dev's tfvars sets no {name}"))
+    };
+    assert_eq!(value("default_pricing"), "marketable");
+    let path = value("strategy_plan_path");
+    assert!(
+        path.starts_with('/') && path.ends_with(".json"),
+        "the node reads its plan from {path}"
+    );
+    let source = value("strategy_plan_source");
+    let bytes = release.read(&source);
+    let plan = qip_edge_node::strategies::StrategyPlan::from_bytes(bytes.as_bytes())
+        .unwrap_or_else(|error| panic!("the committed plan does not load: {error:?}"));
+    assert_eq!(
+        plan.strategies.len(),
+        1,
+        "the paper plan is one strategy (decision 33.191)"
+    );
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables.contains("strategy_plan_source = optional(string, \"\")"),
+        "the root accepts no source attribute for the plan"
+    );
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,
@@ -10671,7 +10758,24 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
     const ROLE_MODEL: &str =
         "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
-    let release = Scratch::applying(&[LANE_MANIFEST, ROLE_MODEL]);
+    // The patch changes `agent-boundary.yml` and is on the workflow sequence
+    // right after the credential-workflows patch, so the chain is the sequence
+    // through it: every patch that edits the guard's test file before it.
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == ROLE_MODEL)
+        .expect("the role-and-model patch is on the workflow sequence");
+    assert!(
+        sequence
+            .iter()
+            .position(|patch| patch == LANE_MANIFEST)
+            .unwrap()
+            < at,
+        "the lane-manifest patch is listed after the role-and-model patch"
+    );
+    let chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    let release = Scratch::applying(&chain);
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
         guard.contains("carry no Agent-Role trailer")
@@ -10706,6 +10810,15 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         model("security-engineer"),
         reviewer,
         "the two reviewing roles pin different models"
+    );
+    // The pull-request guard's workflow gives the guard the definitions: the
+    // checkout and the flag (`agent_boundary_agents` holds this on the applied
+    // tree; here the chain leaves both).
+    let boundary = release.read(".github/workflows/agent-boundary.yml");
+    assert!(
+        boundary.contains("            .claude/agents\n")
+            && boundary.contains("--agents .claude/agents"),
+        "the chain leaves agent-boundary.yml without the definitions or the flag"
     );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");
@@ -10954,6 +11067,56 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
             "harness lacks {run}"
         );
     }
+}
+
+/// R12-SEC-10157: the sandbox workflow the release leaves passes the guard's own
+/// sandbox rule. The compromise-drill patch moved the lane's confinement into
+/// `as-lane.sh` and left `agent-sandbox.yml` without the `--no-new-privs` and
+/// `--regid` lines the rule reads, so the guard's test of the committed sandbox
+/// workflow went red on a landed tree, with nothing here to say so. The chain
+/// is the workflow sequence up to the drill patch, the held crate that creates
+/// the wrapper, and the drill patch; the rule is the guard's own
+/// (`judgeSandboxWorkflow`), run by node on the workflow the chain leaves.
+///
+/// Mutation: in the drill patch, drop `--no-new-privs` from the exported
+/// `AS_LANE_CONFINEMENT`; or drop the `lane_gid` assignment (and with it the
+/// `--regid=$lane_gid` text). Each makes the rule report a problem.
+#[test]
+fn the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule() {
+    const HELD: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch";
+    const DRILL: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch";
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == DRILL)
+        .expect("the drill patch is on the workflow sequence");
+    let mut chain: Vec<&str> = sequence[..at].iter().map(String::as_str).collect();
+    chain.push(HELD);
+    chain.push(DRILL);
+    let release = Scratch::applying(&chain);
+    let workflow = release.dir.join(".github/workflows/agent-sandbox.yml");
+    assert!(
+        workflow.is_file(),
+        "premise: the chain leaves agent-sandbox.yml"
+    );
+    let guard = repository_root().join("scripts/agent-guard.mjs");
+    // The guard's own command for the rule: `sandbox <workflow>` exits 0 when the
+    // workflow passes and prints each problem otherwise.
+    let out = std::process::Command::new("node")
+        .arg(&guard)
+        .arg("sandbox")
+        .arg(&workflow)
+        .output()
+        .expect("node runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success(),
+        "the sandbox workflow the release leaves fails the guard's sandbox rule: {said}"
+    );
 }
 
 // --- Lane B25's qip-api patches (R12-LEDGER-5010, R12-GOV-6125, R12-RISK-4116,

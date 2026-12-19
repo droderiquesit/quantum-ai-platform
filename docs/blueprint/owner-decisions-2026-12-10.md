@@ -4512,3 +4512,100 @@ reviewer refused.
     down. Their queues stay in their lane files for the next slot.
 
   Review: none needed. Rows: none.
+
+- **33.497** The lineage check that 33.487 describes exits 3 only when the
+  node has raised at least one signal. It reads the node's own `/metrics`
+  over IAP SSH and sums `qip_edge_signals_raised_total` across its kinds.
+  - A node that raised no signal had nothing to trade on. Nothing it placed
+    has lineage to trace, so a missing lineage there is not a defect. The
+    check reports UNMEASURED and exits 0.
+  - A node that raised a signal and left no lineage is the failure the check
+    exists for. That case exits 3.
+  - Copying the node's environment is not the input. It shows the
+    configuration, not that a plan met a market.
+  - An unreadable `/metrics` is also UNMEASURED, never exit 3. A check that
+    fails on its own blindness reads as a finding about the node.
+
+  Review: none needed. Rows: R12-LEDGER-5014.
+
+- **33.498** The committed paper plan for R12-LEDGER-5014 is the slice
+  fixture `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`.
+  It has one strategy, the microprice rule and no inline model.
+  - The plan 33.191 describes, with an inline model, belongs to
+    R12-MODEL-9009 and is not written yet. When that row lands it, the
+    node-plan patch changes one path.
+  - 5014 asks for a committed plan that fills on the simulated venue under
+    marketable pricing. The fixture does that, and
+    `the_committed_plan_under_marketable_pricing_fills_on_the_simulated_feed`
+    proves it from disk.
+
+  Review: none needed. Rows: R12-LEDGER-5014, R12-MODEL-9009.
+
+- **33.499** The R12-FABRIC-8092 archive probe writes one record to
+  `telemetry.local` (P4, derived state). The producer id is `<cell>-probe`
+  and the payload is marked as a probe. This is lane B130's option 1.
+  - The first three streams feed the system of record, the point-in-time
+    journal and `reflex.fabric_gap`. A probe there would be a false fact in
+    the record. P4 holds derived state, which can be rebuilt.
+  - If P4 segments are not archived, the probe cannot find an object there.
+    The lane then drafts a dedicated probe stream with a short seal age, and
+    its topic, as an ADR draft. The orchestrator numbers the ADR. The lane
+    does not write the probe to P2.
+  - The check polls up to a bound it states, for the segment to seal. After
+    the bound it reports UNMEASURED. It never hangs.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.500** The NCC spokes patch is split in two, after reader r106.
+  - The star patch carries the engineering centre, the service edge and the
+    data edge. Each of those networks exists, so it is releasable now and
+    checked alone. `ncc-hubs.sh` accepts a star-only deployment under
+    `REQUIRE_NCC=1`.
+  - The latency patch carries the region spokes. It is ordered after a held
+    second-region fabric patch, which creates `<project>-us-central1`, its
+    `qip-dev-fabric` network and the `10.1.36.0/24` control-fabric subnet
+    (33.488).
+  - The root plan refuses a latency spoke whose region declares no fabric
+    subnet. A spoke that points at a missing network then fails at plan,
+    not at apply.
+  - A guard test refuses any spoke that exports `10.0.36.0/28`, the dev GKE
+    master range, as 33.488 requires.
+  - The B23 broker dev patch, which creates the control-fabric zone, is
+    listed before the spokes in release-step item 5.
+  - Creating the second-region project is a release act for the owner. The
+    patch that does it is build work.
+
+  Review: none needed. Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058.
+
+- **33.501** SRV discovery for a Reflex node resolves to an address the node
+  can reach. The resolver line names its port. Both points come from reader
+  r106.
+  - The template writes `QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53`.
+    `FabricDiscovery::read` stays strict and does not default a port.
+    Refusing a guess is the rule. The fault was the rendered value, not the
+    parser.
+  - A Rust test feeds the four rendered values into `FabricDiscovery::read`
+    and requires success. Dropping the port must fail it.
+  - The broker's records for the zone a Reflex node resolves carry the
+    broker's Reflex addresses. That zone is visible only on the Reflex
+    network. The fabric-network zone keeps the fabric addresses.
+  - A Terraform test holds that the A record the node's zone returns equals
+    the address in `local.fabric_url`.
+  - A post-deploy check reads the node's `qip_fabric_address_source` gauge
+    and requires `source=srv`. It reports UNMEASURED before a node runs.
+
+  Review: none needed. Rows: R12-FABRIC-10016.
+
+- **33.502** Lane B25 keeps running for reader r107's build work. The lane
+  cap of 33.496 rises from three to four while that work lasts.
+  - On 2026-12-13 the owner said to run until the limit itself stops work.
+    The three-lane cap is the orchestrator's own pacing rule, not the
+    owner's, so it gives way when a lane holds the rows nearest to
+    ready-to-release.
+  - B25 holds four rows that readers have now read twice: R12-RISK-4116,
+    R12-EXEC-1169, R12-RISK-4112 and R12-RISK-4114. Each refutation names
+    one small, concrete item.
+  - B83 and B133 still stand down after their current item. B25 stands down
+    once r107's items report.
+
+  Review: none needed. Rows: none.

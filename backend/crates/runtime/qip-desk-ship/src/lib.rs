@@ -73,7 +73,7 @@ use qip_events::event_fabric::codec::{Batch, Record};
 use qip_events::event_fabric::envelope::{FabricContext, FabricEnvelope};
 use qip_events::event_fabric::policy::QosClass;
 use qip_kernel::Platform;
-use qip_kernel::desk_fabric::{fabric_record, p1_batch};
+use qip_kernel::desk_fabric::{fabric_record, operations_batch, p1_batch};
 use qip_kernel::desk_ledger::DeskOutcome;
 use qip_observability::metrics::{Metrics, labels, names};
 use qip_transport::breaker::BreakerPolicy;
@@ -103,7 +103,7 @@ pub const FABRIC_PARTITION_VARIABLE: &str = "QIP_FABRIC_PARTITION";
 /// the stream it ships to ([`refuse_uncovered_stream`]). A shipper bound to a
 /// stream its grant does not cover is refused by the broker batch by batch
 /// while the link looks up, so the refusal belongs at start.
-pub const CATALOGUE_VARIABLE: &str = "QIP_DESK_SHIP_CATALOGUE";
+pub const CATALOGUE_VARIABLE: &str = "QIP_DESK_SHIP_CATALOGUE_PATH";
 
 /// The fast brain's producer id, which is its desk chain: one desk, one id. A
 /// second process starting against the same partition under the same id
@@ -175,6 +175,9 @@ pub struct ShipSettings {
     pub url: String,
     pub partition: u32,
     token: BearerToken,
+    /// The same token read a second time, for the operations producer's own
+    /// transport: a [`BearerToken`] is deliberately not `Clone`.
+    operations_token: BearerToken,
 }
 
 impl ShipSettings {
@@ -197,19 +200,24 @@ impl ShipSettings {
             })?,
             None => 0,
         };
-        let token = BearerToken::resolve(
-            FABRIC_TOKEN_VARIABLE,
-            lookup(FABRIC_TOKEN_VARIABLE),
-            lookup(&format!(
-                "{FABRIC_TOKEN_VARIABLE}{}",
-                qip_core::secret::FILE_SUFFIX
-            )),
-        )
-        .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+        let resolve = || {
+            BearerToken::resolve(
+                FABRIC_TOKEN_VARIABLE,
+                lookup(FABRIC_TOKEN_VARIABLE),
+                lookup(&format!(
+                    "{FABRIC_TOKEN_VARIABLE}{}",
+                    qip_core::secret::FILE_SUFFIX
+                )),
+            )
+            .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))
+        };
+        let token = resolve()?;
+        let operations_token = resolve()?;
         Ok(Self {
             url: url.to_string(),
             partition,
             token,
+            operations_token,
         })
     }
 
@@ -248,6 +256,25 @@ impl ShipSettings {
         link: &LinkSecurity,
         catalogue: Option<&Catalogue>,
     ) -> Result<DeskShipper> {
+        self.shipper_checked_for(chain, clock, link, catalogue, None)
+    }
+
+    /// [`Self::shipper_checked`] for the service `workload` names
+    /// (`qip-fastbrain`): when `catalogue` declares the desk-operations stream
+    /// the desk's ledger operations leave the outcomes stream for it, on a
+    /// producer of their own, and the shipper refuses to start unless the
+    /// catalogue grants `desk-operations-<service>` produce on that stream
+    /// (decisions 33.473 and 33.476). A catalogue that does not declare the
+    /// stream leaves the operations where they were, which is what every
+    /// environment does while the flag is off.
+    pub fn shipper_checked_for(
+        self,
+        chain: &str,
+        clock: Arc<dyn Clock>,
+        link: &LinkSecurity,
+        catalogue: Option<&Catalogue>,
+        workload: Option<&str>,
+    ) -> Result<DeskShipper> {
         qip_kernel::desk_ledger::validate_chain(chain)?;
         let scheme = format!("{}://", link.scheme());
         let Some(authority) = self.url.strip_prefix(&scheme) else {
@@ -270,24 +297,70 @@ impl ShipSettings {
             ack_profile: class.ack_floor(),
             retry_policy: RetryPolicy::default(),
             breaker_policy: BreakerPolicy::default(),
-            clock,
+            clock: Arc::clone(&clock),
             sleeper: Arc::new(ThreadSleeper),
             retry_seed: seed,
             breaker_seed: seed.wrapping_add(1),
             timeouts: CALL_TIMEOUTS,
         })?;
         let destination = format!("{} over {}", self.url, link.describe());
+        let operations = match (catalogue, workload) {
+            (Some(catalogue), Some(workload))
+                if catalogue.stream(bindings::DESK_OPERATIONS_STREAM).is_some() =>
+            {
+                let identity = operations_identity(workload);
+                refuse_uncovered_stream(catalogue, &identity, bindings::DESK_OPERATIONS_STREAM)?;
+                let class = QosClass::P2MarketJournal;
+                Some(Producer::new(ProducerConfig {
+                    transport: Box::new(HttpTransport::over(
+                        link,
+                        authority,
+                        self.operations_token,
+                    )?),
+                    stream: bindings::DESK_OPERATIONS_STREAM.to_string(),
+                    partition: self.partition,
+                    producer_id: chain.to_string(),
+                    qos_class: class,
+                    ack_profile: class.ack_floor(),
+                    retry_policy: RetryPolicy::default(),
+                    breaker_policy: BreakerPolicy::default(),
+                    clock: Arc::clone(&clock),
+                    sleeper: Arc::new(ThreadSleeper),
+                    retry_seed: seed.wrapping_add(2),
+                    breaker_seed: seed.wrapping_add(3),
+                    timeouts: CALL_TIMEOUTS,
+                })?)
+            }
+            _ => None,
+        };
         match catalogue {
-            Some(catalogue) => DeskShipper::shipping_covered(
+            Some(catalogue) => {
+                refuse_uncovered_stream(catalogue, &format!("reflex:{chain}"), producer.stream())?;
+                DeskShipper::shipping_with_operations(
+                    producer,
+                    operations,
+                    DESK_REGION,
+                    destination,
+                )
+            }
+            None => DeskShipper::shipping_with_operations(
                 producer,
+                operations,
                 DESK_REGION,
                 destination,
-                catalogue,
-                &format!("reflex:{chain}"),
             ),
-            None => DeskShipper::shipping(producer, DESK_REGION, destination),
         }
     }
+}
+
+/// The grant identity a service ships its ledger operations under
+/// (decision 33.476): `qip-fastbrain` is `desk-operations-fastbrain`, one per
+/// service because the SAN-to-account table refuses two SANs for one identity.
+pub fn operations_identity(workload: &str) -> String {
+    format!(
+        "desk-operations-{}",
+        workload.strip_prefix("qip-").unwrap_or(workload)
+    )
 }
 
 /// The catalogue [`CATALOGUE_VARIABLE`] names, or `None` when it is unset.
@@ -378,7 +451,13 @@ pub fn build(
         None => LinkSecurity::Plaintext,
     };
     Ok((
-        settings.shipper_checked(chain, Arc::clone(clock), &link, catalogue.as_ref())?,
+        settings.shipper_checked_for(
+            chain,
+            Arc::clone(clock),
+            &link,
+            catalogue.as_ref(),
+            Some(workload),
+        )?,
         issued,
     ))
 }
@@ -514,6 +593,17 @@ struct Route {
     stream: String,
     partition: u32,
     producer_id: String,
+    /// Where the desk's ledger operations go when they have a stream of their
+    /// own (decision 33.473); `None` keeps them on the outcomes stream.
+    operations: Option<OperationsRoute>,
+}
+
+/// The desk-operations stream's producer, as the shipper needs it after the
+/// producer has moved to its thread.
+#[derive(Debug)]
+struct OperationsRoute {
+    stream: String,
+    partition: u32,
 }
 
 #[derive(Debug)]
@@ -617,6 +707,34 @@ impl DeskShipper {
         region: impl Into<String>,
         destination: impl Into<String>,
     ) -> Result<Self> {
+        Self::shipping_with_operations(producer, None, region, destination)
+    }
+
+    /// [`Self::shipping`], with the desk's ledger operations on a producer of
+    /// their own bound to the desk-operations stream (decision 33.473) when
+    /// `operations` is given. The fills stay on the P1 outcomes stream; the
+    /// operations leave it, so the ledger reads them from the second stream.
+    pub fn shipping_with_operations(
+        producer: Producer,
+        operations: Option<Producer>,
+        region: impl Into<String>,
+        destination: impl Into<String>,
+    ) -> Result<Self> {
+        if let Some(operations) = &operations {
+            if operations.stream() != bindings::DESK_OPERATIONS_STREAM {
+                return Err(Error::invalid(format!(
+                    "the desk ships its ledger operations to {}; it was handed a producer for {}",
+                    bindings::DESK_OPERATIONS_STREAM,
+                    operations.stream()
+                )));
+            }
+            if operations.producer_id() != producer.producer_id() {
+                return Err(Error::invalid(
+                    "the desk's operations producer carries another producer id than its fills: an \
+                     operation is checked against the chain it came from",
+                ));
+            }
+        }
         let region = region.into();
         if region.trim().is_empty() {
             return Err(Error::invalid(
@@ -634,6 +752,10 @@ impl DeskShipper {
             stream: producer.stream().to_string(),
             partition: producer.partition(),
             producer_id: producer.producer_id().to_string(),
+            operations: operations.as_ref().map(|operations| OperationsRoute {
+                stream: operations.stream().to_string(),
+                partition: operations.partition(),
+            }),
         };
         let (jobs, job_rx) = std::sync::mpsc::sync_channel::<Job>(1);
         let (done_tx, results) = std::sync::mpsc::channel::<Done>();
@@ -642,7 +764,7 @@ impl DeskShipper {
         // an unreachable fabric.
         std::thread::Builder::new()
             .name(WORKER_THREAD.to_string())
-            .spawn(move || work(producer, &job_rx, &done_tx))
+            .spawn(move || work(producer, operations, &job_rx, &done_tx))
             .map_err(|error| {
                 Error::io(format!("cannot start the {WORKER_THREAD} thread: {error}"))
             })?;
@@ -1009,18 +1131,35 @@ impl Shipping {
             .map(qip_kernel::desk_fabric::operation_record)
             .collect();
         let checked = built.and_then(|records| {
-            let batch = p1_batch(records)?;
+            let (batch, stream, partition, class) = match &self.route.operations {
+                Some(route) => (
+                    operations_batch(records)?,
+                    route.stream.clone(),
+                    route.partition,
+                    QosClass::P2MarketJournal,
+                ),
+                None => (
+                    p1_batch(records)?,
+                    self.route.stream.clone(),
+                    self.route.partition,
+                    QosClass::P1Outcomes,
+                ),
+            };
             let mut check = batch.clone();
             check.producer_id = self.route.producer_id.clone();
             let context = FabricContext {
-                stream: self.route.stream.clone(),
+                stream,
                 region: Some(self.region.clone()),
-                partition: self.route.partition,
-                qos_class: QosClass::P1Outcomes,
+                partition,
+                qos_class: class,
                 auth_context: format!("producer:{}", self.route.producer_id),
                 provenance: "qip-fastbrain.desk".to_string(),
             };
-            FabricEnvelope::open_all(&check, &context, &[bindings::LEDGER_OPERATION_RECORDED])?;
+            let binding = match class {
+                QosClass::P2MarketJournal => bindings::DESK_OPERATION_RECORDED,
+                _ => bindings::LEDGER_OPERATION_RECORDED,
+            };
+            FabricEnvelope::open_all(&check, &context, &[binding])?;
             Ok(batch)
         });
         let batch = match checked {
@@ -1264,9 +1403,21 @@ fn backoff(failures: u32) -> Duration {
 }
 
 /// The worker: one producer, one batch at a time, off the cycle loop.
-fn work(mut producer: Producer, jobs: &Receiver<Job>, done: &std::sync::mpsc::Sender<Done>) {
+fn work(
+    mut producer: Producer,
+    mut operations: Option<Producer>,
+    jobs: &Receiver<Job>,
+    done: &std::sync::mpsc::Sender<Done>,
+) {
     while let Ok(job) = jobs.recv() {
-        let result = deliver(&mut producer, job);
+        // An operations batch goes to the operations producer when there is
+        // one, and a fills batch never does: the two streams are two
+        // producers with two epochs and two dense sequences.
+        let target = match (&mut operations, job.operations.is_empty()) {
+            (Some(operations), false) => operations,
+            _ => &mut producer,
+        };
+        let result = deliver(target, job);
         if done.send(result).is_err() {
             break;
         }

@@ -1,6 +1,6 @@
 //! Decision 33.449: a manifest that points a desk shipper at the fabric also
 //! mounts the stream catalogue, because `qip_desk_ship::build` refuses to start
-//! a shipper with `QIP_FABRIC_URL` set and `QIP_DESK_SHIP_CATALOGUE` not.
+//! a shipper with `QIP_FABRIC_URL` set and `QIP_DESK_SHIP_CATALOGUE_PATH` not.
 //!
 //! The refusal is in the binary; this holds the other half. A manifest that
 //! set the URL and not the catalogue would pass every plan and then stop the
@@ -20,7 +20,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const URL: &str = "QIP_FABRIC_URL";
-const CATALOGUE: &str = "QIP_DESK_SHIP_CATALOGUE";
+const CATALOGUE: &str = "QIP_DESK_SHIP_CATALOGUE_PATH";
 
 /// The text with the characters a name can be split by removed, so a name
 /// written as `"QIP_FABRIC_" + "URL"` or `"QIP_FABRIC_"~"URL"` (HCL, a
@@ -130,7 +130,7 @@ fn the_check_names_a_manifest_that_sets_the_url_alone() {
     assert_eq!(offenders(&alone).len(), 1, "a URL alone was not named");
     let both = [service(
         "infrastructure/gitops/envs/dev/api.yaml",
-        "QIP_FABRIC_URL=https://x:1\nQIP_DESK_SHIP_CATALOGUE=/etc/qip/streams.json\n",
+        "QIP_FABRIC_URL=https://x:1\nQIP_DESK_SHIP_CATALOGUE_PATH=/etc/qip/streams.json\n",
     )];
     assert!(
         offenders(&both).is_empty(),
@@ -177,7 +177,8 @@ fn the_check_names_the_url_in_its_split_aliased_and_templated_spellings() {
             "the {label} spelling of the URL was not named"
         );
         // The same file beside a catalogue, in the same spelling family, passes.
-        let with_catalogue = format!("{text}QIP_DESK_SHIP_CATALOGUE = \"/etc/qip/streams.json\"\n");
+        let with_catalogue =
+            format!("{text}QIP_DESK_SHIP_CATALOGUE_PATH = \"/etc/qip/streams.json\"\n");
         assert!(
             offenders(&file(path, &with_catalogue)).is_empty(),
             "the {label} file with the catalogue beside it was named"
@@ -203,7 +204,7 @@ fn the_check_names_the_url_in_its_split_aliased_and_templated_spellings() {
     assert!(
         offenders(&file(
             "infrastructure/terraform/modules/cloudrun/templates/env.tftpl",
-            "QIP_FABRIC_URL=${fabric_url}\nQIP_DESK_SHIP_CATALOGUE=${desk_ship_catalogue}\n"
+            "QIP_FABRIC_URL=${fabric_url}\nQIP_DESK_SHIP_CATALOGUE_PATH=${desk_ship_catalogue}\n"
         ))
         .is_empty()
     );

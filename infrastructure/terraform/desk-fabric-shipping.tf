@@ -14,7 +14,7 @@
 # declare; nothing here changes it. The stream catalogue the shipper checks its
 # produce grant against reaches the container as a configuration file, mounted
 # by the manifest's config-files secret volume, named by
-# QIP_DESK_SHIP_CATALOGUE; the shipper refuses to start without it
+# QIP_DESK_SHIP_CATALOGUE_PATH; the shipper refuses to start without it
 # (decision 33.449).
 #
 # Off, none of it renders, no service is a requester, and the shippers print
@@ -45,7 +45,7 @@ locals {
 
   # What a shipping service is told. The broker's address is the one the
   # ledger's own consumer is given (`ledger_fabric_url`), so the two cannot
-  # disagree about where the broker is. QIP_DESK_SHIP_CATALOGUE is not written
+  # disagree about where the broker is. QIP_DESK_SHIP_CATALOGUE_PATH is not written
   # here: the config file below names it through its `env_file_variable`.
   desk_ship_env = var.desk_ships_to_fabric ? {
     QIP_FABRIC_URL               = local.ledger_fabric_url
@@ -66,7 +66,7 @@ locals {
       content           = file("${path.module}/../event-fabric/streams.local.json")
       file_name         = "desk-ship-streams.json"
       content_type      = "application/json"
-      env_file_variable = "QIP_DESK_SHIP_CATALOGUE"
+      env_file_variable = "QIP_DESK_SHIP_CATALOGUE_PATH"
     }
     fabric-trust-roots = {
       content           = local.cas_runtime.trust_roots
