@@ -551,6 +551,53 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
 
+    # BEGIN collector-listener
+    # --- the metrics collector (decisions 33.456, 33.462, 33.468) ---------
+    #
+    # The node's metrics push reaches OpenObserve here and nowhere else. Its
+    # host is a Cloud Run run.app name carrying the project number, which this
+    # one static file cannot spell, so the cluster's address is the token
+    # below and `modules/egress-proxy` substitutes it from the collector's own
+    # output. With no collector the module strips everything between the two
+    # collector-listener markers and the two collector-cluster markers. Only
+    # the metrics path is routed: a trace path, a login or a query is a 404.
+    - name: collector
+      address:
+        socket_address: { address: 127.0.0.1, port_value: 9107 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: collector
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "egress %UPSTREAM_CLUSTER% %RESPONSE_CODE% %RESPONSE_FLAGS% %DURATION%ms %BYTES_RECEIVED%/%BYTES_SENT%\n"
+                route_config:
+                  name: collector
+                  virtual_hosts:
+                    - name: collector
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            safe_regex: { regex: "^/api/[A-Za-z0-9_-]+/v1/metrics$" }
+                            headers:
+                              - name: ":method"
+                                string_match: { exact: POST }
+                          route:
+                            cluster: collector_run_app
+                            host_rewrite_literal: __QIP_COLLECTOR_HOST__
+                            timeout: 10s
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+    # END collector-listener
+
   # --- the destinations ---------------------------------------------------
   #
   # Seven clusters, seven hosts, and nothing reachable that is not one of
@@ -742,3 +789,30 @@ static_resources:
               match_typed_subject_alt_names:
                 - san_type: DNS
                   matcher: { exact: router.huggingface.co }
+
+    # BEGIN collector-cluster
+    - name: collector_run_app
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 5s
+      load_assignment:
+        cluster_name: collector_run_app
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: __QIP_COLLECTOR_HOST__, port_value: 443 }
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: __QIP_COLLECTOR_HOST__
+          common_tls_context:
+            tls_params:
+              tls_minimum_protocol_version: TLSv1_2
+            validation_context:
+              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
+              match_typed_subject_alt_names:
+                - san_type: DNS
+                  matcher: { exact: __QIP_COLLECTOR_HOST__ }
+    # END collector-cluster

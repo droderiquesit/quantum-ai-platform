@@ -19,7 +19,7 @@ diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/e
 index 997de9511..7c5b6f3f2 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -302,2 +302,11 @@ artefact_signing      = { bundle_not_after = "2027-10-31T00:00:00Z" }
+@@ -302,2 +302,12 @@ artefact_signing      = { bundle_not_after = "2027-10-31T00:00:00Z" }
  # artefact_trust_bundle_file = "infrastructure/trust/dev.json"
 +# R12-GCP-10060 (decisions 33.150 and 33.452): reserve one internal probe
 +# address in the API's egress subnet (and one in a node's subnet once a node
@@ -30,4 +30,5 @@ index 997de9511..7c5b6f3f2 100644
 +# is a release act (33.149): dispatch infra.yml plan for dev and record it,
 +# then run scripts/post-deploy/connectivity-probes.sh.
 +connectivity_probes_enabled = true
++
  certificate_authority = { location = "us-east4", organization = "Algorik" }

@@ -1583,7 +1583,7 @@ fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
     assert!(ledger.contains("ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml"));
     let fabric = read("infrastructure/terraform/fabric.tf");
     assert!(
-        fabric.contains("egress_bootstrap") && fabric.contains("envoy.yaml"),
+        fabric.contains("egress_bootstrap = module.egress_proxy.bootstrap"),
         "the ledger module is not handed the committed bootstrap"
     );
 }
