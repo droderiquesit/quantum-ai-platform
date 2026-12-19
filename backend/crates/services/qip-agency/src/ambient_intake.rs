@@ -17,7 +17,7 @@
 //!   -> AmbientIntake::admit            qip_contracts::ambient::promote
 //!   -> AmbientIntake::submit           Promoted<AmbientOpportunity>
 //!   -> ActionGuard::preflight          justification, approvals, tool registry,
-//!                                      seven conduct checks, coordinated voices
+//!                                      nine conduct checks, coordinated voices
 //!   -> ActionGuard::authorise          rate and budget charged and audited
 //!   -> DraftingAdapter::call           append to the internal outbox
 //! ```
@@ -56,7 +56,8 @@
 //!   a full queue abandons the new one on the record.
 
 use crate::conduct_brain::{
-    CommunicationDraft, ConductPolicy, Disclosure, EvidenceCitation, MANDATORY_RULES,
+    CommunicationDraft, ConductPolicy, ConfidenceRecord, Disclosure, EvidenceCitation,
+    ExternalityFinding, MANDATORY_RULES,
 };
 use crate::goal::{GoalClass, GoalSpec, GoalSpecDraft};
 use crate::guard::{
@@ -74,7 +75,9 @@ use qip_contracts::ambient::{
 };
 use qip_core::{CorrelationId, Decimal, Error, EventId, Timestamp};
 use qip_events::EventLog;
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 /// The source id the draft's citations carry; the conduct gate's provenance
 /// check admits only sources a policy names, and the policy names this one.
@@ -224,6 +227,46 @@ pub struct IntakeConfig {
     pub max_attempts: u32,
     /// Drafts held awaiting a retry.
     pub retry_capacity: usize,
+    /// R12-RISK-4103 (decision 33.406): the operator's record of the most
+    /// confidence each evidence id may be cited at, basis points. A citation
+    /// above its record is withheld; an id the record does not name is
+    /// reported unchecked, never within.
+    pub recorded_confidence: BTreeMap<String, i64>,
+    /// R12-RISK-4103: externalities the operator recorded. A draft naming one
+    /// of the subjects needs an `externality` disclosure with text.
+    pub externality_findings: Vec<ExternalityFinding>,
+}
+
+/// The standing manifest of the door's two recorded inputs (decision 33.406),
+/// as a document. Committed beside the crate as
+/// `config/ambient-intake.manifest.json`; an operator's own is the same shape.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntakeManifest {
+    pub recorded_confidence: BTreeMap<String, i64>,
+    pub externality_findings: Vec<ExternalityFinding>,
+}
+
+/// The committed manifest's text, compiled in so a binary needs no file to
+/// find it. Both lists are empty on the committed copy, so the two checks it
+/// feeds report unchecked until an operator states a record
+/// ([`AmbientIntake::startup_notices`] says so).
+pub const COMMITTED_MANIFEST: &str = include_str!("../config/ambient-intake.manifest.json");
+
+impl IntakeManifest {
+    /// Parse a manifest, refusing an unknown field, a confidence outside
+    /// `0..=10000` and a finding that names nothing.
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let manifest: Self = serde_json::from_str(text).map_err(|e| {
+            Error::invalid(format!("the ambient intake manifest is not valid: {e}"))
+        })?;
+        ConfidenceRecord::new(manifest.recorded_confidence.clone())?;
+        Ok(manifest)
+    }
+
+    pub fn committed() -> Result<Self, Error> {
+        Self::parse(COMMITTED_MANIFEST)
+    }
 }
 
 impl IntakeConfig {
@@ -236,7 +279,25 @@ impl IntakeConfig {
             budget_units: 100_000,
             max_attempts: 3,
             retry_capacity: 64,
+            recorded_confidence: BTreeMap::new(),
+            externality_findings: Vec::new(),
         }
+    }
+
+    /// [`Self::new`] with the inputs of a manifest (decision 33.406).
+    pub fn with_manifest(mut self, manifest: IntakeManifest) -> Self {
+        self.recorded_confidence = manifest.recorded_confidence;
+        self.externality_findings = manifest.externality_findings;
+        self
+    }
+
+    /// [`Self::new`] over the committed manifest: what a composition root
+    /// calls, so the door stands on the recorded inputs and not on none.
+    pub fn committed(
+        acting_identity: impl Into<String>,
+        plan_approver: impl Into<String>,
+    ) -> Result<Self, Error> {
+        Ok(Self::new(acting_identity, plan_approver).with_manifest(IntakeManifest::committed()?))
     }
 
     fn validate(&self) -> Result<(), Error> {
@@ -323,7 +384,7 @@ impl AmbientIntake {
                 )]),
                 permitted_jurisdictions: vec![config.jurisdiction.clone()],
                 conduct_rules: MANDATORY_RULES.iter().map(|r| (*r).to_string()).collect(),
-                externality_findings: Vec::new(),
+                externality_findings: config.externality_findings.clone(),
             },
             tools: vec![ToolRegistration {
                 tool: DRAFT_TOOL.to_string(),
@@ -351,6 +412,11 @@ impl AmbientIntake {
             }],
         };
         let mut guard = ActionGuard::from_policy(policy)?;
+        if !config.recorded_confidence.is_empty() {
+            guard = guard.with_confidence_record(Arc::new(ConfidenceRecord::new(
+                config.recorded_confidence.clone(),
+            )?));
+        }
         let adapter = DraftingAdapter::open(outbox)?;
         let mut drafted = BTreeSet::new();
         let mut decisions = Vec::new();
@@ -522,6 +588,35 @@ impl AmbientIntake {
             now,
             window,
         )
+    }
+
+    /// What the door cannot check, one line per absent input, for the
+    /// composition root to log at start-up (decision 33.406). Empty only when
+    /// both the overclaiming and externality checks have a recorded input.
+    pub fn startup_notices(&self) -> Vec<String> {
+        let mut notices = Vec::new();
+        if !self.guard.confidence_input() {
+            notices.push(
+                "ambient intake: the overclaiming check is UNCHECKED, no recorded confidence is \
+                 stated; state recorded_confidence in the intake manifest"
+                    .to_string(),
+            );
+        }
+        if self.guard.externality_input() == 0 {
+            notices.push(
+                "ambient intake: the externality check is UNCHECKED, no externality finding is \
+                 stated; state externality_findings in the intake manifest"
+                    .to_string(),
+            );
+        }
+        notices
+    }
+
+    /// Hand each [`Self::startup_notices`] line to `log`.
+    pub fn log_startup(&self, log: &mut dyn FnMut(&str)) {
+        for line in self.startup_notices() {
+            log(&line);
+        }
     }
 
     /// Offer every held draft once more. Returns what became of each.
