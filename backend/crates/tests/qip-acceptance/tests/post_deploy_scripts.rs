@@ -878,6 +878,7 @@ fn the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_
         &stub,
         r#"#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$*" >> "$ARGV_LOG"
 case "$1 $2" in
   "logging read") printf '%s' "$LOG_ROW" ;;
   "network-management connectivity-tests")
@@ -909,9 +910,18 @@ esac
         internet: "UNREACHABLE",
         holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com",
     };
-    let run = |w: &World| {
-        let output = std::process::Command::new("bash")
+    let argv_log = dir.join("argv.log");
+    // The script run against the stub, with the stub's argv log emptied first
+    // and `FRESHNESS_HOURS` set only when a case names it.
+    let exec = |w: &World, hours: Option<&str>| {
+        let _ = std::fs::remove_file(&argv_log);
+        let mut command = std::process::Command::new("bash");
+        if let Some(hours) = hours {
+            command.env("FRESHNESS_HOURS", hours);
+        }
+        let output = command
             .arg(root().join("scripts/post-deploy/model-gateway.sh"))
+            .env("ARGV_LOG", &argv_log)
             .env(
                 "PATH",
                 format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
@@ -930,12 +940,88 @@ esac
                 + &String::from_utf8_lossy(&output.stderr),
         )
     };
+    let run = |w: &World| exec(w, None);
     // Premise first: the all-good world passes, and says it did.
     let (code, out) = run(&good);
     assert_eq!(code, Some(0), "the good world must pass: {out}");
     assert!(
         out.contains("all model-gateway post-deploy checks passed"),
         "{out}"
+    );
+
+    // What the script asked gcloud, not only what it did with the answers: a
+    // check that dropped its time window, its resource filter or its project
+    // would still pass against a stub that answers any question the same way.
+    let calls = |log: &std::path::Path| -> Vec<String> {
+        std::fs::read_to_string(log)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    let read_call = |log: &std::path::Path| -> String {
+        let all = calls(log);
+        let found: Vec<&String> = all
+            .iter()
+            .filter(|l| l.starts_with("logging read "))
+            .collect();
+        assert_eq!(found.len(), 1, "exactly one `logging read`: {all:?}");
+        found[0].clone()
+    };
+    let window_secs = |call: &str| -> i64 {
+        let marker = "timestamp>=\"";
+        let from = call
+            .find(marker)
+            .unwrap_or_else(|| panic!("the logging read carries no `timestamp>=` clause: {call}"))
+            + marker.len();
+        let to = from + call[from..].find('"').expect("the timestamp is quoted");
+        let then = rfc3339_epoch_secs(&call[from..to]);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        now - then
+    };
+    let default_call = read_call(&argv_log);
+    assert!(
+        default_call.contains("resource.type=cloud_run_revision"),
+        "{default_call}"
+    );
+    assert!(default_call.contains("--project p"), "{default_call}");
+    let default_window = window_secs(&default_call);
+    assert!(
+        (24 * 3600 - 120..=24 * 3600 + 120).contains(&default_window),
+        "the default window is 24h back, not {default_window}s: {default_call}"
+    );
+    let all = calls(&argv_log);
+    // The connectivity tests take the project as a flag; `get-iam-policy`
+    // takes it as its positional argument, directly after the verb.
+    let connectivity: Vec<&String> = all
+        .iter()
+        .filter(|l| l.starts_with("network-management connectivity-tests describe"))
+        .collect();
+    assert_eq!(connectivity.len(), 2, "two connectivity tests: {all:?}");
+    for line in connectivity {
+        assert!(line.contains("--project p"), "no --project p: {line}");
+    }
+    let iam: Vec<&String> = all
+        .iter()
+        .filter(|l| l.starts_with("projects get-iam-policy"))
+        .collect();
+    assert_eq!(iam.len(), 1, "{all:?}");
+    assert!(
+        iam[0].starts_with("projects get-iam-policy p "),
+        "get-iam-policy is not asked of project p: {}",
+        iam[0]
+    );
+    // A shorter freshness window is passed through, so a hard-coded or
+    // dropped window cannot pass.
+    let (code, out) = exec(&good, Some("1"));
+    assert_eq!(code, Some(0), "{out}");
+    let hour_window = window_secs(&read_call(&argv_log));
+    assert!(
+        (3600 - 120..=3600 + 120).contains(&hour_window),
+        "FRESHNESS_HOURS=1 must ask for an hour back, not {hour_window}s"
     );
 
     let cases: Vec<(&str, World, &str)> = vec![
@@ -990,4 +1076,32 @@ esac
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Seconds since the epoch of a `YYYY-MM-DDTHH:MM:SSZ` instant, by the
+/// civil-days algorithm; panics on any other shape, so a script that changed
+/// its timestamp format fails the test that reads it.
+fn rfc3339_epoch_secs(text: &str) -> i64 {
+    let bytes = text.as_bytes();
+    assert!(
+        text.len() == 20
+            && bytes[4] == b'-'
+            && bytes[7] == b'-'
+            && bytes[10] == b'T'
+            && bytes[13] == b':'
+            && bytes[16] == b':'
+            && bytes[19] == b'Z',
+        "not an RFC3339 UTC instant: {text:?}"
+    );
+    let n =
+        |a: usize, b: usize| -> i64 { text[a..b].parse().unwrap_or_else(|_| panic!("{text:?}")) };
+    let (y, m, d) = (n(0, 4), n(5, 7), n(8, 10));
+    let (hh, mm, ss) = (n(11, 13), n(14, 16), n(17, 19));
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    days * 86_400 + hh * 3_600 + mm * 60 + ss
 }

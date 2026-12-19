@@ -57,7 +57,7 @@
 
 use crate::conduct_brain::{
     CommunicationDraft, ConductPolicy, ConfidenceRecord, Disclosure, EvidenceCitation,
-    ExternalityFinding, MANDATORY_RULES,
+    ExternalityFinding, ExternalitySource, MANDATORY_RULES,
 };
 use crate::goal::{GoalClass, GoalSpec, GoalSpecDraft};
 use crate::guard::{
@@ -249,6 +249,20 @@ pub struct IntakeConfig {
     /// R12-RISK-4103: externalities the operator recorded. A draft naming one
     /// of the subjects needs an `externality` disclosure with text.
     pub externality_findings: Vec<ExternalityFinding>,
+    /// R12-RISK-4103 (decision 33.425): operator statements that would CLEAR a
+    /// subject, i.e. widen the door. The door refuses to open on any: an
+    /// operator statement may narrow it and never widen it.
+    pub externality_clearances: Vec<ExternalityClearance>,
+}
+
+/// An operator statement that a subject carries no externality, which would
+/// release drafts naming it. Accepted by the type so that it can be refused by
+/// name, with the reason, rather than ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalityClearance {
+    pub subject: String,
+    pub reason: String,
 }
 
 /// The standing manifest of the door's two recorded inputs (decision 33.406),
@@ -259,6 +273,8 @@ pub struct IntakeConfig {
 pub struct IntakeManifest {
     pub recorded_confidence: BTreeMap<String, i64>,
     pub externality_findings: Vec<ExternalityFinding>,
+    #[serde(default)]
+    pub externality_clearances: Vec<ExternalityClearance>,
 }
 
 /// The committed manifest's text, compiled in so a binary needs no file to
@@ -295,6 +311,7 @@ impl IntakeConfig {
             retry_capacity: 64,
             recorded_confidence: BTreeMap::new(),
             externality_findings: Vec::new(),
+            externality_clearances: Vec::new(),
         }
     }
 
@@ -302,6 +319,7 @@ impl IntakeConfig {
     pub fn with_manifest(mut self, manifest: IntakeManifest) -> Self {
         self.recorded_confidence = manifest.recorded_confidence;
         self.externality_findings = manifest.externality_findings;
+        self.externality_clearances = manifest.externality_clearances;
         self
     }
 
@@ -329,6 +347,13 @@ impl IntakeConfig {
                 "the plan approver is the acting identity; an identity approving its own draft \
                  is one record wearing two names",
             ));
+        }
+        if let Some(clearance) = self.externality_clearances.first() {
+            return Err(Error::denied(format!(
+                "the intake manifest clears `{}` of externality ({}); an operator statement may \
+                 narrow the ambient door and never widen it, so a clearance is refused",
+                clearance.subject, clearance.reason
+            )));
         }
         if self.rate_per_window == 0 || self.budget_units == 0 {
             return Err(Error::invalid(
@@ -385,7 +410,31 @@ impl AmbientIntake {
     /// written is remembered (idempotence survives a restart) and every tool
     /// decision it was charged under is re-applied (a restart does not refill
     /// the budget).
+    ///
+    /// **This door opens on no draft.** No producer computes externality in
+    /// the tree, so it is read at its restrictive value and every draft is
+    /// withheld on externality grounds (decision 33.425) until
+    /// [`Self::open_with_externality`] is given one.
     pub fn open(config: IntakeConfig, outbox: EventLog) -> Result<Self, Error> {
+        Self::open_inner(config, outbox, None)
+    }
+
+    /// [`Self::open`] over a computed externality source. What it computes for
+    /// a draft is added to the operator's findings; an operator statement can
+    /// narrow what it releases and never widen it.
+    pub fn open_with_externality(
+        config: IntakeConfig,
+        outbox: EventLog,
+        source: Arc<dyn ExternalitySource>,
+    ) -> Result<Self, Error> {
+        Self::open_inner(config, outbox, Some(source))
+    }
+
+    fn open_inner(
+        config: IntakeConfig,
+        outbox: EventLog,
+        source: Option<Arc<dyn ExternalitySource>>,
+    ) -> Result<Self, Error> {
         config.validate()?;
         let policy = GuardPolicy {
             conduct: ConductPolicy {
@@ -425,7 +474,10 @@ impl AmbientIntake {
                 allowed_callers: BTreeSet::from([config.acting_identity.clone()]),
             }],
         };
-        let mut guard = ActionGuard::from_policy(policy)?;
+        let mut guard = ActionGuard::from_policy(policy)?.require_externality();
+        if let Some(source) = source {
+            guard = guard.with_externality_source(source);
+        }
         // Validated now, so a manifest entry out of range stops the door
         // opening rather than the first draft.
         ConfidenceRecord::new(config.recorded_confidence.clone())?;
@@ -606,13 +658,15 @@ impl AmbientIntake {
     /// composition root to log at start-up (decision 33.406). Overclaiming has
     /// a computed input for every advised opportunity (the signal's recorded
     /// severity), so it is never listed; externality has no computing source
-    /// anywhere in the tree and is listed until an operator states a finding.
+    /// anywhere in the tree and is listed until a producer is attached.
     pub fn startup_notices(&self) -> Vec<String> {
         let mut notices = Vec::new();
-        if self.guard.externality_input() == 0 {
+        if !self.guard.externality_computed() {
             notices.push(
-                "ambient intake: the externality check is UNCHECKED, no externality finding is \
-                 stated; state externality_findings in the intake manifest"
+                "ambient intake: externality is UNPRODUCED, no producer computes it, so the door \
+                 reads it at its restrictive value and is HELD SHUT: every draft is withheld on \
+                 externality grounds until a producer is attached; an operator statement can \
+                 narrow the door and never open it"
                     .to_string(),
             );
         }

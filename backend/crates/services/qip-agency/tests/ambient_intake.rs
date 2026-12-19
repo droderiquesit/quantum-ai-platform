@@ -6,7 +6,7 @@
 use qip_agency::ambient_intake::{
     AmbientIntake, AmbientOpportunity, Intake, IntakeConfig, IntakeManifest,
 };
-use qip_agency::conduct_brain::ExternalityFinding;
+use qip_agency::conduct_brain::{CommunicationDraft, ExternalityFinding, ExternalitySource};
 use qip_agency::engine::Adapter;
 use qip_agency::outbox::{
     DRAFT_TOOL, DraftContext, DraftingAdapter, OUTBOX_CHANNEL, OUTBOX_ORIGIN, drafts,
@@ -19,6 +19,7 @@ use qip_contracts::ambient::{
 use qip_core::{CorrelationId, Decimal, Duration, Error, Timestamp};
 use qip_events::EventLog;
 use std::path::Path;
+use std::sync::Arc;
 
 const IDENTITY: &str = "drafter";
 const APPROVER: &str = "promotion-policy";
@@ -31,8 +32,25 @@ fn config() -> IntakeConfig {
     IntakeConfig::new(IDENTITY, "plan-policy")
 }
 
+/// A computed externality reading that finds nothing. No producer exists in
+/// the tree (decision 33.425), so a test of anything but externality hands the
+/// door this one and the door can open; `AmbientIntake::open` alone is held
+/// shut, which the tests at the end of this file assert.
+#[derive(Debug)]
+struct NoneFound;
+
+impl ExternalitySource for NoneFound {
+    fn findings(&self, _draft: &CommunicationDraft) -> Vec<ExternalityFinding> {
+        Vec::new()
+    }
+}
+
+fn open_computed(config: IntakeConfig, log: EventLog) -> Result<AmbientIntake, Error> {
+    AmbientIntake::open_with_externality(config, log, Arc::new(NoneFound))
+}
+
 fn intake() -> AmbientIntake {
-    AmbientIntake::open(config(), EventLog::in_memory()).unwrap()
+    open_computed(config(), EventLog::in_memory()).unwrap()
 }
 
 fn signal(id: &str, subject: &str, evidence: &[&str]) -> AmbientSignal {
@@ -369,8 +387,7 @@ fn a_revoked_tool_is_refused_and_a_restart_does_not_refill_the_rate() {
         rate_per_window: 1,
         ..config()
     };
-    let mut first =
-        AmbientIntake::open(one_per_window.clone(), EventLog::open(&path).unwrap()).unwrap();
+    let mut first = open_computed(one_per_window.clone(), EventLog::open(&path).unwrap()).unwrap();
     let wrote = first
         .admit(advisory("sig-7", "EURUSD"), APPROVER, at(120), 5)
         .unwrap();
@@ -379,7 +396,7 @@ fn a_revoked_tool_is_refused_and_a_restart_does_not_refill_the_rate() {
         "premise: {wrote:?}"
     );
     drop(first);
-    let mut second = AmbientIntake::open(one_per_window, EventLog::open(&path).unwrap()).unwrap();
+    let mut second = open_computed(one_per_window, EventLog::open(&path).unwrap()).unwrap();
     let refused = second
         .admit(advisory("sig-8", "GBPUSD"), APPROVER, at(121), 5)
         .unwrap();
@@ -408,8 +425,7 @@ fn a_failed_outbox_write_is_held_retried_and_then_abandoned_on_the_record() {
         max_attempts: 3,
         ..config()
     };
-    let mut door =
-        AmbientIntake::open(cfg, EventLog::in_memory().with_capacity(1).unwrap()).unwrap();
+    let mut door = open_computed(cfg, EventLog::in_memory().with_capacity(1).unwrap()).unwrap();
     let first = door
         .admit(advisory("sig-9", "EURUSD"), APPROVER, at(120), 1)
         .unwrap();
@@ -460,8 +476,7 @@ fn the_retry_queue_is_bounded_and_a_full_queue_abandons_on_the_record() {
         max_attempts: 5,
         ..config()
     };
-    let mut door =
-        AmbientIntake::open(cfg, EventLog::in_memory().with_capacity(1).unwrap()).unwrap();
+    let mut door = open_computed(cfg, EventLog::in_memory().with_capacity(1).unwrap()).unwrap();
     door.admit(advisory("a", "EURUSD"), APPROVER, at(120), 1)
         .unwrap();
     let held = door
@@ -624,7 +639,7 @@ fn each_draft_serves_a_validated_sub_goal_and_one_that_cannot_decompose_is_withh
 #[test]
 fn revoking_the_drafting_tool_drops_every_held_draft_and_only_a_named_operator_restores_it() {
     let mut door =
-        AmbientIntake::open(config(), EventLog::in_memory().with_capacity(1).unwrap()).unwrap();
+        open_computed(config(), EventLog::in_memory().with_capacity(1).unwrap()).unwrap();
     assert!(matches!(
         door.admit(advisory("sig-20", "EURUSD"), APPROVER, at(120), 1)
             .unwrap(),
@@ -691,7 +706,7 @@ fn a_signal_citing_more_confidence_than_recorded_is_withheld_at_the_ambient_door
     let record = |ev1: i64, ev2: i64| {
         let mut c = config();
         c.recorded_confidence = [("ev-1".to_string(), ev1), ("ev-2".to_string(), ev2)].into();
-        AmbientIntake::open(c, EventLog::in_memory()).unwrap()
+        open_computed(c, EventLog::in_memory()).unwrap()
     };
     // The signal's priority is 9000 bps, which every citation carries.
     let mut within = record(9_000, 9_000);
@@ -754,7 +769,7 @@ fn the_ambient_door_withholds_a_draft_naming_a_finding_subject_without_the_exter
     let with = |subject: &str| {
         let mut c = config();
         c.externality_findings = vec![finding(subject)];
-        AmbientIntake::open(c, EventLog::in_memory()).unwrap()
+        open_computed(c, EventLog::in_memory()).unwrap()
     };
     let mut other = with("USDJPY");
     let drafted = other
@@ -790,30 +805,27 @@ fn the_ambient_door_withholds_a_draft_naming_a_finding_subject_without_the_exter
 }
 
 /// Mutation: make `startup_notices` return an empty list - the first
-/// assertion fails; make it ignore the findings - the last does.
+/// assertion fails; list the notice even with a source attached - the last does.
 #[test]
-fn the_start_up_log_says_which_input_is_absent() {
+fn the_start_up_log_says_the_door_is_held_shut_until_externality_is_produced() {
     // Overclaiming is computed from each signal's recorded severity, so it is
-    // never absent; externality has no computing source in the tree and is.
+    // never absent; externality has no computing source in the tree, so the
+    // door as the composition root opens it says it is held shut.
     let mut lines = Vec::new();
-    intake().log_startup(&mut |l| lines.push(l.to_string()));
+    AmbientIntake::open(config(), EventLog::in_memory())
+        .unwrap()
+        .log_startup(&mut |l| lines.push(l.to_string()));
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        lines[0].contains("externality") && lines[0].contains("UNCHECKED"),
+        lines[0].contains("externality")
+            && lines[0].contains("UNPRODUCED")
+            && lines[0].contains("HELD SHUT"),
         "{lines:?}"
     );
 
-    let mut c = config();
-    c.externality_findings = vec![ExternalityFinding {
-        subject: "USDJPY".into(),
-        externality: "x".into(),
-        reason: "y".into(),
-    }];
     let mut none = Vec::new();
-    AmbientIntake::open(c, EventLog::in_memory())
-        .unwrap()
-        .log_startup(&mut |l| none.push(l.to_string()));
-    assert!(none.is_empty(), "the finding is stated: {none:?}");
+    intake().log_startup(&mut |l| none.push(l.to_string()));
+    assert!(none.is_empty(), "a producer is attached: {none:?}");
 }
 
 /// R12-RISK-4103 (decision 33.417): with no hand-built input at all, the
@@ -824,7 +836,7 @@ fn the_start_up_log_says_which_input_is_absent() {
 #[test]
 fn the_committed_configuration_alone_withholds_a_draft_claiming_more_than_the_signal_recorded() {
     let committed = || {
-        AmbientIntake::open(
+        open_computed(
             IntakeConfig::committed(IDENTITY, "plan-policy").unwrap(),
             EventLog::in_memory(),
         )
@@ -871,7 +883,7 @@ fn the_committed_configuration_alone_withholds_a_draft_claiming_more_than_the_si
     let with = |bps: i64| {
         let mut c = IntakeConfig::committed(IDENTITY, "plan-policy").unwrap();
         c.recorded_confidence = [("ev-1".to_string(), bps)].into();
-        AmbientIntake::open(c, EventLog::in_memory()).unwrap()
+        open_computed(c, EventLog::in_memory()).unwrap()
     };
     let narrowed = with(8_000)
         .admit(
@@ -928,7 +940,7 @@ fn advise_records_the_signals_own_severity_whatever_priority_the_event_states() 
         "the signal's severity, not the event's"
     );
     assert_eq!(advice.view().priority_bp, 9_500);
-    let outcome = AmbientIntake::open(
+    let outcome = open_computed(
         IntakeConfig::committed(IDENTITY, "plan-policy").unwrap(),
         EventLog::in_memory(),
     )
@@ -953,7 +965,7 @@ fn the_committed_manifest_parses_and_a_bad_one_is_refused_not_clamped() {
     assert_eq!(
         door.startup_notices().len(),
         1,
-        "the committed copy states no externality finding and says so"
+        "the committed copy attaches no producer and says so"
     );
 
     let ok = r#"{"recorded_confidence":{"ev-1":9000},"externality_findings":[]}"#;
@@ -985,5 +997,163 @@ fn the_committed_manifest_parses_and_a_bad_one_is_refused_not_clamped() {
     )
     .unwrap();
     let c = IntakeConfig::new(IDENTITY, "plan-policy").with_manifest(blank);
-    assert!(AmbientIntake::open(c, EventLog::in_memory()).is_err());
+    assert!(open_computed(c, EventLog::in_memory()).is_err());
+}
+
+// ---- R12-RISK-4103 (decisions 33.417, 33.425): externality, restrictive until produced -----
+
+/// A producer, for the tests only: it computes a finding for one subject. No
+/// producer exists in the tree; this stands where one will.
+#[derive(Debug)]
+struct Finds(&'static str);
+
+impl ExternalitySource for Finds {
+    fn findings(&self, _draft: &CommunicationDraft) -> Vec<ExternalityFinding> {
+        vec![ExternalityFinding {
+            subject: self.0.to_string(),
+            externality: "computed: thin-book participants widen their quotes".into(),
+            reason: "computed by the test producer".into(),
+        }]
+    }
+}
+
+/// (a) With no producer the door is held shut, though every other input is as
+/// permissive as it can be: a recorded confidence at the full scale, no
+/// operator finding, a draft that names nothing. Premise first: the same
+/// permissive configuration with a producer attached opens.
+/// Mutation: in `open_inner`, drop `.require_externality()` - the withheld
+/// assertions fail (an absent producer reads as "no externality").
+#[test]
+fn the_door_is_held_shut_with_no_externality_producer_even_with_every_other_input_permissive() {
+    let permissive = || {
+        let mut c = config();
+        c.recorded_confidence = [("ev-1".to_string(), 10_000), ("ev-2".to_string(), 10_000)].into();
+        c.externality_findings = Vec::new();
+        c
+    };
+    let mut open = open_computed(permissive(), EventLog::in_memory()).unwrap();
+    let drafted = open
+        .admit(
+            advisory("sig-k", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: a producer opens it: {drafted:?}"
+    );
+
+    for config in [
+        permissive(),
+        IntakeConfig::committed(IDENTITY, "plan-policy").unwrap(),
+    ] {
+        let mut shut = AmbientIntake::open(config, EventLog::in_memory()).unwrap();
+        for id in ["sig-l", "sig-m"] {
+            let outcome = shut
+                .admit(
+                    advisory(id, "a quiet subject nobody lists"),
+                    APPROVER,
+                    at(120),
+                    1,
+                )
+                .unwrap();
+            let reason = withheld_reason(&outcome);
+            assert!(
+                reason.contains("externality")
+                    && reason.contains("no producer computes externality"),
+                "{reason}"
+            );
+        }
+        assert!(shut.outbox().is_empty(), "a held-shut door writes nothing");
+    }
+}
+
+/// (b) An operator statement may narrow the door and never widen it.
+/// Narrowing: a computed "none found" opens the door, and an operator finding
+/// for a subject closes it for drafts naming that subject. Widening: a
+/// clearance, even for a subject a producer computed a finding for, stops the
+/// door opening, and without it the finding holds.
+/// Mutation: remove the clearance refusal in `IntakeConfig::validate` - the
+/// widening assertions fail.
+#[test]
+fn an_operator_statement_narrows_the_door_and_a_widening_one_is_refused() {
+    let finding = ExternalityFinding {
+        subject: "EURUSD".into(),
+        externality: "operator: retail holders are exposed to the unwind".into(),
+        reason: "operator finding".into(),
+    };
+    // Premise: with no operator statement the computed "none found" drafts.
+    let mut plain = open_computed(config(), EventLog::in_memory()).unwrap();
+    let drafted = plain
+        .admit(
+            advisory("sig-n", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: {drafted:?}"
+    );
+    // Narrowing takes effect.
+    let mut narrowed_config = config();
+    narrowed_config.externality_findings = vec![finding];
+    let mut narrowed = open_computed(narrowed_config, EventLog::in_memory()).unwrap();
+    let outcome = narrowed
+        .admit(
+            advisory("sig-o", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        withheld_reason(&outcome).contains("operator: retail holders"),
+        "{outcome:?}"
+    );
+
+    // Widening is refused: a clearance stops the door opening, over a producer
+    // that computed nothing and over one that computed a finding alike.
+    let cleared = |subject: &str| {
+        let manifest = IntakeManifest::parse(&format!(
+            r#"{{"recorded_confidence":{{}},"externality_findings":[],"externality_clearances":[{{"subject":"{subject}","reason":"operator says it is fine"}}]}}"#
+        ))
+        .unwrap();
+        IntakeConfig::new(IDENTITY, "plan-policy").with_manifest(manifest)
+    };
+    let err = open_computed(cleared("EURUSD"), EventLog::in_memory()).unwrap_err();
+    assert!(
+        err.to_string().contains("never widen") && err.to_string().contains("EURUSD"),
+        "{err}"
+    );
+    let err = AmbientIntake::open_with_externality(
+        cleared("EURUSD"),
+        EventLog::in_memory(),
+        Arc::new(Finds("EURUSD")),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("never widen"), "{err}");
+    // And the producer's finding is not lifted by anything an operator can say:
+    // the door over that producer withholds a draft naming the subject.
+    let mut held = AmbientIntake::open_with_externality(
+        config(),
+        EventLog::in_memory(),
+        Arc::new(Finds("EURUSD")),
+    )
+    .unwrap();
+    let outcome = held
+        .admit(
+            advisory("sig-p", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        withheld_reason(&outcome).contains("computed: thin-book"),
+        "{outcome:?}"
+    );
 }
