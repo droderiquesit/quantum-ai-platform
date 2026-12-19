@@ -1917,7 +1917,30 @@
    "deploy_step": "",
    "post_deploy_check": "",
    "remaining": "Name the ledger's metrics address in a deployment, in the change that deploys a ledger and a node; apply the apps patch at release.",
-   "waits_on": "A deployed ledger and execution node."
+   "waits_on": "A deployed ledger and execution node.",
+   "round_2026_12_19j": {
+    "claim": "STILL-PARTIAL",
+    "reason": "The post-deploy read is built: scripts/post-deploy/ledger-lag-halt.sh reads each node's /metrics over IAP SSH for qip_edge_halted{source=ledger_lag}: absent is UNMEASURED and exits 0, 0 passes, 1 is HELD and fails only under REQUIRE=1, no node fails. The address patch (decision 33.470) is NOT written, because the ledger's metrics listener cannot be reached from a node: qip-ledgerd's config refuses a non-loopback QIP_LEDGER_METRICS_LISTEN by design (the listener has no handshake), and the ledger module binds it to 127.0.0.1 for its own Ops Agent. A QIP_LEDGER_METRICS_URL pointing at that address would be unreachable from the node's machine, so every deployed node would read ScrapeFailed and halt. Writing it would ship a halt, so it waits for a ruling between: (a) the ledger serves a second, non-loopback plaintext metrics listener on its internal address, restricted by a firewall rule to the node tag, which relaxes a refusal ledgerd was built to make (needs an ADR and a security review); (b) the node scrapes the ledger's mutual-TLS read API /metrics with its CAS certificate, which keeps the refusal and needs the poller to use TlsHttpClient and the ledger's SAN. Proposed: (b).",
+    "code": [
+     "scripts/post-deploy/ledger-lag-halt.sh",
+     "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs: the_ledger_lag_check_tells_an_unmeasured_node_from_a_held_one_and_fails_a_held_one_only_when_required",
+     "docs/blueprint/lanes/wave1210-release-step.md (post-deploy read)"
+    ],
+    "tests": [
+     "post_deploy_scripts.rs: the ledger-lag check (UNMEASURED with and without REQUIRE, the journal source's series not mistaken, HELD reported, REQUIRE=1 fails, a value of 2 refused, no node fails, argv asks for the project, IAP and the metrics port, read-only verbs)"
+    ],
+    "mutations": [
+     "match source loosely; absent read as 0; drop the REQUIRE branch; drop the no-node refusal: each failed the test, restored with cmp"
+    ],
+    "decisions_proposed": [
+     {
+      "choice": "How the node reaches the ledger's metrics: the ledger's loopback-only listener is unreachable from a node. Proposed (b): scrape the ledger's mutual-TLS read API /metrics with the node's CAS certificate, which keeps ledgerd's refusal of a handshake-free non-loopback listener. (a) relaxes that refusal and needs an ADR and a security review.",
+      "record": "proposed"
+     }
+    ],
+    "remaining": "The address patch, after the transport ruling; poller to TlsHttpClient if (b).",
+    "waits_on": "A ruling on (a) or (b)."
+   }
   }
  ],
  "notes": [
@@ -2508,5 +2531,8 @@
    "run": "cargo test -p qip-acceptance --no-fail-fast, apps tree clean",
    "result": "2133 passed; 0 failed"
   }
+ ],
+ "notes_round_2026_12_19j": [
+  "R12-EXEC-1067 (lane B29's row, re-cut at the orchestrator's request): the arming patch's main.rs hunk was anchored on lines the catalogue patch adds, so it applied only after it. Re-anchored on the build-identity block's end, it applies alone, before or after the catalogue patch, and in either order with this lane's two apps patches and the ORCH and DATA-8014 node patches; held by release_step_patches the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours (mutation: restoring the old patch fails it). The B135 LEDGER-5014 patch does not apply to the tree for an unrelated reason (it needs qip-cli ledger_lineage.rs from another patch)."
  ]
 }
