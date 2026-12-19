@@ -1116,11 +1116,11 @@
   {
    "id": "R12-CAPITAL-9047",
    "class": "BUILD",
-   "reason": "Not advanced this round: the funding figure's stage test and the register entry for the floor's root variable and tfvars (the register already says the figure is a person's).",
-   "work": "the funding figure's stage test; a root variable and tfvars carrying the floor",
+   "reason": "Funding figure stage test not built: the stock funding-lane fixture plans no move, so the treasury refuses nothing and unfunded_requirement stays zero; a fixture with a real refused move is needed. The root variable and tfvars carrying the floor are a release act and are not written.",
+   "work": "stage test with a refused pre-positioning move; release act: root variable plus tfvars for QIP_TREASURY_RESERVE_FLOOR",
    "size": "L",
-   "waits_on": "",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
+   "waits_on": "forecast fixture; release step",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (9f007eb)"
   },
   {
    "id": "R12-CAPITAL-9051",
@@ -3812,11 +3812,11 @@
   {
    "id": "R12-EXEC-5080",
    "class": "BUILD",
-   "reason": "Slice 2 only: SimulatedBroker::fill_now caps a fill at the depth resting on the side it hits and takes that depth off the levels, best price first, for a product with a listed (created) book; a product with no listed book is filled exactly as before, tested both ways, including a created book left alone by another product's fill. Slice 3 (kernel routing a created-product fill to MarketFactory::settle_fill) is not built and the factory stays off on every committed plan. Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
-   "work": "Slice 3: qip-kernel routing a fill on a created product to MarketFactory::settle_fill; then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
+   "reason": "Slice 3, within the crates this round allowed (qip-kernel is B25's): MarketFactory::route_fills is the seam that takes the fills an order made on a product and routes them to the market's inventory. An uncreated product routes nothing (NotCreated), a sale routes nothing (BidSide), a fill id already routed is skipped (bounded memory, MAX_ROUTED_FILLS), the rest is settled through settle_fill, and the venue's resting ask depth is then read back: a venue still offering more than the inventory left is a journaled break and refused. With slice 2 the venue's depth and the factory's inventory now agree through the whole path. NOT done: nothing calls route_fills in production, because the caller that holds both the order manager's results and the factory is qip-kernel's Platform, which this lane may not edit; so the row's check ('a created-product fill reaches settle_fill') is met by a test through the seam and not by a deployed path. The factory stays off on every committed plan (R12-EXEC-1169). Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
+   "work": "A qip-kernel lane: Platform calls route_fills with each created-product submission's fills (the production caller), then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
    "size": "M",
-   "waits_on": "A qip-kernel lane; R12-EXEC-1169's deployed factory.",
-   "reclassified": "2026-12-19, wave 1204 lane B83 (3d9f385)"
+   "waits_on": "A qip-kernel lane (B25 holds qip-kernel this round); R12-EXEC-1169's deployed factory.",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (ef2cdf2)"
   },
   {
    "id": "R12-EXEC-5081",
@@ -4153,7 +4153,7 @@
   {
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
-   "reason": "Refuse rather than decode: YAML double-quoted escapes span three code-point widths, single-letter escapes, \\N, \\_ and line folding, so a decoder is wider than it looks and a gap in it is a silent miss; no committed RunService needs a backslash (only prove-serving.yaml's Job has any, and a Job is a cluster kind). A re-stated digest sets the service to the value it holds, so a reconciler that kept running leaves it identical; a service label is absent until Config Connector writes it and makes no revision.",
+   "reason": "STILL-PARTIAL, unchanged. The SEC-9132 patch now applies on both sides of the SDP patch and the root plans clean with it. The undeclared-variable premise did not reproduce and the t5-04 staleness did not reproduce on integration head bcb6dc24 (merged here as aecce883).",
    "waits_on": "",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
@@ -4213,7 +4213,7 @@
      "Run mesh-spine.sh post-deploy."
     ]
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (6de4569)",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (8fa29da)",
    "reader_2026_12_19_r86": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -7882,11 +7882,11 @@
   {
    "id": "R12-OBS-9156",
    "class": "BUILD",
-   "reason": "Decision 33.386 (a Kargo verification Job with a Workload Identity SA) is built as a draft and a pinned runbook, not applied: wave1204-B133-R12-OBS-9156-release-verify-draft.yaml carries the AnalysisTemplate Job sending both X-Serverless-Authorization and Authorization, mounting the Secret as a file; docs/ops/runbooks/release-standing-secret.md makes the Kargo Secret carry the Monitor credential (secret qip-token-monitor-dev, key token); release_verify_draft pins both headers (a bearer-only step fails the checker), the Secret name/key/mount, no anonymous principal, and that the committed http step is bearer-only. NOT written, with the reason: the identity objects (GSA, WI binding, invoker) because gitops.rs refuses an IAM manifest under envs/ that binds anything but a Cloud Run service, so they need Terraform (unvalidatable here) plus the catalogue/invokers.yaml parity; and the Kargo-side ServiceAccount and AnalysisTemplate because gitops.rs admits only Kargo's own kinds under kargo/. Widening that suite is a reviewed change this lane did not make. A first attempt to place the manifests under gitops/ failed 11 gitops tests and was withdrawn, not worked around.",
-   "work": "Terraform identity objects + invoker parity; gitops.rs allowance for ServiceAccount/AnalysisTemplate under kargo/; Rollouts CRD on the control plane; replacing paper's http step; Kargo resume (ADR 0093).",
+   "reason": "Stage verification wiring (ADR 0093 resume) is still to build; the Rollouts CRD, runbook Secret and qip-api deploy are release acts.",
+   "work": "Stage verification wired to the AnalysisTemplate; paper's bare http step removed (ADR 0093 resume).",
    "size": "S",
-   "waits_on": "a reviewed widening of the gitops suite; terraform; ADR 0093 resume",
-   "reclassified": "2026-12-19, wave 1204 lane B133 (d448b42cd)",
+   "waits_on": "",
+   "reclassified": "2026-12-19, wave 1204 lane B133 (d64487c)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -9407,11 +9407,11 @@
   {
    "id": "R12-RISK-4096",
    "class": "BUILD",
-   "reason": "Not started (item 5, only if time remained).",
-   "work": "Seed an observed price (a bar or quote) in the 134 listed fixtures (20 integration files plus platform::decide_tests, desk_ledger::tests, liquidity_ladder_tests, rule_*_tests in platform.rs), then apply the diff and add an_order_on_an_instrument_with_no_live_quote_is_refused with a mutation that skips it. Event-contract, FX, repo and other classes that price from the simulated print also need a snapshot price or an explicit ruling. The borrow source waits on an ADR 0157 licence.",
+   "reason": "Not started: B27's gate diff and the 134-fixture observed-price sweep did not fit the round.",
+   "work": "apply the B27 diff, seed the refused fixtures",
    "size": "M",
-   "waits_on": "",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
+   "waits_on": "B27 diff",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (9f007eb)"
   },
   {
    "id": "R12-RISK-4099",
@@ -9627,8 +9627,8 @@
   {
    "id": "R12-RISK-4115",
    "class": "BUILD",
-   "reason": "Not built this round: the cycle-driven regime test and the market_regime fixed-regime mutation. Deferred behind the 33.424 and EXEC-1067 work.",
-   "work": "Wire ADR 0120's attested presence into qip-api. Add a mutation-verified qip-api test that a regime-mismatch trigger narrows the grant the capital-grant route issues.",
+   "reason": "New a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch pins tapes and asserts which thesis takes RegimeMismatch; market_regime fixed to Trending fails it and fixed to MeanReverting fails it, each restored byte-for-byte (cmp). Graded regimes are stated through observe_calibration, not produced by run_cycle, so the cycle-driven half is not built.",
+   "work": "a run_cycle-driven fixture whose LEARN stage grades claims in a regime",
    "size": "L",
    "reader_2026_12_18_r74": {
     "callers": "REFUTED",
@@ -9642,8 +9642,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
+   "waits_on": "nothing external",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (9f007eb)"
   },
   {
    "id": "R12-RISK-4116",

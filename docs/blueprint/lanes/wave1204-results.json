@@ -4997,6 +4997,147 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 114,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B83",
+     "head": "ef2cdf2"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "final_claim": "COMPLETE (unchanged); the release patch re-cut"
+    },
+    {
+     "id": "R12-EXEC-5080",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
+  },
+  {
+   "round": 115,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "8fa29da"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 116,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "9f007eb"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-RISK-4115",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CAPITAL-9047",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4096",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 1
+   }
+  },
+  {
+   "round": 117,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "1a8cc6e"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-10088",
+     "final_claim": "POST-DEPLOY-CHECK"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
+  },
+  {
+   "round": 118,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B133",
+     "head": "d64487c"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-OBS-9146",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-OBS-9156",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-DATA-8014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-DATA-8127",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-OBS-9162",
+     "final_claim": "POST-DEPLOY-CHECK"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   }
   }
  ]
 }

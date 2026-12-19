@@ -381,7 +381,9 @@
           "spanner_egress: host, widened prefix, allowlist and SAN wildcard each failed",
           "fabric_log_database: tfvars name, module name, DDL table each failed",
           "a hash hunk dropped from the egress patch: the chain test named the eight-manifest disagreement"
-        ]
+        ],
+        "claim": "DEPLOY-READY",
+        "reason": "Nothing left to write; the runtime proof is the ledger-spanner post-deploy check."
       },
       {
         "id": "R12-OBS-9156",
@@ -395,7 +397,11 @@
           "image digest changed: failed",
           "catalogue invoker attribute dropped: failed",
           "kargo_admits: any argoproj kind admitted, any namespace admitted, template arm dropped: each failed"
-        ]
+        ],
+        "claim": "STILL-PARTIAL",
+        "reason": "Stage verification wiring (ADR 0093 resume) is still to build; the Rollouts CRD, runbook Secret and qip-api deploy are release acts.",
+        "remaining": "Stage verification wired to the AnalysisTemplate; paper's bare http step removed (ADR 0093 resume).",
+        "waits_on": ""
       },
       {
         "id": "R12-DATA-8014",
@@ -408,7 +414,9 @@
           "deepbrain entry dropped: fabric harness failed",
           "isolation check: registry account admitted in any role, and the registry arm dropped: node spec failed",
           "registry_database.rs: table renamed in the DDL, a column type changed, catalogue instance misspelled: each failed"
-        ]
+        ],
+        "claim": "DEPLOY-READY",
+        "reason": "Manifest variables carried by the protected patches; registry grant and isolation check tested."
       },
       {
         "id": "R12-DATA-8127",
@@ -416,7 +424,9 @@
         "mutations": [
           "8127 patch: staging bucket value changed: chain test failed",
           "8127 patch: staging bucket entry dropped: in-memory test failed"
-        ]
+        ],
+        "claim": "POST-DEPLOY-CHECK",
+        "reason": "Manifest variables are carried; the load only shows once a bucket and dataset exist."
       },
       {
         "id": "R12-OBS-9162",
@@ -429,7 +439,9 @@
           "lag series made idle-absent: unscraped case failed",
           "found floor -ge 0: two tests failed",
           "REQUIRE_COMMITS test dropped: strict case failed"
-        ]
+        ],
+        "claim": "POST-DEPLOY-CHECK",
+        "reason": "The tree cannot show the simulated node emits an outcome in a window; ledger-slo.sh reports UNMEASURED until it does."
       }
     ],
     "guard_suites_tripped_and_fixed": [
@@ -486,6 +498,7 @@
       "The deep brain's registry grant is databaseUser on the shared positions database, which is database-wide: that it writes only source_manifest_kv is the application's property. A fine-grained Spanner database role would make it structural; proposed as a follow-up, not built.",
       "The release-verify Google account is created in every environment (the plane-reach rule forbids a Cloud Run input depending on gitops_enabled); only its Workload Identity binding waits for the cluster, and it is invoker only on the dev API manifest."
     ],
-    "waits_on": "Argo Rollouts AnalysisTemplate CRD and the ADR 0093 cluster resume (9156); a person applying the protected patches in the order in wave1210-release-step.md; whether the simulated node produces an outcome in a window (9162)."
+    "waits_on": "Argo Rollouts AnalysisTemplate CRD and the ADR 0093 cluster resume (9156); a person applying the protected patches in the order in wave1210-release-step.md; whether the simulated node produces an outcome in a window (9162).",
+    "claims_from_lane_message": "2026-12-19T06:37Z, one line per row, recorded by the orchestrator"
   }
 }
