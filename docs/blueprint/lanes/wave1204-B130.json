@@ -412,6 +412,49 @@
      "root terraform test on the working tree: Success! 183 passed, 0 failed"
     ],
     "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied, planned against a project or deployed."
+   },
+   "round_11": {
+    "row": "R12-GCP-8036, decision 33.456: the node's push to the one OpenObserve",
+    "rulings_received": "33.455 (two Bigtable clusters, min = max = 1; round 9's pin is the implementation, no further change) and 33.456 (option (a), an in-process push, no second collector image). Items 2 (GCP-10060 under 33.452) and 3 (NCC accepted as the held patch, costs unclaimed) were done in rounds 9 and 10.",
+    "claim": "STILL-PARTIAL. Built and tested as a held apps patch; it exports nothing until the owner sets QIP_OPENOBSERVE_URL and the egress bootstrap has a listener for the collector.",
+    "ops_agent_confirmed": "Read this round, quoted in the ADR draft: Google's Ops Agent configuration page (https://docs.cloud.google.com/stackdriver/docs/solutions/agents/ops-agent/configuration, no last-updated date shown) says 'The Ops Agent sends metrics to Cloud Monitoring. You can't configure it to export metrics to other services', its metrics pipelines take `receivers` and `processors` and have no `exporters` key, and `remote_write` does not appear in the text read. That settles round 9's 'as far as I know' as read, not as remembered.",
+    "found": "The shared exporter already exists: qip-telemetry-drain, used by qip-api, the two brains, qip-fabricd and qip-ledgerd. The node was the one binary on the metrics path that did not run it, because architecture.rs's OBS-025 test banned the NAME openobserve anywhere under qip-edge-node. So the push is a small apps change plus a narrowed guard, not a new exporter.",
+    "built": [
+     "patch wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch: qip-edge-node gains the shared drain crate (a dependency edge on an existing workspace crate; the lockfile gains that one line and no package), a thin src/openobserve.rs, one block in main.rs that starts the drain on its own thread before the pass loop is built and holds the handle for the life of the run, and its own tests",
+     "ADR draft wave1204-B130-adr-0121-amendment-node-and-openobserve.md (unnumbered, 33.287) with the Ops Agent page cited",
+     "release-step entry 6"
+    ],
+    "rules_33_456_and_how_each_is_met": {
+     "own_thread_never_Cell_work": "started in main.rs before the pass loop; a test refuses any pass-path file naming the drain",
+     "explicit_timeout_through_the_egress_proxy": "the shared drain's client carries connect, read and write timeouts; the egress proxy listener for the collector does NOT exist (envoy.yaml, another lane's file) and is a stated prerequisite, so 'through the proxy' is not yet true",
+     "bounded_buffer_drop_oldest_count_each_drop": "NOT as worded. The drain keeps no queue: each pass reads the registry afresh, so there is no buffer to grow and no snapshot to drop; a failed pass is counted and backed off. I did not invent a buffer. The ADR draft says so and asks the owner to say if a queue spanning a collector outage is wanted",
+     "failed_push_counted_not_retried_inline": "yes, the drain's own record() and backoff",
+     "off_while_endpoint_unset": "yes; a URL with no organisation is refused",
+     "credential_as_a_secret_manager_file": "yes, QIP_OPENOBSERVE_AUTHORIZATION_FILE; the node's lookup answers the four documented names and that file spelling only"
+    },
+    "guard_narrowed": "architecture.rs::no_reflex_crate_and_no_part_of_its_node_can_start_export_or_drain_a_trace: the NAME openobserve may now appear in exactly three node files (the module, main.rs, lib.rs's pub mod). The four trace spellings stay banned in those files and everywhere; the name stays banned in every edge crate and every other node file, the pass path included; lib.rs is held to its pub mod line; the module must build on the shared drain. This loosens a protected guard suite, and it is the one thing in this change a person should read first. It is in the patch, called out in the header, and the orchestrator can drop the patch if it does not want it.",
+    "tests": [
+     "qip-edge-node tests/openobserve_drain.rs (5): a series the cell records reaches the collector's body; an unrecorded registry exports no pass counter (so absence is visible); no URL means no drain and a URL without an organisation is refused; the lookup answers no other name; main.rs starts the drain exactly once, bound to a name, on the cell's registry, before the pass loop is built, and no pass-path file names it",
+     "architecture.rs: the narrowed test, with the exception's limits",
+     "release_step_patches::the_node_drain_patch_adds_no_package_and_narrows_only_the_obs_025_name_rule"
+    ],
+    "mutations": [
+     "spawn renamed: compile error (the call no longer resolves), so the count assertion was not what failed; handle dropped to `_`; a pass-path file naming the drain; a second registry handed to the drain; the lookup widened; a spawn string placed before the pass marker (fails the count, not the order); a pass marker placed before the drain (fails the order assertion): each fails the test it names",
+     "architecture: a trace spelling in the node's drain module, the name in a pass-path file, lib.rs naming it beyond its pub mod: each fails; the module renamed off the shared drain is caught by the compiler before the test",
+     "patch test: a second lockfile line, a header silent about the guard, the handle not held, and the exception widened to every needle: each fails"
+    ],
+    "weak_spots": [
+     "the order assertion and the pass-path scan read source text, so a comment can satisfy or defeat them; the mutations above show the comparisons fire, not that text is meaning",
+     "the node's real thread was exercised by a fake collector only through export_once, not by a running node: no node has run with the drain on",
+     "manifest_wiring needed no allow-list entry for the node's four variables (28 passed, 462 s); I did not establish why it does not see them, and a later change to that suite could start asking"
+    ],
+    "gates": [
+     "cargo fmt --all --check clean on the patched tree",
+     "clippy -p qip-edge-node -p qip-acceptance --all-targets -D warnings clean on the patched tree",
+     "check-dependencies: 42 third-party package(s), all permitted; check-secrets: nothing found, both on the patched tree",
+     "On a clean worktree of HEAD with the patch applied: qip-edge-node, all 63 test binaries, 417 passed 0 failed; qip-acceptance architecture 59 passed 0 failed and event_fabric_architecture 3 passed; manifest_wiring 28 passed (462 s, run before the architecture edit, which does not touch it). On the working tree: release_step_patches 73, post_deploy_scripts 15, gcp_placement 9, infrastructure 200, all 0 failed; fmt and clippy -D warnings clean."
+    ],
+    "paper_layers": "Untouched. An apps patch under 33.333, held, nothing applied or deployed. Stayed out of envoy.yaml, egress.rs, gitops, build-pool, qip-kernel, qip-ledgerd and qip-edge (the edge crate; qip-edge-node is the app and is the patch's subject)."
    }
   }
  ],
