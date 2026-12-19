@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 818ec14..8e78d75 100644
+index 818ec14a5..8e78d75ea 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -67,7 +67,7 @@ jobs:
@@ -48,7 +48,7 @@ index 818ec14..8e78d75 100644
    # The simulation and performance gates (R12-CICD-7116, R12-CICD-7119),
    # as jobs of their own so deploy.yml can require each by name. Both suites
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efc..e5f6919 100644
+index 4fa8efcc9..e5f69195f 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
 @@ -455,7 +455,7 @@ jobs:
@@ -70,7 +70,7 @@ index 4fa8efc..e5f6919 100644
    # One image per deployed artefact. Four of the five are workspace binaries
    # built from the one Dockerfile, so those four cannot drift apart.
 diff --git a/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs b/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
-index efbe06a..b7604f4 100644
+index efbe06a0e..b7604f4bd 100644
 --- a/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
 @@ -856,7 +856,8 @@ fn the_pipeline_runs_the_compatibility_gate_against_the_pull_requests_base_lock(
@@ -84,7 +84,7 @@ index efbe06a..b7604f4 100644
          "--head crates/libs/qip-events/schemas.lock.json".to_string(),
      ] {
 diff --git a/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs b/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
-index 2be620d..eae91ee 100644
+index 2be620d74..eae91ee53 100644
 --- a/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
 @@ -122,7 +122,7 @@ fn crates_ci_tests(workflow: &str, candidates: &[&str]) -> Option<BTreeSet<Strin
@@ -97,7 +97,7 @@ index 2be620d..eae91ee 100644
      if !runs_the_matrix {
          return None;
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 305550f..12721e8 100644
+index a4619570a..4cf94aa9b 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 @@ -7110,8 +7110,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
@@ -112,7 +112,7 @@ index 305550f..12721e8 100644
          "check-dependencies.sh",
          "cargo audit",
 diff --git a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
-index 89d8513..16780ad 100644
+index 89d8513f0..70433948c 100644
 --- a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 @@ -354,11 +354,11 @@ fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
@@ -138,7 +138,7 @@ index 89d8513..16780ad 100644
          }),
          "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
      );
-@@ -638,9 +638,344 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
+@@ -638,9 +638,405 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
      assert!(
          lines.iter().any(|line| {
              line.starts_with(
@@ -165,9 +165,16 @@ index 89d8513..16780ad 100644
 +/// names. The Makefile's developer targets (`make check` and friends) are out
 +/// of scope: no workflow runs `make`, and they are what a person types
 +/// locally, where re-resolving is the point of editing a manifest.
-+const RESOLVING_SUBCOMMANDS: [&str; 12] = [
++const RESOLVING_SUBCOMMANDS: [&str; 23] = [
 +    "build", "test", "clippy", "run", "check", "bench", "doc", "install", "nextest", "metadata",
 +    "fetch", "vendor",
++    // cargo's one-letter aliases (`cargo b`, `cargo t`, ...) run the same
++    // commands, and a scan that knew only the long names read each of them
++    // as something that resolves nothing.
++    "b", "c", "d", "t", "r",
++    // The rest that resolve or rewrite: compile a single target, document one,
++    // package or publish (which build), list the tree, apply fixes.
++    "rustc", "rustdoc", "package", "publish", "tree", "fix",
 +];
 +
 +/// Every `cargo` invocation in a workflow or Dockerfile that resolves
@@ -271,6 +278,13 @@ index 89d8513..16780ad 100644
 +    unlocked
 +}
 +
++/// GitHub runs a workflow from either extension, so the scan reads both. A
++/// scan of `.yml` alone is evaded by naming the file `.yaml`.
++fn is_workflow_file(path: &std::path::Path) -> bool {
++    path.extension()
++        .is_some_and(|extension| extension == "yml" || extension == "yaml")
++}
++
 +/// The failure this prevents: a build that re-resolves dependencies. Without
 +/// `--locked` cargo rewrites `Cargo.lock` when it disagrees with a manifest
 +/// and carries on, so CI compiles a dependency set nobody reviewed, and the
@@ -292,7 +306,7 @@ index 89d8513..16780ad 100644
 +    let workflows = repo_root().join(".github/workflows");
 +    for entry in std::fs::read_dir(&workflows).expect("workflows directory") {
 +        let path = entry.expect("directory entry").path();
-+        if path.extension().is_some_and(|extension| extension == "yml") {
++        if is_workflow_file(&path) {
 +            let relative = format!(
 +                ".github/workflows/{}",
 +                path.file_name().expect("file name").to_string_lossy()
@@ -466,6 +480,36 @@ index 89d8513..16780ad 100644
 +        1,
 +        "-Z's value is not the subcommand"
 +    );
++    for (alias, line) in [
++        ("b", "cargo b"),
++        ("t", "cargo t -p a"),
++        ("r", "cargo r"),
++        ("c", "cargo c"),
++        ("d", "cargo d"),
++    ] {
++        assert_eq!(
++            found(&format!("      - run: {line}")),
++            1,
++            "`cargo {alias}` is an alias that resolves, and is read as one"
++        );
++    }
++    assert_eq!(
++        found("      - run: cargo t --locked"),
++        0,
++        "an alias with --locked"
++    );
++    assert_eq!(
++        found("      - run: cargo b --locked"),
++        0,
++        "another alias with --locked"
++    );
++    for command in ["rustc", "rustdoc", "package", "publish", "tree", "fix"] {
++        assert_eq!(
++            found(&format!("      - run: cargo {command}")),
++            1,
++            "`cargo {command}` resolves and is read as doing so"
++        );
++    }
 +    assert_eq!(found("      - run: cargo metadata"), 1, "metadata resolves");
 +    assert_eq!(
 +        found("      - run: cargo fetch --locked"),
@@ -484,8 +528,25 @@ index 89d8513..16780ad 100644
 +        "the right-hand side of || is its own invocation"
 +    );
 +}
++
++/// The workflow scan reads both extensions GitHub runs, and nothing else.
++///
++/// Mutation: drop `|| extension == "yaml"` from `is_workflow_file`; the first
++/// case fails.
++#[test]
++fn the_workflow_scan_reads_yml_and_yaml_files_and_nothing_else() {
++    use std::path::Path;
++    assert!(is_workflow_file(Path::new(".github/workflows/ci.yml")));
++    assert!(
++        is_workflow_file(Path::new(".github/workflows/extra.yaml")),
++        "a .yaml workflow is evaded by a scan of .yml alone"
++    );
++    assert!(!is_workflow_file(Path::new(".github/workflows/README.md")));
++    assert!(!is_workflow_file(Path::new(".github/workflows/notes.txt")));
++    assert!(!is_workflow_file(Path::new(".github/workflows/ci.yml.bak")));
++}
 diff --git a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
-index 678bf29..ee5e608 100644
+index 678bf29f1..ee5e608a6 100644
 --- a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
 @@ -309,7 +309,7 @@ fn prod_is_refused_on_every_trigger_by_deploy_and_infra() {

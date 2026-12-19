@@ -1639,3 +1639,43 @@ What a person does, and in what order. Nothing here is applied by a lane.
    rollout order consumer, producer, writer. The writer lands before the
    producer. Until a produced `acceptable_builds` set exists nothing narrows,
    and a node reports its `deployment` halt series (present, not absent).
+
+## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
+
+Every patch lane B131 wrote, each named by its file, in the order the release
+takes them. The workflow ones are also on the checked sequence above (9098 in
+its place, 10088 last); the rest touch no workflow. `qip-acceptance`
+`the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order`
+fails if one is missing here.
+
+1. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch`
+   (decision 33.60): `--locked` on every resolving cargo step, with the
+   scanner that holds it. Supersedes the A01 patch, which is removed.
+2. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9101-partition-contexts.patch`
+   (decisions 33.45, 33.61): the three test-partition contexts, as GitHub
+   truncates them to 100 characters, in `main-integrity.json`. Then the
+   repository admin POSTs `main-integrity.json` and `main-review.json`.
+3. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10046-dev-secondary-region.patch`
+   (decisions 33.42, 33.47): dev `secondary_region = "us-central1"`. The ADR
+   draft `wave1204-B131-adr-secondary-registry-ceiling.md` is numbered and
+   accepted first.
+4. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10118-standing-url.patch`
+   (decision 33.46): the paper stage's `releaseStandingURL`. The
+   `qip-release-standing` Secret is created by a person at the same time; no
+   value is committed.
+5. The provenance act, in this order. Each step needs the one before it:
+   1. A person creates the two Container Analysis notes in the build (dev)
+      project, following `docs/ops/provenance-notes.md`: `qip-build-provenance`
+      (kind `BUILD`) and `qip-build-sbom` (kind `SBOM_REFERENCE`).
+   2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch`
+      (dev `provenance_notes_exist = true`). Applied before the notes exist,
+      Terraform fails on a binding to a note that is not there.
+   3. `infra.yml` `up`, with its plan shown first and applied by a person.
+   4. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch`
+      (already on the workflow sequence above) and run `deploy.yml` on dev.
+      The post-deploy check is `.github/provenance/verify-attached.sh`.
+
+Not in this list, each named without its `.patch` suffix so that no test
+reading this file for release patches takes it for one:
+`wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
+of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.

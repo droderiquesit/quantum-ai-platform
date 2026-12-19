@@ -1,10 +1,10 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index a461957..57ce43c 100644
+index 230d46dd3..114f1eeec 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-@@ -19154,3 +19154,65 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
-         }
-     }
+@@ -19243,3 +19243,65 @@ fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their
+         "docs/ops/README.md does not list the provenance-notes runbook"
+     );
  }
 +
 +/// R12-CICD-10088: the flag that grants the pipeline its rights on the two
@@ -69,7 +69,7 @@ index a461957..57ce43c 100644
 +    }
 +}
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 997de95..7f66d9a 100644
+index 997de9511..7f66d9a06 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
 @@ -843,3 +843,10 @@ deepbrain_quantum_inspired = "on"
@@ -84,7 +84,7 @@ index 997de95..7f66d9a 100644
 +# fails on a binding to a note that does not exist.
 +provenance_notes_exist = true
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index d6eca37..d100643 100644
+index d6eca37cb..d100643f4 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
 @@ -1006,6 +1006,10 @@ module "binary_authorization" {
@@ -99,7 +99,7 @@ index d6eca37..d100643 100644
  
  # Network Intelligence Center Connectivity Tests, for the machines that exist
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
-index 5e7389b..0c5c857 100644
+index 5e7389b71..0c5c857fe 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
 @@ -2196,3 +2196,17 @@ variable "desk_risk_tolerance" {

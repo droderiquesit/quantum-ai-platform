@@ -19244,3 +19244,92 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
         }
     }
 }
+
+/// R12-CICD-10088 (decisions 33.384, 33.409): the runbook a person follows to
+/// create the two notes names the notes Terraform grants on, each with the
+/// body that gives it its kind, in the order the release takes, and the ops
+/// index lists it. The failure this prevents: a runbook that creates a note
+/// the grants do not name (the attach is denied at the first deploy), a note
+/// of the wrong kind (the occurrence is refused), or steps in an order whose
+/// second step fails on the first not having happened.
+///
+/// Mutation: rename a note in the runbook; swap a body's detail so the note
+/// has the other kind; put the flag patch before the note creation; drop the
+/// index line. Each fails here.
+#[test]
+fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order()
+ {
+    let runbook = read("docs/ops/provenance-notes.md");
+    let main = without_comments(&read(
+        "infrastructure/terraform/modules/binaryauthorization/main.tf",
+    ));
+    let line = main
+        .lines()
+        .find(|line| collapsed(line).starts_with("provenance_note_ids ="))
+        .expect("the module names the notes it grants on");
+    let ids: Vec<&str> = line
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|piece| piece.starts_with("qip-build-"))
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["qip-build-provenance", "qip-build-sbom"],
+        "premise: the two note ids were read from the Terraform"
+    );
+    for (id, kind, detail) in [
+        (ids[0], "BUILD", "\"build\":{\"builderVersion\""),
+        (ids[1], "SBOM_REFERENCE", "\"sbomReference\":{\"format\""),
+    ] {
+        assert!(
+            runbook.contains(&format!("| `{id}` | `{kind}` |")),
+            "the runbook's table does not give {id} the kind {kind}"
+        );
+        let create = runbook
+            .lines()
+            .position(|l| l.contains(&format!("notes?noteId={id}\"")))
+            .unwrap_or_else(|| panic!("the runbook has no create call for {id}"));
+        let body = runbook
+            .lines()
+            .nth(create + 1)
+            .expect("the create call has a body line");
+        assert!(
+            body.trim_start().starts_with("-d '") && body.contains(detail),
+            "the body that creates {id} lacks {detail}, so it would not be a {kind} note: {body}"
+        );
+        assert!(
+            !body.contains("\"kind\""),
+            "the body that creates {id} names a kind, which is output only: {body}"
+        );
+        assert!(
+            runbook.contains(&format!("/notes/{id}\" | jq")),
+            "the runbook does not read {id} back to check its kind"
+        );
+    }
+    let section: Vec<&str> = runbook
+        .lines()
+        .skip_while(|l| !l.starts_with("## Where this sits in the release"))
+        .collect();
+    let at = |needle: &str| {
+        section
+            .iter()
+            .position(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("the release-order section lacks `{needle}`"))
+    };
+    let order = [
+        at("**Create the two notes**"),
+        at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
+        at("**`infra.yml` `up`**"),
+        at("**`deploy.yml`**"),
+    ];
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "the release order is not notes, flag patch, infra.yml up, deploy: {order:?}"
+    );
+    let index = read("docs/ops/README.md");
+    assert!(
+        index.contains("(provenance-notes.md)"),
+        "docs/ops/README.md does not list the provenance-notes runbook"
+    );
+}

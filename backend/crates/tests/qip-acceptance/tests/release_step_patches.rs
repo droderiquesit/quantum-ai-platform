@@ -8347,3 +8347,81 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
         "both patches' hunks survive composition"
     );
 }
+
+/// R12-CICD-10088 (decision 33.409): the release step names every patch lane
+/// B131 wrote, and the provenance acts stand in the order each needs. The
+/// failure this prevents: a patch written, listed in the lane's record and
+/// never named where the person releasing reads, so it is not applied, or the
+/// flag patch applied before the notes exist (Terraform fails on a binding to
+/// a note that is not there).
+///
+/// Mutation: remove the flag-patch line from wave1210-release-step.md; swap the
+/// notes step and the flag patch; rename the 9101 patch's line. Each fails.
+#[test]
+fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order() {
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let lane: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
+        "docs/blueprint/lanes/wave1204-B131.json",
+    ))
+    .unwrap_or_else(|error| panic!("the lane record parses: {error}"));
+    // Every patch the lane's rows list under release steps.
+    let mut listed: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for row in lane["rows"].as_array().expect("rows") {
+        for act in row["release_step_acts"].as_array().into_iter().flatten() {
+            let text = act.as_str().unwrap_or_default();
+            for word in text.split(|c: char| c.is_whitespace() || "();,".contains(c)) {
+                if word.starts_with("wave1204-B131-") && word.ends_with(".patch") {
+                    listed.insert(word.to_string());
+                }
+            }
+        }
+    }
+    // And every patch file the lane left in the directory.
+    let mut on_disk: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(qip_acceptance::repository_root().join("docs/blueprint/lanes"))
+        .expect("lanes directory")
+    {
+        let name = entry
+            .expect("entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if name.starts_with("wave1204-B131-") && name.ends_with(".patch") {
+            on_disk.insert(name);
+        }
+    }
+    assert!(
+        listed.len() >= 6,
+        "premise: the lane's release steps name at least its six patches, got {listed:?}"
+    );
+    assert_eq!(
+        listed, on_disk,
+        "the lane record's release steps and the patch files in docs/blueprint/lanes differ"
+    );
+    for name in &listed {
+        assert!(
+            doc.contains(&format!("docs/blueprint/lanes/{name}")),
+            "wave1210-release-step.md does not name {name}, so the release step would not apply it"
+        );
+    }
+    let section: Vec<&str> = doc
+        .lines()
+        .skip_while(|line| !line.starts_with("## Lane B131: the CICD patches"))
+        .collect();
+    let at = |needle: &str| {
+        section
+            .iter()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("the B131 section lacks `{needle}`"))
+    };
+    let order = [
+        at("A person creates the two Container Analysis notes"),
+        at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
+        at("`infra.yml` `up`"),
+        at("run `deploy.yml` on dev"),
+    ];
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "the provenance acts are not notes, flag patch, infra.yml up, deploy: {order:?}"
+    );
+}
