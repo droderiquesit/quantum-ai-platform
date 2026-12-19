@@ -1,0 +1,386 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a34..640bae2 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -48,6 +48,9 @@ pub mod mirror;
+ pub mod outbox;
+ /// One pass of the node: feed, decide, act, reconcile.
+ pub mod pass;
++/// The product class of every catalogued instrument, and the switch that
++/// arms the cell to refuse an envelope stating no authority bounds.
++pub mod product_classes;
+ /// Each venue's own message limits, as the deployment states them.
+ pub mod quote_limits;
+ /// The node's one reader of the peer link's rebalancing tasks.
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index a567ac1..842f841 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -593,6 +593,12 @@ fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
+         &config.venues,
+         &config.quote_limits,
+     )?;
++    // ADR 0155 section 6 step two: the class of every catalogued instrument,
++    // and the switch that refuses an envelope stating no authority bounds.
++    // The issuer states the block in every grant it signs since step one, so
++    // an envelope without it is one the centre did not issue.
++    let cell_config =
++        qip_edge_node::product_classes::with_catalogue_authority(cell_config, SystemClock.now())?;
+     // ADR 0155 section 14: the identity of this build, from a file the unit
+     // that starts the process writes, never from the network, in line with
+     // "secrets and facts reach the process as files". Unset leaves the
+diff --git a/backend/crates/apps/qip-edge-node/src/product_classes.rs b/backend/crates/apps/qip-edge-node/src/product_classes.rs
+new file mode 100644
+index 0000000..8ce38fe
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/product_classes.rs
+@@ -0,0 +1,60 @@
++//! The product class of every instrument this node may trade, from the
++//! committed instrument catalogue (R12-GOV-6120, ADR 0155 section 6 step two,
++//! decision 33.366).
++//!
++//! The issuer states an authority block in every grant it signs
++//! (`Platform::authority_bounds_for`, decision 33.363's predecessor). A cell
++//! armed to require that block needs one more thing before it can judge an
++//! order against it: the class of the instrument the order is for. The
++//! catalogue is the one place that says so, and it is embedded at compile
++//! time (`include_str!`) rather than read from a path the deployment must
++//! mount: a node that depended on an environment variable here would be a
++//! variable `manifest_wiring` requires every deployment to set, and a node
++//! that started with no catalogue would trade nothing and say nothing.
++//!
++//! **An instrument the catalogue does not list is refused**, under
++//! `envelope_product`, never read as the first class on the list. That is the
++//! intended fail-closed behaviour, and it means a node trades only what the
++//! catalogue names.
++
++use qip_core::error::Result;
++use qip_core::{ObjectId, Timestamp};
++use qip_edge::cell::CellConfig;
++use std::collections::BTreeMap;
++
++/// The committed catalogue's text, as the three central roots read it from
++/// `QIP_UNIVERSE_PATH`.
++const CATALOGUE: &str = include_str!("../../../../../data/datasets/universe.json");
++
++/// Each catalogued instrument's product class, `AssetClass::as_str` of its
++/// instrument type, by instrument id. `now` is the ingestion instant the
++/// catalogue loader stamps on provenance.
++pub fn catalogue_classes(now: Timestamp) -> Result<BTreeMap<ObjectId, String>> {
++    classes_of(CATALOGUE, now)
++}
++
++fn classes_of(text: &str, now: Timestamp) -> Result<BTreeMap<ObjectId, String>> {
++    let loaded = qip_financial::catalogue::load(text, now)?;
++    Ok(loaded
++        .universe
++        .iter()
++        .map(|object| {
++            (
++                object.object_id.clone(),
++                object.instrument_type.asset_class().as_str().to_string(),
++            )
++        })
++        .collect())
++}
++
++/// `config`, told every catalogued instrument's class and armed to refuse an
++/// envelope that states no authority bounds. Armed here and not in
++/// `assemble_with_risk`, because arming needs the class map in the same
++/// breath: arming without it is the refuse-everything failure ADR 0155 names.
++pub fn with_catalogue_authority(config: CellConfig, now: Timestamp) -> Result<CellConfig> {
++    let mut config = config;
++    for (object, class) in catalogue_classes(now)? {
++        config = config.with_product_class(object, class);
++    }
++    Ok(config.with_authority_bounds_required())
++}
+diff --git a/backend/crates/apps/qip-edge-node/tests/product_classes.rs b/backend/crates/apps/qip-edge-node/tests/product_classes.rs
+new file mode 100644
+index 0000000..84a7acc
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/product_classes.rs
+@@ -0,0 +1,283 @@
++//! R12-GOV-6120 (ADR 0155 section 6 step two, decision 33.366): the node
++//! builds the class map from the committed catalogue and arms the cell to
++//! require the authority block. An instrument the catalogue does not list is
++//! refused under `envelope_product`.
++//!
++//! Each refusal is shown beside the same pass for a catalogued instrument, so
++//! a refusal here is the catalogue and not a fixture that refuses everything.
++
++#![allow(clippy::panic_in_result_fn)]
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_contracts::capital::{AuthorityBounds, CapitalEnvelope, ExposureBounds};
++use qip_contracts::message::{BookSide, MarketMessage, MessageBody};
++use qip_contracts::policy::{BeliefPriors, CausalDigest, EpisodicDigest, PolicyPayload, Slot};
++use qip_contracts::signal::{SignalKind, StrategyId};
++use qip_contracts::venue::{Origin, VenueId, VenueStatus};
++use qip_core::error::Result;
++use qip_core::{Decimal, Duration, ObjectId, Timestamp};
++use qip_edge::cell::{
++    Cell, CellConfig, ExecutionReport, GATE_ENVELOPE_PRODUCT, GATE_ENVELOPE_UNBOUNDED, Placer,
++    PricingPolicy, WorkReport,
++};
++use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
++use qip_edge::policy::VerifiedPolicy;
++use qip_edge_node::product_classes::{catalogue_classes, with_catalogue_authority};
++use qip_feature_dag::engine::FeatureEngine;
++use qip_feature_dag::state::MarketState;
++use qip_orderbook::venue::VenueState;
++use qip_strategy::catalogue::FeatureCatalogue;
++use qip_strategy::compile::StrategyCompiler;
++use qip_strategy::ir::{Expr, Rule, StrategySpec};
++use std::collections::BTreeMap;
++
++const CELL: &str = "london-1";
++const REGION: &str = "europe-west2";
++const VENUE: &str = "XLON";
++const ALPHA: &str = "alpha";
++const ENVELOPE_KEY: &[u8] = b"a-cell-envelope-key-for-class-tests";
++const POLICY_KEY: &[u8] = b"a-cell-policy-key-for-class-tests";
++/// A record in `data/datasets/universe.json`.
++const CATALOGUED: &str = "OBJ00000000000000000NWSC";
++/// An instrument no catalogue lists.
++const UNLISTED: &str = "obj-ACME";
++
++fn t(secs: i64) -> Timestamp {
++    Timestamp::from_secs(1_800_000_000 + secs)
++}
++
++fn d(literal: &str) -> Decimal {
++    Decimal::parse(literal).expect("a decimal literal")
++}
++
++fn venue() -> VenueId {
++    VenueId::new(VENUE)
++}
++
++fn quote(cell: &mut Cell, object: &ObjectId) -> Result<()> {
++    let mut state = VenueState::aggregated(object.clone(), venue(), VenueStatus::Open);
++    for (index, (side, price)) in [(BookSide::Bid, "99"), (BookSide::Ask, "101")]
++        .into_iter()
++        .enumerate()
++    {
++        let when = t(index as i64);
++        state.apply(&MarketMessage::new(
++            object.clone(),
++            Origin::new(venue(), "feed-a", 0, index as u64),
++            MessageBody::LevelSet {
++                side,
++                price: d(price),
++                quantity: d("1000"),
++                order_count: None,
++            },
++            when,
++            when,
++        ))?;
++    }
++    cell.track(state);
++    Ok(())
++}
++
++/// A grant stating exposure bounds and, when `functions` is given, the
++/// authority block over `equity`, at one unit of leverage.
++fn grant(functions: Option<&[&str]>) -> Result<VerifiedEnvelope> {
++    let unsigned = CapitalEnvelope::new(
++        StrategyId::new(ALPHA),
++        CELL,
++        d("1000000"),
++        d("100000"),
++        d("50000"),
++        vec![venue()],
++        t(0),
++        t(3600),
++        "alice@example.com",
++        "",
++    )?
++    .with_exposure(ExposureBounds::bounded(2_500, Decimal::ONE, d("1000000"))?)?;
++    let unsigned = match functions {
++        Some(functions) => unsigned.bound(AuthorityBounds::new(
++            Decimal::ONE,
++            vec!["equity".to_string()],
++            functions.iter().map(|f| (*f).to_string()).collect(),
++        )?)?,
++        None => unsigned,
++    };
++    let signature = sign_payload(ENVELOPE_KEY, &unsigned.signing_payload());
++    VerifiedEnvelope::verify(unsigned.signed(signature), ENVELOPE_KEY, CELL, t(1))
++}
++
++fn policy(at: Timestamp) -> Result<VerifiedPolicy> {
++    let mut payload = PolicyPayload::unproduced(1, CELL, at);
++    payload.belief_priors = Slot::produced(
++        BeliefPriors {
++            priors: BTreeMap::new(),
++        },
++        at,
++    );
++    payload.causal_digest = Slot::produced(
++        CausalDigest {
++            active_edges: Vec::new(),
++        },
++        at,
++    );
++    payload.episodic_digest = Slot::produced(
++        EpisodicDigest {
++            digest: "d".to_string(),
++            episodes: 0,
++        },
++        at,
++    );
++    VerifiedPolicy::verify(payload.signed(POLICY_KEY)?, POLICY_KEY, CELL, at)
++}
++
++#[derive(Debug, Default)]
++struct FillingVenue {
++    placed: usize,
++    reports: Vec<ExecutionReport>,
++}
++
++impl Placer for FillingVenue {
++    fn is_simulated(&self) -> bool {
++        true
++    }
++
++    fn place(
++        &mut self,
++        order_id: &str,
++        _object_id: &ObjectId,
++        venue: &VenueId,
++        _side: BookSide,
++        quantity: Decimal,
++        price: Decimal,
++        at: Timestamp,
++    ) -> Result<()> {
++        self.placed += 1;
++        self.reports.push(ExecutionReport {
++            order_id: order_id.to_string(),
++            venue: venue.clone(),
++            quantity,
++            price,
++            at,
++        });
++        Ok(())
++    }
++
++    fn execution_reports(&mut self) -> Vec<ExecutionReport> {
++        std::mem::take(&mut self.reports)
++    }
++}
++
++/// One pass of a cell configured as the node configures it, buying ten of
++/// `object` under `envelope`.
++fn pass(object: &str, envelope: &VerifiedEnvelope) -> Result<(usize, WorkReport)> {
++    let object = ObjectId::from_string(object);
++    let config =
++        with_catalogue_authority(CellConfig::new(CELL, REGION).with_venue(venue()), t(100))?;
++    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
++    let mut cell = Cell::new(config, features)?;
++    cell.apply_policy(policy(t(5))?, t(5))?;
++    quote(&mut cell, &object)?;
++    let mut compiler = StrategyCompiler::new(FeatureCatalogue::new());
++    let spec = StrategySpec::new(StrategyId::new(ALPHA), object, Duration::from_secs(30))
++        .with_rule(Rule::new(
++            "always",
++            SignalKind::Enter,
++            Expr::Flag(true),
++            Expr::Exact(d("10")),
++            Expr::Statistic(0.5),
++            10,
++        ));
++    let compiled = compiler.compile(&spec)?;
++    cell.deploy_with_pricing(
++        compiled,
++        compiler.into_program(),
++        envelope.clone(),
++        PricingPolicy::Marketable,
++    )?;
++    let mut gateway = FillingVenue::default();
++    let report = cell.work(t(10), &mut gateway)?;
++    Ok((gateway.placed, report))
++}
++
++fn refused_under(report: &WorkReport, gate: &str) -> usize {
++    report
++        .refusals
++        .iter()
++        .filter(|(refused, _)| refused == gate)
++        .count()
++}
++
++#[test]
++fn the_class_map_is_the_catalogues_every_record_and_nothing_else() -> Result<()> {
++    let classes = catalogue_classes(t(100))?;
++    assert!(
++        classes.len() >= 2,
++        "premise: the committed catalogue lists several instruments"
++    );
++    assert_eq!(
++        classes
++            .get(&ObjectId::from_string(CATALOGUED))
++            .map(String::as_str),
++        Some("equity"),
++        "a catalogued common stock is an equity"
++    );
++    assert!(
++        !classes.contains_key(&ObjectId::from_string(UNLISTED)),
++        "an instrument the catalogue does not list was given a class"
++    );
++    Ok(())
++}
++
++#[test]
++fn an_armed_cell_trades_a_catalogued_instrument_and_refuses_one_the_catalogue_does_not_list()
++-> Result<()> {
++    let permitted = grant(Some(&["order_taking"]))?;
++    let (placed, report) = pass(CATALOGUED, &permitted)?;
++    assert_eq!(
++        placed, 1,
++        "premise: the catalogued instrument trades: {:?}",
++        report.refusals
++    );
++
++    let (placed, report) = pass(UNLISTED, &permitted)?;
++    assert_eq!(placed, 0, "an instrument with no catalogue class traded");
++    assert_eq!(
++        refused_under(&report, GATE_ENVELOPE_PRODUCT),
++        1,
++        "{:?}",
++        report.refusals
++    );
++    Ok(())
++}
++
++#[test]
++fn an_armed_cell_refuses_an_envelope_that_states_no_authority_bounds() -> Result<()> {
++    let (placed, report) = pass(CATALOGUED, &grant(None)?)?;
++    assert_eq!(placed, 0, "an envelope with no authority block traded");
++    assert_eq!(
++        refused_under(&report, GATE_ENVELOPE_UNBOUNDED),
++        1,
++        "{:?}",
++        report.refusals
++    );
++    Ok(())
++}
++
++#[test]
++fn the_binarys_cell_configuration_arms_the_catalogue_authority() {
++    // main.rs is a binary no test can call, so the call is read: it must sit
++    // in `cell_configuration`, the function `run` and `replay` both use.
++    let main = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"))
++        .expect("main.rs");
++    let start = main
++        .find("fn cell_configuration(config: &NodeConfig)")
++        .expect("premise: main.rs defines cell_configuration");
++    let end = main[start..]
++        .find("\n}\n")
++        .map(|offset| start + offset)
++        .expect("the function ends");
++    assert!(
++        main[start..end].contains("product_classes::with_catalogue_authority("),
++        "the node's cell configuration does not arm the catalogue authority"
++    );
++}

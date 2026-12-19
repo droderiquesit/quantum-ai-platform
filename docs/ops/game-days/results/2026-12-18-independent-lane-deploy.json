@@ -1,0 +1,70 @@
+{
+  "schema": "qip.game-day.result/v1",
+  "scenario": "independent-lane-deploy",
+  "drill": "R12-COVERAGE-7149: the reflex node is deployed alone. No qip-fastbrain, qip-deepbrain or qip-fabricd is started and the node is given no endpoint for one; it must run passes, stay un-halted and keep running them across a marker that records the cognitive lane's absence being asserted.",
+  "run_at": "2026-12-18T14:37:09.108Z",
+  "commit": "31a52abef4b36712ca90b00dd548c300f4e2ff1c",
+  "environment": "local",
+  "binaries": {
+    "qip-edge-node": "7b05460e307022f40ecf39ef1c1ee25b0cc7c975c727141f1c4fb694723d95ca"
+  },
+  "objectives": {
+    "rto_ms": 5000,
+    "rpo_records": null
+  },
+  "measurements": {
+    "detected_ms": 5,
+    "outage_ms": 4006,
+    "rto_ms": 5,
+    "rpo_records": null,
+    "peak_rss_kib": {
+      "cell": 23160
+    }
+  },
+  "checks": [
+    {
+      "phase": "steady",
+      "name": "every process became ready",
+      "passed": true,
+      "detail": "148 ms"
+    },
+    {
+      "phase": "steady",
+      "name": "the cell is running passes with no cognitive lane started",
+      "passed": true,
+      "detail": "held after 3 ms"
+    },
+    {
+      "phase": "fault",
+      "name": "the marker is in place and the cell still answers",
+      "passed": true,
+      "detail": "5 ms"
+    },
+    {
+      "phase": "during",
+      "name": "the cell keeps running passes with no cognitive lane",
+      "passed": true,
+      "detail": "held for 4000 ms"
+    },
+    {
+      "phase": "during",
+      "name": "the cell is not halted for a missing brain",
+      "passed": true,
+      "detail": "held for 4000 ms"
+    },
+    {
+      "phase": "recovery",
+      "name": "every process ready again",
+      "passed": true,
+      "detail": "5 ms after the recovery action"
+    },
+    {
+      "phase": "recovery",
+      "name": "the cell is still running passes",
+      "passed": true,
+      "detail": "held"
+    }
+  ],
+  "verdict": "met",
+  "notes": []
+}

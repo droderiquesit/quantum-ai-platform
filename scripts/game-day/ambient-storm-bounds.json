@@ -1,0 +1,24 @@
+{
+  "schema": "qip.game-day.ambient-storm-bounds/v1",
+  "comment": "The one place the ambient-storm game day's bounds are written (R12-COVERAGE-7184). scripts/game-day/ambient-storm.mjs reads this file and qip-acceptance's ambient_game_day suite reads it too and requires each latency bound to equal the critical-path SLO the observability library already commits (critical_paths.rs): ambient cognition may not starve the reflex or the ledger of more than their own objectives allow. A bound edited here without the SLO moving fails that suite.",
+  "storm": {
+    "service": "deepbrain",
+    "series": "qip_ambient_attention_total",
+    "min_delta": 1
+  },
+  "reflex": {
+    "service": "node",
+    "series": "qip_edge_decision_latency_ms",
+    "slo": "decision-latency",
+    "quantile": 0.99,
+    "bound_ms": 50,
+    "halted_series": "qip_edge_halted"
+  },
+  "ledger": {
+    "service": "ledger",
+    "series": "qip_ledger_commit_latency_ms",
+    "slo": "ledger-commit",
+    "quantile": 0.999,
+    "bound_ms": 100
+  }
+}
