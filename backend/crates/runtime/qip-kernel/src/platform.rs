@@ -28826,7 +28826,9 @@ impl Platform {
     /// 2026-10-31). **Presence only**: a freshness bound would be a new
     /// threshold needing its own argued record. A price is a quote, a trade
     /// or a bar: the snapshot's own `reference_price`, or the close of the
-    /// last bar a bar-fed tape holds. Nothing is defaulted: an instrument
+    /// last bar a bar-fed tape holds, and only a positive close: a close of
+    /// zero is the shape a feed gap or a halted print takes, not a price, and
+    /// is refused rather than clamped. Nothing is defaulted: an instrument
     /// with none is refused rather than priced at its arrival price.
     pub fn order_without_quote(&self, order: &Order) -> Option<String> {
         let object_id = ObjectId::from_string(order.object_id.as_str());
@@ -28835,10 +28837,10 @@ impl Platform {
         // gate's refusal, and it names the cause that matters: nobody could
         // have priced what was never listed.
         market.universe.get(&object_id)?;
-        let priced = market
-            .snapshot
-            .get(&object_id)
-            .is_some_and(|state| state.reference_price().is_some() || !state.bars.is_empty());
+        let priced = market.snapshot.get(&object_id).is_some_and(|state| {
+            state.reference_price().is_some()
+                || state.bars.last().is_some_and(|bar| bar.close.is_positive())
+        });
         if priced {
             return None;
         }
@@ -28861,7 +28863,11 @@ impl Platform {
         if state.reference_price().is_some() {
             return None;
         }
-        state.bars.last().map(|bar| bar.close)
+        state
+            .bars
+            .last()
+            .map(|bar| bar.close)
+            .filter(|close| close.is_positive())
     }
 
     /// [`Self::observe_close`] for every listed instrument, at the price its

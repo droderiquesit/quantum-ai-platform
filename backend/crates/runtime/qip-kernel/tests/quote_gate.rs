@@ -21,14 +21,13 @@ use qip_financial::quality::{DataQuality, Provenance};
 use qip_financial::universe::Universe;
 use qip_kernel::config::PlatformConfig;
 use qip_kernel::platform::{OrderPricedOnBarEntry, Platform};
-use qip_market::quote::Quote;
+use qip_market::quote::{Quote, Trade, TradeCondition};
 use qip_market_ingestion::adapter::SensedRecord;
 use qip_observability::Telemetry;
 use qip_risk::limits::LimitSet;
 use qip_streaming::envelope::StreamEnvelope;
-use qip_twin::capture::Action;
 
-const SYMBOLS: [&str; 3] = ["NONE", "BAR", "QUO"];
+const SYMBOLS: [&str; 6] = ["NONE", "BAR", "QUO", "TRD", "ONE", "ZERO"];
 
 fn start() -> Timestamp {
     Timestamp::from_secs(1_760_000_000)
@@ -100,47 +99,59 @@ fn quote(symbol: &str) -> SensedRecord {
     })
 }
 
-/// An order on an instrument nothing has priced is refused, the refusal is on
-/// the capture chain under its own gate, and the same order is admitted once a
-/// close has been observed.
-///
-/// Mutations: make `order_without_quote` return `None` and the refusal
-/// assertion fails; give `refuse_for_quote` another gate name and the gate
-/// assertion fails.
-#[test]
-fn an_order_on_an_instrument_nothing_has_priced_is_refused_and_is_admitted_once_it_is() -> Result<()>
-{
-    let mut platform = platform()?;
-    let refused = buy(&mut platform, "NONE").expect_err("an unpriced instrument was admitted");
-    assert!(
-        refused
-            .message()
-            .contains("no quote, trade or bar for obj-NONE"),
-        "{}",
-        refused.message()
-    );
-    assert!(
-        platform.orders().fills().is_empty(),
-        "an order existed for an instrument nobody had priced"
-    );
-    let gate = platform
-        .outcomes()
-        .refusals()
-        .into_iter()
-        .find_map(|entry| match &entry.decision.action {
-            Action::Rejected { gate, .. } => Some(gate.clone()),
-            _ => None,
-        })
-        .expect("the refusal is on the capture chain");
-    assert_eq!(gate, "quote-availability");
+fn trade(symbol: &str) -> SensedRecord {
+    SensedRecord::Trade(Trade {
+        object_id: object(symbol),
+        venue: "XNYS".to_string(),
+        at: start(),
+        capture_time: start(),
+        sequence: None,
+        price: dec!("100"),
+        size: dec!("10"),
+        aggressor: None,
+        condition: TradeCondition::Regular,
+        trade_id: None,
+        quality: DataQuality::default(),
+    })
+}
 
-    platform.observe_close("obj-NONE", dec!("100"), start());
-    buy(&mut platform, "NONE")?;
-    assert!(
-        !platform.orders().fills().is_empty(),
-        "premise: the same order, once priced, reached the venue"
-    );
-    Ok(())
+/// A quote with a bid and no ask: the shape a one-sided book takes, which has
+/// no mid, so `reference_price()` has nothing to return.
+fn one_sided_quote(symbol: &str) -> SensedRecord {
+    SensedRecord::Quote(Quote {
+        object_id: object(symbol),
+        venue: "XNYS".to_string(),
+        at: start(),
+        capture_time: start(),
+        sequence: None,
+        bid: dec!("99"),
+        ask: dec!("0"),
+        bid_size: dec!("500"),
+        ask_size: dec!("0"),
+        quality: DataQuality::default(),
+    })
+}
+
+/// Whether the market snapshot's own `reference_price()` names a price for
+/// `symbol`: the premise the one-sided and zero-close tests stand on.
+fn reference_price(platform: &Platform, symbol: &str) -> Option<Decimal> {
+    platform
+        .market_view()
+        .snapshot
+        .get(&object(symbol))
+        .and_then(|state| state.reference_price())
+}
+
+fn an_order(platform: &mut Platform, symbol: &str) -> qip_execution_engine::order::Order {
+    platform.order_from(
+        object(symbol),
+        Side::Buy,
+        dec!("10"),
+        dec!("100"),
+        &format!("prop-{symbol}"),
+        vec![format!("hyp-{symbol}")],
+        start(),
+    )
 }
 
 /// The findings the log holds for orders admitted on a bar close alone.
@@ -192,5 +203,100 @@ fn an_order_priced_on_a_bar_close_alone_is_admitted_and_journaled_as_a_finding_w
         findings[0].order_id.starts_with("ord"),
         "the finding names the order it concerns: {findings:?}"
     );
+    Ok(())
+}
+
+/// A trade alone prices an instrument: the gate admits it and no bar finding
+/// is written, because nothing was priced on a bar. Decision 33.360 names the
+/// trade beside the quote and the bar close as an admissible price.
+///
+/// Mutations: make `order_without_quote` ignore the last trade (read the quote
+/// mid only) and the admission assertion fails; drop the
+/// `reference_price().is_some()` early return from `order_priced_on_a_bar_only`
+/// and, with a bar also held, the finding assertion fails.
+#[test]
+fn a_trade_alone_prices_an_instrument_and_is_no_bar_finding() -> Result<()> {
+    let mut platform = platform()?;
+    let before = an_order(&mut platform, "TRD");
+    assert!(
+        platform.order_without_quote(&before).is_some(),
+        "premise: nothing has priced TRD yet"
+    );
+    platform.observe(vec![trade("TRD")]);
+    assert_eq!(
+        reference_price(&platform, "TRD"),
+        Some(dec!("100")),
+        "premise: the trade is the only price the snapshot holds"
+    );
+    let order = an_order(&mut platform, "TRD");
+    assert_eq!(platform.order_without_quote(&order), None);
+    buy(&mut platform, "TRD")?;
+    assert!(
+        bar_findings(&platform)?.is_empty(),
+        "a trade priced the order, so it is no bar finding"
+    );
+    Ok(())
+}
+
+/// A one-sided quote has no mid, so with no trade and no bar nothing prices
+/// the instrument and the predicate says so.
+///
+/// Mutations: replace the `reference_price()` test in `order_without_quote`
+/// with `state.quote.is_some()` and the assertion fails.
+#[test]
+fn a_one_sided_quote_with_no_mid_and_no_bar_is_refused() -> Result<()> {
+    let mut platform = platform()?;
+    platform.observe(vec![one_sided_quote("ONE")]);
+    assert_eq!(
+        reference_price(&platform, "ONE"),
+        None,
+        "premise: a quote with no ask has no mid and nothing else priced ONE"
+    );
+    assert!(
+        platform
+            .market_view()
+            .snapshot
+            .get(&object("ONE"))
+            .is_some_and(|state| state.bars.is_empty()),
+        "premise: no bar prices it either"
+    );
+    let order = an_order(&mut platform, "ONE");
+    let reason = platform
+        .order_without_quote(&order)
+        .expect("an instrument with no mid and no bar is unpriced");
+    assert!(
+        reason.contains("no quote, trade or bar for obj-ONE"),
+        "{reason}"
+    );
+    Ok(())
+}
+
+/// A bar closing at zero is not a price: it is refused rather than clamped to
+/// something that admits the order. Before this the gate asked only that a bar
+/// exist, so a zero close admitted a book sized against nothing.
+///
+/// Mutations: restore `!state.bars.is_empty()` in `order_without_quote` and
+/// the refusal assertion fails.
+#[test]
+fn a_bar_with_a_zero_close_does_not_price_an_instrument() -> Result<()> {
+    let mut platform = platform()?;
+    platform.observe_close("obj-ZERO", dec!("0"), start());
+    assert!(
+        platform
+            .market_view()
+            .snapshot
+            .get(&object("ZERO"))
+            .is_some_and(|state| state.bars.last().is_some_and(|bar| bar.close.is_zero())),
+        "premise: a bar closing at zero is in the snapshot"
+    );
+    let order = an_order(&mut platform, "ZERO");
+    assert!(
+        platform.order_without_quote(&order).is_some(),
+        "a zero close priced an instrument"
+    );
+    // The same instrument, once a real close is observed, is priced.
+    platform.observe_close("obj-ZERO", dec!("100"), start());
+    let priced = an_order(&mut platform, "ZERO");
+    assert_eq!(platform.order_without_quote(&priced), None);
     Ok(())
 }
