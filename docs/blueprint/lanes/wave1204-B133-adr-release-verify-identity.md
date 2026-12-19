@@ -17,11 +17,15 @@ Monitor bearer (33.379) that qip-api authenticates itself.
 Built and tested (round 3, decision 33.413):
 
 - `infrastructure/terraform/release-verify.tf`: the Google service account
-  `qip-<env>-release-verify` and its one Workload Identity binding
-  (`roles/iam.workloadIdentityUser`) to `qip/qip-release-verify`, only where
-  `gitops_enabled`. Its single grant is `roles/run.invoker` on qip-api through
-  the catalogue's `api.invokers`, mirrored in `gitops/envs/dev/invokers.yaml`.
-  `terraform test` (`tests/release-verify.tftest.hcl`) and the
+  `qip-<env>-release-verify`, created in every environment (a Cloud Run
+  module's inputs may not depend on whether the control plane exists, and the
+  catalogue names the account). Its one Workload Identity binding
+  (`roles/iam.workloadIdentityUser`) to `qip/qip-release-verify` is made in
+  `modules/gitops-control-plane`, the one module that names the cluster's
+  identity pool, and exists only once the root hands it the account. Its single
+  grant is `roles/run.invoker` on qip-api (the catalogue's
+  `release_verify_invoker`, mirrored in `gitops/envs/dev/invokers.yaml`).
+  `modules/gitops-control-plane/tests/release-verify.tftest.hcl` and the
   `release_verify_identity` suite hold it: exactly two invokers on qip-api (the
   console and this account), one role, no anonymous principal, no project role.
 - `gitops/kargo/overlays/dev/release-verify.yaml`: the Kubernetes service
