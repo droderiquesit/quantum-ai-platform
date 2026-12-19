@@ -4444,6 +4444,27 @@
     "rows": 3,
     "complete": 0
    }
+  },
+  {
+   "round": 94,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "f1999ab82"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }

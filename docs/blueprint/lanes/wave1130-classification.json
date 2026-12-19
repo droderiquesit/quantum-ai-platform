@@ -4062,11 +4062,11 @@
   {
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
-   "reason": "Decision 33 (33.126), 2026-12-10: Decision alone: ADR 0128 d2 reading stands; readers confirm the check is met by the spine.",
-   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Round 3: STILL-PARTIAL by the orchestrator's own test (what remains is release acts plus one honest limit); every reader build item is done and proven. No grade edited. In my view the callers lens' build gaps are closed: the series patch applies after the apps patches, the harness reads a landed lane chain, the seed-list test applies in order, terraform ran, and the post-deploy script runs on dev's committed configuration without a publisher. What cannot be closed from the tree: the downlink (grant/policy/halt at the cell within one cycle plus one second) has no publisher in dev, so the proof reports it SKIPPED and does not claim it, and the halt is mutating. Release acts remain.",
+   "waits_on": "Owner acceptance of ADR 0757; execution_nodes_enabled flip; release acts in wave1210-release-step.md; the downlink (grant, policy, halt at the cell) needs a publisher dev does not run, so it is reported SKIPPED by the proof and not claimed",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
-   "work": "33.343 items 1-13 are built and merged (527446b4a): restart-proof inbox, keyed lanes, release on acknowledgement, the run.app zone and mesh-token secrets off, ADR 0757 drafted, and the three apps patches (wave1204-ORCH-R12-FABRIC-10077-*.patch) proven in a scratch tree. Item 14 remains: the protected manifest and catalogue patch (QIP_MESH_SERVE=keyed, one qip-api instance, node invokers, hash-file mount) and the committed command that generates each cell's mesh token and hash. Then readers.",
+   "work": "Release acts in wave1210-release-step.md (token secrets and hash file, seed-list then release patch with node-enable, plan with execution_nodes_enabled false then true); ADR 0757 acceptance patch (decision 33.410); the downlink is proven only where a policy publisher runs.",
    "reader_2026_12_11": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -4121,7 +4121,8 @@
      "terraform plan and apply with execution_nodes_enabled false, then true.",
      "Run mesh-spine.sh post-deploy."
     ]
-   }
+   },
+   "reclassified": "2026-12-19, wave 1204 lane B130 (f1999ab82)"
   },
   {
    "id": "R12-FABRIC-10102",
