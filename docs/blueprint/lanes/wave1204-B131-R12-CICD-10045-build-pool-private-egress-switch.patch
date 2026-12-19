@@ -1,0 +1,106 @@
+diff --git a/infrastructure/terraform/build-pool.tf b/infrastructure/terraform/build-pool.tf
+index fb69e08..95e360e 100644
+--- a/infrastructure/terraform/build-pool.tf
++++ b/infrastructure/terraform/build-pool.tf
+@@ -25,6 +25,28 @@ variable "cloud_build_private_pool_enabled" {
+   }
+ }
+ 
++# Whether the pool's workers have no public address (decision 33.40).
++#
++# False everywhere, and a separate switch from the pool itself on purpose:
++# a worker with no address cannot reach Docker Hub or crates.io, so it builds
++# only once an Artifact Registry remote repository serves each from inside the
++# project and the build reads from them. The module refuses `no_external_ip`
++# unless both remotes are named, and this passes the two names, derived from
++# the project, region and environment like every other name here, only when
++# the switch is on. Creating the two repositories is not done here; the pool
++# ADR draft names it as the act that must come first.
++variable "cloud_build_private_pool_private_egress" {
++  description = "Whether the build pool's workers have no public address and pull through the two Artifact Registry remotes. False until both remotes exist and the build reads from them."
++  type        = bool
++  default     = false
++  nullable    = false
++
++  validation {
++    condition     = !var.cloud_build_private_pool_private_egress || var.cloud_build_private_pool_enabled
++    error_message = "cloud_build_private_pool_private_egress describes the pool's workers, and there is no pool unless cloud_build_private_pool_enabled is true."
++  }
++}
++
+ module "build_pool" {
+   source = "./modules/build-pool"
+   count  = var.cloud_build_private_pool_enabled ? 1 : 0
+@@ -46,6 +68,12 @@ module "build_pool" {
+ 
+   ci_service_account = module.cicd.service_account_email
+ 
++  no_external_ip = var.cloud_build_private_pool_private_egress
++  pull_through_remotes = var.cloud_build_private_pool_private_egress ? {
++    docker_hub = "projects/${var.project_id}/locations/${var.region}/repositories/qip-${var.environment}-docker-hub"
++    crates_io  = "projects/${var.project_id}/locations/${var.region}/repositories/qip-${var.environment}-crates-io"
++  } : null
++
+   # The staging bucket's key (SEC-046), in the environment ring every other
+   # store's key lives in.
+   key_ring_id          = module.secrets.key_ring_id
+diff --git a/infrastructure/terraform/tests/build-pool.tftest.hcl b/infrastructure/terraform/tests/build-pool.tftest.hcl
+index 79bb455..d79daee 100644
+--- a/infrastructure/terraform/tests/build-pool.tftest.hcl
++++ b/infrastructure/terraform/tests/build-pool.tftest.hcl
+@@ -111,3 +111,55 @@ run "a_pool_outside_the_build_environment_is_refused" {
+ 
+   expect_failures = [var.cloud_build_private_pool_enabled]
+ }
++
++# Decision 33.40: private egress is a switch of its own and off by default, so
++# applying the pool leaves workers with addresses. Mutation: default the
++# switch to true; this run and the refusal below then fail.
++run "an_enabled_pool_keeps_public_addresses_until_private_egress_is_switched_on" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_enabled = true
++  }
++
++  assert {
++    condition     = module.build_pool[0].pull_through_remotes == null
++    error_message = "The enabled pool was handed pull-through remotes (and so no public address) although private egress was not switched on."
++  }
++}
++
++# With private egress on, the workers have no address and the module is handed
++# both remotes by name, in this project and region. Mutation: pass
++# `no_external_ip = true` without the remotes (the module refuses and this
++# run fails at plan), or drop `crates_io` from the object.
++run "private_egress_names_both_remotes_in_this_project_and_region" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_enabled        = true
++    cloud_build_private_pool_private_egress = true
++  }
++
++  assert {
++    condition     = module.build_pool[0].pull_through_remotes.docker_hub == "projects/pool-root-harness/locations/us-east4/repositories/qip-dev-docker-hub"
++    error_message = "The Docker Hub remote is not the one named for this project, region and environment."
++  }
++
++  assert {
++    condition     = module.build_pool[0].pull_through_remotes.crates_io == "projects/pool-root-harness/locations/us-east4/repositories/qip-dev-crates-io"
++    error_message = "The crates.io remote is not the one named for this project, region and environment."
++  }
++}
++
++# Private egress describes the pool's workers; with no pool it is a setting
++# that does nothing and reads as protection. Mutation: delete the validation
++# in build-pool.tf.
++run "private_egress_without_a_pool_is_refused" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_private_egress = true
++  }
++
++  expect_failures = [var.cloud_build_private_pool_private_egress]
++}

@@ -720,6 +720,7 @@ docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protec
 docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1783,9 +1784,10 @@ fails if one is missing here.
    (decision 33.204), so the standing-URL patch lane B131 wrote is retired and
    not applied.
 5. The provenance act, in this order. Each step needs the one before it:
-   1. A person creates the two Container Analysis notes in the build (dev)
+   1. A person creates the three Container Analysis notes in the build (dev)
       project, following `docs/ops/provenance-notes.md`: `qip-build-provenance`
-      (kind `BUILD`) and `qip-build-sbom` (kind `SBOM_REFERENCE`), by running
+      (kind `BUILD`), `qip-build-sbom` (kind `SBOM_REFERENCE`) and
+      `qip-build-scan` (kind `DSSE_ATTESTATION`, the Trivy scan result), by running
       `scripts/create-provenance-notes.sh <the build project's id>` with their
       own identity. It creates each note from the committed files in
       `infrastructure/provenance/notes/` when absent, leaves an existing one
@@ -1797,7 +1799,57 @@ fails if one is missing here.
    3. `infra.yml` `up`, with its plan shown first and applied by a person.
    4. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch`
       (already on the workflow sequence above) and run `deploy.yml` on dev.
-      The post-deploy check is `.github/provenance/verify-attached.sh`.
+      The post-deploy checks (R12-CICD-10088, R12-CICD-9108), run by a person
+      after that deploy and not by any lane: `.github/provenance/verify-attached.sh`
+      for each pushed digest, and the row's own close,
+      `gcloud artifacts docker images describe <image>@<digest> --show-sbom-references`,
+      whose output must list the SBOM reference the step attached.
+6. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch`
+   (decision 33.69; last on the workflow sequence): the dispatch-only
+   `negative-control.yml`, which holds `contents: read` and no deploy identity,
+   and `.github/reproducibility/image-ids-agree.sh`, the comparison deploy.yml's
+   second-build step now calls. The release act is one dispatch of
+   `negative-control`, whose first job step must go green by seeing the
+   refusal fire (R12-CICD-9112's "a second build fails the check", observed).
+   It builds and pushes nothing and spends build minutes only.
+7. `docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch`
+   (decision 33.333: it changes `apps/*/src`, so a person applies it): renames
+   `connect_trusted_with`, `CapitalDownlink::connect_trusted`,
+   `PolicyDownlink::connect_trusted` and both `from_source_trusted` to
+   `*_anchored`, in `qip-edge`, the edge node's `mesh.rs` and `replay.rs` and
+   the three test files that call them, and adds the `sast_mesh_source`
+   suite. Apply it **after** `wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch`
+   (and so after the other two keyed-mesh patches before it), which edits the
+   same lines of the node's `mesh.rs`: `git apply --check` passes in that
+   order and fails in the reverse one. The check that closes the row is the
+   hosted `sast / Analyze (rust)` run on main, which reads no model extension
+   and no narrowed query; CodeQL is not installed where this was written.
+8. The private build pool (decisions 33.40, 33.147, 33.287; rows R12-CICD-10045,
+   R12-CICD-8008, R12-CICD-10160), in this order. The draft
+   `wave1204-B131-adr-private-build-pool.md` is read first: it names, as
+   `OWNER-FILLS-monthly-ceiling`, the figure no record states, and asks
+   whether Artifact Registry can mirror crates.io at all.
+   1. Number and accept the ADR draft, with the ceiling the owner states.
+   2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
+      (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
+      false everywhere, that passes `no_external_ip` and both remote names to
+      the module, which refuses the one without the other. It changes nothing
+      until a tfvars line sets it, and no patch here sets it.
+   3. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch`
+      (dev's `cloud_build_private_pool_enabled = true`, and the `build_pool_flip`
+      suite), after step 2 because the suite reads the switch.
+   4. `infra.yml` `up` for dev, plan shown first and applied by a person.
+   5. **Release act, not a lane act:** dispatch `deploy.yml` on dev. Its images
+      job builds in `qip-dev-build` (it logs the pool id and never falls back
+      to a runner), which is what R12-CICD-10045's check and R12-CICD-8008's
+      "images are built in a private pool" ask to see.
+   6. **Release act, not a lane act:** Kargo promotes that digest through the
+      stages once the control plane is resumed (ADR 0093 suspension, decision
+      33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
+      the patches.
+   7. Not done by any step above: turning private egress on. It waits on the
+      two remote repositories existing, the build reading from them, and a
+      tfvars line a person writes in a later reviewed patch.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

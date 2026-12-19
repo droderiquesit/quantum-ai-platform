@@ -8988,7 +8988,7 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
             .unwrap_or_else(|| panic!("the B131 section lacks `{needle}`"))
     };
     let order = [
-        at("A person creates the two Container Analysis notes"),
+        at("A person creates the three Container Analysis notes"),
         at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
         at("`infra.yml` `up`"),
         at("run `deploy.yml` on dev"),
@@ -8996,6 +8996,104 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
     assert!(
         order.windows(2).all(|pair| pair[0] < pair[1]),
         "the provenance acts are not notes, flag patch, infra.yml up, deploy: {order:?}"
+    );
+}
+
+/// R12-CICD-7116: the rename of the mesh link's secret-class names applies
+/// after the three keyed-mesh patches and leaves no old name behind. The
+/// failure this prevents: lane B131's patch is written against the edge
+/// node's `mesh.rs` as `node-cloud-run-link` leaves it, so applied first it
+/// stops on that file's context, and the node-cloud-run-link patch applied
+/// after it stops on the renamed lines. Either way the release step halts
+/// part-way through a set of files that must move together, because a
+/// constructor renamed in `qip-edge` and not in the node does not compile.
+///
+/// Mutation: list the rename patch before the link patch; the scratch copy
+/// refuses it. Rename one more call back to the old spelling in the patch;
+/// the old-name assertion fails.
+#[test]
+fn the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_name() {
+    const KEYED_MESH: &str = "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
+    const CUSTODY: &str =
+        "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
+    const NODE_LINK: &str =
+        "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+    const SAST_RENAME: &str =
+        "docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch";
+    let release = Scratch::applying(&[KEYED_MESH, CUSTODY, NODE_LINK, SAST_RENAME]);
+    let old = ["connect_", "from_source_"].map(|head| format!("{head}trusted"));
+    for file in [
+        "backend/crates/apps/qip-edge-node/src/mesh.rs",
+        "backend/crates/apps/qip-edge-node/src/replay.rs",
+        "backend/crates/edge/qip-edge/src/mesh.rs",
+    ] {
+        let text = release.read(file);
+        assert!(
+            text.contains("_anchored"),
+            "premise: {file} carries the renamed constructors"
+        );
+        for name in &old {
+            assert!(!text.contains(name.as_str()), "{file} still names {name}");
+        }
+    }
+    let node = release.read("backend/crates/apps/qip-edge-node/src/mesh.rs");
+    assert!(
+        node.contains("connect_secured_with"),
+        "premise: the node-cloud-run-link patch is part of the chain the rename sits on"
+    );
+    // The reverse order is refused: the link patch no longer applies once the
+    // lines it carries as context have been renamed.
+    let link = repository_root().join(NODE_LINK).display().to_string();
+    assert!(
+        !git(&release.dir, &["apply", "--check", &link]),
+        "the link patch applies on top of the rename, so the order is not forced"
+    );
+}
+
+/// R12-CICD-10045 (decision 33.40): the pool's two release patches apply in
+/// their order, and what they leave is the pool on in dev with private
+/// egress still off. The failure this prevents: the flip applied to a tree
+/// whose root has no egress switch, so the pool is on and the suite that
+/// states the switch's default has nothing to read; or an egress patch that
+/// also set the switch, which would turn off the workers' addresses before
+/// the remotes they need exist.
+///
+/// Mutation: set `default     = true` on the switch in the patch; put the
+/// switch in dev's tfvars in the flip patch; each fails.
+#[test]
+fn the_build_pool_patches_apply_in_order_and_leave_the_pool_on_with_private_egress_off() {
+    const EGRESS: &str =
+        "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch";
+    const FLIP: &str = "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch";
+    let release = Scratch::applying(&[EGRESS, FLIP]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let pool_lines: Vec<&str> = dev
+        .lines()
+        .filter(|line| code(line).starts_with("cloud_build_private_pool_enabled"))
+        .collect();
+    assert_eq!(
+        pool_lines.iter().map(|l| code(l)).collect::<Vec<_>>(),
+        ["cloud_build_private_pool_enabled = true"],
+        "premise: dev states the pool once, on"
+    );
+    assert!(
+        !dev.lines()
+            .any(|line| code(line).starts_with("cloud_build_private_pool_private_egress")),
+        "the flip put the private egress switch in dev's tfvars"
+    );
+    let root = release.read("infrastructure/terraform/build-pool.tf");
+    let switch = root
+        .split("variable \"cloud_build_private_pool_private_egress\" {")
+        .nth(1)
+        .expect("the egress patch declares the switch");
+    let switch = &switch[..switch.find("\n}\n").expect("the block ends")];
+    assert!(
+        switch.contains("default     = false") && switch.contains("nullable    = false"),
+        "the switch does not default to false: {switch}"
+    );
+    assert!(
+        root.contains("no_external_ip = var.cloud_build_private_pool_private_egress"),
+        "the root passes no_external_ip from the switch alone"
     );
 }
 

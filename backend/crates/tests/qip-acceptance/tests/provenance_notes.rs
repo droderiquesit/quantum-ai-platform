@@ -41,7 +41,7 @@ case "$method $url" in
   "POST "*"/notes?noteId="*)
     id=${url##*noteId=}
     [ "${FAKE_DROP:-0}" = 1 ] && { echo '{}'; exit 0; }
-    jq -c --arg id "$id" '. + {name: ("projects/p/notes/" + $id), kind: (if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" else "UNKNOWN" end)}' "$data" > "$FAKE_STATE/note-$id.json"
+    jq -c --arg id "$id" '. + {name: ("projects/p/notes/" + $id), kind: (if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" elif .dsseAttestation then "DSSE_ATTESTATION" else "UNKNOWN" end)}' "$data" > "$FAKE_STATE/note-$id.json"
     echo '{}' ;;
   "GET "*"/notes/"*)
     id=${url##*/notes/}
@@ -98,7 +98,7 @@ fn posts(dir: &Path) -> usize {
 /// Mutation: swap the two files' details; add a `kind`; rename a file. Each
 /// fails here.
 #[test]
-fn the_committed_note_files_are_the_two_notes_terraform_grants_on_each_with_its_kinds_detail() {
+fn the_committed_note_files_are_the_notes_terraform_grants_on_each_with_its_kinds_detail() {
     let main = read("infrastructure/terraform/modules/binaryauthorization/main.tf");
     let line = main
         .lines()
@@ -112,7 +112,7 @@ fn the_committed_note_files_are_the_two_notes_terraform_grants_on_each_with_its_
         .collect();
     assert_eq!(
         ids,
-        vec!["qip-build-provenance", "qip-build-sbom"],
+        vec!["qip-build-provenance", "qip-build-sbom", "qip-build-scan"],
         "premise"
     );
     let mut files: Vec<String> = std::fs::read_dir(repository_root().join(NOTES))
@@ -127,10 +127,12 @@ fn the_committed_note_files_are_the_two_notes_terraform_grants_on_each_with_its_
             .collect::<Vec<_>>(),
         "the note files are not exactly the notes Terraform grants on"
     );
-    for (id, detail) in [
+    let details = [
         ("qip-build-provenance", "build"),
         ("qip-build-sbom", "sbomReference"),
-    ] {
+        ("qip-build-scan", "dsseAttestation"),
+    ];
+    for (id, detail) in details {
         let value: serde_json::Value =
             serde_json::from_str(&read(&format!("{NOTES}/{id}.json"))).expect("json");
         assert!(
@@ -141,15 +143,12 @@ fn the_committed_note_files_are_the_two_notes_terraform_grants_on_each_with_its_
             value.get("kind").is_none(),
             "{id} names `kind`, which is output only"
         );
-        let other = if detail == "build" {
-            "sbomReference"
-        } else {
-            "build"
-        };
-        assert!(
-            value.get(other).is_none(),
-            "{id} carries `{other}` too, so its kind is ambiguous"
-        );
+        for (_, other) in details.iter().filter(|(_, d)| *d != detail) {
+            assert!(
+                value.get(*other).is_none(),
+                "{id} carries `{other}` too, so its kind is ambiguous"
+            );
+        }
     }
 }
 
@@ -165,8 +164,11 @@ fn the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_
     let dir = scratch("admit");
     let (code, out, err) = run(&dir, &["qip-dev-project"], &[]);
     assert_eq!(code, 0, "an admissible run was refused: {err}");
-    assert_eq!(posts(&dir), 2, "one create per note");
-    assert!(out.contains("both notes exist with their kinds"), "{out}");
+    assert_eq!(posts(&dir), 3, "one create per note");
+    assert!(
+        out.contains("all three notes exist with their kinds"),
+        "{out}"
+    );
     let kind = |id: &str| -> String {
         let v: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(dir.join(format!("note-{id}.json"))).expect("stored"),
@@ -176,9 +178,10 @@ fn the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_
     };
     assert_eq!(kind("qip-build-provenance"), "BUILD");
     assert_eq!(kind("qip-build-sbom"), "SBOM_REFERENCE");
+    assert_eq!(kind("qip-build-scan"), "DSSE_ATTESTATION");
     let (code, out, err) = run(&dir, &["qip-dev-project"], &[]);
     assert_eq!(code, 0, "a re-run was refused: {err}");
-    assert_eq!(posts(&dir), 2, "a re-run created a note again");
+    assert_eq!(posts(&dir), 3, "a re-run created a note again");
     assert!(out.contains("already exists; left alone"), "{out}");
 
     // An existing note of the wrong kind.
@@ -261,7 +264,7 @@ fn the_note_files_name_only_fields_the_recorded_schema_declares_for_a_note() {
         "the recorded schema was re-trimmed: re-check the note files against revision {}",
         schema.revision()
     );
-    for id in ["qip-build-provenance", "qip-build-sbom"] {
+    for id in ["qip-build-provenance", "qip-build-sbom", "qip-build-scan"] {
         let value: serde_json::Value =
             serde_json::from_str(&read(&format!("{NOTES}/{id}.json"))).expect("json");
         let undeclared = schema.undeclared("Note", &value);

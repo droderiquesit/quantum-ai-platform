@@ -1,0 +1,8 @@
+{
+  "shortDescription": "qip image scan result (Trivy), as an in-toto vulnerability attestation",
+  "dsseAttestation": {
+    "hint": {
+      "humanReadableName": "qip build scan result"
+    }
+  }
+}
