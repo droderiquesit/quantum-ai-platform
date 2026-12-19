@@ -1,5 +1,5 @@
-# R12-GCP-8053, 8056, 8057, 8058, 10009 (decision 33.174, ADR 0711): the
-# Network Connectivity Center hubs and VPC spokes, regenerated from
+# R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482, ADR
+# 0711): the Network Connectivity Center hubs and VPC spokes, regenerated from
 # l6-ncc-hubs-parked.patch (which it supersedes; do not apply both).
 #
 # Held, not in the tree, because gcp_placement.rs refused any Network
@@ -12,17 +12,22 @@
 #
 # What changed from the parked patch: star spokes carry include or exclude
 # ranges and a validation refuses a filterless or wide one (ADR 0711 decision 5;
-# the test was seen failing before the validation existed); the latency mesh
-# takes only the Fabric network, narrow /24-or-narrower control-fabric
-# prefixes, never Reflex or Service (ADR 0156 6c); the root repeats the
-# refusals so a root plan names the root variable. Hybrid spokes are not an
-# option and stay EXTERNAL (modules/connectivity/NOT-ORDERED.md). Costs are in
-# docs/blueprint/deploy-brief-2026-11-29.md, "Network Connectivity Center".
-# Apply from the repository root after the second-region ADR is numbered and the
-# owner has named the combined ceiling; nothing is created until a deployment
-# names a spoke.
+# the test was seen failing before the validation existed), and the root repeats
+# that refusal through tests/ncc.tftest.hcl for 0.0.0.0/0 and a /8. Latency
+# spokes are keyed by REGION and the root derives each spoke's network (decision
+# 33.482): this project's own region takes this root's Fabric network, any other
+# region takes `qip-<env>-fabric` in `<project>-<region>`, the execution project
+# ADR 0113 splits at the second region. The module takes a per-spoke project, so
+# a spoke is created in the project that owns its network, and refuses two spokes
+# on one network (the mesh used to have one VPC). Only /24-or-narrower control-
+# fabric prefixes are exported, never Reflex or Service (ADR 0156 6c). Hybrid
+# spokes are not an option and stay EXTERNAL (modules/connectivity/NOT-ORDERED.md).
+# Costs are in docs/blueprint/deploy-brief-2026-11-29.md, "Network Connectivity
+# Center", and the combined ceiling is $386 a month (decision 33.478). Apply from
+# the repository root after the second-region ADR is numbered; nothing is created
+# until a deployment names a spoke (the dev spokes patch does).
 diff --git a/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs b/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs
-index 0feca03e..dad57649 100644
+index 0feca03e0..dad57649a 100644
 --- a/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs
 @@ -637,23 +637,31 @@ fn no_shared_vpc_is_declared_so_no_host_project_lends_a_subnet_across_a_folder()
@@ -180,10 +185,10 @@ index 0feca03e..dad57649 100644
  }
  
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 00e00ea5..9e27b3fb 100644
+index fe24216bf..1ce15eb0b 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-@@ -5765,7 +5765,7 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
+@@ -5772,7 +5772,7 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
  /// read 2026-12-11). Decision 33.310 makes the inventory every string literal
  /// whose value is `global`, in any case, in every .tf, .tfvars and JSON file,
  /// whatever key, list or layout holds it (`global_inventory` above). What
@@ -192,7 +197,7 @@ index 00e00ea5..9e27b3fb 100644
  ///
  /// * `modules/data/main.tf` `google_spanner_instance.global`. The literal is
  ///   the resource's label, not a location. The instance is placed by
-@@ -5798,6 +5798,16 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
+@@ -5805,6 +5805,16 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
  ///   read 2026-12-11), which describes the constraint as applying to "a
  ///   specific subset of products and resource types"; and an entitlement
  ///   holds configuration, not data (the ADR draft's decision 2).
@@ -209,7 +214,7 @@ index 00e00ea5..9e27b3fb 100644
  /// * `modules/scc` `location`, default `global`, the location of its
  ///   notification config, mute configs and custom modules. Security Command
  ///   Center is not on the supported-services page either; the docs name it
-@@ -5881,11 +5891,13 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
+@@ -5888,11 +5898,13 @@ fn every_global_resource_is_named_with_the_reason_the_eu_only_project_policy_doe
          [
              "infrastructure/fleet/main.tf: google_cloud_quotas_quota_preference.model_requests",
              "infrastructure/terraform/modules/data/main.tf: google_spanner_instance.global",
@@ -225,7 +230,7 @@ index 00e00ea5..9e27b3fb 100644
           residency patch"
      );
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index ed3c415c..f8c11994 100644
+index edb9e8c8a..29df8f182 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
 @@ -222,6 +222,7 @@ module "services" {
@@ -238,7 +243,7 @@ index ed3c415c..f8c11994 100644
    enable_cloud_build_private_pool = var.cloud_build_private_pool_enabled
 diff --git a/infrastructure/terraform/modules/ncc/.terraform.lock.hcl b/infrastructure/terraform/modules/ncc/.terraform.lock.hcl
 new file mode 100644
-index 00000000..f4dd6920
+index 000000000..f4dd69207
 --- /dev/null
 +++ b/infrastructure/terraform/modules/ncc/.terraform.lock.hcl
 @@ -0,0 +1,22 @@
@@ -266,10 +271,10 @@ index 00000000..f4dd6920
 +}
 diff --git a/infrastructure/terraform/modules/ncc/main.tf b/infrastructure/terraform/modules/ncc/main.tf
 new file mode 100644
-index 00000000..7b5537fb
+index 000000000..841252cdd
 --- /dev/null
 +++ b/infrastructure/terraform/modules/ncc/main.tf
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,66 @@
 +# Network Connectivity Center hubs (R12-GCP-8057, R12-GCP-8058).
 +#
 +# Two hubs because the two kinds of traffic want opposite things. Reflex and
@@ -293,7 +298,10 @@ index 00000000..7b5537fb
 +resource "google_network_connectivity_spoke" "latency" {
 +  for_each = var.latency_spokes
 +
-+  project  = var.project_id
++  # A spoke's VPC may live in another project (ADR 0113 splits one execution
++  # project per region at the second region); the spoke is created in the
++  # project that owns the network, attached to this project's hub.
++  project  = coalesce(each.value.project_id, var.project_id)
 +  name     = "qip-${var.environment}-latency-${each.key}"
 +  location = "global"
 +  hub      = google_network_connectivity_hub.latency[0].id
@@ -335,7 +343,7 @@ index 00000000..7b5537fb
 +}
 diff --git a/infrastructure/terraform/modules/ncc/outputs.tf b/infrastructure/terraform/modules/ncc/outputs.tf
 new file mode 100644
-index 00000000..4293f427
+index 000000000..4293f4272
 --- /dev/null
 +++ b/infrastructure/terraform/modules/ncc/outputs.tf
 @@ -0,0 +1,9 @@
@@ -350,10 +358,10 @@ index 00000000..4293f427
 +}
 diff --git a/infrastructure/terraform/modules/ncc/tests/hubs.tftest.hcl b/infrastructure/terraform/modules/ncc/tests/hubs.tftest.hcl
 new file mode 100644
-index 00000000..b99785f0
+index 000000000..5fb7a75c4
 --- /dev/null
 +++ b/infrastructure/terraform/modules/ncc/tests/hubs.tftest.hcl
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,214 @@
 +# NCC hubs (R12-GCP-8057, R12-GCP-8058), planned against mocks: no
 +# credential, no project, `command = plan` throughout.
 +
@@ -526,12 +534,54 @@ index 00000000..b99785f0
 +
 +  expect_failures = [var.latency_spokes]
 +}
++
++run "two_latency_spokes_on_one_network_are_refused" {
++  command = plan
++
++  variables {
++    latency_spokes = {
++      newyork = { network_uri = "projects/p/global/networks/fabric", export = ["10.10.0.0/28"] }
++      london  = { network_uri = "projects/p/global/networks/fabric", export = ["10.20.0.0/28"] }
++    }
++  }
++
++  expect_failures = [var.latency_spokes]
++}
++
++run "a_latency_spoke_in_another_project_is_created_there" {
++  command = plan
++
++  variables {
++    latency_spokes = {
++      newyork = { network_uri = "projects/p/global/networks/fabric", export = ["10.10.0.0/28"] }
++      central = { network_uri = "projects/p-central/global/networks/fabric", project_id = "p-central", export = ["10.30.0.0/28"] }
++    }
++  }
++
++  assert {
++    condition     = google_network_connectivity_spoke.latency["central"].project == "p-central" && google_network_connectivity_spoke.latency["newyork"].project == "ncc-harness"
++    error_message = "a spoke is not created in the project that owns its network"
++  }
++}
++
++run "two_star_spokes_on_one_network_are_refused" {
++  command = plan
++
++  variables {
++    star_spokes = {
++      inspection = { network_uri = "projects/p/global/networks/mgmt", group = "center", include_export = ["10.30.0.0/24"] }
++      data       = { network_uri = "projects/p/global/networks/mgmt", group = "edge", include_export = ["10.40.0.0/24"] }
++    }
++  }
++
++  expect_failures = [var.star_spokes]
++}
 diff --git a/infrastructure/terraform/modules/ncc/variables.tf b/infrastructure/terraform/modules/ncc/variables.tf
 new file mode 100644
-index 00000000..17ec81e7
+index 000000000..1b5ecfafa
 --- /dev/null
 +++ b/infrastructure/terraform/modules/ncc/variables.tf
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,108 @@
 +variable "project_id" {
 +  type = string
 +}
@@ -549,13 +599,19 @@ index 00000000..17ec81e7
 +# network, each exporting only the narrow prefixes its peer endpoints and
 +# broker ports live on. Empty declares no hub.
 +variable "latency_spokes" {
-+  description = "Reflex/Fabric VPC spokes of the mesh-topology hub, by name: the VPC network URI and the narrow prefixes it may export."
++  description = "Fabric VPC spokes of the mesh-topology hub, by name: the VPC network URI, the project that owns it (the hub's own when unset) and the narrow prefixes it may export. Two spokes never share a network: the mesh joins distinct VPCs, one per region."
 +  type = map(object({
 +    network_uri = string
++    project_id  = optional(string)
 +    export      = list(string)
 +  }))
 +  default  = {}
 +  nullable = false
++
++  validation {
++    condition     = length(distinct([for s in values(var.latency_spokes) : s.network_uri])) == length(var.latency_spokes)
++    error_message = "Two latency spokes name one network. The mesh joins one VPC per region; a second spoke on the same VPC joins nothing and bills $0.10 an hour."
++  }
 +
 +  validation {
 +    condition     = alltrue([for s in values(var.latency_spokes) : length(s.export) > 0])
@@ -592,6 +648,11 @@ index 00000000..17ec81e7
 +  }))
 +  default  = {}
 +  nullable = false
++
++  validation {
++    condition     = length(distinct([for s in values(var.star_spokes) : s.network_uri])) == length(var.star_spokes)
++    error_message = "Two star spokes name one network; a VPC is one spoke."
++  }
 +
 +  validation {
 +    condition     = alltrue([for s in values(var.star_spokes) : contains(["center", "edge"], s.group)])
@@ -631,7 +692,7 @@ index 00000000..17ec81e7
 +}
 diff --git a/infrastructure/terraform/modules/ncc/versions.tf b/infrastructure/terraform/modules/ncc/versions.tf
 new file mode 100644
-index 00000000..fda7a722
+index 000000000..fda7a7225
 --- /dev/null
 +++ b/infrastructure/terraform/modules/ncc/versions.tf
 @@ -0,0 +1,22 @@
@@ -658,7 +719,7 @@ index 00000000..fda7a722
 +  }
 +}
 diff --git a/infrastructure/terraform/modules/services/main.tf b/infrastructure/terraform/modules/services/main.tf
-index d8a29ce5..5b213417 100644
+index d8a29ce50..5b2134177 100644
 --- a/infrastructure/terraform/modules/services/main.tf
 +++ b/infrastructure/terraform/modules/services/main.tf
 @@ -95,6 +95,7 @@ locals {
@@ -670,10 +731,10 @@ index d8a29ce5..5b213417 100644
      var.enable_bigtable ? { "bigtableadmin.googleapis.com" = "the Bigtable instance in modules/data" } : {},
      var.enable_memorystore ? { "redis.googleapis.com" = "the Memorystore instance in modules/data" } : {},
 diff --git a/infrastructure/terraform/modules/services/variables.tf b/infrastructure/terraform/modules/services/variables.tf
-index d1df26f7..1d576cb5 100644
+index 9b700b25e..43106223d 100644
 --- a/infrastructure/terraform/modules/services/variables.tf
 +++ b/infrastructure/terraform/modules/services/variables.tf
-@@ -28,6 +28,12 @@ variable "enable_bigquery_reservations" {
+@@ -27,6 +27,12 @@ variable "enable_bigquery_reservations" {
    }
  }
  
@@ -688,10 +749,10 @@ index d1df26f7..1d576cb5 100644
    type        = bool
 diff --git a/infrastructure/terraform/ncc.tf b/infrastructure/terraform/ncc.tf
 new file mode 100644
-index 00000000..e3a8109c
+index 000000000..fc1e05005
 --- /dev/null
 +++ b/infrastructure/terraform/ncc.tf
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,153 @@
 +# Network Connectivity Center (R12-GCP-8053, 8056, 8057, 8058, 10009; decision
 +# 33.174; ADR 0711).
 +#
@@ -721,22 +782,26 @@ index 00000000..e3a8109c
 +
 +variable "ncc_latency_spokes" {
 +  description = <<-EOT
-+    Fabric spokes of the latency mesh hub (R12-GCP-8057), by name: this
-+    environment's `fabric` network and the narrow control-fabric prefixes it
-+    exports (a /24 or narrower, IPv4, never the default route). Reflex is
-+    refused: ADR 0156 6c exports only a control-fabric subnet.
++    Fabric spokes of the latency mesh hub (R12-GCP-8057), keyed by REGION
++    (decision 33.482): the narrow control-fabric prefixes that region's
++    `fabric` network exports (a /24 or narrower, IPv4, never the default
++    route). The network is never typed: this root's own region takes this
++    root's Fabric network, and any other region takes the Fabric network of
++    that region's execution project, named from this project by the rule in
++    `local.ncc_region_project` (ADR 0113 splits projects at the second region;
++    ADR 0118 names them `<prefix>-<env>`). Reflex and Service never join:
++    ADR 0156 6c exports a control-fabric subnet and nothing else.
 +    Empty (the default, in every environment) declares no hub.
 +  EOT
 +  type = map(object({
-+    network = string
-+    export  = list(string)
++    export = list(string)
 +  }))
 +  default  = {}
 +  nullable = false
 +
 +  validation {
-+    condition     = alltrue([for s in values(var.ncc_latency_spokes) : s.network == "fabric"])
-+    error_message = "A latency spoke is the `fabric` network (ADR 0156 6c): only a control-fabric subnet is exported, and the Reflex and Service networks never are."
++    condition     = alltrue([for region in keys(var.ncc_latency_spokes) : can(regex("^[a-z]+-[a-z]+[0-9]+$", region))])
++    error_message = "A latency spoke is keyed by a Google Cloud region (us-east4, us-central1): the network is derived from the region, never written."
 +  }
 +
 +  # The module refuses the same; said here too so a root plan names the root
@@ -791,6 +856,20 @@ index 00000000..e3a8109c
 +}
 +
 +locals {
++  # Where each latency spoke's network lives. The root's own region is this
++  # project's Fabric network. Any other region is that region's execution
++  # project (ADR 0113): `<this project>-<region>`, holding a Fabric network
++  # named as this one is (`qip-<env>-fabric`, modules/network). Nothing is typed
++  # at deploy, and two regions can never name one network.
++  ncc_latency_project = {
++    for region in keys(var.ncc_latency_spokes) :
++    region => region == var.region ? var.project_id : "${var.project_id}-${region}"
++  }
++  ncc_latency_network = {
++    for region in keys(var.ncc_latency_spokes) :
++    region => region == var.region ? module.network.fabric_network_id : "projects/${var.project_id}-${region}/global/networks/qip-${var.environment}-fabric"
++  }
++
 +  ncc_networks = {
 +    reflex      = module.network.reflex_network_id
 +    fabric      = module.network.fabric_network_id
@@ -811,8 +890,9 @@ index 00000000..e3a8109c
 +  labels      = local.labels
 +
 +  latency_spokes = {
-+    for name, spoke in var.ncc_latency_spokes : name => {
-+      network_uri = local.ncc_networks[spoke.network]
++    for region, spoke in var.ncc_latency_spokes : region => {
++      network_uri = local.ncc_latency_network[region]
++      project_id  = local.ncc_latency_project[region]
 +      export      = spoke.export
 +    }
 +  }
@@ -828,10 +908,10 @@ index 00000000..e3a8109c
 +}
 diff --git a/infrastructure/terraform/tests/ncc.tftest.hcl b/infrastructure/terraform/tests/ncc.tftest.hcl
 new file mode 100644
-index 00000000..85e7e0b5
+index 000000000..12517eec5
 --- /dev/null
 +++ b/infrastructure/terraform/tests/ncc.tftest.hcl
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,263 @@
 +# R12-GCP-8053, 8056, 8057, 8058 (decision 33.174, ADR 0711): the root declares
 +# NCC hubs only for spokes a deployment names, and both are empty everywhere.
 +# Mocked providers, `command = plan`, no credential. The preamble is
@@ -892,6 +972,7 @@ index 00000000..85e7e0b5
 +  project_id        = "ncc-plan-harness"
 +  project_number    = 123456789012
 +  environment       = "dev"
++  region            = "us-east4"
 +  owner             = "platform"
 +  github_repository = "example/example"
 +
@@ -935,7 +1016,7 @@ index 00000000..85e7e0b5
 +
 +  variables {
 +    ncc_latency_spokes = {
-+      newyork = { network = "fabric", export = ["10.67.0.0/28"] }
++      "us-east4" = { export = ["10.0.36.0/24"] }
 +    }
 +    ncc_star_spokes = {
 +      inspection = { network = "engineering", group = "center", include_export = ["10.90.0.0/24"] }
@@ -965,28 +1046,48 @@ index 00000000..85e7e0b5
 +  expect_failures = [var.ncc_star_spokes]
 +}
 +
-+run "the_latency_mesh_never_takes_the_reflex_network" {
++# A latency spoke is keyed by a region and its network is derived from it
++# (decision 33.482), so no Reflex or Service network can be named for the
++# mesh: there is no field to name one in. A key that is not a region is refused.
++run "a_latency_spoke_not_keyed_by_a_region_is_refused" {
 +  command = plan
 +
 +  variables {
 +    ncc_latency_spokes = {
-+      newyork = { network = "reflex", export = ["10.67.0.0/28"] }
++      newyork = { export = ["10.0.36.0/24"] }
 +    }
 +  }
 +
 +  expect_failures = [var.ncc_latency_spokes]
 +}
 +
-+run "the_latency_mesh_never_takes_a_service_network" {
++# Two regions are two distinct networks, derived and not typed: this root's own
++# region takes this root's Fabric network, any other takes that region's
++# execution project's (ADR 0113). The mesh never has one VPC.
++run "two_regions_resolve_to_two_distinct_networks" {
 +  command = plan
 +
 +  variables {
 +    ncc_latency_spokes = {
-+      newyork = { network = "service", export = ["10.67.0.0/28"] }
++      "us-east4"    = { export = ["10.0.36.0/24"] }
++      "us-central1" = { export = ["10.1.36.0/24"] }
 +    }
 +  }
 +
-+  expect_failures = [var.ncc_latency_spokes]
++  assert {
++    condition     = local.ncc_latency_network["us-central1"] == "projects/${var.project_id}-us-central1/global/networks/qip-dev-fabric"
++    error_message = "the second region's Fabric network is not derived from the per-region project naming"
++  }
++
++  assert {
++    condition     = local.ncc_latency_project["us-east4"] == var.project_id && local.ncc_latency_project["us-central1"] != var.project_id
++    error_message = "the root's own region is not this project, or another region is"
++  }
++
++  assert {
++    condition     = length(distinct(values(local.ncc_latency_project))) == 2
++    error_message = "two regions resolved to one project, so one network"
++  }
 +}
 +
 +# A wide prefix is refused through the root too: the module's validation holds
@@ -996,7 +1097,7 @@ index 00000000..85e7e0b5
 +
 +  variables {
 +    ncc_latency_spokes = {
-+      newyork = { network = "fabric", export = ["10.0.0.0/16"] }
++      "us-east4" = { export = ["10.0.0.0/16"] }
 +    }
 +  }
 +
@@ -1014,4 +1115,63 @@ index 00000000..85e7e0b5
 +  }
 +
 +  expect_failures = [var.ncc_star_spokes]
++}
++
++# ADR 0711 decision 5 through the root: a star spoke including the default
++# route or a /8 is refused, and the variable named is the root's.
++run "a_wide_star_include_is_refused_through_the_root" {
++  command = plan
++
++  variables {
++    ncc_star_spokes = {
++      inspection = { network = "engineering", group = "center", include_export = ["0.0.0.0/0"] }
++      service    = { network = "service", group = "edge", include_export = ["10.0.32.0/22"] }
++    }
++  }
++
++  expect_failures = [var.ncc_star_spokes]
++}
++
++run "a_star_include_of_a_slash_eight_is_refused_through_the_root" {
++  command = plan
++
++  variables {
++    ncc_star_spokes = {
++      inspection = { network = "engineering", group = "center", include_export = ["10.30.0.0/24"] }
++      service    = { network = "service", group = "edge", include_export = ["10.0.0.0/8"] }
++    }
++  }
++
++  expect_failures = [var.ncc_star_spokes]
++}
++
++# Decision 33.482: the dev set the protected tfvars patch names, planned here
++# with its filters so the patch's values are known to plan. Service takes the
++# trust-zone subnets and the console's, which are committed; the data and
++# engineering VPCs hold no subnet by design, so they export nothing until one
++# exists (an exclusion of every prefix).
++run "the_dev_spoke_set_plans_both_hubs_with_its_filters" {
++  command = plan
++
++  variables {
++    ncc_latency_spokes = {
++      "us-east4"    = { export = ["10.0.36.0/24"] }
++      "us-central1" = { export = ["10.1.36.0/24"] }
++    }
++    ncc_star_spokes = {
++      engineering = { network = "engineering", group = "center", exclude_export = ["0.0.0.0/0"] }
++      service     = { network = "service", group = "edge", include_export = ["10.0.16.0/26", "10.0.32.0/22"] }
++      data        = { network = "data", group = "edge", exclude_export = ["0.0.0.0/0"] }
++    }
++  }
++
++  assert {
++    condition     = length(local.ncc_latency_network) == 2 && length(var.ncc_star_spokes) == 3
++    error_message = "the dev set did not name two latency spokes and three star spokes"
++  }
++
++  assert {
++    condition     = contains(keys(module.services.enabled), "networkconnectivity.googleapis.com")
++    error_message = "the dev set names spokes and the API is not enabled"
++  }
 +}

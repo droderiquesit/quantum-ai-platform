@@ -162,7 +162,31 @@ resource "google_artifact_registry_repository" "rust_packages" {
   # repository created before its agent can use the key is refused.
   kms_key_name = google_kms_crypto_key.registry.id
 
-  cleanup_policy_dry_run = true
+  # Active (decision 33.484): keep every version a deployed release names, and
+  # delete the rest once they are `cleanup_after_days` old. A deploy marks what
+  # it published by publishing the same version again under a `released-`
+  # package once the release is deployed. Artifact Registry keeps a version
+  # that matches both policies (docs.cloud.google.com/artifact-registry/docs/
+  # repositories/cleanup-policy: "If an artifact matches the criteria in both
+  # the delete policy and the keep policy, the artifact is kept."), so the copy
+  # is what saves it.
+  cleanup_policy_dry_run = !var.cleanup_policies_active
+
+  cleanup_policies {
+    id     = "keep-released"
+    action = "KEEP"
+    condition {
+      package_name_prefixes = [var.released_package_prefix]
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-unreleased"
+    action = "DELETE"
+    condition {
+      older_than = "${var.cleanup_after_days * 86400}s"
+    }
+  }
 
   labels = var.labels
 
@@ -213,7 +237,33 @@ resource "google_artifact_registry_repository" "deployment_bundles" {
   # The same key as the Rust packages, behind the same grant.
   kms_key_name = google_kms_crypto_key.registry.id
 
-  cleanup_policy_dry_run = true
+  # Active (decision 33.484): keep every version a deployed release names, and
+  # delete the rest once they are `cleanup_after_days` old. A deploy marks what
+  # it published with a `released-` tag once the release is deployed. Artifact
+  # Registry applies a KEEP policy over a DELETE policy for a version both
+  # match (https://cloud.google.com/artifact-registry/docs/repositories/cleanup-policy,
+  # "If a version matches both a delete policy and a keep policy, the keep
+  # policy takes precedence"), so the tag is what saves it.
+  cleanup_policy_dry_run = !var.cleanup_policies_active
+
+  cleanup_policies {
+    id     = "keep-released"
+    action = "KEEP"
+    condition {
+      package_name_prefixes = [var.released_package_prefix]
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-unreleased"
+    action = "DELETE"
+    condition {
+      older_than = "${var.cleanup_after_days * 86400}s"
+      # A signed model pack lives in this repository under its own package
+      # (R12-MODEL-10084) and is never deleted by age; only the bundles are.
+      package_name_prefixes = ["deployment-bundle"]
+    }
+  }
 
   labels = var.labels
 

@@ -264,6 +264,26 @@ variable "writer_service_accounts" {
   default     = []
 }
 
+variable "archive_replicators" {
+  description = <<-EOT
+    Service account emails of the broker that writes the locked archive itself
+    (R12-FABRIC-1027, R12-FABRIC-8092, R12-DATA-8125): it adds each sealed
+    segment and reads it back before the segment counts as archived, so it
+    holds object creator and object viewer on the archive bucket and nothing on
+    the warehouse or the key (the Cloud Storage service agent holds the key). Separate from
+    `writer_service_accounts` and `reader_service_accounts` on purpose: those
+    also reach BigQuery, which the broker has no use for. Never delete, never
+    overwrite, and the lock holds the rest.
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.archive_replicators : endswith(a, ".iam.gserviceaccount.com")])
+    error_message = "archive_replicators are workload service account emails."
+  }
+}
+
 variable "reader_service_accounts" {
   description = "Service account emails permitted to read."
   type        = list(string)

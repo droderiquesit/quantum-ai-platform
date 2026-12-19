@@ -4296,3 +4296,219 @@ reviewer refused.
   because its own artifacts are never in the deleted set. The policy is
   planned and tested like the module's other policies, and the deploy brief
   states the bound. Lane B131b. Row: R12-CICD-9107.
+- **33.485** The desk shipper's catalogue variable is renamed
+  `QIP_DESK_SHIP_CATALOGUE_PATH`. (2026-12-19)
+  The root plan harness for `desk_ships_to_fabric` found that turning the
+  switch on fails plan in `modules/cloudrun`, once per brain: its
+  `config_files` validation requires every file-pointer variable to match
+  `^QIP_[A-Z0-9_]*_PATH$`, and decision 33.475 named the catalogue
+  `QIP_DESK_SHIP_CATALOGUE`. The module rule stays. It is the restrictive
+  one, it keeps a configuration file from being read as a `_FILE` secret,
+  and every other mounted file already follows it. So the switch was never
+  plannable on in any environment, and the rename is the fix. Lane B135
+  renames `qip_desk_ship::CATALOGUE_VARIABLE`, the crate's tests,
+  `desk_ship_catalogue.rs`, `desk_fabric_shipping.rs`,
+  `desk-fabric-shipping.tf` and the 5018 stream patch together, before any
+  other 5018 work. The orchestrator then adds the root harness
+  `tests/desk-fabric-shipping.tftest.hcl`, whose switch-on run must pass,
+  and runs its two remaining mutations. Decision 33.475's other clauses
+  stand. Rows: R12-LEDGER-5018.
+- **33.486** ADR 0763 (a refused canary is reverted to stable, with an
+  incident record) is accepted under decision 33. (2026-12-19)
+  Reader r105 asked for a ruling, because the ADR is Proposed. It follows
+  ADR 0452 decision 4 and ADR 0121 and adds no dependency. As decision
+  33.287 sets out for drafts, its `Status` line changes to Accepted in the
+  release patch, so being Proposed does not hold R12-CICD-9115 back. The
+  row still needs r105's build work, which lane B131b takes:
+  - a runnable check of the `failure()`/`status()` chain in
+    `promotiontask.yaml` (an acceptance test that evaluates those exact
+    expressions over every step-status combination);
+  - a committed fault-injection input for dev, so the post-deploy check
+    does not wait on an accidental bad canary;
+  - mutations on the `push` status guard and the Argo CD application
+    guard.
+  Rows: R12-CICD-9115.
+- **33.487** The dev node is given the committed paper plan and
+  `marketable` pricing. (2026-12-19)
+  Reader r105 refuted R12-LEDGER-5014's post-deploy check. The node patch
+  leaves `strategy_plan_path` and `default_pricing` empty, so the node
+  deploys no strategy, places nothing, and its lineage check has nothing to
+  read. Decisions 33.191 and 33.203 already rule the plan: one paper-only,
+  single-instrument, minimum-size plan for the simulated venue, in shadow
+  mode, set in the node patch. This decision adds the pricing. It is
+  `marketable`, because a resting order may never fill and the check needs
+  one fill. The venue is simulated only, and no live-class venue can be
+  named (the cell refuses one at `Cell::send`). The work goes in a
+  protected patch that applies after `node-enable-newyork-1`. It needs a
+  test that the patched dev node has both values and that the plan file
+  loads. It needs a node test that runs the committed plan through
+  `run_pass` with the simulated feed and asserts a fill. The exit-3 path of
+  the lineage check must be reachable only when the node had an input.
+  Rows: R12-LEDGER-5014, R12-OBS-9152.
+- **33.488** Lane B130's flagged choices for the NCC spokes and the
+  node's collector push are accepted. Those rows are post-deploy
+  checks. (2026-12-19)
+  - `10.1.36.0/24` is the us-central1 control-fabric subnet. It follows
+    us-east4's control-fabric zone, which lane B23's broker patch puts at
+    `10.0.36.0/24`, with the second octet as the region's index. Nothing
+    committed or patched uses any `10.1.` range (the template's
+    `image_bake_subnet_cidr` example is commented out).
+  - Recorded while checking that range: us-east4's `10.0.36.0/24` holds
+    dev's GKE control-plane range `10.0.36.0/28`
+    (`gitops_master_ipv4_cidr_block`). The two are on different VPCs. The
+    zone is on the fabric network, and the control plane peers into the
+    service network. Nothing peers or NCC-connects those two networks, so
+    the overlap does not stop an apply. It is still an address-plan
+    collision. Any change that connects the service and fabric networks
+    must first renumber one of them, and no spoke may export
+    `10.0.36.0/28`.
+  - The second region's project is named `<project>-<region>`. This
+    follows ADR 0113's one execution project per region. The draft that
+    numbers the second-region ADR at release (decision 33.287) must
+    state the rule. Until it does, this decision is where it is
+    written.
+  - The data and engineering VPCs hold no subnet, so their star spokes
+    exclude `0.0.0.0/0`. Whether Google accepts that is observed at
+    apply. `scripts/post-deploy/ncc-hubs.sh` with `REQUIRE_NCC=1` is
+    the check, and a refusal there is a fix to the spokes patch, not a
+    reason to widen a filter.
+  - R12-GCP-8036 item 4. Google's ingress page says traffic from a VPC
+    in the same project is internal. Its private-networking page says a
+    Private Google Access subnet reaches the default run.app URL. Joined,
+    they mean the node's push reaches an internal-only collector. That
+    joined reading is accepted as the basis. The first push to the
+    deployed collector is the observation, and
+    `node-metrics-arrive.sh` run on the node is the check. Whether
+    OpenObserve's `user` role is ingest-only is checked by
+    `openobserve-ingest-user.sh` at run time. That script stores the
+    credential only if the collector refuses it a read.
+  - R12-GCP-10060's forbidden-path read needs the broker and ledger
+    machines, so the row is a post-deploy check by nature.
+  None of these widens a grant, a filter or the paper-trading boundary.
+  Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-GCP-8036,
+  R12-GCP-10060.
+- **33.489** R12-RISK-4096's quote gate stays out of the tree until its
+  qip-api fixture can land with it. (2026-12-19)
+  Integration gate g93 (a28d3c231) found the gate in
+  `Platform::submit_released` refusing an order in the qip-api
+  composition-root test
+  `the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused`.
+  The order had no quote, trade or bar. Refusing it is correct under
+  decision 33.360. The test's fixture is patch 8,
+  `wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch`, and under
+  decision 33.333 only a person applies a change to `apps/*/src`. A tree
+  holding the gate without that fixture therefore fails its own test
+  suite, and no pull request to main can go green.
+
+  The gate's call site in `submit_released` moves into a kernel patch.
+  That patch is chained immediately before patch 8, and the two are
+  applied together at release. A tree that holds only one of them fails.
+
+  Everything that does not change behaviour stays in the tree: the
+  predicates `order_without_quote` and `order_priced_on_a_bar_only`, the
+  114 fixture seeds, and quote_gate.rs. quote_gate.rs moves with the call
+  site if it cannot pass without it.
+
+  The chain test applies both patches in order to a scratch tree. It runs
+  qip-kernel's quote_gate and qip-api's tests there, and both must be
+  green. It must also fail when only the kernel patch is applied.
+
+  Lane B25 makes the change with a revert-style commit, never a history
+  rewrite. Decision 33.360's gate is unchanged; only where it lives until
+  release moves. The row stays a deploy-ready candidate whose release act
+  is "apply the kernel gate patch, then patch 8". Rows: R12-RISK-4096.
+
+- **33.490** Lane B135's desk shippers are issued a fabric token. They do
+  not get a token-less link.
+  - Decision 33.331 keeps mutual TLS and a token on every fabric client.
+    A shipper is a fabric client, so the same rule holds for it.
+  - Each shipping service gets its own Secret Manager secret, mounted as a
+    file and read through the `_FILE` indirection. Its hash goes into the
+    broker's token map beside the others. It is never an environment value.
+  - `desk_ships_to_fabric` issues the secret and the mount in the same
+    change that grants the stream, so a deployed shipper cannot start
+    without its token.
+  - The transport keeps a single constructor. A token-less path would be a
+    second way onto the broker, and no row needs one.
+
+  Review: none needed; this applies 33.331. Rows: R12-LEDGER-5018.
+
+- **33.491** A shipper's certificate name maps to the reflex identity it
+  already ships fills under (`reflex:desk`, `reflex:desk-deep`). That
+  identity is also granted produce on `desk-operations`. The
+  `desk-operations-<service>` identities of 33.476 are retired.
+  - The peer table maps one certificate name to one identity, and each
+    shipper needs to produce on both streams. One identity must hold both
+    grants.
+  - The reflex identity is the one to keep. Its own-key grant on the P1
+    outcomes stream is older, and readers have read it. The desk-operations
+    identity was built today and nobody has read it yet. Changing the newer
+    piece costs less evidence than changing the older one.
+  - The added grant is produce on one P2 stream. Nothing on P1 widens.
+  - The peer table gains rows for ledgerd, the edge nodes and the shippers,
+    rendered from their account ids. No row is typed by hand.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.492** Central clients reach the broker through a third broker
+  interface, on the service network. This is lane B130's option (b) for
+  `QIP_FABRIC_URL` in `qip-api` and `qip-deepbrain`.
+  - It is the pattern of 33.338, which gave nodes a Reflex interface. It
+    needs no NCC link, so 33.488's renumbering precondition does not apply.
+  - The interface goes in a broker subnet of the service network. The lane
+    picks a range that overlaps nothing in the committed address plan and
+    records it.
+  - A firewall rule admits only the api and deep-brain egress ranges, and
+    only on the broker port. Mutual TLS and a token apply, as 33.331 says.
+  - The plan refuses a broker machine type with too few vCPUs for three
+    interfaces.
+  - Option (a) is not taken. It needs a renumbering and a paid link.
+    Option (c) is not taken either: it records the gap without closing it.
+
+  Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.493** R12-FABRIC-8092 closes without changing `storage_target`.
+  - 33.382 already moved the `storage_target` hunk to R12-FABRIC-10156.
+    8092's bucket target is the broker archive that lane B130 built.
+  - The managed `cloud_storage` port refuses construction
+    (`StorageSettings::preflight`). Building that port stays with
+    R12-FABRIC-10156. It is not a new row.
+
+  Review: none needed. Rows: R12-FABRIC-8092, R12-FABRIC-10156.
+
+- **33.494** The post-deploy check that retries one batch and finds one
+  archived object runs on the execution node, over IAP SSH, as the node's
+  own identity. It uses the fabric client `qip-edge-node` already has.
+  - No operator identity is admitted to the broker by name. Every admitted
+    peer is one more name that can produce, so the check adds none.
+  - The check mode is new code in `backend/crates/apps`. Under 33.333 it
+    arrives as an apps patch, with its chain test.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.495** Decision 16's two preconditions for R12-CICD-9072 are named
+  here. They are the two lane B131b found in the build:
+  1. The owner applies the `.claude/agents` hunk, nine files that agents may
+     not edit.
+  2. The workflow that runs `agent-guard.mjs change` also checks out
+     `.claude/agents` and passes `--agents`.
+
+  Until both land, a change that carries both a coder and a reviewer role is
+  refused with "no agent definitions were given".
+  - The workflow edit goes into 9072's protected patch, with a test that
+    refuses a workflow lacking the checkout or the flag.
+  - `lane_manifest.trailer_required_after` takes the instant of the apply
+    commit, as 33.320 says. The generated round manifest is committed at
+    `lane_manifest.path` in the same release act.
+  - Neither of these is a build item. Both are release acts.
+
+  Review: none needed. Rows: R12-CICD-9072.
+
+- **33.496** Weekly usage passed 70% at 20:48Z (76%). Under the hourly rule,
+  at most three build lanes run.
+  - B135, B131b and B130 keep running, because each holds rows with rulings
+    just given.
+  - B25, B83 and B133 finish their current item, push, report, and stand
+    down. Their queues stay in their lane files for the next slot.
+
+  Review: none needed. Rows: none.

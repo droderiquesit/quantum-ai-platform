@@ -894,6 +894,29 @@ resource "google_storage_bucket_iam_member" "archive_writers" {
   member = "serviceAccount:${each.value}"
 }
 
+# The broker that writes the locked archive itself. Object creator to add a
+# segment, object viewer to read it back before the segment counts as archived
+# (qip-fabricd's archiver refuses to mark one otherwise). No key role: the bucket
+# is encrypted under the archive key by the Cloud Storage service agent, which
+# already holds it, and a workload account holding a key role is what the
+# infrastructure suite's key-class guard refuses. Neither role can delete or
+# overwrite an object, and the retention lock holds the rest.
+resource "google_storage_bucket_iam_member" "archive_replicator_creators" {
+  for_each = var.enable_cloud_storage ? toset(var.archive_replicators) : toset([])
+
+  bucket = google_storage_bucket.archive[0].name
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${each.value}"
+}
+
+resource "google_storage_bucket_iam_member" "archive_replicator_readers" {
+  for_each = var.enable_cloud_storage ? toset(var.archive_replicators) : toset([])
+
+  bucket = google_storage_bucket.archive[0].name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${each.value}"
+}
+
 # The warehouse's load path (ADR 0240): a writer stages batches under
 # `warehouse-staging/` in the segment bucket and asks BigQuery to load them,
 # so it needs to create a load job (`bigquery.jobs.create`, held by

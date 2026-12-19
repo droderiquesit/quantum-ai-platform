@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efcc9..ad60675f7 100644
+index 4fa8efcc9..7f529d821 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
-@@ -1501,6 +1501,73 @@ jobs:
+@@ -1501,6 +1501,77 @@ jobs:
              echo "nothing and says so (ADR 0036)."
            } >> "$GITHUB_STEP_SUMMARY"
  
@@ -42,7 +42,11 @@ index 4fa8efcc9..ad60675f7 100644
 +          PAIRS: ${{ steps.catalogue.outputs.pairs }}
 +        run: |
 +          set -euo pipefail
-+          out="$(mktemp -d)"
++          # Under the runner's temp directory and not a fresh `mktemp -d`, so the
++          # marking step at the end of the job publishes these same files.
++          out="${RUNNER_TEMP:?}/registry-publish"
++          rm -rf "$out"
++          mkdir -p "$out"
 +          bundle="${out}/deployment-bundle.txt"
 +          {
 +            echo "environment ${TARGET_ENVIRONMENT}"
@@ -76,12 +80,47 @@ index 4fa8efcc9..ad60675f7 100644
        # The execution nodes: a rolling replacement under the group's own
        # policy, for every group the environment has. None today — every
        # environment's `execution_nodes` is empty — and the step says so
+@@ -1528,3 +1599,34 @@ jobs:
+               --max-surge 1 --max-unavailable 0 --quiet
+             echo "replacing ${group} in ${zone} under its rolling policy"
+           done <<< "$groups"
++
++      # The release is deployed: mark what it published (R12-CICD-9107,
++      # decision 33.484). The cleanup policies delete any crate or bundle
++      # version nobody marks once it is 90 days old, and keep every package
++      # whose name starts `released-`. A tag would be the natural mark, but
++      # Artifact Registry's cleanup documentation says formats that do not
++      # support tags are treated as untagged and does not say GENERIC does, so
++      # the mark is the same version, the same bytes, published again under
++      # `released-<package>`; `publish-to-registry.sh` reads each back to its
++      # digest as it does the first. This is the last step of the job, after the
++      # rollout, so a run that fails earlier leaves its versions unmarked and
++      # they age out.
++      - name: mark the published versions as released
++        env:
++          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          GCP_REGION: ${{ steps.identity.outputs.region }}
++        run: |
++          set -euo pipefail
++          out="${RUNNER_TEMP:?}/registry-publish"
++          if [ ! -f "${out}/deployment-bundle.oci.tar" ] || ! ls "${out}"/target/package/*.crate >/dev/null 2>&1; then
++            echo "the publish step left no bundle or no crates in ${out}; nothing can be marked released." >&2
++            exit 1
++          fi
++          {
++            echo
++            echo "| repository | package | version | state |"
++            echo "|---|---|---|---|"
++          } >> "$GITHUB_STEP_SUMMARY"
++          export PACKAGE_PREFIX=released-
++          bash scripts/publish-to-registry.sh "qip-deployments-${TARGET_ENVIRONMENT}" deployment-bundle "${out}/deployment-bundle.oci.tar"
++          bash scripts/publish-to-registry.sh --crates "qip-rust-${TARGET_ENVIRONMENT}" "${out}/target/package"
 diff --git a/backend/crates/tests/qip-acceptance/tests/registry_publish_step.rs b/backend/crates/tests/qip-acceptance/tests/registry_publish_step.rs
 new file mode 100644
-index 000000000..4b11b12f7
+index 000000000..95683ce24
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/registry_publish_step.rs
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,241 @@
 +//! `deploy.yml`'s publish step, run for real against stubs (R12-CICD-9107).
 +//!
 +//! The step's own script is extracted and executed from the repository root
@@ -98,16 +137,17 @@ index 000000000..4b11b12f7
 +use std::process::Command;
 +
 +const STEP: &str = "publish the crates and the deployment bundle by digest";
++const MARK: &str = "mark the published versions as released";
 +const DIGEST: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 +
-+fn step_script() -> String {
++fn step_script(name: &str) -> String {
 +    let workflow =
 +        fs::read_to_string(repository_root().join(".github/workflows/deploy.yml")).unwrap();
 +    let lines: Vec<&str> = workflow.lines().collect();
 +    let start = lines
 +        .iter()
-+        .position(|l| l.trim() == format!("- name: {STEP}"))
-+        .unwrap_or_else(|| panic!("deploy.yml has no step named `{STEP}`"));
++        .position(|l| l.trim() == format!("- name: {name}"))
++        .unwrap_or_else(|| panic!("deploy.yml has no step named `{name}`"));
 +    let body: Vec<&str> = lines[start + 1..]
 +        .iter()
 +        .take_while(|l| {
@@ -157,26 +197,38 @@ index 000000000..4b11b12f7
 +        fs::write(&path, body).unwrap();
 +        Command::new("chmod").arg("+x").arg(&path).status().unwrap();
 +    }
-+    let script = dir.join("step.sh");
-+    fs::write(&script, step_script()).unwrap();
-+    let status = Command::new("bash")
-+        .arg(&script)
-+        .current_dir(repository_root())
-+        .env(
-+            "PATH",
-+            format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
-+        )
-+        .env("STUB_DIR", &dir)
-+        .env("STUB_DIGEST", digest)
-+        .env("GCP_PROJECT", "p")
-+        .env("GCP_REGION", "us-east4")
-+        .env("BUILD_REGISTRY", "us-east4-docker.pkg.dev/p/r")
-+        .env("PAIRS", "api=qip-api brain=qip-fastbrain")
-+        .env("TARGET_ENVIRONMENT", "dev")
-+        .env("DEPLOY_SHA", "abc123")
-+        .env("GITHUB_STEP_SUMMARY", dir.join("summary.md"))
-+        .output()
-+        .unwrap();
++    let runner = dir.join("runner");
++    fs::create_dir_all(&runner).unwrap();
++    let mut code = None;
++    // The publish step, then the marking step the job ends with, sharing the
++    // runner's temp directory as they do in the job.
++    for (index, name) in [STEP, MARK].into_iter().enumerate() {
++        let script = dir.join(format!("step-{index}.sh"));
++        fs::write(&script, step_script(name)).unwrap();
++        let status = Command::new("bash")
++            .arg(&script)
++            .current_dir(repository_root())
++            .env(
++                "PATH",
++                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
++            )
++            .env("STUB_DIR", &dir)
++            .env("STUB_DIGEST", digest)
++            .env("GCP_PROJECT", "p")
++            .env("GCP_REGION", "us-east4")
++            .env("BUILD_REGISTRY", "us-east4-docker.pkg.dev/p/r")
++            .env("PAIRS", "api=qip-api brain=qip-fastbrain")
++            .env("TARGET_ENVIRONMENT", "dev")
++            .env("DEPLOY_SHA", "abc123")
++            .env("RUNNER_TEMP", &runner)
++            .env("GITHUB_STEP_SUMMARY", dir.join("summary.md"))
++            .output()
++            .unwrap();
++        code = status.status.code();
++        if code != Some(0) {
++            break;
++        }
++    }
 +    let mut files = Vec::new();
 +    let mut stack: Vec<PathBuf> = vec![dir.join("store")];
 +    while let Some(p) = stack.pop() {
@@ -195,7 +247,7 @@ index 000000000..4b11b12f7
 +        }
 +    }
 +    files.sort();
-+    (status.status.code(), files)
++    (code, files)
 +}
 +
 +/// The failure this prevents: the old step named versions by commit and
@@ -210,6 +262,31 @@ index 000000000..4b11b12f7
 +/// bundle assertion fails).
 +#[test]
 +fn the_deploy_step_publishes_the_bundle_and_the_crates_by_digest_and_nothing_without_one() {
++    // The marking step is the job's last: after the rollout, so a run that
++    // fails earlier leaves its versions unmarked.
++    let workflow =
++        fs::read_to_string(repository_root().join(".github/workflows/deploy.yml")).unwrap();
++    let names: Vec<&str> = workflow
++        .lines()
++        .filter_map(|l| l.trim().strip_prefix("- name: "))
++        .collect();
++    let at = |name: &str| {
++        names
++            .iter()
++            .position(|n| *n == name)
++            .unwrap_or_else(|| panic!("deploy.yml has no step named `{name}`"))
++    };
++    assert_eq!(
++        at(MARK),
++        names.len() - 1,
++        "the marking step is not the last step of the file"
++    );
++    assert!(
++        at(STEP) < at("replace every execution node under its group's rolling policy")
++            && at("replace every execution node under its group's rolling policy") < at(MARK),
++        "publish, rollout and marking are out of order"
++    );
++
 +    let (code, files) = run("good", DIGEST);
 +    assert_eq!(code, Some(0), "the step failed: {files:?}");
 +    let bundle: Vec<&String> = files
@@ -249,6 +326,29 @@ index 000000000..4b11b12f7
 +        crate_files.len(),
 +        1,
 +        "no crate under a digest-named version: {files:?}"
++    );
++    // The marking step published the same versions again under `released-`,
++    // which the registry's cleanup policy keeps.
++    let released_bundle: Vec<&String> = files
++        .iter()
++        .filter(|f| f.starts_with("qip-deployments-dev/released-deployment-bundle/sha256-"))
++        .collect();
++    assert_eq!(
++        released_bundle.len(),
++        1,
++        "the bundle was not marked released: {files:?}"
++    );
++    assert!(
++        files
++            .iter()
++            .any(|f| f.starts_with("qip-rust-dev/released-qip-core/sha256-")),
++        "the crate was not marked released: {files:?}"
++    );
++    // Marking the same bytes, under the same version name.
++    assert_eq!(
++        released_bundle[0].rsplit('/').nth(1),
++        bundle[0].rsplit('/').nth(1),
++        "the released copy is a different version from the one published"
 +    );
 +    assert!(
 +        files.iter().all(|f| !f.contains("abc123")),

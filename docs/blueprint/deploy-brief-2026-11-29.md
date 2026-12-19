@@ -245,6 +245,72 @@ which is the five spokes' $365 of spoke hours plus 1 TiB of data transfer
 the ceiling with it. A measured month above 1 TiB reopens the figure; it does
 not raise it silently.
 
+## Cloud Build private pool and the Docker Hub remote (decision 33.147, 33.469; added 2026-12-19, lane B131)
+
+Prices, read verbatim from Google's pages on 2026-12-19 (neither page shows a
+last-updated date):
+
+- Cloud Build, https://cloud.google.com/build/pricing, "Private pools pricing":
+  `e2-standard-8 | 8 | 32 | $0.024 / 1 minute`. The pool's machine type is
+  `e2-standard-8` (`modules/build-pool/variables.tf`). "Each billing account
+  comes with 2,500 free build-minutes per month", footnoted as for
+  `e2-standard-2` in the default pool, so none is counted for the private pool.
+  A private pool bills per build minute and has no idle charge on that page.
+  "Network egress will be charged according to standard rates", and "Networks
+  costs on peered network" are priced on the Networking page and not modelled.
+- Artifact Registry, https://cloud.google.com/artifact-registry/pricing: storage
+  at `$0.000136986 / 1 gibibyte hour, per 1 month / account` above the first
+  0.5 GiB-month (free), which is about $0.10 per GiB-month at 730 hours; "The
+  same Artifact Registry pricing applies to all repositories that store
+  artifacts", and same-location data movement is free.
+
+**Ceiling for the pool: $650 a month; expected about $110.** A deploy builds
+five images (`deploy.yml`'s matrix) and then rebuilds each from nothing to
+compare image ids, so ten builds; `cloudbuild/build-image.yaml` caps a build at
+5,400 s, so 90 minutes. Ten builds of 90 minutes at $0.024 is $21.60 for a
+deploy that hit every cap. The figure assumes at most 30 deploys a month, which
+is the assumption to change: at that rate the ceiling is $648. A release build
+of the workspace is expected to take about 15 minutes, which is $3.60 a deploy
+and $108 for 30. The brief has no measured build time; the first pool build's
+log gives one.
+
+**The Docker Hub remote: under $1 a month.** The remote caches the base images
+the Dockerfile names, a handful of images of a few hundred megabytes each. At
+5 GiB held, (5 - 0.5) x $0.10 is $0.45 a month; the ceiling is stated as $1 for
+10 GiB. It has no cleanup policy of its own (a remote repository's cache is
+refilled by use), so the figure is a bound on what the base images weigh, not
+on time. There is no crates.io remote: Artifact Registry has no Cargo remote
+(ruling 33.466), so crates are fetched from crates.io's two hosts through the
+egress rule and cost nothing here.
+
+## Crate and bundle retention (decision 33.484; added 2026-12-19, lane B131)
+
+`modules/registry`'s crate and deployment-bundle repositories carry an active
+cleanup policy: a package whose name starts `released-` is kept for ever, and
+any other version is deleted once it is 90 days old. A deploy publishes the
+crates and the bundle, and its last step, after the rollout, publishes the same
+versions again under `released-<package>`; a run that fails before that step
+leaves its versions unmarked and they age out. In the deployment-bundle
+repository the delete reaches only the `deployment-bundle` package, so a signed
+model pack is never aged out. The mark is a package name and not a tag because
+Artifact Registry's cleanup page says formats without tags are treated as
+untagged and does not say GENERIC has them
+(https://docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy);
+the same page says "If an artifact matches the criteria in both the delete
+policy and the keep policy, the artifact is kept."
+
+**Bound on what is deleted: the versions of runs that never reached the
+marking step, 90 days of them.** At 30 deploys a month, if one in three never
+completes, that is 10 x 3 months x 40 MB = 1.2 GB, about $0.07 a month at
+Artifact Registry's `$0.000136986 / 1 gibibyte hour` (about $0.10 a GiB-month,
+first 0.5 GiB-month free; https://cloud.google.com/artifact-registry/pricing,
+read 2026-12-19), and nothing once under the free half GiB. **What is kept
+grows without bound**: each completed deploy holds a second copy of about
+40 MB for ever, 1.2 GB a month at 30 deploys, so the kept set costs about $0.12
+a month more each month than the month before it, until a person rules a
+retention for released versions. The container images' repository is not
+covered and stays in dry-run.
+
 ## What would make these figures wrong
 
 - The node, broker and control-plane pod costs are estimates. Prices in

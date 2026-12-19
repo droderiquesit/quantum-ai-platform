@@ -987,10 +987,17 @@
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
     "apply wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after the 9112 patch) with the flip",
     "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest",
-    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees"
+    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees",
+    "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch after the flip (decision 33.469), infra.yml up, then a pool build read with scripts/post-deploy/pool-crates-fetch.sh (release step 8.8)"
    ],
    "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
-   "waits_on": "the owner's ceiling and release step"
+   "waits_on": "the owner's ceiling and release step",
+   "round9_followup": {
+    "fix": "the runner-build refusal no longer fires when steps.build was skipped (promotion to a later environment, rerun of an existing digest); new test evaluates the build and refusal conditions together; three mutations failed and were restored",
+    "private_egress_on": "protected dev tfvars patch ordered after the flip, build_pool_flip's second test now holds dev true and the rest false; four mutations failed and were restored",
+    "post_deploy": "scripts/post-deploy/pool-crates-fetch.sh: UNMEASURED exit 0 before any pool build or for a cached one, exit 1 under REQUIRE=1, always fails on a network error; three mutations failed and were restored; named in release step 8.8 (the orchestrator called it 8.7; item 7 was already taken)",
+    "cost": "deploy brief 33.147 line: pool ceiling $650 a month (30 deploys, ten builds, 90 min cap, $0.024 a minute), about $110 expected, remote under $1; cited to Google's two pricing pages, read 2026-12-19"
+   }
   },
   {
    "id": "R12-CICD-8008",
@@ -1102,7 +1109,7 @@
   {
    "id": "R12-CICD-10203",
    "claim": "STILL-PARTIAL",
-   "reason": "body_schema_lock.rs now locks a third CycleJournalEntry sample with rule_review, strategy_review and family_structure filled (cost_by was already filled in the second). Seven optional sub-journals and about 86 other hash-chained EventBody impls stay unlocked; the 4 TO-PIN digests per environment are a release act.",
+   "reason": "body_schema_lock.rs now locks four filled CycleJournalEntry samples: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, and horizon_arming+pre_positioning+second_order+solver_routing (quantum dispatch fully filled). Still unlocked: the experience, risk_discovery and self_model sub-journals, solver_routing's compute decision, and about 86 other hash-chained EventBody impls.",
    "code": [
     "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
    ],
@@ -1124,9 +1131,14 @@
      "change": "serde rename on FamilyStructureJournal.families",
      "failed": "same lock, new id",
      "restored": true
+    },
+    {
+     "change": "serde rename, no version bump, on HorizonArming.liability, HorizonStanding.treatment (qip-lifecycle), PrePositioningJournal.bias_stat, SecondOrderJournal.edges_considered, SolverRoutingJournal.ran and QuantumDispatch.cost_micros (qip-optimization-engine)",
+     "failed": "the lock test: new schema id for CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing (6 of 6)",
+     "restored": true
     }
    ],
-   "remaining": "horizon_arming, pre_positioning, solver_routing, second_order, experience, risk_discovery, self_model sub-journals and the other kernel EventBody types are not locked.",
+   "remaining": "experience, risk_discovery, self_model, solver_routing.compute and the other kernel EventBody types are not locked.",
    "waits_on": "",
    "release_step_acts": [],
    "post_deploy_check": "",
@@ -1135,65 +1147,35 @@
   {
    "id": "R12-CICD-9072",
    "claim": "STILL-PARTIAL",
-   "reason": "The patch makes Agent-Role and Agent-Model required on every non-merge agent commit at or after trailer_required_after (guard step 1d), pins the eight coder agents to claude-opus-5-5, moves code-reviewer to claude-haiku-4-5-20251001 (the one listed model neither the coders nor security-engineer use) and adds a reviewer-against-coder acceptance test. The switch itself (trailer_required_after) is still the 9083 placeholder, and decision 16's two preconditions have not landed.",
+   "reason": "Reworked to decision 33.480. No model trailer exists: the guard (step 1a) resolves each coder and reviewer role's model from its committed .claude/agents definition and refuses a change whose reviewing role shares a model with a coding role in it; a role it cannot resolve, or no definitions, is refused. Step 1d requires Agent-Role after trailer_required_after. The eight coders pin one model and code-reviewer pins the one security-engineer uses. The switch (trailer_required_after) is still 9083's placeholder, decision 16's preconditions have not landed, and the workflow that runs `change` does not yet check .claude/agents out.",
    "code": [
     "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (12 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, nine .claude/agents files)"
    ],
    "tests": [
-    "agent-guard.test.mjs: after the policy's trailer instant, an agent commit with no role or no model trailer is refused (full file with 9083 applied: pass 45, fail 1, the one failure being the sequence test that re-applies 9083 on a tree that already holds it)",
-    "cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on",
-    "release_step_patches::the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before"
+    "agent-guard.test.mjs (9083 under it, instant set, stand-in manifest): pass 45, fail 1 (the sequence test re-applying 9083 on a tree that holds it)",
+    "cicd_gates: 3 passed",
+    "release_step_patches: the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before"
    ],
    "mutations": [
     {
-     "change": "guard: `false &&` on the noModel refusal",
-     "failed": "agent-guard.test.mjs new test: fail 1",
+     "change": "guard: shared-model refusal, unresolved-role refusal, no-definitions refusal each disabled; frontmatter terminator ignored; noRole refusal disabled; boundary > for >=",
+     "failed": "agent-guard.test.mjs: the matching new test (6 of 6)",
      "restored": true
     },
     {
-     "change": "guard: `false &&` on the noRole refusal",
-     "failed": "same test: fail 1",
-     "restored": true
-    },
-    {
-     "change": "guard: `>` for `>=` at the instant",
-     "failed": "same test: fail 1",
-     "restored": true
-    },
-    {
-     "change": "guard: merge-commit exemption removed",
-     "failed": "same test: fail 1",
-     "restored": true
-    },
-    {
-     "change": "delete ux-designer's model line",
-     "failed": "cicd_gates: coder ux-designer pins no model in its frontmatter",
-     "restored": true
-    },
-    {
-     "change": "code-reviewer set back to claude-opus-5-5",
-     "failed": "cicd_gates: reviewer code-reviewer runs on claude-opus-5-5, which a coder agent also runs on",
-     "restored": true
-    },
-    {
-     "change": "patch pins code-reviewer to the coders' model",
-     "failed": "release_step_patches chain test: backend-engineer runs on the reviewer's model",
-     "restored": true
-    },
-    {
-     "change": "patch guard refusal text changed",
-     "failed": "chain test premise: the guard carries the two new refusals",
+     "change": "code-reviewer pinned to a coder's model; a coder's pin deleted",
+     "failed": "cicd_gates (pin-same and reviewer-never-on-coder-model)",
      "restored": true
     }
    ],
-   "remaining": "Set trailer_required_after (9083's apply) and decision 16's two preconditions; the owner applies the .claude/agents hunk.",
+   "remaining": "Set trailer_required_after and decision 16's preconditions; the workflow that runs `agent-guard.mjs change` must check .claude/agents out and pass --agents (pinned job, not in this patch); the owner applies the .claude/agents hunk.",
    "waits_on": "the release step and decision 16",
    "release_step_acts": [
     "apply l6-cicd-9072-role-model-trailers-protected.patch after l6-cicd-9083-lane-manifest.patch"
    ],
    "post_deploy_check": "",
    "decisions_proposed": [
-    "The reviewer lands on the smallest listed model because the list holds three and the ruling excludes the coders' and security-engineer's. If the owner wants a stronger reviewer, widen the list in cicd_gates.rs (a newer model) or move the coders; recommended restrictive choice: keep the ruling as written."
+    "The old CICD-021 test asserted code-reviewer and security-engineer pin distinct models; decision 33.480 pins them the same, so that test now asserts equality and independence is held between reviewers and coders."
    ]
   },
   {
@@ -1319,7 +1301,11 @@
    "post_deploy_check": "gcloud artifacts versions list on qip-deployments-dev and qip-rust-dev shows sha256-<hex> versions whose hex equals sha256sum of the published files",
    "decisions_proposed": [
     "Dev-dependency cycle fix: four edges in three manifests carry a path and no version. Alternative is to strip dev-dependencies from a scratch copy before packaging; rejected because it publishes crates that differ from the source of record."
-   ]
+   ],
+   "round9_followup": {
+    "retention_33_484": "modules/registry: active cleanup on the crate and bundle repositories, KEEP package_name_prefixes released-, DELETE at 90 days, bundle delete scoped to the deployment-bundle package. A deploy marks its versions by publishing the same bytes again under released-<package> in a last deploy.yml step after the rollout (a tag is not used: AR documents untagged for formats without tags and does not say GENERIC has them). Module tftest 27 passed (7 mutations incl. KEEP removed in one and both repositories); registry_publish_step runs the publish and marking steps together and fails when the marking step is removed, unprefixed, partial or before the rollout (4 mutations); the script's PACKAGE_PREFIX has its own test (1 mutation). The earlier root registry_released_versions patch and test are withdrawn.",
+    "bound": "deploy brief section: what is deleted is only runs that never reached the marking step; what is kept grows by about 40 MB per completed deploy until a retention for released versions is ruled"
+   }
   },
   {
    "id": "R12-CICD-9115",
@@ -1371,7 +1357,12 @@
    "post_deploy_check": "a dev promotion whose canary the gate refuses ends failed, with a revert commit on the default branch, traffic 100% on stable, and an incidents/dev-<promotion>.yaml with state open",
    "decisions_proposed": [
     "ADR 0763 is Proposed for the owner."
-   ]
+   ],
+   "round9_followup": {
+    "decision_33_486": "canary_revert.rs gains a simulation of the promotion's tail over 288 combinations (canary skipped/succeeded/failed, push, sync, Argo CD configured or not, a failure added between push and sync, each revert step failing in turn) that evaluates the exact failure()/status()/vars expressions from promotiontask.yaml against an independent rule; mutations dropping the push status guard, the Argo CD guard on the revert's own notice, failure() from a tail step, and the canary guard each failed it and were restored. A committed dev drill: the dev gate refuses a canary before the soak when QIP_SLO_GATE_DRILL=refuse, set by envs/dev/drills/refuse-canary.yaml (not wired by default; no other environment has the branch or an input); tested by running the gate's own Python against a stub gcloud with a 20 s bound; scripts/post-deploy/canary-revert-drill.sh reads the incident record and the traffic (UNMEASURED exit 0 before a drill, exit 1 under REQUIRE=1, fails on traffic left on the canary or a closed record). 6 more mutations failed and were restored.",
+    "assumption": "a step `if` with no status function is read as success() && it, as Kargo's expression documentation is taken to say; no Kargo has confirmed it here",
+    "status_line": "ADR 0763 stays Proposed in the tree; its Accepted line is the orchestrator's release patch (decision 33.486)"
+   }
   }
  ],
  "gates": [

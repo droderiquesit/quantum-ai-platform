@@ -22,10 +22,12 @@
 //! second). The sub-journals are skipped when
 //! absent, so without the second sample a field renamed inside one of them
 //! changed the sealed bytes of every cycle that scored a thesis or priced a
-//! declined path, and no lock saw it. The sub-journals still not locked here,
-//! and that is stated rather than implied, are `horizon_arming`,
-//! `pre_positioning`, `solver_routing`, `second_order`, `experience`,
-//! `risk_discovery` and `self_model`.
+//! declined path, and no lock saw it. A fourth sample fills `horizon_arming`,
+//! `pre_positioning`, `second_order` and `solver_routing`. The sub-journals
+//! still not locked here, and that is stated rather than implied, are
+//! `experience`, `risk_discovery`, `self_model` and the optimisation engine's
+//! `compute` decision inside `solver_routing`; the other hash-chained
+//! `EventBody` types in the kernel are unlocked too.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
 use qip_capital::ledger::{UserId, UserShare};
@@ -37,16 +39,20 @@ use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
 use qip_execution_engine::order::Side;
 use qip_kernel::attribution::AttributionRecorded;
+use qip_kernel::central::horizon::HorizonArming;
 use qip_kernel::central::structure::FamilyStructureJournal;
 use qip_kernel::platform::{
     BookingBasis, CalibrationJournal, CellDeclinedScore, CounterfactualJournal, CycleJournalEntry,
-    DeclinedScore, FillBooked, FillScore, LedgerEntry, RuleReading, SensedRef,
-    StrategyReviewJournal,
+    DeclinedScore, FillBooked, FillScore, LedgerEntry, RuleReading, SecondOrderDriver,
+    SecondOrderJournal, SensedRef, SolverRoutingJournal, StrategyReviewJournal,
 };
+use qip_kernel::pre_positioning::PrePositioningJournal;
 use qip_kernel::rule_review::RuleReviewJournal;
+use qip_lifecycle::horizon::{HorizonBucket, HorizonStanding};
+use qip_optimization_engine::QuantumDispatch;
 use qip_twin::counterfactual::EstimationMethod;
 use qip_twin::value::Simulated;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// (type, version, schema id) as committed. Bump the version with the id.
 const LOCKED: &[(&str, u32, &str)] = &[
@@ -109,6 +115,11 @@ const LOCKED: &[(&str, u32, &str)] = &[
         "CycleJournalEntry/rule_review+strategy_review+family_structure",
         3,
         "5efca57a23c18b3e3653ae449d28e5cb5168e9b0bb1fda777c446f7500b06865",
+    ),
+    (
+        "CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing",
+        3,
+        "85da8a7a3f483009b6b4f422268298633668338ad2b414b3966e02ec64f5326b",
     ),
 ];
 
@@ -399,6 +410,79 @@ fn cycle_journal_reviews() -> CycleJournalEntry {
     }
 }
 
+/// `horizon_arming`, `pre_positioning`, `second_order` and `solver_routing`
+/// filled, every collection inside them non-empty and every optional field of
+/// the quantum dispatch present. `solver_routing.compute` is left absent: it
+/// nests the compiled task and the information-value figures of the
+/// optimisation engine, which this lock does not reach, and that is stated in
+/// the module doc rather than implied.
+fn cycle_journal_computed() -> CycleJournalEntry {
+    CycleJournalEntry {
+        horizon_arming: Some(HorizonArming {
+            strategies_budgeted: 2,
+            budgeted: Decimal::from_int(3),
+            liability: Decimal::from_int(1),
+            standings: vec![HorizonStanding {
+                bucket: HorizonBucket::new("years").unwrap(),
+                treatment: "pooled".to_string(),
+                pool: Decimal::from_int(10),
+                committed: Decimal::from_int(4),
+            }],
+            unsettled: Some("the register is disputed".to_string()),
+            unbudgeted: vec!["strategy-x: no budget".to_string()],
+        }),
+        pre_positioning: Some(PrePositioningJournal {
+            planned_at: at(),
+            scored_at: at(),
+            moves_planned: 2,
+            lanes_scored: 1,
+            positioned: Decimal::from_int(5),
+            covered: Decimal::from_int(4),
+            shortfall: Decimal::from_int(1),
+            idle_surplus: Decimal::from_int(1),
+            transfer_cost: Decimal::from_int(1),
+            net_value: Decimal::from_int(2),
+            coverage_ratio_stat: 0.8,
+            bias_stat: 0.1,
+            interval_hit_rate_stat: 0.9,
+        }),
+        second_order: Some(SecondOrderJournal {
+            positions_examined: 3,
+            edges_considered: 4,
+            dependencies_found: 2,
+            dependencies_truncated: 1,
+            drivers: vec![SecondOrderDriver {
+                entity: "supplier".to_string(),
+                drives: BTreeSet::from(["ACME".to_string()]),
+                instruments_exposed: 1,
+                unheld_instruments: BTreeSet::from(["BETA".to_string()]),
+                exposure_truncated: 0,
+            }],
+        }),
+        solver_routing: Some(SolverRoutingJournal {
+            chosen: "classical".to_string(),
+            ran: vec!["classical".to_string(), "annealing".to_string()],
+            objective: 1.5,
+            classical_objective: 1.4,
+            improvement_over_classical: 0.07,
+            measured_quantum_advantage: Some(0.01),
+            quantum_note: "attempted".to_string(),
+            quantum_dispatch: QuantumDispatch {
+                harvested: Some(1),
+                harvested_after_cycles: Some(2),
+                submitted: Some(3),
+                pending: Some(4),
+                abandoned: Some(5),
+                lost: Some(6),
+                cost_micros: 7,
+                notes: vec!["judged the pending job".to_string()],
+            },
+            compute: None,
+        }),
+        ..cycle_journal()
+    }
+}
+
 fn computed() -> Vec<(&'static str, u32, String)> {
     vec![
         ("FillBooked", FillBooked::SCHEMA_VERSION, id_of(&fill())),
@@ -429,6 +513,11 @@ fn computed() -> Vec<(&'static str, u32, String)> {
             "CycleJournalEntry/rule_review+strategy_review+family_structure",
             CycleJournalEntry::SCHEMA_VERSION,
             id_of(&cycle_journal_reviews()),
+        ),
+        (
+            "CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing",
+            CycleJournalEntry::SCHEMA_VERSION,
+            id_of(&cycle_journal_computed()),
         ),
     ])
     .collect()

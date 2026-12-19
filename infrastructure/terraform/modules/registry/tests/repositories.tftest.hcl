@@ -83,8 +83,8 @@ run "rust_package_registry_is_configured_for_cargo_crates" {
   }
 
   assert {
-    condition     = google_artifact_registry_repository.rust_packages.cleanup_policy_dry_run == true
-    error_message = "rust package registry cleanup policy must be in dry-run mode"
+    condition     = google_artifact_registry_repository.rust_packages.cleanup_policy_dry_run == false
+    error_message = "rust package registry cleanup policy is active (decision 33.484)"
   }
 
   assert {
@@ -112,8 +112,8 @@ run "deployment_bundle_registry_is_configured_for_versioned_artifacts" {
   }
 
   assert {
-    condition     = google_artifact_registry_repository.deployment_bundles.cleanup_policy_dry_run == true
-    error_message = "deployment bundle registry cleanup policy must be in dry-run mode"
+    condition     = google_artifact_registry_repository.deployment_bundles.cleanup_policy_dry_run == false
+    error_message = "deployment bundle registry cleanup policy is active (decision 33.484)"
   }
 
   assert {

@@ -69,7 +69,15 @@ therefore makes a pool that cannot build.
 
 Build minutes only, while a build runs; the peered range (a /24 reserved in the
 Engineering VPC); and a staging bucket that ages its objects out after a week.
-No figure is asserted; the ceiling is the deploy brief's 33.147 line.
+The figures follow.
+
+The ceiling is the deploy brief's 33.147 line, "Cloud Build private pool and
+the Docker Hub remote" in `docs/blueprint/deploy-brief-2026-11-29.md`, from
+Google's published prices (https://cloud.google.com/build/pricing and
+https://cloud.google.com/artifact-registry/pricing, read 2026-12-19): $650 a
+month for the pool at most, about $110 expected, and under $1 for the remote's
+storage. The figures assume 30 deploys a month and a 90-minute cap on each of
+ten builds per deploy.
 
 ## What would make it wrong
 

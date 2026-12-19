@@ -143,6 +143,10 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       admitted_peers             = join(",", var.admitted_peers)
       identities_base64          = base64encode(join("", [for identity in sort(keys(var.identities)) : "${identity} ${var.identities[identity]}\n"]))
       has_identities             = length(var.identities) > 0
+      uses_proxy                 = var.managed_log != null || var.archive != null
+      archive_bucket             = var.archive == null ? "" : var.archive.bucket
+      archive_prefix             = var.archive == null ? "" : var.archive.prefix
+      archive_locked_bucket      = var.archive == null ? "" : var.archive.locked_bucket
       managed_log_database       = var.managed_log == null ? "" : var.managed_log.spanner_database
       managed_log_lease_ttl_ms   = var.managed_log == null ? 0 : var.managed_log.lease_ttl_ms
       # Decision 33.338: whether the broker has a Reflex interface, and so a
@@ -272,8 +276,8 @@ resource "google_compute_instance_from_template" "event_fabric_broker" {
     }
 
     precondition {
-      condition     = var.managed_log == null || (var.egress_bootstrap != null && var.egress_endpoint != null)
-      error_message = "managed_log is set and the broker has no egress path: it would take a Spanner lease through a client with no TLS and no route. Pass egress_bootstrap (infrastructure/egress/envoy.yaml) and egress_endpoint (the proxy's gcp listener)."
+      condition     = (var.managed_log == null && var.archive == null) || (var.egress_bootstrap != null && var.egress_endpoint != null)
+      error_message = "managed_log or archive is set and the broker has no egress path: it would reach Spanner or the archive bucket through a client with no TLS and no route. Pass egress_bootstrap (infrastructure/egress/envoy.yaml) and egress_endpoint (the proxy's gcp listener)."
     }
 
     precondition {

@@ -1,0 +1,29 @@
+# R12-FABRIC-8092, R12-DATA-7013 (decision 33.273): turns Cloud Storage on in
+# dev, which creates the regional segment bucket and the retention-locked event
+# archive that qip-fabricd writes to and reads back (the broker's archive target
+# is already rendered by modules/event-fabric-broker and is null until this is
+# on). environments/** is protected, so the one line is a patch.
+#
+# Read before applying: the archive's seven-year retention lock cannot be undone
+# once applied, and storage is billed on the bytes it holds (the segment bucket's
+# 30-day Coldline and 90-day Delete rules bound the landing copy). storage_target
+# is deliberately NOT changed: decision 33.273 asks for it "to the bucket target",
+# but `cloud_storage` is one of the managed ports that refuse construction, so
+# naming it would stop every central service starting. That is a question for the
+# owner, recorded on the row, not a value this patch invents.
+#
+# After applying: scripts/post-deploy/fabric-archive-objects.sh reads the archive
+# and the landing bucket back (UNMEASURED until the broker has sealed a segment;
+# REQUIRE_ARCHIVED=1 once it has).
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -374,7 +374,7 @@
+ # (R12-DATA-9054, docs/blueprint/lanes/billed-plan-2026-10-19.md, $0.10 to
+ # $1.50 a month at dev volume), approved by the owner on 2026-10-19.
+ enable_bigquery      = true
+-enable_cloud_storage = false
++enable_cloud_storage = true
+ enable_alloydb       = false
+ enable_bigtable      = false
+ enable_memorystore   = false

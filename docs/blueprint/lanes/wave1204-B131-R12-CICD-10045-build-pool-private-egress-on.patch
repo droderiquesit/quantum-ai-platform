@@ -1,0 +1,90 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs
+index 738639d17..6afa8f6f3 100644
+--- a/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs
++++ b/backend/crates/tests/qip-acceptance/tests/build_pool_flip.rs
+@@ -1,10 +1,11 @@
+ //! The release step's flip of the private build pool (R12-CICD-10045,
+ //! R12-CICD-8008, R12-CICD-10160; decision 33.40).
+ //!
+-//! These read the tree the flip patch leaves. The flip turns the pool on in
+-//! dev, the one environment that builds; it must not turn on private egress,
+-//! which needs two remote repositories that nothing in this repository
+-//! creates, and it must not reach any other environment.
++//! These read the tree the flip patch leaves, and the private-egress patch
++//! that follows it. The flip turns the pool on in dev, the one environment
++//! that builds, and no other. Private egress (decision 33.469) is a second,
++//! later patch that states the switch in dev alone; neither patch reaches any
++//! other environment.
+ 
+ use qip_acceptance::{files_with_extension, read, repository_root};
+ 
+@@ -69,16 +70,15 @@ fn the_flip_turns_the_pool_on_in_dev_alone() {
+     );
+ }
+ 
+-/// The flip does not take the workers' addresses away. Private egress needs
+-/// a Docker Hub remote and a crates.io remote that no file here creates and a
+-/// build that reads from them; with neither, `no_external_ip` produces a pool
+-/// that cannot build. No tfvars states the switch, so it stays at the root's
+-/// default of false, and the module's own default is false too.
++/// Private egress is on in dev alone (decision 33.469), after the pool. Dev's
++/// tfvars states the switch once, true; no other environment states it true;
++/// and the defaults stay false, at the root and in the module, so an
++/// environment that says nothing keeps its workers' addresses.
+ ///
+-/// Mutation: state the egress switch true in dev, or default the module's
+-/// `no_external_ip` to true.
++/// Mutation: state it in `test`, leave dev false or state it twice, or default
++/// the module's `no_external_ip` to true.
+ #[test]
+-fn the_flip_leaves_private_egress_off_everywhere() {
++fn private_egress_is_on_in_dev_alone_and_off_by_default() {
+     let tfvars = files_with_extension("infrastructure/environments", "tfvars");
+     assert!(
+         tfvars.len() >= 4,
+@@ -91,12 +91,19 @@ fn the_flip_leaves_private_egress_off_everywhere() {
+             .expect("under the root")
+             .to_string_lossy()
+             .into_owned();
+-        assert!(
+-            tfvars_value(&read(&relative), EGRESS_LINE)
+-                .iter()
+-                .all(|value| value == "false"),
+-            "{relative} turns private egress on"
+-        );
++        let values = tfvars_value(&read(&relative), EGRESS_LINE);
++        if relative.ends_with("environments/dev/terraform.tfvars") {
++            assert_eq!(
++                values,
++                ["true"],
++                "dev must state private egress once, and true"
++            );
++        } else {
++            assert!(
++                values.iter().all(|value| value == "false"),
++                "{relative} turns private egress on; only the build environment has a pool"
++            );
++        }
+     }
+     let root = read("infrastructure/terraform/build-pool.tf");
+     let declared = root
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index a1c9d531b..67bdc807b 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -339,6 +339,15 @@ execution_nodes_enabled = false
+ # and stop, naming it. Dev only: it is the one environment that builds.
+ cloud_build_private_pool_enabled = true
+ 
++# Private egress for that pool (decision 33.469): the workers lose their public
++# address and reach only the Docker Hub remote, crates.io's two hosts and this
++# region's Artifact Registry, through the egress rules the root writes with
++# this switch. The plan creates the remote and the rules; whether the pool's
++# traffic traverses the Engineering VPC at all is what
++# scripts/post-deploy/pool-crates-fetch.sh reads from the first pool build.
++# Needs cloud_build_private_pool_enabled above, and the root refuses it without.
++cloud_build_private_pool_private_egress = true
++
+ # The two service-account-key constraints are enforced on the platform folder
+ # this project lives in (ADR 0118, infrastructure/foundation); see the
+ # variable for why the project does not restate them.

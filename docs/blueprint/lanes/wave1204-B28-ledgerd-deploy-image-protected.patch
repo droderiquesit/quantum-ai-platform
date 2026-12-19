@@ -126,12 +126,9 @@ index 6552cf6..2a43fbe 100644
 +`qip-edge-node`'s: an attested artefact a boot image is baked from, run bare
 +under systemd, never a Cloud Run service.
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 16b2ba0..fc86f67 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -369,14 +369,16 @@ certificate_authority = { location = "us-east4", organization = "Algorik" }
- execution_nodes_enabled = true
- 
+@@ -346,10 +346,14 @@
  # qip-ledgerd, the ledger writer (ADR 0100 §2, decision 33.169), committing to
 -# the Spanner instance above. `boot_image` names an image that does not exist
 -# yet on purpose: no bake for qip-ledgerd has run (R12-LEDGER-7009), so an
@@ -139,17 +136,17 @@ index 16b2ba0..fc86f67 100644
 -# rather than booting something else. Replace the name with the baked image's
 -# self-link in the same reviewed diff that applies this.
 +# the Spanner instance above. Its image is built and attested by deploy.yml's
-+# matrix (qip-ledgerd), then baked into a boot image by the owner.
++# matrix (qip-ledgerd), then baked into a boot image.
  ledgerd = {
 -  zone             = "us-east4-a"
-+  zone = "us-east4-a"
 -  boot_image       = "projects/algorik-qip-dev/global/images/qip-ledgerd-not-yet-baked"
-+  # OWNER FILLS (decision 33.131): the `self_link` the owner's bake of the
-+  # attested `qip-ledgerd` artefact printed. The placeholder fails the
-+  # module's `^projects/[a-z0-9-]+/global/images/[a-z0-9-]+$` validation on
-+  # purpose, so the plan refuses until a real self-link replaces it rather
-+  # than failing at Google on an image that was never baked.
++  zone = "us-east4-a"
++  # WRITTEN BY THE RELEASE STEP (decision 33.483): scripts/release-step/
++  # write-boot-image.sh replaces this value with the `self_link` the bake of the
++  # attested `qip-ledgerd` artefact printed. The placeholder fails the module's
++  # `^projects/[a-z0-9-]+/global/images/[a-z0-9-]+$` validation on purpose, so the
++  # plan refuses until the script has run, rather than failing at Google on an
++  # image that was never baked. An image family never stands in: a family is a
++  # moving tag.
 +  boot_image       = "OWNER-FILLS-projects/algorik-qip-dev/global/images/qip-ledgerd-<commit12>-r<run>"
    internal_address = "10.0.38.10"
-   account_id       = "paper-book"
- }

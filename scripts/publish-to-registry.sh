@@ -5,7 +5,9 @@
 # usage: publish-to-registry.sh <repository> <package> <file>
 #        publish-to-registry.sh --crates <repository> <directory-of-.crate-files>
 #
-# environment: GCP_PROJECT, GCP_REGION
+# environment: GCP_PROJECT, GCP_REGION; optionally PACKAGE_PREFIX, put before
+# every package name (the deploy's marking step uses `released-`, so a version a
+# deployed release names is also held under a package the cleanup policy keeps).
 #
 # The version is `sha256-<hex of the file>` (R12-CICD-9107, owner ruling of
 # 2026-11-29). A version named for a commit can be re-uploaded with different
@@ -27,6 +29,7 @@ publish() {
   local repository="$1" package="$2" file="$3"
   [ -f "$file" ] || { echo "no file ${file} to publish" >&2; return 1; }
   local hash version name scratch
+  package="${PACKAGE_PREFIX:-}${package}"
   hash="$(sha256sum "$file" | cut -d' ' -f1)"
   version="sha256-${hash}"
   name="$(basename "$file")"

@@ -91,11 +91,12 @@ use std::time::Duration as StdDuration;
 /// [`OpenObserveConfig::read`] a lookup that answers these and nothing else.
 /// The credential's `_FILE` spelling (`qip_core::secret::FILE_SUFFIX` appended
 /// to [`CREDENTIAL_VARIABLE`]) is read too and is not listed: it is composed.
-pub const VARIABLES: [&str; 4] = [
+pub const VARIABLES: [&str; 5] = [
     URL_VARIABLE,
     ORG_VARIABLE,
     CREDENTIAL_VARIABLE,
     INTERVAL_VARIABLE,
+    AUDIENCE_VARIABLE,
 ];
 
 /// The gate. Unset means the drain thread never starts and this process's
@@ -126,6 +127,14 @@ pub const CREDENTIAL_VARIABLE: &str = "QIP_OPENOBSERVE_AUTHORIZATION";
 /// How often the drain thread exports, in whole seconds. Unset takes
 /// [`DEFAULT_INTERVAL`].
 pub const INTERVAL_VARIABLE: &str = "QIP_OPENOBSERVE_INTERVAL_SECS";
+
+/// Optional: the collector's own `https://<host>.run.app` address, which is the
+/// audience of the Google identity token the metrics-only push sends in
+/// `X-Serverless-Authorization` (decision 33.481). Cloud Run checks that header
+/// and does not pass it on, so `Authorization` stays free for OpenObserve's own
+/// ingest-only credential. Unset sends no identity token, which is what every
+/// other process wants: the central binaries reach their collector another way.
+pub const AUDIENCE_VARIABLE: &str = "QIP_OPENOBSERVE_AUDIENCE";
 
 /// The default drain interval: frequent enough that a dashboard reads as
 /// live, infrequent enough that a collector outage does not turn into a
@@ -175,6 +184,7 @@ pub struct OpenObserveConfig {
     base: Url,
     org: String,
     credential: Option<String>,
+    audience: Option<String>,
     interval: StdDuration,
     /// The service, region and cell stamped on everything exported, so a
     /// collector can join this process to every other on shared keys
@@ -264,7 +274,9 @@ impl OpenObserveConfig {
             )),
         )
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
-        Self::parse(&url, org.as_deref(), interval.as_deref(), credential).map(Some)
+        Self::parse(&url, org.as_deref(), interval.as_deref(), credential)?
+            .with_audience(lookup(AUDIENCE_VARIABLE).as_deref())
+            .map(Some)
     }
 
     /// The parse behind [`Self::read`], separated so a test can hand it
@@ -356,9 +368,41 @@ impl OpenObserveConfig {
             base,
             org,
             credential,
+            audience: None,
             interval,
             deployment: None,
         })
+    }
+
+    /// Set the audience of the identity token this drain sends beside its own
+    /// credential (decision 33.481). Refused unless it is exactly
+    /// `https://<name>.run.app`, with no path, query, port or user: the token is
+    /// minted for whatever this names, so a wider shape would mint one for a host
+    /// the operator did not mean.
+    pub fn with_audience(mut self, audience: Option<&str>) -> Result<Self> {
+        self.audience = match audience.map(str::trim) {
+            None | Some("") => None,
+            Some(value) => {
+                let host = value.strip_prefix("https://").unwrap_or("");
+                let ok = host.ends_with(".run.app")
+                    && host.len() > ".run.app".len()
+                    && host.bytes().all(|b| {
+                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.'
+                    });
+                if !ok {
+                    return Err(Error::invalid(format!(
+                        "configuration: {AUDIENCE_VARIABLE} is not https://<name>.run.app: {value}"
+                    )));
+                }
+                Some(value.to_string())
+            }
+        };
+        Ok(self)
+    }
+
+    /// The identity token's audience, when one is configured.
+    pub fn audience(&self) -> Option<&str> {
+        self.audience.as_deref()
     }
 
     fn metrics_url(&self) -> Result<Url> {
@@ -411,6 +455,7 @@ fn post(
     client: &HttpClient,
     url: &Url,
     credential: Option<&str>,
+    id_token: Option<&str>,
     body: &serde_json::Value,
 ) -> SignalOutcome {
     let bytes = match serde_json::to_vec(body) {
@@ -437,6 +482,14 @@ fn post(
     };
     let request = match credential {
         Some(value) => request.with_header("authorization", value),
+        None => request,
+    };
+    // Cloud Run's own check, in its own header, so `authorization` stays
+    // OpenObserve's (decision 33.481).
+    let request = match id_token {
+        Some(token) => {
+            request.with_header("x-serverless-authorization", &format!("Bearer {token}"))
+        }
         None => request,
     };
     match client.send(&request) {
@@ -478,12 +531,14 @@ pub fn export_once(
             client,
             &metrics_url,
             config.credential.as_deref(),
+            None,
             &metrics_body,
         ),
         traces: post(
             client,
             &traces_url,
             config.credential.as_deref(),
+            None,
             &traces_body,
         ),
     })
@@ -661,6 +716,21 @@ pub fn export_metrics_once(
     config: &OpenObserveConfig,
     now: Timestamp,
 ) -> Result<SignalOutcome> {
+    export_metrics_once_with_identity(metrics, client, config, now, None)
+}
+
+/// [`export_metrics_once`] with the Google identity token the collector's Cloud
+/// Run ingress checks, in `X-Serverless-Authorization` (decision 33.481), beside
+/// the ingest credential in `Authorization`. The token is the caller's to obtain,
+/// from [`IdentityTokens`]; this function sends what it is given and reaches no
+/// tracer, logger or `Telemetry`.
+pub fn export_metrics_once_with_identity(
+    metrics: &Metrics,
+    client: &HttpClient,
+    config: &OpenObserveConfig,
+    now: Timestamp,
+    id_token: Option<&str>,
+) -> Result<SignalOutcome> {
     let metrics_url = config.metrics_url()?;
     let snapshot = metrics.snapshot();
     let body = match config.deployment() {
@@ -671,8 +741,105 @@ pub fn export_metrics_once(
         client,
         &metrics_url,
         config.credential.as_deref(),
+        id_token,
         &body,
     ))
+}
+
+/// The metadata server's link-local address, not its name: a DNS failure inside
+/// a token fetch is an outage that looks like an authentication failure.
+pub const METADATA_BASE: &str = "http://169.254.169.254";
+const IDENTITY_PATH: &str = "/computeMetadata/v1/instance/service-accounts/default/identity";
+/// Google's ID tokens live an hour; a sixth of that is reused, so a token the
+/// metadata server held for up to fifty minutes is still alive when this lets it go.
+const IDENTITY_REUSE: StdDuration = StdDuration::from_secs(600);
+
+/// The node's own Google identity token for one audience, from the metadata
+/// server over the plaintext client with explicit timeouts, cached for
+/// [`IDENTITY_REUSE`]. A failed fetch is an error the pass counts as a failed
+/// push; nothing retries inline.
+pub struct IdentityTokens {
+    base: String,
+    audience: String,
+    cached: Option<(String, std::time::Instant)>,
+}
+
+impl std::fmt::Debug for IdentityTokens {
+    // The cached token is a credential: it is never printed.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IdentityTokens")
+            .field("audience", &self.audience)
+            .field("held", &self.cached.is_some())
+            .finish()
+    }
+}
+
+impl IdentityTokens {
+    /// Tokens for `audience` from the real metadata server.
+    pub fn new(audience: &str) -> Self {
+        Self::with_base(METADATA_BASE, audience)
+    }
+
+    /// The same against another address, for a test that stands one up.
+    pub fn with_base(base: &str, audience: &str) -> Self {
+        Self {
+            base: base.trim_end_matches('/').to_string(),
+            audience: audience.to_string(),
+            cached: None,
+        }
+    }
+
+    /// A live token, fetched when none is held or the held one is old.
+    pub fn token(&mut self, client: &HttpClient) -> Result<String> {
+        if let Some((token, fetched)) = &self.cached
+            && fetched.elapsed() < IDENTITY_REUSE
+        {
+            return Ok(token.clone());
+        }
+        let url = format!(
+            "{}{IDENTITY_PATH}?audience={}&format=full",
+            self.base,
+            percent_encode(&self.audience)
+        );
+        let request = HttpRequest::new(Method::Get, &url)
+            .map_err(|error| Error::io(format!("identity token request: {error}")))?
+            .with_header("metadata-flavor", "Google");
+        let response = client
+            .send(&request)
+            .map_err(|error| Error::io(format!("identity token fetch: {error}")))?;
+        if !response.is_success() {
+            return Err(Error::io(format!(
+                "the metadata server answered {} for an identity token",
+                response.status
+            )));
+        }
+        let token = String::from_utf8_lossy(&response.body).trim().to_string();
+        // A token is one unbroken line of base64url and dots. Anything else is
+        // not one, and would be put into a header.
+        if token.is_empty()
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err(Error::io(
+                "the metadata server returned something that is not an identity token".to_string(),
+            ));
+        }
+        self.cached = Some((token.clone(), std::time::Instant::now()));
+        Ok(token)
+    }
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// Count one metrics-only pass on the registry it came from: an attempt, and a
@@ -708,9 +875,24 @@ pub fn spawn_metrics(
         .name("qip-metrics-drain".to_string())
         .spawn(move || {
             let client = HttpClient::new(drain_limits());
+            let mut identity = config.audience().map(IdentityTokens::new);
             let mut consecutive_failures = 0u32;
             while !thread_shutdown.load(Ordering::Relaxed) {
-                match export_metrics_once(&metrics, &client, &config, clock.now()) {
+                let token = match identity.as_mut().map(|tokens| tokens.token(&client)) {
+                    None => Ok(None),
+                    Some(Ok(token)) => Ok(Some(token)),
+                    Some(Err(error)) => Err(error),
+                };
+                let pass = token.and_then(|token| {
+                    export_metrics_once_with_identity(
+                        &metrics,
+                        &client,
+                        &config,
+                        clock.now(),
+                        token.as_deref(),
+                    )
+                });
+                match pass {
                     Ok(outcome) => {
                         record_metrics(&metrics, &outcome);
                         consecutive_failures = if outcome.is_ok() {

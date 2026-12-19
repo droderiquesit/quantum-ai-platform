@@ -66,6 +66,12 @@ const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-1005
 /// outside those sequences.
 fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
     match name {
+        // Decision 33.469: private egress is stated in dev after the pool is
+        // flipped on, and the flip follows the switch's declaration.
+        "wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch" => Some(&[
+            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
+            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+        ]),
         "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
@@ -3011,6 +3017,418 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
             "after the ordered patches dev's tfvars lacks `{needle}`"
         );
     }
+}
+
+/// R12-GCP-10060 (decision 33.483). The whole documented chain applies end to
+/// end, in the stated order, on the ground of the release step's other workflow
+/// patches, with and without the node-enable patch under it: a reader applying
+/// the chain without the node's enablement found the ledgerd deploy-image patch
+/// stale because its tfvars hunk named a line only the node-enable patch writes.
+/// Each patch is re-cut around lines every state of the file has.
+///
+/// Mutation: anchor the deploy-image patch's tfvars hunk on
+/// `execution_nodes_enabled = true` again; move the probe patch before the
+/// ledgerd one.
+#[test]
+fn the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch() {
+    if skipped_on_a_landed_release(
+        "the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch",
+    ) {
+        return;
+    }
+    let chain = [
+        "wave1204-B23-R12-SEC-9128-broker-bake-protected.patch",
+        "wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch",
+        "wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch",
+        "wave1204-B28-ledgerd-deploy-image-protected.patch",
+        "wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch",
+        "wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    ];
+    let chain_paths: Vec<String> = chain
+        .iter()
+        .map(|n| format!("docs/blueprint/lanes/{n}"))
+        .collect();
+    // The release sequence in its own order, the chain's members at their places
+    // in it (the broker's bake has a later patch, B133's, that edits it), with the
+    // ledger's two tfvars patches placed before the ledger's bake, which they
+    // precede in the documented chain, and the probe patch last.
+    let mut ordered: Vec<String> = Vec::new();
+    let image_ledger = chain_paths[4].clone();
+    for p in release_workflow_sequence() {
+        if p == image_ledger {
+            ordered.push(chain_paths[2].clone());
+            ordered.push(chain_paths[3].clone());
+        }
+        ordered.push(p);
+    }
+    assert!(
+        ordered.len() >= 12,
+        "premise: the ground is the rest of the sequence"
+    );
+    for member in &chain_paths[..5] {
+        assert!(
+            ordered.contains(member),
+            "{member} is not in the release order"
+        );
+    }
+    ordered.push(chain_paths[5].clone());
+    let ground = ordered;
+    for with_node_enable in [false, true] {
+        let mut paths: Vec<String> = Vec::new();
+        if with_node_enable {
+            paths.push(NODE_ENABLE.to_string());
+            paths.push(EXEC_5075.to_string());
+        }
+        paths.extend(ground.iter().cloned());
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let applied = Scratch::applying(&refs);
+        let tfvars = applied.read("infrastructure/environments/dev/terraform.tfvars");
+        for needle in [
+            "event_fabric_broker = {",
+            "ledgerd = {",
+            "\nconnectivity_probes_enabled = true\n",
+        ] {
+            assert!(
+                tfvars.contains(needle),
+                "with_node_enable={with_node_enable}: after the chain dev's tfvars lacks `{needle}`"
+            );
+        }
+    }
+}
+
+/// R12-GCP-10060 (decision 33.483). `scripts/release-step/write-boot-image.sh`
+/// writes a bake's printed self-link into the one `boot_image` line of the named
+/// block, on the tfvars the chain really leaves, and nothing else: each of the
+/// broker, the ledger and the node changes only its own line; an image family, a
+/// bad block name and a block with no boot_image are refused and leave the file
+/// byte for byte.
+///
+/// Mutation: let the script rewrite every boot_image in the file; accept a family
+/// path.
+#[test]
+fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_family() {
+    if skipped_on_a_landed_release(
+        "the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_family",
+    ) {
+        return;
+    }
+    let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    paths.extend(release_workflow_sequence());
+    paths.push(
+        "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch".to_string(),
+    );
+    paths
+        .push("docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch".to_string());
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let applied = Scratch::applying(&refs);
+    let original = applied.read("infrastructure/environments/dev/terraform.tfvars");
+    let lines_with = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.trim_start().starts_with("boot_image"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert!(
+        lines_with(&original).len() >= 3,
+        "premise: the broker, the ledger and the node each carry a boot_image line"
+    );
+    let dir = std::env::temp_dir().join(format!("qip-boot-image-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("terraform.tfvars");
+    let script = repository_root().join("scripts/release-step/write-boot-image.sh");
+    let run = |block: &str, link: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(&script)
+            .arg(block)
+            .arg(link)
+            .arg(&file)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let image = "projects/algorik-qip-dev/global/images/qip-thing-0123456789ab-r7";
+    for (block, marker) in [
+        ("event_fabric_broker", "qip-fabricd"),
+        ("ledgerd", "qip-ledgerd"),
+        ("execution_nodes.newyork-1", "qip-execution-node"),
+    ] {
+        std::fs::write(&file, &original).unwrap();
+        let (code, text) = run(block, image);
+        assert_eq!(code, Some(0), "{block}: {text}");
+        let after = std::fs::read_to_string(&file).unwrap();
+        let changed: Vec<(&str, &str)> = original
+            .lines()
+            .zip(after.lines())
+            .filter(|(a, b)| a != b)
+            .collect();
+        assert_eq!(
+            original.lines().count(),
+            after.lines().count(),
+            "{block}: line count moved"
+        );
+        assert_eq!(
+            changed.len(),
+            1,
+            "{block}: more than one line changed: {changed:?}"
+        );
+        assert!(
+            changed[0].1.contains(&format!("\"{image}\""))
+                && changed[0].1.trim_start().starts_with("boot_image"),
+            "{block}: {changed:?}"
+        );
+        assert!(
+            changed[0].0.contains(marker)
+                || changed[0].0.contains("null")
+                || changed[0].0.contains("OWNER-FILLS"),
+            "{block}: replaced a line that was not that block's boot_image: {changed:?}"
+        );
+    }
+    // Refusals leave the file untouched.
+    std::fs::write(&file, &original).unwrap();
+    for (block, link, reason) in [
+        (
+            "ledgerd",
+            "projects/p/global/images/family/qip-ledgerd",
+            "family",
+        ),
+        ("ledgerd", "projects/p/global/images/QIP", "shape"),
+        ("ledgerd", "https://example.com/image", "shape"),
+        ("shadow_box", image, "block"),
+        (
+            "execution_nodes.nowhere-9",
+            image,
+            "block with no boot_image",
+        ),
+    ] {
+        let (code, text) = run(block, link);
+        assert_eq!(code, Some(1), "{reason}: {text}");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            original,
+            "{reason}: the file changed"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-GCP-8056, 8057, 8058 (decisions 33.478, 33.482). The dev spokes patch
+/// applies after the NCC patch, names five spokes (two latency, three star), and
+/// every star spoke carries a filter no wider than a /16 or an exclusion. The
+/// release step states the cost of that set against the $386 ceiling.
+///
+/// Mutation: drop a star filter in the patch; name a sixth spoke; widen an
+/// include to a /8.
+#[test]
+fn the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling() {
+    if skipped_on_a_landed_release(
+        "the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling",
+    ) {
+        return;
+    }
+    let ncc = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+    let spokes =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch";
+    let release = Scratch::applying(&[ncc, spokes]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let block = |name: &str| -> String {
+        let at = tfvars
+            .find(&format!("\n{name} = {{"))
+            .unwrap_or_else(|| panic!("dev names no {name}"));
+        let rest = &tfvars[at + 1..];
+        rest[..rest.find("\n}\n").expect("closed")].to_string()
+    };
+    let latency = block("ncc_latency_spokes");
+    let star = block("ncc_star_spokes");
+    let entries = |text: &str| -> Vec<String> {
+        text.lines()
+            .skip(1)
+            .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+            .map(str::to_string)
+            .collect()
+    };
+    let (latency, star) = (entries(&latency), entries(&star));
+    assert_eq!(latency.len(), 2, "latency spokes: {latency:?}");
+    assert_eq!(star.len(), 3, "star spokes: {star:?}");
+    for line in &latency {
+        assert!(line.contains("export = [\"10."), "{line}");
+        let width: u32 = line
+            .split('/')
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+            .and_then(|w| w.parse().ok())
+            .unwrap_or(0);
+        assert!(width >= 24, "a latency export wider than a /24: {line}");
+    }
+    for line in &star {
+        assert!(
+            line.contains("include_export = [") || line.contains("exclude_export = ["),
+            "a star spoke carries no filter: {line}"
+        );
+        for prefix in line
+            .split('"')
+            .filter(|t| t.contains('/') && t.starts_with(char::is_numeric))
+        {
+            let width: u32 = prefix
+                .split('/')
+                .nth(1)
+                .and_then(|w| w.parse().ok())
+                .unwrap();
+            if line.contains("include_export") {
+                assert!(width >= 16, "a star include wider than a /16: {line}");
+            }
+        }
+    }
+    assert_eq!(
+        star.iter()
+            .filter(|l| l.contains("group = \"center\""))
+            .count(),
+        1,
+        "the star has not exactly one centre"
+    );
+    // Cost: five spokes inside decision 33.478's ceiling, and the release step
+    // says so.
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        step.contains("$386") && step.contains("five spokes are $365 a\n   month"),
+        "the release step does not state the five-spoke cost against the $386 ceiling"
+    );
+    assert!(
+        step.contains("scripts/post-deploy/ncc-hubs.sh"),
+        "the release step omits the reader"
+    );
+}
+
+/// R12-FABRIC-10016 (decision 33.125, ADR 0613). The patch that writes the four
+/// SRV settings applies after the node-enable patch and beside the collector-URL
+/// patch, writes all four behind one condition with the decided figures, ends the
+/// four `read but not set` entries in the guard in the same change, and flips the
+/// ADR.
+///
+/// Mutation: change the timeout in the patch; leave one guard entry in place;
+/// write one setting outside the condition.
+#[test]
+fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_entries() {
+    if skipped_on_a_landed_release(
+        "the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_entries",
+    ) {
+        return;
+    }
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch";
+    let collector =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, collector, patch]);
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    let at = template
+        .find("QIP_FABRIC_SRV_RESOLVER=")
+        .expect("the patch does not write the resolver");
+    let block_start = template[..at]
+        .rfind("%{ if ")
+        .expect("a condition above the settings");
+    let block_end = at
+        + template[at..]
+            .find("%{ endif ~}")
+            .expect("the condition closes");
+    let block = &template[block_start..block_end];
+    assert!(
+        block.starts_with("%{ if fabric_srv_zone != \"\" ~}"),
+        "the four settings are not behind the zone condition: {block}"
+    );
+    for line in [
+        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254",
+        "QIP_FABRIC_SRV_ZONE=${fabric_srv_zone}",
+        "QIP_FABRIC_SRV_TIMEOUT_MS=1000",
+        "QIP_FABRIC_SRV_ATTEMPTS=3",
+    ] {
+        assert_eq!(
+            block.lines().filter(|l| *l == line).count(),
+            1,
+            "{line} is not written exactly once inside the one condition"
+        );
+    }
+    let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
+    assert!(
+        !wiring.contains("\"QIP_FABRIC_SRV_"),
+        "a QIP_FABRIC_SRV_* guard entry survives the patch that sets the name"
+    );
+    let adr = release.read(
+        "docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md",
+    );
+    assert!(
+        adr.contains("- **Status**: Accepted, 2026-12-19, under owner decision 33.125"),
+        "ADR 0613 is not flipped to Accepted"
+    );
+}
+
+/// R12-GCP-8036 (decision 33.481). Every variable the node's push reads has a
+/// writer in the node's startup template once the collector patch is applied: the
+/// drain's own variable list is read from its source, and each name that is not
+/// documented as optional appears, in its plain or `_FILE` spelling, as a line the
+/// template writes. A variable the push reads and nothing writes is a push that
+/// silently stays off (the `read but not set` shape), and one added to the drain
+/// later fails here by name.
+///
+/// Mutation: drop the audience line from the patch's template; add a variable to
+/// the drain's list.
+#[test]
+fn every_variable_the_node_push_reads_has_a_writer_in_the_node_template() {
+    if skipped_on_a_landed_release(
+        "every_variable_the_node_push_reads_has_a_writer_in_the_node_template",
+    ) {
+        return;
+    }
+    let drain = qip_acceptance::read("backend/crates/services/qip-telemetry-drain/src/lib.rs");
+    let mut read_by_the_push: Vec<String> = drain
+        .lines()
+        .filter(|l| {
+            l.starts_with("pub const ") && l.contains("_VARIABLE: &str = \"QIP_OPENOBSERVE_")
+        })
+        .filter_map(|l| l.split('"').nth(1).map(str::to_string))
+        .collect();
+    read_by_the_push.sort();
+    // Documented optional, with its default: the interval is 15 seconds when unset.
+    let optional = ["QIP_OPENOBSERVE_INTERVAL_SECS"];
+    assert!(
+        drain.contains("DEFAULT_INTERVAL"),
+        "premise: the optional interval has a default"
+    );
+    assert!(
+        read_by_the_push.len() >= 5,
+        "premise: the drain's variables were read: {read_by_the_push:?}"
+    );
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch",
+    ]);
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    for name in &read_by_the_push {
+        if optional.contains(&name.as_str()) {
+            continue;
+        }
+        let writes = |n: &str| template.lines().any(|l| l.starts_with(&format!("{n}=")));
+        // A credential is read as a value or as a file; the template writes the file.
+        assert!(
+            writes(name) || writes(&format!("{name}_FILE")),
+            "the node's push reads {name} and the node's startup template writes neither it nor {name}_FILE"
+        );
+    }
+    // And the credential is never written as a value.
+    assert!(
+        !template
+            .lines()
+            .any(|l| l.starts_with("QIP_OPENOBSERVE_AUTHORIZATION=")),
+        "the ingest credential's value is written into node.env"
+    );
 }
 
 /// R12-GCP-8036 (decisions 33.456, 33.468). The patch that sets the node's
@@ -10257,7 +10675,7 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
         guard.contains("carry no Agent-Role trailer")
-            && guard.contains("carry no Agent-Model trailer, so a reviewer's independence"),
+            && guard.contains("resolves to the same model as a coding role"),
         "premise: the guard carries the two new refusals"
     );
     let model = |agent: &str| {
@@ -10284,10 +10702,10 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
             "{coder} runs on the reviewer's model"
         );
     }
-    assert_ne!(
+    assert_eq!(
         model("security-engineer"),
         reviewer,
-        "the distinct-models test's pair is the same"
+        "the two reviewing roles pin different models"
     );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");
@@ -10296,13 +10714,13 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         .args([
             "--test",
             "--test-name-pattern",
-            "no role or no model trailer",
+            "no role trailer|reviewing role must resolve",
             "scripts/agent-guard.test.mjs",
         ]);
     let run = node.output().expect("node runs");
     let out = String::from_utf8_lossy(&run.stdout);
     assert!(
-        out.contains("# pass 1") && out.contains("# fail 0"),
+        out.contains("# pass 2") && out.contains("# fail 0"),
         "the guard's new test does not pass on the applied tree:\n{out}"
     );
     // The order is forced: with the second patch on, the first can no longer

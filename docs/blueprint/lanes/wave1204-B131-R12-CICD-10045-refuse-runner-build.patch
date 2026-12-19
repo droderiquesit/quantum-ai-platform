@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efc..34052b3 100644
+index 4fa8efcc9..a18a01d04 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
 @@ -964,6 +964,21 @@ jobs:
@@ -16,7 +16,7 @@ index 4fa8efc..34052b3 100644
 +      # request tests on hosted runners build nothing that is shipped and are
 +      # outside this step.
 +      - name: refuse a runner build while the private pool is required
-+        if: steps.identity.outputs.private_pool == 'true' && steps.build.outputs.where != 'pool'
++        if: steps.identity.outputs.private_pool == 'true' && steps.build.outcome != 'skipped' && steps.build.outputs.where != 'pool'
 +        run: |
 +          echo "the build environment's tfvars require the private pool, and this image was built on the runner (where=${{ steps.build.outputs.where }}); nothing is pushed." >&2
 +          exit 1
@@ -26,10 +26,10 @@ index 4fa8efc..34052b3 100644
        # reproducible cannot be verified against its source — nobody can
 diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_runner_refusal.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_runner_refusal.rs
 new file mode 100644
-index 0000000..255bf89
+index 000000000..9c10a9b74
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/build_pool_runner_refusal.rs
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,202 @@
 +//! R12-CICD-10045: "a build on ubuntu-latest fails" while the private pool is
 +//! required. deploy.yml's build step takes the pool path when dev's tfvars say
 +//! so and never falls back to the runner; this holds the second lock, a step
@@ -63,7 +63,7 @@ index 0000000..255bf89
 +    let condition = lines[refusal + 1].trim();
 +    assert_eq!(
 +        condition,
-+        "if: steps.identity.outputs.private_pool == 'true' && steps.build.outputs.where != 'pool'",
++        "if: steps.identity.outputs.private_pool == 'true' && steps.build.outcome != 'skipped' && steps.build.outputs.where != 'pool'",
 +        "the refusal does not read the pool setting and the build's `where`"
 +    );
 +    assert!(
@@ -128,4 +128,107 @@ index 0000000..255bf89
 +            "the refusal comes after `{later}`"
 +        );
 +    }
++}
++
++/// Evaluate a workflow `if:` made of `&&`-joined comparisons, `==` and `!=`,
++/// between a context key and a quoted literal or another key. Anything else
++/// is a panic, so a condition grown beyond this reading is noticed, not
++/// guessed at.
++fn holds(condition: &str, context: &[(&str, &str)]) -> bool {
++    let value = |atom: &str| -> String {
++        let atom = atom.trim();
++        match atom.strip_prefix('\'').and_then(|a| a.strip_suffix('\'')) {
++            Some(literal) => literal.to_string(),
++            None => context
++                .iter()
++                .find(|(key, _)| *key == atom)
++                .unwrap_or_else(|| panic!("the context holds no `{atom}`"))
++                .1
++                .to_string(),
++        }
++    };
++    condition.split("&&").all(|clause| {
++        if let Some((left, right)) = clause.split_once("==") {
++            value(left) == value(right)
++        } else if let Some((left, right)) = clause.split_once("!=") {
++            value(left) != value(right)
++        } else {
++            panic!("a clause this reading cannot evaluate: {clause}")
++        }
++    })
++}
++
++fn condition_of(lines: &[&str], name: &str) -> String {
++    let at = step_index(lines, name);
++    lines[at..at + 4]
++        .iter()
++        .find_map(|line| line.trim().strip_prefix("if: "))
++        .unwrap_or_else(|| panic!("`{name}` has no condition"))
++        .to_string()
++}
++
++/// The failure this prevents: the refusal fired whenever `steps.build` was
++/// skipped, and the build runs only for a fresh digest in the build
++/// environment, so after the pool flip every promotion to a later environment
++/// and every rerun of an already-built commit would have exited 1 with nothing
++/// wrong. The two conditions are evaluated together, the build's deciding
++/// whether it runs and the refusal's reading what that left.
++///
++/// Mutation: restore the old refusal condition (drop `outcome != 'skipped'`);
++/// drop the `TARGET_ENVIRONMENT == BUILD_ENVIRONMENT` arm of the build's
++/// condition; drop its `existing.digest == ''` arm. Each makes one of the
++/// not-refused cases below refuse or the refused case not refuse.
++#[test]
++fn a_promotion_to_a_later_environment_and_a_rerun_with_an_existing_digest_are_not_refused() {
++    let deploy = std::fs::read_to_string(
++        qip_acceptance::repository_root().join(".github/workflows/deploy.yml"),
++    )
++    .unwrap_or_else(|e| panic!("deploy.yml: {e}"));
++    let lines: Vec<&str> = deploy.lines().collect();
++    let build_if = condition_of(&lines, "build");
++    let refusal_if = condition_of(
++        &lines,
++        "refuse a runner build while the private pool is required",
++    );
++    // One run's verdict: does the build run, and then is the line stopped.
++    let refused = |existing: &str, target: &str, pool: &str, wherever: &str| -> bool {
++        let first = [
++            ("steps.existing.outputs.digest", existing),
++            ("env.TARGET_ENVIRONMENT", target),
++            ("env.BUILD_ENVIRONMENT", "dev"),
++        ];
++        let ran = holds(&build_if, &first);
++        let second = [
++            ("steps.identity.outputs.private_pool", pool),
++            (
++                "steps.build.outcome",
++                if ran { "success" } else { "skipped" },
++            ),
++            ("steps.build.outputs.where", if ran { wherever } else { "" }),
++        ];
++        holds(&refusal_if, &second)
++    };
++    // Premises: a fresh dev build on the runner is stopped, and on the pool is
++    // not, so the cases below are not passing because nothing is ever refused.
++    assert!(
++        refused("", "dev", "true", "runner"),
++        "a runner build was admitted"
++    );
++    assert!(
++        !refused("", "dev", "true", "pool"),
++        "a pool build was refused"
++    );
++    assert!(
++        !refused("", "dev", "false", "runner"),
++        "a runner build was refused with the pool off"
++    );
++    // The two cases the defect refused.
++    assert!(
++        !refused("", "test", "true", ""),
++        "a promotion to a later environment was refused"
++    );
++    assert!(
++        !refused("sha256:abc", "dev", "true", ""),
++        "a rerun of an already-built commit was refused"
++    );
 +}
