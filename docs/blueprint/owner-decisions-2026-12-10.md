@@ -4129,3 +4129,30 @@ reviewer refused.
   certificate, and a round trip over the in-tree TLS fixture. Each is
   mutation-verified. The post-deploy script `ledger-lag-halt.sh` is
   unchanged. Lane B83. Row: R12-RES-10127.
+- **33.475** Desk-operation shipping from Cloud Run: correct 33.472's network clause; fast and deep brain only; catalogue by config file; CAS identity. (2026-12-19)
+  33.472 said to add a Direct VPC egress block in `modules/cloudrun` and refuse
+  `ALL_TRAFFIC`. That clause was wrong and is withdrawn. `modules/cloudrun`
+  declares no service: the services are Config Connector `RunService`
+  manifests in `infrastructure/gitops/envs/dev/*.yaml` (ADR 0036), and the
+  module carries only identity, grants and published files. The fast-brain and
+  deep-brain manifests already route egress through Direct VPC with
+  `egress: ALL_TRAFFIC` into their zone subnet. No egress change is made: not
+  `PRIVATE_RANGES_ONLY`, which would send public-range traffic around the VPC
+  and its egress controls. The broker sits in a private range and is reached
+  under the existing setting. (1) Shippers. Only the fast brain (intelligence
+  zone) and the deep brain (cognition zone) ship desk operations, because
+  `modules/trust-zones` sanctions `publish` to `control-fabric` from those two
+  zones only. The API (application zone) has no such path; opening one widens
+  the trust-zone model, and that is refused here. Its desk keeps its existing
+  unset-by-design entry and its startup line `desk outcomes: NOT SHIPPED
+  (QIP_FABRIC_URL unset)`. (2) Catalogue. The catalogue file reaches each
+  container by the existing config-file mechanism: an entry in the
+  `module "cloud_run"` `config_files` map in `catalogue.tf`, published to the
+  service's config-file secret and mounted at its hash-named directory under
+  `/etc/qip` by the manifest's `config-files` volume, with
+  `QIP_DESK_SHIP_CATALOGUE` naming that path. No `gcs` volume (the CRD prunes
+  it, per the 2026-10-13 amendment). (3) Identity. No token and no
+  `QIP_FABRIC_TOKEN` value: the shipper authenticates with its CA Service
+  workload certificate per 33.473, and the broker maps the certificate's SAN to
+  a produce grant on the desk-operations stream only (33.268). Lane B135.
+  Row: R12-LEDGER-5018.
