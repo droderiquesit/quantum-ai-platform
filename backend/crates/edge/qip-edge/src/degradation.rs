@@ -764,6 +764,7 @@ const fn slot_reading(item: PolicyItem) -> Option<SlotReading> {
         PolicyItem::InventoryTargets
         | PolicyItem::Dispositions
         | PolicyItem::AcceptableBuilds
+        | PolicyItem::VenueCredentials
         | PolicyItem::AdversaryProfiles
         | PolicyItem::CapitalGrants
         | PolicyItem::TrainedModels

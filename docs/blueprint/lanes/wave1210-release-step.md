@@ -718,6 +718,7 @@ docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protec
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
 docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1719,8 +1720,12 @@ What a person does, and in what order. Nothing here is applied by a lane.
    declared with `execution_nodes_enabled = false`), so nothing is stranded.
 2. **Apply the `image.yml` build-set patch** under 33.254 only after its
    independent reader has confirmed it adds the build-set identity output and
-   changes no gate, permission or signing step. That patch is separate and is
-   not written by this lane.
+   changes no gate, permission or signing step. The patch is
+   `wave1204-B83-R12-RISK-4101-build-set-protected` (in `docs/blueprint/lanes/`),
+   seventeen added lines and no removed one: it hashes `qip-edge-node` in the
+   payload, refuses a payload whose `MANIFEST.sha256` does not carry that same
+   digest, exposes it as the step output `build_identity`, and prints it in the
+   run summary. It is on the workflow sequence above, after FINOPS-8040.
 3. **Order deviation, accepted (33.416).** ADR 0155 section 14 states the
    rollout order consumer, producer, writer. The writer lands before the
    producer. Until a produced `acceptable_builds` set exists nothing narrows,
