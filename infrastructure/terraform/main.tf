@@ -818,6 +818,10 @@ module "data" {
     module.cloud_run["api"].service_account_email,
     module.cloud_run["deepbrain"].service_account_email,
   ]
+
+  # The broker writes the locked archive itself and reads each segment back
+  # (R12-FABRIC-1027, R12-FABRIC-8092); it holds no warehouse role.
+  archive_replicators = var.event_fabric_broker == null ? [] : [google_service_account.fabricd[0].email]
 }
 
 module "ai" {

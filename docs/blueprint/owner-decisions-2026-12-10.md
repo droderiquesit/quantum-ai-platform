@@ -4345,3 +4345,75 @@ reviewer refused.
   `run_pass` with the simulated feed and asserts a fill. The exit-3 path of
   the lineage check must be reachable only when the node had an input.
   Rows: R12-LEDGER-5014, R12-OBS-9152.
+- **33.488** Lane B130's flagged choices for the NCC spokes and the
+  node's collector push are accepted. Those rows are post-deploy
+  checks. (2026-12-19)
+  - `10.1.36.0/24` is the us-central1 control-fabric subnet. It follows
+    us-east4's control-fabric zone, which lane B23's broker patch puts at
+    `10.0.36.0/24`, with the second octet as the region's index. Nothing
+    committed or patched uses any `10.1.` range (the template's
+    `image_bake_subnet_cidr` example is commented out).
+  - Recorded while checking that range: us-east4's `10.0.36.0/24` holds
+    dev's GKE control-plane range `10.0.36.0/28`
+    (`gitops_master_ipv4_cidr_block`). The two are on different VPCs. The
+    zone is on the fabric network, and the control plane peers into the
+    service network. Nothing peers or NCC-connects those two networks, so
+    the overlap does not stop an apply. It is still an address-plan
+    collision. Any change that connects the service and fabric networks
+    must first renumber one of them, and no spoke may export
+    `10.0.36.0/28`.
+  - The second region's project is named `<project>-<region>`. This
+    follows ADR 0113's one execution project per region. The draft that
+    numbers the second-region ADR at release (decision 33.287) must
+    state the rule. Until it does, this decision is where it is
+    written.
+  - The data and engineering VPCs hold no subnet, so their star spokes
+    exclude `0.0.0.0/0`. Whether Google accepts that is observed at
+    apply. `scripts/post-deploy/ncc-hubs.sh` with `REQUIRE_NCC=1` is
+    the check, and a refusal there is a fix to the spokes patch, not a
+    reason to widen a filter.
+  - R12-GCP-8036 item 4. Google's ingress page says traffic from a VPC
+    in the same project is internal. Its private-networking page says a
+    Private Google Access subnet reaches the default run.app URL. Joined,
+    they mean the node's push reaches an internal-only collector. That
+    joined reading is accepted as the basis. The first push to the
+    deployed collector is the observation, and
+    `node-metrics-arrive.sh` run on the node is the check. Whether
+    OpenObserve's `user` role is ingest-only is checked by
+    `openobserve-ingest-user.sh` at run time. That script stores the
+    credential only if the collector refuses it a read.
+  - R12-GCP-10060's forbidden-path read needs the broker and ledger
+    machines, so the row is a post-deploy check by nature.
+  None of these widens a grant, a filter or the paper-trading boundary.
+  Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-GCP-8036,
+  R12-GCP-10060.
+- **33.489** R12-RISK-4096's quote gate stays out of the tree until its
+  qip-api fixture can land with it. (2026-12-19)
+  Integration gate g93 (a28d3c231) found the gate in
+  `Platform::submit_released` refusing an order in the qip-api
+  composition-root test
+  `the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused`.
+  The order had no quote, trade or bar. Refusing it is correct under
+  decision 33.360. The test's fixture is patch 8,
+  `wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch`, and under
+  decision 33.333 only a person applies a change to `apps/*/src`. A tree
+  holding the gate without that fixture therefore fails its own test
+  suite, and no pull request to main can go green.
+
+  The gate's call site in `submit_released` moves into a kernel patch.
+  That patch is chained immediately before patch 8, and the two are
+  applied together at release. A tree that holds only one of them fails.
+
+  Everything that does not change behaviour stays in the tree: the
+  predicates `order_without_quote` and `order_priced_on_a_bar_only`, the
+  114 fixture seeds, and quote_gate.rs. quote_gate.rs moves with the call
+  site if it cannot pass without it.
+
+  The chain test applies both patches in order to a scratch tree. It runs
+  qip-kernel's quote_gate and qip-api's tests there, and both must be
+  green. It must also fail when only the kernel patch is applied.
+
+  Lane B25 makes the change with a revert-style commit, never a history
+  rewrite. Decision 33.360's gate is unchanged; only where it lives until
+  release moves. The row stays a deploy-ready candidate whose release act
+  is "apply the kernel gate patch, then patch 8". Rows: R12-RISK-4096.

@@ -598,3 +598,40 @@ variable "reflex_access" {
     error_message = "reflex_access.node_service_accounts names at least one execution node's service account, and nothing but service accounts: the broker's Reflex port is admitted from those identities alone, never from a range or a tag."
   }
 }
+
+variable "archive" {
+  description = <<-EOT
+    Where the broker archives sealed segments, or null for no archive target
+    (R12-FABRIC-1027, R12-FABRIC-8092, decision 33.273). Set, the machine's
+    environment file names the landing bucket (and the key prefix, when one is
+    given) and the broker reaches Cloud Storage through the same loopback egress
+    proxy the managed log uses, so `egress_bootstrap` and `egress_endpoint` are
+    required with it. Null writes no archive setting and `qip-fabricd` refuses to
+    start, which is the restrictive outcome: a broker is never left to archive to
+    a directory on a machine that dies with it.
+  EOT
+  type = object({
+    bucket = string
+    prefix = optional(string, "")
+    # The retention-locked archive each sealed segment is also written to and
+    # read back from before it counts as archived. Required with `bucket`: the
+    # landing bucket expires its objects, so it is never the only copy.
+    locked_bucket = string
+  })
+  default = null
+
+  validation {
+    condition     = var.archive == null ? true : can(regex("^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$", var.archive.locked_bucket)) && var.archive.locked_bucket != var.archive.bucket
+    error_message = "archive.locked_bucket is a Cloud Storage bucket name and not the landing bucket: the landing bucket expires its objects, and a broker told both are one copy has no archive."
+  }
+
+  validation {
+    condition     = var.archive == null ? true : can(regex("^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$", var.archive.bucket))
+    error_message = "archive.bucket is a Cloud Storage bucket name: lower-case letters, digits, dots, dashes and underscores, 3 to 63 characters, nothing that could write a second line into the environment file."
+  }
+
+  validation {
+    condition     = var.archive == null ? true : can(regex("^[A-Za-z0-9._/-]{0,128}$", var.archive.prefix))
+    error_message = "archive.prefix is an object-key prefix of letters, digits, dots, dashes, underscores and slashes."
+  }
+}
