@@ -1391,6 +1391,90 @@ fn a_default_cycle_reports_the_joint_tail_reserve_and_applies_the_one_it_applied
     Ok(())
 }
 
+/// R12-RISK-4116, decision 33.451: the posture a cycle read is in the log, and a
+/// replay of that log reproduces the reserve. The roots set the switch with
+/// `true` and it only tightens, so no operator stands behind it; the record is
+/// what lets a reader say which reserve the platform withheld and why, instead
+/// of assuming the switch was on.
+///
+/// Platform A runs with the joint world applied and journals that. Platform B
+/// is given the same book and tape and is left at the shipped default: its
+/// reserve is the lower, advisory one (the premise). Setting B's switch from
+/// the posture A's *log* says, and nothing else, makes its reserve A's exactly.
+/// A platform that has run no such cycle has no posture to replay.
+///
+/// Mutations: drop the `journal_joint_tail_posture` call in `stage_simulate`
+/// (replay finds nothing); journal `false` instead of the switch (B stays
+/// advisory and its reserve is not A's).
+#[test]
+fn the_joint_tail_posture_a_cycle_read_is_journaled_and_a_replay_reproduces_the_reserve()
+-> Result<()> {
+    let run = |applied: bool| -> Result<Platform> {
+        let mut platform = platform()?;
+        if applied {
+            platform.set_joint_tail_reserve_applied(true);
+        }
+        for (symbol, phase) in [("AAA", 0.0), ("BBB", 0.31)] {
+            platform.observe(
+                bars_with_noise(symbol, 120, phase, 0.10)
+                    .into_iter()
+                    .map(|bar| SensedRecord::Bar(Box::new(bar)))
+                    .collect(),
+            );
+        }
+        buy(&mut platform, "AAA", dec!("40000"), start())?;
+        buy(&mut platform, "BBB", dec!("40000"), start())?;
+        Ok(platform)
+    };
+    let at = start().saturating_add(Duration::from_days(1));
+
+    let mut recorded = run(true)?;
+    assert_eq!(
+        recorded.replay_joint_tail_reserve_posture()?,
+        None,
+        "premise: no cycle has read the posture yet, so the log holds none"
+    );
+    recorded.run_cycle(at);
+    let reserve = recorded
+        .applied_stress_reserve()?
+        .expect("premise: a reserve is computed");
+    assert_eq!(
+        recorded.replay_joint_tail_reserve_posture()?,
+        Some(true),
+        "the cycle that read the applied posture did not journal it"
+    );
+
+    // The same book at the shipped default: the lower, advisory reserve.
+    let mut replayed = run(false)?;
+    replayed.run_cycle(at);
+    let advisory = replayed
+        .applied_stress_reserve()?
+        .expect("premise: a reserve is computed");
+    assert!(
+        advisory < reserve,
+        "premise: the joint world raises this book's reserve ({advisory} against {reserve})"
+    );
+    assert_eq!(
+        replayed.replay_joint_tail_reserve_posture()?,
+        Some(false),
+        "the advisory posture is journaled too, so a replay can tell the two apart"
+    );
+
+    // Replay: the posture A's log holds, applied to B, and nothing else.
+    let posture = recorded
+        .replay_joint_tail_reserve_posture()?
+        .expect("the log holds a posture");
+    let mut rebuilt = run(false)?;
+    rebuilt.set_joint_tail_reserve_applied(posture);
+    rebuilt.run_cycle(at);
+    assert_eq!(
+        rebuilt.applied_stress_reserve()?,
+        Some(reserve),
+        "the posture the log holds did not reproduce the reserve the platform withheld"
+    );
+    Ok(())
+}
+
 /// R12-RISK-4121. The counterparty-failure world, isolated: losing 20% of
 /// custodied gross must by itself withhold a reserve named for it. The earlier
 /// cycle test only asserted the world was present, so a reserve could have come

@@ -6155,6 +6155,68 @@
     "rows": 3,
     "complete": 0
    }
+  },
+  {
+   "round": 156,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "8513262"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4116",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4114",
+     "final_claim": "COMPLETE"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 1
+   }
+  },
+  {
+   "round": 157,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "1c9e55c"
+    },
+    {
+     "lane": "B131",
+     "head": "2b29500"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5014",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-10203",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }

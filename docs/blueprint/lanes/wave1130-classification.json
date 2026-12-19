@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "round 6 (r99): refuse-runner-build patch on the workflow sequence after 9112; build_pool_runner_refusal; ADR draft cites 33.147",
-   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "the two remote repositories and the build reading through them (decision 33.466)",
@@ -1164,6 +1164,25 @@
      "Either write the protected patch that sets cloud_build_private_pool_private_egress in dev tfvars, with a post-deploy check that can run (a pool build whose log shows crates.io fetched through the allow rule), or record in the row and the ADR draft that private egress is out of this row's scope"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r106": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "Write a protected patch under docs/blueprint/lanes/ that makes the pool build pass the remote prefix: add a substitution (e.g. _BASE_REGISTRY) in the pool cloudbuild config and pass `--build-arg BASE_REGISTRY=...` to the pool build step in .github/workflows/deploy.yml (near :921-928), derived from committed dev tfvars (project, region, qip-dev-docker-hub), empty on the runner path.",
+     "Move portal.Dockerfile and landing.Dockerfile node:22-alpine FROM lines onto an ARG BASE_REGISTRY the same way, and shrink IMPLICIT_DOCKER_HUB_BASES in build_pool_sources.rs to empty; add a test that every pool Dockerfile FROM is registry-prefixed when the pool is on.",
+     "Add an acceptance test (build_pool_flip.rs or build_pool_sources.rs) that when dev private egress is true, deploy.yml passes a non-empty BASE_REGISTRY to the pool submit; mutate by dropping the build-arg or the substitution and by changing only the portal Dockerfile.",
+     "Add a scan-evasion case for the sources test: multi-line FROM, `FROM --platform=... docker.io/...`, and an ARG-expanded default that resolves to Docker Hub.",
+     "Fix chain order in release-step doc: wave1210-release-step.md 33.40/33.469 must list the five patches in apply order (refuse-runner-build, dockerfile arg, switch, flip, on) since 'on' fails --check alone.",
+     "Then re-run the callers lens: only apply chain, apply dev, one pool build, REQUIRE=1 pool-crates-fetch.sh should remain."
+    ],
+    "release_step_acts": [
+     "apply patch chain in order",
+     "terraform apply dev",
+     "deploy/workflow dispatch for first pool build",
+     "REQUIRE=1 scripts/post-deploy/pool-crates-fetch.sh with BUILD_ID/PROJECT/REGION"
+    ]
    }
   },
   {
@@ -1385,13 +1404,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "A second filled sample batch locks horizon_arming, pre_positioning, second_order and solver_routing (6 serde renames across 4 crates each failed and were restored).",
-   "work": "experience, risk_discovery, self_model, solver_routing.compute and about 86 other EventBody impls are not locked",
+   "reason": "body_schema_lock holds five filled CycleJournalEntry samples at 2b29500dd. The last locks experience, risk_discovery and self_model (the uncertainty map holds a reading and a withdrawn one). Every optional sub-journal except solver_routing.compute is locked. Seven serde renames with no version bump, across four crates, each failed the lock and were restored. body_schema_lock 1 passed; clippy -D warnings on qip-kernel tests is clean.",
+   "work": "solver_routing.compute (it nests the optimisation engine's compiled task and information-value types), and about 86 other kernel EventBody impls.",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
    "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
-   "waits_on": "B131b",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (12980ea)"
+   "waits_on": "build",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (2b29500)"
   },
   {
    "id": "R12-CICD-7116",
@@ -4334,9 +4353,27 @@
    "reason": "Decision 33 (33.125), 2026-12-10: Render the four QIP_FABRIC_SRV_* settings in startup.sh.tftpl; extend fabric_087's expected list (protected patch if a guard suite).",
    "work": "Render the four QIP_FABRIC_SRV_* settings in startup.sh.tftpl; extend fabric_087's expected list (protected patch if a guard suite).",
    "size": "S",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)",
-   "class_before_decision_33": "OWNER"
+   "class_before_decision_33": "OWNER",
+   "reader_2026_12_19_r106": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "Fix the resolver figure: write `QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53` in startup.sh.tftpl and change the srv-discovery.tftest.hcl assertion to match; or make FabricDiscovery::read accept a bare IP and default port 53 (add test in qip-edge-node fabric_discovery tests). Re-record decision 33.125's figure accordingly.",
+     "Add a Rust test that feeds the exact four values the template renders into FabricDiscovery::read and requires Ok(Some(_)); render-vs-parse is currently untested, which is why the portless value shipped. Mutation: drop the port, test must fail.",
+     "Make the SRV target reachable from a Reflex node: the SRV/A rrdata must be the broker's Reflex address (fabric_reflex_addresses) for the zone the node resolves, or the node must not prefer an SRV answer outside its /32 rule. Change fabric.tf/event-fabric-broker (e.g. a second zone or reflex address in rrdatas) and add a terraform test that the A record equals the address in local.fabric_url.",
+     "Write scripts/post-deploy/ check (e.g. fabric-srv-discovery.sh) that reads the node's qip_fabric_address_source gauge and requires source=srv (UNMEASURED before a node runs), runnable on the node's committed scrape path; list it in wave1210-release-step.md item 7.",
+     "Re-run the patch chain `git apply --check` after the above edits and regenerate the patch."
+    ],
+    "release_step_acts": [
+     "Apply the protected patch (after the above fixes)",
+     "Accept ADR 0613",
+     "terraform apply of fabric zone + node",
+     "post-deploy check once written"
+    ]
+   }
   },
   {
    "id": "R12-FABRIC-10027",
@@ -5201,7 +5238,7 @@
    "reason": "round 12 (33.463): release-step item 4 ordered and applied in that order by release_step_patches; connectivity-probes.sh fails where a broker or ledger machine exists without a governed UNREACHABLE read; the forbidden destination and the to-internet for_each are held by a test; plan-time run records the absence",
    "work": "the forbidden-path reader has been tested as text and mutations only, never executed against a project",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r98": {
@@ -5249,6 +5286,23 @@
      "apply 10060 tfvars patch",
      "infra.yml plan/apply dev",
      "broker/ledgerd patches, bakes and boot_image writes (only once the chain applies)"
+    ]
+   },
+   "reader_2026_12_19_r106": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "post_deploy_scripts.rs: extend the stub gcloud in the_connectivity_reader_says_unmeasured_without_machines_and_fails_when_required (or add a new test) with per-name describe results driven by env, and add cases that run the script: (a) list for filter name~/qip-dev-api-to-internet$ returns a row -> exit 1 naming decision 33.452; (b) label reachable but describe UNREACHABLE -> exit 1; (c) label unreachable with evidence advisory -> exit 1; (d) governed test label unreachable but reads REACHABLE -> exit 1; (e) no labelled rows -> exit 1. Replace the contains-only assertions of those checks as the proof.",
+     "post_deploy_scripts.rs: make the stub honour the --filter argument for compute instances list (record argv to a file and assert it contains the broker name regex and labels.component=ledgerd) and for the labels.expect list, so the filter text the script sends is the one asserted.",
+     "release_step_patches.rs: add a case to the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_family where the target block carries two boot_image lines; assert exit 1 and the file byte-equal.",
+     "infrastructure/terraform/tests: add a plan test (or an acceptance test applying the 10060 chain to a scratch copy and running terraform validate/plan with the harness) showing the chain-applied dev tfvars plan -to-internet tests for both ledger and broker keys; or record in the row that this is only observable at the owner's infra.yml plan (33.149) and make the release step say so.",
+     "Record the reader mutations in wave1204-B130.json: flip UNMEASURED to failure, drop the REQUIRE_FORBIDDEN branch, flip -gt 0 to -eq 0, drop the api-to-internet absence check, swap the reachable/unreachable mapping; each with the failing test name, restored by cmp."
+    ],
+    "release_step_acts": [
+     "Bake broker and ledger images and run scripts/release-step/write-boot-image.sh for each block",
+     "Apply the 10060 chain in the documented order, then infra.yml plan and apply for dev (33.149)",
+     "Run PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh"
     ]
    }
   },
@@ -5342,7 +5396,7 @@
    "id": "R12-GCP-8036",
    "class": "BUILD",
    "reason": "round 12 (33.462, 33.468): qip-telemetry-drain gains metrics-only entry points that take a registry and no tracer, logger or Telemetry; the node apps patch re-exports only spawn_metrics; envoy.yaml carries the collector listener and cluster between markers, filled by modules/egress-proxy from module.openobserve's uri, with a null rendering byte-identical to the old file; egress-proxy module 7 passed, egress 37, root 189",
-   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
@@ -5365,6 +5419,18 @@
      "ADR 0121 amendment numbering (33.287)",
      "infra.yml apply dev (only once the auth path is built)"
     ]
+   },
+   "reader_2026_12_19_r106": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "Fix scripts/post-deploy/node-metrics-arrive.sh series(): read qip_observability_export_attempts_total and qip_observability_export_failures_total (use qip_observability::metrics::names). Change the fixture at post_deploy_scripts.rs:1107 to the real names. Add a test that greps the script's two series names against the constants in qip-observability/src/metrics.rs, so the names cannot drift again. Mutation: rename a constant, the test must fail.",
+     "Fix the doc comment at qip-telemetry-drain/src/lib.rs:848 to the real name.",
+     "Add to item 6 of wave1210-release-step.md: bake the node image after applying the apps patch and write its self-link with write-boot-image.sh execution_nodes.newyork-1. Extend the chain test to include the 8036 patches after node-enable, and assert that the node's startup renders QIP_OPENOBSERVE_URL, _AUDIENCE and _AUTHORIZATION_FILE.",
+     "Check openobserve-ingest-user.sh the same way: run its stubbed test against the real endpoints and series, and apply the lens-4 mutation (alter the read-refusal check; the script must refuse to store the credential)."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -5502,7 +5568,7 @@
    "id": "R12-GCP-8056",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch.",
-   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
@@ -5517,13 +5583,25 @@
      "Add a plan test that a committed tfvars set (dev) plans the hubs with the filters on the spokes."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r106": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "Choose one. (a) Make the dev spokes patch name only spokes whose networks exist: drop the us-central1 latency spoke, and change ncc-hubs.sh and the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling to match (a MESH needs 2 regions, so the latency hub waits for the second region). (b) Build the second-region fabric: a patch that creates project <project>-us-central1, qip-dev-fabric and the 10.1.36.0/24 control-fabric subnet, ordered before the spokes patch and covered by a chain test.",
+     "Add 'wave1204-B23-...event-fabric-broker-dev-protected.patch' (or the control-fabric trust zone) to release-step item 5 before the spokes patch. Extend the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling to apply the chain and assert that each exported prefix is a declared subnet of its network.",
+     "Write the second-region ADR draft so it states the <project>-<region> rule (33.488 says this); wave1204-B85-adr-second-execution-node.md places chicago-1 in a node subnet 10.68.0.0/20 and does not.",
+     "Resolve the address-plan collision recorded in 33.488 (10.0.36.0/24 vs the dev GKE master 10.0.36.0/28) or add a guard test that no spoke exports 10.0.36.0/28."
+    ],
+    "release_step_acts": []
    }
   },
   {
    "id": "R12-GCP-8057",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land the MESH latency hub exporting only narrow control-fabric prefixes, with the wide-prefix refusal validation.",
-   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
@@ -5538,13 +5616,22 @@
      "Then write the tfvars patch naming the latency spokes with /24 prefixes, and a post-deploy check (gcloud network-connectivity spokes list) runnable on the deployed config."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r106": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "Same as 8056 options (a) and (b). Mutate the adjacent behaviour too: a test that the root plan fails when a latency spoke's region has no declared fabric subnet, so a spoke pointing at a nonexistent network is refused at plan and not at apply."
+    ],
+    "release_step_acts": []
    }
   },
   {
    "id": "R12-GCP-8058",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land the star hub with star-spoke filter validation the parked patch lacks (ADR 0711 d3/d5); name its cost in the deploy brief.",
-   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
@@ -5557,6 +5644,16 @@
      "Write the protected tfvars patch naming the center (engineering) and edge (service, data) spokes with include or exclude ranges, as a file under docs/blueprint/lanes/, passing git apply --check after the NCC patch.",
      "Add a post-deploy script scripts/post-deploy/ncc-hubs.sh (gcloud network-connectivity hubs/spokes list, assert preset topology STAR and a center and an edge spoke) and list it in wave1210-release-step.md item 5.",
      "Add the cost line (3 spokes $219 within the $386 ceiling, 33.478) to the release-step item so the subset named stays under the ceiling."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_19_r106": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "6d3c5ee5b",
+    "build_work": [
+     "Split the spokes patch so the star spokes (engineering centre, service edge, data edge) apply without the unbuildable us-central1 latency spoke. Add a release_step_patches test that applies the star-only patch and checks the cost ($73 a spoke) against 33.478.",
+     "Make ncc-hubs.sh accept a star-only deployment (the latency block is already skipped when the hub is absent). Add a post_deploy_scripts stub case for star only under REQUIRE_NCC=1."
     ],
     "release_step_acts": []
    }
@@ -6424,11 +6521,11 @@
   {
    "id": "R12-LEDGER-5014",
    "class": "BUILD",
-   "reason": "round 6 (33.453 option a): ledger-lineage-check.mjs records no fills booked as its own kind (exit 3), refuses a malformed or non-array body (exit 1), and --journal takes qip ledger-lineage's exit; spec 12 pass; three mutations; the committed producers are the node's FabricSink and qip-desk-ship's DeskShipper, and neither reaches a broker on committed configuration",
-   "work": "decision 33.472: the node startup template sets QIP_FABRIC_URL when node and broker both exist, as a patch after node-enable and the broker patch; the check exits 0 only after the first booked fill",
+   "reason": "Decision 33.487 built at 1c9e55c10. modules/execution-node takes strategy_plan_content (refused without strategy_plan_path; at most 64 KiB) and writes it before the node starts. The root reads a committed file named by the node's strategy_plan_source. Protected patch wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch comes after node-enable-newyork-1 and gives the dev node marketable pricing and the slice plan. release_step_patches the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing: 1 passed (it loads the plan through StrategyPlan::from_bytes). qip-edge-node features.rs the_committed_plan_under_marketable_pricing_fills_on_the_simulated_feed reads the fixture from disk, runs run_pass on SimulatedFeed and asserts a confirmed fill. Mutations fired: pricing emptied, an absent source file, rest-at-mid pricing, no offer on the book, zero size. Decision 33.498: the slice fixture is the committed paper plan.",
+   "work": "The lineage check's exit 3, gated on signals raised (33.497). The lane wrote three runs in modules/execution-node/tests/deployment.tftest.hcl but has not run them.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_19_r105 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B135 (4dd962d)",
+   "waits_on": "build",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (1c9e55c)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
     "tests": "not reached",
