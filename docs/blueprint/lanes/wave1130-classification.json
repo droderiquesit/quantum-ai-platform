@@ -4903,7 +4903,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "build lane (the reader_2026_12_19_r103 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -4941,6 +4941,19 @@
      "Per-stream partition counts: needs a qip-fabricd change (33.333). Add the case with a non-P1 stream declaring a different count to fabric_partitions.rs and qip-streaming/tests/event_fabric_partitions.rs, mutation-verified."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r104": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eec80598f",
+    "build_work": [
+     "Add an acceptance test in backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs that asserts fabric.tf's fabric_sustained_peak_bytes_per_second expression is exactly sum([for stream in ...streams : stream.peak_bytes_per_second]) with no filter, and mutation-verify sum->max and an added if-filter.",
+     "Better: add a root-level terraform test (infrastructure/terraform/tests/*.tftest.hcl) with a catalogue override or mock that proves the root passes the sum of all streams (a plan where one stream alone is under the limit but the sum is over is refused), and a plan with the committed catalogue and a declared broker admitted.",
+     "Harden the module guard in fabric_partitions.rs: parse every validation block of variable sustained_peak_bytes_per_second and journal_provisioned_throughput_mibps and refuse any mention of broker_internal_addresses other than the single `length(...) > 0` clause; add a tftest where a 3-broker plan at exactly 73,400,321 B/s is refused and 3-broker 73,400,320 admitted with a changed journal throughput (e.g. 280 MiB/s) to catch a count factor in a different position."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch then wave1204-B28-R12-FABRIC-8076-quorum-protected.patch (decision 33.121) and terraform apply, once the build work above lands"
+    ]
    }
   },
   {
@@ -5142,7 +5155,7 @@
    "reason": "round 12 (33.463): release-step item 4 ordered and applied in that order by release_step_patches; connectivity-probes.sh fails where a broker or ledger machine exists without a governed UNREACHABLE read; the forbidden destination and the to-internet for_each are held by a test; plan-time run records the absence",
    "work": "the forbidden-path reader has been tested as text and mutations only, never executed against a project",
    "size": "S",
-   "waits_on": "lane B130",
+   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r98": {
@@ -5174,6 +5187,22 @@
      "apply 10060 dev tfvars patch",
      "owner infra.yml plan dev (33.149)",
      "run connectivity-probes.sh"
+    ]
+   },
+   "reader_2026_12_19_r104": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eec80598f",
+    "build_work": [
+     "Rebase wave1204-B28-ledgerd-deploy-image-protected.patch so its dev terraform.tfvars hunk (context at line 369) applies after B80 ledgerd-protected in the documented order. Add a release_step_patches test that applies the whole 10060 chain in the stated order via apply --check.",
+     "Make the documented chain applyable end to end, or reorder the register to the order that works, and re-run the chain test.",
+     "Reword the row so it states that the forbidden-path read needs the broker and ledger machines. connectivity-probes.sh with REQUIRE_FORBIDDEN=1 is only a post-deploy check once those exist. Do not call the row deploy-ready on the 10060 patch alone.",
+     "Add a stub-gcloud test where a machine exists, its governed -to-internet test reads UNREACHABLE, and the script passes. Check the machine test's labels.expect and the name prefix qip-<env>- against what modules/connectivity-tests really emits (the evidence label is absent for governed tests), so the script's filter finds them."
+    ],
+    "release_step_acts": [
+     "apply 10060 tfvars patch",
+     "infra.yml plan/apply dev",
+     "broker/ledgerd patches, bakes and boot_image writes (only once the chain applies)"
     ]
    }
   },
@@ -5267,12 +5296,30 @@
    "id": "R12-GCP-8036",
    "class": "BUILD",
    "reason": "round 12 (33.462, 33.468): qip-telemetry-drain gains metrics-only entry points that take a registry and no tracer, logger or Telemetry; the node apps patch re-exports only spawn_metrics; envoy.yaml carries the collector listener and cluster between markers, filled by modules/egress-proxy from module.openobserve's uri, with a null rendering byte-identical to the old file; egress-proxy module 7 passed, egress 37, root 189",
-   "waits_on": "lane B130",
+   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
    "work": "QIP_OPENOBSERVE_URL on the node and a collector that exists; the lane's remaining build items in round_12",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)"
+   "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)",
+   "reader_2026_12_19_r104": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eec80598f",
+    "build_work": [
+     "Design and commit the node-to-collector auth path, then write a patch. Either a Cloud Run invoker plus identity-token attachment on the envoy collector listener, with the OpenObserve Basic credential carried separately, or a front door for the internal-LB ingress. The node needs a committed producer for QIP_OPENOBSERVE_AUTHORIZATION_FILE: a Secret Manager fetch in modules/execution-node/templates/startup.sh.tftpl plus the secret and a module test.",
+     "Rework scripts/post-deploy/node-metrics-arrive.sh to use a reachable route, for example through the IAP or internal path, and the OpenObserve credential. Test it against a stub that returns the real OpenObserve response shape (hits[].points), including a 401 and a 403 case.",
+     "Add a qip-acceptance test that, for the committed dev config with the patches applied, asserts every variable the node's push reads (URL, ORG, AUTHORIZATION_FILE) has a writer in the node template.",
+     "Confirm the stream name that OTLP metric ingestion creates in OpenObserve (qip_edge_work_passes_total) and the org literal 'default', and record how that is verified in the row."
+    ],
+    "release_step_acts": [
+     "node-enable patch",
+     "apps patch (33.333)",
+     "guard patch",
+     "ADR 0121 amendment numbering (33.287)",
+     "infra.yml apply dev (only once the auth path is built)"
+    ]
+   }
   },
   {
    "id": "R12-GCP-8037",
@@ -5409,31 +5456,64 @@
    "id": "R12-GCP-8056",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
-   "work": "Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch."
+   "work": "Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch.",
+   "reader_2026_12_19_r104": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eec80598f",
+    "build_work": [
+     "Write protected patch docs/blueprint/lanes/<new>-ncc-spokes-tfvars-protected.patch setting ncc_star_spokes (center=engineering; edges=service,data) in infrastructure/environments/dev/terraform.tfvars, each with a real include_export /24 (or /16) taken from the VPC's subnets; check it with git apply --check after the NCC patch.",
+     "Add a root run in infrastructure/terraform/tests/ncc.tftest.hcl, 'a_wide_star_include_is_refused_through_the_root', expect_failures=[var.ncc_star_spokes] with 0.0.0.0/0 and 10.0.0.0/8; mutate the root validation to confirm it fires.",
+     "Add a plan test that a committed tfvars set (dev) plans the hubs with the filters on the spokes."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-GCP-8057",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land the MESH latency hub exporting only narrow control-fabric prefixes, with the wide-prefix refusal validation.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
-   "work": "Land the MESH latency hub exporting only narrow control-fabric prefixes, with the wide-prefix refusal validation."
+   "work": "Land the MESH latency hub exporting only narrow control-fabric prefixes, with the wide-prefix refusal validation.",
+   "reader_2026_12_19_r104": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eec80598f",
+    "build_work": [
+     "Decide and build the second Fabric network input: either per-region fabric VPCs in modules/network (outputs per region) or a cross-project spoke input (project_id per spoke) in modules/ncc and root ncc.tf; today the mesh has one VPC.",
+     "Add a root plan test that two named latency spokes resolve to two distinct network URIs, and a module validation that refuses two spokes on one URI (test: duplicate_network_uri_is_refused).",
+     "Then write the tfvars patch naming the latency spokes with /24 prefixes, and a post-deploy check (gcloud network-connectivity spokes list) runnable on the deployed config."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-GCP-8058",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land the star hub with star-spoke filter validation the parked patch lacks (ADR 0711 d3/d5); name its cost in the deploy brief.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r104 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
-   "work": "Land the star hub with star-spoke filter validation the parked patch lacks (ADR 0711 d3/d5); name its cost in the deploy brief."
+   "work": "Land the star hub with star-spoke filter validation the parked patch lacks (ADR 0711 d3/d5); name its cost in the deploy brief.",
+   "reader_2026_12_19_r104": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eec80598f",
+    "build_work": [
+     "Write the protected tfvars patch naming the center (engineering) and edge (service, data) spokes with include or exclude ranges, as a file under docs/blueprint/lanes/, passing git apply --check after the NCC patch.",
+     "Add a post-deploy script scripts/post-deploy/ncc-hubs.sh (gcloud network-connectivity hubs/spokes list, assert preset topology STAR and a center and an edge spoke) and list it in wave1210-release-step.md item 5.",
+     "Add the cost line (3 spokes $219 within the $386 ceiling, 33.478) to the release-step item so the subset named stays under the ceiling."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-GCP-8059",

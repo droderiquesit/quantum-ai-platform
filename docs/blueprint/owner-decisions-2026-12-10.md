@@ -4229,3 +4229,59 @@ reviewer refused.
   role names and the placeholder `model-a`/`model-b` only inside the
   definitions the test writes to a scratch tree. The patch still applies
   after `l6-cicd-9083`. Lane B131b. Row: R12-CICD-9072.
+- **33.481** The node's metrics push authenticates twice, in two headers, over a path the committed ingress admits. (2026-12-19)
+  Reader r104 refuted R12-GCP-8036: no committed configuration gives the
+  node's push a credential, and OpenObserve's internal-load-balancer ingress
+  with no invoker answers nobody. The ruling: (1) the execution node's
+  service account is named as the one invoker of the OpenObserve service,
+  `roles/run.invoker` on that service only; (2) the push carries the
+  Google identity token in `X-Serverless-Authorization`, which Cloud Run
+  checks and does not pass on, and keeps `Authorization` for OpenObserve's
+  own credential; the token comes from the node's metadata server, over
+  the plaintext client, with an explicit timeout; (3) OpenObserve's
+  credential is a dedicated ingest-only user, created by a committed
+  post-deploy script that stores it in Secret Manager, and the node's
+  startup fetches it into tmpfs and names it in
+  `QIP_OPENOBSERVE_AUTHORIZATION_FILE` (ADR 0024's file pattern); (4) the
+  lane cites the Cloud Run ingress documentation that a request from the
+  node's VPC subnet with Private Google Access counts as internal under
+  `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, and if it does not, says so and
+  stops; (5) `node-metrics-arrive.sh` runs on the node over IAP SSH with the
+  same two headers, and its stub answers in OpenObserve's real response
+  shape, including 401 and 403 cases; (6) an acceptance test asserts every
+  variable the node's push reads has a writer in the node template. The
+  root user is never used for ingest. Lane B130. Row: R12-GCP-8036.
+- **33.482** NCC spokes are named by region and the root derives each network; the dev tfvars patch names them. (2026-12-19)
+  Reader r104 refuted R12-GCP-8056, 8057 and 8058 because no committed
+  configuration names a spoke, the root does not test the star include
+  width, and the mesh has one VPC. The ruling: (1) a protected dev tfvars
+  patch names the star spokes (center `engineering`; edges `service`,
+  `data`) with include ranges taken from the committed subnets, and the
+  latency spokes for `newyork-1` and the second node's region; (2) latency
+  spokes are keyed by region, and the root derives each spoke's network
+  from the committed per-region project naming (ADR 0113 splits projects at
+  the second region; ADR 0118 names them), so no value is hand-written at
+  deploy; the module refuses two spokes on one network; (3) root runs in
+  `tests/ncc.tftest.hcl` refuse a wide star include (`0.0.0.0/0`, a /8)
+  through the root and plan the dev set with its filters; (4)
+  `scripts/post-deploy/ncc-hubs.sh` lists the hubs and spokes and asserts
+  the star topology with a center and an edge, UNMEASURED before apply and
+  a failure under `REQUIRE_NCC=1`; (5) the release-step item states the cost
+  of the subset it names against 33.478's ceiling. Lane B130. Rows:
+  R12-GCP-8056, R12-GCP-8057, R12-GCP-8058.
+- **33.483** A machine's baked image name is written by the release step, the way an image digest is; the 10060 chain is re-cut to apply in order. (2026-12-19)
+  Reader r104 refuted R12-GCP-10060: the broker and ledger patch chain fails
+  at `wave1204-B28-ledgerd-deploy-image-protected.patch`, and two patches
+  carry a hand-written boot image placeholder. The ruling: (1) re-cut the
+  B28 patch so the documented chain applies end to end, and add a
+  `release_step_patches` test that applies the whole chain with
+  `git apply --check` in the stated order; (2) a bake prints the image it
+  made, and a committed release-step script writes that name into the
+  tfvars line, as the deploy writes image digests for R12-CICD-8030; this is
+  a release-step act, not an owner act, and no image family stands in for
+  it, because a family is a moving tag; (3) the row says the forbidden-path
+  read needs the broker and ledger machines, so
+  `connectivity-probes.sh REQUIRE_FORBIDDEN=1` is a post-deploy check once
+  they exist; (4) a stub-gcloud case where a machine exists and its governed
+  test reads UNREACHABLE passes, with the labels and name prefix the
+  `connectivity-tests` module actually emits. Lane B130. Row: R12-GCP-10060.

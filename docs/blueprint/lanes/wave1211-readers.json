@@ -11861,6 +11861,158 @@
      ]
     }
    ]
+  },
+  "callers:B130a-r104": {
+   "tree": "eec80598f",
+   "note": "Lane B130 and the orchestrator's rounds 142 to 144 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-GCP-10060",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch passes git apply --check at HEAD (one-line connectivity_probes_enabled in dev tfvars).",
+      "The probe script alone cannot reach the claim: scripts/post-deploy/connectivity-probes.sh:~96-110 with REQUIRE_FORBIDDEN=1 fails unless a broker or ledger machine exists with a governed -to-internet test (infrastructure/terraform/main.tf:1072-1126 declares those only for module.event_fabric_broker / module.ledgerd). Neither is declared on any committed dev config. Without them the script prints UNMEASURED.",
+      "The machine chain in docs/blueprint/lanes/wave1210-release-step.md:2194-2222 does not apply in its stated order. In a scratch index, l6-sec-9068, B23 broker-bake, B23 broker-dev and B80 ledgerd-protected all apply, with or without B80 enable-spanner. Then wave1204-B28-ledgerd-deploy-image-protected.patch fails with 'patch failed: infrastructure/environments/dev/terraform.tfvars:369'.",
+      "B23 broker-dev patch line 241 sets boot_image = \"OWNER-FILLS-projects/...\" and B80 ledgerd patch sets boot_image = \".../qip-ledgerd-not-yet-baked\". Both need a bake (image-broker.yml, ledgerd image) and a hand-written self-link before plan. The bake patches are not yet applied, and the bake of an image whose workflow patch is unapplied is not a release-step act.",
+      "Round 142 lists only the 10060 patch plus infra.yml plan. The check cannot run until the two machines exist, which needs $3,275/month of dev spend (decision 33.148) and image bakes."
+     ],
+     "build_work": [
+      "Rebase wave1204-B28-ledgerd-deploy-image-protected.patch so its dev terraform.tfvars hunk (context at line 369) applies after B80 ledgerd-protected in the documented order. Add a release_step_patches test that applies the whole 10060 chain in the stated order via apply --check.",
+      "Make the documented chain applyable end to end, or reorder the register to the order that works, and re-run the chain test.",
+      "Reword the row so it states that the forbidden-path read needs the broker and ledger machines. connectivity-probes.sh with REQUIRE_FORBIDDEN=1 is only a post-deploy check once those exist. Do not call the row deploy-ready on the 10060 patch alone.",
+      "Add a stub-gcloud test where a machine exists, its governed -to-internet test reads UNREACHABLE, and the script passes. Check the machine test's labels.expect and the name prefix qip-<env>- against what modules/connectivity-tests really emits (the evidence label is absent for governed tests), so the script's filter finds them."
+     ],
+     "release_step_acts": [
+      "apply 10060 tfvars patch",
+      "infra.yml plan/apply dev",
+      "broker/ledgerd patches, bakes and boot_image writes (only once the chain applies)"
+     ],
+     "tests_to_run": [
+      "release_step_patches chain apply test",
+      "post_deploy_scripts"
+     ]
+    },
+    {
+     "id": "R12-GCP-8036",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Three patches apply at HEAD: wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch, wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch, and node-enable-newyork-1-protected.patch.",
+      "The node's push has no credential on any committed configuration. qip-telemetry-drain/src/lib.rs:~100-118 sends an Authorization header only if QIP_OPENOBSERVE_AUTHORIZATION (or _FILE) is set. The guard patch writes only QIP_OPENOBSERVE_URL and _ORG into node.env. Nothing in infrastructure writes a credential file (grep OPENOBSERVE_AUTHORIZATION in infrastructure is empty). The apps patch header line 27 says the credential 'reaches the node as a file' but no producer exists.",
+      "OpenObserve is created with ZO_ROOT_USER_EMAIL/PASSWORD secret_env (infrastructure/terraform/catalogue.tf:1055-1060), so ingest needs auth. Cloud Run ingress is INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER with 'no such load balancer exists yet' and no invoker (infrastructure/gitops/envs/dev/openobserve.yaml:27-38; ADR 0033 posture). The envoy collector listener (infrastructure/egress/envoy.yaml:564-599) routes to the run.app host and attaches no identity token. The node push cannot reach a service that 'answers nobody'.",
+      "scripts/post-deploy/node-metrics-arrive.sh requires OPENOBSERVE_URL to be an https run.app address (line ~34). It sends 'Authorization: Bearer <gcloud identity token>' to /api/<org>/_search (lines ~38-44). That URL is refused by the internal-LB ingress. Even if reached, OpenObserve's root-user auth would not accept a Google ID token as Basic auth, and the single Authorization header cannot carry both the IAM token and OpenObserve credentials. The check cannot pass or give a meaningful UNMEASURED on the committed deployed config.",
+      "Round 142 names the org 'default' as a root literal (main.tf in the guard patch). The module test metrics-push.tftest.hcl checks only the rendered startup script, not that points arrive.",
+      "The OpenObserve ingest path is documented in lib.rs:~44-47 as 'not confirmed against a live OpenObserve instance'. The stream name qip_edge_work_passes_total is an unproven assumption."
+     ],
+     "build_work": [
+      "Design and commit the node-to-collector auth path, then write a patch. Either a Cloud Run invoker plus identity-token attachment on the envoy collector listener, with the OpenObserve Basic credential carried separately, or a front door for the internal-LB ingress. The node needs a committed producer for QIP_OPENOBSERVE_AUTHORIZATION_FILE: a Secret Manager fetch in modules/execution-node/templates/startup.sh.tftpl plus the secret and a module test.",
+      "Rework scripts/post-deploy/node-metrics-arrive.sh to use a reachable route, for example through the IAP or internal path, and the OpenObserve credential. Test it against a stub that returns the real OpenObserve response shape (hits[].points), including a 401 and a 403 case.",
+      "Add a qip-acceptance test that, for the committed dev config with the patches applied, asserts every variable the node's push reads (URL, ORG, AUTHORIZATION_FILE) has a writer in the node template.",
+      "Confirm the stream name that OTLP metric ingestion creates in OpenObserve (qip_edge_work_passes_total) and the org literal 'default', and record how that is verified in the row."
+     ],
+     "release_step_acts": [
+      "node-enable patch",
+      "apps patch (33.333)",
+      "guard patch",
+      "ADR 0121 amendment numbering (33.287)",
+      "infra.yml apply dev (only once the auth path is built)"
+     ],
+     "tests_to_run": [
+      "manifest_wiring the_otlp_exporter_*",
+      "metrics-push.tftest.hcl",
+      "post_deploy_scripts"
+     ]
+    }
+   ]
+  },
+  "callers:B130b-r104": {
+   "tree": "eec80598f",
+   "note": "Lane B130 and the orchestrator's rounds 142 to 144 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-GCP-8056",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch exists; git apply --check passes",
+      "patch ncc.tf/modules/ncc/variables.tf: star spokes refuse empty include+exclude, include wider than /16, 0.0.0.0/0 and /8; tests in modules/ncc/tests/hubs.tftest.hcl and tests/ncc.tftest.hcl",
+      "grep -rl 'ncc_star_spokes|ncc_latency_spokes' docs infrastructure scripts: only the patch and deploy brief; no tfvars in any environment or any lane patch names a spoke",
+      "lane note 'name spokes in tfvars' has no patch file; ADR 0711 d5 wants a reviewed plan showing hubs, spokes and filters, which cannot exist with both variables empty everywhere",
+      "patch root ncc.tftest.hcl tests a wide include only for the latency variable, not ncc_star_spokes; deleting the root star include-width validation is caught only by the module, so the root test does not pin it"
+     ],
+     "build_work": [
+      "Write protected patch docs/blueprint/lanes/<new>-ncc-spokes-tfvars-protected.patch setting ncc_star_spokes (center=engineering; edges=service,data) in infrastructure/environments/dev/terraform.tfvars, each with a real include_export /24 (or /16) taken from the VPC's subnets; check it with git apply --check after the NCC patch.",
+      "Add a root run in infrastructure/terraform/tests/ncc.tftest.hcl, 'a_wide_star_include_is_refused_through_the_root', expect_failures=[var.ncc_star_spokes] with 0.0.0.0/0 and 10.0.0.0/8; mutate the root validation to confirm it fires.",
+      "Add a plan test that a committed tfvars set (dev) plans the hubs with the filters on the spokes."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-GCP-8057",
+     "verdict": "REFUTED",
+     "evidence": [
+      "modules/network/main.tf:35-36 google_compute_network.vpc for_each local.networks: exactly one fabric VPC per environment (qip-<env>-fabric); module outputs fabric_network_id is one id",
+      "patch ncc.tf: ncc_networks.fabric = module.network.fabric_network_id; ncc_latency_spokes validation allows only network == \"fabric\", so every latency spoke resolves to the same VPC URI",
+      "the mesh therefore cannot hold two distinct spokes: a VPC joins a hub once, and a one-spoke mesh joins nothing; the module test uses two different fake URIs (reflex-us, reflex-eu) that no committed root can produce",
+      "deploy brief prices the mesh as 'one Fabric spoke per region' (2 spokes, $146) but the root has no per-region fabric network and no cross-project spoke input (modules/ncc takes one project_id)",
+      "/24-or-narrower export validation exists in both root and module (variables.tf), but nothing feeds it two networks",
+      "no tfvars or patch names a latency spoke; no post-deploy check for the hubs exists in scripts/post-deploy"
+     ],
+     "build_work": [
+      "Decide and build the second Fabric network input: either per-region fabric VPCs in modules/network (outputs per region) or a cross-project spoke input (project_id per spoke) in modules/ncc and root ncc.tf; today the mesh has one VPC.",
+      "Add a root plan test that two named latency spokes resolve to two distinct network URIs, and a module validation that refuses two spokes on one URI (test: duplicate_network_uri_is_refused).",
+      "Then write the tfvars patch naming the latency spokes with /24 prefixes, and a post-deploy check (gcloud network-connectivity spokes list) runnable on the deployed config."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-GCP-8058",
+     "verdict": "REFUTED",
+     "evidence": [
+      "patch modules/ncc/main.tf declares google_network_connectivity_hub.services preset_topology STAR; spokes carry group projects/.../groups/center|edge",
+      "modules/ncc/variables.tf refuses a star with no center spoke or no edge spoke (validation) and the test a_star_with_no_center_is_refused covers it",
+      "patch ncc.tf maps star spokes to service_network_id, data_vpc_id, engineering_vpc_id, which exist in modules/network/outputs.tf (lines 21, 66, 76)",
+      "cost: deploy-brief-2026-11-29.md lines 208-250 give the NCC prices, and owner-decisions-2026-12-10.md:4186 records 33.478, the $386 combined ceiling",
+      "ADR draft for the second region exists: docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md",
+      "no committed configuration names any star spoke (grep of docs, infrastructure, scripts finds only the patch and brief), and no patch file names them; wave1210-release-step.md item 5 lists 'name spokes' as an act without a file",
+      "center/edge groups are assumed auto-created by preset_topology STAR; nothing in the tree plans or verifies the groups, and no post-deploy check for the hub exists"
+     ],
+     "build_work": [
+      "Write the protected tfvars patch naming the center (engineering) and edge (service, data) spokes with include or exclude ranges, as a file under docs/blueprint/lanes/, passing git apply --check after the NCC patch.",
+      "Add a post-deploy script scripts/post-deploy/ncc-hubs.sh (gcloud network-connectivity hubs/spokes list, assert preset topology STAR and a center and an edge spoke) and list it in wave1210-release-step.md item 5.",
+      "Add the cost line (3 spokes $219 within the $386 ceiling, 33.478) to the release-step item so the subset named stays under the ceiling."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B135-r104": {
+   "tree": "eec80598f",
+   "note": "Lane B130 and the orchestrator's rounds 142 to 144 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Module gate exists: infrastructure/terraform/modules/event-fabric-broker/variables.tf:271-274 (peak*2 <= one journal MiB/s*1048576, count>0, peak>0), no broker-count factor. Root feeds it at infrastructure/terraform/fabric.tf:218, summed at fabric.tf:288-290 from streams.local.json, the same file the broker loads (fabric.tf:193).",
+      "Committed peak sum 1,638,400 B/s vs 73,400,320 limit at 140 MiB/s default (variables.tf:1831): good plan admitted. No environment declares event_fabric_broker today. Patch wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch passes git apply --check; wave1204-B28-R12-FABRIC-8076-quorum-protected.patch fails alone at dev terraform.tfvars:171 but is documented to follow B23 (release-step.md:109).",
+      "machine.tftest.hcl:615-700 covers 73400320 admit, 73400321 refuse, 0 refuse, 100,000,000 refuse at 1 and 3 brokers, 73,400,320 admit at 3.",
+      "Partitions by domain answer holds: service.rs:311-330 uses declaration.partitions.unwrap_or(default); qip-fabricd lib.rs:725 calls apply_catalogue; event_fabric_partitions.rs:104 mutates a non-P1 stream count.",
+      "GAP (mutation class 4): root aggregation is pinned only by substring `stream.peak_bytes_per_second` and the local name (fabric_partitions.rs:147-156). No root-level test exercises fabric_sustained_peak_bytes_per_second. Changing sum([...]) to max/min/one, or filtering streams, survives every test.",
+      "GAP (guard evasion): fabric_partitions.rs:134-146 pins one exact condition line plus one negative substring `1048576 * length(var.broker_internal_addresses)`. A broker-count factor in a second validation block, a local, or `length(...) * var.journal...` form evades the Rust guard; only tftest behaviour runs backstop it, and only for the peak/broker combos listed."
+     ],
+     "build_work": [
+      "Add an acceptance test in backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs that asserts fabric.tf's fabric_sustained_peak_bytes_per_second expression is exactly sum([for stream in ...streams : stream.peak_bytes_per_second]) with no filter, and mutation-verify sum->max and an added if-filter.",
+      "Better: add a root-level terraform test (infrastructure/terraform/tests/*.tftest.hcl) with a catalogue override or mock that proves the root passes the sum of all streams (a plan where one stream alone is under the limit but the sum is over is refused), and a plan with the committed catalogue and a declared broker admitted.",
+      "Harden the module guard in fabric_partitions.rs: parse every validation block of variable sustained_peak_bytes_per_second and journal_provisioned_throughput_mibps and refuse any mention of broker_internal_addresses other than the single `length(...) > 0` clause; add a tftest where a 3-broker plan at exactly 73,400,321 B/s is refused and 3-broker 73,400,320 admitted with a changed journal throughput (e.g. 280 MiB/s) to catch a count factor in a different position."
+     ],
+     "release_step_acts": [
+      "apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch then wave1204-B28-R12-FABRIC-8076-quorum-protected.patch (decision 33.121) and terraform apply, once the build work above lands"
+     ],
+     "tests_to_run": [
+      "terraform test in infrastructure/terraform/modules/event-fabric-broker",
+      "cargo test -p qip-acceptance --test fabric_partitions"
+     ]
+    }
+   ]
   }
  }
 }
