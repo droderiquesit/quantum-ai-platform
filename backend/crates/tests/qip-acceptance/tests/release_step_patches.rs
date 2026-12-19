@@ -8488,7 +8488,7 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
             .unwrap_or_else(|| panic!("the B131 section lacks `{needle}`"))
     };
     let order = [
-        at("A person creates the two Container Analysis notes"),
+        at("A person creates the three Container Analysis notes"),
         at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
         at("`infra.yml` `up`"),
         at("run `deploy.yml` on dev"),

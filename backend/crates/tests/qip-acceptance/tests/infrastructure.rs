@@ -19194,8 +19194,8 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
     }
     assert!(
         main.lines().any(|line| collapsed(line)
-            == "provenance_note_ids = var.provenance_notes_exist ? toset([\"qip-build-provenance\", \"qip-build-sbom\"]) : toset([])"),
-        "the notes the grants cover are no longer exactly qip-build-provenance and qip-build-sbom, or the flag no longer gates them"
+            == "provenance_note_ids = var.provenance_notes_exist ? toset([\"qip-build-provenance\", \"qip-build-sbom\", \"qip-build-scan\"]) : toset([])"),
+        "the notes the grants cover are no longer exactly qip-build-provenance, qip-build-sbom and qip-build-scan, or the flag no longer gates them"
     );
     let variables = without_comments(&read(
         "infrastructure/terraform/modules/binaryauthorization/variables.tf",
@@ -19275,10 +19275,14 @@ fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their
         .collect();
     assert_eq!(
         ids,
-        vec!["qip-build-provenance", "qip-build-sbom"],
-        "premise: the two note ids were read from the Terraform"
+        vec!["qip-build-provenance", "qip-build-sbom", "qip-build-scan"],
+        "premise: the three note ids were read from the Terraform"
     );
-    for (id, kind) in [(ids[0], "BUILD"), (ids[1], "SBOM_REFERENCE")] {
+    for (id, kind) in [
+        (ids[0], "BUILD"),
+        (ids[1], "SBOM_REFERENCE"),
+        (ids[2], "DSSE_ATTESTATION"),
+    ] {
         assert!(
             runbook.contains(&format!("| `{id}` | `{kind}` |")),
             "the runbook's table does not give {id} the kind {kind}"
@@ -19315,7 +19319,7 @@ fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their
             .unwrap_or_else(|| panic!("the release-order section lacks `{needle}`"))
     };
     let order = [
-        at("**Create the two notes**"),
+        at("**Create the three notes**"),
         at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
         at("**`infra.yml` `up`**"),
         at("**`deploy.yml`**"),

@@ -1746,9 +1746,10 @@ fails if one is missing here.
    (decision 33.204), so the standing-URL patch lane B131 wrote is retired and
    not applied.
 5. The provenance act, in this order. Each step needs the one before it:
-   1. A person creates the two Container Analysis notes in the build (dev)
+   1. A person creates the three Container Analysis notes in the build (dev)
       project, following `docs/ops/provenance-notes.md`: `qip-build-provenance`
-      (kind `BUILD`) and `qip-build-sbom` (kind `SBOM_REFERENCE`), by running
+      (kind `BUILD`), `qip-build-sbom` (kind `SBOM_REFERENCE`) and
+      `qip-build-scan` (kind `DSSE_ATTESTATION`, the Trivy scan result), by running
       `scripts/create-provenance-notes.sh <the build project's id>` with their
       own identity. It creates each note from the committed files in
       `infrastructure/provenance/notes/` when absent, leaves an existing one
@@ -1760,7 +1761,11 @@ fails if one is missing here.
    3. `infra.yml` `up`, with its plan shown first and applied by a person.
    4. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch`
       (already on the workflow sequence above) and run `deploy.yml` on dev.
-      The post-deploy check is `.github/provenance/verify-attached.sh`.
+      The post-deploy checks (R12-CICD-10088, R12-CICD-9108), run by a person
+      after that deploy and not by any lane: `.github/provenance/verify-attached.sh`
+      for each pushed digest, and the row's own close,
+      `gcloud artifacts docker images describe <image>@<digest> --show-sbom-references`,
+      whose output must list the SBOM reference the step attached.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

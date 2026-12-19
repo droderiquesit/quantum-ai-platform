@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # create-provenance-notes.sh PROJECT
 #
-# Creates, once, the two Container Analysis notes the deploy pipeline attaches
-# build provenance and an SBOM reference to (R12-CICD-10088, decisions 33.384
+# Creates, once, the three Container Analysis notes the deploy pipeline attaches
+# build provenance, an SBOM reference and the image scan result to
+# (R12-CICD-10088, R12-CICD-9108, decisions 33.384
 # and 33.409), from the committed note files in infrastructure/provenance/notes/.
 # A PERSON runs this, with their own identity, in the build project: the
 # pipeline's account holds no right to create a note, on purpose. The provider
@@ -34,8 +35,9 @@ expected_kind() {
   case "$1" in
     qip-build-provenance) echo BUILD ;;
     qip-build-sbom) echo SBOM_REFERENCE ;;
+    qip-build-scan) echo DSSE_ATTESTATION ;;
     *)
-      echo "no kind is known for the note file '$1'; only qip-build-provenance and qip-build-sbom are created." >&2
+      echo "no kind is known for the note file '$1'; only qip-build-provenance, qip-build-sbom and qip-build-scan are created." >&2
       exit 2
       ;;
   esac
@@ -65,8 +67,8 @@ for file in "$notes_dir"/*.json; do
     exit 1
   fi
 done
-if [ "$found" -ne 2 ]; then
-  echo "expected the two note files in $notes_dir, found $found." >&2
+if [ "$found" -ne 3 ]; then
+  echo "expected the three note files in $notes_dir, found $found." >&2
   exit 1
 fi
-echo "both notes exist with their kinds."
+echo "all three notes exist with their kinds."
