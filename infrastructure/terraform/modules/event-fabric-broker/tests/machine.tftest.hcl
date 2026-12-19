@@ -22,6 +22,7 @@ variables {
   broker_internal_addresses = ["10.0.20.10"]
   network_tags              = ["qip-dev-tz-control-fabric"]
   qip_events_config         = "{}"
+  partitions                = 1
   qip_fabricd_config        = "{}"
   deployment                = "dev"
   google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
@@ -525,4 +526,25 @@ run "a_disabled_module_plans_no_reservation" {
     condition     = length(google_compute_reservation.event_fabric_broker) == 0
     error_message = "a disabled fabric reserves capacity for no machine"
   }
+}
+
+# R12-FABRIC-9182: qip-fabricd requires QIP_EVENT_FABRIC_PARTITIONS and refuses
+# to start without it; the template wrote none until 2026-12-19.
+run "the_broker_is_told_how_many_partitions_each_stream_has" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=1\n")
+    error_message = "The broker's environment file does not state its partition count, so qip-fabricd refuses to start."
+  }
+}
+
+run "zero_partitions_are_refused" {
+  command = plan
+
+  variables {
+    partitions = 0
+  }
+
+  expect_failures = [var.partitions]
 }

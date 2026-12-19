@@ -20,6 +20,7 @@ variables {
   managed_zone              = "projects/test-project/managedZones/event-fabric-internal"
   broker_internal_addresses = ["10.0.1.10"]
   qip_events_config         = "base64encodedconfig"
+  partitions                = 1
   qip_fabricd_config        = "base64encodedconfig"
   deployment                = "dev"
   google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"

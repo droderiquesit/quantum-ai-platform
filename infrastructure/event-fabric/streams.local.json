@@ -2,6 +2,7 @@
   "streams": [
     {
       "name": "control.local",
+      "partitions": 1,
       "qos_class": "p0_control",
       "partition_key": "cell",
       "ordering": "per_partition",
@@ -25,6 +26,7 @@
     },
     {
       "name": "reflex-outcomes.local",
+      "partitions": 1,
       "qos_class": "p1_outcomes",
       "partition_key": "cell",
       "ordering": "per_partition",
@@ -49,6 +51,7 @@
     },
     {
       "name": "reflex-journal.local",
+      "partitions": 1,
       "qos_class": "p2_market_journal",
       "partition_key": "cell",
       "ordering": "per_partition",
@@ -74,6 +77,7 @@
     },
     {
       "name": "telemetry.local",
+      "partitions": 1,
       "qos_class": "p4_telemetry",
       "partition_key": "cell",
       "ordering": "per_partition",
