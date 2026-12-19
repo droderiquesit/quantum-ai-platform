@@ -20,6 +20,16 @@
 #     with no row behind it is a record the cluster told a producer was
 #     durable and that the lease's log does not hold.
 #
+# The producer. Nothing in the window is produced by this script; the only
+# committed dev producer that feeds the quorum is `qip-edge-node` on the
+# execution node (newyork-1), whose startup template sets QIP_FABRIC_URL to the
+# brokers' name (execution-node/templates/startup.sh.tftpl) and which appends
+# the cell's outcomes and ticks on every pass. No Cloud Run service sets a
+# fabric URL today. So the check can pass only after the node patches are
+# applied, `execution_nodes_enabled` is flipped and the node runs passes
+# (QIP_VENUE_FEED=simulated); before that it fails, by design, with "the leader
+# acknowledged nothing", and that failure is the truth about the deployment.
+#
 # Every metric and table name below is one qip-fabricd records or writes;
 # qip-acceptance's post_deploy_scripts suite reads this file and fails if a
 # name here is not one the binary uses.
@@ -32,9 +42,11 @@
 #   scripts/post-deploy/fabric-quorum.sh
 #
 # HEALTH_ADDR is QIP_EVENT_FABRIC_HEALTH_LISTEN as the broker's environment
-# file sets it. It has no default here because, as of 2026-12-18, the
-# broker's startup template does not write that variable and qip-fabricd
-# requires it: the check will not guess a port the binary was never told.
+# file sets it. Since lane B133 the broker's startup template writes it
+# (127.0.0.1:<health_port>, module default 9201) and an Ops Agent Prometheus
+# receiver scrapes the same port, so this check reads the series the
+# deployment also collects. It has no default here: the check will not guess
+# a port the binary was never told.
 #
 # Exit status: 0 when the invariant held, 1 on the first failure (named).
 set -euo pipefail

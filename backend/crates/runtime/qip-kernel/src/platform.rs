@@ -1062,6 +1062,13 @@ pub struct Platform {
     /// so it names own capital as the source of a planned placement and
     /// counts no financing source, saying why.
     treasury: crate::treasury::Treasury,
+    /// What the treasury could not source in the last pre-positioning plan:
+    /// the capital coordinator's funding claim (R12-CAPITAL-9047). `None`
+    /// until a plan has been funded.
+    unfunded_requirement: Option<Decimal>,
+    /// What the last cross-margin read says the called venues need posted:
+    /// the coordinator's collateral claim. `None` until the book was read.
+    collateral_shortfall: Option<Decimal>,
     /// What the event log's first record says about the universe this
     /// platform was assembled from. Kept so the overview can say it without
     /// decoding the log; the log is the record.
@@ -1622,6 +1629,20 @@ pub struct Platform {
     /// observed (R12-CAPITAL-4087). `None` until a reading arrives; see
     /// [`Self::observe_ledger_obligations`].
     ledger_obligations: Option<qip_capital::LedgerObligations>,
+    /// Where the reading above came from (R12-LEDGER-8138). `None` until one
+    /// is held; a reading taken through [`Platform::observe_ledger_obligations`]
+    /// directly is tagged [`LedgerReadingSource::Untagged`], which says no
+    /// chain position was checked.
+    ledger_obligations_source: Option<LedgerReadingSource>,
+    /// The central treasury's own-capital balance, as `qip-ledgerd` last
+    /// read it and only at or past the last acknowledged ship (R12-CAPITAL-1098,
+    /// decision 33.33). `None` until [`Platform::observe_central_treasury_balance`]
+    /// takes one; a grant funded while this is `None` has no balance to name.
+    central_treasury_reading: Option<CentralTreasuryReading>,
+    /// Whether a capital grant must name its source from the reading above
+    /// before the ledger is asked to fund it. Armed once by
+    /// [`Platform::require_funded_grants`] and never disarmed.
+    funded_grants_required: bool,
     /// Desk sale proceeds the venue's settlement calendar has not yet made
     /// usable (R12-CAPITAL-4087). See [`UnsettledSale`].
     unsettled_sales: Vec<UnsettledSale>,
@@ -1966,6 +1987,29 @@ impl CellFillsQueued {
 /// source literal, so the label has exactly one value for this refusal.
 const WALLET_HALT_CONTROL: &str = "wallet-halt";
 
+/// Where the held ledger reading came from (R12-LEDGER-8138).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LedgerReadingSource {
+    /// Taken through [`Platform::observe_ledger_reading`]: `qip-ledgerd`'s
+    /// reading, accepted only at or past the last acknowledged ship.
+    QipLedgerd,
+    /// Taken through [`Platform::observe_ledger_obligations`] directly: no
+    /// chain position was compared.
+    Untagged,
+}
+
+/// The central treasury's own capital as `qip-ledgerd` read it (R12-CAPITAL-1098).
+///
+/// A balance is spent as grants are funded from it, so the figure held is what
+/// remains unspoken for since the reading was taken, never a restatement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CentralTreasuryReading {
+    /// What the treasury could still fund.
+    pub available: Decimal,
+    /// The instant the ledger stated the balance.
+    pub as_of: Timestamp,
+}
+
 /// The control name a short refused for want of a borrow is journaled under.
 const BORROW_CONTROL: &str = "borrow-availability";
 
@@ -2253,6 +2297,9 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// The producer on every redemption-notice record (ADR 0159 decision 9), told
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
+
+/// The producer on every operator-nonce record (ADR 0120 decision 6).
+const OPERATOR_NONCE_ORIGIN: &str = "kernel/operator-nonce";
 
 /// The producer on every funding-authorisation record (R12-LEDGER-5010),
 /// told apart from the other records that share [`Topic::ComplianceEvaluated`].
@@ -5762,6 +5809,26 @@ impl EventBody for RedemptionNoticeEntry {
     const SCHEMA_VERSION: u32 = 1;
 }
 
+/// A challenge nonce an operator's attested act spent (ADR 0120 decision 6).
+/// Journalled before the act it authorises runs, so a restart reads the spent
+/// set back from the log and refuses the same challenge a second time: the
+/// verifier keeps the set in memory, and a replay inside a challenge's
+/// 120-second life would otherwise be accepted by a process that restarted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperatorNonceSpentEntry {
+    /// The 16-byte nonce, hex.
+    pub nonce: String,
+    /// The enrolled person whose assertion spent it.
+    pub subject: String,
+}
+
+impl EventBody for OperatorNonceSpentEntry {
+    /// A decision about who may act, in the Decide group the log never
+    /// evicts; told apart from its neighbours by [`OPERATOR_NONCE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
 /// An operator's authorisation to put a user's mandate capital to work at a
 /// strategy (R12-LEDGER-5010). Journalled before [`Platform::fund_user`] runs,
 /// so a funding that the books took has a named person in the log beside it,
@@ -7189,6 +7256,7 @@ impl Platform {
         // listed from this instant: the earliest this process can say it
         // knew the name. A listing date the catalogue does not carry is not
         // invented here.
+        let authority = Self::authority_bounds_for(&universe)?;
         let mut universe_history = UniverseHistory::new();
         for object in universe.iter() {
             universe_history.list(object.object_id.clone(), object.symbol.clone(), now)?;
@@ -7378,6 +7446,11 @@ impl Platform {
             config.central.clone(),
         )?;
         central.attach_metrics(Arc::clone(&telemetry.metrics));
+        // R12-GOV-6120 (ADR 0155 section 6, step one): the issuer states the
+        // authority block in every grant it signs, before any cell is armed
+        // to require one. An empty universe states none rather than an
+        // empty class list, which `AuthorityBounds::new` refuses by design.
+        central.set_authority_bounds(authority);
 
         // The finder is configured for the usage the platform actually intends.
         // `Usage::Trade` is the strictest of the four, so a source registered
@@ -7696,6 +7769,8 @@ impl Platform {
             commodity_curves,
             financing,
             treasury: crate::treasury::Treasury::undeclared(CENTRAL_TREASURY, HOME_REGION),
+            unfunded_requirement: None,
+            collateral_shortfall: None,
             universe_assembled,
             universe_history,
             inherited_through,
@@ -7756,6 +7831,9 @@ impl Platform {
             governor: crate::survival::SurvivalGovernor::default(),
             apply_joint_tail_reserve: false,
             ledger_obligations: None,
+            ledger_obligations_source: None,
+            central_treasury_reading: None,
+            funded_grants_required: false,
             unsettled_sales: Vec::new(),
             chain_settlement: BTreeMap::new(),
             chain_bridge_fees: Decimal::ZERO,
@@ -8568,6 +8646,39 @@ impl Platform {
         (summary, problems)
     }
 
+    /// The authority block the issuer states in every grant (R12-GOV-6120,
+    /// ADR 0155 sections B and 6). Leverage is the exposure terms' own
+    /// default, so the two claims about one ratio are one figure; product
+    /// classes are the asset classes of the instruments the universe lists,
+    /// spelled `AssetClass::as_str`; regulated functions are the execution
+    /// modes a paper cell derives (`Cell::send` derives order taking and
+    /// routing only), so a grant never authorises a function the paper
+    /// simulator cannot perform. `None` for an empty universe: no class is
+    /// not a class.
+    pub fn authority_bounds_for(
+        universe: &Universe,
+    ) -> Result<Option<qip_contracts::capital::AuthorityBounds>> {
+        let classes: std::collections::BTreeSet<String> = universe
+            .iter()
+            .map(|object| object.instrument_type.asset_class().as_str().to_string())
+            .collect();
+        if classes.is_empty() {
+            return Ok(None);
+        }
+        let functions = [
+            qip_execution_engine::modes::ExecutionMode::OrderTaking,
+            qip_execution_engine::modes::ExecutionMode::Routing,
+        ]
+        .map(|mode| mode.as_str().to_string())
+        .to_vec();
+        qip_contracts::capital::AuthorityBounds::new(
+            qip_capital::envelope::ExposureTerms::default().max_leverage,
+            classes.into_iter().collect(),
+            functions,
+        )
+        .map(Some)
+    }
+
     /// Produce one cell's cycle whitelist and journal what was produced.
     ///
     /// The plane derives the whitelist (`CentralPlane::cycle_whitelist_for`);
@@ -8619,6 +8730,26 @@ impl Platform {
             );
         }
         let drawdown = self.drawdown();
+        // The treasury's declared floor is the coordinator's liquidity claim
+        // on the shares (R12-CAPITAL-9047). Read here, from the one books the
+        // platform holds, on every decision, so a floor the owner changes
+        // reaches the next manifest and an undeclared one claims nothing.
+        // A floor the plane refuses withholds every cell rather than ship
+        // shares the coordinator could not settle against.
+        let stated = self
+            .central
+            .set_reserve_floor(self.treasury.reserve_floor())
+            .and_then(|()| {
+                self.central
+                    .set_funding_requirement(self.unfunded_requirement)
+            })
+            .and_then(|()| {
+                self.central
+                    .set_collateral_shortfall(self.collateral_shortfall)
+            });
+        if let Err(refusal) = stated {
+            return GrantManifests::decide(cells, Err(refusal));
+        }
         self.central
             .grant_manifests(cells, membership, drawdown, now)
     }
@@ -9361,6 +9492,49 @@ impl Platform {
                 book.cash(currency)
                     .is_some_and(|cash| cash.settled().is_positive())
             })
+    }
+
+    /// Journal that `subject`'s assertion spent the challenge `nonce`, before
+    /// the act it authorises runs. A journal that will not take the record
+    /// refuses, and the act does not happen: an unrecorded spend is a replay
+    /// the next restart would allow.
+    pub fn record_operator_nonce_spent(
+        &mut self,
+        nonce: [u8; 16],
+        subject: &str,
+        now: Timestamp,
+    ) -> Result<()> {
+        self.journal_record(
+            OperatorNonceSpentEntry {
+                nonce: qip_core::hash::to_hex(&nonce),
+                subject: subject.to_string(),
+            },
+            OPERATOR_NONCE_ORIGIN,
+            now,
+        )
+    }
+
+    /// Every challenge nonce an attested act has spent, read back from the
+    /// event log: what a restarted process hands the verifier before it
+    /// serves anything. A record that does not decode stops the read rather
+    /// than leaving a nonce unspent.
+    pub fn spent_operator_nonces(&self) -> Result<Vec<[u8; 16]>> {
+        let mut spent = Vec::new();
+        for event in self.event_log.events().filter(|event| {
+            event.topic == OperatorNonceSpentEntry::TOPIC
+                && event.lineage.producer == OPERATOR_NONCE_ORIGIN
+        }) {
+            let entry = StreamEnvelope::from_frame(event)
+                .and_then(|envelope| envelope.decode::<OperatorNonceSpentEntry>())?
+                .body;
+            let bytes = qip_core::hash::from_hex(&entry.nonce)
+                .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
+                .ok_or_else(|| {
+                    Error::schema("an operator-nonce record holds a nonce that is not 16 hex bytes")
+                })?;
+            spent.push(bytes);
+        }
+        Ok(spent)
     }
 
     /// [`Self::fund_user`] on an operator's authority: the funding path a
@@ -14615,8 +14789,178 @@ impl Platform {
             )));
         }
         self.ledger_obligations = Some(obligations);
+        // Through this seam alone no chain position was checked; the checked
+        // path overwrites the tag after this returns.
+        self.ledger_obligations_source = Some(LedgerReadingSource::Untagged);
         self.reseed_survival_ceiling(self.context.now());
         Ok(())
+    }
+
+    /// The lag rule (R12-LEDGER-8138, decision 33.33), in one place: a ledger
+    /// reading of any kind is taken only once the ledger has applied the desk
+    /// chain through the last acknowledged ship. `what` names the reading in
+    /// the refusal. Two copies of this rule would drift, so every ledger
+    /// reading the kernel accepts asks here.
+    fn require_ledger_caught_up(
+        &self,
+        applied_desk_position: Option<u64>,
+        what: &str,
+    ) -> Result<()> {
+        if let Some(acknowledged) = self.desk_ledger.acknowledged_through() {
+            match applied_desk_position {
+                Some(applied) if applied >= acknowledged => {}
+                Some(applied) => {
+                    return Err(Error::denied(format!(
+                        "the {what} has applied the desk chain through position \
+                         {applied}, behind the last acknowledged ship at {acknowledged}; its \
+                         figures omit fills the desk has already booked, so it is not read"
+                    )));
+                }
+                None => {
+                    return Err(Error::denied(format!(
+                        "the {what} names no applied desk-chain position and the ship \
+                         through {acknowledged} is acknowledged; a reading that cannot say it \
+                         is caught up is not read"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Arm funded grants (R12-CAPITAL-1098, decision 33.33): from here a
+    /// capital grant is funded only from a central-treasury balance the ledger
+    /// reported, and a grant with no reading, or more than the reading holds,
+    /// is refused as unfunded financing. One way: nothing disarms it.
+    pub fn require_funded_grants(&mut self) {
+        self.funded_grants_required = true;
+    }
+
+    /// Take the central treasury's own-capital balance `qip-ledgerd` read, under
+    /// the lag rule and refusing a negative figure or one older than the
+    /// reading held (a stale balance would restore capital since granted).
+    pub fn observe_central_treasury_balance(
+        &mut self,
+        available: Decimal,
+        as_of: Timestamp,
+        applied_desk_position: Option<u64>,
+    ) -> Result<()> {
+        if available.is_negative() {
+            return Err(Error::invalid(format!(
+                "a central treasury balance of {available} is negative; the ledger refuses to \
+                 post one, so reconcile it before funding against it"
+            )));
+        }
+        if let Some(held) = &self.central_treasury_reading
+            && as_of < held.as_of
+        {
+            return Err(Error::invalid(format!(
+                "the central treasury balance as of {} is older than the one held as of {}; a \
+                 stale balance would restore capital already granted",
+                as_of.to_rfc3339(),
+                held.as_of.to_rfc3339()
+            )));
+        }
+        self.require_ledger_caught_up(applied_desk_position, "central treasury balance")?;
+        self.central_treasury_reading = Some(CentralTreasuryReading { available, as_of });
+        Ok(())
+    }
+
+    /// The central treasury balance held, if one was read.
+    pub fn central_treasury_balance(&self) -> Option<CentralTreasuryReading> {
+        self.central_treasury_reading
+    }
+
+    /// Name the source of a grant's capital, or refuse it as unfunded
+    /// financing (R12-CAPITAL-1098). Unarmed it asks nothing. Armed, it asks
+    /// the treasury to fund the grant from the held balance as the central
+    /// treasury's own capital, so every refusal the treasury makes stands, and
+    /// spends the balance by what was funded.
+    fn name_grant_source(
+        &mut self,
+        grant_id: &str,
+        strategy: &str,
+        region: &str,
+        amount: Decimal,
+    ) -> Result<()> {
+        use qip_treasury::funding::{
+            FundingRequirement, FundingSource, RequirementKind, SourceBalance,
+        };
+        if !self.funded_grants_required {
+            return Ok(());
+        }
+        let Some(reading) = self.central_treasury_reading else {
+            return Err(Error::denied(format!(
+                "capital grant {grant_id} is refused as unfunded financing: no central \
+                 treasury balance has been read from the ledger (ledger obligations: NOT \
+                 READ counts as zero financing, decision 33.33)"
+            )));
+        };
+        let requirement = FundingRequirement {
+            id: format!("grant:{grant_id}"),
+            kind: RequirementKind::Grant,
+            strategy: strategy.to_string(),
+            region: region.to_string(),
+            amount,
+        };
+        let balances = [SourceBalance {
+            source: FundingSource::OwnCapital {
+                book: CENTRAL_TREASURY.to_string(),
+            },
+            available: reading.available,
+        }];
+        let funding = self.fund_treasury(|treasury, route| {
+            treasury.fund(route, std::slice::from_ref(&requirement), &balances)
+        })?;
+        if let Some(refusal) = funding.plan.refused.first() {
+            return Err(Error::denied(format!(
+                "capital grant {grant_id} is refused as unfunded financing: {}",
+                refusal.reason
+            )));
+        }
+        let remaining = reading.available.checked_sub(amount).ok_or_else(|| {
+            Error::numeric(format!(
+                "the central treasury balance {} less grant {grant_id}'s {amount} overflows",
+                reading.available
+            ))
+        })?;
+        self.central_treasury_reading = Some(CentralTreasuryReading {
+            available: remaining,
+            as_of: reading.as_of,
+        });
+        Ok(())
+    }
+
+    /// Take a reading `qip-ledgerd` produced, **only if the ledger has
+    /// applied everything the desk has had acknowledged** (R12-LEDGER-8138,
+    /// decision 33.33's lag rule).
+    ///
+    /// A ledger that has not caught up to the last ship the fabric
+    /// acknowledged does not yet hold the fills the desk already booked, so
+    /// its obligations understate what is owed and a reading from it would
+    /// release capital against cash that is already spoken for. The reading
+    /// states the desk-chain position the ledger had applied when it was
+    /// taken (`applied_desk_position`); a position below
+    /// [`DeskLedgerFeed::acknowledged_through`], or a reading that states
+    /// none while a ship is acknowledged, is refused and the reading already
+    /// held stays. Nothing acknowledged yet means nothing to be behind.
+    ///
+    /// The reading is stored tagged with its source, so a reader can tell a
+    /// ledger-applied figure from a fixture's.
+    pub fn observe_ledger_reading(
+        &mut self,
+        obligations: qip_capital::LedgerObligations,
+        applied_desk_position: Option<u64>,
+    ) -> Result<()> {
+        self.require_ledger_caught_up(applied_desk_position, "ledger reading")?;
+        self.observe_ledger_obligations(obligations)?;
+        self.ledger_obligations_source = Some(LedgerReadingSource::QipLedgerd);
+        Ok(())
+    }
+
+    /// Where the held ledger reading came from, if one is held.
+    pub fn ledger_obligations_source(&self) -> Option<LedgerReadingSource> {
+        self.ledger_obligations_source
     }
 
     /// The ledger reading the survival waterfall withholds from, if any.
@@ -23007,6 +23351,9 @@ impl Platform {
         // response a tail world the book does not survive is required to
         // have (R12-RISK-4117..4124).
         capped.extend(sizing.narrowing());
+        // R12-RISK-4121: every world the book was judged against and its
+        // verdict, the ones it passed beside the ones it failed.
+        capped.extend(sizing.tail_verdicts());
         // `free` is the budget before the governor and the multipliers took
         // anything from it: the reference the leg quantities are reported
         // against, by the constructor in this same pass (ADR 0148 decision 5).
@@ -28023,6 +28370,7 @@ impl Platform {
         };
 
         self.record_obligation_demand(&review, now);
+        self.collateral_shortfall = Some(review.call_shortfall());
 
         let mut problems = Vec::new();
         // **Only a margin call is a problem. An unread account is a
@@ -31328,6 +31676,14 @@ impl Platform {
             .unwrap_or(UNKNOWN_REGION)
             .to_string();
         let grant = capital_grant_of(envelope, &issued.allocation().venue, region)?;
+        // Before the ledger is asked to fund it, the treasury names where the
+        // capital comes from (R12-CAPITAL-1098, decision 33.33).
+        self.name_grant_source(
+            &grant.grant_id,
+            envelope.strategy().as_str(),
+            &grant.region,
+            grant.amount,
+        )?;
         let chain = self.desk_ledger.chain().to_string();
         let sequence = self.capital_grant_operations + 1;
         let grant_id = grant.grant_id.clone();
@@ -34727,6 +35083,27 @@ impl Platform {
             .fund_treasury(|treasury, route| treasury.fund_plan(route, &plan, CENTRAL_TREASURY))
         {
             Ok(funding) => {
+                // What the treasury could not source is the coordinator's
+                // funding claim on the shipped shares (R12-CAPITAL-9047): the
+                // amounts of the moves it refused, by the requirement ids
+                // `fund_plan` gave them.
+                let refused: BTreeSet<&str> = funding
+                    .plan
+                    .refused
+                    .iter()
+                    .map(|refusal| refusal.requirement.as_str())
+                    .collect();
+                self.unfunded_requirement = Some(
+                    plan.moves
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| {
+                            refused.contains(
+                                format!("pre-position:{}:{index}", plan.at.as_nanos()).as_str(),
+                            )
+                        })
+                        .fold(Decimal::ZERO, |sum, (_, planned)| sum + planned.amount_base),
+                );
                 sentence.push_str(&format!("; {}", funding.describe()));
                 for refusal in &funding.plan.refused {
                     problems.push(format!(

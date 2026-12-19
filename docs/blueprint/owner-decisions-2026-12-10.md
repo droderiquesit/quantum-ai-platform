@@ -2457,3 +2457,685 @@ reviewer refused.
     Nothing is created or billed until the owner deploys.
 
   Review: none needed. It narrows a grant. Rows: R12-LEDGER-8141.
+
+- **33.363** A cell's funding and collateral claims are its pro-rata share
+  of the treasury's shortfalls, by named gross. This adopts lane B29's
+  first proposal for R12-CAPITAL-9047, as the tightening reading.
+  - Funding claim: the cell's share, by named gross, of the unfunded
+    requirement in `Treasury::fund_plan`.
+  - Collateral claim: the cell's share, by named gross, of the shortfall
+    `DomainCoverage::is_call` reports.
+  - Reserve floor: shared pro rata by named gross and truncated to a cent.
+    B29 built this part.
+  - Leaving both claims unclaimed, the status quo, lets every cell spend
+    capital the treasury has not funded. A pro-rata claim withholds it.
+  - `declare_treasury` gets a composition-root caller through a 33.333
+    patch. Until it has one, the floor is undeclared on every deployed
+    path, and the row stays partial.
+
+  Review: none needed. It withholds capital. Rows: R12-CAPITAL-9047.
+
+- **33.364** `l1-ledger-5014-chain-opened-wip.patch` is superseded and is not
+  applied. Neither `Filled` nor `SourceEvent` gains a `chain_opened` field.
+  This adopts lane B29's second proposal for R12-LEDGER-5014.
+  - `ChainOpened` already carries `order_id` and the signals.
+  - `ledger_lineage::walk_back` and `walk_forward` join on order id,
+    journal sequence and digest, including the `Settled` hop.
+  - ADR 0429's version move is not needed for this row.
+  - A deployed caller for the walk is a `qip-cli` patch under 33.333.
+
+  Review: none needed. It drops an unneeded schema change. Rows:
+  R12-LEDGER-5014.
+
+- **33.365** Book ownership follows ADR 0136 as written. This adopts lane
+  B29's third proposal for R12-EXEC-1067.
+  - A book belongs to the cell of the region that hosts its venue. A tie
+    goes to the lowest cell id in sorted order.
+  - Ownership moves only by handover, and the old owner's narrower set is
+    published first, so the two holdings gap and never overlap.
+  - A cell that loses a book on a fresh slot withdraws its resting orders.
+    The withdrawal is journaled under the `book_ownership` gate and closes
+    each order as a mass cancel, so it reads like a halt's.
+  - A fresh slot that omits a book refuses every order for that book,
+    reducing ones included.
+  - A stale or unproduced slot allows reduce-only orders, which is ADR
+    0136's rule.
+  - `qip-api`'s `pending_policy` producing the slot, and the node arming
+    the switch, are 33.333 patches.
+
+  Review: none needed. It applies an accepted ADR. Rows: R12-EXEC-1067.
+
+- **33.366** The edge node builds its instrument class map from
+  `data/datasets/universe.json` at assembly, through a loader the node owns.
+  This adopts lane B29's fourth proposal for R12-GOV-6120.
+  - An instrument absent from the dataset stays refused under the
+    `envelope_product` gate. It fails closed.
+  - The loader and the arming change `apps/qip-edge-node/src`, so they are
+    a 33.333 patch.
+
+  Review: none needed. An unknown instrument is refused. Rows:
+  R12-GOV-6120.
+
+- **33.367** The APAC prod execution node stays held until a residency review
+  names its region. This narrows 33.153 and adopts lane B132's first
+  proposal for R12-GCP-8035.
+  - 33.153 declared three shadow, simulated prod nodes: newyork-1, london-1
+    and tokyo-1 in asia-northeast1. The R12-GOV-10004 residency guard
+    refuses asia-northeast1. ADR 0393 decision 4 requires a residency
+    review before fabric or journal data leaves the US and EU set. 33.174
+    had already left tranche B, asia-northeast1, out of dev.
+  - Prod's tfvars patch declares newyork-1 and london-1 only.
+  - A node outside the US and EU set may be declared only after a
+    residency review ADR names the region. Any guard exception is scoped
+    to the `execution_nodes` keys that ADR names, and to nothing else.
+  - That review is a legal and regulatory judgement about where data may
+    sit. It is not written here, and no exception is granted. The row's
+    third region waits on it.
+
+  Review: none needed. It refuses a region the guard refuses. Rows:
+  R12-GCP-8035.
+
+- **33.368** Prod plans are read through mocked-provider tests until a prod
+  project exists. This adopts lane B132's second proposal.
+  - `prod-execution-regions.tftest.hcl` plans prod's execution nodes with
+    mocked providers and asserts the regions and their recorded rationale.
+  - A real `terraform plan` against prod needs a provisioned prod project.
+    That is outside this repository, and both workflows refuse prod. That
+    half of the check stays external.
+
+  Review: none needed. Rows: R12-GCP-8035.
+
+- **33.369** `qip-ledgerd`'s `/metrics` stays behind mTLS. A post-deploy
+  reader gets its own client certificate and no plaintext door. This
+  rejects lane B132's fourth proposal, a loopback-only plaintext metrics
+  port, as the less restrictive reading.
+  - A plaintext port, even on loopback, is a second way in that skips the
+    certificate check every other reader passes.
+  - The post-deploy driver reads `/metrics` with a client certificate. It
+    is issued from the ledger's CA and mounted as a file from Secret
+    Manager, like every other credential.
+  - Until that certificate and its mount are built, the ledger leg of
+    R12-COVERAGE-7184's ambient storm has no reader, and the row stays
+    partial.
+
+  Review: none needed. It keeps a control and refuses an easing. Rows:
+  R12-COVERAGE-7184.
+
+- **33.370** Lane B132's two ADR drafts are numbered 0759 and 0760. Both
+  are Proposed, for the owner. The orchestrator re-read `docs/adr/README.md`
+  and `origin/main` before claiming the numbers; the highest in either was
+  0758.
+  - ADR 0759 is
+    `wave1204-B132-adr-specialist-brain-decomposition.md`: the three central
+    brains over `qip-kernel` are the specialist-brain decomposition, and no
+    further service is split. Rows: R12-ARCH-9012, R12-ARCH-1001.
+  - ADR 0760 is `wave1204-B132-adr-prod-execution-regions.md`: production
+    declares two disabled shadow execution regions and holds the third,
+    amending ADR 0035 for prod only. Under 33.367 the third region waits on
+    a residency review. Rows: R12-GCP-8035.
+  - The lane drafts stay unchanged beside the new files, so each new ADR is
+    an added file. ADR 0035's own status line is not edited here. That edit
+    is the protected patch
+    `wave1204-B132-R12-GCP-8035-prod-regions-protected.patch`, applied at
+    release.
+
+  Review: none needed. Numbering an ADR records a proposal. It accepts
+  nothing and relaxes no control.
+
+
+- **33.371** The partition contexts that main requires are runtime, nodes
+  and core. This adopts lane B131's first proposal. It widens 33.61, which
+  named runtime and core.
+  - The branch-rules test reads the whole test matrix. A partition left out
+    of main-integrity.json would be a test job whose failure merges anyway.
+  - Requiring one more check tightens the gate and relaxes nothing.
+
+  Review: none needed. Rows: R12-CICD-9101.
+
+- **33.372** A person creates the `qip-build-provenance` Artifact Analysis
+  note once, by hand. The pipeline never creates it. This adopts lane
+  B131's second proposal.
+  - The CI identity gets the right to attach occurrences to that note and
+    no right to create notes.
+  - A pipeline that could create its own provenance note could also create
+    a second one that a reader mistakes for the first.
+
+  Review: none needed. It withholds a right rather than granting one.
+  Rows: R12-CICD-10088.
+
+- **33.373** Lane B131's ADR draft
+  `wave1204-B131-adr-secondary-registry-ceiling.md` is numbered ADR 0761,
+  Proposed, for the owner. This adopts B131's third proposal as the ADR's
+  text.
+  - A breach of the USD 10 monthly ceiling on dev's secondary registry
+    replica turns the replica off. A reviewed diff sets its line to null.
+  - The repository and its key are kept, so turning the replica back on
+    is a diff, not a rebuild.
+  - The orchestrator re-read `docs/adr/README.md` and `origin/main` before
+    claiming 0761.
+
+  Review: none needed. Numbering records a proposal and accepts nothing.
+  Rows: R12-CICD-10046.
+
+
+- **33.374** The operator challenge journals the **spent** nonce, not the
+  issued one. This adopts lane B25's departure.
+  - Replay is a question about a challenge already spent. The challenge's
+    MAC already proves it was issued, so journalling issuance adds a record
+    and no protection.
+  - A restarted API rebuilds its spent set from the log. The same assertion
+    is refused after a restart: `an_assertion_that_acted_is_refused_when_replayed_after_a_restart`
+    shows 200 once, then 403 "already used".
+
+  Review: none needed. Rows: R12-GOV-6125, R12-RISK-4112, R12-RISK-4114,
+  R12-RISK-4115.
+
+- **33.375** `QIP_OPERATOR_CHALLENGE_KEY` stays in `manifest_wiring.rs`'s
+  READ_BUT_NOT_SET list while `operator_presence_enabled` is off in every
+  environment. This adopts lane B25's second departure.
+  - The scan cannot see a mount behind a conditional. The rendered
+    manifests carry none while the switch is off, so the entry states the
+    truth.
+  - The change that flips `operator_presence_enabled` for any environment
+    removes the entry in the same diff. After the flip, the scan must find
+    the mount, or the flip fails its own test.
+
+  Review: none needed. It names the condition under which an exception
+  ends. Rows: R12-GOV-6125, R12-RISK-4112, R12-RISK-4114, R12-RISK-4115.
+
+- **33.376** Decision 33.121 defers the backup schedule, so ADR 0684
+  stands as written. No draft supersedes ADR 0035 or ADR 0684. This adopts
+  lane B133's first proposal.
+  - A superseding ADR would decide a schedule that 33.121 deliberately left
+    open.
+
+  Review: none needed. It writes nothing and accepts nothing.
+
+- **33.377** A source manifest that the platform cannot persist stops
+  ingestion of that source. A manifest revision is counted and is not
+  fatal. The manifest registry shares the ledger's Spanner instance. This
+  adopts lane B133's second proposal.
+  - A source whose licensing record cannot be written would be read with
+    no record of the terms it was read under. Stopping is the fail-closed
+    answer.
+  - A second Spanner instance would add a bill and a backup schedule for
+    one small table.
+
+  Review: none needed. It tightens the ingestion gate. Rows: R12-DATA-8014.
+
+- **33.378** The ledger's metrics are served on a loopback-only plaintext
+  `/metrics` listener and scraped by the Ops Agent on the same machine.
+  This adopts lane B133's third proposal.
+  - It is the execution node's pattern. Nothing off the machine can reach
+    the listener.
+
+  Review: none needed. Rows: R12-OBS-9162.
+
+- **33.379** The release-standing check authenticates with the existing
+  Monitor bearer credential. No new credential scheme is added. This
+  adopts lane B133's fourth proposal.
+  - A second scheme for one read-only check would be a second secret to
+    rotate and audit.
+
+  Review: none needed. Rows: R12-OBS-9156.
+
+- **33.380** Until a decision satisfies `arch_001`, `qip-deepbrain`
+  verifies reflex packages at start-up and hands none to a cell. This
+  adopts lane B133's fifth proposal.
+  - Verification without delivery proves the publish path. It gives a cell
+    nothing that the independence guard has not admitted.
+
+  Review: none needed. It withholds delivery. Rows: R12-REASON-7203.
+
+- **33.381** The AIOps ingestion check's STRICT mode stays off. This
+  adopts lane B133's sixth proposal.
+  - `qip-edge-node` emits no model-health series. STRICT mode would fail
+    on a series that nothing is meant to send.
+  - STRICT mode is turned on in the change that adds the edge-node feed.
+
+  Review: none needed. Rows: R12-OBS-7115.
+
+- **33.382** The `storage_target` hunk belongs to R12-FABRIC-10156, not
+  R12-DATA-8127. This adopts lane B133's seventh proposal.
+  - It moves one hunk between two rows. No grade changes on its account.
+
+  Review: none needed. Rows: R12-DATA-8127, R12-FABRIC-10156.
+
+- **33.383** `qip-api` runs as a single instance (minimum and maximum one)
+  only in an environment whose execution nodes are enabled. This adopts
+  lane B130's proposal.
+  - The keyed mesh spine serves every cell from one `qip-api` process. A
+    second instance would split the cells' sessions between processes.
+  - No environment enables execution nodes today, so no service scales
+    differently on this decision's account.
+  - A singleton in all four environments would be a cost decision for the
+    owner. It is not taken here.
+
+  Review: none needed. It changes nothing that is deployed.
+  Rows: R12-FABRIC-10077.
+
+- **33.384** Decision 33.372 stands. The CI identity creates no
+  Artifact Analysis note, including the SBOM's. This settles the choice
+  reader round 77 put to the owner on R12-CICD-10088.
+  - A person creates each note the provenance step attaches to once, by
+    hand. That covers `qip-build-provenance` and any note an SBOM
+    occurrence needs.
+  - The CI account gets note-scoped attach rights on those notes, plus
+    the occurrence rights the attach and verify scripts use. Every right
+    is named in Terraform and pinned by a test.
+  - If `gcloud artifacts sbom load` needs a right to create notes, the
+    step does not use it. The SBOM goes up as an occurrence on the
+    person-created note, through a call whose permissions are documented.
+  - Image, note and occurrences live in the build project. The step reads
+    the build project, not the target project.
+
+  Review: none needed. It withholds a right and names every grant.
+  Rows: R12-CICD-10088.
+
+- **33.385** A capital grant never takes an unmeasured distribution as
+  calm. This settles the choice reader round 77 put to the owner on
+  R12-RISK-4114.
+  - Where the process that issues a grant holds no distribution reading,
+    it narrows the grant at `OOD_FLOOR` and records that the shift was
+    unmeasured. It does not issue the calm figure.
+  - The reading reaches `qip-api` by one of the two routes the reader
+    named. Either a committed price input feeds qip-api's own cycle, or
+    the brains' reading travels over a link that already exists. The lane
+    picks the one that adds less surface, and adds no new link.
+  - A test fails if qip-api's committed configuration would issue a
+    grant from an empty price history at the calm figure.
+
+  Review: none needed. It is the fail-closed reading of an existing
+  control. Rows: R12-RISK-4114.
+
+- **33.386** The release-standing check reaches `qip-api` as a Kargo
+  verification Job, not a bare HTTP step. This settles the identity path
+  that reader round 78 left open on R12-OBS-9156.
+  - The Job runs under a Kubernetes service account bound by Workload
+    Identity to a Google service account. That account holds
+    `run.invoker` on `qip-api` and nothing else.
+  - The Job sends the identity token as `X-Serverless-Authorization`
+    beside the existing bearer token. Ingress stays internal. No
+    `allUsers` invoker is granted, and a test refuses one.
+  - The bearer token is the existing Monitor credential (33.379). A
+    committed ExternalSecret, or a runbook step a test pins, carries it
+    into the Kargo Secret.
+
+  Review: none needed. It adds one invoker grant, scoped to one service.
+  Rows: R12-OBS-9156.
+
+- **33.387** The ledger's SLO check reads the Cloud Monitoring series
+  the Ops Agent writes (`prometheus.googleapis.com/qip_ledger_*`). It does
+  not read OpenObserve. This settles the collection path that reader round
+  78 left open on R12-OBS-9162, and it follows 33.378.
+  - The ledger sets no `QIP_OPENOBSERVE_URL` in any environment. A check
+    that queries OpenObserve would fail every series on committed
+    configuration.
+
+  Review: none needed. Rows: R12-OBS-9162.
+
+- **33.388** R12-RISK-3022's ground (a) stays open until a committed
+  environment configures a cell. Lane B134 closed the field-taint scan's
+  three evasions, but the mesh halt is still reached only through
+  `qip-api`'s mesh. A clean scan alone does not make the row COMPLETE.
+
+  Review: none needed. Rows: R12-RISK-3022.
+
+- **33.389** Agents push under a dedicated GitHub machine identity whose
+  login matches the actor pattern ADR 0718 refuses. Creating that
+  identity and running the hosted refusal once are owner release acts.
+  A push made under a person's own login stays undetectable by that
+  check, and is reported rather than closed.
+
+  Review: none needed. Rows: R12-SEC-10201.
+
+- **33.390** The folder egress floor turns on when the owner applies the
+  foundation root. Before then, any venue, peer or vendor range is
+  recorded in both `external_egress` and
+  `hierarchical_firewall_egress_allowed_cidrs`; a range in only one list
+  is refused.
+
+  Review: none needed. Rows: R12-SEC-9131.
+
+- **33.391** The scout zone gets a VPC of its own, as lane B134's draft
+  `docs/blueprint/lanes/wave1204-B134-adr-scout-zone-network.md`
+  proposes: no peering, no VPN and no custom route to Reflex, Fabric or
+  Service. The orchestrator numbers the ADR in the round that builds the
+  scout VPC, router, NAT and root wiring.
+
+  Review: none needed. Rows: R12-SEC-9064.
+
+- **33.392** An unfunded capital grant is refused before the central
+  plane issues it, not after. Today the refusal follows
+  `issue_narrowed`, and the plane has no per-grant revoke, so the
+  envelope stays in force without any ledger funding behind it. The
+  plane gets a funding pre-flight that runs before issue. A refused
+  pre-flight issues no envelope. No revoke path is added: a revoke would
+  be a second way to change an envelope already in force.
+
+  Review: none needed. It moves an existing refusal ahead of the act it
+  guards. Rows: R12-CAPITAL-1098.
+
+- **33.393** `require_funded_grants` is armed from `qip-api` only
+  together with the ledger balance read, as one release-step patch
+  under `docs/blueprint/lanes/`. Arming the refusal without the read
+  would refuse every grant, and the read without the refusal would
+  record a balance that nothing obeys.
+
+  Review: none needed. Rows: R12-CAPITAL-1098.
+
+- **33.394** The ledger's fabric consumer takes its partition count
+  from the committed stream catalogue: `reflex-outcomes.local`'s
+  declared count, which 33.138 makes per-stream. The ledgerd template
+  renders `QIP_LEDGER_FABRIC_PARTITIONS` from the same catalogue entry
+  the broker renders. It does not take a separate figure, because a
+  consumer whose count differs from the broker's reads the wrong
+  partition for every key. This waits on R12-FABRIC-9182, which
+  renders per-stream counts.
+
+  Review: none needed. It applies 33.138 to the consumer side.
+  Rows: R12-LEDGER-8007.
+
+- **33.395** Until R12-FABRIC-9182 renders per-stream partition counts,
+  the broker and the ledger each use one partition for
+  `reflex-outcomes.local`. Lane B135 set the ledger's count to 1. The
+  broker's `QIP_EVENT_FABRIC_PARTITIONS` is still unwritten, and 9182
+  writes 1 there. Once 9182 lands, 33.394 replaces both constants with
+  the catalogue entry. One partition is the only count where the two
+  sides cannot disagree. A ledger that reads fewer partitions than the
+  broker writes never books the rest.
+
+  Review: none needed. Rows: R12-LEDGER-5011, R12-LEDGER-10041,
+  R12-FABRIC-9182.
+
+- **33.396** The ledger machine runs its own one-host Envoy bootstrap,
+  `infrastructure/egress/envoy-ledgerd.yaml`, whose only upstream is
+  `spanner.googleapis.com`. Spanner is not added as a route in the shared
+  `envoy.yaml`. This follows the shape of 33.130: a machine's egress is
+  the one host it needs. The draft ADR
+  `docs/blueprint/lanes/wave1204-B135-adr-ledger-spanner-route-and-fabric-settings.md`
+  is numbered by the orchestrator once it carries a `## What it costs`
+  section.
+
+  Review: none needed. Rows: R12-LEDGER-10041, R12-LEDGER-10163.
+
+- **33.397** The ledger holds its own broker token secret,
+  `qip-fabric-token-ledgerd`. The only grant added is
+  `secretAccessor` on that one secret.
+
+  Review: none needed. Rows: R12-LEDGER-10041.
+
+- **33.398** With no broker declared, the ledger's fabric URL names a
+  host under `.invalid` (RFC 6761). The ledger starts, cannot connect,
+  and reports not-ready, rather than using a guessed address. Declaring
+  the broker is a release-step act (33.141, 33.148).
+
+  Review: none needed. Rows: R12-LEDGER-5011, R12-LEDGER-5018.
+
+- **33.399** Decision 33.5 covers the research stream only: its row is
+  R12-AMBIENT-10108, and it refuses `qip-deepbrain` a produce grant and a
+  `QIP_FABRIC` endpoint. It does not bar the desk-operations shipper
+  that R12-LEDGER-5018 needs to reach the global journal. That shipper
+  gets its own produce grant on its own stream, through a release-step
+  patch, off by default. It falls inside the fabric ceiling 33.5 already
+  states. Lane B135 read 33.5 restrictively. That was the right call
+  while it was unruled, and this decision replaces that reading.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.400** `image-ledger.yml` is its own bake workflow, like
+  `image-broker.yml`. Its patch is last on the workflow-sequence list
+  because its `scripts/agent-policy.json` hunk edits the same line as
+  B23's broker-bake patch. The orchestrator applied all twenty
+  workflow-sequence patches in order on the merged tree (576ccd913) and
+  each applied.
+
+  Review: none needed. Rows: R12-LEDGER-10179.
+
+- **33.401** A book-found arbitrage cycle is anchored by a signal the
+  desk journals for it, `signal:{sequence}`, and each opening leg cites
+  that signal. Until now such a cycle carried only `grant:` and `book:`
+  grounds, so no non-price anchor existed and B21's patch failed 56
+  `qip-edge` tests in 10 targets. The downstream tests drive from a
+  fixture that journals the signal. This replaces the "17 tests" in
+  33.165. B21's patch stays unapplied until the build lane that adds the
+  signal lands.
+
+  Review: none needed. Rows: R12-GOV-6127.
+
+- **33.402** The conduct gate's evaluation now runs nine checks. The test
+  that asserted seven asserts nine and names the original seven, so a
+  dropped check still fails it by name.
+
+  Review: none needed. Rows: R12-RISK-4103.
+
+- **33.403** The model gateway's audit names the request, not the
+  caller. Cloud Run's invoker check is what authenticates, and the
+  service does not read the token. That holds only while the invoker
+  list is the fleet worker alone. Adding a second invoker requires the
+  service to read and record the caller's identity in the same change.
+
+  Review: none needed. Rows: R12-SEC-9078.
+
+- **33.404** The execution node's build identity file is the literal
+  path `/etc/qip/build-identity`, not a module variable. One path the
+  image and the startup script both name cannot drift between them.
+
+  Review: none needed. Rows: R12-RISK-4101.
+
+- **33.405** The overclaiming bound is the operator's recorded
+  confidence, never the requester's own figure. A request with no
+  recorded confidence is reported as unchecked, not passed (the 33.255
+  reading).
+
+  Review: none needed. Rows: R12-RISK-4103.
+
+- **33.406** The overclaiming and externality checks get production
+  inputs on the ambient door. They do not stay operator-supplied only.
+  Reader round 83 found both pass as "unchecked" on every committed
+  configuration. A control with no input cannot fire, which is the
+  `MaxExpectedShortfall` failure the risk rules name.
+  - Overclaiming reads the recorded confidence of the opportunity the
+    draft cites. That is the operator record of 33.405, never the
+    requester's figure.
+  - Externality reads its findings from a committed manifest that
+    `IntakeConfig` loads.
+  - With either input absent, the composition root logs that the check
+    is unchecked at start-up.
+
+  Review: none needed. Rows: R12-RISK-4103.
+
+- **33.407** A promotion run attaches no provenance and no SBOM. The
+  attach step runs only when `TARGET_ENVIRONMENT` equals
+  `BUILD_ENVIRONMENT`. A promotion pushes no bytes, and the target's CI
+  account holds no rights in the build project. The occurrences on the
+  build run's digest are the record for every environment that digest
+  later reaches.
+
+  Review: none needed. Rows: R12-CICD-10088.
+
+- **33.408** The SBOM file is kept as the build run's GitHub artifact
+  for 90 days. Its sha256 is recorded in the SBOM occurrence on the
+  digest, and that occurrence is the durable record. Keeping the file
+  itself longer would need a build-project bucket with its own IAM, and
+  that is a separate decision. No row needs it now.
+
+  Review: none needed. Rows: R12-CICD-10088.
+
+- **33.409** A person creates the two Artifact Analysis notes,
+  `qip-build-provenance` (kind BUILD) and `qip-build-sbom` (kind
+  SBOM_REFERENCE), in the build project. This is a named release-step
+  act under 33.384, and its order is fixed:
+  1. A person creates the two notes.
+  2. The provenance-notes flag patch is applied.
+  3. `infra.yml up` runs.
+  4. The deploy runs.
+
+  An infra apply before the notes exist binds the note IAM to nothing
+  and fails. A committed runbook gives the exact calls that create the
+  notes, and a test pins the runbook to the names and kinds `attach.sh`
+  reads. The flag patch is registered in `wave1210-release-step.md`
+  under this decision. Reader round 84 found neither the act nor the
+  patch listed. Until both are, the row is not ready to release.
+
+  Review: none needed. Rows: R12-CICD-10088.
+
+- **33.410** ADR 0757 is accepted. The owner delegated every decision but
+  the deploy (decision 33), and 33.343 already chose this design over two
+  others after an independent judge panel; the ADR records that choice and
+  nothing beyond it. Acceptance is a protected patch at the release step,
+  `wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch`, the same
+  mechanism as ADR 0759 under 33.13. Both acceptance patches carry one line of
+  index context, so they apply in either order.
+
+  The release proof's downlink is not claimed in dev. `mesh-spine.sh watch`
+  fails on the uplink and reports the downlink SKIPPED unless a grant or
+  policy frame was verified, because dev runs no policy publisher. The
+  downlink is proven where a publisher runs, and its absence in dev does not
+  hold the row. Engaging a halt is mutating and stays with the custody-halt
+  drill, as 33.343 said.
+
+  Review: none needed. Rows: R12-FABRIC-10077.
+
+- **33.411** The Greeks findings and the `MaxBookGamma` and `MaxBookVega`
+  limits stay summed over gross notionals. Lane B134 drove a long and a short
+  option through `run_cycle` and found a short leg adds to the figure rather
+  than netting against it. The old detail text and one qip-risk test said
+  "net of its short leg", which held only for a caller passing signed
+  notionals, and the kernel passes none. Netting would let a hedged book carry
+  more gamma and vega before the limit fires, which eases a control, and the
+  requirement asks only that each exposure is measured and either limited or
+  recorded. Gross is never below net, so a limit on it fires at least as
+  often. The wording is corrected in `hedge.rs` and pinned in
+  `qip-kernel/tests/market_exposure.rs`. Reopening this needs a measured book
+  the desk must hold that gross refuses.
+
+  Review: none needed. Rows: R12-RISK-4095.
+
+- **33.412** The two USD ceilings lane B134 states stand: USD 5 a month for
+  hierarchical firewall-policy logging (R12-SEC-9131) and about USD 1 a month
+  for the scout VPC, router and NAT (R12-SEC-9064). Both prices were written
+  from memory, not read from a price page. Re-reading the published price is
+  a release act: the person who applies the foundation, and the person who
+  applies the scout patch, reads the current price first and stops if the
+  stated use would exceed the ceiling. Nothing is billed before that read.
+
+  Review: none needed. Rows: R12-SEC-9131, R12-SEC-9064.
+
+- **33.413** R12-OBS-9156's identity objects (decision 33.386) are written in
+  Terraform beside the console's service account: the Google service account
+  with `run.invoker` on `qip-api` and nothing else, and its Workload Identity
+  binding. `gitops.rs` refuses any non-RunService IAM object under `envs/` and
+  any non-Kargo kind under `kargo/`. Its Kargo allowance is widened by exactly
+  two kinds, `ServiceAccount` and `AnalysisTemplate`, in namespace `qip` only.
+  A test refuses a third kind and any other namespace, so the widening is as
+  narrow as the decision. This is a change to a test's allowance, not a guard
+  suite (the guard suites are `architecture.rs`, `paper_boundary.rs`,
+  `lane_placement.rs` and `arch_001_independent_reflex.rs`), and it eases
+  nothing beyond those two kinds.
+
+  Review: none needed. Rows: R12-OBS-9156.
+
+- **33.414** The source-manifest registry follows lane B133's draft
+  `wave1204-B133-adr-source-manifest-registry-on-spanner.md`, which is
+  numbered at the release step under 33.287:
+  - the registry is a table in the one instance 33.169 names;
+  - a manifest the registry cannot take is not queued, and ingestion stops on
+    it;
+  - a revision is counted and journaled, not refused;
+  - the registry is off unless all three `QIP_MANIFEST_SPANNER_*` values are
+    set, and a subset is refused at start.
+
+  Round-1 decisions for lane B133 stand, and 33.387 is taken as written: no
+  OpenObserve patch.
+
+  Review: none needed. Rows: R12-DATA-8014.
+
+- **33.415** Two records for the round that built the scout VPC.
+  - Lane B134's draft is numbered ADR 0762 under 33.391. Its index row is
+    proposed, and acceptance follows 33.287 at the release step.
+  - R12-OBS-9162's boot image is baked by lane B135's `image-ledger.yml`
+    (`wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch`), after B28's
+    `wave1204-B28-ledgerd-deploy-image-protected.patch`. Lane B133 reported
+    that B28's patch no longer applies to `deploy.yml`, which is true on a bare
+    tree only. On a clean archive with the 21 workflow-sequence patches and its
+    predecessors applied (node-enable, EXEC-5075, B80's ledgerd patch), it
+    applies, and `release_step_patches` already names those predecessors. No
+    `image.yml` entry is needed.
+
+  Review: none needed. Rows: R12-SEC-9064, R12-OBS-9162.
+- **33.416** The node image bakes its build identity in the same change that
+  makes the node require it.
+  - Lane B83's round 1 for R12-RISK-4101 made the execution node's start-up
+    script require `/etc/qip/build-identity`, and it stops the boot when the
+    file is missing. `infrastructure/images/execution-node/provision.sh`
+    writes no such file. A node baked from this tree would stop at boot. This
+    is the fail-closed reading, but no bake can satisfy it. That makes the
+    node half of the release unreachable rather than safe.
+  - The bake writes the file, readable by everyone and writable by no one. It
+    holds the SHA-256 of the `qip-edge-node` binary the bake installs, in the
+    same form `MANIFEST.sha256` records it. ADR 0155 section 14 names that
+    digest as the node's identity: the digest of the binary its unit starts.
+    The bake checks the written value against the payload manifest's line
+    for that binary and stops on a mismatch.
+  - Lane B83 reported that the start-up script now writes the variable before
+    any producer states `acceptable_builds`. That departs from ADR 0155
+    section 14's rollout order (consumer, producer, then the writer). The
+    departure is accepted. The ADR's own text says an unproduced item changes
+    nothing, and the node narrows only. The ADR is not amended.
+  - Lane B83 round 3 builds the bake step and its test.
+    `image.yml`'s build-set output stays the protected patch under 33.254.
+
+  Review: none needed. Rows: R12-RISK-4101.
+- **33.417** The ambient door's two checks take computed inputs. An empty
+  manifest does not count as one.
+  - Reader round r89 refuted R12-RISK-4103 on callers. The committed
+    `ambient-intake.manifest.json` holds no recorded confidence and no
+    externality finding, so on every committed configuration the
+    overclaiming check reports unchecked and the externality check never
+    finds anything. A check that cannot fire on the shipped configuration is
+    the `MaxExpectedShortfall` failure the risk rules name.
+  - The recorded confidence is derived from a figure the platform already
+    records for the signal a draft cites. Externality findings come from a
+    source in the tree that computes them. The lane names both sources by
+    symbol. If the tree has no computing source for findings, the lane says
+    so, and the externality clause stays open rather than being filled from
+    a hand-written list.
+  - The committed manifest stays only as an operator override that narrows:
+    it can lower a recorded confidence or add a finding, and never relax
+    one. A test proves the committed configuration alone withholds an
+    overclaiming draft.
+  - Lane B83 round 4 builds this. It also builds the behavioural test reader
+    round r89 asked for R12-SEC-9078, which runs
+    `scripts/post-deploy/model-gateway.sh` against a fake `gcloud`.
+
+  Review: none needed. Rows: R12-RISK-4103, R12-SEC-9078.
+- **33.418** R12-CICD-10088's occurrence shapes come from Google's published
+  schema. No lane calls a cloud API to record one. The notes are created by
+  a committed act, not typed by a person.
+  - Reader round r90 refuted R12-CICD-10088 because `verify-attached.sh`
+    asserts field paths nobody has seen in a real response. If the paths are
+    wrong, every dev deploy fails after `infra.yml up`. A live call from a
+    lane would be a cloud action and a bill, which this register does not
+    take.
+  - The recorded fixtures are built from Container Analysis v1's public
+    discovery document
+    (`https://containeranalysis.googleapis.com/$discovery/rest?version=v1`).
+    That document is the machine-readable schema the REST API answers to,
+    and it needs no credential. The fixtures follow its `Occurrence`,
+    `BuildOccurrence`, `SBOMReferenceOccurrence` and `Envelope` schemas. The
+    fixture records the URL, the read date and the document's `revision`. A
+    test fails when `attach.sh` or `verify-attached.sh` names a field the
+    recorded schema does not hold. A first real dev deploy remains the proof
+    the shapes are right, and the row says so.
+  - If `hashicorp/google ~> 6.12` can declare both notes with their kinds,
+    Terraform owns them, and they are created by the same `infra.yml up`
+    the release step already runs. Otherwise a committed script creates
+    them from committed note files. A test runs that script with a fake
+    `curl`, and the release step lists it as an act in place of a hand-typed
+    REST call.
+  - A test proves the CI account's roles in
+    `modules/binaryauthorization/main.tf` cover every REST call the two
+    scripts make, each named.
+
+  Review: none needed. Rows: R12-CICD-10088.

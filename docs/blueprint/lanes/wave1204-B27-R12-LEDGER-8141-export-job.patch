@@ -1,0 +1,408 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/config.rs b/backend/crates/apps/qip-ledgerd/src/config.rs
+index b46f621..57d09a3 100644
+--- a/backend/crates/apps/qip-ledgerd/src/config.rs
++++ b/backend/crates/apps/qip-ledgerd/src/config.rs
+@@ -130,6 +130,28 @@ pub const POLL_MS: &str = "QIP_LEDGER_POLL_MS";
+ /// other mismatch parks the cell on the first `Settled`, so the two settings
+ /// move together.
+ pub const SETTLEMENT_CYCLE_VENUES: &str = "QIP_LEDGER_SETTLEMENT_CYCLE_VENUES";
++/// Optional: the retention-locked bucket signed ledger exports and their
++/// manifests are written to (R12-LEDGER-8141). Unset writes none; set, it
++/// requires [`EXPORT_KEY`] (or `…_FILE`) beside it, because an export signed
++/// under no key proves nothing.
++pub const EXPORT_BUCKET: &str = "QIP_LEDGER_EXPORT_BUCKET";
++/// The HMAC key exports are signed under (or `…_FILE`, the Secret Manager
++/// mount; never an environment value in a deployment).
++pub const EXPORT_KEY: &str = "QIP_LEDGER_EXPORT_KEY";
++/// Optional: seconds between exports; default [`DEFAULT_EXPORT_INTERVAL_SECS`].
++pub const EXPORT_INTERVAL_SECS: &str = "QIP_LEDGER_EXPORT_INTERVAL_SECS";
++/// One export an hour when none is stated.
++pub const DEFAULT_EXPORT_INTERVAL_SECS: u64 = 3_600;
++
++/// Where and how often signed exports are written. The signing key is not
++/// held here: `Debug` and `Eq` on this struct would print and compare it.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct ExportSettings {
++    pub bucket: String,
++    /// The path the key file is read from at start (`…_FILE`).
++    pub key_file: String,
++    pub interval_secs: u64,
++}
+ 
+ /// The idle wait when none is stated.
+ pub const DEFAULT_POLL_MS: u64 = 200;
+@@ -183,6 +205,8 @@ pub struct LedgerConfig {
+     /// [`SETTLEMENT_CYCLE_VENUES`]: the venues whose fills' cash waits on the
+     /// venue's `Settled` record. Empty books every venue's cash at the fill.
+     pub settlement_cycle_venues: Vec<String>,
++    /// [`EXPORT_BUCKET`]: where signed exports go, or `None` for none.
++    pub export: Option<ExportSettings>,
+ }
+ 
+ fn required(variables: &BTreeMap<String, String>, name: &str, what: &str) -> Result<String> {
+@@ -386,6 +410,44 @@ impl LedgerConfig {
+                 venues
+             }
+         };
++        let export = match variables.get(EXPORT_BUCKET).map(|v| v.trim()) {
++            None | Some("") => None,
++            Some(bucket) => {
++                if variables.contains_key(EXPORT_KEY) {
++                    return Err(Error::invalid(format!(
++                        "{EXPORT_KEY} is set directly; a signing key in the environment is in \
++                         /proc/<pid>/environ and every crash dump. Set {EXPORT_KEY}_FILE to the \
++                         mounted secret instead"
++                    )));
++                }
++                let key_file = required(
++                    variables,
++                    &format!("{EXPORT_KEY}_FILE"),
++                    "the mounted file holding the export signing key",
++                )?;
++                let interval_secs = match variables
++                    .get(EXPORT_INTERVAL_SECS)
++                    .map(|v| v.trim())
++                {
++                    None | Some("") => DEFAULT_EXPORT_INTERVAL_SECS,
++                    Some(text) => text.parse::<u64>().map_err(|_| {
++                        Error::invalid(format!(
++                            "{EXPORT_INTERVAL_SECS} '{text}' is not a whole number of seconds"
++                        ))
++                    })?,
++                };
++                if interval_secs == 0 {
++                    return Err(Error::invalid(format!(
++                        "{EXPORT_INTERVAL_SECS} must be at least 1; zero would export in a loop"
++                    )));
++                }
++                Some(ExportSettings {
++                    bucket: bucket.to_string(),
++                    key_file,
++                    interval_secs,
++                })
++            }
++        };
+         Ok(Self {
+             environment,
+             deployment,
+@@ -399,6 +461,7 @@ impl LedgerConfig {
+             fabric_partitions,
+             poll_ms,
+             settlement_cycle_venues,
++            export,
+         })
+     }
+ 
+@@ -875,4 +938,57 @@ mod tests {
+             refusal.message()
+         );
+     }
++
++    /// R12-LEDGER-8141: the export settings. Unset writes no export; a bucket
++    /// needs its key file beside it; a key given directly is refused; a zero
++    /// interval is refused; an interval defaults to an hour.
++    ///
++    /// Mutation: drop the `EXPORT_KEY` direct-set refusal and the key-in-
++    /// environment assertion fails.
++    #[test]
++    fn the_export_settings_need_a_key_file_and_refuse_a_key_in_the_environment() {
++        let mut base = BTreeMap::new();
++        for (name, value) in [
++            (ENVIRONMENT, "workstation"),
++            (DATA_DIR, "/tmp/qip-ledgerd-export-config"),
++            (LISTEN, "127.0.0.1:0"),
++            (CONSUMER_GROUP, "ledger"),
++            (FABRIC_URL, "http://127.0.0.1:9"),
++            (FABRIC_STREAM, "outcomes"),
++            (FABRIC_PARTITIONS, "1"),
++            (DEPLOYMENT, "local"),
++            (qip_transport::tls::TLS_MODE_VARIABLE, "plaintext"),
++        ] {
++            base.insert(name.to_string(), value.to_string());
++        }
++        assert!(
++            LedgerConfig::parse(&base).expect("loads").export.is_none(),
++            "premise: no bucket, no export"
++        );
++        let mut bucket = base.clone();
++        bucket.insert(EXPORT_BUCKET.to_string(), "locked-exports".to_string());
++        assert!(
++            LedgerConfig::parse(&bucket).is_err(),
++            "a bucket with no key file was accepted"
++        );
++        bucket.insert(format!("{EXPORT_KEY}_FILE"), "/run/secrets/export".to_string());
++        let loaded = LedgerConfig::parse(&bucket).expect("bucket and key file load");
++        assert_eq!(
++            loaded.export,
++            Some(ExportSettings {
++                bucket: "locked-exports".to_string(),
++                key_file: "/run/secrets/export".to_string(),
++                interval_secs: DEFAULT_EXPORT_INTERVAL_SECS,
++            })
++        );
++        let mut direct = bucket.clone();
++        direct.insert(EXPORT_KEY.to_string(), "plain".to_string());
++        assert!(
++            LedgerConfig::parse(&direct).is_err(),
++            "a signing key in the environment was accepted"
++        );
++        let mut zero = bucket;
++        zero.insert(EXPORT_INTERVAL_SECS.to_string(), "0".to_string());
++        assert!(LedgerConfig::parse(&zero).is_err(), "a zero interval was accepted");
++    }
+ }
+diff --git a/backend/crates/apps/qip-ledgerd/src/lib.rs b/backend/crates/apps/qip-ledgerd/src/lib.rs
+index 57e3ac0..f377cf0 100644
+--- a/backend/crates/apps/qip-ledgerd/src/lib.rs
++++ b/backend/crates/apps/qip-ledgerd/src/lib.rs
+@@ -51,6 +51,7 @@ pub mod backend;
+ pub mod config;
+ pub mod consumer;
+ pub mod cycles;
++pub mod export;
+ pub mod openobserve;
+ pub mod read_api;
+ pub mod spanner;
+@@ -123,6 +124,9 @@ pub struct Running {
+     stop_workers: Arc<AtomicBool>,
+     server_thread: Option<JoinHandle<()>>,
+     workers: Vec<JoinHandle<()>>,
++    /// The export loop (R12-LEDGER-8141), when [`config::LedgerConfig::export`]
++    /// names a bucket.
++    export: Option<JoinHandle<()>>,
+     /// The fabric link's issued certificate and its renewal loop, under
+     /// `cas`; held so the loop lives as long as the ledger does.
+     issued: Option<qip_transport::cas::CasIdentity>,
+@@ -168,6 +172,9 @@ impl Running {
+         for worker in self.workers.drain(..) {
+             let _ = worker.join();
+         }
++        if let Some(export) = self.export.take() {
++            let _ = export.join();
++        }
+         self.readiness.set_serving(false);
+         self.stop_server.store(true, Ordering::SeqCst);
+         let _ = TcpStream::connect(&self.address);
+@@ -275,7 +282,7 @@ pub fn start_with_link(
+     // fill booked at the fill date and then settled again by the venue's
+     // `Settled` would park the cell (ADR 0440 decision 5, ADR 0530).
+     let store = Arc::new(
+-        open_store(config, &clock, access, telemetry.clone())?
++        open_store(config, &clock, access.clone(), telemetry.clone())?
+             .with_settlement_cycle_venues(config.settlement_cycle_venues.clone())?,
+     );
+     let readiness = Arc::new(Readiness::default());
+@@ -371,6 +378,34 @@ pub fn start_with_link(
+         )?);
+     }
+ 
++    // R12-LEDGER-8141: signed exports to the locked bucket, beside the
++    // consumers and stopped with them. Built before serving is declared, so a
++    // bucket or key that will not load stops the start.
++    let export = match &config.export {
++        None => None,
++        Some(settings) => {
++            let key = qip_core::secret::resolve_from(
++                config::EXPORT_KEY,
++                None,
++                Some(settings.key_file.clone()),
++            )?
++            .ok_or_else(|| Error::invalid("the export signing key resolved to nothing"))?;
++            let blobs = qip_storage::gcp::CloudStorageBlobStore::new(
++                qip_storage::gcp::CloudStorageConfig::new(settings.bucket.clone())
++                    .with_access(access),
++            )?;
++            let job = export::ExportJob::new(Box::new(blobs), key.into_bytes())?;
++            Some(export::spawn_export_loop(
++                job,
++                store.clone(),
++                clock.clone(),
++                settings.interval_secs,
++                stop_workers.clone(),
++                |line| eprintln!("qip-ledgerd: {line}"),
++            ))
++        }
++    };
++
+     readiness.set_serving(true);
+     let server_thread = std::thread::spawn(move || {
+         let _ = server.serve();
+@@ -390,6 +425,7 @@ pub fn start_with_link(
+         stop_workers,
+         server_thread: Some(server_thread),
+         workers,
++        export,
+         issued,
+     })
+ }
+diff --git a/backend/crates/apps/qip-ledgerd/tests/store.rs b/backend/crates/apps/qip-ledgerd/tests/store.rs
+index 72da4cb..95433b7 100644
+--- a/backend/crates/apps/qip-ledgerd/tests/store.rs
++++ b/backend/crates/apps/qip-ledgerd/tests/store.rs
+@@ -2652,3 +2652,166 @@ fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offe
+         "premise: the second break raised a new halt"
+     );
+ }
++
++// --- R12-LEDGER-8141: signed exports in a write-once blob store -----------------
++
++/// A blob store two jobs and an auditor can all hold, the way a bucket is
++/// shared: `MemoryBlobStore` behind an `Arc`, every call delegated so its
++/// atomic create-if-absent is the one in force.
++#[derive(Debug, Clone)]
++struct SharedBlobs(Arc<qip_storage::MemoryBlobStore>);
++
++impl qip_storage::BlobStore for SharedBlobs {
++    fn put(&self, key: &str, bytes: Vec<u8>) -> qip_core::error::Result<()> {
++        self.0.put(key, bytes)
++    }
++    fn get(&self, key: &str) -> qip_core::error::Result<Option<Vec<u8>>> {
++        self.0.get(key)
++    }
++    fn delete(&self, key: &str) -> qip_core::error::Result<bool> {
++        self.0.delete(key)
++    }
++    fn list(&self, prefix: &str) -> qip_core::error::Result<Vec<String>> {
++        self.0.list(prefix)
++    }
++    fn put_if_absent(&self, key: &str, bytes: Vec<u8>) -> qip_core::error::Result<bool> {
++        self.0.put_if_absent(key, bytes)
++    }
++}
++
++const EXPORT_KEY: &[u8] = b"export-signing-key-for-tests";
++
++fn two_fill_store(label: &str, fills: usize) -> LedgerStore {
++    let mut a = Journal::new("cell-a", 1);
++    let records: Vec<_> = (0..fills)
++        .map(|i| a.outcome(fill(&format!("a-{i}"), 100, "10.50", BookSide::Ask, true)))
++        .collect();
++    let (store, _) = open(&temp_dir(label));
++    for delivery in &schedule(&records) {
++        store.apply(delivery).expect("apply");
++    }
++    store
++}
++
++fn manifest_keys(blobs: &SharedBlobs) -> Vec<String> {
++    use qip_storage::BlobStore;
++    blobs.list("ledger-exports/manifest-").expect("list")
++}
++
++/// An export lands in the blob store and an auditor holding only the store and
++/// the key replays it to the balances the ledger's own history folds to. The
++/// second export chains from the first, and one written at a second already
++/// used is refused rather than replacing it.
++///
++/// Mutation: in `ExportJob::export_once` ignore `put_if_absent`'s `false`
++/// (`let _ =`) and the repeat-second export reads `Ok`, failing the last
++/// assertion; make `replay_balances` return `state.balances` before the
++/// digest comparison and the tampered-body assertion fails.
++#[test]
++fn an_export_lands_in_the_blob_store_and_replays_to_the_balances_the_history_folds_to() {
++    use qip_ledgerd::export::{ExportJob, replay_balances};
++    let store = two_fill_store("export-lands", 2);
++    let blobs = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    let job = ExportJob::new(Box::new(blobs.clone()), EXPORT_KEY.to_vec()).expect("a job");
++
++    let first = job.export_once(&store, 1_000).expect("the first export");
++    let balances = store.export_state().expect("state").balances;
++    assert!(!balances.is_empty(), "premise: there are balances to replay");
++    let replayed = replay_balances(&blobs, "ledger-exports/manifest-00000000000000001000.json", EXPORT_KEY)
++        .expect("an auditor replays from the store alone");
++    assert_eq!(replayed, balances, "the export replays to the ledger's balances");
++    assert_eq!(first.previous_manifest_sha256, "", "the first manifest starts the chain");
++
++    let second = job.export_once(&store, 2_000).expect("the second export");
++    use qip_storage::BlobStore;
++    let first_bytes = blobs
++        .get("ledger-exports/manifest-00000000000000001000.json")
++        .expect("read")
++        .expect("the first manifest is stored");
++    assert_eq!(
++        second.previous_manifest_sha256,
++        sha256_hex(&first_bytes),
++        "the second manifest chains from the first's bytes"
++    );
++    assert_eq!(manifest_keys(&blobs).len(), 2);
++
++    // A body replaced after the fact no longer matches what was signed.
++    blobs
++        .put(&first.export_key, b"{\"balances\":{},\"chain_records_count\":2}".to_vec())
++        .expect("the test replaces the body behind the store's back");
++    assert!(
++        replay_balances(&blobs, "ledger-exports/manifest-00000000000000001000.json", EXPORT_KEY).is_err(),
++        "a replaced body replayed"
++    );
++    // A manifest read under another key is not this ledger's record.
++    assert!(
++        replay_balances(&blobs, "ledger-exports/manifest-00000000000000002000.json", b"another key").is_err(),
++        "a manifest verified under a different key"
++    );
++    // The same second twice is a write over an existing object: refused.
++    assert!(
++        job.export_once(&store, 2_000).is_err(),
++        "an export was written over an existing one"
++    );
++}
++
++/// A ledger holding fewer chain records than the newest export did does not
++/// sign over it: a restore from an old snapshot would otherwise append a
++/// "later" export that erased the most recent history from the record.
++///
++/// Mutation: delete the `chain_records_count < manifest.chain_records_count`
++/// refusal in `export_once` and the shorter ledger's export is written.
++#[test]
++fn a_ledger_that_has_gone_backwards_does_not_sign_over_a_later_export() {
++    use qip_ledgerd::export::ExportJob;
++    let longer = two_fill_store("export-longer", 3);
++    let shorter = two_fill_store("export-shorter", 1);
++    let blobs = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    let job = ExportJob::new(Box::new(blobs.clone()), EXPORT_KEY.to_vec()).expect("a job");
++    job.export_once(&longer, 1_000).expect("the longer ledger exports");
++    assert!(
++        longer.export_state().expect("state").chain_records_count
++            > shorter.export_state().expect("state").chain_records_count,
++        "premise: the second ledger is behind the first"
++    );
++    let refused = job
++        .export_once(&shorter, 2_000)
++        .expect_err("a ledger behind the newest export signed over it");
++    assert!(
++        refused.message().contains("gone backwards"),
++        "{}",
++        refused.message()
++    );
++    assert_eq!(manifest_keys(&blobs).len(), 1, "the refused export wrote a manifest");
++}
++
++#[test]
++fn an_export_job_with_no_signing_key_is_refused() {
++    use qip_ledgerd::export::ExportJob;
++    let blobs = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    assert!(ExportJob::new(Box::new(blobs), Vec::new()).is_err());
++}
++
++/// The scheduled loop exports without anyone calling it, and stops when told.
++///
++/// Mutation: remove the `export_once` call from `spawn_export_loop` and no
++/// manifest appears within the wait.
++#[test]
++fn the_export_loop_writes_an_export_on_its_own_and_stops_when_told() {
++    use qip_ledgerd::export::{ExportJob, spawn_export_loop};
++    let store = Arc::new(two_fill_store("export-loop", 2));
++    let blobs = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    let job = ExportJob::new(Box::new(blobs.clone()), EXPORT_KEY.to_vec()).expect("a job");
++    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(Timestamp::from_secs(1_790_000_000)));
++    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
++    assert!(manifest_keys(&blobs).is_empty(), "premise: nothing exported yet");
++    let handle = spawn_export_loop(job, store, clock, 3_600, stop.clone(), |_| {});
++    let mut waited = 0;
++    while manifest_keys(&blobs).is_empty() && waited < 50 {
++        std::thread::sleep(std::time::Duration::from_millis(100));
++        waited += 1;
++    }
++    stop.store(true, std::sync::atomic::Ordering::SeqCst);
++    handle.join().expect("the loop stops");
++    assert_eq!(manifest_keys(&blobs).len(), 1, "the loop exported once at its first tick");
++}

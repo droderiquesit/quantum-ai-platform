@@ -267,7 +267,10 @@ output "journal_backup" {
   description = <<-EOT
     What the journal snapshots cover, and where that stops.
 
-    `covers_before_attach` is the field to read: the schedule protects a disk
+    `covers_before_attach` is the field to read. For an execution node in the
+    backup module's own region the schedule is attached by the instance
+    template when the group creates the disk (R12-FINOPS-8040), so that node's
+    disk is covered from creation. For any other disk it protects the disk
     only once `journal_snapshot_attachment_command` has been run for it, and
     until then the answer is nothing. modules/backup/NOT-COVERED.md says what
     is deliberately excluded, including the positions and open orders that

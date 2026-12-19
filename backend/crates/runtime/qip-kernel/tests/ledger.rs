@@ -4337,6 +4337,47 @@ fn funding_on_an_operators_authority_journals_the_operator_and_a_stale_one_funds
     Ok(())
 }
 
+/// ADR 0120 decision 6: a challenge nonce an attested act spent is read back
+/// from the event log after a restart, in order, and a platform that spent
+/// none reads back none.
+///
+/// The failure this closes: the verifier's used-nonce set is in memory, so a
+/// restart inside a challenge's 120-second life forgot which assertions it had
+/// accepted and accepted the same one again.
+///
+/// Mutation: drop the `journal_record` in `record_operator_nonce_spent` (the
+/// restarted platform reads back nothing).
+#[test]
+fn a_spent_operator_nonce_is_read_back_from_the_log_after_a_restart() -> Result<()> {
+    let directory = std::env::temp_dir().join(format!(
+        "qip-kernel-operator-nonce-{}-{}",
+        std::process::id(),
+        start().as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("events.jsonl");
+    let make = || platform(PlatformConfig::default().with_event_log_file(&path));
+    let first = [7u8; 16];
+    let second = [9u8; 16];
+    {
+        let mut platform = make()?;
+        assert!(
+            platform.spent_operator_nonces()?.is_empty(),
+            "premise: nothing is spent before an act"
+        );
+        platform.record_operator_nonce_spent(first, "alice.chen", start())?;
+        platform.record_operator_nonce_spent(second, "bram.oduya", start())?;
+    }
+    let restarted = make()?;
+    assert_eq!(
+        restarted.spent_operator_nonces()?,
+        vec![first, second],
+        "the restarted platform forgot a nonce an operator spent"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+    Ok(())
+}
+
 /// A restart re-sends the subscription as written and still counts the
 /// mandate as subscribed.
 ///

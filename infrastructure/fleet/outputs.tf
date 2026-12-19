@@ -87,3 +87,23 @@ output "model_request_quotas" {
   description = "Per admitted model, the requests per minute the project's quota preference allows. Empty while no model is admitted."
   value       = { for model, preference in google_cloud_quotas_quota_preference.model_requests : model => preference.quota_config[0].preferred_value }
 }
+
+output "gateway_roles" {
+  description = "Every project role the gateway identity holds, read off the IAM resources. Empty unless gateway_enabled. With it, this list holds roles/aiplatform.user and worker_roles does not (R12-SEC-9078)."
+  value       = [for m in google_project_iam_member.gateway : m.role]
+}
+
+output "gateway_ingress" {
+  description = "The gateway service's ingress setting, read off the service. Null while there is no service."
+  value       = try(google_cloud_run_v2_service.gateway[0].ingress, null)
+}
+
+output "gateway_min_instances" {
+  description = "The gateway service's minimum instance count, read off the service. Null while there is no service."
+  value       = try(google_cloud_run_v2_service.gateway[0].template[0].scaling[0].min_instance_count, null)
+}
+
+output "gateway_invokers" {
+  description = "Who may invoke the gateway service, read off the IAM binding. Empty while there is no service."
+  value       = [for m in google_cloud_run_v2_service_iam_member.worker_invokes_gateway : m.member]
+}

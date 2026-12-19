@@ -1,0 +1,7 @@
+{
+  "comment": "The one list both node-independence.mjs and qip-acceptance's independent_lane_deploy.rs scan with. A word the node must never read as an endpoint belongs here and nowhere else: two hand-kept lists drifted once (the script caught `brain` and QIP_BRAIN, the Rust test did not).",
+  "brain_names": ["fastbrain", "deepbrain", "fast-brain", "deep-brain", "fast_brain", "deep_brain"],
+  "alias_substrings": ["cognition", "cognitive", "slow_lane", "slow-lane", "slowlane"],
+  "alias_whole_tokens": ["brain", "brains"],
+  "alias_left_bounded_prefixes": ["qip_brain"]
+}

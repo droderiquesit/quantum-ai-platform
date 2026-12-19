@@ -241,3 +241,127 @@ run "a_misspelt_execution_zone_is_refused_rather_than_placed" {
 
   expect_failures = [var.zones]
 }
+
+# R12-SEC-9064: the scout zone may have a network of its own. Paired: set, it
+# lands there and nothing else moves; null, it stays on Service; and a scout
+# network that is one of the other three is refused.
+run "a_scout_network_places_only_the_ingestion_discovery_zone" {
+  command = plan
+
+  variables {
+    scout_network_id = "projects/tz-three-networks-harness/global/networks/scout"
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+      "cognition"           = { region = "us-east4", subnet_cidr = "10.90.3.0/24" }
+    }
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.zone["ingestion-discovery"].network == "projects/tz-three-networks-harness/global/networks/scout"
+    error_message = "The ingestion-discovery zone is not on the scout network."
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.zone["cognition"].network == "projects/tz-three-networks-harness/global/networks/service"
+    error_message = "A scout network moved a zone other than ingestion-discovery."
+  }
+}
+
+run "without_a_scout_network_ingestion_discovery_stays_on_service" {
+  command = plan
+
+  variables {
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+    }
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.zone["ingestion-discovery"].network == "projects/tz-three-networks-harness/global/networks/service"
+    error_message = "With no scout network the zone left the Service network."
+  }
+}
+
+run "a_scout_network_that_is_the_service_network_is_refused" {
+  command = plan
+
+  variables {
+    scout_network_id = "projects/tz-three-networks-harness/global/networks/service"
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+    }
+  }
+
+  expect_failures = [var.scout_network_id]
+}
+
+# R12-SEC-9064: with a scout network, the scout zone's egress leaves through a
+# Cloud Router of its own on that network and every other zone's through the
+# shared router, so no NAT lists a subnet of the other. Before this, the one
+# router's precondition refused the mix outright.
+run "a_scout_zone_and_a_service_zone_with_egress_get_a_router_each_on_their_own_networks" {
+  command = plan
+
+  variables {
+    scout_network_id = "projects/tz-three-networks-harness/global/networks/scout"
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+      "optimisation"        = { region = "us-east4", subnet_cidr = "10.90.6.0/24" }
+    }
+    external_egress = {
+      "reference-data-feed" = {
+        zone    = "ingestion-discovery"
+        cidr    = "203.0.113.0/24"
+        port    = 443
+        purpose = "information-source"
+        note    = "a crawler destination"
+      }
+      "quantum-runtime" = {
+        zone    = "optimisation"
+        cidr    = "198.51.100.0/24"
+        port    = 443
+        purpose = "ibm-quantum"
+        note    = "a service-network zone beside the scout"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_router.egress) == 2 && google_compute_router.egress["scout"].network == "projects/tz-three-networks-harness/global/networks/scout" && google_compute_router.egress["shared"].network == "projects/tz-three-networks-harness/global/networks/service"
+    error_message = "The scout and service egress zones do not each have a router on their own network."
+  }
+
+  assert {
+    condition     = google_compute_router_nat.egress["ingestion-discovery"].router == google_compute_router.egress["scout"].name && google_compute_router_nat.egress["optimisation"].router == google_compute_router.egress["shared"].name
+    error_message = "A NAT is on the other network's router: the scout's translation is shared, or the service zone's is on the scout router."
+  }
+
+  assert {
+    condition     = google_compute_router.egress["scout"].name != google_compute_router.egress["shared"].name
+    error_message = "The two routers share a name."
+  }
+}
+
+run "without_a_scout_network_the_scout_zone_shares_the_one_router" {
+  command = plan
+
+  variables {
+    zones = {
+      "ingestion-discovery" = { region = "us-east4", subnet_cidr = "10.90.2.0/24" }
+    }
+    external_egress = {
+      "reference-data-feed" = {
+        zone    = "ingestion-discovery"
+        cidr    = "203.0.113.0/24"
+        port    = 443
+        purpose = "information-source"
+        note    = "a crawler destination"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_router.egress) == 1 && contains(keys(google_compute_router.egress), "shared") && google_compute_router_nat.egress["ingestion-discovery"].router == "qip-dev-tz-router"
+    error_message = "With no scout network the egress is not on the one shared router."
+  }
+}

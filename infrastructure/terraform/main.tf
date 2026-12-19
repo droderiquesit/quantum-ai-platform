@@ -443,6 +443,8 @@ module "secrets" {
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
     values(local.fabric_token_secret_names),
+    # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
+    local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
     values(local.mesh_token_secret_names),
   )
 
@@ -575,6 +577,9 @@ module "trust_zones" {
   reflex_network_id  = module.network.reflex_network_id
   fabric_network_id  = module.network.fabric_network_id
   service_network_id = module.network.service_network_id
+  # The scout zone's own network (R12-SEC-9064, decision 33.391): null until
+  # `scout_vpc_enabled` creates it, which keeps ingestion-discovery on Service.
+  scout_network_id = module.network.scout_vpc_id
 
   zones           = var.trust_zones
   permitted_paths = var.permitted_paths
@@ -868,6 +873,11 @@ module "execution_node" {
 
   machine_type = each.value.machine_type
   boot_image   = each.value.boot_image
+
+  # R12-FINOPS-8040: the journal disk is covered from creation. A schedule is
+  # regional, so a node in another region gets null rather than a policy the
+  # API would refuse at apply; its own regional schedule is the next slice.
+  journal_snapshot_policy = each.value.region == var.region ? module.backup.snapshot_schedule_id : null
 
   create_egress_nat = each.value.create_egress_nat
 

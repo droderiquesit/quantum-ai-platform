@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 56] = [
     ".claude/hooks/format-rust-after-edit.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
@@ -197,9 +197,37 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
     // workflow path. Its tests are imported by `harness.test.mjs`.
     "scripts/game-day/ledger-spanner-check.mjs",
     "scripts/game-day/ledger-spanner-check.spec.mjs",
+    // The reflex node's independent-deployment check (R12-COVERAGE-7149), the
+    // ambient-storm drill (R12-COVERAGE-7184) and the journal-disk check
+    // (R12-FINOPS-8040, a shell script over `gcloud` and `jq`): post-deploy
+    // game-day tooling in the same shape and for the same reason as the
+    // checks above. They read a deployed node's loopback `/metrics` or a
+    // project's disks and import `harness.mjs`'s probe, which refuses any
+    // non-loopback host; none is linked into what it judges and none is on a
+    // workflow path. Their tests are imported by `harness.test.mjs`.
+    "scripts/game-day/node-independence.mjs",
+    "scripts/game-day/node-independence.spec.mjs",
+    "scripts/game-day/ambient-storm.mjs",
+    "scripts/game-day/ambient-storm.spec.mjs",
+    "scripts/post-deploy/verify-node-disk.spec.mjs",
+    // The guard-suite refusal self-check (R12-ARCH-9071): it calls
+    // `agent-guard.mjs`'s own `judgeChange`, so it must be the same language
+    // as the judge it asks. `agent-boundary.yml` runs it (the protected
+    // patch), from the default branch's `scripts/`. Its tests are imported by
+    // `harness.test.mjs`.
+    "scripts/agent-boundary-selfcheck.mjs",
+    "scripts/agent-boundary-selfcheck.spec.mjs",
     "scripts/game-day/harness.mjs",
     "scripts/game-day/harness.test.mjs",
     "scripts/model-gateway.mjs",
+    // The gateway as a Cloud Run service (R12-SEC-9078, decision 33.270): the
+    // one process that holds `aiplatform.user`. It is the Node gateway above
+    // behind an HTTP listener, so it is written in the gateway's language and
+    // imports it rather than copying it; a second implementation of the
+    // approved-pair refusal in Rust would be two claims about one list. Not on
+    // a workflow path; its tests run inside `model-gateway.test.mjs`, which
+    // `ci.yml` already runs.
+    "scripts/model-gateway-service.mjs",
     "scripts/model-gateway.test.mjs",
     // The rule-citation gate (R12 GOV-9080), on ci.yml's `rule-citation`
     // job: it reads the pull request's body from the event file and refuses

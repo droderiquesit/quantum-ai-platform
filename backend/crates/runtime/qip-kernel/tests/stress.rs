@@ -1141,6 +1141,45 @@ fn a_distribution_shift_the_cycle_measured_narrows_the_sizing_budget() -> Result
     Ok(())
 }
 
+/// R12-RISK-4112: the dissent recorded for a thesis narrows the construction
+/// that sizes it and is forgotten once it has, so a later construction over
+/// the same hypothesis id is not narrowed by a panel from a cycle ago. The
+/// grant reads what the last construction took (`last`), not the signal, so
+/// nothing in the grant tests notices a signal that is never forgotten.
+///
+/// Mutation: make `ConfidenceSignals::forget_theses` forget nothing; the
+/// second reading still narrows.
+#[test]
+fn dissent_narrows_the_construction_that_sizes_the_thesis_and_is_then_forgotten() -> Result<()> {
+    use qip_kernel::confidence::Trigger;
+    let mut platform = platform()?;
+    let narrowed_by_dissent = |platform: &Platform| -> Result<bool> {
+        Ok(platform
+            .confidence_signals()
+            .decide(&[view("AAA")])?
+            .contractions
+            .iter()
+            .any(|c| c.trigger == Trigger::Disagreement))
+    };
+    assert!(
+        !narrowed_by_dissent(&platform)?,
+        "premise: an undisputed thesis is not narrowed"
+    );
+    platform
+        .confidence_signals_mut()
+        .observe_dissent(&view("AAA").hypothesis_id, 3, 4);
+    assert!(
+        narrowed_by_dissent(&platform)?,
+        "premise: the recorded dissent narrows the thesis"
+    );
+    platform.construct_survival_for_grant(&[view("AAA")], start())?;
+    assert!(
+        !narrowed_by_dissent(&platform)?,
+        "the dissent outlived the construction that sized the thesis"
+    );
+    Ok(())
+}
+
 // --- the confidence and risk lanes act without the forecast's consent ------
 
 /// R12-RISK-10192: "Hedge and Confidence services can reduce or veto strategy
@@ -1692,4 +1731,237 @@ fn only_a_fresh_operator_intent_applies_the_joint_tail_reserve() -> Result<()> {
         "the authorised reserve is the reported one"
     );
     Ok(())
+}
+
+// --- R12-RISK-4116: generated worlds lie outside the factor library --------
+
+/// How a test opens a book on a platform that holds its tapes.
+type Book = fn(&mut Platform) -> Result<()>;
+
+/// Run one SIMULATE over a book built by `build`, on the shipped default, and
+/// return the stress it recorded.
+fn stressed(
+    build: impl FnOnce(&mut Platform) -> Result<()>,
+) -> Result<qip_kernel::platform::StressReport> {
+    let mut platform = platform()?;
+    for (symbol, phase) in [("AAA", 0.0), ("BBB", 0.31)] {
+        platform.observe(
+            bars_with_noise(symbol, 120, phase, 0.10)
+                .into_iter()
+                .map(|bar| SensedRecord::Bar(Box::new(bar)))
+                .collect(),
+        );
+    }
+    build(&mut platform)?;
+    platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+    Ok(platform
+        .stress_report()
+        .expect("premise: an open book with history is stressed")
+        .clone())
+}
+
+/// R12-RISK-4116, "outside the library's bounds", not only on a hedged pair:
+/// for a single-position book and for a book of two longs, the generated
+/// joint world loses more of equity than the worst scenario
+/// `qip_simulation_engine::scenario::standard_library` produces on the same
+/// book in the same cycle. A joint world inside the library's range would
+/// duplicate it and stress nothing the library did not.
+///
+/// **Scope, stated because the first draft of this test claimed more.** It
+/// held for every generated world (`synthetic-1`, `synthetic-2`, the joint
+/// world) and failed: on these two books `synthetic-1` and `synthetic-2` lose
+/// 0.089/0.075 and 0.175/0.188 of equity against the library's worst 0.121 and
+/// 0.241, so they are inside it. Only the joint world is outside on both. The
+/// row therefore stays partial on the two synthetic worlds; see the lane's
+/// `decisions_proposed`.
+///
+/// Mutation: in `qip-survival`'s `synthetic_joint`, drop the pair terms
+/// (`variance += 2.0 * magnitude * a * b`) -- the joint world falls to the
+/// legs' own root-sum-square and the comparison fails.
+#[test]
+fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_single_and_a_capped_long_book()
+-> Result<()> {
+    let books: [(&str, Book); 2] = [
+        ("single position", |p| buy(p, "AAA", dec!("40000"), start())),
+        ("capped long pair", |p| {
+            buy(p, "AAA", dec!("40000"), start())?;
+            buy(p, "BBB", dec!("40000"), start())
+        }),
+    ];
+    let mut inside = Vec::new();
+    for (label, build) in books {
+        let stress = stressed(build)?;
+        let library_worst = stress
+            .scenarios
+            .iter()
+            .map(|result| result.loss_fraction)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            library_worst.is_finite() && library_worst > 0.0,
+            "premise ({label}): the library priced the book: {:?}",
+            stress.scenarios
+        );
+        let joint = stress
+            .advisory_worlds
+            .iter()
+            .find(|world| world.scenario == qip_kernel::tail::SYNTHETIC_JOINT)
+            .unwrap_or_else(|| panic!("premise ({label}): the joint world was not computed"));
+        if joint.loss_fraction <= library_worst {
+            inside.push(format!(
+                "{label}: the joint world loses {:.4} of equity, inside the library's worst \
+                 {library_worst:.4}",
+                joint.loss_fraction
+            ));
+        }
+    }
+    assert!(inside.is_empty(), "{inside:#?}");
+    Ok(())
+}
+
+// --- R12-RISK-4121: survivability under counterparty failure ---------------
+
+/// R12-RISK-4121, the cycle's own record. DECIDE journals every tail world it
+/// judged the book against with its loss and its verdict, survivors beside
+/// failures, so "the book survives counterparty failure" is something the
+/// log says and not something a test infers from an empty failure list.
+///
+/// Mutation: drop the `capped.extend(sizing.tail_verdicts())` line in
+/// `construct_from` (`platform.rs`), or empty `TailResponse::priced` in
+/// `qip-survival`'s `tail_response`: the detail line carries no verdict and
+/// the first assertion fails.
+#[test]
+fn decide_journals_every_priced_tail_world_with_its_loss_and_verdict() -> Result<()> {
+    let (platform, detail) =
+        a_cycle_that_sizes_a_thesis_beside_a_book_long_bbb(&narrow_returns(120), dec!("60000"))?;
+    let budget = platform
+        .sizing_budget()
+        .expect("premise: DECIDE constructed, so the governor holds its budget");
+    let tail = budget.tail.as_ref().expect("premise: DECIDE read a tail");
+    assert!(
+        tail.priced.len() > 1,
+        "premise: more than one world was priced: {:?}",
+        tail.priced
+    );
+    assert!(
+        detail.contains("tail worlds judged at the 20% tolerance:"),
+        "DECIDE's detail names no tail verdicts: {detail}"
+    );
+    for world in &tail.priced {
+        let verdict = if world.loss_fraction > tail.tolerance {
+            "fails"
+        } else {
+            "survives"
+        };
+        let line = format!(
+            "{} {:.1}% {verdict}",
+            world.scenario,
+            world.loss_fraction * 100.0
+        );
+        assert!(
+            detail.contains(&line),
+            "world {} has no `{line}` entry in DECIDE's detail: {detail}",
+            world.scenario
+        );
+    }
+    assert!(
+        detail.contains(&format!(
+            "{} {:.1}% survives",
+            qip_kernel::tail::COUNTERPARTY_FAILURE,
+            tail.priced
+                .iter()
+                .find(|world| world.scenario == qip_kernel::tail::COUNTERPARTY_FAILURE)
+                .expect("premise: the counterparty-failure world was priced")
+                .loss_fraction
+                * 100.0
+        )),
+        "the surviving counterparty-failure verdict is not journaled: {detail}"
+    );
+    Ok(())
+}
+
+/// R12-RISK-4121, the failing branch's recorded capital response. A paper book
+/// opened at 1.1x equity would lose 22% of equity when its counterparty fails
+/// (20% of gross), over the platform's 20% tolerance; the survival gate
+/// refuses the order that would open it, and the refusal sits on the outcome
+/// chain naming the survival limit. That refusal is the capital response: the
+/// book never reaches the failing world.
+///
+/// Mutation: make `install_survival_limit` (`qip-kernel/src/survival.rs`)
+/// return the set unchanged — the 1.1x buy is admitted and the first
+/// assertion fails.
+#[test]
+fn a_one_point_one_x_book_is_refused_by_the_survival_gate_and_the_refusal_is_the_recorded_response()
+-> Result<()> {
+    let mut platform = platform()?;
+    platform.observe(bars_from_returns("BBB", &narrow_returns(120), 120));
+    // Premise, as arithmetic: 1.1x gross at 20% loss-given-default is over the
+    // tolerance DECIDE judges at, so admitting the order would fail the world.
+    const {
+        assert!(
+            1.1 * qip_survival::tail::COUNTERPARTY_LOSS_GIVEN_DEFAULT > PLATFORM_STRESS_TOLERANCE,
+            "premise: a 1.1x book fails the counterparty-failure world"
+        );
+    }
+    let error = buy(&mut platform, "BBB", dec!("110000"), start())
+        .expect_err("a book at 1.1x equity was admitted");
+    assert!(
+        error.message().contains("survival-gross"),
+        "the survival gate did not refuse the levered order: {}",
+        error.message()
+    );
+    let capture = platform.outcomes();
+    capture.verify()?;
+    assert!(
+        capture.refusals().iter().any(|entry| matches!(
+            &entry.decision.action,
+            qip_twin::capture::Action::Rejected { reason, .. } if reason.contains("survival-gross")
+        )),
+        "the refusal is not on the outcome chain: {:?}",
+        capture.tally()
+    );
+    assert!(
+        platform.positions_at_cost().is_empty(),
+        "a refused order left a position: {:?}",
+        platform.positions_at_cost()
+    );
+    Ok(())
+}
+
+/// R12-RISK-4121, the short-book objection: the counterparty-failure world
+/// charges custodied gross, so a short of the same size fails it exactly as
+/// the long does. A book that netted its shorts against its longs would read
+/// the hedged book as safe and the failure world as a smaller number.
+///
+/// Mutation: in `tail::worlds` charge `notional` rather than `notional.abs()`
+/// to `gross` — the short book's loss is no longer equal to the long's.
+#[test]
+fn the_counterparty_failure_world_charges_a_short_book_as_it_charges_the_long() {
+    let history = std::collections::BTreeMap::from([(
+        "obj-BBB".to_string(),
+        (0..60)
+            .map(|i| 100.0 + f64::from(i % 7))
+            .collect::<Vec<f64>>(),
+    )]);
+    let loss_of = |notional: f64| {
+        qip_kernel::tail::worlds(
+            &[("obj-BBB".to_string(), notional)],
+            &history,
+            100_000.0,
+            start(),
+        )
+        .into_iter()
+        .find(|world| world.scenario == qip_kernel::tail::COUNTERPARTY_FAILURE)
+        .expect("premise: the counterparty-failure world was computed")
+        .loss_fraction
+    };
+    let long = loss_of(60_000.0);
+    let short = loss_of(-60_000.0);
+    assert!(
+        (long - 0.12).abs() < 1e-9,
+        "premise: 60% gross loses 20% of it, 12% of equity: {long}"
+    );
+    assert!(
+        (long - short).abs() < 1e-12,
+        "a short book of equal gross loses {short}, the long {long}"
+    );
 }

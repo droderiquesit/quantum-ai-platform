@@ -199,6 +199,15 @@ impl ApprovalVerifier {
         })
     }
 
+    /// Mark `nonce` spent without a verification: the restart path. The set is
+    /// in memory, so a process that forgot which challenges it had already
+    /// accepted would accept one a second time inside its 120-second life; the
+    /// caller reads the spent nonces back from the event log and hands them
+    /// here before the first act is served (ADR 0120 decision 6).
+    pub fn mark_spent(&mut self, nonce: [u8; 16]) {
+        self.used_nonces.insert(nonce);
+    }
+
     /// Verify `assertion` for `intent`, refusing naming the first check that
     /// fails. The nonce is spent only on success, so a malformed attempt does
     /// not burn a legitimate challenge.

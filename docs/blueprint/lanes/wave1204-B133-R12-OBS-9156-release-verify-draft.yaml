@@ -1,0 +1,95 @@
+# DRAFT, not applied (lane B133, R12-OBS-9156, decision 33.386). Two parts: the Kargo-side objects
+# (belong in infrastructure/gitops/kargo/overlays/dev once the gitops acceptance suite admits an
+# AnalysisTemplate and a ServiceAccount there) and the identity objects, which the suite requires to be
+# Terraform (an IAM manifest under envs/ may bind only a Cloud Run service). See
+# wave1204-B133-adr-release-verify-identity.md.
+# ---- part 1: Kargo side ----
+# The release-standing check as a Kargo verification (decision 33.386,
+# R12-OBS-9156): a Job, not a bare HTTP step, because the request must carry a
+# Google identity token for qip-api (ingress is internal; the invoker is a
+# named service account) and a Kargo http step has no way to mint one.
+#
+# The Job runs as `qip-release-verify`, bound by Workload Identity to
+# qip-dev-release-verify (envs/dev/release-verify.yaml), which holds
+# `roles/run.invoker` on qip-api and nothing else. It sends two credentials
+# and both are required: the identity token as `X-Serverless-Authorization`
+# (what Cloud Run's front end checks) and the Monitor credential as
+# `Authorization: Bearer` (what qip-api's route checks). The bearer comes from
+# the Secret `qip-release-standing`, written by the runbook step
+# docs/ops/runbooks/release-standing-secret.md; the Secret is mounted as a
+# file, never an environment variable.
+#
+# It asks the two planes the freight's images carry, `kernel` and
+# `portfolio`, and passes only when both answer 200. A 401, 403, 409, a
+# timeout or an unreadable answer fails it: a standing that cannot be read
+# refuses (ADR 0504).
+#
+# Stage wiring: the Stage's `verification` names this template. Kargo's
+# verification needs Argo Rollouts' AnalysisTemplate CRD on the control plane,
+# which the suspended cluster (ADR 0093) does not run; resuming it is a
+# release act, after which `paper`'s bare http promotion step
+# (base/releasetask.yaml) is replaced by this verification.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: qip-release-verify
+  namespace: qip
+  annotations:
+    iam.gke.io/gcp-service-account: qip-dev-release-verify@algorik-qip-dev.iam.gserviceaccount.com
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: release-standing
+  namespace: qip
+spec:
+  args:
+  - name: apiURL
+  metrics:
+  - name: standing
+    count: 1
+    failureLimit: 0
+    provider:
+      job:
+        spec:
+          backoffLimit: 0
+          activeDeadlineSeconds: 120
+          template:
+            spec:
+              serviceAccountName: qip-release-verify
+              restartPolicy: Never
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 65532
+                seccompProfile:
+                  type: RuntimeDefault
+              containers:
+              - name: standing
+                image: google-cloud-cli
+                env:
+                - name: API_URL
+                  value: "{{args.apiURL}}"
+                command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+                  identity="$(curl -sf --max-time 10 -H 'Metadata-Flavor: Google' \
+                    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=${API_URL}")"
+                  bearer="$(cat /var/run/secrets/qip-release-standing/token)"
+                  for plane in kernel portfolio; do
+                    status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+                      -H "X-Serverless-Authorization: Bearer ${identity}" \
+                      -H "Authorization: Bearer ${bearer}" \
+                      "${API_URL}/api/v1/release/${plane}")"
+                    [ "$status" = "200" ] || { echo "plane ${plane}: ${status}, not 200; a standing that cannot be read refuses" >&2; exit 1; }
+                    echo "plane ${plane}: 200"
+                  done
+                volumeMounts:
+                - name: standing
+                  mountPath: /var/run/secrets/qip-release-standing
+                  readOnly: true
+              volumes:
+              - name: standing
+                secret:
+                  secretName: qip-release-standing

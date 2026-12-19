@@ -1,0 +1,84 @@
+diff --git a/docs/adr/0035-one-execution-node-in-shadow-mode.md b/docs/adr/0035-one-execution-node-in-shadow-mode.md
+index 72b5701..2bdbb6a 100644
+--- a/docs/adr/0035-one-execution-node-in-shadow-mode.md
++++ b/docs/adr/0035-one-execution-node-in-shadow-mode.md
+@@ -1,6 +1,9 @@
+ # ADR 0035 — One execution node, in shadow mode, in one region
+ 
+-- **Status:** accepted, **not applied** — added 2026-09-05 by the architecture
++- **Status:** accepted, **not applied**; amended (not superseded) for production by
++  `docs/blueprint/lanes/wave1204-B132-adr-prod-execution-regions.md` (decision
++  33.153), which declares two disabled shadow nodes in prod and changes
++  nothing about dev — — added 2026-09-05 by the architecture
+   sweep, because a record whose decision is "deploy one node" and whose status
+   reads only "accepted" is read as a node that exists.
+   `grep -n execution_nodes infrastructure/environments/*/terraform.tfvars`
+diff --git a/infrastructure/environments/prod/terraform.tfvars b/infrastructure/environments/prod/terraform.tfvars
+index 3e4a695..7c94b4e 100644
+--- a/infrastructure/environments/prod/terraform.tfvars
++++ b/infrastructure/environments/prod/terraform.tfvars
+@@ -52,10 +52,60 @@ permitted_paths = {}
+ external_egress = {}
+ public_ingress  = {}
+ 
+-# No execution node. A node must be configured for at least one venue, and
+-# no venue's published ranges are recorded anywhere; see
+-# modules/execution-node/README.md for the entry when they are.
+-execution_nodes = {}
++# Two of the three execution regions, declared and neither enabled (decision
++# 33.153, amending ADR 0035 and not superseding it: ADR 0035 still governs
++# every applied environment, which is one shadow node in dev). The regions are
++# the orchestrator's delegated choice -- Americas us-east4 (newyork-1), Europe
++# europe-west2 (london-1) -- each re-chosen from the dev node's measured venue
++# RTT, market-data RTT and residency before any node outside us-east4 is
++# enabled. APAC (tokyo-1, asia-northeast1) is held, not declared: the
++# data-residency guard refuses a region outside the United States and European
++# Union in any tfvars and nobody has ruled that a disabled simulated node is
++# exempt (docs/blueprint/lanes/wave1204-B132-adr-prod-execution-regions.md).
++# Every entry is shadow (main.tf passes shadow_mode = true as a literal),
++# simulated (the venue is the documentation range 192.0.2.0/24 on
++# QIP_VENUE_FEED=simulated, the only feed the binary accepts), with no image
++# and no allocation, so execution_nodes_enabled cannot be flipped on for them:
++# the root refuses it naming the missing value. Prod is refused by infra.yml
++# and deploy.yml, so nothing here is applied from a workflow; $900/month is the
++# ceiling if all three regions were ever applied (3 x $300, deploy brief
++# 2026-11-29 upper bound).
++execution_nodes = {
++  "newyork-1" = {
++    region       = "us-east4"
++    zone         = "us-east4-a"
++    subnet_cidr  = "10.67.0.0/20"
++    machine_type = "c4-highcpu-8"
++    boot_image   = null
++    venues = {
++      "simulated-1" = { cidr = "192.0.2.0/24", port = 443 }
++    }
++    create_egress_nat        = false
++    region_allocation        = null
++    default_pricing          = ""
++    strategy_plan_path       = ""
++    cross_region_mirror_path = ""
++    peer_mesh                = null
++  }
++  "london-1" = {
++    region       = "europe-west2"
++    zone         = "europe-west2-a"
++    subnet_cidr  = "10.68.0.0/20"
++    machine_type = "c4-highcpu-8"
++    boot_image   = null
++    venues = {
++      "simulated-1" = { cidr = "192.0.2.0/24", port = 443 }
++    }
++    create_egress_nat        = false
++    region_allocation        = null
++    default_pricing          = ""
++    strategy_plan_path       = ""
++    cross_region_mirror_path = ""
++    peer_mesh                = null
++  }
++}
++
++execution_nodes_enabled = false
+ 
+ # No control plane (ADR 0036): gitops_enabled stays at its default of false,
+ # so no cluster, no controller identity and nothing reconciling the
