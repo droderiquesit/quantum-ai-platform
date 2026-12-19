@@ -684,5 +684,9 @@ run "no_broker_with_a_declared_catalogue_is_refused" {
     broker_internal_addresses = []
   }
 
-  expect_failures = [var.sustained_peak_bytes_per_second]
+  # The address list's own validation refuses an empty list before the
+  # headroom check is evaluated: Terraform skips a validation whose other
+  # variable is itself invalid. So the refusal a person sees, and the one
+  # this run holds, is the empty list's, whatever the catalogue declares.
+  expect_failures = [var.broker_internal_addresses]
 }
