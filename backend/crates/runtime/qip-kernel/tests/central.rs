@@ -3859,6 +3859,11 @@ fn a_promotion_whose_bucket_is_over_its_pool_is_refused_once_the_learn_stage_has
     walk_to(platform.central_mut(), &incumbent, GateStage::Pilot)?;
     register(platform.central_mut(), &candidate, CELL)?;
     walk_to(platform.central_mut(), &candidate, GateStage::Shadow)?;
+    // Both listed instruments priced (decision 33.439): an unpriced one has no
+    // proposition, which is unmeasured, which withholds the allocation this
+    // test measures.
+    platform.observe(tape_before_the_fills(100.0));
+    platform.observe(quiet_tape_of("obj-BBB"));
 
     let report = platform.run_cycle(start());
     let learn = report
@@ -8143,6 +8148,39 @@ fn issue_through_the_platform(
     Ok((envelope.gross_limit(), entry))
 }
 
+/// Decision 33.439 (R12-RISK-4112): every listed instrument the cell may trade
+/// counts, priced or not. After a real cycle, a cell whose venue lists AAA and
+/// BBB is granted when both have been priced, and withheld when only AAA has:
+/// BBB has no proposition, which is unmeasured, and unmeasured is never calm.
+///
+/// Mutation, restored: filter the cell's instruments to those with a price
+/// history in `Platform`'s federation stage (the reading 33.439 replaced); the
+/// unpriced-BBB case is then granted and the withholding assertion fails.
+#[test]
+fn a_listed_instrument_nobody_has_priced_withholds_the_cells_grant_after_a_cycle() -> Result<()> {
+    let id = strategy();
+    let grant_after = |both_priced: bool| -> Result<Result<Decimal>> {
+        let mut platform = platform_at_pilot(&id)?;
+        platform.observe(tape_before_the_fills(100.0));
+        if both_priced {
+            platform.observe(quiet_tape_of("obj-BBB"));
+        }
+        platform.run_cycle(start());
+        Ok(issue_through_the_platform(&mut platform, &id).map(|(gross, _)| gross))
+    };
+    let priced = grant_after(true)?;
+    assert!(
+        priced.as_ref().is_ok_and(|gross| gross.is_positive()),
+        "premise: with both listed instruments priced the grant is issued: {priced:?}"
+    );
+    let unpriced = grant_after(false)?;
+    assert!(
+        unpriced.is_err(),
+        "a listed instrument nobody had priced was taken as calm and the grant issued: {unpriced:?}"
+    );
+    Ok(())
+}
+
 /// Decision 33.426 (R12-EXEC-1067): the centre's venue-to-region declaration
 /// and the books it assigns. A book is owned by the cell of the region that
 /// hosts its venue, a tie to the lowest cell id; a venue declared nowhere and a
@@ -9395,6 +9433,23 @@ fn tape_before_the_fills(last_open: f64) -> Vec<SensedRecord> {
         .collect()
 }
 
+/// The same ninety quiet days for another listed instrument: a cell that may
+/// trade BBB has it unmeasured, and a grant withheld, until something has
+/// priced it (decision 33.439). The tape is what a priced book has, and the
+/// federation then holds a proposition about it.
+fn quiet_tape_of(object: &str) -> Vec<SensedRecord> {
+    tape_before_the_fills(100.0)
+        .into_iter()
+        .map(|record| match record {
+            SensedRecord::Bar(mut bar) => {
+                bar.object_id = ObjectId::from_string(object);
+                SensedRecord::Bar(bar)
+            }
+            other => other,
+        })
+        .collect()
+}
+
 /// A flat 100 for five days after `start()`, so every fill's horizon has a
 /// bar to be marked against.
 fn tape_after_the_fills() -> Vec<SensedRecord> {
@@ -9519,6 +9574,8 @@ fn a_twin_that_diverges_from_a_venue_halves_the_grant_of_the_strategy_trading_th
     assert_ne!(desk, venue(), "premise: the two strategies trade apart");
 
     platform.observe(tape_before_the_fills(90.0));
+
+    platform.observe(quiet_tape_of("obj-BBB"));
     assert!(platform.replay_divergence_holds().is_empty());
     let scoring = fill_and_score_twelve(&mut platform)?;
     let errors: Vec<f64> = platform
@@ -9709,6 +9766,8 @@ fn a_concluded_tick_campaigns_delta_keeps_the_venues_divergence_hold() -> Result
     assert_ne!(desk, venue(), "premise: the two strategies trade apart");
 
     platform.observe(tape_before_the_fills(90.0));
+
+    platform.observe(quiet_tape_of("obj-BBB"));
     assert!(platform.replay_divergence_holds().is_empty());
     let scoring = fill_and_score_twelve(&mut platform)?;
     let errors: Vec<f64> = platform
@@ -9968,6 +10027,8 @@ fn a_twin_that_agrees_with_the_venue_holds_no_strategy_trading_there() -> Result
     walk_to(platform.central_mut(), &dependent, GateStage::Pilot)?;
 
     platform.observe(tape_before_the_fills(100.0));
+
+    platform.observe(quiet_tape_of("obj-BBB"));
     let scoring = fill_and_score_twelve(&mut platform)?;
     let errors: Vec<f64> = platform
         .fill_scores()
@@ -10110,6 +10171,8 @@ fn a_strategy_trading_at_a_cell_venue_whose_twin_misprices_its_fills_is_held() -
     assert_ne!(desk, venue(), "premise: the two strategies trade apart");
 
     platform.observe(tape_before_the_fills(90.0));
+
+    platform.observe(quiet_tape_of("obj-BBB"));
     assert!(platform.replay_divergence_holds().is_empty());
     let report = twelve_cell_fills(&StrategyId::new("cell-replay-trader"), &venue());
     let scoring = settle_and_score_cell_fills(&mut platform, report.clone())?;
@@ -10254,6 +10317,7 @@ fn a_fill_bias_correction_installed_in_the_paper_model_shifts_the_scored_fills_a
             );
         }
         platform.observe(tape_before_the_fills(90.0));
+        platform.observe(quiet_tape_of("obj-BBB"));
         let report = twelve_cell_fills(&StrategyId::new("fill-bias-source"), &venue());
         settle_and_score_cell_fills(&mut platform, report)?;
         let mut errors: Vec<f64> = platform
@@ -10307,6 +10371,8 @@ fn a_twin_that_agrees_with_a_cell_venue_holds_no_strategy_trading_there() -> Res
     walk_to(platform.central_mut(), &dependent, GateStage::Pilot)?;
 
     platform.observe(tape_before_the_fills(100.0));
+
+    platform.observe(quiet_tape_of("obj-BBB"));
     let scoring = settle_and_score_cell_fills(
         &mut platform,
         twelve_cell_fills(&StrategyId::new("cell-replay-trader"), &venue()),
