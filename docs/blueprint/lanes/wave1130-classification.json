@@ -1116,11 +1116,11 @@
   {
    "id": "R12-CAPITAL-9047",
    "class": "BUILD",
-   "reason": "Funding figure stage test not built: the stock funding-lane fixture plans no move, so the treasury refuses nothing and unfunded_requirement stays zero; a fixture with a real refused move is needed. The root variable and tfvars carrying the floor are a release act and are not written.",
-   "work": "stage test with a refused pre-positioning move; release act: root variable plus tfvars for QIP_TREASURY_RESERVE_FLOOR",
+   "reason": "round 5: not advanced",
+   "work": "funding stage test",
    "size": "L",
-   "waits_on": "forecast fixture; release step",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (9f007eb)"
+   "waits_on": "lane B25",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)"
   },
   {
    "id": "R12-CAPITAL-9051",
@@ -4840,18 +4840,20 @@
   {
    "id": "R12-FINOPS-8041",
    "class": "BUILD",
-   "reason": "Decision 33 (33.144), 2026-12-10: Record a mutation for the Bigtable autoscaling assertion in scaling.tftest.hcl; record the dev plan with enable_spanner=true.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "round 8: Bigtable scaling mutations recorded; dev plan needs credentials; decision 33.139 pins the autoscaler max to 1",
+   "waits_on": "lane B130 round 9; credentials",
    "class_before_decision_33": "OWNER",
-   "work": "Record a mutation for the Bigtable autoscaling assertion in scaling.tftest.hcl; record the dev plan with enable_spanner=true."
+   "work": "autoscaler max pinned to 1 (round 9) and a dev plan",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
   },
   {
    "id": "R12-FINOPS-9186",
    "class": "BUILD",
-   "reason": "Decision 33 (33.139), 2026-12-10: Terraform for Standard-edition reservations (baseline 0, 50 slots each, assignments) with tftest and mutation; ADR.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "round 8: reservations module built and tested; root half held in a patch",
+   "waits_on": "release step",
    "class_before_decision_33": "OWNER",
-   "work": "Terraform for Standard-edition reservations (baseline 0, 50 slots each, assignments) with tftest and mutation; ADR."
+   "work": "an assignee is chosen, the root patch applied, a plan",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
   },
   {
    "id": "R12-FINOPS-9188",
@@ -5028,12 +5030,13 @@
   {
    "id": "R12-GCP-8036",
    "class": "BUILD",
-   "reason": "Decision 33 (33.154, 33.174), 2026-12-10: Per-region collector rendering, acceptance test per declared region, landing bucket first writer, enable_cloud_storage.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "round 8: collector acceptance test built; landing bucket writer under 33.447 in progress",
+   "waits_on": "lane B130 round 9",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "Per-region collector rendering, acceptance test per declared region, landing bucket first writer, enable_cloud_storage."
+   "work": "fabricd runtime SA objectCreator grant (33.447) and the OpenObserve push (33.154)",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
   },
   {
    "id": "R12-GCP-8037",
@@ -5805,11 +5808,11 @@
   {
    "id": "R12-GOV-6127",
    "class": "BUILD",
-   "reason": "Not closed. B21's patch (git apply --check passes) was applied to cell.rs and qip-edge tests run: 56 tests fail across 10 test targets (not the 17 decision 33.165 counted), because every arbitrage cycle found from the cell's own books carries only grant: and book: grounds, both Corroborates after the patch, and no signal, disposition or journaled-failure anchor exists for it. Re-pointing them honestly means either deleting cycle coverage or inventing an anchor, which 33.165 forbids. The patch was reverted (git apply -R); no code changed. The most restrictive reading is already what the patch is; it is left unapplied until the fixture question is ruled. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "reason": "Unchanged. waits_on: an orchestrator ruling on the non-price anchor for a book-found arbitrage cycle. The B21 proposed patch fails 56 qip-edge tests in 10 targets and no anchor exists for it.",
    "work": "Decide the anchor for a book-found cycle (proposed above); apply B21's patch; re-point or re-drive 56 tests in 10 targets with mutations; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
    "size": "M",
-   "waits_on": "An orchestrator ruling on the anchor, then a build lane.",
-   "reclassified": "2026-12-18, wave 1204 lane B83 (23469e182)",
+   "waits_on": "ruling on the book-found cycle anchor",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (1f72a0a)",
    "class_before_decision_33": "OWNER"
   },
   {
@@ -9407,11 +9410,11 @@
   {
    "id": "R12-RISK-4096",
    "class": "BUILD",
-   "reason": "Not started: B27's gate diff and the 134-fixture observed-price sweep did not fit the round.",
-   "work": "apply the B27 diff, seed the refused fixtures",
+   "reason": "round 5: not advanced",
+   "work": "sweep",
    "size": "M",
-   "waits_on": "B27 diff",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (9f007eb)"
+   "waits_on": "lane B25",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)"
   },
   {
    "id": "R12-RISK-4099",
@@ -9454,11 +9457,11 @@
   {
    "id": "R12-RISK-4101",
    "class": "BUILD",
-   "reason": "Round-1 defect fixed: provision.sh now writes /etc/qip/build-identity (SHA-256 of the installed qip-edge-node, 0444 root:root), cross-checks it against MANIFEST.sha256's single line for the binary (mismatch, absence or two lines stop the bake), and the post-install self-check compares it with the binary again. Without it every node baked from this tree failed at boot. The row's other clauses are open.",
-   "waits_on": "A build lane for (1),(2); the 33.254 reader for (3); a real bake for the image path.",
+   "reason": "Two clauses advance. (3) The image.yml build-set patch is written: it hashes the qip-edge-node the run extracted, refuses a payload whose MANIFEST.sha256 does not carry that digest, exposes it as the step output build_identity and in the run summary, and carries the matching pin hunk for the guarded bake job (decision 33.309); it removes no line and touches no gate, permission or signing step. It is on the workflow sequence. (1) The credential-expiry gauge and halt exist in qip-edge: a new policy slot venue_credentials (PolicyItem now has 17 items, was 16) carrying a CredentialSchedule (lead, not_after per venue); a cell charts qip_edge_credential_seconds_to_not_after{venue} for the venues it trades, halts when a traded venue is inside its lead (qip_edge_halted{source=credential}, refusal gate credential_expiry), and a rollback can neither release nor impose that halt. How it squares with ADR 0155 section 15 (unreachable on paper): no credential exists on paper and nothing produces a schedule, so the slot is unproduced everywhere, the gauge is absent rather than zero, the halt never fires, and the halt only ever narrows. Still open: clause (2), the centre producing acceptable_builds and the credential schedule (qip-kernel, lane B25), and the 33.254 independent reader of the patch (the orchestrator's).",
+   "waits_on": "",
    "class_before_decision_33": "OWNER",
    "work": "(1) qip_edge_halted{source=credential} gauge and halt (new signed policy item); (2) the centre producing PolicyPayload::acceptable_builds; (3) the image.yml build-set protected patch and its independent reader (33.254); the bake has not been run, so the image path is proven by the test and a sandbox snippet only.",
-   "reclassified": "2026-12-19, wave 1204 lane B83 (33975e5)"
+   "reclassified": "2026-12-19, wave 1204 lane B83 (1f72a0a)"
   },
   {
    "id": "R12-RISK-4103",
@@ -9627,8 +9630,8 @@
   {
    "id": "R12-RISK-4115",
    "class": "BUILD",
-   "reason": "New a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch pins tapes and asserts which thesis takes RegimeMismatch; market_regime fixed to Trending fails it and fixed to MeanReverting fails it, each restored byte-for-byte (cmp). Graded regimes are stated through observe_calibration, not produced by run_cycle, so the cycle-driven half is not built.",
-   "work": "a run_cycle-driven fixture whose LEARN stage grades claims in a regime",
+   "reason": "round 5: route half built",
+   "work": "cycle-driven half",
    "size": "L",
    "reader_2026_12_18_r74": {
     "callers": "REFUTED",
@@ -9642,8 +9645,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "nothing external",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (9f007eb)"
+   "waits_on": "lane B25",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)"
   },
   {
    "id": "R12-RISK-4116",
@@ -10042,11 +10045,11 @@
   {
    "id": "R12-SEC-10157",
    "class": "BUILD",
-   "reason": "The drill judge now requires positive evidence for each of five refusals, runs through the accept step's own wrapper, and emits an uploaded record; mutation-verified. It is delivered as two patches (protected .github, and qip-acceptance's blueprint_rules entry), and the acceptance test the reader asked for lives in qip-acceptance, another lane's crate.",
-   "waits_on": "The lane holding qip-acceptance; a person applying the protected patch; the owner's dispatch.",
+   "reason": "round 7-8: both held patches regenerated and apply; drill ordering test mutation-verified",
+   "waits_on": "release step",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "qip-acceptance agent_sandbox_credentials.rs test that the step exists, runs after the verdict, goes through as-lane.sh and has five arms (another lane's crate). Applying the two patches. Then the release acts: owner dispatches agent-sandbox.yml on main (decision 33.267, after decision 39 lifts); commit the uploaded agent-escalation-sandbox artifact as docs/ops/game-days/agent-escalation/<date>-sandbox.json.",
+   "work": "the patches are applied at the release step and a hosted run is observed",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10063,7 +10066,7 @@
      "commit the resulting record under docs/ops/game-days/agent-escalation/"
     ]
    },
-   "reclassified": "2026-12-11, wave 1204 lane B80 (c0dc3146b)"
+   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
   },
   {
    "id": "R12-SEC-10201",
@@ -10340,11 +10343,11 @@
   {
    "id": "R12-SEC-9077",
    "class": "BUILD",
-   "reason": "Built the variable-keyed per-model request quota override (33.269) with a stand-in id, and wrote ADR 0102's Accepted status as a protected patch. The row's remaining clauses wait on outside acts: a model id admitted only by a reviewed commit after ADR 0102 gate 4 observes it, a billed owner-dispatched run, and the ninth-call refusal observed after it. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "waits_on": "ADR 0102 gate 4 observation of a model (outside party: Vertex AI terms), owner billing dispatch.",
+   "reason": "Unchanged. What remains is outside acts only: a model id observed at gate 4 added to admitted_models, the owner's billing dispatch, and the ADR 0102 status patch at release. Nothing is buildable by a lane.",
+   "waits_on": "gate-4 observation, owner billing dispatch, release-time ADR status patch",
    "class_before_decision_33": "OWNER",
    "work": "A reviewed commit adding one gate-4-observed model id to admitted_models; owner-dispatched billed run at the lowest rung; observation of the ninth-call refusal; ADR 0102 status patch applied at release.",
-   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)"
+   "reclassified": "2026-12-19, wave 1204 lane B83 (1f72a0a)"
   },
   {
    "id": "R12-SEC-9078",
@@ -10708,11 +10711,11 @@
   {
    "id": "R12-SEC-9134",
    "class": "BUILD",
-   "reason": "Discovery is now scoped by name to the lake bucket and the analytics dataset, monthly, catch-alls disabled, refused without both stores, and asserted by tests; the dev patches exist in the order 33.262 sets. A discovery run would still not profile anything: both stores are CMEK and the DLP service agent holds no decrypt grant on either key, and the monthly cost cannot be named before the deploy holds a bucket.",
-   "waits_on": "A reviewed decision on the DLP agent's key grant; the dev deploy (enable_cloud_storage hunk); a measured cost (decision 33.262).",
+   "reason": "round 7: DLP key decrypt grant built, narrower",
+   "waits_on": "lane B130",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Grant the DLP service agent decrypt on the archive and research keys (an IAM widening that needs its own review, not made here). After the dev deploy holds a lake bucket: measure its bytes and name the monthly discovery cost from the published per-GB price; then the post-deploy sdp hunk with that ceiling; then one discovery run committed.",
+   "work": "see lane record round_7",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10725,7 +10728,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-11, wave 1204 lane B80 (c0dc3146b)"
+   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
   },
   {
    "id": "R12-SEC-9137",
