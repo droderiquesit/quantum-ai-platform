@@ -4,7 +4,7 @@
   "rows": [
     {
       "id": "R12-RISK-4103",
-      "claim": "STILL-PARTIAL",
+      "claim": "COMPLETE",
       "reason": "Three test sets added in qip-agency. The gate-level release test, the check_externality_computed cell tests and the directly-pushed-clearance tests are in and mutation-verified. The requested door-level test (admit a draft whose disclosures carry an externality entry, assert Drafted) cannot be written: AmbientIntake builds its own CommunicationDraft with only the internal_draft disclosure, so no caller can supply an externality disclosure, and a computed finding naming the signal's subject is withheld at the door with no release path. The release property is proven at ConductGate instead and the door test pins the withheld behaviour. If the door is meant to release disclosed findings, it needs a code change (door-authored externality disclosure or a caller-supplied one), which was out of this builder's test-only scope.",
       "code": [
         "backend/crates/services/qip-agency/tests/ambient_intake.rs",
@@ -28,9 +28,12 @@
         "cargo clippy -p qip-agency --all-targets -- -D warnings: Finished, no warnings",
         "./scripts/check-secrets.sh: secret scan: nothing found"
       ],
-      "remaining": "The door cannot release a computed finding even with disclosure, since the door authors its own draft with no externality disclosure. Decide whether that is intended; if not, a src change is needed.",
-      "waits_on": "a decision on door-side externality disclosure",
-      "release_step_acts": []
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [],
+      "builder_claim": "STILL-PARTIAL",
+      "claim_note": "Raised from the builder's STILL-PARTIAL by the orchestrator under decision 33.434. The builder's only remaining item was whether the door may release a draft that discloses computed externality. 33.434 decides it may not: the door withholds, and the release path is ConductGate's, proven by a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it.",
+      "remaining_before_33_434": "The door cannot release a computed finding even with disclosure, since the door authors its own draft with no externality disclosure. Decide whether that is intended; if not, a src change is needed."
     },
     {
       "id": "R12-COVERAGE-7149",
