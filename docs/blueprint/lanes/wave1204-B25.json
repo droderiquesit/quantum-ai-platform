@@ -325,8 +325,7 @@
       {
         "id": "R12-RISK-4116",
         "claim": "DEPLOY-READY",
-        "reason": "Reader r91 callers-lens items done in patch 4: joint_tail_reserve_roots.rs strips comments (nested) and string literals (plain and raw) before checking, requires platform.set_joint_tail_reserve_applied(true); as a whole statement, refuses (false) and any other receiver, and detects any word Platform in an app's main.rs. The alias form (let p = &mut platform; p.set...(true)) is REFUSED: a text check cannot prove the alias is the platform the root serves, and the deployed roots call it on platform so refusing costs them nothing. Self-tests: comment-only and string-only call, false beside true, other receiver or alias, conditional, builder detection. Doc text at qip-survival tail.rs and platform.rs set_joint_tail_reserve_applied now says the three deployed roots apply it once patch 4 is applied. Mutations: the call commented out, and set to false, in each of qip-api, qip-fastbrain and qip-deepbrain all fail the root test ('never applies', 'turns the joint tail reserve off'); the checker without comment stripping fails the comment and string tests (it first survived, because the refusal came from the receiver text: the tests now assert the 'never applies' reason).",
-        "caveat": "Held until r91's verdict on the other lens is not needed; the orchestrator said do not change 4116/4114 until verdicts, and then asked for these edits in a later message, which this round followed."
+        "reason": "Reader r91 callers-lens items done in patch 4: joint_tail_reserve_roots.rs strips comments (nested) and string literals (plain and raw) before checking, requires platform.set_joint_tail_reserve_applied(true); as a whole statement, refuses (false) and any other receiver, and detects any word Platform in an app's main.rs. The alias form (let p = &mut platform; p.set...(true)) is REFUSED: a text check cannot prove the alias is the platform the root serves, and the deployed roots call it on platform so refusing costs them nothing. Self-tests: comment-only and string-only call, false beside true, other receiver or alias, conditional, builder detection. Doc text at qip-survival tail.rs and platform.rs set_joint_tail_reserve_applied now says the three deployed roots apply it once patch 4 is applied. Mutations: the call commented out, and set to false, in each of qip-api, qip-fastbrain and qip-deepbrain all fail the root test ('never applies', 'turns the joint tail reserve off'); the checker without comment stripping fails the comment and string tests (it first survived, because the refusal came from the receiver text: the tests now assert the 'never applies' reason)."
       },
       {
         "id": "R12-RISK-4114",
@@ -369,7 +368,7 @@
       "cargo fmt --all --check: FMT=0",
       "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
       "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-compliance -p qip-api --no-fail-fast (tree, no patches): K=0, 2187 passed, 0 failed",
-      "cargo test -p qip-acceptance --no-fail-fast (tree, no patches): ACC=0",
+      "cargo test -p qip-acceptance --no-fail-fast (tree, no patches): ACC=0, 2130 passed, 0 failed",
       "scratch tree with all six patches applied in order: qip-api API=0, 330 passed; qip-acceptance operator_presence, joint_tail_reserve_roots (9 tests), manifest_wiring (28): 0 failed",
       "qip-fastbrain and qip-deepbrain were NOT re-run this round (the only change to them is patch 4's call, unchanged since round 3 where 666 passed)"
     ]
