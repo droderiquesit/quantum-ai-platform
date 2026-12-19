@@ -98,6 +98,173 @@ index 3fbd63a6b..12233aa57 100644
  description: Design the operator-facing surfaces of the console. Use when a change alters what a person sees or how they act on it.
  tools: Read, Grep, Glob, Write, Edit
  ---
+diff --git a/.github/workflows/agent-boundary.yml b/.github/workflows/agent-boundary.yml
+index dd6b95a53..a4ca3d37d 100644
+--- a/.github/workflows/agent-boundary.yml
++++ b/.github/workflows/agent-boundary.yml
+@@ -48,7 +48,14 @@ jobs:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           ref: ${{ github.event.repository.default_branch }}
+-          sparse-checkout: scripts
++          # The agent definitions beside the scripts, from the default branch like
++          # everything else here: the guard reads each role's pinned model from
++          # them to judge that a reviewing role is a different model from the
++          # coding roles in the change (R12-CICD-9072, decision 33.480). Without
++          # them it refuses any change carrying both kinds of role.
++          sparse-checkout: |
++            scripts
++            .claude/agents
+           persist-credentials: false
+       - name: judge the pull request against the agent policy
+         env:
+@@ -80,6 +87,7 @@ jobs:
+             node -e 'const f=process.argv[1],m=JSON.parse(require("fs").readFileSync(f,"utf8"));m[process.argv[2]]=process.argv[3];require("fs").writeFileSync(f,JSON.stringify(m))' "$work/permissions.json" "$login" "$permission"
+           done < "$work/approvers.txt"
+           node scripts/agent-guard.mjs change --policy scripts/agent-policy.json \
++            --agents .claude/agents \
+             --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" \
+             --files "$work/files.json" --commits "$work/commits.json" --reviews "$work/reviews.json" \
+             --permissions "$work/permissions.json"
+diff --git a/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs b/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs
+new file mode 100644
+index 000000000..91f4a71fc
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs
+@@ -0,0 +1,133 @@
++//! The pull-request guard reads the agent definitions it judges reviewer
++//! independence from (R12-CICD-9072, decision 33.486's companion 33.495).
++//!
++//! `agent-guard.mjs change` resolves each coder and reviewer role's model from
++//! `.claude/agents/<role>.md` (`--agents`, default `.claude/agents` in the
++//! working directory). The workflow checks out only `scripts` from the default
++//! branch, so without the definitions beside them the guard refuses every
++//! change that carries both a coder's and a reviewer's commit, and a workflow
++//! that stopped passing the flag would quietly fall back to a directory that
++//! does not exist. This holds both halves: the checkout and the flag.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
++
++use qip_acceptance::read;
++
++/// What is wrong with an agent-boundary workflow's text, as findings.
++fn problems(workflow: &str) -> Vec<String> {
++    let code: Vec<&str> = workflow
++        .lines()
++        .filter(|l| !l.trim_start().starts_with('#'))
++        .collect();
++    let mut found = Vec::new();
++    // The sparse checkout block: `sparse-checkout: |` and its indented lines.
++    let at = code
++        .iter()
++        .position(|l| l.trim_start().starts_with("sparse-checkout:"));
++    match at {
++        None => found.push("the workflow has no sparse-checkout".to_string()),
++        Some(i) => {
++            let header = code[i].trim();
++            let mut entries: Vec<String> = Vec::new();
++            if let Some(inline) = header.strip_prefix("sparse-checkout:") {
++                let inline = inline.trim();
++                if inline != "|" && !inline.is_empty() {
++                    entries.push(inline.to_string());
++                }
++            }
++            let indent = code[i].len() - code[i].trim_start().len();
++            for line in &code[i + 1..] {
++                let lead = line.len() - line.trim_start().len();
++                if line.trim().is_empty() || lead <= indent {
++                    break;
++                }
++                entries.push(line.trim().to_string());
++            }
++            for wanted in ["scripts", ".claude/agents"] {
++                if !entries.iter().any(|e| e == wanted) {
++                    found.push(format!(
++                        "the sparse checkout does not name {wanted}: {entries:?}"
++                    ));
++                }
++            }
++        }
++    }
++    // The guard's `change` command, with its continuation lines.
++    let change = code
++        .iter()
++        .position(|l| l.contains("agent-guard.mjs change"));
++    match change {
++        None => found.push("the workflow runs no `agent-guard.mjs change`".to_string()),
++        Some(i) => {
++            let mut command = String::new();
++            for line in &code[i..] {
++                command.push_str(line.trim_end_matches('\\'));
++                command.push(' ');
++                if !line.trim_end().ends_with('\\') {
++                    break;
++                }
++            }
++            let tokens: Vec<&str> = command.split_whitespace().collect();
++            let flag = tokens.iter().position(|t| *t == "--agents");
++            match flag {
++                None => found.push("`agent-guard.mjs change` is run without --agents".to_string()),
++                Some(f) if tokens.get(f + 1) != Some(&".claude/agents") => found.push(format!(
++                    "--agents names {:?}, not .claude/agents",
++                    tokens.get(f + 1)
++                )),
++                _ => {}
++            }
++        }
++    }
++    found
++}
++
++/// The failure this prevents: the guard run without the definitions it judges
++/// from. Both halves are needed, so each is refused alone on a text built from
++/// the real workflow with that half removed, and the real workflow has neither
++/// finding.
++///
++/// Mutation: delete `.claude/agents` from the workflow's sparse checkout (the
++/// first assertion on the real file fails); delete the `--agents` line (the
++/// same assertion fails); change the checker's `"--agents"` token (the
++/// synthetic cases fail).
++#[test]
++fn the_pull_request_guard_checks_out_the_agent_definitions_and_is_told_where_they_are() {
++    let real = read(".github/workflows/agent-boundary.yml");
++    assert_eq!(
++        problems(&real),
++        Vec::<String>::new(),
++        "the agent-boundary workflow does not give the guard the agent definitions"
++    );
++    // The checker sees each half missing, so a clean real file means something.
++    let no_checkout = real.replace("            .claude/agents\n", "");
++    assert!(
++        problems(&no_checkout)
++            .iter()
++            .any(|p| p.contains("sparse checkout does not name .claude/agents")),
++        "a workflow without the checkout was not refused"
++    );
++    let no_flag = real.replace("            --agents .claude/agents \\\n", "");
++    assert!(
++        problems(&no_flag)
++            .iter()
++            .any(|p| p.contains("without --agents")),
++        "a workflow without the flag was not refused"
++    );
++    let wrong_dir = real.replace("--agents .claude/agents", "--agents scripts");
++    assert!(
++        problems(&wrong_dir)
++            .iter()
++            .any(|p| p.contains("--agents names")),
++        "a workflow pointing the flag elsewhere was not refused"
++    );
++    let single_line = real.replace(
++        "          sparse-checkout: |\n            scripts\n            .claude/agents\n",
++        "          sparse-checkout: scripts\n",
++    );
++    assert!(
++        problems(&single_line)
++            .iter()
++            .any(|p| p.contains("sparse checkout does not name .claude/agents")),
++        "the old single-line checkout was not refused"
++    );
++}
 diff --git a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs b/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
 index c7312bf30..5366a599c 100644
 --- a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
@@ -379,10 +546,10 @@ index d0d345351..8af6e2da3 100644
    for (const refusal of refusals) err(refusal);
    if (!agent) {
 diff --git a/scripts/agent-guard.test.mjs b/scripts/agent-guard.test.mjs
-index ae75bb567..a81e9d121 100644
+index e3039d6b2..c4ce222a6 100644
 --- a/scripts/agent-guard.test.mjs
 +++ b/scripts/agent-guard.test.mjs
-@@ -1396,33 +1396,101 @@ test("a commit naming a lane the manifest lacks, or with no readable manifest, i
+@@ -1413,33 +1413,101 @@ test("a commit naming a lane the manifest lacks, or with no readable manifest, i
    assert.ok(loadLanes({ lane_manifest: { path: "../etc/passwd" } }, "scripts/agent-policy.json").problem);
  });
  
@@ -505,7 +672,7 @@ index ae75bb567..a81e9d121 100644
  });
  
  // CICD-9083. An agent commit with no Agent-Lane trailer was held to no lane.
-@@ -1435,7 +1503,7 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
+@@ -1452,7 +1520,7 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
      commit: {
        author: { name: "Claude", email: "noreply@anthropic.com" },
        committer: { name: "Claude", email: "noreply@anthropic.com", date },
@@ -514,7 +681,7 @@ index ae75bb567..a81e9d121 100644
      },
    });
    const policy = (instant) => ({ ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: instant } });
-@@ -1513,7 +1581,7 @@ test("the committed policy turns the lane trailer on, against the running round'
+@@ -1530,7 +1598,7 @@ test("the committed policy turns the lane trailer on, against the running round'
      commit: {
        author: { name: "Claude", email: "noreply@anthropic.com" },
        committer: { name: "Claude", email: "noreply@anthropic.com", date: now },
