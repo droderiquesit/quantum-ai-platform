@@ -594,6 +594,10 @@
         "result": "Finished `dev` profile; no warning"
       },
       {
+        "run": "cargo test -p qip-acceptance --no-fail-fast (full, on the round-4 head before this record)",
+        "result": "301 test binaries, 301 `test result: ok.`, 2150 passed, 0 failed"
+      },
+      {
         "run": "terraform (patched chain of 39): fmt terraform/ and environments/ clean; validate Success each; test root 189, data 43, ledgerd 24, egress-proxy 4, broker 48, trust-zones 37, gitops-control-plane 3, observability 15",
         "result": "0 failed"
       },
@@ -604,6 +608,14 @@
       {
         "run": "qip-fabricd + qip-observability (apps patch applied)",
         "result": "157 passed, 0 failed"
+      },
+      {
+        "run": "./scripts/check-dependencies.sh",
+        "result": "dependency policy: 42 third-party package(s), all permitted"
+      },
+      {
+        "run": "./scripts/check-secrets.sh",
+        "result": "secret scan: nothing found"
       }
     ],
     "decisions_proposed": [
