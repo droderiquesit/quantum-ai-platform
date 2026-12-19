@@ -147,7 +147,9 @@ export function codeLines(text, mode = "rust") {
       else { res += c[i]; i += 1; }
     }
     const t = res.trim();
-    if (t !== "" && !t.startsWith("#")) out.push({ line: index + 1, text: res });
+    // In Rust a leading `#` is an attribute, not a comment; comments were cut
+    // above, so the line is kept whole.
+    if (t !== "") out.push({ line: index + 1, text: res });
   });
   return out;
 }

@@ -178,8 +178,10 @@ fn code_lines(text: &str, mode: Mode) -> Vec<String> {
                 }
             }
         }
-        let t = res.trim();
-        if !t.is_empty() && !t.starts_with('#') {
+        // In Rust a leading `#` is an attribute, not a comment: dropping the
+        // line let `#[allow(dead_code)] const X: &str = "QIP_BRAIN_URL";` past
+        // the scan whole. Comments were already cut above.
+        if !res.trim().is_empty() {
             out.push(res);
         }
     }
@@ -259,7 +261,9 @@ fn alias_lines_in(text: &str, mode: Mode) -> Vec<String> {
 fn the_detector_sees_a_brain_address_and_ignores_a_comment_about_one() {
     assert_eq!(brain_lines("QIP_DEEPBRAIN_URL=http://x").len(), 1);
     assert_eq!(brain_lines("let a = \"qip-fastbrain:8080\";").len(), 1);
-    assert!(brain_lines("# the node never calls qip-deepbrain").is_empty());
+    // A `#` comment exists in the unit and Cargo.toml; in Rust a leading `#`
+    // is an attribute and the line is read (reader round 88).
+    assert!(brain_lines_in("# the node never calls qip-deepbrain", Mode::Hash).is_empty());
     assert!(brain_lines("// qip-fastbrain is not a dependency").is_empty());
     assert!(brain_lines("a_deepbrainish_word").is_empty());
 }
@@ -372,6 +376,19 @@ fn a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line() {
     assert_eq!(brain_lines_in(toml, mode_for("Cargo.toml")).len(), 1);
     // The Rust lexer on the same text is the mistake: it opens a block comment.
     assert!(alias_lines_in(unit, Mode::Rust).is_empty());
+}
+
+/// Reader round 88: in Rust mode the scan dropped every line starting with
+/// `#`, which is how a Rust attribute starts, so an attribute-led line naming
+/// a brain was never read. Mutation: restore the unconditional `#` drop.
+#[test]
+fn an_attribute_led_code_line_is_scanned() {
+    let text = "#[allow(dead_code)] const X: &str = \"QIP_BRAIN_URL\";";
+    assert_eq!(alias_lines_in(text, Mode::Rust).len(), 1, "{text}");
+    let brain = "#[rustfmt::skip] const U: &str = \"qip-deepbrain:8080\";";
+    assert_eq!(brain_lines_in(brain, Mode::Rust).len(), 1, "{brain}");
+    // A `#` line is still a comment in the unit and in Cargo.toml.
+    assert!(alias_lines_in("# QIP_BRAIN_URL=x", Mode::Hash).is_empty());
 }
 
 /// A string literal continues across lines. The lexer once reset at each line

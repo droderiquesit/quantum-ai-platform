@@ -87,7 +87,9 @@ test("the committed node configuration names no brain, and one that does is caug
   assert.ok(real.every((c) => c.ok), JSON.stringify(real));
   assert.equal(brainReferences("let url = env(\"QIP_DEEPBRAIN_URL\");").length, 1);
   assert.equal(brainReferences("QIP_FASTBRAIN_ENDPOINT=http://x").length, 1);
-  assert.equal(brainReferences("# the node never calls qip-deepbrain").length, 0);
+  // A `#` comment exists only in the unit and Cargo.toml (hash mode); in Rust a
+  // leading `#` is an attribute and the line is read (reader round 88).
+  assert.equal(brainReferences("# the node never calls qip-deepbrain", "hash").length, 0);
   assert.equal(brainReferences("// qip-fastbrain is not a dependency").length, 0);
   const bad = judgeStatic({ "node.rs": "fn f() {}\nlet u = \"http://qip-deepbrain:8080\";" });
   assert.equal(bad[0].ok, false);
@@ -164,6 +166,13 @@ test("a shell glob in the unit does not hide a later brain line", () => {
   const bad = judgeStatic({ [path]: unit });
   assert.equal(bad[0].ok, false);
   assert.equal(brainReferences(unit, "rust").length, 0, "the Rust lexer is the mistake: it opens a block comment");
+});
+
+// Reader round 88. Mutation: drop every line starting with "#" in Rust mode.
+test("an attribute-led code line is scanned", () => {
+  assert.equal(brainReferences('#[allow(dead_code)] const X: &str = "QIP_BRAIN_URL";', "rust").length, 1);
+  assert.equal(brainReferences('#[rustfmt::skip] const U: &str = "qip-deepbrain:8080";', "rust").length, 1);
+  assert.equal(brainReferences("# QIP_BRAIN_URL=x", "hash").length, 0);
 });
 
 // Mutation: reset the string state at each line end.
