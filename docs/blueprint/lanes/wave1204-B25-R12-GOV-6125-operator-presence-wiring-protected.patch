@@ -1,0 +1,394 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 1598ca2..900c102 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1498,17 +1498,17 @@ const NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET: &str = "The \
+      when an environment adds the route and the grant, from a root variable \
+      so an absent value still means off.";
+ 
+-/// ADR 0120's operator presence, which waits on a person enrolling a key.
+-const NO_OPERATOR_KEY_IS_ENROLLED: &str = "qip-api verifies an operator's \
+-     WebAuthn assertion over a challenge it issued when all four of these are \
+-     set (R12-GOV-6125), and no environment enrols an operator: enrolment is a \
+-     file per person holding the public half of a key only that person's \
+-     authenticator holds, added by a reviewed change (ADR 0120 decision 1), \
+-     and nobody can write it for them. All four absent, qip-api says so at \
+-     start and every attested route refuses on the presence sentence, which \
+-     is the restrictive posture ADR 0065 already holds; a partial set stops \
+-     the process. The entry ends when a person's key is enrolled and the \
+-     catalogue sets the four from root variables and a mounted challenge key.";
++/// The one presence setting this walk cannot see the catalogue set.
++const THE_CHALLENGE_KEY_IS_MOUNTED_ONLY_BEHIND_THE_PRESENCE_SWITCH: &str = "qip-api reads \
++     this through `_FILE`, and catalogue.tf mounts it from \
++     `local.api_presence_secret_mounts` only while `operator_presence_enabled` \
++     is on (operator-presence.tf), because a mount of a Secret Manager slot \
++     with no version fails the revision. The other three presence settings \
++     are set by the catalogue behind the same switch and need no entry. The \
++     switch is off in every environment until the owner commits a public key \
++     and names the relying party, so the rendered manifests carry no mount. \
++     The entry ends when an environment turns the switch on and its rendered \
++     manifest mounts the key.";
+ 
+ const NO_FABRIC_IS_DEPLOYED_FOR_THE_DESK_TO_SHIP_TO: &str = "The fast brain ships \
+      the desk's booked fills to a `qip-fabricd` partition when one is named, and \
+@@ -1589,21 +1589,10 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_FABRIC_SRV_ATTEMPTS",
+         NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
+     ),
+-    (
+-        "qip-api",
+-        "QIP_OPERATOR_KEYS_DIR",
+-        NO_OPERATOR_KEY_IS_ENROLLED,
+-    ),
+     (
+         "qip-api",
+         "QIP_OPERATOR_CHALLENGE_KEY",
+-        NO_OPERATOR_KEY_IS_ENROLLED,
+-    ),
+-    ("qip-api", "QIP_WEBAUTHN_RP_ID", NO_OPERATOR_KEY_IS_ENROLLED),
+-    (
+-        "qip-api",
+-        "QIP_WEBAUTHN_ORIGIN",
+-        NO_OPERATOR_KEY_IS_ENROLLED,
++        THE_CHALLENGE_KEY_IS_MOUNTED_ONLY_BEHIND_THE_PRESENCE_SWITCH,
+     ),
+     (
+         "qip-api",
+diff --git a/backend/crates/tests/qip-acceptance/tests/operator_presence.rs b/backend/crates/tests/qip-acceptance/tests/operator_presence.rs
+new file mode 100644
+index 0000000..0ee83a2
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/operator_presence.rs
+@@ -0,0 +1,145 @@
++//! Does the committed deployment give qip-api the settings its attested
++//! routes need, and does the directory it names exist in the image?
++//!
++//! Reader round 74 refuted R12-RISK-4112, 4114 and 4115 on the callers lens:
++//! the capital-grant route verifies an operator's WebAuthn assertion
++//! (ADR 0120) only when qip-api is given four settings, and the catalogue
++//! gave it none, so the route refused on every committed configuration while
++//! its tests, which build the verifier by hand, passed. These tests hold the
++//! wiring: the three settings and the mounted challenge key are rendered
++//! when the owner's switch is on, the challenge key is a file and never an
++//! environment value, and the keys directory the manifest names is a
++//! directory the image build copies from a directory that is committed.
++
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_acceptance::{read, repository_root};
++
++const CATALOGUE: &str = "infrastructure/terraform/catalogue.tf";
++const PRESENCE_TF: &str = "infrastructure/terraform/operator-presence.tf";
++const MAIN_TF: &str = "infrastructure/terraform/main.tf";
++const DOCKERFILE: &str = "infrastructure/docker/Dockerfile";
++const PRESENCE_SOURCE: &str = "backend/crates/apps/qip-api/src/presence.rs";
++const KEYS_SOURCE_DIR: &str = "infrastructure/operator-keys";
++
++/// The four settings the binary reads, from the binary's own constant.
++fn binary_settings() -> Vec<String> {
++    let source = read(PRESENCE_SOURCE);
++    let start = source
++        .find("pub const PRESENCE_VARIABLES")
++        .expect("presence.rs declares PRESENCE_VARIABLES");
++    let block = &source[start..source[start..].find("];").unwrap() + start];
++    let names: Vec<String> = block
++        .split('"')
++        .skip(1)
++        .step_by(2)
++        .map(str::to_string)
++        .collect();
++    assert_eq!(
++        names.len(),
++        4,
++        "premise: the binary reads four settings: {names:?}"
++    );
++    names
++}
++
++#[test]
++fn the_catalogue_renders_the_three_presence_settings_and_mounts_the_challenge_key_as_a_file() {
++    let catalogue = read(CATALOGUE);
++    let settings = binary_settings();
++    // The three plain settings are keys of the presence env local, which the
++    // api entry merges in.
++    for name in [&settings[0], &settings[2], &settings[3]] {
++        assert!(
++            catalogue.contains(&format!("{name} ")) || catalogue.contains(&format!("{name}=")),
++            "catalogue.tf renders no {name} for qip-api"
++        );
++    }
++    assert!(
++        catalogue.contains("}, local.api_presence_secret_mounts)"),
++        "the api entry's secret_mounts does not merge the challenge key's mount"
++    );
++    assert!(
++        catalogue.contains("local.api_presence_env,"),
++        "the api entry's env does not merge the presence settings"
++    );
++    assert!(
++        catalogue.contains("api_presence_secret_mounts = var.operator_presence_enabled ? {"),
++        "the api entry's secret_mounts does not carry the challenge key's mount behind the switch"
++    );
++    // The challenge key arrives through `_FILE`, never as a value: a key in
++    // the environment is a key in /proc/<pid>/environ.
++    let challenge = &settings[1];
++    assert!(
++        catalogue.contains(&format!("env_file_variable = \"{challenge}_FILE\"")),
++        "the challenge key is not mounted as a file the binary resolves through {challenge}_FILE"
++    );
++    assert!(
++        !catalogue.contains(&format!("{challenge} ="))
++            && !catalogue.contains(&format!("{challenge}=")),
++        "the challenge key is set as an environment value"
++    );
++    // The slot the mount names is created.
++    assert!(
++        catalogue.contains("secret_ids[\"qip-operator-challenge-key\"]")
++            && read(MAIN_TF).contains("\"qip-operator-challenge-key\","),
++        "the mount names a Secret Manager slot main.tf does not create"
++    );
++}
++
++#[test]
++fn presence_is_off_by_default_and_refused_at_plan_without_the_owners_values() {
++    let tf = read(PRESENCE_TF);
++    assert!(
++        tf.contains("variable \"operator_presence_enabled\"") && tf.contains("default     = false"),
++        "operator presence must be off until the owner turns it on"
++    );
++    assert!(
++        tf.contains("var.operator_webauthn_rp_id != null")
++            && tf.contains("var.operator_webauthn_origin != null"),
++        "enabling presence without the relying party and origin must fail at plan"
++    );
++}
++
++#[test]
++fn the_keys_directory_the_manifest_names_is_a_directory_the_image_copies_from_a_committed_one() {
++    let tf = read(PRESENCE_TF);
++    let named = tf
++        .lines()
++        .find_map(|line| {
++            line.trim()
++                .strip_prefix("operator_keys_image_path")
++                .and_then(|rest| rest.split('"').nth(1))
++        })
++        .expect("operator-presence.tf names operator_keys_image_path");
++    assert_eq!(named, "/etc/qip/operator-keys");
++    let dockerfile = read(DOCKERFILE);
++    let copy = dockerfile
++        .lines()
++        .find(|line| line.starts_with("COPY infrastructure/operator-keys/"))
++        .expect("the Dockerfile does not copy the committed operator keys directory");
++    assert_eq!(
++        copy.split_whitespace().nth(2),
++        Some("/etc/qip/operator-keys/"),
++        "the image places the keys somewhere other than the path the manifest names: {copy}"
++    );
++    let source = repository_root().join(KEYS_SOURCE_DIR);
++    assert!(
++        source.join("README.md").is_file(),
++        "{KEYS_SOURCE_DIR} is not committed, so the COPY has nothing to copy"
++    );
++    // Whatever is committed under the two enrolment directories is read as a
++    // key by the binary; a placeholder there would be enrolled as a person.
++    for level in ["operational", "capital"] {
++        let dir = source.join(level);
++        if dir.is_dir() {
++            for entry in std::fs::read_dir(&dir).unwrap() {
++                let name = entry.unwrap().file_name().to_string_lossy().into_owned();
++                assert!(
++                    !name.starts_with('.') && !name.to_lowercase().contains("readme"),
++                    "{level}/{name} would be read as an operator key"
++                );
++            }
++        }
++    }
++}
+diff --git a/infrastructure/docker/Dockerfile b/infrastructure/docker/Dockerfile
+index 83a62bf..146ce7f 100644
+--- a/infrastructure/docker/Dockerfile
++++ b/infrastructure/docker/Dockerfile
+@@ -128,6 +128,14 @@ COPY --from=build /out/qip /qip
+ # execution node's boot image.
+ COPY infrastructure/trust/ /etc/qip/trust/
+ 
++# The operators' committed public keys (ADR 0120 decision 1; decision 33.288):
++# qip-api verifies an attested act against the keys in this image and no
++# others, so a key is enrolled by a reviewed change and cannot be added by
++# anything that can write to a running service. `infrastructure/operator-keys/
++# README.md` says what may live there; `operator-presence.tf` points qip-api at
++# this path when an owner switches presence on.
++COPY infrastructure/operator-keys/ /etc/qip/operator-keys/
++
+ # The committed paper eligibility seed (R12-GOV-6116; ADR 0155 section 22 as
+ # amended): the compliance register qip-api and qip-deepbrain judge every
+ # promotion against. Baked in for the reason the trust bundle is: the register
+diff --git a/infrastructure/operator-keys/README.md b/infrastructure/operator-keys/README.md
+new file mode 100644
+index 0000000..0515c9f
+--- /dev/null
++++ b/infrastructure/operator-keys/README.md
+@@ -0,0 +1,20 @@
++# infrastructure/operator-keys/
++
++The operators' public keys qip-api verifies attested acts against (ADR 0120
++decision 1), baked into the image at `/etc/qip/operator-keys/` by
++`infrastructure/docker/Dockerfile`. A key is enrolled by a reviewed change
++that adds one file; nothing writes here at run time.
++
++- `capital/<subject>`: a person who may attest a capital-class act (a grant,
++  a redemption notice, a mandate funding). The file name is the subject and
++  the contents are the hex of the uncompressed P-256 public point.
++- `operational/<subject>`: the same, for operational acts only.
++
++**Nothing is committed under `capital/` or `operational/`, on purpose.** A
++key is a person's, and this repository cannot enrol one for them. Do not add
++a placeholder file: every file in those two directories is read as a key, and
++a directory that enrols nobody stops qip-api. Until the owner commits one and
++sets `operator_presence_enabled`, every attested route refuses.
++
++Only the public half is ever committed. The authenticator keeps the private
++half and it never leaves the device.
+diff --git a/infrastructure/terraform/catalogue.tf b/infrastructure/terraform/catalogue.tf
+index 4bb1bc5..dee2782 100644
+--- a/infrastructure/terraform/catalogue.tf
++++ b/infrastructure/terraform/catalogue.tf
+@@ -81,6 +81,33 @@ locals {
+   } : {}
+ }
+ 
++# R12-RISK-4112/4114/4115 (decision 33.288): the settings qip-api needs to
++# verify an operator's WebAuthn assertion (ADR 0120), only while
++# `operator_presence_enabled` (operator-presence.tf) is on, which no
++# environment sets. The keys directory is the one the image carries, the
++# challenge key is a Secret Manager file resolved through `_FILE` (never an
++# environment value), and the relying party and origin are the owner's.
++locals {
++  api_presence_env = var.operator_presence_enabled ? {
++    QIP_OPERATOR_KEYS_DIR = local.operator_keys_image_path
++    QIP_WEBAUTHN_RP_ID    = var.operator_webauthn_rp_id
++    QIP_WEBAUTHN_ORIGIN   = var.operator_webauthn_origin
++  } : {}
++
++  # The challenge key's mount, a Secret Manager file resolved through `_FILE`
++  # and never an environment value. A local and not an inline entry because it
++  # exists only behind the switch: a mount of a slot with no version fails the
++  # revision, and manifest_wiring compares the catalogue's literal mounts with
++  # the rendered manifests', which carry none while the switch is off.
++  api_presence_secret_mounts = var.operator_presence_enabled ? {
++    operator-challenge-key = {
++      secret_id         = module.secrets.secret_ids["qip-operator-challenge-key"]
++      file_name         = "operator-challenge-key"
++      env_file_variable = "QIP_OPERATOR_CHALLENGE_KEY_FILE"
++    }
++  } : {}
++}
++
+ locals {
+   # The listener every workload with a proxy reaches Google APIs through.
+   # Read from the proxy module so the port is written once, in the bootstrap.
+@@ -418,6 +445,9 @@ locals {
+         # Decision 33.342: the ledger reader's link, only while
+         # api_reads_ledger (api-ledger-reads.tf). Empty everywhere today.
+         local.api_ledger_env,
++        # R12-RISK-4112/4114/4115: operator presence (ADR 0120), only while
++        # `operator_presence_enabled` (operator-presence.tf) is on.
++        local.api_presence_env,
+       )
+       # The universe every root reads, and whatever optional files the tfvars
+       # named for this workload. A comprehension rather than a bare `merge`
+@@ -440,7 +470,7 @@ locals {
+           local.api_ledger_config_files,
+         ) : name => document
+       }
+-      secret_mounts = {
++      secret_mounts = merge({
+         token-operator = {
+           secret_id         = module.secrets.secret_ids["qip-token-operator"]
+           file_name         = "token-operator"
+@@ -505,7 +535,7 @@ locals {
+           file_name         = "alpaca-api-secret-key"
+           env_file_variable = "QIP_ALPACA_API_SECRET_KEY_FILE"
+         }
+-      }
++      }, local.api_presence_secret_mounts)
+     }
+ 
+     # The fast path: market data, microstructure, real-time risk, execution
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index 196319a..ed52566 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -316,6 +316,11 @@ module "secrets" {
+     # somebody who can replace it can mint envelopes, which is the one way a
+     # cell's bound can be widened without the central plane agreeing.
+     "qip-capital-envelope-key",
++    # The key qip-api MACs operator challenges under (ADR 0120 decision 2),
++    # mounted as a file only while `operator_presence_enabled`. Created empty
++    # in every environment for the reason the venue credential is; the owner
++    # writes one `openssl rand -hex 32` version into it, out of band.
++    "qip-operator-challenge-key",
+     # The market-data vendor's API key, read by
+     # `qip_market_ingestion::rest::RestMarketDataAdapter`. It travels in a
+     # request header and never in a URL, so it must not be assembled into one
+diff --git a/infrastructure/terraform/operator-presence.tf b/infrastructure/terraform/operator-presence.tf
+new file mode 100644
+index 0000000..8566736
+--- /dev/null
++++ b/infrastructure/terraform/operator-presence.tf
+@@ -0,0 +1,54 @@
++# Operator presence for qip-api (R12-RISK-4112/4114/4115, decision 33.288).
++#
++# The capital-grant route, the redemption notice and the mandate funding
++# route accept only an attested act: an operator's WebAuthn assertion under a
++# key a person enrolled (ADR 0120). qip-api verifies it only when it is given
++# four settings, all or none (a partial set stops the process). Until this
++# file the committed catalogue gave it none, so every attested route refused
++# on every configuration in the tree.
++#
++# Off everywhere. On needs a person's decisions, none of which this
++# repository can make for them:
++#
++#   * their public key, committed under infrastructure/operator-keys/capital/
++#     as a file named for them (the image bakes the directory; see its
++#     README), because a directory that enrols nobody stops the process;
++#   * the relying party id and the origin their authenticator was enrolled
++#     for;
++#   * one version in the qip-operator-challenge-key slot.
++
++variable "operator_presence_enabled" {
++  description = <<-EOT
++    Whether qip-api verifies operator presence by WebAuthn assertion (ADR
++    0120). Off by default and in every environment. On requires the relying
++    party id and origin, refused at plan when absent, and a committed
++    public key under infrastructure/operator-keys/.
++  EOT
++  type        = bool
++  default     = false
++
++  validation {
++    condition     = !var.operator_presence_enabled || (var.operator_webauthn_rp_id != null && var.operator_webauthn_origin != null)
++    error_message = "operator_presence_enabled is true with no operator_webauthn_rp_id or operator_webauthn_origin; qip-api stops on a partial set of the four presence settings. Set both, or leave operator_presence_enabled false."
++  }
++}
++
++variable "operator_webauthn_rp_id" {
++  description = "The WebAuthn relying party id the operators' authenticators were enrolled under: the console's registrable domain. OWNER-FILLS; null until the owner names it."
++  type        = string
++  default     = null
++}
++
++variable "operator_webauthn_origin" {
++  description = "The origin the console serves assertions from, scheme and host, no path. OWNER-FILLS; null until the owner names it."
++  type        = string
++  default     = null
++}
++
++locals {
++  # Where the image carries the committed public keys: the Dockerfile copies
++  # `infrastructure/operator-keys/` here, and the directory holds
++  # `operational/` and `capital/` beside the README. An acceptance test holds
++  # the two spellings equal (operator_presence.rs).
++  operator_keys_image_path = "/etc/qip/operator-keys"
++}

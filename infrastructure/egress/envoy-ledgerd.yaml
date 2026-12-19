@@ -1,0 +1,95 @@
+# The ledger machine's egress bootstrap: one listener, one upstream.
+#
+# Why a file of its own and not infrastructure/egress/envoy.yaml. The shared
+# bootstrap is the allowlist every Cloud Run sidecar and the execution node
+# mount; adding spanner.googleapis.com to it would hand a route to the
+# authoritative ledger database to every one of them, and the root's
+# egress_allowed_upstreams and qip-acceptance's egress suite would have to
+# widen with it. Decision 33.130 settles the shape for the fabric broker:
+# each machine that needs one Google API gets its own loopback bootstrap
+# naming that host and no other. This is the ledger's.
+#
+# Why a proxy at all. qip_storage::gcp::spanner speaks plaintext HTTP/1.1
+# (qip_transport has no TLS stack and refuses https by name), so it reaches
+# Spanner only through QIP_GCP_ENDPOINT, a TLS-terminating reverse proxy on
+# loopback. Without one qip-ledgerd refuses to start; that is the restrictive
+# failure and this file is what removes it.
+#
+# The destination is chosen by the listener, not by the caller: the client
+# builds /v1/projects/{p}/instances/{i}/databases/{d}/sessions and
+# /v1/{session}:{method}, so the one route is the prefix /v1/projects/. A
+# path the adapter does not build gets a 404 here, loudly, rather than being
+# forwarded anywhere.
+#
+# Every request carries an explicit 30s route timeout and a 5s connect
+# timeout. The proxy holds no identity and mounts no secret: it forwards the
+# bearer token the binary took from the metadata server.
+node:
+  id: qip-egress-ledgerd
+  cluster: qip-egress-ledgerd
+
+admin:
+  # Loopback only: the admin interface serves /quitquitquit and a dump of
+  # every upstream.
+  address:
+    socket_address: { address: 127.0.0.1, port_value: 9901 }
+
+static_resources:
+  listeners:
+    - name: spanner
+      address:
+        socket_address: { address: 127.0.0.1, port_value: 9101 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: spanner
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "egress %UPSTREAM_CLUSTER% %RESPONSE_CODE% %RESPONSE_FLAGS% %DURATION%ms %BYTES_RECEIVED%/%BYTES_SENT%\n"
+                route_config:
+                  name: spanner
+                  virtual_hosts:
+                    - name: spanner
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: "/v1/projects/" }
+                          route:
+                            cluster: spanner_googleapis_com
+                            host_rewrite_literal: spanner.googleapis.com
+                            timeout: 30s
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: spanner_googleapis_com
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 5s
+      load_assignment:
+        cluster_name: spanner_googleapis_com
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: spanner.googleapis.com, port_value: 443 }
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: spanner.googleapis.com
+          common_tls_context:
+            tls_params:
+              tls_minimum_protocol_version: TLSv1_2
+            validation_context:
+              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
+              match_typed_subject_alt_names:
+                - san_type: DNS
+                  matcher: { exact: spanner.googleapis.com }

@@ -69,6 +69,15 @@ WORKDIR /src
 # The build context is the repository root; only the Rust workspace under
 # backend/ participates in the image. Copying the whole context would drag the
 # frontend's node_modules into every image build for nothing.
+# R12-GOV-6120: qip-edge-node embeds data/datasets/universe.json at compile time
+# (`include_str!("../../../../../data/datasets/universe.json")` in
+# product_classes.rs). From /src/crates/apps/qip-edge-node/src that path climbs
+# five levels, to `/`, so the file must sit at /data/datasets/universe.json
+# before the compiler reads the crate; copying only backend/ left it absent and
+# the node image failed to compile. The acceptance test
+# `every_include_reaching_outside_backend_has_a_copy_in_the_build_stage` holds
+# this line to every such include.
+COPY data/datasets/universe.json /data/datasets/universe.json
 COPY backend/ .
 
 # --locked, because a build that resolves a different dependency graph from the

@@ -1,0 +1,27 @@
+diff --git a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
+index 78124d0..3b988e7 100644
+--- a/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
++++ b/docs/adr/0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md
+@@ -2,8 +2,7 @@
+ 
+-- **Status**: Proposed 2026-12-18, for the owner. Drafted by wave 1204
+-  lane B132 and numbered by the orchestrator under decision 33.370
+-  (2026-12-18). Proposed for acceptance under decision 33.13
+-  (2026-12-10, "Accept ADR splitting cognitive services out of qip-kernel").
+-  The accepted status line and the index row in `docs/adr/README.md` are the
+-  protected patch at release; this lane does not allocate the number.
++- **Status**: Accepted under decision 33.13 (2026-12-10, "Accept ADR
++  splitting cognitive services out of qip-kernel"), applied at the release
++  step. Drafted by wave 1204 lane B132 and numbered by the orchestrator under
++  decision 33.370 (2026-12-18); accepted by the protected patch
++  `wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch`.
+ - **Date**: 2026-12-18
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 97bbbde..7cb942b 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -379,3 +379,3 @@ both did it.
+ | [0758](0758-qip-ledgerd-is-deployed-on-dev-against-the-decided-spanner-store-with-one-settlement-statement-shared-by-the-node-and-the-ledger.md) | *Proposed 2026-12-11, for the owner* — qip-ledgerd is deployed on dev against the decided Spanner store, with one settlement statement shared by the node and the ledger |
+-| [0759](0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md) | *Proposed 2026-12-18, for the owner* — The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split |
++| [0759](0759-the-three-central-brains-over-qip-kernel-are-the-specialist-brain-decomposition-and-no-further-service-is-split.md) | *Accepted* under decision 33.13 — The three central brains over `qip-kernel` are the specialist-brain decomposition, and no further service is split |
+ | [0760](0760-production-declares-two-disabled-shadow-execution-regions-and-holds-the-third-amending-adr-0035-for-prod-only.md) | *Proposed 2026-12-18, for the owner* — Production declares two disabled shadow execution regions and holds the third, amending ADR 0035 for prod only |

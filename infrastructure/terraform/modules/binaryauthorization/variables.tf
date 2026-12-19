@@ -107,3 +107,21 @@ variable "kms_protection_level" {
     error_message = "kms_protection_level must be exactly \"SOFTWARE\" or \"HSM\"."
   }
 }
+
+variable "provenance_notes_exist" {
+  description = <<-EOT
+    Whether the two Container Analysis notes the pipeline attaches build
+    provenance and an SBOM reference to, `qip-build-provenance` (kind BUILD)
+    and `qip-build-sbom` (kind SBOM_REFERENCE), have been created by a person.
+
+    The pipeline creates no note (owner decision 33.372, 33.384): a note is the
+    thing an occurrence is attached to, and an identity that can create notes
+    can invent the thing it then attests. So a person creates each once, in the
+    build environment's project, and this flag tells Terraform the two notes
+    exist so it can grant the pipeline note-scoped rights on them. It is false
+    until then because a binding on a note that does not exist fails at apply,
+    on a permission the plan never mentioned.
+  EOT
+  type        = bool
+  default     = false
+}

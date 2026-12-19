@@ -62,8 +62,15 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
             ]),
         ),
         (
+            // Telemetry, and read on one named secret: the ledger's own broker
+            // token (decision 33.397), bound on that secret alone and never
+            // project-wide, so the account can read no other secret.
             "infrastructure/terraform/modules/ledgerd/main.tf",
-            set(&["roles/logging.logWriter", "roles/monitoring.metricWriter"]),
+            set(&[
+                "roles/logging.logWriter",
+                "roles/monitoring.metricWriter",
+                "roles/secretmanager.secretAccessor",
+            ]),
         ),
         (
             "infrastructure/terraform/fabric.tf",

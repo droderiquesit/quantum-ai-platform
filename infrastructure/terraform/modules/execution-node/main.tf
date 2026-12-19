@@ -467,8 +467,11 @@ resource "google_compute_instance_template" "node" {
     # The journal lives on this disk, and `modules/backup`'s snapshot schedule
     # finds the disks it covers by this label — the attachment command lists
     # `labels.qip_journal=true`. An unlabelled disk is a journal nothing
-    # snapshots.
-    labels = merge(var.labels, { qip_journal = "true" })
+    # snapshots. `component` is what tells this disk from the ledger's archive
+    # disk and the broker's journal disks, which carry `qip_journal` too:
+    # scripts/post-deploy/verify-node-disk.sh filters on both labels, so it
+    # judges only the node's disks.
+    labels = merge(var.labels, { qip_journal = "true", component = "execution-node" })
 
     # R12-FINOPS-8040: the snapshot schedule is attached by the group when it
     # creates the disk, not by a command run afterwards, so no replaced node is
@@ -1091,7 +1094,7 @@ resource "google_compute_instance_template" "standby" {
     disk_type    = var.boot_disk_type
     disk_size_gb = 100
 
-    labels = merge(var.labels, { qip_journal = "true" })
+    labels = merge(var.labels, { qip_journal = "true", component = "execution-node" })
 
     # R12-FINOPS-8040: the snapshot schedule is attached by the group when it
     # creates the disk, not by a command run afterwards, so no replaced node is

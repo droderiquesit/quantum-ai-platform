@@ -32,7 +32,8 @@ and its reader have run.
 - **33.7** Set QIP_DEEPBRAIN_REFETCH_EVERY: deepbrain environment entry in infrastructure/environments/dev/terraform.tfvars (protected), folded into the release step. Rows: R12-AMBIENT-1040.
 - **33.8** Accept held per-subject value design: The four environment tfvars files (protected), as one patch in the release step. Rows: R12-AMBIENT-3073.
 - **33.10** Accept priced ADR for LB, Cloud Armor, CDN: New ADR file and index row (protected patch). Rows: R12-API-9057 and R12-API-9058.
-- **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch). Rows: R12-ARCH-1001, R12-ARCH-9012.
+- **33.13** Accept ADR splitting cognitive services out of qip-kernel: New ADR file and index row (protected patch): `git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch` sets ADR 0759's Status to Accepted and its `docs/adr/README.md` row to `*Accepted*`; `release_step_patches::adr_0759_acceptance_patch_flips_status_and_index_together` holds it. Rows: R12-ARCH-1001, R12-ARCH-9012.
+- **33.410** Accept ADR 0757 (the keyed mesh spine): protected patch `git apply docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch` sets ADR 0757's Status to Accepted and its `docs/adr/README.md` row to `*Accepted*`; `release_step_patches::adr_0757_acceptance_patch_flips_status_and_index_together` holds it. Rows: R12-FABRIC-10077.
 - **33.14** Choose centre-to-node path: dev tfvars trust_zones["control-fabric"], event_fabric_broker and the deploy.yml matrix entry (protected), one patch in the release step: `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, applied after `node-enable-newyork-1-protected.patch` and `wave1204-B82-R12-EXEC-5075-protected.patch` (the R12-SEC-9128 section below gives the order). Rows: R12-ARCH-1001, R12-CONTRACT-7063.
 - **33.15** Choose committed strategy and pricing for execution node: dev tfvars node patch: boot_image, region_allocation, execution_nodes_enabled, bake subnet (protected), folded into brief step 10. Order (decision 33.305): docs/blueprint/lanes/node-enable-newyork-1-protected.patch goes after docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch (33.113). Rows: R12-ARCH-9014, R12-OBS-9159.
 - **33.16** Accept ADR adding Lane 2 advisory slot to PolicyPayload: New ADR file, ADR 0035 status line and index rows (protected), plus dev tfvars second-node declaration with execution_nodes_enabled false. Rows: R12-ARCH-1191.
@@ -52,14 +53,14 @@ and its reader have run.
 - **33.45** POST rulesets as repository admin: .github/rulesets/main-integrity.json and main-review.json changes (protected), plus the admin POST, in the release step. Rows: R12-CICD-9101, R12-GOV-9067.
 - **33.46** Set releaseStandingURL and credential for paper Stage: infrastructure/gitops/kargo stage config releaseStandingURL (set from the apply output at release), protected path. Rows: R12-CICD-9111, R12-CICD-9112.
 - **33.47** Accept ADR stating secondary registry monthly ceiling: New ADR file and index row (protected patch). Rows: R12-CICD-10046.
-- **33.48** Apply patch l9-CICD-10117: l9-CICD-10117.patch, release step. Rows: R12-CICD-10117.
+- **33.48** Apply patch l9-CICD-10117: nothing remains to apply; every hunk is in the tree (wave 1204 lane B131). Rows: R12-CICD-10117.
 - **33.52** Apply patch wave1204-B12-R12-CICD-9066: wave1204-B12-R12-CICD-9066-protected.patch, release step. Rows: R12-CICD-9066.
 - **33.53** Apply WIF provider terraform: The same patch as the previous decision; the apply is an infra.yml dispatch. Rows: R12-CICD-9066.
 - **33.54** Accept ADR for per-task ephemeral identity: ADR 0713 status line (existing ADR file, protected), release step. Rows: R12-CICD-9076.
 - **33.55** Apply agent-sandbox.yml spend step patch: agent-sandbox.yml and agent-guard spend patch, release step. Rows: R12-CICD-9082.
 - **33.56** Rule lane-manifest ownership: scripts/agent-policy.json lane_manifest path and trailer_required_after, with docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch (protected), release step; at apply, node scripts/lanes/generate-round.mjs --apply writes the manifest and the instant together (decision 33.328). Rows: R12-CICD-9083.
 - **33.59** Apply deploy.yml _REPRODUCIBLE=tree patch: deploy.yml _REPRODUCIBLE=tree patch, release step. Rows: R12-CICD-9097.
-- **33.60** Apply patch wave1204-A01-R12-CICD-9098: wave1204-A01-R12-CICD-9098-protected.patch plus the assertion, release step. Rows: R12-CICD-9098.
+- **33.60** Apply patch wave1204-A01-R12-CICD-9098: superseded by wave1204-B131-R12-CICD-9098-locked-everywhere.patch, which carries A01's five ci.yml edits, both deploy.yml gates and the assertion (the A01 file is no longer applied). Rows: R12-CICD-9098.
 - **33.61** Add test-job contexts to main-integrity.json: .github/rulesets/main-integrity.json (protected), with the admin POST. Rows: R12-CICD-9101.
 - **33.62** Accept ADR for plan-only identity: New ADR file and index row (protected patch). Rows: R12-CICD-9103.
 - **33.63** Apply plan.yml patch: plan.yml and its acceptance suite, release step. Rows: R12-CICD-9103.
@@ -699,7 +700,7 @@ release step.
 docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch
-docs/blueprint/lanes/wave1204-A01-R12-CICD-9098-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch
 docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch
 docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch
@@ -709,10 +710,14 @@ docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1095,6 +1100,90 @@ Unchanged. The probe reads paths and creates analysis records, and nothing
 else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
 three roots, and the Cell and `Determinism::Required` types are untouched.
 
+## R12-FABRIC-10077: the keyed mesh spine (decision 33.343, item 14)
+
+Lane B130. Rows: R12-FABRIC-10077. Nothing here is applied; `execution_nodes_enabled`
+stays false until the owner flips it in the same release.
+
+### Preconditions
+
+- The three apps patches are applied, in this order (see
+  `wave1204-ORCH-R12-FABRIC-10077-patches.md`): `-keyed-mesh`, `-custody-halt-ack`,
+  `-node-cloud-run-link`.
+- The dev chain is applied through the broker's Reflex interface:
+  `node-enable-newyork-1-protected.patch`, `wave1204-B82-R12-EXEC-5075-protected.patch`,
+  the B23 event-fabric-broker, fabric-token and broker-reflex-access patches.
+  The release patch sets the keyed spine only where `execution_nodes_enabled`
+  is true, so it follows `node-enable`.
+- ADR 0757 is accepted: apply
+  `wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch` (decision
+  33.410). It and the ADR 0759 acceptance patch each carry one line of context
+  in the index, so they apply in either order;
+  `release_step_patches::the_two_adr_acceptance_patches_apply_in_either_order`
+  holds that.
+- `wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` is
+  applied first. The seed-list hunks of this release (`infra.yml` and its guard
+  pin) are their own patch, `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch`,
+  on the workflow sequence above after that one, because they extend the
+  `owner_supplied` line it writes and two patches editing one line cannot both
+  be undone in any other order. Apply it before the release patch. The
+  CAPITAL-4086 `ledger-reads` flip does not conflict with the release patch:
+  its `api.yaml` env entries sit above the block that flip edits, and
+  `git apply --check` of the flip passes on the result.
+
+### Steps
+
+1. Generate each served cell's token and its hash line, one cell at a time,
+   where the token will be written to its secret and nowhere else:
+
+   ```
+   scripts/mesh-token-generate.sh newyork-1 /dev/shm/mesh-token-newyork-1 >> /dev/shm/mesh-token-hashes
+   ```
+
+   It prints only `<cell> <sha256>`. The token file is mode 0600 and is never
+   overwritten.
+2. After `infra.yml up` has created the secrets, write each token as the first
+   version of `qip-mesh-token-<cell>-dev` (`gcloud secrets versions add ...
+   --data-file=/dev/shm/mesh-token-<cell>`) and the accumulated hash file as the
+   first version of `qip-mesh-token-hashes-dev`; shred the token files. The hash
+   file holds exactly the served cells, one line each.
+3. Apply `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch` and then
+   `docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch`.
+   It sets, together: qip-api's `QIP_MESH_SERVE=keyed`, `QIP_MESH_CELLS` (dev's
+   declared nodes), `QIP_MESH_TOKEN_HASHES_FILE` and its Secret Manager mount,
+   `min = max = 1` in dev's manifest (the API is one instance while it serves
+   the spine), each node's account as a `run.invoker` of the API, the
+   `qip-mesh-token-hashes` seed-list entry (`infra.yml` and its guard pin), and,
+   on the execution node, the https centre URL (`QIP_MESH_PEER`), the token
+   fetched to tmpfs (`QIP_MESH_TOKEN_FILE`) and the already-written
+   `QIP_GOOGLE_TLS_ROOTS_PATH`. It also retires the
+   `THE_KEYED_SPINE_AWAITS_ITS_RELEASE` allowlist rows in `manifest_wiring.rs`
+   and replaces `the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port`,
+   whose premise (one listener per cell) the decision removes, with a stricter
+   keyed-only guard. The manifest and `execution_nodes_enabled` must land in
+   one commit: a manifest without the hash secret cannot start its revision.
+4. Show the dev plan with `execution_nodes_enabled` false, then true, and read
+   both before any apply.
+
+### Post-deploy check (33.343's release proof)
+
+`scripts/post-deploy/mesh-spine.sh`: `node` (200 with and 403 without an ID
+token, a wrong token refused, another cell's token refused when a second cell
+is served, the run.app chain at the pinned roots), `project` (min = max = 1),
+and `watch`, which fails only on the uplink (the cell's delivered deltas rise
+over a closed circuit) and reports the downlink SKIPPED unless a grant or
+policy frame was verified in the window: dev runs no policy publisher
+(`QIP_ARBITRAGE_POLICY_PATH` is unset), so the downlink is not claimed there
+(decision 33.410). Read-only. The halt's confirmation within one cycle plus one second is
+not covered by it: engaging a halt is mutating, and it stays with the
+custody-halt drill.
+
+### Paper boundary
+
+Untouched. The patch changes how the spine is addressed and authenticated; grants,
+policy, halts and hedges are still accepted only by the cell's own `verify_with`.
+
+
 ## R12-LEDGER-5010: the operator funding route (lane B25)
 
 `Platform::fund_user` had no caller outside tests, so the mandate
@@ -1196,7 +1285,12 @@ scripts/post-deploy/verify-node-disk.sh   # PROJECT, REGION, ENVIRONMENT set
 ```
 
 Each address is loopback: `gcloud run services proxy qip-dev-deepbrain` for the
-deep brain, an IAP tunnel to the node's health port. The ledger machine serves
+deep brain; for the node, an SSH port forward through IAP, because the node's
+IAP firewall rule (`iap_ssh` in `modules/execution-node/main.tf`) admits tcp:22
+only and a tunnel straight to the health port would be refused:
+`gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>`
+(the health port is `var.health_port`, 8080 by default), then
+`--node http://127.0.0.1:<p>`. The ledger machine serves
 `/metrics` only behind mutual TLS (ADR 0112), so `--ledger` needs a local
 forwarder that presents the workload certificate; until one is committed that
 check is the part of R12-COVERAGE-7184 that cannot run. The window must cover
@@ -1222,6 +1316,107 @@ at least one deep-brain sweep (`QIP_CYCLE_INTERVAL_SECONDS`, 300 in dev).
 - `l6-node-prereqs-protected` (named without its suffix, as the list above does) is obsolete: its hunks (the trust roots,
   `artefact_signing` and `certificate_authority` lines) are already in dev's
   tfvars, and it no longer applies.
+
+## R12-SEC-9131: the folder's egress floor (decision 33.390, lane B134)
+
+Nothing here is applied by a lane. The foundation root is the owner's.
+
+### Preconditions
+
+- `infrastructure/foundation` tests pass at the commit applied:
+  `terraform test` there prints `Success! 32 passed, 0 failed` (read this lane).
+- `qip-acceptance`'s `egress` suite passes, which holds the foundation's
+  GitHub blocks, Google API range and private space equal to the platform's.
+- **Both lists, or neither (33.390).** A range the platform permits must sit in
+  every environment's `external_egress` *and* in the foundation's
+  `hierarchical_firewall_egress_allowed_cidrs`; a range in one list only is
+  refused by `a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused`
+  and by the real-tree comparison. Today both are empty.
+
+### Order
+
+1. Read the plan: `scripts/bootstrap-foundation.sh <ORG_ID> <BILLING_ACCOUNT_ID> <PREFIX>`
+   shows it and stops for approval. Expect three new
+   `google_compute_firewall_policy_rule` resources
+   (`delegate_egress_to_the_platform_allowlist`, `deny_other_egress_ipv4`,
+   `deny_other_egress_ipv6`) and no change to the ingress rules.
+2. Apply it as the owner. The caller needs `roles/compute.orgFirewallPolicyAdmin`
+   on the folder (and `roles/compute.orgSecurityResourceAdmin` to associate).
+3. Run the post-deploy check below.
+
+### Cost (decision 33.390)
+
+The ceiling is **USD 5 a month in dev**. Hierarchical firewall policy rules
+carry no per-rule charge that this repository can read; the only spend is
+Cloud Logging ingestion of the two deny rules' logs, at the list price of USD
+0.50 per GiB after the 50 GiB a month each project ingests free (price read
+from memory of Google's list, **not re-read this lane: re-read it before
+applying**). A denied flow is a few hundred bytes, the project's own
+default-deny already logs the same flows today, and no workload in dev makes
+outbound calls outside the allowlist, so the expected volume is far below the
+free allowance. Ten GiB of denied-flow logs would cost USD 0 under the
+allowance; the USD 5 ceiling is the 10 GiB that would be billed with no
+allowance left.
+
+### Post-deploy check (read-only; runs only against the applied folder)
+
+```
+POLICY=$(terraform -chdir=infrastructure/foundation output -raw firewall_policy_id)
+ORG=$(terraform -chdir=infrastructure/foundation output -raw org_id)
+gcloud compute firewall-policies rules list \
+  --firewall-policy="$POLICY" --organization="$ORG" \
+  --format='value(priority,direction,action,enableLogging)'
+```
+
+Expected exactly these rows among the policy's rules: `1100 EGRESS goto_next`,
+`2100 EGRESS deny True`, `2101 EGRESS deny True` (beside the ingress rules at
+1000, 2000 and 2001). The policy's short name is
+`terraform -chdir=infrastructure/foundation output -raw firewall_policy_short_name`.
+The folder id for the association is `output -raw folder_id`.
+
+### Paper boundary
+
+Unchanged. The floor only narrows what a project could already reach. The
+Terraform live-value refusal, `AutonomyLevel::deployable` in the three roots,
+and the Cell and `Determinism::Required` types are untouched.
+
+## R12-SEC-9064: the scout zone's own VPC (decision 33.391, lane B134)
+
+Off until the owner turns it on; the patch alone changes no environment.
+
+### Order
+
+1. Apply `docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch`
+   (`git apply --check` first). It declares the root variable `scout_vpc_enabled`
+   (default false) and passes it to `modules/network`. The tree already hands
+   `module.network.scout_vpc_id` to `modules/trust-zones`. No ordering
+   constraint with the other patches; it touches the root `variables.tf` tail
+   and the `module "network"` block only.
+2. To turn it on in an environment, set `scout_vpc_enabled = true` in that
+   environment's tfvars (a protected path, a person's edit) and read the plan.
+   Expect one network, one deny-ingress firewall, one private DNS zone with two
+   records, one policy association, and, where `ingestion-discovery` declares
+   egress, a second Cloud Router; the zone's subnet moves to the scout network.
+   Moving an existing subnet replaces it: do this in an environment with no
+   scout workload running.
+
+### Cost
+
+See the drafted ADR's cost section: about USD 1 a month per environment, from
+list prices not re-read this lane.
+
+### Post-deploy check (read-only; runs only against the applied project)
+
+`gcloud compute networks peerings list --network=qip-<env>-scout --project=<project>`
+must print nothing, and `gcloud compute networks subnets list
+--filter="name~tz-ingestion-discovery" --format="value(network)"` must end in
+`/networks/qip-<env>-scout`.
+
+### Paper boundary
+
+Unchanged. A network placement cannot submit an order. The Terraform
+live-value refusal, `AutonomyLevel::deployable` in the three roots, and the Cell
+and `Determinism::Required` types are untouched.
 
 ## Lane B29: the qip-edge-node cell configuration (R12-GOV-6120, R12-EXEC-1067)
 
@@ -1251,9 +1446,19 @@ root:
 - Step 1 changes the node's configuration digest (`config_digest`), so a
   session recorded before it is refused by `replay-manifests` as a different
   configuration.
-- The catalogue is read from the build, not a mounted path: the image must be
-  built from a tree holding `data/datasets/universe.json`. No environment
+- The catalogue is read from the build, not a mounted path, and the image
+  build now carries it: `infrastructure/docker/Dockerfile` (not a protected
+  path, so committed directly rather than by patch) copies
+  `data/datasets/universe.json` to `/data/datasets/universe.json` in the build
+  stage, before `COPY backend/ .`, because the patch's
+  `include_str!("../../../../../data/datasets/universe.json")` resolves to `/`
+  inside the image, where only `backend/` used to be copied. The earlier note
+  here, that the image "must be built from a tree holding" the file, was not
+  enough: the tree held it and the build stage still did not. No environment
   variable is added, so `manifest_wiring` needs no exception.
+  `qip-acceptance`'s `release_step_patches` test
+  `every_include_reaching_outside_backend_has_a_copy_in_the_build_stage` applies
+  this patch in a scratch tree and fails if the `COPY` is missing.
 - `docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch` is superseded
   (decision 33.364) and is not applied: the lineage walk joins on the order id
   and journal sequence the records already carry.
@@ -1261,6 +1466,114 @@ root:
   `qip-api` (it owns the `Platform` whose `issue_region_shares` the mesh
   policy producer drives); until it does, the reserve floor is undeclared and
   no liquidity claim is made (decision 33.363). Its patch is not written.
+
+## R12-RISK-4112/4114/4115: operator presence wiring and the spent-nonce journal (lane B25, round 2)
+
+Reader round 74 found qip-api's attested routes (the capital grant, the
+redemption notice, the mandate funding) refuse on every committed
+configuration: the catalogue gave qip-api none of the four presence settings,
+no keys directory existed in the image, and the used-nonce set was in memory
+only. Two patches close the code and wiring; the rest are a person's acts.
+
+Apply, in this order, after the funding patch above:
+
+1. `docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`
+   (the funding route; the nonce patch is written on top of it).
+2. `docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch`:
+   `Api::attest` journals the spent challenge nonce before the act runs, and
+   `main` reads the spent set back and seeds the verifier before serving.
+   `apps/qip-api/src`, so a person applies it (33.333).
+3. `docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch`:
+   `catalogue.tf` renders `QIP_OPERATOR_KEYS_DIR`, `QIP_WEBAUTHN_RP_ID` and
+   `QIP_WEBAUTHN_ORIGIN` and mounts the challenge key through `_FILE` from
+   the new `qip-operator-challenge-key` slot, all behind
+   `operator_presence_enabled` (off everywhere); the Dockerfile bakes
+   `infrastructure/operator-keys/`; a new acceptance test holds the wiring and
+   the image path; `manifest_wiring.rs` drops three entries and keeps one for
+   the challenge key, which its scan cannot see behind a conditional mount.
+
+Release acts that remain a person's and that nothing here can do for them:
+
+- Enrol each operator: commit the hex public key under
+  `infrastructure/operator-keys/capital/<subject>` (never a placeholder; a
+  directory that enrols nobody stops qip-api).
+- Name the relying party and origin: `operator_webauthn_rp_id` and
+  `operator_webauthn_origin` in the environment's tfvars (OWNER-FILLS).
+- Seed `qip-operator-challenge-key` with one version
+  (`openssl rand -hex 32 | gcloud secrets versions add ... --data-file=-`).
+- Set `operator_presence_enabled = true` last, in the same change that
+  commits the first key, and ship it with a new revision.
+- Not run: `terraform fmt -check` and `terraform validate`, because no
+  terraform binary exists on the lane's machine. A person runs both before
+  applying patch 3.
+
+## Lane B133: the registry caller, the ledger metrics listener, the reflex publish path
+
+Order inside the release step (each `git apply --check` passed on the tree the
+lane left; each is proven by the tests the lane JSON names):
+
+- `wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch`: the deep
+  brain keeps accepted manifests in the Spanner registry when
+  `QIP_MANIFEST_SPANNER_{PROJECT,INSTANCE,DATABASE}` are named, and
+  `qip source-manifest round-trip` is the post-deploy proof. Apply with the
+  dev `enable_spanner` hunk; then set the three variables on the deep brain.
+  Delete the four `READ_BUT_NOT_SET` entries for them in `manifest_wiring.rs`
+  in the same change that sets them.
+- `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`: the
+  ledger's loopback `/metrics` listener the startup template's Ops Agent
+  receiver scrapes. Apply before the ledgerd image is baked.
+- `wave1204-B133-R12-REASON-7203-reflex-path-protected.patch`: on the workflow
+  sequence above, after the MODEL-10084 patch (it edits the workflow and its
+  pin). A reflex package is reviewed at `data/reflex-packages/<name>.json`,
+  which a person commits; no agent writes `data/**`.
+
+## Lane B135: the ledger's start-up settings, Spanner route and boot image (R12-LEDGER-10041, 10163, 10179, 5011, 5013, 5018, 5014)
+
+Order within this lane, and against the other lanes' patches. None of these
+applies, deploys or enables anything.
+
+**Already in the tree (no step).** `modules/ledgerd` now writes
+`QIP_LEDGER_FABRIC_URL`, `_STREAM`, `_PARTITIONS`, `QIP_LEDGER_FABRIC_TOKEN_FILE`
+and `QIP_GCP_ENDPOINT`, starts a one-host Envoy from
+`infrastructure/egress/envoy-ledgerd.yaml`, and grants the ledger's account
+`secretAccessor` on `qip-fabric-token-ledgerd` and nothing wider. The root
+(`fabric.tf`) creates that secret and passes the inputs. It needs a boot image
+that carries what `infrastructure/images/ledgerd/` describes, so nothing starts
+until step 2 and an apply.
+
+1. **After B28's `wave1204-B28-ledgerd-deploy-image-protected.patch`** (the
+   deploy matrix entry, ADR 0010 and the `infrastructure.rs` exclusions) and
+   B23's broker bake patch, last on the workflow sequence: `git apply
+   docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch`.
+   Files it touches, so the orchestrator can order it against lane B131's
+   `.github` patches: `.github/workflows/image-ledger.yml` (new),
+   `scripts/agent-guard-pins/image-ledger.yml.txt` and
+   `scripts/agent-guard-pins/image-ledger.yml.env.txt` (new), and
+   `scripts/agent-policy.json` (one line: `image-ledger.yml` joins
+   `dispatch_refused_for_agents.workflows`). It does not touch `image.yml` or
+   `deploy.yml`. **The patch is written against the tree the workflow sequence leaves**
+   (every patch above it in the sequence applied), so it does not apply to a
+   bare head: its `agent-policy.json` hunk adds `image-ledger.yml` after
+   `image-broker.yml`, which B23's bake patch puts there. Then dispatch
+   `image-ledger.yml` for dev; it prints the self-link for `ledgerd.boot_image`.
+2. **Dev tfvars**, from the existing chain (node-enable, EXEC-5075, B23 broker,
+   B80 ledgerd, B80 enable-spanner): set `ledgerd.boot_image` to that
+   self-link. Read the plan.
+3. **Release acts that are not patches:** write the first version of Secret
+   Manager secret `qip-fabric-token-ledgerd`, and add its sha256 line to the
+   broker's `identities` under the ledger's identity (decision 33.331's
+   pattern). State the broker's `QIP_EVENT_FABRIC_PARTITIONS` as 1
+   (proposed; R12-FABRIC-9182).
+4. `git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`
+   (decision 33.333: `qip-cli/src`). Independent of every protected patch; it
+   adds `qip ledger-lineage` and extends
+   `vertical_slice_cell_ledger`'s lineage test. `cargo test -p qip-cli` and
+   `cargo test -p qip-acceptance --test vertical_slice_cell_ledger` pass with
+   it applied.
+5. Superseded, not applied: `l1-ledger-5014-chain-opened-wip.patch` (33.364).
+
+Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
+--project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
 
 ## R12-SEC-9078: the model gateway service (decision 33.270, lane B83)
 
@@ -1327,3 +1640,43 @@ What a person does, and in what order. Nothing here is applied by a lane.
    rollout order consumer, producer, writer. The writer lands before the
    producer. Until a produced `acceptable_builds` set exists nothing narrows,
    and a node reports its `deployment` halt series (present, not absent).
+
+## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
+
+Every patch lane B131 wrote, each named by its file, in the order the release
+takes them. The workflow ones are also on the checked sequence above (9098 in
+its place, 10088 last); the rest touch no workflow. `qip-acceptance`
+`the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order`
+fails if one is missing here.
+
+1. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch`
+   (decision 33.60): `--locked` on every resolving cargo step, with the
+   scanner that holds it. Supersedes the A01 patch, which is removed.
+2. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9101-partition-contexts.patch`
+   (decisions 33.45, 33.61): the three test-partition contexts, as GitHub
+   truncates them to 100 characters, in `main-integrity.json`. Then the
+   repository admin POSTs `main-integrity.json` and `main-review.json`.
+3. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10046-dev-secondary-region.patch`
+   (decisions 33.42, 33.47): dev `secondary_region = "us-central1"`. The ADR
+   draft `wave1204-B131-adr-secondary-registry-ceiling.md` is numbered and
+   accepted first.
+4. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10118-standing-url.patch`
+   (decision 33.46): the paper stage's `releaseStandingURL`. The
+   `qip-release-standing` Secret is created by a person at the same time; no
+   value is committed.
+5. The provenance act, in this order. Each step needs the one before it:
+   1. A person creates the two Container Analysis notes in the build (dev)
+      project, following `docs/ops/provenance-notes.md`: `qip-build-provenance`
+      (kind `BUILD`) and `qip-build-sbom` (kind `SBOM_REFERENCE`).
+   2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch`
+      (dev `provenance_notes_exist = true`). Applied before the notes exist,
+      Terraform fails on a binding to a note that is not there.
+   3. `infra.yml` `up`, with its plan shown first and applied by a person.
+   4. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch`
+      (already on the workflow sequence above) and run `deploy.yml` on dev.
+      The post-deploy check is `.github/provenance/verify-attached.sh`.
+
+Not in this list, each named without its `.patch` suffix so that no test
+reading this file for release patches takes it for one:
+`wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
+of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.

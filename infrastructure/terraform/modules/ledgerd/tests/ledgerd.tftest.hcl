@@ -24,6 +24,12 @@ variables {
 
   google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
 
+  fabric_url             = "https://10.0.30.10:9200"
+  fabric_stream          = "reflex-outcomes.local"
+  fabric_partitions      = 1
+  fabric_token_secret_id = "qip-fabric-token-ledgerd-dev"
+  egress_bootstrap       = file("../../../egress/envoy-ledgerd.yaml")
+
   # The read API's readers by allowlist (decision 33.315): qip-api's SAN, the
   # form security.tf derives from the account email.
   admitted_peers = ["qip-dev-api.test-project.iam.gserviceaccount.com"]
@@ -285,4 +291,124 @@ run "a_database_name_carrying_shell_syntax_is_refused" {
   }
 
   expect_failures = [var.ledger_database]
+}
+
+# R12-LEDGER-5011/5013/5018: every setting LedgerConfig::parse requires is
+# written. Until 2026-12-18 the three fabric lines were absent and a deployed
+# ledger exited at start naming QIP_LEDGER_FABRIC_URL. The token is a `_FILE`
+# path, never a value.
+run "the_ledger_is_told_where_to_read_and_what_to_read" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for line in [
+        "\nQIP_LEDGER_FABRIC_URL=https://10.0.30.10:9200\n",
+        "\nQIP_LEDGER_FABRIC_STREAM=reflex-outcomes.local\n",
+        "\nQIP_LEDGER_FABRIC_PARTITIONS=1\n",
+        "\nQIP_LEDGER_FABRIC_TOKEN_FILE=/etc/qip/fabric-token\n",
+      ] : strcontains(google_compute_instance.ledgerd.metadata["startup-script"], line)
+    ])
+    error_message = "The ledger's environment file lacks a fabric setting LedgerConfig::parse requires, or names the token as a value rather than a _FILE path."
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_FABRIC_TOKEN=")
+    error_message = "The fabric token is written as an environment value; a secret reaches the process as a file."
+  }
+
+  assert {
+    condition     = google_secret_manager_secret_iam_member.fabric_token.secret_id == "qip-fabric-token-ledgerd-dev" && google_secret_manager_secret_iam_member.fabric_token.role == "roles/secretmanager.secretAccessor"
+    error_message = "The ledger's account is not granted accessor on its own token secret, or the grant is wider than that one secret."
+  }
+}
+
+# R12-LEDGER-10041/10163/10179: the route. QIP_GCP_ENDPOINT is the loopback
+# of a proxy this machine runs, whose bootstrap dials spanner.googleapis.com
+# and nothing else, and the ledger is ordered after it.
+run "the_ledger_reaches_spanner_only_through_its_own_loopback_proxy" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_GCP_ENDPOINT=http://127.0.0.1:9101\n")
+    error_message = "The ledger has no QIP_GCP_ENDPOINT, so its Spanner client has no route and the binary refuses to start."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "host_rewrite_literal: spanner.googleapis.com")
+    error_message = "The rendered proxy bootstrap does not route to spanner.googleapis.com."
+  }
+
+  assert {
+    condition = (
+      strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "Requires=qip-egress.service")
+      && strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "systemctl restart qip-egress.service")
+    )
+    error_message = "The ledger is not ordered after, and bound to, its egress proxy."
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "storage.googleapis.com") && !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "bigquery.googleapis.com")
+    error_message = "The ledger's proxy carries another Google API's route; only Spanner was granted."
+  }
+}
+
+run "a_bootstrap_dialling_a_second_host_is_refused" {
+  command = plan
+
+  variables {
+    egress_bootstrap = file("../../../egress/envoy.yaml")
+  }
+
+  expect_failures = [var.egress_bootstrap]
+}
+
+run "a_fabric_url_with_a_path_or_plaintext_is_refused" {
+  command = plan
+
+  variables {
+    fabric_url = "http://10.0.30.10:9200"
+  }
+
+  expect_failures = [var.fabric_url]
+}
+
+run "a_fabric_url_with_a_path_is_refused" {
+  command = plan
+
+  variables {
+    fabric_url = "https://10.0.30.10:9200/v1"
+  }
+
+  expect_failures = [var.fabric_url]
+}
+
+run "zero_fabric_partitions_are_refused" {
+  command = plan
+
+  variables {
+    fabric_partitions = 0
+  }
+
+  expect_failures = [var.fabric_partitions]
+}
+
+run "a_token_secret_that_is_not_a_fabric_token_is_refused" {
+  command = plan
+
+  variables {
+    fabric_token_secret_id = "qip-venue-credential-dev"
+  }
+
+  expect_failures = [var.fabric_token_secret_id]
+}
+
+run "a_shell_carrying_stream_name_is_refused" {
+  command = plan
+
+  variables {
+    fabric_stream = "x$(id)"
+  }
+
+  expect_failures = [var.fabric_stream]
 }

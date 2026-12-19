@@ -163,6 +163,33 @@ variable "hierarchical_firewall_enabled" {
   default     = true
 }
 
+variable "hierarchical_firewall_egress_allowed_cidrs" {
+  description = <<-EOT
+    Destinations outside the VPC, beyond Google's APIs and GitHub, that the
+    folder's egress policy hands on to the project rules instead of denying
+    (R12-SEC-9131): the platform root's `external_egress`, one entry per
+    destination, by the same name. Empty is a folder that permits nothing
+    external beyond those two, which is correct while no venue or peer range
+    is recorded. A range wider than a /24 or the whole internet is refused,
+    for the reason `modules/trust-zones` refuses it: a range typed by hand is
+    the one that turns out to contain something else.
+  EOT
+
+  type = map(object({
+    cidr = string
+    note = string
+  }))
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for entry in values(var.hierarchical_firewall_egress_allowed_cidrs) :
+      can(cidrnetmask(entry.cidr)) && tonumber(split("/", entry.cidr)[1]) >= 24
+    ])
+    error_message = "An egress allowlist entry must be an IPv4 CIDR no wider than a /24; the folder floor is not where an allowance is widened."
+  }
+}
+
 variable "allowed_policy_member_customer_ids" {
   description = <<-EOT
     Optional domain-restricted sharing: the Workspace / Cloud Identity

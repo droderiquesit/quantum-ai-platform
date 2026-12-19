@@ -349,3 +349,66 @@ fn a_spent_kernel_budget_refuses_the_kernel_release_and_leaves_edge_proceeding()
     }
     Ok(())
 }
+
+/// How the release-standing token is checked (R12-OBS-9156): by qip-api's own
+/// bearer authentication, before the route runs, and not by anything the
+/// deployment adds in front of it. The Kargo step sends
+/// `Authorization: Bearer <qip-release-standing token>`; this proves what
+/// the route answers to a request that carries none, a wrong one, or a scheme
+/// the authenticator does not take.
+///
+/// The failure this prevents: a standing route that answered a spent budget's
+/// 409 to anybody on the network would disclose which plane's budget is spent
+/// and, worse, a check that answered 200 without reading the token would let
+/// a promotion pass on a caller nobody had authenticated. Every refusal below
+/// is asserted against a platform whose `kernel` budget is spent, so a route
+/// that skipped authentication would answer 409 here and fail on status, and
+/// the premise (the authenticated caller sees that 409) is asserted first.
+///
+/// Mutations (R12-OBS-9156), each restored byte for byte, are recorded in
+/// docs/blueprint/lanes/wave1204-B133-release.json.
+#[test]
+fn release_route_refuses_a_missing_token() -> Result<()> {
+    let rig = rig()?;
+    rig.spend_the_kernel_budget()?;
+    let premise = rig.get("/release/kernel");
+    assert_eq!(
+        premise.status, 409,
+        "premise: the authenticated caller is told the kernel budget is spent"
+    );
+
+    let ask = |authorization: Option<&str>| {
+        let mut headers = BTreeMap::new();
+        if let Some(value) = authorization {
+            headers.insert("authorization".to_string(), value.to_string());
+        }
+        rig.api.handle(&Request {
+            method: Method::Get,
+            path: "/api/v1/release/kernel".to_string(),
+            query: BTreeMap::new(),
+            headers,
+            body: Vec::new(),
+            peer: "127.0.0.1:1".to_string(),
+        })
+    };
+    let wrong = format!("Bearer {MONITOR_TOKEN}-but-not-quite");
+    let basic = format!("Basic {MONITOR_TOKEN}");
+    let empty = "Bearer ";
+    for (label, response) in [
+        ("no Authorization header", ask(None)),
+        ("a token that is not the credential", ask(Some(&wrong))),
+        ("the token under the wrong scheme", ask(Some(&basic))),
+        ("an empty bearer", ask(Some(empty))),
+    ] {
+        assert_eq!(
+            response.status, 401,
+            "{label} must be refused, not answered with the standing"
+        );
+        let body = String::from_utf8(response.body.clone()).expect("a UTF-8 body");
+        assert!(
+            !body.contains("reconciliation-breaks-zero-unexplained"),
+            "{label}: a refused caller is not told which objective is spent: {body}"
+        );
+    }
+    Ok(())
+}

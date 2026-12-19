@@ -8257,6 +8257,1808 @@
      ]
     }
    ]
+  },
+  "callers:B132-r76": {
+   "tree": "aba413be0",
+   "note": "Lane B132 (b14966dbf) and B29 (f4ba82a40)'s rounds 80 and 81 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9012",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/adr/0759-the-three-central-brains-...md:1-9 exists, Proposed, numbered under 33.370 (owner-decisions-2026-12-10.md:2564); README.md:383 row exists",
+      "docs/adr/0759:31-48 cites api/fastbrain/deepbrain RunService scaling; matches infrastructure/gitops/envs/dev/{api,fastbrain,deepbrain}.yaml:42-46",
+      "backend/crates/tests/qip-acceptance/tests/cognitive_decomposition.rs:50,64,83 read catalogue, crates, manifests (scaling set >=2 distinct)",
+      "ADR decision 3: no new service/cost, so no deploy needed; 33.13 + 33.287 cover acceptance"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Accept ADR 0759: flip Status line to Accepted and README.md:383 row text (33.13, 33.287)"
+     ],
+     "note": "No patch file exists for the status flip, but numbering and accepting an existing draft is a listed release act. Claimed 'dev deploy' post-check is unnecessary: ADR changes no config."
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/game-day/node-independence.mjs:42-46 NODE_CONFIG_FILES = main.rs, pass.rs, startup.sh.tftpl only; qip-edge-node/src has ~40 modules (mesh.rs, fabric_discovery.rs, event_fabric/, venue.rs...) and Cargo.toml unscanned; independent_lane_deploy.rs:73-74 same two files",
+      "BRAIN regex (node-independence.mjs:53) matches only qip-fastbrain/deepbrain-style names; alias such as QIP_COGNITION_URL or a read in mesh.rs evades",
+      "execution-node/main.tf:915-930 IAP firewall allows tcp:22 only; wave1210-release-step.md:1198-1199 says 'an IAP tunnel to the node's health port', which start-iap-tunnel cannot reach on that rule",
+      "running half OK on committed config: startup.sh.tftpl:253 QIP_VENUE_FEED=simulated; scenario passes; node still deployed only by 33.192 flip (dev tfvars:305 false)"
+     ],
+     "build_work": [
+      "Widen NODE_CONFIG_FILES in scripts/game-day/node-independence.mjs to glob every backend/crates/apps/qip-edge-node/src/**/*.rs plus qip-edge-node/Cargo.toml (no qip-fastbrain/qip-deepbrain dependency), and add the same glob + Cargo.toml scan to independent_lane_deploy.rs::the_deployed_node_is_told_no_fast_or_deep_brain_endpoint",
+      "Add node-independence.spec.mjs cases: brain URL read in mesh.rs-style file, one-line `env::var(\"QIP_DEEP_BRAIN_URL\")`, and Cargo dependency, each must fail judgeStatic (mutate glob to 3 files, confirm fail)",
+      "Fix wave1210-release-step.md:1198 to give a reachable path: `gcloud compute ssh newyork-1 --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>` (port 22 only), and add a test pinning that text to the firewall rule"
+     ],
+     "tests_to_run": [
+      "node --test scripts/game-day/node-independence.spec.mjs",
+      "cargo test -p qip-acceptance --test independent_lane_deploy"
+     ]
+    },
+    {
+     "id": "R12-FINOPS-8040",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/post-deploy/verify-node-disk.sh:29-33 lists EVERY disk labelled qip_journal=true in REGION and :36-42 fails unless each is hyperdisk-balanced with qip-<env>-journal-snapshots",
+      "modules/ledgerd/main.tf:62-66 archive disk is type pd-balanced, labelled qip_journal=true, no resource_policies; ledgerd lands in dev via 33.17/33.121 in the same release",
+      "modules/event-fabric-broker/main.tf:79-92 broker journal disks labelled qip_journal=true, no resource_policies attached (journal_snapshot_policy exists only in execution-node main.tf:476,1099)",
+      "so after the committed release sequence the script exits 1 on ledger/broker disks, not on the node's",
+      "patches B12-FINOPS-8040-protected, B132 image-nvme-test pass git apply --check; backup policy name qip-<env>-journal-snapshots matches backup/main.tf:30,68"
+     ],
+     "build_work": [
+      "In scripts/post-deploy/verify-node-disk.sh select only the node's disks: add a label the node template sets (e.g. component=execution-node in modules/execution-node/main.tf:471 and :1094) and filter `labels.component=execution-node AND labels.qip_journal=true`",
+      "Add verify-node-disk.spec.mjs case: a pd-balanced ledger-archive disk and a broker disk with qip_journal=true alongside a good node disk must exit 0; mutate the filter away and confirm failure",
+      "Add a qip-acceptance node_journal_snapshot.rs assertion that the label the script filters on is set in both node disk blocks",
+      "Or alternatively attach the schedule to ledgerd and broker disks and make them hyperdisk (needs ADR; larger scope)"
+     ],
+     "tests_to_run": [
+      "node --test scripts/post-deploy/verify-node-disk.spec.mjs",
+      "cargo test -p qip-acceptance --test node_journal_snapshot"
+     ]
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch passes git apply --check; adds workflow_dispatch + job guard-suite-refusal to .github/workflows/agent-boundary.yml (no pin file for agent-boundary.yml in scripts/agent-guard-pins)",
+      "scripts/agent-boundary-selfcheck.mjs exists with guardSuites(codeowners)/judgeSuite and spec scripts/agent-boundary-selfcheck.spec.mjs",
+      "l6-arch-9071-protected.patch no longer applies (already in tree) and wave1210-release-step.md:1161 says it is not a carry; patch listed on workflow sequence at :715",
+      "wave1210-release-step.md:1159-1180 names the review (writer APPROVED on head SHA) and the run (both jobs success)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (workflow sequence)",
+      "workflow_dispatch of agent boundary; quote run URL and conclusion of job 'guard-suite refusal self-check'"
+     ],
+     "note": "Dispatch needs no deployed infra, so the post-deploy check runs on committed code once the patch is applied."
+    }
+   ]
+  },
+  "callers:B29-r76": {
+   "tree": "aba413be0",
+   "note": "Lane B132 (b14966dbf) and B29 (f4ba82a40)'s rounds 80 and 81 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch exists, 'git apply --check' passes (APPLY_OK); release-step.md:1226-1250 lists it.",
+      "Patch product_classes.rs: include_str!(\"../../../../../data/datasets/universe.json\") resolves from backend/crates/apps/qip-edge-node/src to repo root data/.",
+      "infrastructure/docker/Dockerfile:72 'COPY backend/ .' into WORKDIR /src (comment lines 66-68: only backend/ participates in the image). Inside the image that include_str path is /data/datasets/universe.json, which does not exist, so the qip-edge-node image build fails to compile. Dockerfile:137 copies data only into the final stage, after the build. No other non-test crate include_str!s from data/ (grep empty).",
+      "wave1210-release-step.md says 'the image must be built from a tree holding data/datasets/universe.json' but deploy.yml builds with BINARY=qip-edge-node and repo-root context through this Dockerfile that drops data/; the stated precondition cannot be met by any release-step act.",
+      "Kernel/cell halves are real: platform.rs:7215,7409 set_authority_bounds at assembly; plane.rs:2839 puts authority into issued terms; cell.rs:6950,10834 pass authority_bounds_required."
+     ],
+     " build_work": [],
+     "build_work": [
+      "Make the catalogue reachable in the build stage without a protected Dockerfile surprise: either add to infrastructure/docker/Dockerfile before 'COPY backend/ .' a 'COPY data/datasets/universe.json /data/datasets/universe.json' (so the 5-up include_str resolves from /src/crates/apps/qip-edge-node/src), or rewrite the patch so product_classes.rs includes a path under backend/ (and add a drift test that backend copy equals data/datasets/universe.json). Regenerate the patch and re-run git apply --check.",
+      "Add a qip-acceptance test (e.g. in the docker/cicd suite) asserting every include_str!/include_bytes! outside backend/ in a built crate has a matching COPY in infrastructure/docker/Dockerfile, so the image build cannot diverge from the cargo-test tree again.",
+      "Correct wave1210-release-step.md Lane B29 note so it names the actual Dockerfile change, and list that Dockerfile edit as a protected release-step change with its patch file if infrastructure/ is protected."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-edge-node --test product_classes",
+      "docker build with BINARY=qip-edge-node on the repo-root context (CI deploy.yml build step)"
+     ],
+     "note": "Patch applies and tests passed in a scratch worktree (cargo test passes there because the full repo tree is present), but the shipped image build context excludes data/, so the compile-time embed breaks the qip-edge-node image."
+    }
+   ]
+  },
+  "tests:B132-r76": {
+   "tree": "aba413be0",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9012",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/cognitive_decomposition.rs: 3 tests exist (catalogue binaries == {api,fastbrain,deepbrain}; each [[bin]] + qip-kernel dep + fn main; each dev RunService has own min/max/concurrency, >=2 distinct scaling tuples). Premise asserted (!found.is_empty()). Mutations recorded in docs/blueprint/lanes/wave1204-B132.json (fourth binary, identical scaling, renamed [[bin]]).",
+      "docs/adr/0759-...md:3 Status is 'Proposed 2026-12-18, for the owner'; the file itself says 'The accepted status line ... is the protected patch at release'.",
+      "docs/adr/README.md:383 row 0759 already says '*Proposed ... for the owner*'. ls docs/blueprint/lanes | grep 0759 finds no patch. Only wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch exists as a model.",
+      "wave1210-release-step.md:35 lists decision 33.13 for ADR acceptance as a protected patch, but no such patch file exists for 0759.",
+      "Test gaps: the scaling check reads only infrastructure/gitops/envs/dev/*.yaml; catalogue_binaries() matches only lines of the form `binary = \"...\"` (a one-line map or a differently spaced key evades); no test pins the ADR text to the three brains or to a Status line."
+     ],
+     "build_work": [
+      "Write docs/blueprint/lanes/wave1204-B132-R12-ARCH-9012-adr-0759-accept-protected.patch: change docs/adr/0759-*.md Status from Proposed to Accepted (decision 33.13) and the docs/adr/README.md:383 row from '*Proposed 2026-12-18, for the owner*' to the accepted wording. Run git apply --check against the tree.",
+      "Add the patch to the release-step list for 33.13 in docs/blueprint/lanes/wave1210-release-step.md and to whichever release_step_patches.rs test enumerates ADR patches.",
+      "Add a test to cognitive_decomposition.rs, e.g. the_adr_for_the_decomposition_names_all_three_brains_and_is_indexed, asserting docs/adr/0759 names qip-api, qip-fastbrain and qip-deepbrain and the README row exists. Mutation-verify it by dropping one brain name.",
+      "Harden catalogue_binaries() so a `binary=\"x\"` or one-line map form is also counted, or assert the number of `binary` occurrences in catalogue.tf equals the parsed count."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test cognitive_decomposition",
+      "cargo test -p qip-acceptance --no-fail-fast --test release_step_patches",
+      "cargo test -p qip-acceptance --no-fail-fast --test adr_register"
+     ],
+     "release_step_acts": [
+      "apply the not-yet-written ADR 0759 acceptance patch",
+      "dev deploy of the base services; Synced/Healthy check on the three dev services"
+     ],
+     "note": "Tests for the inspection are adequate. The row still needs the acceptance patch written: that is build work."
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/agent-boundary-selfcheck.spec.mjs: 6 tests. Premise asserted first (suites.length==4, 16 rows, 12 refused / 4 admitted). Dropping a suite glob, a CODEOWNERS with 0 suites, an added unprotected suite and the exit-code path each have a test. Mutations recorded in wave1204-B132.json (vacuous refusal, premise removed, stale-approval question, admit inverted, reader question). Registered via scripts/game-day/harness.test.mjs:30.",
+      "The protected patch wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch passes `git apply --check` on this tree. It adds workflow_dispatch, `if: github.event_name != 'workflow_dispatch'` on the boundary job, and the job `guard-suite refusal self-check`.",
+      "wave1210-release-step.md:715 puts the patch on the workflow sequence. Lines 1159-1190 name the review and the run in place of owner approval.",
+      "No test pins the patched workflow's content. grep of qip-acceptance/tests finds the selfcheck only in blueprint_rules.rs:213-219 (a file list). every_workflow_patch_in_the_release_sequence_keeps_the_pins_true (release_step_patches.rs:1354) only checks that the patch touches .github/workflows and applies. A patch with the job, the dispatch trigger or the `node scripts/agent-boundary-selfcheck.mjs` step deleted would still pass, and so would the post-patch workflow. No test asserts that the job fails the run when the script exits 1.",
+      "selfcheck.mjs computes `ok` and `refused` from the same `ask()` call, so the spec tests only guard it through the policy-mutation cases. No test shows that a broken judgeChange (approvedByAPerson accepting a reader) is caught by this script. That is covered only in agent-guard.test.mjs, which was not read."
+     ],
+     "build_work": [
+      "Add a qip-acceptance test (e.g. in cicd_governance.rs or branch_rules.rs): after applying the selfcheck patch to a scratch copy, agent-boundary.yml has `workflow_dispatch:` in `on:`, a job with name `guard-suite refusal self-check`, and a run step `node scripts/agent-boundary-selfcheck.mjs`. The `boundary` job must keep the name `agent boundary`, which branch_rules.rs:86-104 pins. Mutation-verify by deleting each of the three from the patch.",
+      "Add a spec test in agent-boundary-selfcheck.spec.mjs that stubs judgeChange or the policy so a reader's approval is admitted for one suite. It must show `held` is false and the problem names `approval from a reader`. This closes the adjacent-mutation gap, because the existing tests only mutate policy globs.",
+      "Pin that the hosted job exits non-zero on failure: assert main() returns 1 when `held` is false, as in the existing exit test, and assert the workflow step has no `continue-on-error`."
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs",
+      "node --test scripts/game-day/harness.test.mjs scripts/agent-guard.test.mjs",
+      "cargo test -p qip-acceptance --no-fail-fast --test release_step_patches",
+      "cargo test -p qip-acceptance --no-fail-fast --test branch_rules"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (on the workflow sequence)",
+      "workflow_dispatch of 'agent boundary'; quote the run URL and the conclusion of job 'guard-suite refusal self-check'"
+     ],
+     "note": "Script, patch and post-deploy check are sound and the check can run on committed config. The refutation is limited to the missing pin test on the patched workflow."
+    }
+   ]
+  },
+  "callers:B131-r77": {
+   "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+   "note": "Lane B131's first round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch: git apply --check clean on 21afb476; also applies in order as item 4 of the workflow-sequence list (wave1210-release-step.md ~line 700); the full 19-patch sequence applied in a scratch copy outside the repo",
+      "After the patch every resolving cargo call in ci.yml, deploy.yml, model-pack-publish.yml, infra.yml and infrastructure/docker/Dockerfile:105 carries --locked; only `cargo nextest --version` (ci.yml:175,183) remains, which the scanner exempts",
+      "No other patch in the sequence adds an unlocked cargo line to a workflow (checked the + lines of every sequence patch)",
+      "Scanner test in the patch (pipeline_scripts.rs unlocked_cargo_invocations) joins backslash and `>-` continuations, splits on && || | ;, ignores flags after a bare --, and scans every .github/workflows/*.yml plus the Dockerfile; shape test the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms",
+      "Pinned-string tests (event_fabric_schema_lock.rs, fuzz_gate.rs, infrastructure.rs, pipeline_scripts.rs, prod_guard.rs) are updated in the same patch; no other test in the tree pins the old unlocked strings",
+      "Decision 33.60 (owner-decisions-2026-12-10.md:181; release-step.md:62) names this patch",
+      "Nit, not blocking: scanner tokenises on whitespace, so a quoted form such as bash -c 'cargo build' would evade; no such form exists in the tree"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch in sequence position 4 (33.60)",
+      "run ci"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "UPHELD",
+     "evidence": [
+      ".github/reproducibility/compare-image-trees.sh and portal-exceptions.txt are in the tree at 21afb476; deploy.yml:1079-1106 step 'a second build of the portal differs only in its per-build secrets' calls the script; it runs when where=='runner', and dev tfvars:340 has cloud_build_private_pool_enabled = false, so it runs on committed config",
+      "l9-CICD-10117.patch fails apply --check because every hunk is already in the tree; release-step.md:55 (33.48) records that nothing remains to apply",
+      "deploy_provenance.rs:4262 an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused is in the tree; it drives the real script over two-paths-on-one-line, trailing comment, .., //, trailing slash, relative, duplicate, symlink and directory cases, with a control run that the committed list passes on the same fixture",
+      "The script refuses each shape itself (plain-path case arm, duplicate check, -L and ! -f check)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "owner deploy dispatch (33.41); read the portal-reproducibility step result"
+     ]
+    },
+    {
+     "id": "R12-CICD-10046",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B131-R12-CICD-10046-dev-secondary-region.patch: apply --check clean; sets dev secondary_region = \"us-central1\" with USD 10 per month beside it, and renames the pinning test to dev-only",
+      "dev region is us-east4 (dev tfvars:70), so variables.tf:2168 'secondary_region != region' holds; us-central1 passes the regex and is_us_or_eu_location; folder policy default admits in:us-locations (foundation/variables.tf:235)",
+      "modules/registry/secondary.tf in tree: immutable tags, own key ring and key, dry-run cleanup, writer-only CI grant; infrastructure.rs:7863-7943 test covers it",
+      "deploy.yml:688-710 reads secondary_region from BUILD_ENVIRONMENT=dev tfvars (deploy.yml:98) and builds secondary_registry; the copy step runs when it is set",
+      "ADR draft docs/blueprint/lanes/wave1204-B131-adr-secondary-registry-ceiling.md exists; numbered docs/adr/0761-...md (Proposed) with README.md:382 row under decision 33.373; the Accepted line remains a release act (33.287, 33.47)",
+      "l6-res-9177 patch no longer applies and is listed as superseded history (release-step.md ~733); no remaining hunk"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "accept ADR 0761 (Accepted line, 33.47/33.287)",
+      "apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch (33.42)",
+      "infra.yml plan reviewed, then up (terraform not run by the lane)",
+      "owner deploy dispatch; the copy step reads the digest back from the replica"
+     ]
+    },
+    {
+     "id": "R12-CICD-9101",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch adds the full untruncated contexts, e.g. `test (core, --workspace --exclude qip-acceptance ... --exclude qip-data-finder)` (412 chars), runtime (141) and nodes (138), to .github/rulesets/main-integrity.json",
+      "docs/blueprint/branch-disposition-2026-11-16.md:88-105: GitHub stores a check-run name to 100 characters and cuts the rest with a literal `...`; the three long test names are reported as `test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke...` (exactly 100 chars). Requiring the untruncated name 'is simply never satisfied' and main stays blocked with every check green; this happened on 2026-11-16",
+      "The patch's branch_rules tests build the same untruncated string (partition_context = format!(\"test ({partition}, {packages})\")) from ci.yml, and rules.yml compares committed contexts to live rules, so every committed test and the post-deploy check pass while the ruleset blocks all merges",
+      "Computed from ci.yml matrix (lines ~103-109): first 97 chars + `...` gives exactly the three strings at branch-disposition-2026-11-16.md:96-98",
+      "Patch applies cleanly and decision 33.371 is recorded, so only the context strings are wrong"
+     ],
+     "build_work": [
+      "Rewrite wave1204-B131-R12-CICD-9101-partition-contexts.patch so main-integrity.json holds the three GitHub-truncated names: `test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke...`, `test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-m...`, `test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --e...` (each exactly 100 chars)",
+      "In the patch's branch_rules.rs change partition_context() to apply GitHub's rule: if the name exceeds 100 chars keep the first 97 and append `...`; add a test that every committed required context is <= 100 chars",
+      "Mutation-verify beyond deletion: revert one context to its untruncated spelling and confirm every_partition_of_the_ci_test_job_is_a_required_check_of_main fails; also mutate the 97/100 constant",
+      "Run git apply --check on the revised patch and re-run branch_rules and fuzz_gate",
+      "Keep each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main but compare the truncated context"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test branch_rules --test fuzz_gate"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "REFUTED",
+     "evidence": [
+      "wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch applies cleanly last in the workflow sequence; the step sits in the images job after the sign and replica-copy steps",
+      "attach.sh POSTs a BUILD occurrence naming note projects/<p>/notes/qip-build-provenance. Terraform grants the CI service account notes.attacher only on the attestation note (modules/binaryauthorization/main.tf:146-150) plus project-wide occurrences.editor (:183). qip-build-provenance appears in no .tf file, so no committed code grants attachOccurrence on the note decision 33.372 describes; the lane leaves it as 'confirm ... grant only the missing one', which is unwritten Terraform",
+      "`gcloud artifacts sbom load` (attach.sh) has flags and permissions the lane says it did not verify; it needs rights beyond occurrences.editor, which collides with 33.372 ('no right to create notes'). Nothing in the tree resolves this",
+      "The step uses GCP_PROJECT = steps.identity.outputs.project (target project) while the image and the note ('in the build project') live in the build project; the two are equal only for dev, because test, stage and prod tfvars are 'unprovisioned'",
+      "verify-attached.sh also runs inside the step, so a missing grant fails the first dev deploy; no committed configuration is known to let the step succeed",
+      "Tests run attach.sh against a fake gcloud/curl only (the lane's own admission), so the permission and API-shape gap is untested"
+     ],
+     "build_work": [
+      "Write a Terraform change (modules/binaryauthorization/main.tf or modules/cicd) granting var.ci_service_account notes.attacher on a google_container_analysis_note named qip-build-provenance (or the IAM-on-existing-note resource), plus whatever roles `gcloud artifacts sbom load` needs (name them), as a protected patch under docs/blueprint/lanes/; extend infrastructure.rs with a test that the grant exists, is note-scoped, and that no notes.create or admin role goes to the CI account (mutation: widen to project-wide notes.editor)",
+      "Either replace `gcloud artifacts sbom load` with a call whose required permissions are documented and covered by that grant, or amend decision 33.372 to say the CI identity may create the SBOM note; record which in owner-decisions",
+      "Change the step's GCP_PROJECT to the build project (add a build_project output to the identity step in deploy.yml) so image, note and occurrences share one project; add a deploy_provenance test pinning it",
+      "Add a test that every permission attach.sh and verify-attached.sh need (notes.get, occurrences.list, occurrences.create) is held by the CI account in Terraform",
+      "Re-run git apply --check in sequence order after the revised patch"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance --test infrastructure --test pipeline_waivers"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r77": {
+   "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch applies clean to the tree (git apply --cached --check on a temp index, no output): docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch",
+      "The scanner and its two tests exist only inside the patch (pipeline_scripts.rs hunk, patch lines ~114-376). The tree's pipeline_scripts.rs has `--locked` only at the release-build line (:365).",
+      "Scanner `unlocked_cargo_invocations` takes the token after `cargo` as the subcommand, skipping only `+toolchain`. `cargo -q build`, `cargo --offline build` or `cargo --config k=v test` give a subcommand not in RESOLVING_SUBCOMMANDS and are skipped, so they evade.",
+      "A quoted cargo (`bash -c \"cargo build\"`, `run: \"cargo build\"`) gives the token `\"cargo`, which never equals `cargo`, so it evades.",
+      "Shape cases cover continued, &&, folded, trailing `--`, nextest --version, comment, fmt and `||`. None covers a leading global flag, a quoted command, the `+toolchain` skip or `cargo-nextest`. Mutating those arms would survive.",
+      "RESOLVING_SUBCOMMANDS omits metadata, fetch, update, tree, vendor, package and publish, which also resolve.",
+      "The Makefile (:52,55,77,80,83) and scripts/count-tests.sh:24 run unlocked cargo and are not scanned. The claim only covers workflows and the Dockerfile, but nothing says so.",
+      "Mutation evidence is recorded in the lane record only. The test doc comments name the mutations, but the run is not in the tree."
+     ],
+     "build_work": [
+      "In the patch's pipeline_scripts.rs, change `unlocked_cargo_invocations`: strip `\"` and `'` from tokens before matching `cargo`, and skip any leading `-`/`--` option tokens (and `--config`/`-Z` values) before reading the subcommand.",
+      "Add cases to `the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms`: `cargo -q build`, `cargo --offline test`, `bash -c \"cargo build\"`, `cargo +nightly build`, and `cargo --locked build` (expect 0). Mutation-verify the +toolchain skip, the quote strip and the option skip.",
+      "Add `metadata`, `fetch`, `update` and `vendor` to RESOLVING_SUBCOMMANDS, or state in the test doc why they are excluded.",
+      "Either scan the Makefile and scripts/*.sh that workflows invoke, or write in the test doc that they are out of scope.",
+      "Regenerate the patch and re-run `git apply --check`."
+     ],
+     "tests_to_run": [
+      "git -C <repo> apply --check docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch",
+      "cargo test -p qip-acceptance --test pipeline_scripts --no-fail-fast  (after applying the patch on a scratch copy)",
+      "cargo test -p qip-acceptance --test prod_guard --no-fail-fast  (after applying the patch)",
+      "cargo test -p qip-acceptance --test fuzz_gate --test event_fabric_schema_lock --no-fail-fast  (after applying the patch)"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60, in the workflow-sequence list), then a ci run"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Script, list and tests are in the tree: .github/reproducibility/compare-image-trees.sh, portal-exceptions.txt, and deploy_provenance.rs:4262 `an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused`. The latter runs the real script, asserts the unmodified list is admitted first (premise), then covers 8 spelling cases plus a directory. Its doc comment names the mutations.",
+      "Wiring is tested at deploy_provenance.rs:1216. Admit, unlisted-diff, listed-missing and extra-file cases are at :1261, :1273, :1293 and :1321.",
+      "l9-CICD-10117.patch fails `git apply --cached --check` here (compare-image-trees.sh and portal-exceptions.txt already exist, and the deploy.yml hunk fails at :935). The release register wave1210-release-step.md:55 (33.48) says nothing remains to apply, which matches.",
+      "The script has comparison arms that no test reaches. grep of deploy_provenance.rs for 'differs in type', 'symlink to two' and 'compared nothing' finds nothing. Untested arms: `stat -c '%F %a'` type/mode mismatch (script, comparison loop), the `readlink` target comparison, and the `compared -eq 0` empty-comparison guard. Mutating any of them survives, which is refutation way 4.",
+      "The lane's mutation list names alias, duplicate, symlink, regular-file and absolute-path arms only, so these three were never mutated."
+     ],
+     "build_work": [
+      "Add to deploy_provenance.rs a test `two_portal_builds_differing_only_in_mode_or_type_are_refused`. In the second tree chmod /app/portal/server.js to 0755, then replace a file with a directory. Assert exit 1 and the stderr text `differs in type or mode`. Mutation: delete the `stat -c` comparison arm in compare-image-trees.sh.",
+      "Add `a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused`. Use relative targets that exist in both trees. Assert `is a symlink to two different targets`. Mutation: delete the readlink comparison.",
+      "Add `two_empty_trees_are_refused_as_compared_nothing`. Use trees holding only the four listed files, with an exceptions list naming them. Assert exit 1 and `the comparison compared nothing`. Mutation: delete the `compared -eq 0` block.",
+      "Optionally add an exceptions-list case with a glob (`/app/portal/.next/*`) and CRLF line endings. Assert both are refused."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance an_exceptions_list_spelled --no-fail-fast",
+      "cargo test -p qip-acceptance --test deploy_provenance portal --no-fail-fast",
+      "cargo test -p qip-acceptance --test deploy_provenance deploy_rebuilds_the_portal --no-fail-fast"
+     ],
+     "release_step_acts": [
+      "owner deploy run showing the portal-reproducibility step green (deploy workflow dispatch of committed code)"
+     ]
+    },
+    {
+     "id": "R12-CICD-10046",
+     "verdict": "UPHELD",
+     "evidence": [
+      "secondary.tf is in the tree with immutable tags, its own CMEK, dry-run cleanup and a writer grant only (infrastructure/terraform/modules/registry/secondary.tf).",
+      "infrastructure.rs:7888-7945 reads secondary.tf with comments stripped. It asserts the premise (the repository resource exists), then immutable_tags, kms_key_name, cleanup_policy_dry_run, the forbidden-role/DELETE list, and the exact two `role =` lines.",
+      "The patch wave1204-B131-R12-CICD-10046-dev-secondary-region.patch applies clean (git apply --cached --check on a temp index, no output). It renames the root-wiring test to `only_dev_names_a_secondary_registry_region_and_the_root_passes_the_setting_to_the_registry`, asserts dev = \"us-central1\" and the others null, and requires \"USD 10 per month\" in dev's tfvars. Its doc comment names the mutations: test region set, dev changed or null, ceiling text deleted.",
+      "dev region is us-east4 (dev/terraform.tfvars:70), so us-central1 is not refused by the tftest `a_secondary_region_equal_to_the_primary_stops_the_plan`. us-central1 is inside the US/EU location set test at infrastructure.rs:17345-17356.",
+      "Terraform harness tests exist in the tree: modules/registry/tests/secondary.tftest.hcl and infrastructure/terraform/tests/secondary-registry.tftest.hcl. Both use us-west1, not us-central1. Neither is shown to have run.",
+      "The ADR draft exists: docs/blueprint/lanes/wave1204-B131-adr-secondary-registry-ceiling.md, with the number left for the orchestrator (decision 33.287), and decisions 33.42/33.47 are in the register. The claim text says `ADR 0761 numbered under 33.373`, but no such ADR or 33.373 line is in docs/adr or the release register at this commit, so that number is not in the tree.",
+      "Not run by the lane: terraform test and plan with us-central1. That is the infra.yml plan review in the release step, not missing build work."
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test infrastructure image_registry_is_not_world_readable --no-fail-fast",
+      "cargo test -p qip-acceptance --test infrastructure only_dev_names_a_secondary_registry_region --no-fail-fast  (after applying the tfvars patch)",
+      "terraform test in infrastructure/terraform/modules/registry (tests/secondary.tftest.hcl)",
+      "terraform test in infrastructure/terraform (tests/secondary-registry.tftest.hcl)"
+     ],
+     "release_step_acts": [
+      "number and accept the ADR draft wave1204-B131-adr-secondary-registry-ceiling.md (33.287, 33.47)",
+      "apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch (33.42)",
+      "review the infra.yml plan showing the us-central1 replica, then a person applies and dispatches deploy"
+     ],
+     "note": "Tests are in the tree and mutation-verified per doc comments. The only caveat is that terraform has not run against us-central1."
+    }
+   ]
+  },
+  "callers:B25-r77": {
+   "tree": "21afb476d5c89669efdaa346fdfb848d3a627229",
+   "note": "Lane B25's second round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches: LEDGER-5010 funding patch applies alone, GOV-6125 wiring patch (protected) applies alone. Nonce-journal patch fails alone with 'patch failed: backend/crates/apps/qip-api/src/routes.rs:1666' and 'tests/mesh.rs:4386'. It applies only after the funding patch is applied first (checked in a scratchpad copy). Release-step doc docs/blueprint/lanes/wave1210-release-step.md:1278-1282 states that order.",
+      "Tree now holds route test mesh.rs:3844 and cycle-driven test mesh.rs:4111 a_cycle_observed_shift_narrows_the_attested_grant, so the earlier test-gap is closed in code. The lane record cites neither the cycle test nor a mutation run. The OOD mutation (confidence.rs:539 contractions.extend(worst_ood)) is 'cited, not run' by the lane's own record. The adjacent mutation (stop platform.rs:18038 observe_distribution feeding the governor) is not recorded as run.",
+      "Input to the OOD arm: platform.rs:18038 observe_distribution runs only inside a cycle, over self.price_history (platform.rs:18024). qip-api builds a feed only when QIP_CONNECTOR_SOURCE/BASE_URL or a tape path is set (qip-api/src/feed.rs:128 parse; main.rs:230). catalogue.tf:578 sets them only if var.market_data_connector != null. Comment at catalogue.tf:572-576 says every environment runs without one, and no committed tfvars sets it. On any committed configuration qip-api senses nothing, price_history stays empty, and the attested grant is never OOD-narrowed in the process that issues it (arm 3).",
+      "Lane's remaining act (key enrolment + four settings) is a valid release-step act but does not feed the arm. No committed caller POSTs /cycle on qip-api with a feed. The brains run their own cycles in separate processes, so record and evaluate sit in different binaries."
+     ],
+     "build_work": [
+      "Decide where the grant is issued versus where the shift is measured. Either give qip-api's Platform a committed input for price_history (e.g. a committed tape/connector configuration for qip-api in an environment's tfvars plus a caller that POSTs /cycle), or carry the brain's distribution reading to qip-api over an existing link. Add a test that fails if qip-api's committed configuration yields an empty price_history before a grant, e.g. in qip-acceptance manifest_wiring.rs or terraform_contract.rs.",
+      "Run and record two mutations on the tree as it stands. First, delete contractions.extend(worst_ood) at qip-survival/src/confidence.rs:539 and confirm both an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues and a_cycle_observed_shift_narrows_the_attested_grant fail. Second, delete the observe_distribution call at qip-kernel/src/platform.rs:18038 and confirm a_cycle_observed_shift_narrows_the_attested_grant fails while the route-injection test still passes.",
+      "Re-issue the spent-nonce-journal patch so it applies on the tree after the funding patch, or state the funding patch as a prerequisite in the lane record. Re-run git apply --check with both applied in order."
+     ]
+    }
+   ]
+  },
+  "callers:B133-r78": {
+   "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+   "note": "Lane B133's first round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-MODEL-3089",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:306 (33.185) sets the reading and the closing check: capacity test",
+      "backend/crates/services/qip-learning-engine/src/tournament.rs:53 MAX_FORECASTERS = 4_096",
+      "tournament.rs:1908 a_thousand_forecasters_forecast_one_question_and_each_is_scored admits and scores 1,000 forecasters on one question",
+      "docs/blueprint/assessment/R12-M3.json still says PARTIAL (orchestrator revert); requirement text unchanged as 33.185 requires"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Met in the tree today under 33.185. The orchestrator owns the register status flip; no code or release act remains."
+    },
+    {
+     "id": "R12-OBS-9146",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain applies in order in a scratch repo (node-enable, EXEC-5075, B23 broker-dev, B80 enable-spanner, B80 ledgerd, B28 deploy-image, token, reflex-access, B28 quorum): all ok",
+      "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl:251 writes QIP_EVENT_FABRIC_HEALTH_LISTEN; :284-306 Ops Agent receiver on health_port",
+      "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch sets managed_log.spanner_database to an OWNER-FILLS placeholder that fails the module's validation",
+      "No google_spanner_database for the fabric log anywhere under infrastructure/terraform (only modules/data/main.tf:769 'positions'); docs/blueprint/assessment/R12-G1.json:1729 says it waits on R12-FABRIC-7136 (a)-(c)",
+      "scripts/post-deploy/fabric-quorum.sh needs a serving leader and a fabric_batches table in that database, so it cannot run on committed config",
+      "machine.tftest.hcl additions never executed (no terraform in lane)"
+     ],
+     "build_work": [
+      "Write the managed-log database resource (infrastructure/event-fabric/spanner.ddl on the modules/data instance), the broker service-account grant and broker egress (R12-FABRIC-7136 a-c).",
+      "Write a protected patch that replaces the OWNER-FILLS spanner_database in dev tfvars with the real projects/<p>/instances/<i>/databases/<d> path, and applies after wave1204-B28-R12-FABRIC-8076-quorum-protected.patch.",
+      "Name the producer that feeds the dev quorum so committed_acks() in fabric-quorum.sh grows in its window (a QIP_FABRIC endpoint on a deployed dev producer).",
+      "Run terraform test and validate on modules/event-fabric-broker (a_health_port_equal_to_the_broker_port_is_refused and the rendered-script run)."
+     ]
+    },
+    {
+     "id": "R12-OBS-9162",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches apply in scratch chain: B80 ledgerd, B28 ledgerd-deploy-image (applies after B23 broker-dev + B80 ledgerd; the lane's drift claim holds only when applied alone), B133 OBS-9162 apps patch: all ok",
+      "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl:77 QIP_LEDGER_METRICS_LISTEN and :97-115 Ops Agent receiver",
+      "backend/crates/apps/qip-ledgerd/src/openobserve.rs:11-12: QIP_OPENOBSERVE_URL stays unset in every deployment; the ledgerd template (startup.sh.tftpl:67-86) and dev tfvars never set it",
+      "scripts/post-deploy/ledger-slo.sh:2-5 and :28-60 queries an OpenObserve collector the ledger never drains to, so it fails every series on committed config",
+      "The series that do arrive (Ops Agent -> prometheus.googleapis.com/qip_*) are not what the script reads"
+     ],
+     "build_work": [
+      "Change scripts/post-deploy/ledger-slo.sh to read the Cloud Monitoring prometheus.googleapis.com/qip_ledger_* series the Ops Agent receiver writes, or add a patch setting QIP_OPENOBSERVE_URL/ORG/credential file on the ledgerd template. Update post_deploy_scripts::the_ledger_slo_post_deploy_check_asks_for_the_series_the_objectives_use_and_fails_on_a_missing_one to match.",
+      "Add a test that the chosen collection path is configured on the committed ledgerd module (template env line or receiver) for all four ledger_objectives() series.",
+      "Fill dev ledgerd boot_image (OWNER-FILLS) via a bake workflow dispatch, or state the bake as the release act with its dispatch input.",
+      "Run terraform test on modules/ledgerd (not run) and mutation-verify slo_export against a second decoder shape."
+     ]
+    },
+    {
+     "id": "R12-DATA-8014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Apps patch wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch applies in the scratch chain",
+      "grep for QIP_MANIFEST_SPANNER finds it only in manifest_wiring.rs:1570-1595 (READ_BUT_NOT_SET: 'no environment has one'), qip-storage manifest_registry.rs, the patch and docs; no tfvars, catalogue.tf or gitops manifest sets it for qip-deepbrain",
+      "The 'none named = off' arm therefore receives no input on any committed configuration; the release step's 'set the three variables on the deep brain' has no patch",
+      "No DDL or google_spanner_database for the registry table under infrastructure (modules/data/main.tf:769 positions DB carries only ALTER options)",
+      "Lane record: qip-deepbrain and qip-cli integration binaries not run with the patch applied (disk full)"
+     ],
+     "build_work": [
+      "Write a protected patch setting QIP_MANIFEST_SPANNER_PROJECT/INSTANCE/DATABASE on the deep brain (catalogue.tf env entry gated on enable_spanner, or dev tfvars), deleting the three READ_BUT_NOT_SET entries in manifest_wiring.rs in the same patch.",
+      "Write the registry table DDL on the positions (or named) database (modules/data ddl) so qip source-manifest round-trip has a table to write, and test it against the manifest_registry.rs column names.",
+      "Re-run qip-deepbrain and qip-cli integration tests with the apps patch applied and record test result: lines.",
+      "Make the post-deploy proof runnable: state where qip source-manifest round-trip runs (inside the VPC, identity) in a script under scripts/post-deploy/ with a pinning test."
+     ]
+    },
+    {
+     "id": "R12-OBS-9156",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/gitops/kargo/overlays/dev/kustomization.yaml:58-59 commits releaseStandingURL for dev",
+      "infrastructure/gitops/kargo/base/releasetask.yaml:56-65 sends only Authorization: Bearer <qip-release-standing token>",
+      "infrastructure/gitops/envs/dev/api.yaml:27 ingress INTERNAL_ONLY and docs/blueprint/lanes/wave1204-B133-adr-release-standing-reachability.md:17-27 states Kargo's http step cannot present the identity token Cloud Run's front end requires; the step 'would be rejected'",
+      "scripts/post-deploy/release-standing.sh:5-10 works only by sending X-Serverless-Authorization itself, which the Kargo step cannot do; its token is qip-token-monitor-dev while the step reads Secret qip-release-standing (no committed link between them)",
+      "The ADR draft is Proposed and leaves the identity path as an owner ruling; the Stage check cannot pass on committed config"
+     ],
+     "build_work": [
+      "Choose and build the identity path: a VPC-only route or authenticating proxy that adds X-Serverless-Authorization, or an invoker for the Kargo service account, in infrastructure/gitops/envs/dev (invokers.yaml) with a gitops.rs test that no allUsers invoker exists.",
+      "Commit the glue that makes the Kargo Secret qip-release-standing carry the value qip-api's QIP_TOKEN_MONITOR_FILE accepts (ExternalSecret manifest or written runbook step), with a gitops test.",
+      "Add a test driving the releasetask.yaml header set against the front-end requirement so a bearer-only step fails it.",
+      "Resume of the Kargo control plane (ADR 0093) remains a release act afterwards."
+     ]
+    },
+    {
+     "id": "R12-DATA-8127",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch applies (git apply --check clean on the tree and in the scratch chain); flips dev enable_cloud_storage (tfvars:377 false, enable_bigquery true at :376)",
+      "infrastructure/terraform/catalogue.tf:96-101 deepbrain_warehouse non-null when both switches on; :719-723 renders QIP_BIGQUERY_PROJECT/DATASET/STAGING_BUCKET/LOCATION on qip-deepbrain",
+      "backend/crates/apps/qip-deepbrain/src/main.rs:1043 OutcomeSink::from_lookup; node.rs:880 sink.ship(platform.evaluations(), now) on every cycle; evaluations filled by Platform::learn_from (platform.rs:14172-14185) via stage_learn",
+      "modules/data/main.tf:132 resolved_outcomes table; warehouse.rs:288 stages under warehouse-staging/resolved_outcomes/",
+      "scripts/post-deploy/warehouse-load.sh uses bq and gcloud storage ls with names matched to warehouse.rs and catalogue.tf by warehouse_isolation.rs; staged-object floor pins the batch-load path",
+      "warehouse_isolation scan lower-cases and matches bigquery, OutcomeSink, research_dataset across edge/ and qip-edge-node/src"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch (irreversible archive retention lock priced in the deploy brief)",
+      "read the dev plan, infra.yml up dev",
+      "after the deployed deep brain resolves outcomes, run scripts/post-deploy/warehouse-load.sh"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test warehouse_isolation --test post_deploy_scripts"
+     ],
+     "note": "Residual risk: I did not prove a dev deep brain produces resolved evaluations without a market-data connector (tfvars:549 deepbrain_connector is commented out). The script fails closed if none arrive. 33.273 fabricd archive sidecar is a separate row (R12-FABRIC-10156)."
+    }
+   ]
+  },
+  "tests:B133-r78": {
+   "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-MODEL-3089",
+     "verdict": "REFUTED",
+     "evidence": [
+      "tournament.rs:53 MAX_FORECASTERS=4_096; tournament.rs:1908 a_thousand_forecasters_forecast_one_question_and_each_is_scored exists, asserts forecasts().len()==1000, scores.len()==1000, settlements.len()==1000",
+      "Mutation recorded only as doc comment at tournament.rs:1903-1904 (collapse submit to one forecast); no run record in wave1204-B133.json (mutations: [], 'no test was run for it')",
+      "Register unchanged at this tree: docs/blueprint/assessment/R12-M3.json:2209 R12-MODEL-3089 status PARTIAL, gap text intact; wave1211-readers.json:1505 says traceability-matrix.md:1059 still PARTIAL",
+      "tournament.rs:694 refuses admit at MAX_FORECASTERS with Error::denied; no test found asserting that refusal (grep for cap/full tests in tournament.rs found none), and the 1000-forecaster test never reaches 4096, so a cap lowered to 1000-4095 passes it",
+      "33.185 (owner-decisions-2026-12-10.md:306) requires citing the reading in the row; not done in R12-M3.json"
+     ],
+     "build_work": [
+      "Edit docs/blueprint/assessment/R12-M3.json R12-MODEL-3089: status COMPLETE, rewrite gap to cite decision 33.185 and the capacity test; leave requirements.md:1100 unchanged; re-render traceability-matrix.md via qip blueprint render",
+      "Add test in qip-learning-engine/src/tournament.rs: a_tournament_at_max_forecasters_refuses_the_next_admission_and_admits_after_one_expires (admit MAX_FORECASTERS, assert premise len==MAX_FORECASTERS, assert the next admit is Err denied, expire one and assert admit succeeds)",
+      "Record the mutation actually run (collapse submit to one forecast per question; set MAX_FORECASTERS below 4096) with the failing assertion in the lane JSON, and restore with cmp"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-learning-engine --lib tournament::tests::a_thousand_forecasters_forecast_one_question_and_each_is_scored",
+      "cargo test -p qip-acceptance --test documentation",
+      "cargo test -p qip-kernel --test model_tournament"
+     ],
+     "note": "Register edit not made in tree; capacity test present but cap refusal untested and mutation only asserted in a comment."
+    },
+    {
+     "id": "R12-DATA-8127",
+     "verdict": "REFUTED",
+     "evidence": [
+      "warehouse_isolation.rs:42-97 edge scan asserts premise (non-empty files, deep brain warehouse.rs found by same scan); needles case-insensitive; Cargo.toml dep check covers only backend/crates/edge/*/Cargo.toml for qip-deepbrain, not qip-edge-node/Cargo.toml (scan of node covers src only)",
+      "warehouse_isolation.rs:107-165 load-check test: stubs ignore arguments (bq stub prints fixed rows, gcloud stub prints fixed lines), so mutating the SQL FROM target, the gcloud listing path ${STAGING_PREFIX}${TABLE}/, MIN_ROWS floor, or ENVIRONMENT/MIN_ROWS validation in warehouse-load.sh survives; only the -ge 1 staged floor and the rows==0 case are exercised",
+      "Mutations recorded only in wave1204-B133.json lane_record (-ge 1 to -ge 0; '// bigquery' in qip-edge lib.rs); the two adjacent classes above not mutated",
+      "warehouse-load.sh header claims qip-acceptance post_deploy_scripts suite checks names; post_deploy_scripts.rs has no warehouse reference (grep), the check lives only in warehouse_isolation.rs",
+      "Patch wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch exists, flips dev tfvars:377 enable_cloud_storage false to true; no test renders dev with it applied to show QIP_BIGQUERY_* reach deepbrain env (catalogue.tf:96,719-723 and infrastructure.rs:16802 are textual); manifest_wiring.rs:1554 NO_RESEARCH_WAREHOUSE_IS_NAMED_BY_ANY_DEPLOYMENT may need to end once the patch is applied",
+      "modules/data/main.tf:395 staging objects expire after 7 days, so the check fails if run later than 7 days after the last load; script does not state this"
+     ],
+     "build_work": [
+      "In warehouse_isolation.rs make the bq and gcloud stubs record argv to a file and assert bq's SQL names `${PROJECT}.qip_dev_research.resolved_outcomes` and gcloud's arg is gs://qip-dev-segments-us-east4/warehouse-staging/resolved_outcomes/; add cases for MIN_ROWS=0 and ENVIRONMENT='Dev;x' refused",
+      "In warehouse_isolation.rs also assert backend/crates/apps/qip-edge-node/Cargo.toml and edge crates' Cargo.toml name neither qip-deepbrain nor a bigquery/warehouse dependency",
+      "Add acceptance test (infrastructure.rs or manifest_wiring.rs) reading the dev tfvars with the B80 patch text applied in memory, asserting enable_bigquery && enable_cloud_storage so deepbrain_warehouse is non-null; update or end the manifest_wiring.rs:1554 entry in the same patch if it asserts no environment names the target",
+      "Fix warehouse-load.sh header (post_deploy_scripts claim) and document the 7-day staging expiry; record the argv/prefix mutations and cmp-restore in the lane JSON"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test warehouse_isolation",
+      "cargo test -p qip-acceptance --test manifest_wiring",
+      "cargo test -p qip-acceptance --test infrastructure the_catalogue_names_the_warehouse_dataset_bucket_and_location_as_the_data_module_creates_them",
+      "cargo test -p qip-deepbrain --test warehouse"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch (git apply --check against the tree first)",
+      "terraform plan then dev apply",
+      "run scripts/post-deploy/warehouse-load.sh within 7 days of a load"
+     ],
+     "note": "Tests exist and premise-assert, but stubs ignore arguments so adjacent mutations of the script survive and no render test covers the patched dev config."
+    }
+   ]
+  },
+  "callers:B130-r78": {
+   "tree": "8a31cd9c8a90118792e55d390fe43e64891269ec",
+   "note": "Lane B130's second round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1210-release-step.md:1327-1380 lists the three ORCH apps patches (keyed-mesh, custody-halt-ack, node-cloud-run-link) as preconditions. wave1210-release-step.md:939 separately lists wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch as a protected patch to apply.",
+      "Scratch check outside the repo: I copied qip-api and qip-edge-node from the tree and applied the three ORCH patches, which all applied clean. Then git apply --check of the CAPITAL-4086 custody-halt-series-qip-api.patch failed: 'patch failed: qip-api/src/halt_intake.rs:89' and 'qip-api/tests/mesh.rs:4114'. The same patch applies clean on the bare tree.",
+      "So a listed release-step patch stops applying once this row's own preconditions land. The lane admits 18 failing suites on the landed chain (release_step_patches 14, release_step_series 4) and says it reported them without fixing them.",
+      "The lane also admits that ledger_reads_flip::the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order fails because of this patch. The release step says to 'retire that one check with the release', which is test work, not a release act.",
+      "The B130 keyed-spine-release-protected.patch fails apply --check on the bare tree (infra.yml:786, manifest_wiring.rs:1414, agent-guard-pins/infra.yml.txt:600). That is expected, because it needs the nine predecessor patches. The chain is only exercised by the scratch apply at backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:6852-6901.",
+      "The lane did not run terraform fmt, validate or the mesh-centre.tftest.hcl module test, because terraform was not installed. The row says the orchestrator ran them later. The tree does not show that.",
+      "Present and fine: ADR 0757 draft (docs/adr/0757-the-mesh-spine-is-served-keyed-by-cell-...md), scripts/mesh-token-generate.sh, scripts/post-deploy/mesh-spine.sh, and the test a_committed_configuration_arms_the_spine_sender (release_step_patches.rs:6895)."
+     ],
+     "build_work": [
+      "Rebase wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch onto a tree with the three ORCH patches applied, so that git apply --check passes after them. The failing hunks are halt_intake.rs:89 and qip-api/tests/mesh.rs:4114. Add a release_step_series test that applies it after ORCH_KEYED_MESH, ORCH_CUSTODY_ACK and ORCH_NODE_LINK.",
+      "Fix the release_step_patches (14) and release_step_series (4) failures on the landed chain, so the full chain applies and passes. Reordering the chain is an alternative to rebasing.",
+      "Make ledger_reads_flip::the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order apply the seed-list patch in order, not by reverse. Do not retire the check. Fix it in the series test so the suite is green on the landed chain.",
+      "Run terraform fmt -check, terraform validate and the tests in modules/execution-node, including mesh-centre.tftest.hcl, in the tree. Record the output.",
+      "Add a test that the post-deploy mesh-spine.sh node/project/watch steps can run on the committed dev configuration after the flip. The script must not assume a policy publisher that is not running."
+     ],
+     "release_step_acts": [
+      "Only after the build work: apply the patch chain, then the B130 keyed-spine patch.",
+      "Number and accept ADR 0757.",
+      "Add the first versions of the qip-mesh-token and qip-mesh-token-hashes secrets.",
+      "terraform plan and apply with execution_nodes_enabled false, then true.",
+      "Run mesh-spine.sh post-deploy."
+     ]
+    }
+   ]
+  },
+  "callers:B136-r79": {
+   "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+   "note": "Lane B136's first round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/game-day/node-independence.mjs:34-60 walks every src/**/*.rs plus Cargo.toml and startup.sh.tftpl; I ran judgeStatic on the tree: 45 files, 0 failures",
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:79-95 alias_lines list is cognition/cognitive/slow_lane/slow-lane/slowlane only; node-independence.mjs:76 ALIAS also refuses a bare `brain` word and `QIP_BRAIN`. The Rust gate is a second decoder that admits `QIP_BRAIN_URL` in any node module while the JS script refuses it",
+      "backend/crates/apps/qip-edge-node/src/main.rs:1667 health binds 0.0.0.0, so the ssh -L forward to 127.0.0.1 works; execution-node/main.tf:918 iap_ssh admits tcp:22 only; startup.sh.tftpl:253 sets QIP_VENUE_FEED=simulated so passes run",
+      "terraform/environments/dev/terraform.tfvars:305 execution_nodes_enabled = false; deploy is decision 33.192 (release-step.md:155)"
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs: make alias_lines match node-independence.mjs ALIAS: add a whole-token match for `brain`/`brains` and for `QIP_BRAIN`; or better generate both from one committed list (e.g. scripts/game-day/node-independence-tokens.json read by the JS and the Rust test)",
+      "Add test `the_rust_scan_and_the_node_script_refuse_the_same_aliases` in independent_lane_deploy.rs: feed `let v = std::env::var(\"QIP_BRAIN_URL\");` and `let b = \"brain-host:8080\";` through alias_lines and assert both are caught, mutation: drop the new token and confirm failure",
+      "Mutation-verify adjacent: append `const X: &str = \"QIP_BRAIN_URL\";` to a node src module and confirm the Rust test fails (today only the JS check, run at release, would)"
+     ],
+     "release_step_acts": [
+      "Deploy newyork-1 (33.192: tfvars execution_nodes_enabled, infra.yml up)",
+      "Run node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP ssh forward"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/harness.test.mjs"
+     ]
+    },
+    {
+     "id": "R12-FINOPS-8040",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/verify-node-disk.sh:34-37 filters labels.qip_journal=true AND labels.component=execution-node AND zone:${REGION}-",
+      "infrastructure/terraform/modules/execution-node/main.tf:474 and :1097 both disk blocks set component=execution-node; :479 and :1102 attach resource_policies from var.journal_snapshot_policy",
+      "infrastructure/terraform/main.tf:875 passes module.backup.snapshot_schedule_id when node region == var.region; dev region us-east4 == newyork-1 us-east4 (tfvars:70,261); modules/backup/main.tf:30,68 names the policy qip-dev-journal-snapshots, which the script's jq matches",
+      "check is wired into harness.test.mjs imports (verify-node-disk.spec.mjs) which ci.yml:743 runs; node_journal_snapshot.rs:98-126 pins label and script"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Deploy newyork-1 under 33.192 (infra.yml up) so the labelled disk exists",
+      "Run PROJECT=algorik-qip-dev REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh"
+     ],
+     "tests_to_run": [
+      "terraform fmt -check and terraform test in infrastructure/terraform/modules/execution-node (lane did not run them)"
+     ],
+     "note": "Terraform half unverified by the lane; the label edit is trivial HCL."
+    },
+    {
+     "id": "R12-ARCH-9012",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch: rc=0 on b15b585e6",
+      "Patch flips docs/adr/0759-*.md Status to Accepted under 33.13 and docs/adr/README.md 0759 row to *Accepted*; ADR draft exists and already has `## What it costs` (0759:76)",
+      "release-step.md:35 registers the patch under 33.13; release_step_patches.rs:7005 scratch-applies it and asserts both flips",
+      "cognitive_decomposition.rs:84-190 pins catalogue binaries = three brains, each RunService with own scaling (infrastructure/gitops/envs/dev/{api,fastbrain,deepbrain}.yaml exist), binary_keys scans every declaration form; ADR 0759 Check section names the dev deploy proof"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test cognitive_decomposition --test release_step_patches --test documentation"
+     ]
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch: rc=0; it is in the workflow-sequence list (release-step.md:~708) that an acceptance test applies in order",
+      "Patch adds workflow_dispatch, `if: github.event_name != 'workflow_dispatch'` on the boundary job, and job `guard-suite refusal self-check` running `node scripts/agent-boundary-selfcheck.mjs` with no continue-on-error; job `agent boundary` name kept",
+      "I ran node scripts/agent-boundary-selfcheck.mjs on the tree: held true, problems [], rc=0; CODEOWNERS names four guard suites (lines 28-31); script imports only agent-guard.mjs inside scripts/ which the sparse checkout carries",
+      "selfcheck.spec.mjs is imported by scripts/game-day/harness.test.mjs:30, which ci.yml:743 runs; release_step_patches.rs:7048 scratch-applies the patch and asserts the pieces",
+      "release-step.md:1156-1190 names the review and run that stand in for owner approval"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+      "Dispatch agent-boundary.yml once and quote the run URL and the self-check job conclusion"
+     ],
+     "tests_to_run": [
+      "node --test scripts/game-day/harness.test.mjs",
+      "cargo test -p qip-acceptance --test release_step_patches --test branch_rules"
+     ]
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "REFUTED",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch: rc=0; infrastructure/docker/Dockerfile:80 COPY data/datasets/universe.json /data/datasets/universe.json precedes COPY backend/ . at :81; data/datasets/universe.json is tracked; no .dockerignore",
+      "Patch main.rs hunk calls with_catalogue_authority in cell_configuration, so the arm is reached by the node binary on every start",
+      "release_step_patches.rs:7096-7110 include_literals only matches `include_str!(\"` / `include_bytes!(\"` with the literal on the same line, immediately after the paren. rustfmt wraps a long path as `include_str!(\\n    \"..\"\\n)`, and `include_str!( \"..\" )`, raw strings and `include!` also evade, so an uncopied include in another code shape passes every_include_reaching_outside_backend_has_a_copy_in_the_build_stage",
+      "Mutation covered only the COPY line, not the scan shape; no image build was run (lane says so)"
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs include_literals: scan the whole file text, not line by line; accept whitespace/newlines between `(` and the literal, `r\"...\"`/`r#\"...\"#` raw strings, and `include!`; refuse (fail naming the file) any include_str/include_bytes/include! whose argument is not a single string literal (concat!, env!)",
+      "Add test `the_include_scan_sees_a_wrapped_a_spaced_and_a_raw_include` feeding `include_str!(\\n    \"../../../../../data/x.json\"\\n)`, `include_str!( \"../../../../../data/x.json\" )` and `include_str!(r\"...\")` and asserting each is found; mutation: revert to the line scan and confirm failure",
+      "Mutation-verify the dest side too: change the Dockerfile COPY dest to /data/universe.json and confirm uncopied_includes reports it"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch, then cargo test -p qip-edge-node --test product_classes",
+      "deploy.yml image build of qip-edge-node"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ]
+    }
+   ]
+  },
+  "tests:B136-r79": {
+   "tree": "b15b585e6ef01be3cd093493d24ad358e8c9d101",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FINOPS-8040",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/verify-node-disk.spec.mjs: first test admits healthy disk (premise); case 'pd-balanced ledger disk and broker disk beside good node disk exit 0' plus 'only ledger disk -> nothing to prove, exit 1'; stub gcloud honours the label terms of --filter; each test names its mutation",
+      "scripts/post-deploy/verify-node-disk.sh:35 filter 'labels.qip_journal=true AND labels.component=execution-node AND zone:${REGION}-'",
+      "backend/crates/tests/qip-acceptance/tests/node_journal_snapshot.rs both_node_journal_disk_blocks_carry_the_component_label_...: asserts >=2 blocks first, each has component = \"execution-node\", script contains the full two-label filter, ledgerd and broker labels exist (premise)",
+      "infrastructure/terraform/modules/execution-node/main.tf:474 and :1097 set component=execution-node; ledgerd/main.tf:66 and event-fabric-broker/main.tf:60,88 carry other component values",
+      "policy name qip-${env}-journal-snapshots matches backup/main.tf:30,68 (name = \"qip-<env>-journal\" + \"-snapshots\")",
+      "lane record docs/blueprint/lanes/wave1204-B136.json names mutations: AND clause removed -> spec cases 8,9 fail; label removed from disk block -> Rust test fails",
+      "spec registered in scripts/game-day/harness.test.mjs:28 and blueprint_rules.rs:212",
+      "dropping the qip_journal term alone is caught by the Rust substring assertion, not by the spec; zone: term is not exercised by the stub (low risk)",
+      "check can run only after release 33.192 deploys the node (dev execution_nodes_enabled=false at dev/terraform.tfvars:305), a deploy act named in wave1210-release-step.md:155,1197"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "33.192 deploy node newyork-1 via infra.yml up, then PROJECT=algorik-qip-dev REGION=us-east4 ENVIRONMENT=dev scripts/post-deploy/verify-node-disk.sh"
+     ],
+     "tests_to_run": [
+      "node --test scripts/post-deploy/verify-node-disk.spec.mjs",
+      "cargo test -p qip-acceptance --test node_journal_snapshot",
+      "node --test scripts/game-day/harness.test.mjs"
+     ],
+     "note": "Tests present and mutation-evidenced. Optional hardening: spec case with zone in another region and a node disk missing qip_journal."
+    },
+    {
+     "id": "R12-ARCH-9012",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch flips ADR 0759 Status and README row 380 together; git apply --check passes on b15b585 copies of both files (checked in scratch)",
+      "release_step_patches.rs:7005 adr_0759_acceptance_patch_flips_status_and_index_together: premise 0759 file exists, asserts Status starts 'Accepted' and no 'Proposed 2026-12-18', index row has *Accepted* and no *Proposed; Scratch::applying asserts the patch applies",
+      "ADR 0759 already has '## What it costs' (line 76) so the patch need not add it; the '33.13' and '## What it costs' assertions in the patch test are non-discriminating but harmless, since the Status and row assertions carry the flip",
+      "cognitive_decomposition.rs: catalogue set == {qip-api,qip-fastbrain,qip-deepbrain} with non-empty premise; binary_keys parser test covers 5 declaration forms plus comment and prose exclusion; keys==names test; each_brain RunService test requires >=2 distinct scaling tuples; adr_0759_names_the_three_brains_and_the_index_lists_it",
+      "registered at wave1210-release-step.md:35 (33.13)",
+      "mutations in lane record: un-backticked qip-fastbrain, quoted-key handling removed, README row left Proposed: each failed the intended test",
+      "known limit: the fourth-service guard reads only catalogue.tf; a RunService yaml added under infrastructure/gitops/envs/dev (portal, openobserve already exist) is not counted. Pre-existing and outside this row's check"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch (decision 33.13)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test cognitive_decomposition",
+      "cargo test -p qip-acceptance --test release_step_patches adr_0759_acceptance_patch_flips_status_and_index_together",
+      "cargo test -p qip-acceptance --test documentation every_decision_record_states_what_it_costs"
+     ],
+     "note": "Tests adequate for the row."
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/agent-boundary-selfcheck.spec.mjs is adequate on the script: premise test (4 suites, 16 rows, 12 refused and 4 admitted), judge-injection test for a reader approval, main returns 1 when held is false, CODEOWNERS with no suites fails; registered at harness.test.mjs:30",
+      "release_step_patches.rs:7048 the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open asserts only: workflow_dispatch under on:, the string 'name: agent boundary', the job's run line, and no line starting with 'continue-on-error'",
+      "gap, mutation survives: the patch gives the pinned `agent boundary` job `if: github.event_name != 'workflow_dispatch'` and no test pins it. Changing it to `if: false` skips the required check, which reports as passing, and nothing fails (branch_rules.rs:86-104 pins only the name)",
+      "gap, mutation survives: no assertion that the self-check job or its run step has no `if:`, so `if: false` on guard-suite-refusal keeps every assertion green while the job never runs",
+      "gap, scan evaded: the continue-on-error scan uses trim_start().starts_with, so a first-key list item `- continue-on-error: true` or a flow-style step mapping is not seen",
+      "the block extraction assumes a 2-space job indent; no assertion that the checkout reads the default branch or that a needs/permissions change is refused",
+      "the hosted dispatch run is an owner release act and is correctly listed, but the test is what proves the patched file cannot silently disable the job"
+     ],
+     "build_work": [
+      "In release_step_patches.rs the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open, parse the patched agent-boundary.yml per job and assert guard-suite-refusal has no `if:` at job or step level, no `needs:`, and its checkout step sets ref to github.event.repository.default_branch",
+      "In the same test assert the `agent boundary` job's `if:` equals exactly `github.event_name != 'workflow_dispatch'` and that it has no other `if:`",
+      "Replace the starts_with('continue-on-error') scan with a scan that strips a leading `- ` and also matches `continue-on-error` anywhere inside a flow-style `{ ... }` mapping, or search the whole text for the token; add a unit test feeding `- continue-on-error: true`, `{ run: x, continue-on-error: true }` and `if: false` and requiring each to be flagged",
+      "Mutation-verify: set `if: false` on each of the two jobs in the patch and confirm the test fails, then restore byte-for-byte",
+      "Record the mutations in docs/blueprint/lanes/wave1204-*.json"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for the run as evidence"
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs",
+      "cargo test -p qip-acceptance --test release_step_patches the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open",
+      "cargo test -p qip-acceptance --test branch_rules every_required_check_is_a_job_this_repository_runs",
+      "cargo test -p qip-acceptance --test cicd_governance the_human_release_pipeline_never_depends_on_the_autonomous_development_plane"
+     ],
+     "note": "The script and its spec are sound. The workflow-patch test lets the job or the required check be disabled by an `if:` and lets a continue-on-error shape through."
+    }
+   ]
+  },
+  "callers:B134-r80": {
+   "tree": "4b1e77d806cfb5ad079aa373f8af8d8bb76d68d3",
+   "note": "Lane B134's round of 2026-12-18 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-SEC-9131",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/foundation/main.tf:303-322 delegate list (10/8,172.16/12,192.168/16,100.64/10,199.36.153.4/30,GitHub x4); :325 goto_next prio 1100; :342 deny v4 prio 2100 logged; :360 deny v6 prio 2101 logged; association gated by firewall_applied (:204), hierarchical_firewall_enabled defaults true (variables.tf:154-160). Code path exists; no protected patch or ADR needed.",
+      "backend/crates/tests/qip-acceptance/tests/egress.rs:2744 the_foundation_egress_floor_equals_the_platform_allowlist; dev external_egress = {} (environments/dev/terraform.tfvars:142). Floor covers every project egress allow I traced (peer/fabric are private /32s, PSC 10.255.0.x, GKE master 10.0.36.0/28).",
+      "DEAD ARM in the test: egress.rs:2805-2807 reads `recorded` via external_egress_cidrs(foundation terraform.tfvars), which searches for the text `external_egress` (egress.rs:2677). Foundation tfvars holds no such key (grep of infrastructure/foundation/terraform.tfvars finds neither external_egress nor hierarchical_firewall_egress_allowed_cidrs), and the foundation variable is hierarchical_firewall_egress_allowed_cidrs (variables.tf:166). So when the owner follows decision 33.390 and records a range in BOTH lists, `recorded` is still empty and denied_by_the_floor flags the platform entry: the gate refuses the documented procedure. No test exercises the recorded path against the real variable name; the lane's mutation list never touches this arm (pattern 4).",
+      "docs/blueprint/lanes/wave1210-release-step.md (1415 lines) names no 33.388-33.391 and no 9131/foundation egress step or post-deploy check; highest decision cited there is 33.366. Decision 33.390 (owner-decisions-2026-12-10.md:2792) states no cost line for the denied-flow firewall logs. The lane's post-deploy check (gcloud compute firewall-policies rules list showing 1100/2100/2101) is only in the lane record, not on the release step, and names no policy id or folder argument."
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/egress.rs: replace the `recorded` read (about :2805) with a parser for the foundation's `hierarchical_firewall_egress_allowed_cidrs` map (cidr = lines, same brace-depth walk as external_egress_cidrs), so a range in the platform's external_egress and the foundation list passes and a range in only one list fails.",
+      "egress.rs: add test a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused driving denied_by_the_floor with a fixture foundation tfvars string that uses the real variable name; mutate the parser key name back to external_egress and confirm it fails.",
+      "docs/blueprint/lanes/wave1210-release-step.md: add a 33.390 entry: order (apply infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan; needs compute.orgFirewallPolicyAdmin), cost ceiling for the firewall logging of denied egress (state a figure or 'no new spend' with its basis), and the exact post-deploy check with policy name/organization/folder arguments taken from the foundation outputs.",
+      "infrastructure/foundation/outputs.tf: expose the firewall policy name/id (if not already) so the post-deploy gcloud check in the release-step doc is runnable verbatim."
+     ],
+     "release_step_acts": [
+      "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan (decision 33.390)",
+      "Post-deploy read-only check: gcloud compute firewall-policies rules list shows EGRESS rules at priorities 1100/2100/2101"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test egress",
+      "cd infrastructure/foundation && terraform test"
+     ],
+     "note": "Floor itself is built and, on today's committed config (no recorded external ranges), would apply cleanly; fails on the recorded-range test arm (dead) and the missing release-step entry, both small."
+    },
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Price/volatility/factor/causal-driver have shipped deterministic limits: backend/crates/libs/qip-risk/src/limits.rs:2253 leverage 1.5, :2313 causal driver 0.50, :2327 factor 1.20, :2337 volatility 0.25; cold-start refusal :1216 (returns.len() < 2).",
+      "Gap, basis, gamma, vega are recorded findings: qip-kernel/src/hedge.rs:557 market_exposure_findings, called every cycle from Platform::discover_risk (platform.rs:17073), which run_cycle calls at platform.rs:16868; field RiskDiscovery.market_exposure (cycle.rs:165) is asserted in the journal entry by qip-kernel/tests/market_exposure.rs:304-312. Cycles run in shipped binaries (qip-fastbrain/src/node.rs:197, qip-api/src/routes.rs:2613); fastbrain and api wire hedge candidates (fastbrain main.rs:231, api main.rs:172); catalogue convexity is fed by hedge::convexity_of (platform.rs:28520), linear stock books measure zero (hedge.rs:433-446).",
+      "Deferred factory (33.289): install_deferred_market_factory called from qip-deepbrain/src/breadth.rs:203 inside refresh, driven from qip-deepbrain/src/node.rs:721; test qip-deepbrain/tests/breadth.rs:999. Nonzero gamma/vega finding test: qip-risk/tests/non_linear_book.rs:77. New table test qip-risk/tests/market_risk_domain.rs drives every named exposure from both sides.",
+      "COMPLETE row, no protected patch or ADR needed."
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain --test non_linear_book",
+      "cargo test -p qip-kernel --test market_exposure"
+     ],
+     "note": "Residuals not blocking: committed catalogue is common stock only so production gamma/vega read zero (nonzero is test-driven, which the row's check allows); no owner bound exists so gap/basis/greeks verdict is always 'unbounded' by design. market_risk_domain.rs bound pairs are coarse (leverage 0.9 vs 2.0 on a 1.5 bound, factor 1.0 vs 1.5 on 1.2, volatility 0.18 vs 0.40 on 0.25), so a small bound drift (e.g. leverage 1.5 to 1.9) survives that file; other tests may pin exact values. every_named_exposure_has_a_row is an empty-arm exhaustiveness guard only. traceability-matrix.md:396 still says PARTIAL and needs updating."
+    }
+   ]
+  },
+  "tests:B134-r80": {
+   "tree": "4b1e77d806cfb5ad079aa373f8af8d8bb76d68d3",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/libs/qip-risk/tests/market_risk_domain.rs:87-138 limit-backed rows use loose probes: volatility 0.18 vs 0.40 against bound 0.25 (:103-108), factor 1.0M vs 1.5M against 1.2x (:121-127), causal 0.40 vs 0.60 against 0.50 (:131-137), leverage 0.9 vs 2.0 against 1.5 (:88-92). Recorded mutations (:24-37) only move the shipped bound, none move the comparison in the evaluator, so a drift like `> bound + 0.05` in the MaxVolatility/MaxAxisWeight/leverage arms survives every probe (wave 1204 B15 tests lens already found this drift class survives; not closed here).",
+      "market_risk_domain.rs:165-179 gap/basis bound rows probe figure*1.01 and figure*0.99 (gap 400000, basis ~1e4): a `figure > bound + 0.05` mutation in market_exposure.rs assess (src/market_exposure.rs:197) still gives Breach at figure*0.99 and Within at figure; only `>=` is killed (:33-35 mutation list). Exact at-bound plus epsilon-below rows missing.",
+      "market_risk_domain.rs:36-37,189-211 only the MaxBookGamma arm has a recorded mutation (reads book.vega); no recorded mutation of the MaxBookVega arm (e.g. reading gamma or omitting /equity) though the asserts at :210-211 would likely kill it.",
+      "market_risk_domain.rs:224-241 every_named_exposure_has_a_row is a compile-time exhaustiveness guard only; asserts nothing at runtime (acceptable, adds no mutation power).",
+      "Present and adequate: cold-start refusal qip-kernel/tests/risk_aggregates.rs:1114 asserts premise (limits carry the three tail limits), drives 0/1/2 returns, doc names 2 mutations. Nonzero gamma/vega on non-linear book qip-risk/tests/non_linear_book.rs:77 asserts linear premise then signed sum 70/650, 3 mutations in doc. Production mapping qip-kernel/src/hedge.rs unit test (~:1466) asserts abs and /equity with nonzero convexity plus unmeasured arm; wired at platform.rs:16933; cycle tests qip-kernel/tests/market_exposure.rs:253,306. Deferred factory qip-deepbrain/tests/breadth.rs:999 asserts premises, both sides, 3 mutations in doc.",
+      "Also unmutated adjacency: cycle-level gamma/vega test (market_exposure.rs:253) only covers a linear book (figure 0.0); nonzero path only at hedge.rs unit level with hand-fed convexity, not Platform::signed_position_notionals -> book_convexity through a real option book."
+     ],
+     "build_work": [
+      "In qip-risk/tests/market_risk_domain.rs add at-bound and epsilon rows for each shipped limit via bounded_both_sides: volatility 0.25 admitted and 0.2501 breaches; factor-concentration exactly 1.2x equity admitted and 1.2001x breaches; causal-driver 0.50 admitted, 0.5001 breaches; leverage gross 1.5x equity admitted, 1.5001x breaches; position-weight likewise. Record mutation: add `+ 0.05` (or `*1.05`) to each arm in LimitSet::evaluate and confirm each fails.",
+      "In gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides add rows Some(figure - 1e-6*figure) -> Breach and Some(figure + 1e-9) -> Within, then record mutation `figure > bound + 0.05` in market_exposure.rs assess failing it.",
+      "Record a mutation of the MaxBookVega arm (read book.gamma, and drop equity division) failing greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does; update the doc list at market_risk_domain.rs:24-37.",
+      "Add a kernel test in qip-kernel/tests/market_exposure.rs that holds a priced option leg (catalogue Greeks nonzero) through Platform::run_cycle and asserts the gamma and vega findings are nonzero and equal abs signed sum and abs vega/equity, so signed_position_notionals->book_convexity wiring is mutation-covered at cycle level."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain --test non_linear_book",
+      "cargo test -p qip-kernel --test market_exposure --test risk_aggregates a_fresh_book_is_refused_as_unmeasured",
+      "cargo test -p qip-kernel --lib hedge::tests::the_gamma_and_vega_rows_measure_the_books_convexity_and_refuse_an_unpriced_one",
+      "cargo test -p qip-deepbrain --test breadth the_committed_plan_defers_its_factory"
+     ],
+     "release_step_acts": [],
+     "note": "Tree read via git show at 4b1e77d8 (no worktree dir existed). Core tests exist and premises hold; refuted for loose probes that let evaluator drift mutations survive."
+    }
+   ]
+  },
+  "callers:B135-r81": {
+   "tree": "f135f6718522632cc8153af96b2de0a4bffbd4b4",
+   "note": "Lane B135's round of 2026-12-18 DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-5014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists, git apply --check exit 0 on rd76 (f135f6718): docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch; listed at docs/blueprint/lanes/wave1210-release-step.md:1455.",
+      "Patch ledger_lineage.rs run() reads --journal/--events as JSON arrays via read_array (patch lines ~30-40). Lane itself says extracting them from spool segments is outside the patch.",
+      "No producer of those files: LedgerStore::fill_events (backend/crates/apps/qip-ledgerd/src/store.rs:1763) is called only inside store.rs:2023 and tests (qip-ledgerd/tests/store.rs); no app, script or CLI exports events or journal entries as JSON arrays.",
+      "walk_back/walk_forward (qip-contracts/src/ledger_lineage.rs:73,193) have callers only in tests/vertical_slice_cell_ledger.rs and qip-arbitrage/src/search.rs; the new CLI arm would receive no input on any committed configuration (refutation mode 3).",
+      "traceability-matrix.md:530 still PARTIAL for the row."
+     ],
+     "build_work": [
+      "Add a producer of the inputs: an export subcommand or script (e.g. `qip ledger-export --ledger-dir <dir> --out events.json` over LedgerStore::fill_events, in a protected apps/ patch under docs/blueprint/lanes/) writing a JSON array of LedgerEvent.",
+      "Add a producer of the journal JSON array: decode the edge-node spool segments (qip-edge-node/src/event_fabric/writer.rs format) into Vec<JournalEntry> JSON; patch it, with a test round-tripping a real cell's spool through it into run().",
+      "Add an acceptance test in vertical_slice_cell_ledger.rs that goes spool/ledger -> export -> `qip ledger-lineage` run() with no hand-built JSON, and mutate the export (drop order_id, drop chain_opened entry) to prove it fails.",
+      "Add mutation for adjacent behaviour: --forward with a sequence that is not a ChainOpened signal must exit 1; add a test and mutate the `reached.is_empty()` exit-code arm.",
+      "Add both new patches to the release_step_patches register in wave1210-release-step.md and apply --check them in order with the lineage patch."
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch (applies cleanly, but is not sufficient alone)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-cli --no-fail-fast",
+      "cargo test -p qip-acceptance --test vertical_slice_cell_ledger"
+     ]
+    }
+   ]
+  },
+  "callers:B136-r82": {
+   "tree": "0964037113aafbca4cb17a8a35d07ee152b3fb96",
+   "note": "Lane B136's second round DEPLOY-READY and COMPLETE claims, read on 2026-12-18.",
+   "rows": [
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:58-60 is_comment drops any line whose trimmed start is `#`, `//`, `/*` or `*`",
+      "scripts/game-day/node-independence.mjs:89 brainReferences uses the same line-start filter /^\\s*(#|\\/\\/|\\/\\*|\\*)/",
+      "So `/* x */ let u = \"QIP_BRAIN_URL\";` or a deref line such as `*slot = \"http://qip-deepbrain:8080\";` is skipped by both scans; no test feeds either shape",
+      "Tokens list shared: scripts/game-day/node-independence-tokens.json read at node-independence.mjs:67 and independent_lane_deploy.rs:36-56; scan set is all src/**/*.rs plus Cargo.toml and startup.sh.tftpl (independent_lane_deploy.rs:144-150); IAP pin test at :241 matches doc line",
+      "Release-step acts themselves are real: wave1210-release-step.md:155 (33.192) names tfvars execution_nodes_enabled :305, which is false in infrastructure/environments/dev/terraform.tfvars:305; startup.sh.tftpl:253 sets QIP_VENUE_FEED=simulated so passes run"
+     ],
+     "build_work": [
+      "In independent_lane_deploy.rs, replace is_comment with a lexer pass (strip `//` tails and `/* */` spans, including code after a closing `*/`), and apply it before brain_lines and alias_lines; a line is dropped only if nothing but comment remains. Do not treat a leading `*` as a comment unless inside an open block comment.",
+      "Mirror in scripts/game-day/node-independence.mjs brainReferences: same comment stripping instead of the line-start regex.",
+      "Add tests: independent_lane_deploy `the_scan_sees_code_after_a_block_comment_and_a_leading_deref` feeding `/* x */ let u = \"QIP_BRAIN_URL\";` and `*slot = \"http://qip-deepbrain:8080\";` expecting 1 hit each, and a multi-line block comment containing the token expecting 0; plus a matching case in node-independence.spec.mjs. Mutate back to the line-start filter and confirm both fail.",
+      "Mutation-verify adjacent: append `/* c */ const X: &str = \"QIP_BRAIN_URL\";` to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails, restore byte-for-byte."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch: clean (no output, exit ok)",
+      "release_step_patches.rs:7048 the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open applies the patch to a scratch tree and parses per job: boundary job only `if:` equals dispatch exemption (:7089-7101), guard-suite-refusal no if:/needs: and default_branch checkout (:7106-7120), run step pinned (:7122-7140)",
+      "fail_open_findings at :7162 catches continue-on-error in any spelling and constant-false if; unit test the_fail_open_scan_flags_each_spelling_and_ignores_a_comment follows",
+      "Caller: patched agent-boundary.yml gains workflow_dispatch; wave1210-release-step.md:1157-1190 states apply the patch then dispatch once and quote the run URL; no ADR needed"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+      "dispatch agent-boundary.yml once (workflow_dispatch) and quote the run URL and the two job conclusions"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ]
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "UPHELD",
+     "evidence": [
+      "git apply --check docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch: clean",
+      "Patch adds src/product_classes.rs with include_str!(\"../../../../../data/datasets/universe.json\") and calls with_catalogue_authority in main.rs cell_configuration, so the production arm is wired by the patch; qip-edge cell.rs:762,1034 holds product_classes",
+      "infrastructure/docker/Dockerfile:80 already committed: `COPY data/datasets/universe.json /data/datasets/universe.json` before `COPY backend/ .`; Dockerfile is not a protected path; no .dockerignore, no build.rs under backend",
+      "release_step_patches.rs:7335-7440 lexer scan_includes (wrapped/spaced/raw/include!, non-literal refused), uncopied_includes, and tests at :7457, :7513, :7544, :7567 cover the shapes; wave1210-release-step.md:1234-1270 states the real Dockerfile change and order",
+      "Not a row blocker: sibling patch wave1204-B29-R12-EXEC-1067 fails git apply --check alone (expected, applies after step 1); an actual docker build was not run but is the deploy.yml release step"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch",
+      "cargo test -p qip-edge-node --test product_classes",
+      "deploy.yml image build"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches every_include"
+     ],
+     "note": "Adjacent unscanned shapes (#[path] mod, build.rs) do not exist in backend crate src today."
+    }
+   ]
+  },
+  "tests:B136-r82": {
+   "tree": "0964037113aafbca4cb17a8a35d07ee152b3fb96",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7048 test exists, applies patch via Scratch::applying, asserts dispatch under on:, job name, ref default_branch, no if:/needs:, boundary exact if:",
+      "release_step_patches.rs:7081-7096: if:/needs: checks use line.trim().trim_start_matches(\"- \").starts_with(...), so a flow-mapping step `- { if: false, run: x }` or `{ needs: [x] }` evades",
+      "release_step_patches.rs:7162-7186 fail_open_findings: `if:` only matched after strip_prefix on line start; flow-mapped `if: false` and non-literal-false forms (`if: 0`, `${{ 1 == 2 }}`) not flagged. Unit test at :7189 covers only flow form for continue-on-error, not for if:",
+      "release_step_patches.rs:7120-7123 run-step check is line-exact `run: node scripts/agent-boundary-selfcheck.mjs`; a step-level `- { name: x, run: ..., if: false }` is not parsed",
+      "scripts/agent-boundary-selfcheck.spec.mjs:98,106 cover reader approval and main()==1; recorded mutations in docs/blueprint/lanes/wave1204-B136.json (if: false per job, narrowed scan) exist but only mutate the written spellings",
+      "patch itself matches claim: docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (workflow_dispatch: {}, boundary if:, guard-suite-refusal job)"
+     ],
+     "build_work": [
+      "In release_step_patches.rs the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open: apply the no-if/no-needs check to the whole job body text by substring on code part (e.g. regex `\\bif\\s*:` and `\\bneeds\\s*:` anywhere in the guard-suite-refusal body), not only at line start after stripping `- `",
+      "In fail_open_findings: match `\\bif\\s*:\\s*` anywhere on a code line and flag any value other than the exact dispatch exemption in the boundary job; flag constant-falsy values (false, 0, '', ${{ false }}, ${{ 1 == 2 }}) ",
+      "Extend the_fail_open_scan_flags_each_spelling_and_ignores_a_comment with `- { run: x, if: false }`, `- { if: false, run: x }`, `needs: [boundary]` inside a flow mapping and `if: ${{ 1 == 2 }}`; mutation-verify by reverting to line-start scan and confirm failure",
+      "Add a test mutating the guard-suite-refusal job in the scratch patched tree (flow-mapped step with `if: false`, `needs: boundary`) and assert the per-job test fails; record mutation in wave1204-B136.json"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_selfcheck_patch",
+      "cargo test -p qip-acceptance --test release_step_patches the_fail_open_scan",
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once"
+     ],
+     "note": "Tests present and premise-first, but adjacent-mutation evasion by flow-mapping form remains."
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Dockerfile:80 `COPY data/datasets/universe.json /data/datasets/universe.json` present",
+      "release_step_patches.rs:7457 every_include_reaching_outside_backend_has_a_copy_in_the_build_stage asserts premises (sources.len()>100, copies non-empty, patched include count ==1, ends_with universe.json), then removes COPY and expects exactly one finding naming the file",
+      "release_step_patches.rs:7513,7544,7567 the three named tests exist; the dest-side test asserts rewritten Dockerfile differs first",
+      "release_step_patches.rs:7209-7290 lexer scan_includes handles `\"` strings and raw strings but has no char-literal handling: a `'\"'` (or b'\"') char literal before an include makes the lexer enter a string at that quote and swallow code up to the next quote, hiding a real include_str!; nested block comments also unhandled (skip_trivia ends at first */)",
+      "No test feeds a char literal, a lifetime, or a nested comment ahead of an include; recorded mutations (wave1204-B136.json) only revert line-scan, remove COPY, change dest, empty refusal loop",
+      "crate_sources (:7342) skips every dir named `tests` and requires `/src/` in the absolute path; includes in build.rs/benches not scanned (no build.rs exists in tree today)",
+      "Lane admits no docker build was run"
+     ],
+     "build_work": [
+      "In release_step_patches.rs scan_includes: handle char literals (`'x'`, `'\\\"'`, `b'\"'`) and distinguish them from lifetimes, and nest block comments with a depth counter",
+      "Add test `the_include_scan_survives_a_quote_char_literal_and_a_nested_comment` feeding `let q = '\"'; const A: &str = include_str!(\"../../../../../data/x.json\");` and `/* /* */ include_str!(\"x\") */ include_str!(\"y\")` and asserting the real include is found; mutation: remove the char-literal arm and confirm failure",
+      "Add a real-tree premise to every_include...: assert scan finds at least one include literal across crate_sources (e.g. qip-events/src/retirement.rs) so a scan that finds nothing cannot pass",
+      "Release-step docker build of the image with the GOV patch applied remains an owner/release act (deploy.yml build)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches every_include_reaching_outside_backend",
+      "cargo test -p qip-acceptance --test release_step_patches the_include_scan_sees_a_wrapped",
+      "cargo test -p qip-acceptance --test release_step_patches an_include_whose_argument",
+      "cargo test -p qip-acceptance --test release_step_patches a_copy_to_the_wrong_destination"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch; cargo test -p qip-edge-node --test product_classes; deploy.yml image build"
+     ],
+     "note": "Core tests present, but lexer evaded by a char-literal quote; adjacent mutation untested."
+    }
+   ]
+  },
+  "callers:B83-r91": {
+   "tree": "eb09d5b846bfcb2e6e87fc526d565ac7322f0417",
+   "note": "Lane B83's round 91 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Code exists: qip-agency/src/conduct_brain.rs:638 check_overclaiming, :693 check_externality, wired in ConductGate::evaluate :1071-1072; guard.rs:256 release_fingerprint, recheck at authorise :809.",
+      "Channel-compromise arm has a shipped caller: ambient door and engine both call ActionGuard preflight/authorise (ambient_intake.rs:730).",
+      "Overclaiming has no input on the only committed production door: ambient_intake.rs:583 comment 'No resolver stands behind this door'; with no resolver check_overclaiming returns 'unchecked' pass (conduct_brain.rs:644-652).",
+      "Externality has no input on that door: ambient_intake.rs:326 and guard.rs:1000 hard-code externality_findings: Vec::new(); check_externality then passes 'unchecked: no externality finding is stated' (:700-706).",
+      "The only other input path is qip-cli agency.rs:204 operator-supplied evidence/policy JSON. git grep finds no committed policy or evidence manifest carrying confidence_bps or externality_findings outside tests (qip-cli/tests/agency*.rs, 9000 test values). Lane's own text concedes they fire only where an operator manifest states them (decision 23).",
+      "docs/blueprint/assessment/R12-M4.json:2450 gap text says the same: no input on committed configuration until an operator manifest states confidence and findings.",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md (unnumbered; release-step only). No protected patch needed."
+     ],
+     "build_work": [
+      "Give overclaiming a production input: attach an EvidenceResolver (EvidenceManifest with confidence_bps) to the ambient door guard in qip-agency/src/ambient_intake.rs (AmbientIntake::open ~:353) fed from a recorded source (e.g. the opportunity's recorded priority/confidence), or commit an operator evidence manifest read by qip-cli agency; add test a_signal_citing_more_confidence_than_recorded_is_withheld_at_the_ambient_door.",
+      "Give externality a production input: replace externality_findings: Vec::new() at ambient_intake.rs:326 with findings from IntakeConfig or a committed manifest file; add test in qip-agency/tests proving the ambient door withholds a draft naming a finding subject without the externality disclosure.",
+      "Or, if the owner decides these checks stay operator-supplied, record that in the ADR draft and make a composition root log externality_input()==0 / unchecked at start-up (externality_input() has no non-test caller, conduct_brain.rs:1016); add a test that the log line is emitted.",
+      "Mutate adjacent behaviour not covered by the lane's five mutations: drop the check_overclaiming/check_externality entries from evaluate (:1071-1072) and confirm the nine-count test fails; change release_fingerprint to ignore one field (e.g. audience or disclosures) and confirm a guard test fails; empty-string/whitespace subject and case/punctuation variants of a finding subject in contains_phrase.",
+      "Fix stale doc strings 'Run all seven checks' / 'passes all seven checks' at conduct_brain.rs ~:1062 and :1079 (now nine)."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B131-r92": {
+   "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c",
+   "note": "Lane B131's round 92 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch passes git apply --check on the tree. It also applies in order inside the wave1210-release-step.md workflow-sequence list (on a scratch copy).",
+      "docs/blueprint/lanes/wave1210-release-step.md:62 (33.60) names the apply, and the list at :702 carries the patch.",
+      "The scanner patched into pipeline_scripts.rs:663-770 strips quotes and skips leading option tokens and the values of --config/-Z/-C/--color. It counts a leading --locked, refuses cargo update, and treats metadata/fetch/vendor as resolving. It also scans scripts/*.sh that a workflow names.",
+      "On the patched tree, grep finds no unlocked resolving cargo call in .github/workflows, the Dockerfile or scripts/. The remaining hits are fmt, audit, deny, cyclonedx and nextest --version."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch at its place in the workflow sequence (33.60)"
+     ],
+     "note": "Minor residual: only scripts/*.sh are scanned, not .github/provenance/*.sh or .github/reproducibility/*.sh. Neither runs cargo today.",
+     "tests_to_run": [
+      "pipeline_scripts::every_cargo_build_test_clippy_run_and_nextest_step_in_ci_yml_passes_locked",
+      "pipeline_scripts::the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms",
+      "prod_guard"
+     ]
+    },
+    {
+     "id": "R12-CICD-9101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B131-R12-CICD-9101-partition-contexts.patch applies cleanly (git apply --check exit 0).",
+      "After the patch, main-integrity.json holds three contexts that equal ci.yml's matrix expansion (`test (partition, packages)`) cut to 97 characters plus '...'. I computed this from ci.yml:102-109, and each is exactly 100 characters.",
+      "33.45 and 33.61 (wave1210-release-step.md:52,63) name the ruleset change and the admin POST.",
+      ".github/workflows/rules.yml compares each committed context with the live rules on main, daily and on push. It needs only github.token, so the post-deploy check can run."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9101-partition-contexts.patch (33.61)",
+      "POST .github/rulesets/main-integrity.json as repository admin (33.45)",
+      "rules.yml run to confirm the live contexts"
+     ],
+     "note": "GitHub's 100-character truncation rule is the lane's reader finding. Nothing in the tree can prove it. The rules.yml run after the POST is the check.",
+     "tests_to_run": [
+      "branch_rules",
+      "fuzz_gate"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The attach step (deploy.yml:1358-1380), attach.sh and verify-attached.sh exist, and the binaryauthorization grants are note-scoped (main.tf:291-315). Both patches apply.",
+      "attach.sh:48-52 exits 1 unless a person has first created the notes qip-build-provenance (BUILD) and qip-build-sbom (SBOM_REFERENCE). No committed runbook or command creates them. The only place the kind is named is that error text.",
+      "That is an owner act other than deploying. It is also order-critical. The note IAM bindings are for_each on provenance_notes_exist, and the flag patch sets it true in dev, so an infra apply before the notes exist binds to nothing and fails.",
+      "wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch appears only in wave1204-B131.json:83,112. wave1210-release-step.md and the owner decisions never name it. 33.384, 33.407 and 33.408 do not list it either. No decision number covers that apply.",
+      "The SBOM_REFERENCE payload fields in attach.sh:85-100 are not verified against the real API. The lane admits no committed test reaches them."
+     ],
+     "build_work": [
+      "Write a runbook, e.g. docs/ops/provenance-notes.md, with the exact REST or gcloud calls that create qip-build-provenance (kind BUILD) and qip-build-sbom (kind SBOM_REFERENCE) in the build project. Add an acceptance test in infrastructure.rs or deploy_provenance.rs that pins the runbook to the note names and kinds attach.sh reads.",
+      "Register the notes-flag patch in wave1210-release-step.md under a decision number. State the order: a person creates the notes, then the flag patch is applied, then infra.yml up, then a deploy.",
+      "Add a test that docs/blueprint/lanes/wave1210-release-step.md names every patch the lane json lists under release steps. Mutate it by removing the notes-flag line.",
+      "Have the owner create the two notes, or record that decision 33.384 makes the manual note creation a named release-step act. Per the rules this is not a release-step act until it is listed.",
+      "Verify the SBOM_REFERENCE occurrence JSON shape (sbomReference.payload and payloadType) against Artifact Analysis documentation. Or add a fixture test that feeds verify-attached.sh a recorded occurrence list."
+     ],
+     "release_step_acts": [],
+     "note": "Code and Terraform are written, but the release step depends on an unlisted manual owner act and an unregistered patch.",
+     "tests_to_run": [
+      "infrastructure::the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_rights",
+      "infrastructure::the_provenance_notes_flag_is_passed_to_the_module_false_by_default_and_true_in_dev_alone",
+      "deploy_provenance"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Complete in the tree today. The register's 33.48 (wave1210-release-step.md:55) says no apply remains, and l9-CICD-10117 is listed as not applying.",
+      ".github/reproducibility/compare-image-trees.sh has the arms the new tests drive: the type-and-mode compare via stat -c (:103-107), the symlink target compare, the compared-nothing guard (:121-123), CRLF-safe whitespace trim, and the refusal of repeated or non-plain lines.",
+      "deploy_provenance.rs holds the tests two_portal_builds_differing_only_in_mode_or_type_are_refused (:4386), a_symlink_pointing_at_a_different_target... (:4426), two_empty_trees_are_refused_as_compared_nothing (:4456), the glob and CRLF test (:4478), and the one-line, alias and symlink test (:4262).",
+      "deploy.yml:1079-1105 runs the script on the portal's second build. Its condition needs where==runner. dev tfvars:340 has cloud_build_private_pool_enabled=false, so the step runs on the committed configuration."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "owner dispatches the dev deploy (33.41) and reads the portal-reproducibility step green"
+     ],
+     "note": "The step is skipped when the private pool builds the portal. It is off in dev, so it is not a no-input arm today.",
+     "tests_to_run": [
+      "deploy_provenance"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r92": {
+   "tree": "5496ef44b1260a0b58ef22bf38d063dce2d5819c",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Tests live only in the unapplied patch docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch; git apply --check is clean on 5496ef44; tests/pipeline_scripts.rs in tree has no unlocked_cargo_invocations.",
+      "Patch: RESOLVING_SUBCOMMANDS = build,test,clippy,run,check,bench,doc,install,nextest,metadata,fetch,vendor (12). Cargo's built-in aliases b, c, d, t, r are absent, so `cargo b`, `cargo t`, `cargo r`, `cargo c` and `cargo d` pass the scan unlocked. Also absent: rustc, rustdoc, package, publish, tree, fix.",
+      "Shape-case test the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms has no alias case, so adding aliases is unmutated adjacent behaviour (refutation way 2 and 4).",
+      "File discovery only reads *.yml in .github/workflows (extension == yml). No .yaml or composite-action path is scanned; none exists in the tree today (ls .github/workflows shows only .yml; no .github/actions).",
+      "Strengths: premise asserts present (scripts/check-dependencies.sh found; needle strings per file); mutation record in lane_record covers --locked deletion per step, && split, continuation join, +toolchain, option skip, quote strip."
+     ],
+     "build_work": [
+      "In the 9098 patch's pipeline_scripts.rs, add \"b\",\"c\",\"d\",\"t\",\"r\",\"rustc\",\"rustdoc\",\"package\",\"publish\",\"tree\",\"fix\" to RESOLVING_SUBCOMMANDS (array length and any `nextest`-style special case adjusted).",
+      "Add cases to the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms: `cargo b`, `cargo t -p a`, `cargo r`, `cargo c` expect 1; `cargo t --locked` expect 0. Mutation-verify by removing each alias and confirming the matching case fails.",
+      "Make the workflow scan accept .yaml as well as .yml, with a test case for the extension filter.",
+      "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch and re-run git apply --check."
+     ],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60), then a ci run"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test pipeline_scripts (after applying the patch on a scratch copy)",
+      "cargo test -p qip-acceptance --test prod_guard (after applying the patch)",
+      "cargo test -p qip-acceptance --test deploy_provenance (after applying the patch)"
+     ]
+    },
+    {
+     "id": "R12-CICD-9101",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Patch wave1204-B131-R12-CICD-9101-partition-contexts.patch applies cleanly (git apply --check). It adds three contexts to .github/rulesets/main-integrity.json; each is exactly 100 chars (measured: 36, 100, 100, 100 incl. acceptance), ending in `...`.",
+      "Tests in the patch: every_partition_of_the_ci_test_job_is_a_required_check_of_main (premise: partitions.len() >= 4), each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main (asserts exactly one running partition per fuzz crate), the_checker_fails_main_when_any_ci_partition_context_is_not_in_force (premise: committed rulesets exit 0, removed == 1; drives the real rules.yml loop), every_committed_required_context_is_at_most_the_length_github_stores (premise: at least one truncated context).",
+      "partition_context() derives contexts from ci.yml matrix (lines ~100-109) and the ruleset literal must equal it; prefix match in every_required_check_is_a_job_this_repository_runs.",
+      "Mutation record in lane_record: delete each context, loop skips contexts, untruncated spelling (4 tests fail), 97 and 100 constants (3 each); all restored.",
+      "rules.yml (.github/workflows/rules.yml:41-66) reads the live rules with the job token and compares every committed context, so the post-deploy check can run on committed config once an admin POSTs the ruleset.",
+      "Residual: the 97+`...` truncation rule is external GitHub behaviour, asserted in a comment and not provable from the tree. rules.yml proves the context is in force, not that a check run reports under it."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply the patch; POST main-integrity.json and main-review.json as repository admin (33.45, 33.61)",
+      "after the POST, run rules.yml via workflow_dispatch and confirm it is green"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test branch_rules (after applying the patch)",
+      "cargo test -p qip-acceptance --test fuzz_gate (after applying the patch)",
+      "gh workflow run rules.yml, then read the run (post-POST)"
+     ]
+    },
+    {
+     "id": "R12-CICD-10117",
+     "verdict": "UPHELD",
+     "evidence": [
+      "In tree: backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs:4227 compare_with_list runs the real .github/reproducibility/compare-image-trees.sh with env_clear.",
+      "4262 an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_refused asserts its premise first (committed list admits the fixture, exit 0), then 8 spellings (two paths on a line, trailing comment, .., //, trailing slash, relative, duplicate, symlink) plus a directory case, each with exit code and message.",
+      "4386 two_portal_builds_differing_only_in_mode_or_type_are_refused; 4426 a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused (premise: targets exist in both trees); 4456 two_empty_trees_are_refused_as_compared_nothing; 4478 glob refused and CRLF read as the same four paths.",
+      "Each test's doc comment names the script line mutated (stat comparison, readlink comparison, compared -eq 0, [:space:] trim, -L test, [ ! -f ] half). The script's branches (compare-image-trees.sh:55-100, 105-125) all have a case that fails if deleted.",
+      "Existing tests at 1261/1273/1321 cover the admitted, differing-bytes and missing-file arms; 1216 checks deploy.yml invokes the script.",
+      "Residual, not blocking: a listed exception reached through a symlinked parent directory, and the mode of an excused file, are not exercised."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "owner deploy run showing the portal-reproducibility step green (workflow dispatch of committed code)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test deploy_provenance portal",
+      "cargo test -p qip-acceptance --test deploy_provenance an_exceptions_list",
+      "cargo test -p qip-acceptance --test deploy_provenance two_empty_trees"
+     ]
+    }
+   ]
+  },
+  "callers:B136-r93": {
+   "tree": "a72f72167faa79e7c406944f89a2281ae21c35ca",
+   "note": "Lane B136's round 93 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch exists; git apply --check OK on a72f72167",
+      "scripts/agent-boundary-selfcheck.mjs imports ./agent-guard.mjs, reads scripts/agent-policy.json and .github/CODEOWNERS (all in the sparse checkout of the patched job); release step wave1210-release-step.md:1162-1188 names apply + dispatch",
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7136 yaml_key_values: after match_indices(key) it requires rest.trim_start().strip_prefix(':'); a quoted key (`\"if\": false`, `'needs': x`) leaves `\"` or `'` in rest, so the key is skipped. Neither the boundary-job exact-if check (:7236-7244) nor the self-check no-if/no-needs check (:7256-7264) nor fail_open_findings (:7186) sees it",
+      "the_fail_open_scan_flags_each_spelling_and_ignores_a_comment (:7270) and a_mutated_selfcheck_job_... (:7292) feed no quoted-key spelling, so a patch edit adding `\"if\": false` to either job (job never runs, or boundary skipped on every PR) passes the guard"
+     ],
+     "build_work": [
+      "release_step_patches.rs yaml_key_values: accept an optional single or double quote between the key and the ':' and before it (match `\"if\"`, `'if'`, `\"needs\"`, `'needs'`); also treat a key preceded by a quote as before_ok",
+      "Extend the_fail_open_scan_flags_each_spelling_and_ignores_a_comment with `    \"if\": false`, `    'if': false`, `      - { run: x, \"if\": false }` and yaml_key_values cases for `\"needs\": boundary` and `'needs': [boundary]`; add the same two mutations (quoted if on boundary, quoted needs on guard-suite-refusal) to a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check",
+      "Mutation-verify adjacent: revert yaml_key_values to the unquoted-only form and confirm the new cases fail; restore byte-for-byte; record in docs/blueprint/lanes/wave1204-B136.json"
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+      "dispatch agent-boundary.yml once and quote the run URL and the two job conclusions"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs"
+     ]
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Post-deploy half runs on committed config: startup.sh.tftpl:263 QIP_VENUE_FEED=simulated, :228 QIP_HEALTH_PORT, main.rs:1667 binds 0.0.0.0, iap_ssh tcp:22 matches the documented -L forward (wave1210-release-step.md:1190-1215); cell policy_halted/polled default false (cell.rs:2265), so halted sums to 0; deploy is 33.192 (release act)",
+      "scripts/game-day/node-independence.mjs:96-125 codeLines and independent_lane_deploy.rs:68-130 code_lines apply one Rust comment lexer to Cargo.toml and startup.sh.tftpl too (independent_lane_deploy.rs:224-225, nodeConfigFiles). `depth` persists across lines and in_str resets per line, so a shell glob `/*` (e.g. `chmod 0444 /etc/qip/*`) or an unterminated `/*` in a string opens a block comment that hides every later line of the file, including a brain endpoint written after it",
+      "No test feeds a non-Rust file or a multi-line string/`/*`-in-glob; the spec cases (node-independence.spec.mjs:145-149) and the_scan_sees_code_after_a_block_comment_and_a_leading_deref (independent_lane_deploy.rs:290) use only Rust-shaped input. Current template has no `/*` (grep count 0), so the hole is latent, but the guard fails open on a one-line edit"
+     ],
+     "build_work": [
+      "node-independence.mjs codeLines and independent_lane_deploy.rs code_lines: take a per-file mode; for startup.sh.tftpl and Cargo.toml strip only `#` comments and never open a block comment; keep the block-comment lexer for .rs only",
+      "Add independent_lane_deploy test `a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line`: feed a tftpl-shaped text `chmod 0444 /etc/qip/*\\nQIP_BRAIN_URL=x` through the scan for the unit and expect 1 hit; same case in node-independence.spec.mjs",
+      "Mutate back to the single lexer and confirm both new tests fail; also add a .rs case for a multi-line string literal whose continuation line holds `// QIP_BRAIN_URL` (lexer resets in_str per line) and make the scan carry in_str across lines or refuse the file by name",
+      "Record mutations in docs/blueprint/lanes/wave1204-B136.json"
+     ],
+     "release_step_acts": [
+      "terraform apply of newyork-1 under decision 33.192",
+      "node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP ssh forward"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/node-independence.spec.mjs"
+     ]
+    },
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch exists; git apply --check OK on a72f72167; it adds product_classes.rs and arms with_catalogue_authority in main.rs cell_configuration",
+      "infrastructure/docker/Dockerfile:80 `COPY data/datasets/universe.json /data/datasets/universe.json` before :81 `COPY backend/ .` with WORKDIR /src (:68): five `..` from /src/crates/apps/qip-edge-node/src lands on /, so the path resolves; data/datasets/universe.json exists; ci.yml builds in-repo where the relative include resolves",
+      "release_step_patches.rs:7387 scan_includes, :7653 every_include_reaching_outside_backend_has_a_copy_in_the_build_stage, :7774 a_copy_to_the_wrong_destination_is_reported, :7797 the_include_scan_survives_a_quote_char_literal_and_a_nested_comment all present; issuer producer Platform::authority_bounds_for exists (platform.rs:8658, used :7259) and Cell::with_authority_bounds_required exists (cell.rs:1055); release step wave1210-release-step.md:1234-1245 names apply, cargo test --test product_classes, then image build"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch",
+      "cargo test -p qip-edge-node --test product_classes",
+      "deploy.yml image build (docker build with the Dockerfile COPY)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ]
+    }
+   ]
+  },
+  "tests:B136-r93": {
+   "tree": "a72f72167faa79e7c406944f89a2281ae21c35ca",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-6120",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7653 every_include_reaching_outside_backend_has_a_copy_in_the_build_stage asserts premises first (sources.len()>100, build_stage_copies non-empty, scan finds qip-events/src/retirement.rs consumers.lock.json), then real tree clean, then patch applied to Scratch with exactly one include == data/datasets/universe.json, covered; with COPY line removed exactly 1 finding naming the file",
+      "release_step_patches.rs:7720/7751/7774/7797: wrapped/spaced/raw/include! scan, non-literal refusal by file name, wrong-destination (asserts_ne premise on rewritten Dockerfile), char literal/lifetime/nested comment tests",
+      "infrastructure/docker/Dockerfile:80-81 COPY data/datasets/universe.json /data/datasets/universe.json precedes COPY backend/ .; patch file docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch exists",
+      "Mutation evidence recorded: docs/blueprint/lanes/wave1204-B136.json:162 (depth counter reverted, char arm disabled, scan finds nothing, COPY removed, dest changed, refusal loop emptied), each restored with cmp",
+      "No build.rs in backend tree and no #[path] or br#\"\" uses, so scan blind spots (build.rs and non-src files not scanned, any dir named tests skipped even under src/, byte-raw br#\"\" not lexed) hide nothing today"
+     ],
+     "build_work": [],
+     "note": "Residual non-blocking evasion shapes: crate_sources (release_step_patches.rs:7621) skips build.rs and any dir named tests including src/tests; literal_at has no br\"\" arm. No actual image build ran (lane says so); that is a release-step act via deploy.yml, not a test gap.",
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch",
+      "cargo test -p qip-edge-node --test product_classes",
+      "deploy.yml image build"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches every_include",
+      "cargo test -p qip-acceptance --test release_step_patches the_include_scan",
+      "cargo test -p qip-acceptance --test release_step_patches an_include_whose_argument",
+      "cargo test -p qip-acceptance --test release_step_patches a_copy_to_the_wrong_destination"
+     ]
+    }
+   ]
+  },
+  "callers:B130-r94": {
+   "tree": "9a736406919f91ae23cc9626a591f20f196ed409",
+   "note": "Lane B130's round 94 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Scratch copy of 9a7364069: applied in order node-enable, EXEC-5075, broker-dev, fabric-token, broker-reflex, ORCH keyed-mesh, custody-halt-ack, node-cloud-run-link, CAPITAL-4086 series, CAPITAL seed-list, B130 seed-list, B130 release, ADR 0757 accept, ADR 0759 accept: every git apply --check passed. Series patch (formerly failing at halt_intake.rs:111 and tests/mesh.rs) now applies after the three ORCH patches.",
+      "Separate scratch with all 21 workflow-sequence patches (wave1210-release-step.md:~700-722) applied in order, then node-enable, EXEC-5075, fabric-token, reflex, 3 ORCH, series, B130 release, ADR 0757: all check clean, including after B135's ledger patch (main.tf context re-merge holds). B135 does not apply on a bare tree without the earlier sequence, same as pristine, so that is not caused by this lane.",
+      "ADR 0759 accept then ADR 0757 accept: --check passes (either order). ADR draft exists at docs/adr/0757-*.md, Status: Proposed (line 3). Acceptance patch exists, decision 33.410 (owner-decisions-2026-12-10.md:2983).",
+      "Callers on patched dev: infrastructure/gitops/envs/dev/api.yaml:72-77 sets QIP_MESH_CELLS=newyork-1, QIP_MESH_SERVE=keyed, QIP_MESH_TOKEN_HASHES_FILE; startup.sh.tftpl:268-270 writes QIP_MESH_PEER and QIP_MESH_TOKEN_FILE on the node; QIP_VENUE_FEED=simulated at :282 and QIP_GOOGLE_TLS_ROOTS_PATH at :255, so the cell runs passes. catalogue.tf:92-93 carries the keyed env; main.tf passes mesh_centre_url = module.cloud_run[\"api\"].uri. qip-api reads the variables (apps/qip-api/src/mesh.rs:120-143). qip-edge-node reads QIP_MESH_PEER (apps/qip-edge-node/src/mesh.rs:102,139) and CentreLink is wired at main.rs:80. A private run.app zone for the Reflex VPC is in modules/network/main.tf:257.",
+      "Arming test a_committed_configuration_arms_the_spine_sender is at release_step_patches.rs:7020. It applies the chain and asserts cells equal dev's declared nodes, keyed mode, hash file, min=max=1, invoker accounts, catalogue and template lines. Lane lists 14 mutations that fire.",
+      "Post-deploy check scripts/post-deploy/mesh-spine.sh (node, project, watch) assumes no policy publisher. watch fails only on the uplink (delivered deltas rise, circuit closed). The downlink is SKIPPED unless a grant or policy frame was verified (script lines ~150-170). Dev sets no QIP_ARBITRAGE_POLICY_PATH (qip-api main.rs:1175-1200 shows unset means no desk). mesh_spine_scripts.rs exists. Owner decision 33.410 states the dev-absent downlink does not hold the row and the halt stays with the custody-halt drill.",
+      "Release-step doc wave1210-release-step.md:1103-1170 lists steps 1-4 and the post-deploy check, with the seed-list patch ordered before the release patch (line 719 sequence entry)."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Generate per-cell tokens and the hash file with scripts/mesh-token-generate.sh (release-step step 1)",
+      "After infra.yml up creates the secrets, write first versions of qip-mesh-token-newyork-1-dev and qip-mesh-token-hashes-dev (step 2)",
+      "Apply wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch, -custody-halt-ack.patch and -node-cloud-run-link.patch, in that order, plus the dev chain (node-enable, EXEC-5075, broker, fabric-token, broker-reflex)",
+      "Apply wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch, then wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch, with the node-enable (execution_nodes_enabled true) in one commit (step 3)",
+      "Apply wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch after the three ORCH patches",
+      "Number and accept ADR 0757 via wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch (33.410)",
+      "Show the dev plan with execution_nodes_enabled false, then true, then apply and deploy (step 4)",
+      "Post-deploy: scripts/post-deploy/mesh-spine.sh node, project and watch, read-only. watch proves the uplink only. The downlink is reported SKIPPED, as owner decision 33.410 permits."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches --test release_step_series --test ledger_reads_flip --test mesh_spine_scripts --test manifest_wiring --test gitops --test console_route",
+      "terraform test in infrastructure/terraform and modules/execution-node after the patches land"
+     ],
+     "note": "Caveats, not blockers. (1) The downlink (grant, policy, halt at the cell) has no publisher on any committed dev configuration, so the proof does not exercise it. Owner decision 33.410 explicitly says this does not hold the row. If the owner wanted the requirement's down-direction proven in dev, this would be REFUTED. (2) The lane reports 9 release_step_patches tests that fail on a fully landed tree with or without its own patches. I could not run cargo and did not verify those. They belong to other patches and are not this row's remainder. (3) I read the tests and could not run them; the lane's pass counts are its own claims."
+    }
+   ]
+  },
+  "tests:B130-r94": {
+   "tree": "9a736406919f91ae23cc9626a591f20f196ed409",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7020 a_committed_configuration_arms_the_spine_sender asserts premises first (CapitalDispatcher, variable consts, declared nodes, execution_nodes_enabled=true) then cells==declared nodes, keyed, hash file, min=max=1, invokers, catalogue, node template, infra.yml seed-list; 7 recorded mutations in the lane record",
+      "release_step_patches.rs:8034 the_release_proof_names_what_the_committed_dev_configuration_has_after_the_flip reads script names off patched tree; mesh_spine_scripts.rs:402,426 test watch uplink-only pass/SKIPPED downlink and fail on no delta/open circuit; mutations recorded for these",
+      "uplink check can run on dev: scripts/post-deploy/mesh-spine.sh:133-170 fails only on uplink; qip-edge-node/src/scheduler.rs:662 offers a delta each pass, mesh.rs:361 says empty-feed delta still sent, so no publisher needed",
+      "release_step_patches.rs:7173,7220 ADR 0757 acceptance tests exist and assert premise (Proposed 2026-12-13) first, but grep of docs/blueprint shows NO recorded mutation for adr_0757_acceptance_patch_flips_status_and_index_together or the_two_adr_acceptance_patches_apply_in_either_order; claim itself says orchestrator had not run them",
+      "Lane admits 9 release_step_patches tests fail on a tree with every sequence patch landed (same 9 without this lane) and 1 ledger_reads_flip check retire-at-release: post-release suite is red, so tests do not hold on the landed state",
+      "patched tests in console_route.rs, gitops.rs, manifest_wiring.rs (invokers only where nodes enabled; scaling differs only for qip-api where nodes enabled; keyed-only guard) are inside the patch with no recorded mutation; mesh-centre.tftest.hcl has no recorded mutation; downlink (grant/policy/halt at cell) has no test or check on any committed config, only SKIPPED"
+     ],
+     "build_work": [
+      "Mutation-verify and record in docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-patches.md: in wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch drop the README row flip, and drop the Status flip; expect adr_0757_acceptance_patch_flips_status_and_index_together to fail each time. Re-add 3-line context to the ADR 0759 patch and expect the_two_adr_acceptance_patches_apply_in_either_order to fail.",
+      "Mutation-verify the patched-in tests: on the L2 scratch tree, break console_route.rs node-invoker rule, gitops.rs/manifest_wiring.rs qip-api scaling-only-where-nodes-enabled rule, and the keyed-only mesh-listener guard; each must fail its own test. Record results.",
+      "Mutate mesh-centre.tftest.hcl assertions (QIP_MESH_PEER, QIP_MESH_TOKEN_FILE lines in startup.sh.tftpl) and confirm 'terraform test' in infrastructure/terraform/modules/execution-node fails; record.",
+      "Fix or make landed-state-tolerant the 9 release_step_patches tests that fail on a fully landed tree (every_release_patch_leaves_the_tfvars..., credential_workflows x2, model_pack_upload, plan_patch, post_apply, post_deploy_download, real_key_check, lane_manifest) so the suite is green after the release step; owner of those patches or this lane's chain test must carry it.",
+      "Add adjacent mutation for a_committed_configuration_arms_the_spine_sender: QIP_MESH_TOKEN_HASHES_FILE path and the qip-mesh-token-hashes-dev secret mount (api.yaml) and mesh_centre_url main.tf line; none recorded.",
+      "Downlink: add a mesh-spine.sh test or committed publisher config that exercises a grant or policy frame at the cell, or narrow the row text to uplink-only so the downlink is not part of ready-to-release."
+     ],
+     "release_step_acts": [
+      "apply keyed-spine release and seed-list patches in LANE_RELEASE_ORDER; apply ADR 0757 acceptance patch (decision 33.410); terraform apply with execution_nodes_enabled; mesh-spine.sh node|project|watch post-deploy"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches a_committed_configuration_arms_the_spine_sender the_release_proof_names the_two_adr adr_0757 --no-fail-fast",
+      "cargo test -p qip-acceptance --test mesh_spine_scripts --no-fail-fast",
+      "cargo test -p qip-acceptance --test release_step_series --no-fail-fast",
+      "terraform test in infrastructure/terraform/modules/execution-node"
+     ]
+    }
+   ]
+  },
+  "callers:B136-r97": {
+   "tree": "edff81c0f84e25d461a5242279623baac1093455",
+   "note": "Lane B136's round 97 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch exists; git apply --check on edff81c0 passes (APPLY_OK)",
+      "patch adds workflow_dispatch, `if: github.event_name != 'workflow_dispatch'` on boundary job, job guard-suite-refusal running `node scripts/agent-boundary-selfcheck.mjs`, checkout of default_branch with sparse scripts + CODEOWNERS",
+      "scripts/agent-boundary-selfcheck.mjs:27-29,79-80 imports only ./agent-guard.mjs, reads scripts/agent-policy.json and .github/CODEOWNERS; all inside the sparse checkout, no network",
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7261,7477,7523 tests exist; yaml_key_values :7349-7380 steps over closing quote",
+      "patch listed in workflow-sequence docs/blueprint/lanes/wave1210-release-step.md:717; no earlier sequence patch touches agent-boundary.yml",
+      "docs/blueprint/lanes/wave1210-release-step.md:1248-1274 names the release acts and run evidence; scan scans a fixed committed patch file so no alternative shape evades it"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (protected, workflow sequence position already set)",
+      "workflow_dispatch of agent-boundary.yml once; quote run URL and conclusions of both jobs"
+     ],
+     "tests_to_run": [],
+     "note": "Patch exists, applies cleanly, test coverage in place."
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:182 and scripts/game-day/node-independence.mjs codeLines final `t.startsWith('#')` drop a line when it starts with `#`, applied in Rust mode too (only the Hash-mode branch should do that); so `#[allow(dead_code)] const X: &str = \"QIP_BRAIN_URL\";` on one line is never scanned",
+      "no test uses an attribute-prefixed code line: grep '#\\[' in independent_lane_deploy.rs and node-independence.spec.mjs finds only Rust test attributes/derive, none as scan input",
+      "other pieces present: scripts/game-day/node-independence.mjs, node-independence-tokens.json read by both scans, tests a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line (:364) and a_multi_line_string_literal_is_not_cut... (:380); mode_for :199",
+      "running half is plausible on committed config: startup.sh.tftpl:263 QIP_VENUE_FEED=simulated, PASS_INTERVAL 1s (outbox.rs:52), policy_halted starts false (qip-edge cell.rs:2265), halt dir created :189; node-enable-newyork-1-protected.patch and B82 patch pass git apply --check"
+     ],
+     "build_work": [
+      "independent_lane_deploy.rs code_lines: apply the `starts_with('#')` drop only when mode == Mode::Hash; in Mode::Rust keep the line (the end-of-loop check at :182 must not drop attribute-led code)",
+      "scripts/game-day/node-independence.mjs codeLines: same, drop the `#` line only for mode \"hash\"",
+      "add test attribute_led_code_line_is_scanned in independent_lane_deploy.rs feeding `#[allow(dead_code)] const X: &str = \"QIP_BRAIN_URL\";` in Rust mode expecting 1 hit, and a matching case in scripts/game-day/node-independence.spec.mjs",
+      "mutation-verify: restore the unconditional `#` drop and confirm both new tests fail; also append that attribute-led line to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails; restore byte-for-byte",
+      "record mutations in docs/blueprint/lanes/wave1204-B136.json"
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/node-independence.spec.mjs"
+     ],
+     "note": "Static scan evaded by one-line attribute-prefixed code in Rust files; after the fix, remaining acts are apply newyork-1 under 33.192 and run node-independence.mjs through the IAP forward."
+    }
+   ]
+  },
+  "tests:B136-r97": {
+   "tree": "edff81c0f84e25d461a5242279623baac1093455",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7261 the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open: applies B132 patch to scratch tree, asserts workflow_dispatch under on:, name 'agent boundary' kept, run line == 'run: node scripts/agent-boundary-selfcheck.mjs', selfcheck_job_findings empty",
+      "release_step_patches.rs:7523 a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check: asserts premise clean + run anchor present first, then 6 selfcheck-job mutations (flow if:false, needs, flow needs, flow continue-on-error, quoted needs, ${{ 1 == 2 }}) and 4 boundary-job mutations (if:false, quoted if, exemption removed, second if), each must be named",
+      "release_step_patches.rs:7349-7380 yaml_key_values steps over closing quote; :7477 the_fail_open_scan_flags_each_spelling_and_ignores_a_comment has quoted \"if\", 'if', flow-quoted, \"needs\", 'needs' cases plus negatives (comment, xif, name: needs)",
+      "docs/blueprint/lanes/wave1204-B136.json R12-ARCH-9071 mutations: quote step disabled -> fail_open_scan fails 'not flagged: \"if\": false' and patched-tree test fails 'a quoted needs was not refused'; line-start revert, if:false on both jobs, run line altered, held forced true, reader question stubbed all recorded with cmp restore",
+      "scripts/agent-boundary-selfcheck.spec.mjs:98,106 reader-approval-admitted judge -> held false, problem names approval; main returns 1; spec imported by scripts/game-day/harness.test.mjs:30 (scripts job)",
+      "Patch docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch exists; shape matches asserts (dispatch, if exemption at job level, default_branch checkout, no needs/if/continue-on-error)",
+      "Residual gaps, non-blocking: boundary-job exemption moved to step level still passes (indent not checked) but that only makes dispatch run red, not fail-open; constant_falsy misses quoted-expression value \"${{ false }}\" in fail_open_findings but per-job check flags any if in self-check job and exact-equals in boundary job so no evasion"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for run evidence"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches selfcheck",
+      "cargo test -p qip-acceptance --test release_step_patches the_fail_open_scan_flags_each_spelling_and_ignores_a_comment",
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "note": "Tests present, assert premise first, mutation evidence recorded for round-4 quote step and adjacent shapes. Only release acts remain."
+    }
+   ]
+  },
+  "callers:B133-r96": {
+   "tree": "7f22c4794a173b0c04b0348f021ce16e20ec5e11",
+   "note": "Lane B134,B133's rounds 95 and 96 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-MODEL-3089",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/services/qip-learning-engine/src/tournament.rs:53 MAX_FORECASTERS=4_096; :691-696 bound check with retire_expired between two checks",
+      "tournament.rs:1937 a_tournament_at_max_forecasters_refuses_the_next_admission_and_admits_after_one_expires: asserts len==MAX_FORECASTERS premise, Err(Denied), then admission after temporary expires",
+      "tournament.rs:1908 a_thousand_forecasters_forecast_one_question_and_each_is_scored",
+      "docs/blueprint/owner-decisions-2026-12-10.md:306 decision 33.185 reads 'thousands' as proven capacity, closes the row on the capacity test, leaves requirements.md unchanged",
+      "requirements.md:1100 unchanged, as 33.185 requires"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "No release step. Register row in docs/blueprint/assessment/R12-M3.json still says PARTIAL with a stale gap. The lane withdrew that edit, so the grader still has to record COMPLETE citing 33.185 and the test. That is a register edit, not code."
+    },
+    {
+     "id": "R12-DATA-8014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "git apply --cached of the caller patch then wave1204-B133-R12-DATA-8014-registry-env-protected.patch on the 7f22c4794 tree succeeds. The env patch alone fails at manifest_wiring.rs:1568, so the order is right.",
+      "infrastructure/terraform/catalogue.tf:879-893 comment: the service, its env and image are the manifest's. modules/cloudrun/variables.tf:137-141 says env is 'exactly as the manifest must set them'. .github/workflows/deploy.yml:1297-1302 says deploy goes through infrastructure/gitops/envs/<env>/kustomization.yaml.",
+      "infrastructure/gitops/envs/dev/deepbrain.yaml env list (lines 62-90) carries no QIP_MANIFEST_SPANNER_* and no QIP_GCP_ENDPOINT. No patch under docs/blueprint/lanes adds them to any gitops manifest (grep QIP_MANIFEST_SPANNER in *.patch hits only the two B133 DATA-8014 patches, which touch catalogue.tf and docs only).",
+      "gitops.rs:3777-3830 only checks plain switches; the conditional-variable parity walk skips the catalogue's `local.manifest_registry == null ? {} : {...}` arm, so nothing fails if the manifest omits the variables.",
+      "No Spanner grant for the deep brain on positions: modules/trust-zones/main.tf:643-650 grants databaseUser only to zones with an `append` ledger path plus ledger_writers. Dev permitted_paths is {} (dev tfvars). B23 CAPITAL-4086 adds only a read path from application-identity, and B80 ledgerd adds a ledgerd writer only. No patch grants the cognition-zone deep brain databaseUser.",
+      "B80 check-held-crate patch line 358-359 treats a deep-brain databaseReader binding on the ledger database as a violation, which contradicts the ADR's choice to share the ledger instance.",
+      "docs/blueprint/lanes/wave1204-B133-adr-source-manifest-registry-on-spanner.md says a Spanner outage stops deep-brain sensing, so a missing grant stops ingestion on first manifest, not only the post-deploy check.",
+      "scripts/post-deploy/manifest-round-trip.sh impersonates the deep-brain SA, so it would fail for lack of the grant; it is pinned by qip-acceptance/tests/manifest_round_trip_script.rs.",
+      "Lane JSON: the spanner_placement tftest 2->3 change is unrun and registry_database is not mutation-verified."
+     ],
+     "build_work": [
+      "Write a protected patch under docs/blueprint/lanes/ that adds QIP_MANIFEST_SPANNER_PROJECT/INSTANCE/DATABASE and QIP_GCP_ENDPOINT/QIP_GCP_METADATA_SERVER to the deepbrain RunService in infrastructure/gitops/envs/dev/deepbrain.yaml, with the values the catalogue computes. Check with git apply --check after the caller and env patches.",
+      "Add a gitops.rs test: with enable_spanner true in dev tfvars (B80 patch applied in memory), every variable in catalogue local.manifest_registry's arm is present in envs/dev/deepbrain.yaml with the catalogue's value. Mutate by removing one variable from the manifest.",
+      "Add a Spanner databaseUser grant on instance qip-dev-global / database positions for the deep brain service account, as the narrowest change: a ledger_writers-style entry or a trust_zones path that grants only this. Do not widen to zone-wide append. Update the B80 isolation check (check-held-crate patch) to allow exactly that one binding, with a test.",
+      "Mutation-verify registry_database.rs: rename the table in the DDL, change a column, change the catalogue instance spelling. Record that each fails.",
+      "Run terraform fmt, validate and test on modules/data for the DDL count 2->3 and record the output."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-DATA-8127",
+     "verdict": "REFUTED",
+     "evidence": [
+      "B80 enable-cloud-storage patch exists and passes git apply --check on this tree. It flips only enable_cloud_storage; dev already has enable_bigquery=true (dev tfvars:376-377).",
+      "warehouse_isolation.rs:99 and :206 test the script's bq/gcloud argv, the MIN_ROWS and ENVIRONMENT refusals, and the edge Cargo.toml scan. warehouse_isolation.rs:240 pins the patch flip. scripts/post-deploy/warehouse-load.sh names ${PROJECT}.qip_${ENV}_research.resolved_outcomes and gs://qip-${ENV}-segments-${REGION}/warehouse-staging/resolved_outcomes/.",
+      "Data-module IAM exists for the deep brain: modules/data/main.tf:875-900 warehouse_loads, writer_service_accounts includes the deep brain (main.tf:793).",
+      "Input gap: the QIP_BIGQUERY_PROJECT/DATASET/STAGING_BUCKET/LOCATION variables are set only in catalogue.tf:717-723, behind local.deepbrain_warehouse. The deployed dev service is the RunService manifest (catalogue.tf:879-893; deploy.yml:1297-1302). infrastructure/gitops/envs/dev/deepbrain.yaml sets none of QIP_BIGQUERY_* or QIP_GCP_ENDPOINT, and no patch in docs/blueprint/lanes adds them (grep QIP_BIGQUERY in *.patch: no hit). After the B80 flip and a dev apply, qip-deepbrain main.rs:1039-1057 therefore still reports the warehouse 'off (QIP_BIGQUERY_PROJECT and QIP_BIGQUERY_DATASET unset)', so warehouse.ship() receives no input and warehouse-load.sh fails on 0 rows.",
+      "gitops.rs:3777-3830 covers plain switches only, so no test catches the missing manifest values.",
+      "Lane JSON itself says the manifest_wiring warehouse entry was not run against the patched tree."
+     ],
+     "build_work": [
+      "Write a protected patch for infrastructure/gitops/envs/dev/deepbrain.yaml adding QIP_BIGQUERY_PROJECT, QIP_BIGQUERY_DATASET, QIP_BIGQUERY_STAGING_BUCKET, QIP_BIGQUERY_LOCATION, QIP_GCP_ENDPOINT and QIP_GCP_METADATA_SERVER with the values catalogue.tf computes for dev. Order it after the B80 cloud-storage patch and check with git apply --check.",
+      "Add a gitops.rs test: with the B80 patch applied to the dev tfvars in memory, every variable in the deepbrain_warehouse arm appears in envs/dev/deepbrain.yaml with the catalogue's value. Mutate by dropping the staging bucket.",
+      "Run manifest_wiring and gitops suites on the patched tree (B80 flip plus manifest patch) and record the test result: lines.",
+      "Add the manifest patch to docs/blueprint/lanes/wave1210-release-step.md with its order."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-OBS-9162",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Listener patch wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch passes git apply --cached on this tree. It adds QIP_LEDGER_METRICS_LISTEN handling, a loopback-only listener and tests/fabric.rs coverage. modules/ledgerd/startup.sh.tftpl:119-130 sets QIP_LEDGER_METRICS_LISTEN=127.0.0.1:${metrics_port} and :161-180 declares the Ops Agent prometheus receiver. ledgerd runs on a VM, so no gitops manifest issue.",
+      "B28 ledgerd-deploy-image patch applies after node-enable, B82-5075, B23 event-fabric-broker-dev and B80 ledgerd, in that order, via git apply --cached. B23 broker-bake and B135 image-ledger patches both fail at scripts/agent-policy.json:47 on this tree even with those four applied, so they need still-unidentified predecessor workflow patches. I did not verify that chain, and the lane says it was checked only on a clean archive.",
+      "scripts/post-deploy/ledger-slo.sh reads prometheus.googleapis.com/<series>/<kind> for the four series. Its descriptors match ledger_objectives() in critical_paths.rs:435 plus the commit-latency histogram.",
+      "The check needs a time series for qip_ledger_commits_total and qip_ledger_commit_latency_ms. The ledger records these only when a record is committed (ledgerd_scrape.rs:68-100 checks only that telemetry.rs names the calls). Dev has no committed producer: execution_nodes_enabled=false per docs/ops domain notes, and the event-fabric broker and edge-node patches are themselves release-step patches. The tree does not show that a commit reaches the deployed ledger on the committed dev configuration, so the check may fail closed on a ledger that is healthy but idle.",
+      "terraform test on modules/ledgerd is unrun (the lane says so); dev ledgerd boot_image is OWNER-FILLS."
+     ],
+     "build_work": [
+      "Name the committed dev producer that makes qip_ledger_commits_total and the commit-latency histogram non-empty (for example the desk shipper or edge node writing to the ledger over the fabric). Add a qip-acceptance test that follows that producer to qip-ledgerd's commit path on the dev configuration after the release-step patches, or give ledgerd a startup self-commit/heartbeat that records one commit.",
+      "If the producer cannot run on dev, change scripts/post-deploy/ledger-slo.sh to name which series are allowed to be absent on an idle ledger. Update post_deploy_scripts to test both cases and mutate the found-floor.",
+      "Run terraform fmt, validate and test on modules/ledgerd and record the output.",
+      "Verify the full B23-bake, B28, B135 chain with git apply --check in sequence, then add the ordered chain to release_step_patches or release_step_series. Today only B28's order is pinned (release_step_patches.rs:117)."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B134-r95": {
+   "tree": "7f22c4794a173b0c04b0348f021ce16e20ec5e11",
+   "note": "Lane B134,B133's rounds 95 and 96 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-SEC-9131",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/egress.rs:2721-2723 foundation_egress_cidrs reads hierarchical_firewall_egress_allowed_cidrs by real name; :2914 a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused exists with premise assert and platform-only/foundation-only/wrong-name arms; :2872-2883 real-tree comparison",
+      "infrastructure/foundation/main.tf:326-390 rules 1100 goto_next, 2100/2101 deny enable_logging=true, association count-gated by firewall_applied (default true, variables.tf:154-164)",
+      "infrastructure/foundation/outputs.tf:81-113 org_id, firewall_policy_id, firewall_policy_short_name; foundation.tftest.hcl:649-749 runs cover egress rules, recorded range, >/24 refused, outputs and null outputs",
+      "docs/blueprint/lanes/wave1210-release-step.md:1320-1376 33.390 entry: order, USD 5/month ceiling, gcloud post-deploy check using output -raw firewall_policy_id/org_id; owner-decisions 33.412 (:3015) makes price re-read a release act",
+      "committed foundation terraform.tfvars has no override of hierarchical_firewall_enabled, so default true: the check runs against the applied folder"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan (needs orgFirewallPolicyAdmin/orgSecurityResourceAdmin)",
+      "Re-read current Cloud Logging price and confirm stays under USD 5/month ceiling before applying (33.412)",
+      "Run the read-only gcloud firewall-policies rules list post-deploy check; expect 1100/2100/2101 EGRESS"
+     ],
+     "note": "Residual non-blocking: variable_cidrs is line-based (`cidr =` at line start), so a one-line `{ cidr = \"..\" }` entry would be unseen by both lists; both lists are empty today so nothing evades now."
+    },
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/libs/qip-risk/tests/market_risk_domain.rs:153 each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step (volatility, factor, causal-driver, leverage, position-weight at-bound and +100 step); :185 gap/basis rows incl. hair-under/over and Unbounded; :245 Greeks both ways and no shipped Greek bound; :281 exhaustive Exposure match; mutations incl. +0.05 and bound+0.05 listed in header :27-48",
+      "backend/crates/runtime/qip-kernel/tests/market_exposure.rs:342 a_cycle_measures_the_gross_gamma_and_vega_of_a_held_option_and_a_short_one drives run_cycle with priced option legs, with mutations on signed notionals and equity division",
+      "Caller chain: platform.rs:17073 market_exposure_findings every cycle (hedge.rs:557); hedge_candidates wired in qip-api/main.rs:172, qip-fastbrain/main.rs:231, qip-deepbrain/main.rs:241; stress set at platform.rs:24923",
+      "Cold-start: risk_aggregates.rs:1114 fresh-book refusal; deepbrain/src/breadth.rs:190-203 installs deferred factory, QIP_DEEPBRAIN_BREADTH_PLAN_PATH wired in infrastructure/gitops/envs/dev/deepbrain.yaml:72 and terraform catalogue.tf:297; decision 33.411 (owner-decisions :3000) records gross-by-design"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Complete in tree today. Gap/basis are recorded findings with no shipped bound by decision; basis is unmeasured when no hedge leg held, which is stated as unmeasured not zero."
+    },
+    {
+     "id": "R12-SEC-9064",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch exists and `git apply --check` printed APPLY_OK; ADR 0762 numbered at docs/adr/0762-*.md (Status Proposed, accepted at release under 33.287) with README row :383",
+      "modules/network/main.tf:521-599 scout VPC, firewall, router/NAT resources all count = var.scout_vpc_enabled; modules/network/variables.tf:72; root main.tf:582 passes module.network.scout_vpc_id to trust-zones",
+      "grep scout infrastructure/environments/*/terraform.tfvars: no match. No environment sets scout_vpc_enabled and no tfvars patch file exists under docs/blueprint/lanes/; release-step doc (wave1210-release-step.md ~:1394-1402) says the owner edits a protected tfvars by hand",
+      "Post-deploy check (release-step doc ~:1410-1413) peerings list --network=qip-<env>-scout and subnets filter ending in /networks/qip-<env>-scout cannot pass on the committed config: with the flag false the network does not exist and ingestion-discovery stays on the service network"
+     ],
+     "build_work": [
+      "Write protected patch docs/blueprint/lanes/wave1210-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch adding `scout_vpc_enabled = true` to infrastructure/environments/dev/terraform.tfvars (the one environment that is applied); confirm it applies after the root patch with `git apply --check` and add it to the release_step_patches test list in backend/crates/tests/qip-acceptance/tests/release_step_patches.rs",
+      "Update the 9064 entry of docs/blueprint/lanes/wave1210-release-step.md: list the tfvars patch as step 2 (replace 'a person edits'), and state the post-deploy check runs only after that patch is applied and the root applied; make the check name the dev project and use the module output (`terraform output` or name qip-dev-scout)",
+      "Add an egress.rs assertion that the committed dev tfvars sets scout_vpc_enabled = true (or that the release-step entry's check is paired with the tfvars patch), so the check is not vacuous on the committed deployed configuration; mutation: delete the tfvars line and confirm failure",
+      "Record the price re-read (33.412, USD 1/month) in the entry as a release act; ADR 0762 acceptance stays a release act"
+     ],
+     "release_step_acts": [
+      "Apply root patch wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch",
+      "ADR 0762 acceptance (33.287)",
+      "terraform apply of dev after a person reads the plan and re-reads the price"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "cargo test -p qip-acceptance --test egress"
+     ],
+     "note": "Everything is built but the enabling input: scout_vpc_enabled is false in every committed tfvars and nothing but a hand edit turns it on, so the post-deploy check would fail on the committed deployed configuration (pattern 1/3)."
+    }
+   ]
+  },
+  "tests:B133-r96": {
+   "tree": "7f22c4794a173b0c04b0348f021ce16e20ec5e11",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-MODEL-3089",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/services/qip-learning-engine/src/tournament.rs:1937 a_tournament_at_max_forecasters_refuses_the_next_admission_and_admits_after_one_expires exists at 7f22c4794",
+      "tournament.rs:1950-1965 fills to MAX_FORECASTERS (3 lines: 4095 standing + 1 temporary expiring at(3)), asserts premise len==MAX_FORECASTERS and ==4096 before acting",
+      "tournament.rs:1966-1972 asserts Err(Error::Denied) at at(1) (unexpired temp not evicted) and not admitted; 1973-1979 admits at at(5) after expiry, asserts temp evicted and len==MAX",
+      "admit bound logic tournament.rs:691-701 (retire_expired then second >= check, denied) is exactly what the test drives; retire_expired 719",
+      "docs/blueprint/lanes/wave1204-B133.json:10 records mutations: MAX 4000 (premise fail), retire_expired removed (final admission fail), > for >= ('must refuse with a denial, got Ok(())'), submit collapsed (a_thousand_forecasters fails 1917); test doc comment 1930-1935 names the same mutations",
+      "Companion a_thousand_forecasters_forecast_one_question_and_each_is_scored (tournament.rs:1908) asserts 1000 forecasts and 1000 scores/settlements; decision 33.185 (owner-decisions-2026-12-10.md:306) fixes the reading of 'thousands' as this capacity",
+      "Residual gaps minor: Forecaster::expired boundary (now >= expires_at, tournament.rs:600) not tested exactly at the expiry instant (test uses 3 vs 5); the lane record lists the first-check '>=' only via the > mutation; 'delete the denial' mutation named in doc comment but not in lane record"
+     ],
+     "build_work": [
+      "Register still stale: docs/blueprint/assessment/R12-M3.json:2209-2228 R12-MODEL-3089 status is PARTIAL and gap text is the reader build-work dump; edit status to COMPLETE and rewrite gap to cite decision 33.185 and the capacity test (leave requirements.md:1100 unchanged), then re-render docs/blueprint/traceability-matrix.md:1059 via qip blueprint render. This is build work, not a release-step act; the lane withdrew it.",
+      "Optional hardening: in tournament.rs tests add a case admitting at exactly at(3) (expires_at == now) to pin Forecaster::expired's >= boundary."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-learning-engine --lib tournament::tests",
+      "cargo test -p qip-learning-engine --lib tournament::tests::a_tournament_at_max_forecasters_refuses_the_next_admission_and_admits_after_one_expires",
+      "cargo test -p qip-learning-engine --lib tournament::tests::a_thousand_forecasters_forecast_one_question_and_each_is_scored"
+     ],
+     "note": "Tests lens: present, premise-first, mutation-evidenced; UPHELD for tests. Row is not READY TO RELEASE (no release step) until the register edit lands; that is docs build work."
+    }
+   ]
+  },
+  "tests:B134-r95": {
+   "tree": "7f22c4794a173b0c04b0348f021ce16e20ec5e11",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9131",
+     "verdict": "REFUTED",
+     "evidence": [
+      "egress.rs:2914 a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused exists; reads real name via foundation_egress_cidrs (:2699 region), asserts premise first, covers both-lists/platform-only/foundation-only/wrong-name.",
+      "egress.rs:2811 the_foundation_egress_floor_equals_the_platform_allowlist asserts premises (floor.len()>=5, github>=4, google range read) and compares real tree; mutations recorded in doc comment (:2796-2810) and lane record.",
+      "foundation.tftest.hcl:649-745 runs: deny 2100/2101 logged, delegate priority<deny and not 0.0.0.0/0, /24 and /16 refusals, outputs firewall_policy_short_name==qip-harness-platform and null outputs. 32 runs.",
+      "wave1210-release-step.md:1320-1385 carries 33.390 entry: order, USD 5/month ceiling (price re-read flagged), gcloud check using outputs firewall_policy_id/org_id (outputs.tf:81,105) - runnable post-apply.",
+      "GAP: variable_cidrs (egress.rs ~:2705-2740) keeps only lines whose trimmed start is `cidr` then `=`. A one-line HCL entry `\"x\" = { zone = \"z\", cidr = \"203.0.113.16/28\", port = 443, purpose = \"p\", note = \"n\" }` (legal, terraform fmt does not split it) yields no cidr, so a platform range absent from the foundation list passes the real-tree comparison. No fixture test covers a one-line form or a second spelling.",
+      "GAP: all 4 environments' external_egress = {} (dev tfvars:142, test:50, stage:50, prod:52) and foundation terraform.tfvars does not assign hierarchical_firewall_egress_allowed_cidrs, so the real-tree comparison is vacuous today; only the fixture tests bite, and they use the multi-line shape only.",
+      "GAP: no recorded mutation of the parser's line-start rule (e.g. make strip_prefix(\"cidr\") accept nothing/aligned-only) against a one-line fixture."
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/tests/egress.rs: make variable_cidrs extract every `cidr = \"...\"` occurrence inside the brace body by scanning (not line-start only), handling one-line `{ zone = .., cidr = \"..\", ..}` and commas.",
+      "egress.rs: add test external_egress_one_line_entries_are_read_and_compared (fixture with one-line platform entry and empty foundation list; assert premise cidrs.len()==1 and egress_range_gaps reports 'does not record'); also a fixture with two entries on one line.",
+      "Record mutation: restore the line-start-only parser and confirm the new test fails; restore byte-for-byte.",
+      "Optionally add a premise in the real-tree test that fails if any `cidr` token count in the tfvars text differs from the parsed count (count of \"cidr\" substrings == parsed.len()), so an unparsed form cannot hide."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test egress a_range_recorded_in_both_lists",
+      "cargo test -p qip-acceptance --test egress the_foundation_egress_floor_equals_the_platform_allowlist",
+      "cargo test -p qip-acceptance --test egress the_floor_comparison_names",
+      "terraform test in infrastructure/foundation"
+     ]
+    },
+    {
+     "id": "R12-RISK-4095",
+     "verdict": "REFUTED",
+     "evidence": [
+      "qip-risk/tests/market_risk_domain.rs: each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step (:~150) covers volatility 0.25/0.2501, factor 1.2M/1,200,100, causal 500,000/500,100, leverage 1.5M/1,500,100, position-weight 100,000/100,100 (shipped bounds limits.rs:2247,2313,2327,2337,leverage 1.5) with premise-first bounded_both_sides; mutations +0.05 and *1.05 recorded in header doc (:30-43).",
+      "gap/basis: epsilon rows (figure-1e-6*figure Breach, figure+1e-9 Within, at-bound Within, None Unbounded) drive the shared assess (market_exposure.rs:~197).",
+      "kernel qip-kernel/tests/market_exposure.rs:~335 a_cycle_measures_the_gross_gamma_and_vega_of_a_held_option_and_a_short_one asserts premises (both legs held, short negative, gross != netted) and gross figures, with mutations named in doc; linear-book zero test and gap test also present. Cold-start refusal (risk_aggregates.rs:1114), non_linear_book.rs:77 and deepbrain breadth.rs:999 exist.",
+      "GAP: greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does uses margins of 12% to 37% (gamma 90/70 against 80; vega 0.0002/0.0001 against 0.00016). No at-bound or epsilon row, so a bound shifted in the MaxBookGamma/MaxBookVega arm (limits.rs:2168,2188) by `+0.05`/`*1.05` survives; the lane applied exactly that mutation family to every other arm but not to these two. Recorded Greek mutations are only wrong-field read and dropped equity division.",
+      "GAP: basis hair-under row is 1e-6*figure ~0.02 for the 1e6/0.005/4-day leg, below the 0.05 shift, so the recorded `bound + 0.05` mutation is only proven by the gap iteration; basis is not independently pinned (same assess fn, low risk).",
+      "GAP: the kernel Greeks test pins the unbounded finding only; no cycle-level test with a stated bound (finding verdict within/breach at a bound) - acceptable as none ships, but the stated-bound path through market_exposure_findings is untested."
+     ],
+     "build_work": [
+      "qip-risk/tests/market_risk_domain.rs: in greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does add at-bound and epsilon rows: MaxBookGamma{limit:80.0} admitted and {limit:79.999} breaches; MaxBookVega{limit:0.00016} admitted and {limit:0.000159} breaches (use exact f64-safe figures from the fixture; assert the computed gamma/vega premise equals 80 and 0.00016 first).",
+      "Record mutations: `bound + 0.05` and `bound * 1.05` in the MaxBookGamma and MaxBookVega arms of LimitSet::evaluate; confirm each fails the new rows; restore byte-for-byte; add them to the header mutation list.",
+      "Make the basis hair-under row independent: scale the basis leg notional so 1e-6*figure > 0.05 (e.g. notional 1e8) or add a row using figure*(1-1e-4); record `bound + 0.05` failing on the basis iteration alone.",
+      "qip-kernel/tests/market_exposure.rs: optional test passing a stated bound through market_exposure_findings (if the function accepts one) asserting within/breach verdict, else name why none can exist."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-risk --test market_risk_domain",
+      "cargo test -p qip-kernel --test market_exposure",
+      "cargo test -p qip-risk --test non_linear_book",
+      "cargo test -p qip-deepbrain --test breadth the_committed_plan_defers_its_factory"
+     ]
+    }
+   ]
+  },
+  "callers:B83-r98": {
+   "tree": "1d0a6d5d833c7efad7e5b508c171fae2750986cb",
+   "note": "Lane B83's round 98 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch exists and 'git apply --check' passes on 1d0a6d5d8, but the tree's backend/crates/apps/qip-deepbrain/src/ambient_agency.rs:329 still calls IntakeConfig::new, so the deployed door has no manifest path today",
+      "backend/crates/services/qip-agency/config/ambient-intake.manifest.json is {\"recorded_confidence\": {}, \"externality_findings\": []}; on every committed configuration, with or without the patch, overclaiming reports unchecked and externality has no finding, so neither can refuse (recurring refutation 3)",
+      "Nothing in the tree computes or records confidence_bps or externality findings; they are an operator act (decision 23), which is not a listed release-step act",
+      "backend/crates/services/qip-agency/tests/conduct_brain.rs:3-4 still says 'seven checks'; the doc comment and the test name compliant_draft_passes_all_seven_checks are stale (nine checks now)",
+      "Patch adds eprintln! start-up log inside qip-deepbrain; the lane concedes no test drives the app's own log line"
+     ],
+     "build_work": [
+      "Give the ambient door a computed input: derive ConfidenceRecord from a figure the platform already records (the opportunity's recorded priority/confidence) in qip-agency/src/ambient_intake.rs AmbientIntake::open, or commit a non-empty ambient-intake.manifest.json; add a test where the committed config alone withholds an overclaiming draft.",
+      "Commit at least one real externality finding, or a computing source for findings, so ConductGate::evaluate's externality arm can fire on committed config; test with IntakeConfig::committed and no hand-built finding.",
+      "Add a qip-deepbrain test (backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs) driving AmbientAgency::over_with and asserting the start-up line is emitted, so the app's own log call is covered; mutate by removing log_startup and confirm it fails.",
+      "Fix stale 'seven' wording in conduct_brain.rs evaluate doc and the tests/conduct_brain.rs header and test name compliant_draft_passes_all_seven_checks."
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.333), once the build work above is done"
+     ]
+    },
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/model-gateway.sh exists and is read-only: gcloud logging read, network-management connectivity-tests describe, projects get-iam-policy",
+      "Names match the tree: service fleet-gateway (infrastructure/fleet/main.tf:147-150), probes fleet-egress-to-google-apis and fleet-egress-to-internet (main.tf:355-363), accounts fleet-gateway and fleet-worker (main.tf:107,131), audit record event/decision/upstream_status/id on stdout (scripts/model-gateway-service.mjs:80-97,118)",
+      "IAM check holds under the committed variable defaults: worker_may_call_models defaults true (variables.tf:150-153), gateway_project_roles gives the gateway aiplatform.user and the worker loses it when gateway_enabled (main.tf:60-65)",
+      "Worker reaches the gateway through FLEET_MODEL_GATEWAY_URL, set from the service uri (main.tf:537-540); the URL pattern GATEWAY_URL in scripts/model-gateway.mjs:199 accepts a *.a.run.app host",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md; Dockerfile at infrastructure/fleet/gateway/Dockerfile; section in docs/blueprint/lanes/wave1210-release-step.md:1578-1609 lists the five steps and the 33.270 ceiling",
+      "Gateway resources are count-gated on gateway_enabled and gateway_image (main.tf:148), both off by default, so the check can only run after the named release acts"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Number and accept the ADR draft (33.287)",
+      "Build and push the gateway image from infrastructure/fleet/gateway/Dockerfile and pin it by digest",
+      "Set gateway_image and gateway_enabled=true and terraform apply the fleet root with the plan shown (the plan must remove the worker's aiplatform.user)",
+      "Run one packet with the gateway enabled",
+      "Run PROJECT=<p> REGION=<r> scripts/post-deploy/model-gateway.sh"
+     ]
+    }
+   ]
+  },
+  "tests:B83-r98": {
+   "tree": "1d0a6d5d833c7efad7e5b508c171fae2750986cb",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs:620-674 and :676-740 are the only two tests for scripts/post-deploy/model-gateway.sh. Both only scan the script text.",
+      "post_deploy_scripts.rs:125,164,363,548 run other scripts under bash with a fake gcloud on PATH (peer-mesh, quorum, ledger-slo). Nothing runs model-gateway.sh, and no bash -n is done on it.",
+      "scripts/post-deploy/model-gateway.sh:41 ([ -n forwarded ] || fail), :53 ([ got = expected ] || fail), :65-68 (grep fleet-gateway || fail; grep fleet-worker && fail) are the pass/fail logic. No test fails if any is inverted, deleted or made a no-op, because the substring checks still pass.",
+      "Lane-recorded mutations (verb swaps, impersonation flag, flipped expectation, name typos, renamed audit event) all change text the scan reads. None mutates decision logic, so that the script fails on a bad deployment is unproven (recurring refutation 4).",
+      "gcloud_verbs (post_deploy_scripts.rs:595-617) takes verbs only from words after 'gcloud ' on the same line. A 'gcloud' followed by a line continuation, an alias or a variable hides a write verb from the verb scan (recurring refutation 2). The forbidden list uses bare substrings such as ' create'.",
+      "Audit-line names are checked by contains on service source (post_deploy_scripts.rs:684-700), e.g. 'id,' and 'record.upstream_status = upstream.status', not against what audit() emits. I did not confirm audit writes JSON to stdout, so the log fields the filter relies on are unproven.",
+      "Positive: both tests assert premise first (verbs.len() >= 3, each of three read commands present). Lane records a substring draft replaced by delimited matching after two mutants survived."
+     ],
+     "build_work": [
+      "In post_deploy_scripts.rs add a behavioural test that runs scripts/post-deploy/model-gateway.sh under bash with a fake gcloud on PATH, copying the pattern at :363 and :548. Name it the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold.",
+      "Cases for that test: all good exits 0; empty logging read output exits 1 naming no forwarded request; google-apis probe UNREACHABLE fails; internet probe REACHABLE fails; IAM holders lacking fleet-gateway fails; IAM holders including fleet-worker fails. Assert the exit code and the FAIL text for each, plus the good-case premise first.",
+      "Mutation-verify it by breaking each of model-gateway.sh lines 41, 53, 65 and 67-68 in turn (invert the test, drop || fail, drop && fail) and confirm one named case fails per mutation.",
+      "Make gcloud_verbs join backslash-continued lines before scanning, and add a test with a script body that has gcloud on one line and add-iam-policy-binding on the next, asserting the scan flags it. Also forbid variable or alias invocation of gcloud in the model-gateway.sh body.",
+      "Add a test in scripts/model-gateway.test.mjs that captures the audit sink output and asserts a forwarded request emits a parseable JSON object with event, decision and upstream_status equal to 200, and that the default audit writes it to stdout."
+     ],
+     "release_step_acts": [
+      "Number the ADR (33.287)",
+      "Build and push the gateway image by digest, apply the fleet root with the plan shown, run one packet, then run scripts/post-deploy/model-gateway.sh"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts model_gateway",
+      "node --test scripts/model-gateway.test.mjs scripts/fleet/worker.test.mjs",
+      "terraform test in infrastructure/fleet"
+     ]
+    }
+   ]
+  },
+  "callers:B131-r100": {
+   "tree": "7439bb88806723e4f18e6867dd597903f3aa2be7",
+   "note": "Lane B131's round 100 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists, git apply --check clean on bare tree: docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch; registered at wave1210-release-step.md:63,703,1651 (33.60)",
+      "Tree today has unlocked gates: .github/workflows/deploy.yml:458,480 (cargo test -p qip-acceptance without --locked); patch fixes them",
+      "Scanner (patch pipeline_scripts.rs, unlocked_cargo_invocations) finds cargo by `*token == \"cargo\"` exactly after quote-trim; no case for a path-qualified or wrapped binary",
+      "RESOLVING_SUBCOMMANDS has b,c,d,t,r,rustc,rustdoc,package,publish,tree,fix; .yaml handled by is_workflow_file; those round-3 asks are met",
+      "Scan scope is ci/deploy/other workflows, Dockerfile, and scripts/*.sh named in a workflow; transitive scripts and Makefile not scanned (Makefile stated out of scope)"
+     ],
+     "build_work": [
+      "In the 9098 patch's pipeline_scripts.rs, unlocked_cargo_invocations: match the cargo token by file name, not equality (token == \"cargo\" || token.rsplit('/').next() == Some(\"cargo\") || \"cargo.exe\"), so `$HOME/.cargo/bin/cargo build`, `~/.cargo/bin/cargo test` and `/usr/local/bin/cargo build` are caught.",
+      "Add cases to the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms: `$HOME/.cargo/bin/cargo build` and `./cargo test` expect 1, `/usr/bin/cargo build --locked` expect 0; mutation-verify by reverting the file-name match.",
+      "Add a case for a wrapper form (`xargs cargo build`, `env X=1 cargo build`, `rustup run stable cargo build`) expecting 1 and for a second cargo in one segment (`time cargo build --locked cargo test`) or document why not handled; mutate the first-cargo-only `position` lookup.",
+      "Make the script scan transitive: a scripts/*.sh invoked from another scanned script is also read (loop to fixpoint), with a fixture test where a.sh calls b.sh holding an unlocked cargo build.",
+      "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch, re-run git apply --check on the bare tree and in workflow-sequence order, re-run mutations."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "pipeline_scripts::the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches exist and git apply --check clean on bare tree: wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, ...-provenance-notes-flag.patch; ADR not needed; runbook docs/ops/provenance-notes.md in tree; B131 register at wave1210-release-step.md:1643-1680; decisions 33.372/33.384/33.407-33.409 present in owner-decisions-2026-12-10.md",
+      "Post-deploy check is .github/provenance/verify-attached.sh (patch lines 182-246) and runs in the deploy.yml step, failing the job on mismatch, but it asserts sbomReference.payloadType / payload.subject / payload.predicate.digest / predicate.location whose shape the lane says it never saw in a real API response (provenance-notes.md 'Where the shapes come from'; patch fixtures are the lane's own FAKE gcloud/curl scripts)",
+      "The note bodies in the runbook (build.builderVersion, sbomReference.format/version) are likewise unverified against Artifact Analysis; the Occurrence reference answered 404 for the lane",
+      "Release step includes a person creating two notes by hand with REST calls: an owner act other than deploying, not in the allowed release-step list (docs list it as an act, but the verdict criteria do not admit it)",
+      "A guessed-wrong shape fails every dev deploy after infra up (verify-attached.sh exits 1 in the build job), so the check is not shown able to pass on the committed deployed configuration"
+     ],
+     "build_work": [
+      "Obtain a real Artifact Analysis response for a BUILD and an SBOM_REFERENCE occurrence (Occurrence reference / a scratch project) and commit it as a recorded fixture, e.g. .github/provenance/fixtures/occurrences-build.json and occurrences-sbom.json; change deploy_provenance.rs::verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong to feed those real files, not lane-authored ones.",
+      "Correct attach.sh/verify-attached.sh jq paths and the occurrence POST body to the recorded real shape (sbomReference payload fields, payloadType, signatures requirements), and the runbook note bodies in docs/ops/provenance-notes.md; re-pin in infrastructure.rs::the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order.",
+      "Either make the note creation a listed release-step act the owner has accepted by name in wave1210-release-step.md with a script that does it from a committed file (e.g. scripts/create-provenance-notes.sh plus a test with a fake curl), or have Terraform own the notes behind a person-approved apply; add the matching mutation tests.",
+      "Add a test that the CI account's roles in modules/binaryauthorization/main.tf cover every REST call in attach.sh and verify-attached.sh (notes.get, occurrences.create, occurrences.list, the note-scoped list) by name, mutation: drop ci_lists_occurrences.",
+      "Regenerate both patches; re-run git apply --check in register order on the current tree."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "deploy_provenance::verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong",
+      "infrastructure::the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order",
+      "release_step_patches::the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order"
+     ]
+    }
+   ]
   }
  }
 }

@@ -221,6 +221,28 @@ run "a_journal_device_carrying_shell_syntax_is_refused" {
   expect_failures = [var.qip_storage_journal_device]
 }
 
+# R12-OBS-9146: the health port the Ops Agent scrapes is never the protocol's
+# own. qip-fabricd refuses to serve health on the listen address, so a module
+# that let the two be equal would render a broker that cannot start.
+run "a_health_port_equal_to_the_broker_port_is_refused" {
+  command = plan
+
+  variables {
+    health_port = 9200
+  }
+
+  expect_failures = [var.health_port]
+}
+
+run "the_default_health_port_is_rendered_into_the_startup_script_and_admitted" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:9201")
+    error_message = "The startup script does not give qip-fabricd the loopback health address from health_port."
+  }
+}
+
 # FABRIC-8097: the journal every acknowledgement fsyncs to is sized for
 # throughput, not only for capacity. Before this run the disk declared a type
 # and a size and nothing else, so its IOPS and throughput were whatever Google

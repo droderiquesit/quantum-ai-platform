@@ -1,0 +1,282 @@
+{
+  "lane": "B135",
+  "branch": "wave1204-B135",
+  "base": "aba413be0",
+  "head": "b876d05d88eef9936ebbf094932a94de410a746b",
+  "rows": [
+    {
+      "id": "R12-LEDGER-10041",
+      "claim": "STILL-PARTIAL",
+      "reason": "The ledger machine now has a route to Spanner (loopback Envoy, one host, explicit timeouts) and every setting the binary requires, proven against LedgerConfig::parse_with in a runnable test with four mutations. A ledger writer committing to a multi-region Enterprise Plus database still needs a booted image, an apply and the dev patches; none exists, and the Terraform harnesses were not run.",
+      "code": [
+        "infrastructure/egress/envoy-ledgerd.yaml (new): one listener 127.0.0.1:9101, prefix /v1/projects/, one upstream spanner.googleapis.com:443, route timeout 30s, connect timeout 5s",
+        "infrastructure/terraform/modules/ledgerd/{main.tf,variables.tf,startup.sh.tftpl}: fabric_url/stream/partitions/token_secret_id, egress_bootstrap/egress_port; writes QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS/_TOKEN_FILE and QIP_GCP_ENDPOINT; starts qip-egress.service and orders qip-ledgerd after it; one secretAccessor grant on qip-fabric-token-ledgerd",
+        "infrastructure/terraform/fabric.tf, main.tf: root derives URL, the p1_outcomes stream and 1 partition, creates the ledger's token secret, passes envoy-ledgerd.yaml",
+        "infrastructure/images/ledgerd/{provision.sh,qip-ledgerd.service,README.md}: the boot image's contents (qip-ledger user, envoy, qip-fetch-secret, unit)"
+      ],
+      "caller": "modules/ledgerd's startup script is the caller that writes the settings and starts the proxy; it runs only on a deployed ledger machine, which does not exist",
+      "tests": [
+        "backend/crates/tests/qip-acceptance/tests/ledger_start.rs (new, 4 tests): the environment file cut out of startup.sh.tftpl is parsed by LedgerConfig::parse_with; dropping each fabric setting is refused naming it; no secret-shaped variable carries a value; QIP_GCP_ENDPOINT's port is bound by a listener in envoy-ledgerd.yaml, which dials spanner only, binds no wildcard, and carries explicit timeouts",
+        "backend/crates/tests/qip-acceptance/tests/egress.rs, identity_separation.rs, infrastructure.rs: guard pins updated to name the ledger's bootstrap and its one grant (and nothing wider)",
+        "modules/ledgerd/tests/ledgerd.tftest.hcl (+7 runs) and terraform/tests/ledgerd-start.tftest.hcl (new): written, NOT RUN"
+      ],
+      "mutations": [
+        "startup.sh.tftpl: deleted the QIP_LEDGER_FABRIC_URL line -> ledger_start failed twice (parse refused, premise test); restored byte-for-byte, passed",
+        "startup.sh.tftpl: QIP_GCP_ENDPOINT port 9101 -> 9102 -> failed 'no listener in envoy-ledgerd.yaml binds the port 9102'; restored, passed",
+        "envoy-ledgerd.yaml: added a second dialled host (storage.googleapis.com) -> ledger_start 'must dial one upstream' failed, and egress.rs 'dials more than one upstream' failed; restored, passed",
+        "startup.sh.tftpl: added QIP_LEDGER_FABRIC_TOKEN=abc -> 'would carry a secret as a value' failed; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+      "waits_on": "R12-LEDGER-7009 (image bake, patch written), 33.17/33.169 (dev tfvars), 33.14 (broker), R12-FABRIC-9182 (partition count)",
+      "release_step_acts": [
+        "apply wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch (after B28's deploy patch; agent-policy.json hunk is against this branch's head)",
+        "dispatch image-ledger.yml for dev; write the self-link into ledgerd.boot_image",
+        "write the first version of secret qip-fabric-token-ledgerd and the ledger's hash line in the broker identities"
+      ],
+      "post_deploy_check": "node scripts/game-day/ledger-spanner-check.mjs --project <dev> --environment dev --since <instant> (existing, B80)",
+      "decisions_proposed": [
+        "One P1 partition for the ledger and the broker until R12-FABRIC-9182 states the broker's count (33.138 leaves it unstated): restrictive because a ledger reading fewer partitions than the broker writes never books the rest, and one cannot mismatch.",
+        "The ledger machine runs its own one-host Envoy bootstrap (envoy-ledgerd.yaml), not a Spanner route in the shared envoy.yaml: restrictive because no Cloud Run sidecar or execution node gains a route to the authoritative ledger database (33.130's per-instance shape). Draft ADR: docs/blueprint/lanes/wave1204-B135-adr-ledger-spanner-route-and-fabric-settings.md",
+        "The ledger has its own broker token secret qip-fabric-token-ledgerd with a single secretAccessor grant (the only IAM added); identity_separation's fabric-token pin now names exactly the node's and the ledger's grants.",
+        "With no broker declared, the ledger's fabric URL is a .invalid host so it starts not-ready instead of a guessed address (existing harnesses plan a ledger beside no broker)."
+      ]
+    },
+    {
+      "id": "R12-LEDGER-10163",
+      "claim": "STILL-PARTIAL",
+      "reason": "The Spanner egress route the row's reason named missing is built and tested in-tree; the exit test's deployed half (ledger-spanner-check.mjs, B80) still has no ledger to read and no broker, and nothing is applied.",
+      "code": [
+        "infrastructure/egress/envoy-ledgerd.yaml (new): one listener 127.0.0.1:9101, prefix /v1/projects/, one upstream spanner.googleapis.com:443, route timeout 30s, connect timeout 5s",
+        "infrastructure/terraform/modules/ledgerd/{main.tf,variables.tf,startup.sh.tftpl}: fabric_url/stream/partitions/token_secret_id, egress_bootstrap/egress_port; writes QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS/_TOKEN_FILE and QIP_GCP_ENDPOINT; starts qip-egress.service and orders qip-ledgerd after it; one secretAccessor grant on qip-fabric-token-ledgerd",
+        "infrastructure/terraform/fabric.tf, main.tf: root derives URL, the p1_outcomes stream and 1 partition, creates the ledger's token secret, passes envoy-ledgerd.yaml",
+        "infrastructure/images/ledgerd/{provision.sh,qip-ledgerd.service,README.md}: the boot image's contents (qip-ledger user, envoy, qip-fetch-secret, unit)"
+      ],
+      "caller": "modules/ledgerd's startup script is the caller that writes the settings and starts the proxy; it runs only on a deployed ledger machine, which does not exist",
+      "tests": [
+        "backend/crates/tests/qip-acceptance/tests/ledger_start.rs (new, 4 tests): the environment file cut out of startup.sh.tftpl is parsed by LedgerConfig::parse_with; dropping each fabric setting is refused naming it; no secret-shaped variable carries a value; QIP_GCP_ENDPOINT's port is bound by a listener in envoy-ledgerd.yaml, which dials spanner only, binds no wildcard, and carries explicit timeouts",
+        "backend/crates/tests/qip-acceptance/tests/egress.rs, identity_separation.rs, infrastructure.rs: guard pins updated to name the ledger's bootstrap and its one grant (and nothing wider)",
+        "modules/ledgerd/tests/ledgerd.tftest.hcl (+7 runs) and terraform/tests/ledgerd-start.tftest.hcl (new): written, NOT RUN"
+      ],
+      "mutations": [
+        "startup.sh.tftpl: deleted the QIP_LEDGER_FABRIC_URL line -> ledger_start failed twice (parse refused, premise test); restored byte-for-byte, passed",
+        "startup.sh.tftpl: QIP_GCP_ENDPOINT port 9101 -> 9102 -> failed 'no listener in envoy-ledgerd.yaml binds the port 9102'; restored, passed",
+        "envoy-ledgerd.yaml: added a second dialled host (storage.googleapis.com) -> ledger_start 'must dial one upstream' failed, and egress.rs 'dials more than one upstream' failed; restored, passed",
+        "startup.sh.tftpl: added QIP_LEDGER_FABRIC_TOKEN=abc -> 'would carry a secret as a value' failed; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+      "waits_on": "R12-LEDGER-7009 (image bake, patch written), 33.17/33.169 (dev tfvars), 33.14 (broker), R12-FABRIC-9182 (partition count)",
+      "release_step_acts": [],
+      "post_deploy_check": "node scripts/game-day/ledger-spanner-check.mjs --project <dev> --environment dev --since <instant>",
+      "decisions_proposed": []
+    },
+    {
+      "id": "R12-LEDGER-10179",
+      "claim": "STILL-PARTIAL",
+      "reason": "Built the image.yml-side entry as the protected patch image-ledger.yml (a new bake workflow with its guard pins, cloned from image-broker.yml with the ledger's Envoy, fetch-secret and unit added; image.yml itself is untouched, as each refused workflow holds one guarded job) plus infrastructure/images/ledgerd. deploy.yml's matrix entry is B28's. The patch applies to head (git apply --check exit 0) and agent-guard.test.mjs passes 43/44 with it applied, the one failure being the credential-workflows patch no longer applying over its agent-policy.json hunk (order). A deployed ledger committing exactly once cannot be shown before a bake and an apply.",
+      "code": [
+        "infrastructure/egress/envoy-ledgerd.yaml (new): one listener 127.0.0.1:9101, prefix /v1/projects/, one upstream spanner.googleapis.com:443, route timeout 30s, connect timeout 5s",
+        "infrastructure/terraform/modules/ledgerd/{main.tf,variables.tf,startup.sh.tftpl}: fabric_url/stream/partitions/token_secret_id, egress_bootstrap/egress_port; writes QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS/_TOKEN_FILE and QIP_GCP_ENDPOINT; starts qip-egress.service and orders qip-ledgerd after it; one secretAccessor grant on qip-fabric-token-ledgerd",
+        "infrastructure/terraform/fabric.tf, main.tf: root derives URL, the p1_outcomes stream and 1 partition, creates the ledger's token secret, passes envoy-ledgerd.yaml",
+        "infrastructure/images/ledgerd/{provision.sh,qip-ledgerd.service,README.md}: the boot image's contents (qip-ledger user, envoy, qip-fetch-secret, unit)"
+      ],
+      "caller": "modules/ledgerd's startup script is the caller that writes the settings and starts the proxy; it runs only on a deployed ledger machine, which does not exist",
+      "tests": [
+        "backend/crates/tests/qip-acceptance/tests/ledger_start.rs (new, 4 tests): the environment file cut out of startup.sh.tftpl is parsed by LedgerConfig::parse_with; dropping each fabric setting is refused naming it; no secret-shaped variable carries a value; QIP_GCP_ENDPOINT's port is bound by a listener in envoy-ledgerd.yaml, which dials spanner only, binds no wildcard, and carries explicit timeouts",
+        "backend/crates/tests/qip-acceptance/tests/egress.rs, identity_separation.rs, infrastructure.rs: guard pins updated to name the ledger's bootstrap and its one grant (and nothing wider)",
+        "modules/ledgerd/tests/ledgerd.tftest.hcl (+7 runs) and terraform/tests/ledgerd-start.tftest.hcl (new): written, NOT RUN",
+        "scripts/agent-guard.test.mjs in a scratch worktree with the patch applied: 43 pass, 1 fail ('every workflow patch in the release sequence keeps the pins true': l6-sec-9068 does not apply after the policy hunk); base head: 44 pass, 0 fail"
+      ],
+      "mutations": [
+        "startup.sh.tftpl: deleted the QIP_LEDGER_FABRIC_URL line -> ledger_start failed twice (parse refused, premise test); restored byte-for-byte, passed",
+        "startup.sh.tftpl: QIP_GCP_ENDPOINT port 9101 -> 9102 -> failed 'no listener in envoy-ledgerd.yaml binds the port 9102'; restored, passed",
+        "envoy-ledgerd.yaml: added a second dialled host (storage.googleapis.com) -> ledger_start 'must dial one upstream' failed, and egress.rs 'dials more than one upstream' failed; restored, passed",
+        "startup.sh.tftpl: added QIP_LEDGER_FABRIC_TOKEN=abc -> 'would carry a secret as a value' failed; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+      "waits_on": "R12-LEDGER-7009 (image bake, patch written), 33.17/33.169 (dev tfvars), 33.14 (broker), R12-FABRIC-9182 (partition count)",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "image-ledger.yml is its own workflow (decision 33.169 names the bake; same rule that gave the broker image-broker.yml). Its agent-policy.json hunk edits the same line as l6-sec-9068 and B23's broker bake, so the orchestrator orders them or re-cuts the hunk."
+      ]
+    },
+    {
+      "id": "R12-LEDGER-5011",
+      "claim": "STILL-PARTIAL",
+      "reason": "The start-up gap in the row's work item (1) is closed in the module and proven against the binary's parser: the ledger's settlement-cycle venues were already written; every other required setting now is. Deployment clause still not met: no node ships P1 to a broker on committed configuration (33.14/33.15), the broker's partition count is unstated, and the node-side QIP_VENUE_SETTLEMENT pairing (B81 proposal C) is not touched here.",
+      "code": [
+        "infrastructure/egress/envoy-ledgerd.yaml (new): one listener 127.0.0.1:9101, prefix /v1/projects/, one upstream spanner.googleapis.com:443, route timeout 30s, connect timeout 5s",
+        "infrastructure/terraform/modules/ledgerd/{main.tf,variables.tf,startup.sh.tftpl}: fabric_url/stream/partitions/token_secret_id, egress_bootstrap/egress_port; writes QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS/_TOKEN_FILE and QIP_GCP_ENDPOINT; starts qip-egress.service and orders qip-ledgerd after it; one secretAccessor grant on qip-fabric-token-ledgerd",
+        "infrastructure/terraform/fabric.tf, main.tf: root derives URL, the p1_outcomes stream and 1 partition, creates the ledger's token secret, passes envoy-ledgerd.yaml",
+        "infrastructure/images/ledgerd/{provision.sh,qip-ledgerd.service,README.md}: the boot image's contents (qip-ledger user, envoy, qip-fetch-secret, unit)"
+      ],
+      "caller": "modules/ledgerd's startup script is the caller that writes the settings and starts the proxy; it runs only on a deployed ledger machine, which does not exist",
+      "tests": [
+        "backend/crates/tests/qip-acceptance/tests/ledger_start.rs (new, 4 tests): the environment file cut out of startup.sh.tftpl is parsed by LedgerConfig::parse_with; dropping each fabric setting is refused naming it; no secret-shaped variable carries a value; QIP_GCP_ENDPOINT's port is bound by a listener in envoy-ledgerd.yaml, which dials spanner only, binds no wildcard, and carries explicit timeouts",
+        "backend/crates/tests/qip-acceptance/tests/egress.rs, identity_separation.rs, infrastructure.rs: guard pins updated to name the ledger's bootstrap and its one grant (and nothing wider)",
+        "modules/ledgerd/tests/ledgerd.tftest.hcl (+7 runs) and terraform/tests/ledgerd-start.tftest.hcl (new): written, NOT RUN"
+      ],
+      "mutations": [
+        "startup.sh.tftpl: deleted the QIP_LEDGER_FABRIC_URL line -> ledger_start failed twice (parse refused, premise test); restored byte-for-byte, passed",
+        "startup.sh.tftpl: QIP_GCP_ENDPOINT port 9101 -> 9102 -> failed 'no listener in envoy-ledgerd.yaml binds the port 9102'; restored, passed",
+        "envoy-ledgerd.yaml: added a second dialled host (storage.googleapis.com) -> ledger_start 'must dial one upstream' failed, and egress.rs 'dials more than one upstream' failed; restored, passed",
+        "startup.sh.tftpl: added QIP_LEDGER_FABRIC_TOKEN=abc -> 'would carry a secret as a value' failed; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+      "waits_on": "R12-FABRIC-9182, 33.14, 33.15, R12-LEDGER-7009",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "One P1 partition for the ledger and the broker until R12-FABRIC-9182 states the broker's count (33.138 leaves it unstated): restrictive because a ledger reading fewer partitions than the broker writes never books the rest, and one cannot mismatch."
+      ]
+    },
+    {
+      "id": "R12-LEDGER-5013",
+      "claim": "STILL-PARTIAL",
+      "reason": "modules/ledgerd now writes QIP_LEDGER_ENVIRONMENT (already), QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS and the token as a _FILE path, and ledger_start is the required-variable walk B81 called for (the template's environment file against LedgerConfig::parse_with, with mutation). B28's deploy patch plus this lane's bake patch cover the image; the release acts remain.",
+      "code": [
+        "infrastructure/egress/envoy-ledgerd.yaml (new): one listener 127.0.0.1:9101, prefix /v1/projects/, one upstream spanner.googleapis.com:443, route timeout 30s, connect timeout 5s",
+        "infrastructure/terraform/modules/ledgerd/{main.tf,variables.tf,startup.sh.tftpl}: fabric_url/stream/partitions/token_secret_id, egress_bootstrap/egress_port; writes QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS/_TOKEN_FILE and QIP_GCP_ENDPOINT; starts qip-egress.service and orders qip-ledgerd after it; one secretAccessor grant on qip-fabric-token-ledgerd",
+        "infrastructure/terraform/fabric.tf, main.tf: root derives URL, the p1_outcomes stream and 1 partition, creates the ledger's token secret, passes envoy-ledgerd.yaml",
+        "infrastructure/images/ledgerd/{provision.sh,qip-ledgerd.service,README.md}: the boot image's contents (qip-ledger user, envoy, qip-fetch-secret, unit)"
+      ],
+      "caller": "modules/ledgerd's startup script is the caller that writes the settings and starts the proxy; it runs only on a deployed ledger machine, which does not exist",
+      "tests": [
+        "backend/crates/tests/qip-acceptance/tests/ledger_start.rs (new, 4 tests): the environment file cut out of startup.sh.tftpl is parsed by LedgerConfig::parse_with; dropping each fabric setting is refused naming it; no secret-shaped variable carries a value; QIP_GCP_ENDPOINT's port is bound by a listener in envoy-ledgerd.yaml, which dials spanner only, binds no wildcard, and carries explicit timeouts",
+        "backend/crates/tests/qip-acceptance/tests/egress.rs, identity_separation.rs, infrastructure.rs: guard pins updated to name the ledger's bootstrap and its one grant (and nothing wider)",
+        "modules/ledgerd/tests/ledgerd.tftest.hcl (+7 runs) and terraform/tests/ledgerd-start.tftest.hcl (new): written, NOT RUN"
+      ],
+      "mutations": [
+        "startup.sh.tftpl: deleted the QIP_LEDGER_FABRIC_URL line -> ledger_start failed twice (parse refused, premise test); restored byte-for-byte, passed",
+        "startup.sh.tftpl: QIP_GCP_ENDPOINT port 9101 -> 9102 -> failed 'no listener in envoy-ledgerd.yaml binds the port 9102'; restored, passed",
+        "envoy-ledgerd.yaml: added a second dialled host (storage.googleapis.com) -> ledger_start 'must dial one upstream' failed, and egress.rs 'dials more than one upstream' failed; restored, passed",
+        "startup.sh.tftpl: added QIP_LEDGER_FABRIC_TOKEN=abc -> 'would carry a secret as a value' failed; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+      "waits_on": "R12-LEDGER-7009 (image bake, patch written), 33.17/33.169 (dev tfvars), 33.14 (broker), R12-FABRIC-9182 (partition count)",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "One P1 partition for the ledger and the broker until R12-FABRIC-9182 states the broker's count (33.138 leaves it unstated): restrictive because a ledger reading fewer partitions than the broker writes never books the rest, and one cannot mismatch."
+      ]
+    },
+    {
+      "id": "R12-LEDGER-5018",
+      "claim": "STILL-PARTIAL",
+      "reason": "The ledger start-up gap shared with 5013 is closed in the module. Reading 33.5 restrictively, no QIP_FABRIC endpoint is configured for qip-deepbrain, so the committed path from the desk-operations shipper to the global journal stays unbuilt; nothing here changes that.",
+      "code": [
+        "infrastructure/egress/envoy-ledgerd.yaml (new): one listener 127.0.0.1:9101, prefix /v1/projects/, one upstream spanner.googleapis.com:443, route timeout 30s, connect timeout 5s",
+        "infrastructure/terraform/modules/ledgerd/{main.tf,variables.tf,startup.sh.tftpl}: fabric_url/stream/partitions/token_secret_id, egress_bootstrap/egress_port; writes QIP_LEDGER_FABRIC_URL/_STREAM/_PARTITIONS/_TOKEN_FILE and QIP_GCP_ENDPOINT; starts qip-egress.service and orders qip-ledgerd after it; one secretAccessor grant on qip-fabric-token-ledgerd",
+        "infrastructure/terraform/fabric.tf, main.tf: root derives URL, the p1_outcomes stream and 1 partition, creates the ledger's token secret, passes envoy-ledgerd.yaml",
+        "infrastructure/images/ledgerd/{provision.sh,qip-ledgerd.service,README.md}: the boot image's contents (qip-ledger user, envoy, qip-fetch-secret, unit)"
+      ],
+      "caller": "modules/ledgerd's startup script is the caller that writes the settings and starts the proxy; it runs only on a deployed ledger machine, which does not exist",
+      "tests": [
+        "backend/crates/tests/qip-acceptance/tests/ledger_start.rs (new, 4 tests): the environment file cut out of startup.sh.tftpl is parsed by LedgerConfig::parse_with; dropping each fabric setting is refused naming it; no secret-shaped variable carries a value; QIP_GCP_ENDPOINT's port is bound by a listener in envoy-ledgerd.yaml, which dials spanner only, binds no wildcard, and carries explicit timeouts",
+        "backend/crates/tests/qip-acceptance/tests/egress.rs, identity_separation.rs, infrastructure.rs: guard pins updated to name the ledger's bootstrap and its one grant (and nothing wider)",
+        "modules/ledgerd/tests/ledgerd.tftest.hcl (+7 runs) and terraform/tests/ledgerd-start.tftest.hcl (new): written, NOT RUN"
+      ],
+      "mutations": [
+        "startup.sh.tftpl: deleted the QIP_LEDGER_FABRIC_URL line -> ledger_start failed twice (parse refused, premise test); restored byte-for-byte, passed",
+        "startup.sh.tftpl: QIP_GCP_ENDPOINT port 9101 -> 9102 -> failed 'no listener in envoy-ledgerd.yaml binds the port 9102'; restored, passed",
+        "envoy-ledgerd.yaml: added a second dialled host (storage.googleapis.com) -> ledger_start 'must dial one upstream' failed, and egress.rs 'dials more than one upstream' failed; restored, passed",
+        "startup.sh.tftpl: added QIP_LEDGER_FABRIC_TOKEN=abc -> 'would carry a secret as a value' failed; restored, passed"
+      ],
+      "commands": [],
+      "remaining": "Terraform harnesses unrun (see commands). Nothing deployed: needs the boot image bake (patch image-ledger), dev tfvars ledgerd.boot_image, the token secret's first version and the broker's identity hash, and the broker's own QIP_EVENT_FABRIC_PARTITIONS (R12-FABRIC-9182).",
+      "waits_on": "owner ruling on the reach of 33.5; R12-ARCH-7135; R12-FABRIC-9182",
+      "release_step_acts": [],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "Keep reading 33.5 ('no QIP_FABRIC endpoint for qip-deepbrain') as covering the desk-operations shipper until the owner rules it concerns the research stream only. Proposed ruling for the owner: confirm which. Nothing configures a deepbrain endpoint."
+      ]
+    },
+    {
+      "id": "R12-LEDGER-5014",
+      "claim": "DEPLOY-READY",
+      "reason": "The row's check was already met in the tree (B29). The missing production caller is now written: `qip ledger-lineage --journal <entries.json> --events <events.json> [--forward <sequence>]` over qip_contracts::ledger_lineage, exit 1 on any refused hop or an unattributable signal. Proven in a scratch worktree with the patch applied: git apply --check exit 0; cargo test -p qip-cli --no-fail-fast all ok; vertical_slice_cell_ledger 9 passed. Its inputs are JSON arrays of journal entries and ledger events; extracting those from spool segments is outside this patch.",
+      "code": [
+        "backend/crates/apps/qip-cli/src/ledger_lineage.rs (new), lib.rs, main.rs: the `ledger-lineage` subcommand (patch)"
+      ],
+      "caller": "qip-cli main.rs 'ledger-lineage' arm -> qip_cli::ledger_lineage::run -> walk_back / walk_forward",
+      "tests": [
+        "vertical_slice_cell_ledger.rs::a_balance_change_walks_back_... extended (patch): real cell, real LedgerStore, journal and events written to files, run() asserted: exit 0, the originating intent sequence named, no 'settlement none', forward 'reaches 2 of 2', and a chainless journal refused with exit 1 naming chain_opened"
+      ],
+      "mutations": [
+        "ledger_lineage.rs: Err arm set code = OK -> the chainless assertion failed ('a chainless journal was walked'); restored, passed",
+        "ledger_lineage.rs: intents printed as an empty vec -> failed (intent not named); restored, passed",
+        "ledger_lineage.rs: --forward walked from sequence+1000000 -> failed ('reaches 0 of 2'); restored, passed"
+      ],
+      "commands": [],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch (independent of every protected patch)"
+      ],
+      "post_deploy_check": null,
+      "decisions_proposed": [
+        "Superseded WIP patch l1-ledger-5014-chain-opened-wip.patch stays unapplied (33.364)."
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "run": "cd backend && cargo fmt --all --check",
+      "result": "exit 0, no output"
+    },
+    {
+      "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.97s (zero warnings)"
+    },
+    {
+      "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast (second full run, after the three guard-pin fixes, before the sequence entry)",
+      "result": "248 test binaries, 1713 passed, 4 failed: release_step_patches::every_workflow_patch_in_the_release_sequence_keeps_the_pins_true (mine: the bake patch was not on the sequence; fixed after) and three that fail identically at base (next lines). The first full run, before the pin fixes, also failed egress::every_rendering_derives_from_the_single_committed_bootstrap, identity_separation::the_fabric_token_is_read_by_the_node_alone and infrastructure two pins; all four were mine and are fixed."
+    },
+    {
+      "run": "cargo test -p qip-acceptance --test ledger_start --test egress --test identity_separation --test infrastructure --test release_step_patches (after fixes)",
+      "result": "ledger_start: 4 passed; egress: 28 passed; identity_separation: 9 passed; infrastructure: 197 passed; release_step_patches: 43 passed, 2 failed"
+    },
+    {
+      "run": "the 3 remaining qip-acceptance failures, rerun at base aba413b in a scratch worktree",
+      "result": "FAILED identically at base: documentation::every_decision_record_states_what_it_costs (ADR 0759), release_step_patches::every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them and ::the_factory_mount_patch_moves_dev_to_the_factory_plan_at_its_hash (B79's patch stale). Not mine; not fixed here; they fail on base."
+    },
+    {
+      "run": "node scripts/agent-guard.test.mjs (main checkout, with the sequence entry added)",
+      "result": "# pass 44 # fail 0"
+    },
+    {
+      "run": "scratch worktree, workflow sequence applied in order, then wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch: git apply --check",
+      "result": "exit 0 (the patch does not apply to a bare head; it is last on the sequence)"
+    },
+    {
+      "run": "scratch worktree at head: git apply --check wave1204-B135-R12-LEDGER-5014-cli-lineage.patch; cargo test -p qip-cli --no-fail-fast; cargo clippy -p qip-cli --all-targets -- -D warnings; vertical_slice_cell_ledger",
+      "result": "exit 0; every qip-cli test result ok; clippy Finished with no warnings; vertical_slice_cell_ledger: 9 passed, 0 failed"
+    },
+    {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+    },
+    {
+      "run": "cargo test -p qip-ledgerd / terraform fmt -check -recursive / terraform test (module and root)",
+      "result": "NOT RUN. qip-ledgerd source untouched. No terraform binary here; fetching one and running it was refused by the permission classifier."
+    }
+  ],
+  "notes": [
+    "terraform fmt/validate/test NOT RUN: no terraform binary in this environment; downloading one and running it was refused by the permission classifier. The module and root tftests are written, hand-aligned for fmt, and unexecuted; CI's infrastructure job runs every *.tftest.hcl.",
+    "Paper trading: the three layers are untouched \u2014 infrastructure/terraform/variables.tf's autonomy_ceiling refusal, the composition roots' AutonomyLevel::deployable, and qip-edge's Cell / qip-cost-router's Determinism::Required. No live-order path, no eased control, no autonomy escalation; the ledger's fourth fence (ADR 0106) is the binary's and unconfigured here.",
+    "IAM: the only grant added is roles/secretmanager.secretAccessor on the ledger's own secret qip-fabric-token-ledgerd. Nothing widened.",
+    "No dependency added; no std::env outside apps; no unwrap outside tests; no token, key, account id or email in any file.",
+    "A first commit (71f7dce) pushed a corrupted infrastructure/terraform/fabric.tf (a slice duplicated part of the file); the service-account pin in qip-acceptance caught it and b876d05 re-cut it from base. Read the later commit.",
+    "A stale qip-acceptance lib artefact built in a deleted scratch worktree made ledger_start read a missing path until the lib was touched; not a repository defect.",
+    "The patches' order in docs/blueprint/lanes/wave1210-release-step.md (section 'Lane B135'): files touched by the image-ledger patch: .github/workflows/image-ledger.yml, scripts/agent-guard-pins/image-ledger.yml.txt, scripts/agent-guard-pins/image-ledger.yml.env.txt, scripts/agent-policy.json (one line). It does not touch image.yml or deploy.yml, so B131's patches to those do not collide; scripts/agent-policy.json is the shared line."
+  ]
+}

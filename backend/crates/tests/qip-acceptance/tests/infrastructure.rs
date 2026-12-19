@@ -6331,6 +6331,13 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
             "infrastructure/terraform/modules/execution-node/main.tf:fabric_token",
             vec!["secret_id = var.fabric_token_secret_id"],
         ),
+        // R12-LEDGER-5013: the ledger writer's own broker token, a consumer's
+        // secret of its own named to the module by the root; the grant is
+        // secretAccessor on that one secret and nothing wider.
+        (
+            "infrastructure/terraform/modules/ledgerd/main.tf:fabric_token",
+            vec!["secret_id = var.fabric_token_secret_id"],
+        ),
         // Decision 33.343: the node's own mesh token, created by
         // `modules/secrets` and named to the module by the root, behind
         // `execution_nodes_enabled`. Not the venue credential.
@@ -7943,6 +7950,68 @@ fn the_image_registry_is_not_world_readable_and_nothing_can_delete_from_it() {
         !registry.contains("roles/artifactregistry.repoAdmin"),
         "repoAdmin can delete a version, and a pipeline that can delete a tag \
          can delete the evidence of what it shipped"
+    );
+
+    // The replica holds the same discipline (R12-CICD-10046). It is the copy of
+    // the release that survives a region loss, so a replica whose tags could be
+    // moved, whose key Google holds, or whose pipeline could delete from it
+    // would be the weakest place the release artifact lives. These hold when
+    // `secondary_region` is set, which is the only time the resources exist;
+    // read as text because the harness plans them under mocks and no real
+    // apply has made one.
+    let secondary = without_comments(&read(
+        "infrastructure/terraform/modules/registry/secondary.tf",
+    ));
+    assert!(
+        secondary.contains("resource \"google_artifact_registry_repository\" \"images_secondary\""),
+        "premise: secondary.tf declares the replica repository"
+    );
+    assert!(
+        sets(&secondary, "immutable_tags", "true"),
+        "the secondary repository's tags are not immutable, so a tag in the replica can be \
+         moved onto other bytes and the copy no longer matches what was signed"
+    );
+    assert!(
+        sets(
+            &secondary,
+            "kms_key_name",
+            "google_kms_crypto_key.registry_secondary[0].id"
+        ),
+        "the secondary repository is not encrypted under its own customer-managed key; Artifact \
+         Registry takes a key only from the repository's own location, so the primary's would \
+         be refused, and no key at all leaves the replica under one Google holds"
+    );
+    assert!(
+        sets(&secondary, "cleanup_policy_dry_run", "true"),
+        "the secondary repository's cleanup is not a dry run"
+    );
+    for forbidden in [
+        "roles/artifactregistry.repoAdmin",
+        "roles/artifactregistry.admin",
+        "roles/owner",
+        "roles/editor",
+        "action = \"DELETE\"",
+    ] {
+        assert!(
+            !secondary.contains(forbidden),
+            "secondary.tf contains `{forbidden}`, a grant or policy that can delete from the \
+             replica of the release artifact"
+        );
+    }
+    let secondary_roles: Vec<String> = secondary
+        .lines()
+        .filter_map(|line| {
+            let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+            line.strip_prefix("role = ").map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        secondary_roles,
+        vec![
+            "\"roles/cloudkms.cryptoKeyEncrypterDecrypter\"".to_string(),
+            "\"roles/artifactregistry.writer\"".to_string()
+        ],
+        "secondary.tf grants roles beyond the registry agent's key use and the pipeline's push"
     );
 
     // World-readable, in either of the two ways an IAM binding can be.
@@ -15445,6 +15514,25 @@ fn every_network_is_associated_with_a_network_firewall_policy() {
         }
     }
     for (name, body) in &networks {
+        // A network created behind a flag (`count`, the scout VPC of
+        // R12-SEC-9064) is bound by an association of its own on the same
+        // flag, naming that network's one instance; the keyed map above
+        // cannot hold it because its keys are fixed at plan and the network
+        // may not exist.
+        if let Some(count) = hcl_field(body, "count") {
+            let target = format!("google_compute_network.{name}[0].id");
+            assert!(
+                associations.iter().any(|(_, association)| {
+                    hcl_field(association, "firewall_policy").as_deref()
+                        == Some(policy_ref.as_str())
+                        && hcl_field(association, "count").as_deref() == Some(count.as_str())
+                        && hcl_field(association, "attachment_target").as_deref()
+                            == Some(target.as_str())
+                }),
+                "{target} (created on `{count}`) has no association with {policy_ref} on the same count"
+            );
+            continue;
+        }
         let expected = if hcl_field(body, "for_each").is_some() {
             // One per key of the map the network iterates.
             let map = hcl_field(body, "for_each").unwrap_or_default();
@@ -19013,5 +19101,235 @@ fn the_asset_change_release_step_names_every_post_deploy_check_and_its_ceiling()
     assert!(
         foundation.contains("resource \"google_project_iam_member\" \"pam_service_agent\" {"),
         "the 33.163 line names a foundation grant the foundation does not make"
+    );
+}
+
+// --- R12-CICD-10088: the pipeline attaches to notes and never creates one ---
+
+/// Every `resource "google_*_iam_*"` block under `infrastructure/terraform`
+/// whose text names the CI account, as `(file, resource, roles)`. Comments are
+/// removed first: a role quoted in prose is not a grant.
+fn ci_account_grants() -> Vec<(String, String, Vec<String>)> {
+    let mut found = Vec::new();
+    for path in files_with_extension("infrastructure/terraform", "tf") {
+        let text = without_comments(&std::fs::read_to_string(&path).expect("readable"));
+        let mut block: Option<(String, Vec<String>)> = None;
+        for line in text.lines() {
+            if line.starts_with("resource \"google_") && line.contains("_iam_") {
+                let name = line.split('"').nth(3).unwrap_or_default().to_string();
+                block = Some((name, Vec::new()));
+            } else if line == "}" {
+                if let Some((name, lines)) = block.take() {
+                    let body = lines.join("\n");
+                    if body.contains("ci_service_account")
+                        || body.contains("google_service_account.ci.")
+                    {
+                        let roles = lines
+                            .iter()
+                            .filter_map(|l| {
+                                let l = collapsed(l);
+                                l.strip_prefix("role = \"")
+                                    .and_then(|r| r.strip_suffix('"'))
+                                    .map(str::to_string)
+                            })
+                            .collect();
+                        found.push((path.display().to_string(), name, roles));
+                    }
+                }
+            } else if let Some((_, lines)) = block.as_mut() {
+                lines.push(line.to_string());
+            }
+        }
+    }
+    found
+}
+
+/// The two notes a person creates are the only notes the pipeline can attach
+/// to, and the grant on each is note-scoped, carries `attachOccurrence` and
+/// `get` and no creation verb. The flag that turns it on is false by default,
+/// because a binding on a note that does not exist fails at apply.
+///
+/// Mutation: change `ci_attaches_provenance`'s `google_container_analysis_note_iam_member`
+/// to `google_project_iam_member` (project-wide); widen the viewer role to
+/// `roles/containeranalysis.notes.editor`; add a third note id; default the
+/// flag true. Each fails here.
+#[test]
+fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_rights_and_no_creation_verb()
+ {
+    let main = without_comments(&read(
+        "infrastructure/terraform/modules/binaryauthorization/main.tf",
+    ));
+    for (resource, role) in [
+        (
+            "ci_attaches_provenance",
+            "roles/containeranalysis.notes.attacher",
+        ),
+        (
+            "ci_reads_provenance_notes",
+            "roles/containeranalysis.notes.viewer",
+        ),
+    ] {
+        let header =
+            format!("resource \"google_container_analysis_note_iam_member\" \"{resource}\" {{");
+        let at = main
+            .find(&header)
+            .unwrap_or_else(|| panic!("binaryauthorization/main.tf has no note-scoped {resource}"));
+        let body: Vec<String> = main[at..]
+            .lines()
+            .skip(1)
+            .take_while(|line| *line != "}")
+            .map(collapsed)
+            .collect();
+        for expected in [
+            "for_each = local.provenance_note_ids".to_string(),
+            "note = \"projects/${var.project_id}/notes/${each.value}\"".to_string(),
+            format!("role = \"{role}\""),
+            "member = \"serviceAccount:${var.ci_service_account}\"".to_string(),
+        ] {
+            assert!(
+                body.contains(&expected),
+                "{resource} lacks `{expected}`: {body:?}"
+            );
+        }
+    }
+    assert!(
+        main.lines().any(|line| collapsed(line)
+            == "provenance_note_ids = var.provenance_notes_exist ? toset([\"qip-build-provenance\", \"qip-build-sbom\"]) : toset([])"),
+        "the notes the grants cover are no longer exactly qip-build-provenance and qip-build-sbom, or the flag no longer gates them"
+    );
+    let variables = without_comments(&read(
+        "infrastructure/terraform/modules/binaryauthorization/variables.tf",
+    ));
+    let at = variables
+        .find("variable \"provenance_notes_exist\" {")
+        .expect("variables.tf declares provenance_notes_exist");
+    let declaration: Vec<String> = variables[at..]
+        .lines()
+        .take_while(|line| *line != "}")
+        .map(collapsed)
+        .collect();
+    assert!(
+        declaration.contains(&"default = false".to_string()),
+        "provenance_notes_exist no longer defaults to false: {declaration:?}"
+    );
+
+    // No role that can create or administer notes reaches the CI account
+    // anywhere in the Terraform root, whatever resource carries it.
+    let grants = ci_account_grants();
+    assert!(
+        grants.len() >= 4,
+        "premise: the CI account's grants were found, got {grants:?}"
+    );
+    assert!(
+        grants.iter().any(|(_, _, roles)| roles
+            .iter()
+            .any(|role| role == "roles/containeranalysis.occurrences.editor")),
+        "premise: the CI account's occurrence grant was found"
+    );
+    for (file, resource, roles) in &grants {
+        for role in roles {
+            for forbidden in [
+                "roles/containeranalysis.admin",
+                "roles/containeranalysis.notes.editor",
+                "roles/containeranalysis.notes.owner",
+                "roles/owner",
+                "roles/editor",
+            ] {
+                assert!(
+                    role != forbidden,
+                    "{file}: {resource} grants the CI account {role}, which can create or \
+                     administer notes; decision 33.384 has a person create each note once"
+                );
+            }
+        }
+    }
+}
+
+/// R12-CICD-10088 (decisions 33.384, 33.409): the runbook a person follows to
+/// create the two notes names the notes Terraform grants on, each with the
+/// body that gives it its kind, in the order the release takes, and the ops
+/// index lists it. The failure this prevents: a runbook that creates a note
+/// the grants do not name (the attach is denied at the first deploy), a note
+/// of the wrong kind (the occurrence is refused), or steps in an order whose
+/// second step fails on the first not having happened.
+///
+/// Mutation: rename a note in the runbook; swap a body's detail so the note
+/// has the other kind; put the flag patch before the note creation; drop the
+/// index line. Each fails here.
+#[test]
+fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order()
+ {
+    let runbook = read("docs/ops/provenance-notes.md");
+    let main = without_comments(&read(
+        "infrastructure/terraform/modules/binaryauthorization/main.tf",
+    ));
+    let line = main
+        .lines()
+        .find(|line| collapsed(line).starts_with("provenance_note_ids ="))
+        .expect("the module names the notes it grants on");
+    let ids: Vec<&str> = line
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|piece| piece.starts_with("qip-build-"))
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["qip-build-provenance", "qip-build-sbom"],
+        "premise: the two note ids were read from the Terraform"
+    );
+    for (id, kind, detail) in [
+        (ids[0], "BUILD", "\"build\":{\"builderVersion\""),
+        (ids[1], "SBOM_REFERENCE", "\"sbomReference\":{\"format\""),
+    ] {
+        assert!(
+            runbook.contains(&format!("| `{id}` | `{kind}` |")),
+            "the runbook's table does not give {id} the kind {kind}"
+        );
+        let create = runbook
+            .lines()
+            .position(|l| l.contains(&format!("notes?noteId={id}\"")))
+            .unwrap_or_else(|| panic!("the runbook has no create call for {id}"));
+        let body = runbook
+            .lines()
+            .nth(create + 1)
+            .expect("the create call has a body line");
+        assert!(
+            body.trim_start().starts_with("-d '") && body.contains(detail),
+            "the body that creates {id} lacks {detail}, so it would not be a {kind} note: {body}"
+        );
+        assert!(
+            !body.contains("\"kind\""),
+            "the body that creates {id} names a kind, which is output only: {body}"
+        );
+        assert!(
+            runbook.contains(&format!("/notes/{id}\" | jq")),
+            "the runbook does not read {id} back to check its kind"
+        );
+    }
+    let section: Vec<&str> = runbook
+        .lines()
+        .skip_while(|l| !l.starts_with("## Where this sits in the release"))
+        .collect();
+    let at = |needle: &str| {
+        section
+            .iter()
+            .position(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("the release-order section lacks `{needle}`"))
+    };
+    let order = [
+        at("**Create the two notes**"),
+        at("wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch"),
+        at("**`infra.yml` `up`**"),
+        at("**`deploy.yml`**"),
+    ];
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "the release order is not notes, flag patch, infra.yml up, deploy: {order:?}"
+    );
+    let index = read("docs/ops/README.md");
+    assert!(
+        index.contains("(provenance-notes.md)"),
+        "docs/ops/README.md does not list the provenance-notes runbook"
     );
 }

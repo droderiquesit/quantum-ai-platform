@@ -45,8 +45,23 @@ use std::process::Command;
 
 const REGISTER: &str = "docs/blueprint/lanes/wave1210-release-step.md";
 const SECTION: &str = "## R12-CAPITAL-4086";
-const PATCHES: [&str; 1] =
-    ["docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch"];
+/// In release order: the three FABRIC-10077 apps patches change `carry` and
+/// `tests/mesh.rs` that the series patch also edits, so it applies after them
+/// (lane B130 round 3; it was written against the tree before them and no
+/// longer applied once they landed).
+/// The patches that land after these in the release and edit files they
+/// touch.
+const LANDED_ON_TOP: [&str; 2] = [
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch",
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch",
+];
+
+const PATCHES: [&str; 4] = [
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch",
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch",
+    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch",
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch",
+];
 const DEPLOYING_ENVIRONMENT: &str = "infrastructure/gitops/envs/dev";
 
 /// A recording site that runs only when a setting is set: the file holding
@@ -100,37 +115,48 @@ impl Released {
             "premise: git initialises a scratch"
         );
         let mut touched = BTreeSet::new();
-        for patch in PATCHES {
+        for patch in LANDED_ON_TOP.iter().chain(PATCHES.iter()) {
             let text = std::fs::read_to_string(root().join(patch))
                 .unwrap_or_else(|_| panic!("premise: {patch} exists"));
             for file in text.lines().filter_map(|line| line.strip_prefix("+++ b/")) {
                 let file = file.split('\t').next().unwrap().to_string();
                 let target = dir.join(&file);
-                std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-                std::fs::copy(root().join(&file), &target).unwrap();
-                touched.insert(file);
+                // A file a patch creates is not in the tree before it lands.
+                if root().join(&file).exists() {
+                    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+                    std::fs::copy(root().join(&file), &target).unwrap();
+                    touched.insert(file);
+                }
+            }
+        }
+        // A patch the tree already holds is reversed, last first, and applied
+        // again with the rest: a chain whose later patches edit the lines of
+        // earlier ones (the series patch over the apps patches) does not
+        // reverse one patch at a time once it has landed, and calling that
+        // stale hid a chain that applies.
+        // Everything of this lane's release that can sit on top of these in a
+        // tree the release has reached is unwound first, last first.
+        for patch in LANDED_ON_TOP.iter().chain(PATCHES.iter().rev()) {
+            let path = root().join(patch).display().to_string();
+            if git(&dir, &["apply", "--check", "-R", &path]) {
+                assert!(git(&dir, &["apply", "-R", &path]), "reversing {patch}");
             }
         }
         for patch in PATCHES {
             let path = root().join(patch).display().to_string();
-            if git(&dir, &["apply", "--check", &path]) {
-                assert!(
-                    git(&dir, &["apply", &path]),
-                    "{patch} checked and did not apply"
-                );
-            } else {
-                assert!(
-                    git(&dir, &["apply", "--check", "-R", &path]),
-                    "{patch} neither applies to the tree nor is folded into it; regenerate it \
-                     against the tree, or drop it once its text is in"
-                );
-            }
+            assert!(
+                git(&dir, &["apply", "--check", &path]),
+                "{patch} does not apply on the tree with the patches before it, held in the \
+                 tree or not; regenerate it against the tree it follows"
+            );
+            assert!(git(&dir, &["apply", &path]), "applying {patch}");
         }
         let overlay = touched
             .into_iter()
-            .map(|file| {
-                let text = std::fs::read_to_string(dir.join(&file)).unwrap();
-                (file, text)
+            // A file a landed patch created is gone once that patch is unwound.
+            .filter_map(|file| {
+                let text = std::fs::read_to_string(dir.join(&file)).ok()?;
+                Some((file, text))
             })
             .collect();
         let _ = std::fs::remove_dir_all(&dir);

@@ -1,0 +1,170 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 174466d..1598ca2 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1568,33 +1568,7 @@ const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
+      ladder anyway. The entries end when a broker is deployed and the owner \
+      names the resolver and the two figures.";
+ 
+-/// The Source Manifest Registry's Spanner database (R12-DATA-8014).
+-const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset because \
+-     the registry needs a Spanner database and no environment has one: \
+-     `enable_spanner` is false everywhere (decision 33.121 accepts the design \
+-     only, with the flip waiting on a measured ledger load from a deployed \
+-     qip-ledgerd and the owner's ceiling), so there is no project, instance \
+-     or database to name. Unset, the deep brain keeps accepted manifests in \
+-     its bounded queue alone, as before; a half-named database stops the \
+-     process rather than reading as off. Set all three in the same change \
+-     that flips `enable_spanner`, and delete these entries with it.";
+-
+ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+-    (
+-        "qip-deepbrain",
+-        "QIP_MANIFEST_SPANNER_INSTANCE",
+-        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+-    (
+-        "qip-deepbrain",
+-        "QIP_MANIFEST_SPANNER_DATABASE",
+-        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+-    (
+-        "qip-deepbrain",
+-        "QIP_MANIFEST_SPANNER_PROJECT",
+-        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+     (
+         "qip-edge-node",
+         "QIP_FABRIC_SRV_RESOLVER",
+diff --git a/backend/crates/tests/qip-acceptance/tests/registry_database.rs b/backend/crates/tests/qip-acceptance/tests/registry_database.rs
+new file mode 100644
+index 0000000..39af94c
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/registry_database.rs
+@@ -0,0 +1,43 @@
++//! The Source Manifest Registry's database wiring (R12-DATA-8014, lane B133).
++//!
++//! Three spellings must agree or the first manifest fails at the deployed
++//! instance rather than at plan: the table the library defaults to, the DDL
++//! `modules/data` creates, and the instance and database the catalogue hands
++//! the deep brain. The DDL's columns are the ones `SpannerKv` reads and writes.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_storage::gcp::manifest_registry::DEFAULT_TABLE;
++use qip_storage::gcp::spanner::KV_TABLE_DDL;
++use std::path::PathBuf;
++
++fn read(relative: &str) -> String {
++    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../..");
++    std::fs::read_to_string(root.join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
++}
++
++/// Mutations: rename the table in the DDL (first assertion), change a column
++/// (second), change the instance spelling in the catalogue (third).
++#[test]
++fn the_registry_table_ddl_the_library_default_and_the_catalogue_names_agree() {
++    let data = read("infrastructure/terraform/modules/data/main.tf");
++    let catalogue = read("infrastructure/terraform/catalogue.tf");
++    let expected = KV_TABLE_DDL.replace("ledger_kv", DEFAULT_TABLE);
++    assert!(
++        data.contains(&format!("\"{expected}\"")),
++        "modules/data does not create `{DEFAULT_TABLE}` with the shape SpannerKv reads and writes: {expected}"
++    );
++    assert!(
++        KV_TABLE_DDL.contains("(k STRING(MAX) NOT NULL, v STRING(MAX) NOT NULL)"),
++        "premise: the shape"
++    );
++    assert!(
++        data.contains("prefix = \"qip-${var.environment}\""),
++        "premise: the module's prefix"
++    );
++    assert!(data.contains("name         = \"${local.prefix}-global\""));
++    assert!(data.contains("name     = \"positions\""));
++    assert!(catalogue.contains("instance = \"qip-${var.environment}-global\""));
++    assert!(catalogue.contains("database = \"positions\""));
++    assert!(catalogue.contains("manifest_registry = var.enable_spanner ? {"));
++    assert!(catalogue.contains("QIP_MANIFEST_SPANNER_INSTANCE = local.manifest_registry.instance"));
++}
+diff --git a/docs/ops/runbooks/environment-variables.md b/docs/ops/runbooks/environment-variables.md
+index 8af92e0..aadeebe 100644
+--- a/docs/ops/runbooks/environment-variables.md
++++ b/docs/ops/runbooks/environment-variables.md
+@@ -30,6 +30,7 @@ it is applied, and no runbook asks for a hand edit on a running service.
+ | `QIP_QUANTUM_INSPIRED` | Whether the quantum-inspired rung of the compute router is enabled. Unset leaves it off. |
+ | `QIP_DESK_RISK_TOLERANCE` | The desk mandate's risk tolerance (ADR 0405), a decimal fraction from 0 to 1 from `var.desk_risk_tolerance`, set on `qip-api`, `qip-fastbrain` and `qip-deepbrain` only when the environment states one. Every maximum in the operator's limit set is in force at this fraction of its ceiling; every minimum stays where the operator put it. It can only narrow. Unset is a tolerance of one, the limits exactly as written. A value outside the range is refused at plan time and stops the binary at start-up; it is never clamped. dev states `1` (owner decision 33). |
+ | `QIP_BIGQUERY_PROJECT`, `QIP_BIGQUERY_DATASET` | The deep brain's research-warehouse target (ADR 0240): the project the load jobs are billed to and the dataset `resolved_outcomes` lives in. Set only when `enable_bigquery` and `enable_cloud_storage` are both true (`local.deepbrain_warehouse`), which is no environment today; unset, the warehouse is off and the banner says so. Half a target stops the process. |
++| `QIP_MANIFEST_SPANNER_PROJECT`, `QIP_MANIFEST_SPANNER_INSTANCE`, `QIP_MANIFEST_SPANNER_DATABASE` | The deep brain's Source Manifest Registry (R12-DATA-8014): the Spanner project, instance and database every accepted connector manifest is registered in, in a table of its own (`source_manifest_kv`, the library's default; `QIP_MANIFEST_SPANNER_TABLE` overrides it for a second registry and is not set by any deployment). Set only where `enable_spanner` is true (`local.manifest_registry`), the ledger's instance and `positions` database; unset, the registry is off and accepted manifests live in the bounded queue alone. All three or none: a half-named database stops the process, because a registry that quietly falls back to the queue is the loss it exists to close. The endpoint and credential are the `QIP_GCP_*` pair the warehouse already uses. |
+ | `QIP_BIGQUERY_STAGING_BUCKET` | The bucket the deep brain stages each batch of resolved outcomes in, under `warehouse-staging/`, before loading it: the regional segment bucket, which shares the dataset's region and expires the prefix at seven days. Set with the two above; a requested warehouse without it stops the process, because there is no streaming fallback. |
+ | `QIP_BIGQUERY_LOCATION` | The research dataset's location (`var.region`). Every load job is sent with it and its state read in it; BigQuery cannot find a regional job without it, so a requested warehouse without it stops the process. |
+ | `QIP_DEEPBRAIN_BREADTH_PLAN_PATH` | Deep brain only. Path of the mounted committed breadth plan, set only where the tfvars name `deepbrain_breadth_plan_file` (dev: `data/breadth/dev-commerce-paper.json`, commerce-only paper research). Mounted under its own content-hash directory (ADR 0245), so it never moves the universe's path. Unset, no breadth hook runs; a plan that cannot be read, parsed or honoured stops the process with exit 78. |
+diff --git a/infrastructure/terraform/catalogue.tf b/infrastructure/terraform/catalogue.tf
+index 4bb1bc5..7497958 100644
+--- a/infrastructure/terraform/catalogue.tf
++++ b/infrastructure/terraform/catalogue.tf
+@@ -93,6 +93,20 @@ locals {
+   # service account on the dataset). Nothing probes them at start-up, so a
+   # drift would fail the first upload or load rather than the start;
+   # `infrastructure.rs` holds the two spellings equal.
++  # The Source Manifest Registry's database (R12-DATA-8014): the ledger
++  # instance and `positions` database `modules/data` creates under
++  # `enable_spanner`. Computed as that module computes them
++  # (`${local.prefix}-global`, `positions`), because reading its outputs here
++  # would be a cycle, as for the warehouse below; `registry_database.rs` in
++  # qip-acceptance holds the spellings equal. The table is the library's
++  # default, `source_manifest_kv`, which the same module's DDL creates. Null
++  # where Spanner is off.
++  manifest_registry = var.enable_spanner ? {
++    project  = var.project_id
++    instance = "qip-${var.environment}-global"
++    database = "positions"
++  } : null
++
+   deepbrain_warehouse = var.enable_bigquery && var.enable_cloud_storage ? {
+     project        = var.project_id
+     dataset        = replace("qip-${var.environment}_research", "-", "_")
+@@ -716,6 +730,13 @@ locals {
+         # regional segment bucket and batch-loaded into the research dataset,
+         # only where `local.deepbrain_warehouse` names a target (both storage
+         # switches on, which is no environment today).
++        local.manifest_registry == null ? {} : {
++          QIP_MANIFEST_SPANNER_PROJECT  = local.manifest_registry.project
++          QIP_MANIFEST_SPANNER_INSTANCE = local.manifest_registry.instance
++          QIP_MANIFEST_SPANNER_DATABASE = local.manifest_registry.database
++          QIP_GCP_ENDPOINT              = local.gcp_endpoint
++          QIP_GCP_METADATA_SERVER       = "1"
++        },
+         local.deepbrain_warehouse == null ? {} : {
+           QIP_BIGQUERY_PROJECT        = local.deepbrain_warehouse.project
+           QIP_BIGQUERY_DATASET        = local.deepbrain_warehouse.dataset
+diff --git a/infrastructure/terraform/modules/data/main.tf b/infrastructure/terraform/modules/data/main.tf
+index 7802d87..590c904 100644
+--- a/infrastructure/terraform/modules/data/main.tf
++++ b/infrastructure/terraform/modules/data/main.tf
+@@ -787,6 +787,13 @@ resource "google_spanner_database" "positions" {
+     # Scheduled backups are `google_spanner_backup_schedule.positions` below,
+     # behind `spanner_backup_schedule` (owner decision 33.173).
+     "ALTER DATABASE `positions` SET OPTIONS (version_retention_period = '${local.spanner_version_retention}')",
++    # The Source Manifest Registry's table (R12-DATA-8014): the two-column
++    # key-value shape qip-storage's SpannerKv reads and writes
++    # (`KV_TABLE_DDL`, with this table's name), one row per original keyed by
++    # its canonical URI. A table of its own, not the ledger's, so a scan of
++    # the registry's prefix never reads a ledger row and a ledger writer's
++    # fence never covers a manifest.
++    "CREATE TABLE source_manifest_kv (k STRING(MAX) NOT NULL, v STRING(MAX) NOT NULL) PRIMARY KEY (k)",
+   ]
+ 
+   encryption_config {
+diff --git a/infrastructure/terraform/modules/data/tests/spanner_placement.tftest.hcl b/infrastructure/terraform/modules/data/tests/spanner_placement.tftest.hcl
+index ed8c569..3747533 100644
+--- a/infrastructure/terraform/modules/data/tests/spanner_placement.tftest.hcl
++++ b/infrastructure/terraform/modules/data/tests/spanner_placement.tftest.hcl
+@@ -145,7 +145,7 @@ run "the_ledger_database_plans_a_version_retention_period_as_its_own_statement"
+   }
+ 
+   assert {
+-    condition     = length(google_spanner_database.positions[0].ddl) == 2
+-    error_message = "the ledger DDL is not two separate statements (leader, retention); the retention was folded into the pinned leader statement or another was added."
++    condition     = length(google_spanner_database.positions[0].ddl) == 3
++    error_message = "the database DDL is not three separate statements (leader, retention, the source manifest registry's table); the retention was folded into the pinned leader statement or another was added."
+   }
+ }
