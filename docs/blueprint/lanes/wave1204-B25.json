@@ -455,6 +455,25 @@
       "fmt FMT=0",
       "clippy -D warnings CLIPPY=0",
       "cargo test -p qip-kernel -p qip-api --no-fail-fast EXIT=0"
-    ]
+    ],
+    "additions_r98": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY (decisions 33.444, 33.450)",
+        "evidence": "terraform_contract.rs: catalogue read outside the brains' entries (locals and api entry included), every platform.observe*/observe_into-class call in qip-api non-test code scanned by word-boundary on code-only text, the one allowed site routes.rs observe_fresh after feed.sense( with a self-test, scanner self-tests for planted observe_fresh / observe_with_lineage / state.platform.observe / multi-line platform\\n.observe and comment/string/pulse.observe non-matches. Mutations (each restored, cmp): locals plant, api-entry plant, platform.observe plant fail the real test; dropping observe_with_lineage, the receiver check, the feed guard, the brains blanking, the test-module cut each fail a self-test."
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against 33.441",
+        "evidence": "grant_distribution_posture.rs no longer skips catalogue.tf: it reads it outside the brains' entries by marker with assignment_of; self-test with a planted locals api_feed_env merged into api fails the scan. Adjacent mutation recorded: a locals price input merged into api failed with the new scan and PASSED with the old skip restored; blanking nothing (brains read) fails two tests."
+      },
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY for the test-lens items; the 33.451 posture journal and the kernel test, the platform.rs comment fixes and the short/hedged-book extension are HELD (kernel, 33.457)",
+        "evidence": "api_boundary on a tree with patches 1 to 6: 3 failures (funding route, 4 mutators, 3 mutable handoffs); with new patch 7: 10 passed, and removing any of set_joint_tail_reserve_applied, fund_user_as, attest or the funding route fails its own test. joint_tail_reserve_roots.rs: last-binding check (a rebinding built from the previous platform is the same value) and attribute-above refusal, tests a_second_binding_of_platform_after_the_call_is_refused and a_cfg_attribute_on_the_call_is_refused. Mutations each fail: last->first binding, attribute check, destructured branch, &mut exclusion, (false); arm, uses_a_platform, derived-rebinding allowance.",
+        "gates": [
+          "patched scratch tree: joint_tail_reserve_roots 13 passed, api_boundary 10 passed",
+          "git apply --check clean in order 1 to 7"
+        ]
+      }
+    },
+    "held_kernel_work": "Local, unpushed, per 33.457: R12-RISK-4096 gate, 114 fixtures and quote_gate.rs (commit ddaf5f829 on wave1204-B25 locally); R12-EXEC-1169 slice 3 (uncommitted); patch for the qip-api main.rs fixture. Branch kernel-hold-4096-1169 not created; files are in the main working tree."
   }
 }

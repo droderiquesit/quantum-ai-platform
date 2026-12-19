@@ -1887,3 +1887,30 @@ created product in the catalogue universe, because an order on an instrument
 outside the universe is refused as malformed before any fill exists. Slice 2
 (the broker consuming a created product's resting depth) is still unbuilt, so a
 fill's quantity is the simulated venue's own, not the book's.
+
+## wave1204-B25 round 5, reader r98: 4112 scanner, 4114 catalogue scan, 4116 guards
+
+Patch order is now 1 to 6 as before, then
+`wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch` as patch 7,
+`git apply --check` clean in that order on a fresh worktree. Patch 4
+(`...joint-tail-reserve-roots-apps.patch`) was regenerated: its guard now
+judges the call against the **last** binding of `platform` that is not built
+from the previous one (the root wraps the served platform as
+`Arc::new(Mutex::new(platform))`, which is the same value), and refuses an
+attribute directly above the call.
+
+The api_boundary patch (a protected guard suite, so a patch) is the finding
+behind r98's "reconcile patch 4 with api_boundary": with patches 1 to 6
+applied, `api_boundary` failed three tests, and not only on the setter. The
+funding route, `fund_user_as`, `record_operator_nonce_spent`, `declare_treasury`,
+`set_joint_tail_reserve_applied`, `apply_treasury_declaration(_from)` and
+`attest` were all unreviewed there. Patch 7 reviews each with its reason and
+names the typed intent it raises; 10 tests pass on the patched tree, and
+dropping any one entry fails its own test.
+
+R12-RISK-4112, R12-RISK-4114: the dormancy of qip-api's grant arm is held by
+`qip_acceptance::price_inputs` (catalogue read outside the brains' entries by
+marker, `locals` included; every call that observes records into
+`platform` in qip-api sources, with the one feed route allowed by file, method
+and the `feed.sense(` that precedes it). Adding a price input to a `locals`
+map merged into the api entry now fails; before, it passed.
