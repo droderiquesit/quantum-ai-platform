@@ -7240,11 +7240,21 @@ fn scan_includes(text: &str) -> IncludeScan {
                     i += 1;
                 }
             } else if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                // Block comments nest in Rust: `/* /* */ include_str!("x") */` is
+                // all comment, and the first `*/` closes only the inner one.
                 i += 2;
-                while i + 1 < b.len() && !(b[i] == '*' && b[i + 1] == '/') {
-                    i += 1;
+                let mut depth = 1usize;
+                while i < b.len() && depth > 0 {
+                    if i + 1 < b.len() && b[i] == '/' && b[i + 1] == '*' {
+                        depth += 1;
+                        i += 2;
+                    } else if i + 1 < b.len() && b[i] == '*' && b[i + 1] == '/' {
+                        depth -= 1;
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
                 }
-                i = (i + 2).min(b.len());
             } else {
                 return i;
             }
@@ -7296,6 +7306,22 @@ fn scan_includes(text: &str) -> IncludeScan {
         }
         if b[i] == '/' && b.get(i + 1) == Some(&'*') {
             i = skip_trivia(&b, i);
+            continue;
+        }
+        // A char literal (`'"'`, `'\\''`, `b'"'`) is skipped whole, so the quote inside
+        // it does not open a string that swallows the real include after it. A
+        // lifetime (`'a`) has no closing quote one character on, and is left alone.
+        if b[i] == '\'' {
+            if b.get(i + 1) == Some(&'\\') {
+                if let Some(end) = (i + 3..(i + 10).min(b.len())).find(|&k| b[k] == '\'') {
+                    i = end + 1;
+                    continue;
+                }
+            } else if b.get(i + 2) == Some(&'\'') {
+                i += 3;
+                continue;
+            }
+            i += 1;
             continue;
         }
         // String contents (a raw string is a literal at an `r` that is not part of a word).
@@ -7474,6 +7500,17 @@ fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
         !build_stage_copies(&dockerfile).is_empty(),
         "premise: the build stage's COPY lines were parsed"
     );
+    // A scan that finds nothing passes any tree, so the real one must find the
+    // includes that are there (qip-events embeds its consumers lock).
+    let found = include_literals(&sources);
+    assert!(
+        found
+            .iter()
+            .any(|(file, lit)| file.ends_with("qip-events/src/retirement.rs")
+                && lit.ends_with("consumers.lock.json")),
+        "premise: the scan found no include in qip-events/src/retirement.rs among {} literals",
+        found.len()
+    );
     assert_eq!(
         uncopied_includes(&sources, &dockerfile),
         Vec::<String>::new()
@@ -7591,5 +7628,43 @@ fn a_copy_to_the_wrong_destination_is_reported() {
     assert!(
         findings[0].contains("/data/datasets/universe.json"),
         "{findings:?}"
+    );
+}
+
+#[test]
+fn the_include_scan_survives_a_quote_char_literal_and_a_nested_comment() {
+    let up = "../../../../../data/x.json";
+    // A quote char literal must not open a string that swallows the include.
+    for (name, src) in [
+        (
+            "a quote char",
+            format!("let q = '\"'; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "a byte quote char",
+            format!("let q = b'\"'; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "an escaped quote char",
+            format!("let q = '\\''; const A: &str = include_str!(\"{up}\");"),
+        ),
+        (
+            "a lifetime",
+            format!("fn f<'a>(x: &'a str) {{}} const A: &str = include_str!(\"{up}\");"),
+        ),
+    ] {
+        let found = scan_includes(&src);
+        assert_eq!(
+            found.literals,
+            vec![up.to_string()],
+            "{name}: include not found in {src}"
+        );
+    }
+    // The first `*/` closes only the inner comment; the include after the outer one is real.
+    let nested = "/* /* */ include_str!(\"x\") */ include_str!(\"y\")";
+    assert_eq!(
+        scan_includes(nested).literals,
+        vec!["y".to_string()],
+        "{nested}"
     );
 }
