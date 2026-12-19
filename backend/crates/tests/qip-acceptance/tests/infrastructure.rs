@@ -19278,35 +19278,32 @@ fn the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their
         vec!["qip-build-provenance", "qip-build-sbom"],
         "premise: the two note ids were read from the Terraform"
     );
-    for (id, kind, detail) in [
-        (ids[0], "BUILD", "\"build\":{\"builderVersion\""),
-        (ids[1], "SBOM_REFERENCE", "\"sbomReference\":{\"format\""),
-    ] {
+    for (id, kind) in [(ids[0], "BUILD"), (ids[1], "SBOM_REFERENCE")] {
         assert!(
             runbook.contains(&format!("| `{id}` | `{kind}` |")),
             "the runbook's table does not give {id} the kind {kind}"
         );
-        let create = runbook
-            .lines()
-            .position(|l| l.contains(&format!("notes?noteId={id}\"")))
-            .unwrap_or_else(|| panic!("the runbook has no create call for {id}"));
-        let body = runbook
-            .lines()
-            .nth(create + 1)
-            .expect("the create call has a body line");
+        // The bodies and the kind check are the committed note files and the
+        // script, held by `provenance_notes.rs`; the runbook must send a
+        // person to them and not carry a second copy that could drift.
         assert!(
-            body.trim_start().starts_with("-d '") && body.contains(detail),
-            "the body that creates {id} lacks {detail}, so it would not be a {kind} note: {body}"
-        );
-        assert!(
-            !body.contains("\"kind\""),
-            "the body that creates {id} names a kind, which is output only: {body}"
-        );
-        assert!(
-            runbook.contains(&format!("/notes/{id}\" | jq")),
-            "the runbook does not read {id} back to check its kind"
+            runbook.contains(&format!("{id}.json`")),
+            "the runbook does not name the committed note file for {id}"
         );
     }
+    assert!(
+        runbook.contains("scripts/create-provenance-notes.sh <the build project's id>"),
+        "the runbook does not tell a person to run the committed script"
+    );
+    assert!(
+        runbook.contains("google_container_analysis_note")
+            && runbook.contains("attestation authority"),
+        "the runbook no longer says why Terraform does not own the notes"
+    );
+    assert!(
+        !runbook.contains("-X POST") && !runbook.contains("curl "),
+        "the runbook carries a raw REST call that the committed script already makes"
+    );
     let section: Vec<&str> = runbook
         .lines()
         .skip_while(|l| !l.starts_with("## Where this sits in the release"))
