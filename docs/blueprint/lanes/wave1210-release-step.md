@@ -2422,6 +2422,31 @@ the plane is told that move's amount. The release acts for the floor are
 unchanged and are not written here: the root variable and the tfvars line that
 carry `QIP_TREASURY_RESERVE_FLOOR` are a person's.
 
+## wave1204-B25 round 5: R12-RISK-4096 quote gate, R12-EXEC-1169 slice 3
+
+R12-RISK-4096 (decision 33.360): the platform refuses an order on an instrument
+whose market snapshot holds no price, journaled under the quote-availability
+control; a trade, a quote or a bar close admits it, and an order admitted on a
+bar close alone is a finding in the log. The library change and its 114
+fixtures are in the tree. One fixture sits in apps source, which no agent edits:
+`wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch` seeds the observed
+close in the qip-api main.rs test that admits the first order into the committed
+catalogue. It applies as patch 7, after the six listed under R12-RISK-4112
+as patch 8, after the api_boundary patch (order 1 to 8, `git apply --check` clean in that order on a fresh worktree). A deployed qip-api that
+holds no price input refuses every order it is asked to place, which is the
+posture decision 33.441 already accepts for grants.
+
+R12-EXEC-1169, slice 3 of R12-EXEC-5080: the library halves are another
+lane's and are merged (`MarketFactory::route_fills` and the simulated venue
+consuming the depth a fill takes); the kernel's call into `route_fills`, from
+the one submission path every order passes, is this lane's and is proven in
+`breadth.rs` (a buy debits the inventory once, the venue's resting depth equals
+the inventory left, a sale debits nothing). It fires in no deployment until a
+person does two things the owner has kept off: commit a breadth plan whose
+factory section creates a market (dev's `market_factory` stays null), and list
+the created product in the catalogue universe, because an order on an
+instrument outside the universe is refused as malformed before any fill exists.
+
 ## wave1204-B25 round 5, reader r98: 4112 scanner, 4114 catalogue scan, 4116 guards
 
 Patch order is now 1 to 6 as before, then

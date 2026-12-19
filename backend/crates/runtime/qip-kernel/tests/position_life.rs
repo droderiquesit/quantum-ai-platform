@@ -60,6 +60,9 @@ fn platform() -> Result<Platform> {
         universe,
         LimitSet::conservative_default(),
     )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     warm_up(&mut platform);
     Ok(platform)
 }

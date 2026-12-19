@@ -81,7 +81,11 @@ fn platform() -> Result<Platform> {
         Limit::new("max-leverage", LimitKind::MaxLeverage { limit: 2.0 })
             .with_rationale("gross exposure is capped at twice equity"),
     );
-    Platform::new(config, context, Telemetry::silent(), universe, limits)
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// A platform that has traded, and the counterparty it traded through.

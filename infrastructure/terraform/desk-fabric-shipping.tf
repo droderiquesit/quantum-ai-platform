@@ -1,0 +1,78 @@
+# The desk's fills and operations shipped to the event fabric by the two
+# central services that run a `DeskShipper` (R12-LEDGER-5018, decisions 33.472,
+# 33.473, 33.475, 33.476), behind one switch that is off everywhere.
+#
+# Who ships: qip-fastbrain (trust zone `intelligence`) and qip-deepbrain
+# (`cognition`) and no other service, because `modules/trust-zones` sanctions a
+# `publish` path to `control-fabric` from those two zones only. qip-api keeps
+# its NOT SHIPPED start-up line.
+#
+# How: the pattern decision 33.315 gave qip-api to reach the ledger. Each
+# shipping service is a CA Service requester (security.tf), reaches the broker
+# over workload TLS, and is admitted by its certificate: no bearer token is
+# issued. The network hop is the Direct VPC egress the manifests already
+# declare; nothing here changes it. The stream catalogue the shipper checks its
+# produce grant against reaches the container as a configuration file, mounted
+# by the manifest's config-files secret volume, named by
+# QIP_DESK_SHIP_CATALOGUE; the shipper refuses to start without it
+# (decision 33.449).
+#
+# Off, none of it renders, no service is a requester, and the shippers print
+# NOT SHIPPED, which is the honest state of a deployment with no broker.
+
+variable "desk_ships_to_fabric" {
+  description = <<-EOT
+    Whether qip-fastbrain and qip-deepbrain ship the desk's records to the
+    event-fabric broker over workload TLS. Off by default and in every
+    environment. On requires a declared broker and the CA Service pool, both
+    refused at plan when absent.
+  EOT
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.desk_ships_to_fabric || (var.event_fabric_broker != null && var.certificate_authority != null)
+    error_message = "desk_ships_to_fabric is true with no event_fabric_broker or no CA Service pool declared; the desk shippers would be pointed at a broker that does not exist, or would hold no certificate to present. Declare both, or leave desk_ships_to_fabric false."
+  }
+}
+
+locals {
+  # The services that run a DeskShipper, and only those. Written once: the
+  # requester set (security.tf), the broker's admitted peers (fabric.tf) and
+  # the catalogue's environment below all read it, so the three cannot name
+  # different services.
+  desk_shippers = var.desk_ships_to_fabric ? ["fastbrain", "deepbrain"] : []
+
+  # What a shipping service is told. The broker's address is the one the
+  # ledger's own consumer is given (`ledger_fabric_url`), so the two cannot
+  # disagree about where the broker is. QIP_DESK_SHIP_CATALOGUE is not written
+  # here: the config file below names it through its `env_file_variable`.
+  desk_ship_env = var.desk_ships_to_fabric ? {
+    QIP_FABRIC_URL               = local.ledger_fabric_url
+    QIP_TLS_MODE                 = "cas"
+    QIP_CAS_CA_POOL              = local.cas_runtime.ca_pool
+    QIP_CAS_CERTIFICATE_TEMPLATE = local.cas_runtime.template
+    QIP_CAS_LIFETIME_SECS        = tostring(local.cas_runtime.lifetime_secs)
+  } : {}
+
+  # The committed catalogue the broker is handed, as the shipper's one fabric
+  # configuration file (the desk-operations patch swaps it for the merged one
+  # the broker is handed when that flag is on), plus the
+  # pool's CA certificates it verifies the broker against. Both are bytes the
+  # reviewed commit holds or the applied pool yields; the hash directory the
+  # manifest names is filled at release.
+  desk_ship_config_files = var.desk_ships_to_fabric ? {
+    desk-ship-catalogue = {
+      content           = file("${path.module}/../event-fabric/streams.local.json")
+      file_name         = "desk-ship-streams.json"
+      content_type      = "application/json"
+      env_file_variable = "QIP_DESK_SHIP_CATALOGUE"
+    }
+    fabric-trust-roots = {
+      content           = local.cas_runtime.trust_roots
+      file_name         = "tls-trust-roots.pem"
+      content_type      = "application/x-pem-file"
+      env_file_variable = "QIP_TLS_TRUST_ROOTS_PATH"
+    }
+  } : {}
+}

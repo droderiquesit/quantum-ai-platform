@@ -21,7 +21,13 @@
   },
   "grants": [
     {
-      "identity": "desk-operations",
+      "identity": "desk-operations-fastbrain",
+      "stream": "desk-operations.local",
+      "permission": "produce",
+      "key_scope": "own_key"
+    },
+    {
+      "identity": "desk-operations-deepbrain",
       "stream": "desk-operations.local",
       "permission": "produce",
       "key_scope": "own_key"

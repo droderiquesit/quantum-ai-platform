@@ -574,6 +574,22 @@ impl FactoryStage {
         self.factory.review(&self.permissions, marks, venue, now)
     }
 
+    /// Route the fills an accepted order made on `product` to the Market
+    /// Factory that created it (R12-EXEC-5080 slice 3): the kernel's call into
+    /// `MarketFactory::route_fills`, which settles each fill once, debits only
+    /// what a buy took from the ask side, and reads the venue's resting depth
+    /// back against the inventory left.
+    pub fn route_fills(
+        &mut self,
+        product: &str,
+        side: qip_execution_engine::order::Side,
+        fills: &[qip_execution_engine::order::Fill],
+        venue: &mut dyn ListingVenue,
+        now: Timestamp,
+    ) -> Result<qip_execution_engine::market_creation::Routed> {
+        self.factory.route_fills(product, side, fills, venue, now)
+    }
+
     /// Every step taken since the last drain.
     pub fn drain(&mut self) -> Vec<MarketFactoryRecorded> {
         self.factory

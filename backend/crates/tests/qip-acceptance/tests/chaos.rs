@@ -233,7 +233,11 @@ fn platform() -> Result<Platform> {
     let config = PlatformConfig::default();
     let clock = Arc::new(ManualClock::new(start()));
     let context = Context::new(clock, config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// A two-sided book, built from messages because there is no setter that
