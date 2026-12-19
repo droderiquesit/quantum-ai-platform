@@ -1076,31 +1076,27 @@ locals {
     { for instance in module.ledgerd[*].instance_self_link : "ledger" => instance },
   )
 
-  # Decision 33.150: the node and API paths are sourced by a reserved probe
-  # address and its network (connectivity-probes.tf), the same two paths each
-  # machine gets: the one its zone's rules state and the one they forbid.
-  connectivity_probe_tests = merge(
-    {
-      for name, source in local.connectivity_probe_sources : "${name}-to-google-apis" => {
-        source_ip      = google_compute_address.connectivity_probe[name].address
-        source_network = source.network
-        destination_ip = local.connectivity_google_apis_address
-        protocol       = "TCP"
-        port           = 443
-        expect         = "reachable"
-      }
-    },
-    {
-      for name, source in local.connectivity_probe_sources : "${name}-to-internet" => {
-        source_ip      = google_compute_address.connectivity_probe[name].address
-        source_network = source.network
-        destination_ip = local.connectivity_forbidden_destination
-        protocol       = "TCP"
-        port           = 443
-        expect         = "unreachable"
-      }
-    },
-  )
+  # Decisions 33.150 and 33.452: the node and API paths are sourced by a
+  # reserved probe address and its network (connectivity-probes.tf), and they
+  # are ADVISORY and REACHABLE-ONLY. A bare address in a subnet is not what the
+  # zone's firewall rules govern (they apply by network tag, and a Cloud Run
+  # revision is not a tagged instance), so an UNREACHABLE answer from one would
+  # be true whatever the rules said. Until a source the rules do govern exists,
+  # a tagged instance or a revision on Direct VPC egress, which the provider can
+  # name only by a revision uri nobody can commit, the probes assert what must
+  # work and claim nothing about what must not. The forbidden paths are the
+  # machines' own, below.
+  connectivity_probe_tests = {
+    for name, source in local.connectivity_probe_sources : "${name}-to-google-apis" => {
+      source_ip      = google_compute_address.connectivity_probe[name].address
+      source_network = source.network
+      destination_ip = local.connectivity_google_apis_address
+      protocol       = "TCP"
+      port           = 443
+      expect         = "reachable"
+      evidence       = "advisory"
+    }
+  }
 
   connectivity_tests = merge(
     local.connectivity_probe_tests,

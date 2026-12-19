@@ -2107,6 +2107,10 @@ applied, nothing here is deployed, and the order below is the safe one.
    `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
    `connectivity_probes_enabled = true`), then the owner's `infra.yml plan` for
    dev, recorded on the row (33.149).
+   Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
+   reads every labelled connectivity test back against its own analysis. The
+   API and node probes are advisory and reachable-only (decision 33.452): no
+   forbidden path is claimed from an address no firewall tag governs.
 5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**
    `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
    supersedes `l6-ncc-hubs-parked.patch` (apply one, never both). Apply only

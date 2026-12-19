@@ -378,6 +378,40 @@
      "root terraform test on the working tree: Success! 182 passed, 0 failed; on a clean worktree of HEAD with the NCC patch applied: Success! 187 passed, 0 failed"
     ],
     "paper_layers": "Untouched. Protected paths only through patch files. Nothing applied, planned against a project or deployed. Stayed out of the build-pool files, envoy.yaml, egress.rs, gitops, qip-edge, qip-kernel and ledgerd."
+   },
+   "round_10": {
+    "row": "R12-GCP-10060, reader r98 (callers lens REFUTED on a37426b76)",
+    "claim": "STILL-PARTIAL until the readers regrade; the row is DEPLOY-READY on release acts only if the advisory design is accepted. Decision 33.452 (cited in the patch header, which no longer cites 33.148).",
+    "finding_accepted": "The forbidden-path probe was sourced from a reserved address, which the zone's tag-based egress rules do not govern: UNREACHABLE from it would have been true whatever the rules said, and the test would have read as the rules holding. That is right and the earlier design was wrong.",
+    "design": {
+     "decision": "Drop the forbidden-path claim from every probe-sourced test, and label the probes ADVISORY and reachable-only.",
+     "why_not_a_revision": "The provider (google 6.50.0 in the module's lock; the schema was read from it) does have source.cloud_run_revision, but it takes a revision uri that exists only after a deploy and changes with every one, so it cannot be committed. A tagged instance standing in for a workload would be a machine this configuration does not create for the API. Neither is available without inventing a resource, so the claim is dropped rather than approximated.",
+     "module": "connectivity-tests: a per-test `evidence` field (governed by default, or advisory), written to the test's labels. An advisory test expecting unreachable is refused. At least one GOVERNED forbidden path is still required whenever any governed test is declared; a suite made only of advisory tests is admitted as what it is.",
+     "root": "main.tf: connectivity_probe_tests is one `<source>-to-google-apis` per probe, expect reachable, evidence advisory. The `-to-internet` probe tests are gone for the API and for the node. Forbidden paths remain only the machines' own (broker, ledger), which are tagged instances."
+    },
+    "reader_script": "scripts/post-deploy/connectivity-probes.sh (read-only: describe and list): reads qip-<env>-api-to-google-apis and requires REACHABLE; fails if qip-<env>-api-to-internet exists; then reads every test with an expect label and compares reachabilityDetails.result to it; fails on an advisory test expecting UNREACHABLE, and fails when it found nothing to read. Named in the release step.",
+    "tests": [
+     "modules/connectivity-tests: 10 runs (four new: an advisory source expecting unreachable is refused; an advisory-only suite is admitted and labelled; an advisory test is no substitute for a governed forbidden path; an unknown evidence level is refused)",
+     "root tests/connectivity-probes.tftest.hcl: 5 runs; the API run asserts the one test is advisory, reachable and sourced by its address and network, and that api-to-internet is absent; a new run holds every probe, node arm included, to reachable and advisory",
+     "post_deploy_scripts.rs: the_connectivity_probe_reader_names_the_api_test_and_compares_it_to_the_label and every_expect_label_the_module_admits_has_a_reader_that_computes_it"
+    ],
+    "mutations": [
+     "module: advisory-unreachable admitted, advisory-only suite refused, evidence label dropped, evidence list unchecked: each fails a run (the last one only after I fixed a test that passed for the wrong reason: the unknown-evidence run was refused by the 'no governed forbidden path' rule, not by its evidence value, so it gained a governed forbidden path beside it)",
+     "module, an equivalent mutant: dropping `&& evidence == governed` from the forbidden-path count changes nothing observable, because the sibling validation already refuses advisory with unreachable; kept as defence, named here",
+     "root: probe expect flipped to unreachable and probe evidence set to governed: each is refused at plan by the module's own validation (a refusal by the rule, not the assertion); the forbidden probe restored: fails the API run",
+     "reader and acceptance: expected value flipped, absence check deleted, a write verb added, a mapping flipped, the label filter fixed, 'found nothing' passing, the advisory-unreachable refusal removed, the release-step mention removed, the reader removed: each fails the named test"
+    ],
+    "node_arm": "Recorded, not fixed: dev declares newyork-1 with execution_nodes_enabled false, so dev yields only the API probe and the node arm exists on no committed configuration. It is tested against the harness's copy of that declaration, as before.",
+    "patch_header": "wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch now cites 33.150 and 33.452, says the probes are advisory and that dev yields one probe, and its tfvars comment no longer claims a forbidden path.",
+    "not_proven": "No plan against a project; Google's analysis of an address-sourced test is unobserved, and so the reader has never run. The reader's `list` filter syntax (name~/.../, labels.expect:*) is written from gcloud's filter grammar and was not run against a project.",
+    "gates": [
+     "cargo fmt --all --check clean",
+     "clippy -p qip-acceptance --all-targets -D warnings clean",
+     "post_deploy_scripts 15, release_step_patches 72, infrastructure 200, gcp_placement 9, terraform_contract 15, region_collectors 2, fabric_segment_writer 2, all 0 failed",
+     "terraform fmt -check clean, validate valid; modules/connectivity-tests 10/0",
+     "root terraform test on the working tree: Success! 183 passed, 0 failed"
+    ],
+    "paper_layers": "Untouched. No protected path edited except through patch files. Nothing applied, planned against a project or deployed."
    }
   }
  ],
