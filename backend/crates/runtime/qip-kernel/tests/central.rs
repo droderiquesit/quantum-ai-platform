@@ -8143,6 +8143,68 @@ fn issue_through_the_platform(
     Ok((envelope.gross_limit(), entry))
 }
 
+/// Decision 33.424 (R12-RISK-4112): a grant's forecast disagreement is the
+/// widest spread over propositions about the instruments *its cell* may trade.
+/// One platform each, one cell trading AAA; the baseline has every proposition
+/// agreeing.
+///
+/// - disagreement on AAA, which the cell trades, narrows the grant by exactly
+///   the complement of the spread;
+/// - total disagreement only on BBB, which another cell trades, leaves it
+///   equal to the baseline;
+/// - AAA with no proposition at all is unmeasured, and unmeasured is never
+///   calm (33.385): the grant is withheld, not issued at the baseline.
+///
+/// Mutations, each restored: the scoping put back to every proposition (the
+/// BBB case narrows); a missing proposition read as calm (the unmeasured
+/// case issues).
+#[test]
+fn a_grant_is_narrowed_by_the_disagreement_on_its_own_cells_instruments_and_only_those()
+-> Result<()> {
+    let id = strategy();
+    let spreads = |aaa: Option<Decimal>, bbb: Decimal| {
+        let mut map = std::collections::BTreeMap::new();
+        if let Some(aaa) = aaa {
+            map.insert("AAA".to_string(), aaa);
+        }
+        map.insert("BBB".to_string(), bbb);
+        map
+    };
+    let grant = |spreads: std::collections::BTreeMap<String, Decimal>| -> Result<Decimal> {
+        let mut platform = platform_at_pilot(&id)?;
+        platform
+            .central_mut()
+            .set_cell_instruments(std::collections::BTreeMap::from([(
+                CELL.to_string(),
+                std::collections::BTreeSet::from([INSTRUMENT.to_string()]),
+            )]));
+        platform
+            .central_mut()
+            .set_instrument_spreads(Some(spreads))?;
+        issue_through_the_platform(&mut platform, &id).map(|(gross, _)| gross)
+    };
+    let baseline = grant(spreads(Some(Decimal::ZERO), Decimal::ZERO))?;
+    assert!(baseline.is_positive(), "premise: an agreed book is granted");
+
+    let half = dec!("0.5");
+    assert_eq!(
+        grant(spreads(Some(half), Decimal::ZERO))?,
+        baseline * (Decimal::ONE - half),
+        "a disagreement on the cell's own instrument did not narrow the grant by its complement"
+    );
+    assert_eq!(
+        grant(spreads(Some(Decimal::ZERO), Decimal::ONE))?,
+        baseline,
+        "a disagreement only on another cell's instrument narrowed this cell's grant"
+    );
+    let withheld = grant(spreads(None, Decimal::ZERO));
+    assert!(
+        withheld.is_err(),
+        "an instrument the cell trades with no proposition was taken as calm: {withheld:?}"
+    );
+    Ok(())
+}
+
 /// R12-RISK-4111 and 4114 through the platform: the confidence governor
 /// narrows the next capital grant a cell is signed, not only the desk's
 /// construction budget, and the issued record names the measurement that did

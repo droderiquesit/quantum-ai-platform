@@ -341,6 +341,37 @@ pub fn settle(plan: &AllocationPlan, plans: &[CapitalPlan]) -> AllocationPlan {
     settled
 }
 
+/// [`narrow_for_disagreement`] with one spread per cell instead of one for the
+/// platform (decision 33.424): each line keeps the complement of **its own
+/// cell's** spread. A cell absent from `spreads` has nothing to measure and
+/// keeps its line; a cell present with a spread outside `[0, 1]` is refused,
+/// not clamped. Never raises a line.
+pub fn narrow_for_disagreement_by_cell(
+    plan: &AllocationPlan,
+    spreads: &std::collections::BTreeMap<String, Decimal>,
+) -> Result<AllocationPlan> {
+    let mut narrowed = plan.clone();
+    for line in &mut narrowed.allocations {
+        let Some(spread) = spreads.get(&line.cell).copied() else {
+            continue;
+        };
+        check_spread(Some(spread))?;
+        if spread.is_zero() {
+            continue;
+        }
+        let lowered = line
+            .notional
+            .checked_mul(Decimal::ONE - spread)
+            .ok_or_else(|| Error::numeric("narrowing a line for forecast disagreement"))?;
+        if lowered < line.notional {
+            line.notional = lowered.max(Decimal::ZERO);
+            line.binding_constraints
+                .push(FORECAST_DISAGREEMENT.to_string());
+        }
+    }
+    Ok(narrowed)
+}
+
 /// The binding constraint a line narrowed for forecast disagreement names.
 pub const FORECAST_DISAGREEMENT: &str = "capital-society:forecast-disagreement";
 
