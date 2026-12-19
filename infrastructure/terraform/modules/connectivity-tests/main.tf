@@ -27,5 +27,5 @@ resource "google_network_management_connectivity_test" "this" {
     port       = each.value.port
   }
 
-  labels = merge(var.labels, { "expect" = each.value.expect })
+  labels = merge(var.labels, { "expect" = each.value.expect, "evidence" = each.value.evidence })
 }

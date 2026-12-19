@@ -136,3 +136,108 @@ run "a_source_address_and_its_network_are_planned_together" {
     error_message = "the source's address and network were not planned together"
   }
 }
+
+# Decision 33.452: a forbidden-path test is evidence only when its source is
+# what the rules govern. The address-sourced tests (decision 33.150) are
+# advisory: no tag governs a bare address in a subnet, so UNREACHABLE from one
+# would be true whatever the firewall said.
+run "an_advisory_source_cannot_be_expected_to_be_unreachable" {
+  command = plan
+
+  variables {
+    tests = {
+      api-to-internet = {
+        source_ip      = "10.10.0.5"
+        source_network = "projects/connectivity-tests-harness/global/networks/service"
+        destination_ip = "203.0.113.10"
+        protocol       = "TCP"
+        port           = 443
+        expect         = "unreachable"
+        evidence       = "advisory"
+      }
+    }
+  }
+
+  expect_failures = [var.tests]
+}
+
+run "a_suite_of_only_advisory_reachable_tests_is_admitted_and_labelled_as_such" {
+  command = plan
+
+  variables {
+    tests = {
+      api-to-google-apis = {
+        source_ip      = "10.10.0.5"
+        source_network = "projects/connectivity-tests-harness/global/networks/service"
+        destination_ip = "199.36.153.4"
+        protocol       = "TCP"
+        port           = 443
+        expect         = "reachable"
+        evidence       = "advisory"
+      }
+    }
+  }
+
+  assert {
+    condition     = google_network_management_connectivity_test.this["api-to-google-apis"].labels["evidence"] == "advisory"
+    error_message = "an advisory test does not carry its evidence level"
+  }
+}
+
+run "an_advisory_test_does_not_stand_in_for_the_governed_forbidden_path" {
+  command = plan
+
+  variables {
+    tests = {
+      api-to-google-apis = {
+        source_ip      = "10.10.0.5"
+        source_network = "projects/connectivity-tests-harness/global/networks/service"
+        destination_ip = "199.36.153.4"
+        protocol       = "TCP"
+        port           = 443
+        expect         = "reachable"
+        evidence       = "advisory"
+      }
+      ledger-to-google-apis = {
+        source_instance = "projects/connectivity-tests-harness/zones/us-east4-a/instances/ledger"
+        destination_ip  = "199.36.153.4"
+        protocol        = "TCP"
+        port            = 443
+        expect          = "reachable"
+      }
+    }
+  }
+
+  # A governed machine with only an intended path is still refused: the
+  # advisory test beside it is not a forbidden path of any kind.
+  expect_failures = [var.tests]
+}
+
+run "an_unknown_evidence_level_is_refused" {
+  command = plan
+
+  variables {
+    tests = {
+      api-to-google-apis = {
+        source_ip      = "10.10.0.5"
+        source_network = "projects/connectivity-tests-harness/global/networks/service"
+        destination_ip = "199.36.153.4"
+        protocol       = "TCP"
+        port           = 443
+        expect         = "reachable"
+        evidence       = "probably"
+      }
+      # A governed forbidden path beside it, so the only fault in the suite is
+      # the evidence value and nothing else refuses it.
+      ledger-to-internet = {
+        source_instance = "projects/connectivity-tests-harness/zones/us-east4-a/instances/ledger"
+        destination_ip  = "203.0.113.10"
+        protocol        = "TCP"
+        port            = 443
+        expect          = "unreachable"
+      }
+    }
+  }
+
+  expect_failures = [var.tests]
+}

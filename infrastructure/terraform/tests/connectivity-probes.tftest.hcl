@@ -1,4 +1,4 @@
-# R12-GCP-10060 (decisions 33.148 to 33.150): the node and API connectivity
+# R12-GCP-10060 (decisions 33.150 and 33.452): the node and API connectivity
 # tests are sourced by a reserved probe address and its network, not by
 # instance name. Planned against mocks, `command = plan`, no credential. The
 # preamble is execution-node-enable.tftest.hcl's, because a node needs the
@@ -116,9 +116,10 @@ run "nothing_is_probed_by_default" {
 }
 
 # The API's path: one reserved address in the application-identity zone's
-# subnet, on the service network, and the pair of tests every machine gets.
-# Mutations: source the test by instance; take the reflex network; drop the
-# zone lookup so the address lands in no subnet.
+# subnet, on the service network, and ONE advisory reachable test (decision
+# 33.452: no forbidden-path claim from an address no firewall tag governs).
+# Mutations: source the test by instance; take the reflex network; restore the
+# api-to-internet test.
 run "the_api_path_is_sourced_by_a_reserved_address_and_its_network" {
   command = plan
 
@@ -141,13 +142,20 @@ run "the_api_path_is_sourced_by_a_reserved_address_and_its_network" {
 
   assert {
     condition = (
-      contains(keys(local.connectivity_probe_tests["api-to-google-apis"]), "source_ip") && !contains(keys(local.connectivity_probe_tests["api-to-google-apis"]), "source_instance")
+      contains(keys(local.connectivity_probe_tests["api-to-google-apis"]), "source_ip")
+      && !contains(keys(local.connectivity_probe_tests["api-to-google-apis"]), "source_instance")
       && local.connectivity_probe_tests["api-to-google-apis"].source_network == "projects/node-plan-harness/global/networks/qip-dev-service"
       && local.connectivity_probe_tests["api-to-google-apis"].expect == "reachable"
-      && local.connectivity_probe_tests["api-to-internet"].source_network == "projects/node-plan-harness/global/networks/qip-dev-service"
-      && local.connectivity_probe_tests["api-to-internet"].expect == "unreachable"
+      && local.connectivity_probe_tests["api-to-google-apis"].evidence == "advisory"
     )
-    error_message = "The API's tests are not sourced by its probe address on the service network, one intended and one forbidden."
+    error_message = "The API's test is not an advisory reachable test sourced by its probe address on the service network."
+  }
+
+  # Decision 33.452, the plan-time half: the API makes no forbidden-path
+  # claim, because its source is not what the zone's tag-based rules govern.
+  assert {
+    condition     = !contains(keys(local.connectivity_probe_tests), "api-to-internet")
+    error_message = "A forbidden-path test is sourced from the API's probe address, which no firewall tag governs (decision 33.452)."
   }
 }
 
@@ -184,10 +192,9 @@ run "a_provisioned_node_is_probed_from_its_own_subnet_on_the_reflex_network" {
     condition = (
       contains(keys(local.connectivity_probe_tests["node-newyork-1-to-google-apis"]), "source_ip")
       && local.connectivity_probe_tests["node-newyork-1-to-google-apis"].source_network == "projects/node-plan-harness/global/networks/qip-dev-reflex"
-      && local.connectivity_probe_tests["node-newyork-1-to-internet"].source_network == "projects/node-plan-harness/global/networks/qip-dev-reflex"
-      && local.connectivity_probe_tests["node-newyork-1-to-internet"].expect == "unreachable"
+      && local.connectivity_probe_tests["node-newyork-1-to-google-apis"].evidence == "advisory"
     )
-    error_message = "The node's tests are not sourced from its own subnet on the Reflex network."
+    error_message = "The node's test is not an advisory test sourced from its own subnet on the Reflex network."
   }
 }
 
@@ -204,5 +211,42 @@ run "a_declared_but_unprovisioned_node_is_not_probed" {
   assert {
     condition     = length(var.execution_nodes) == 1 && length(module.execution_node) == 0 && !contains(keys(google_compute_address.connectivity_probe), "node-newyork-1")
     error_message = "A node nobody provisioned was probed."
+  }
+}
+
+# Decision 33.452 across every probe, node arm included: no probe-sourced test
+# claims a forbidden path and every one is labelled advisory. This is the
+# assertion that stops a later edit from putting an UNREACHABLE expectation
+# back on an address, which would read as the rules holding.
+run "no_probe_sourced_test_is_a_forbidden_path_claim" {
+  command = plan
+
+  variables {
+    connectivity_probes_enabled = true
+    execution_nodes_enabled     = true
+    execution_nodes = {
+      "newyork-1" = {
+        region                   = "us-east4"
+        zone                     = "us-east4-a"
+        subnet_cidr              = "10.67.0.0/20"
+        machine_type             = "c4-highcpu-8"
+        boot_image               = "projects/node-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
+        venues                   = { "simulated-1" = { cidr = "192.0.2.0/24", port = 443 } }
+        region_allocation        = "1000000"
+        default_pricing          = ""
+        strategy_plan_path       = ""
+        cross_region_mirror_path = ""
+      }
+    }
+  }
+
+  assert {
+    condition     = length(local.connectivity_probe_tests) == 2
+    error_message = "Premise: the API and the one node were not both probed, so the loop below reads too little."
+  }
+
+  assert {
+    condition     = alltrue([for t in values(local.connectivity_probe_tests) : t.expect == "reachable" && t.evidence == "advisory"])
+    error_message = "A probe-sourced test is not advisory and reachable-only (decision 33.452)."
   }
 }

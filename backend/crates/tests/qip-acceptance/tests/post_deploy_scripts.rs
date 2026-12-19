@@ -699,6 +699,110 @@ fn indirect_gcloud(script: &str) -> Vec<String> {
     found
 }
 
+const PROBE_READER: &str = "scripts/post-deploy/connectivity-probes.sh";
+
+/// R12-GCP-10060 (decision 33.452). The connectivity tests the root declares
+/// carry an `expect` label, and the label is a figure only if something
+/// computes it. The reader names the API probe's test, expects it REACHABLE,
+/// refuses the forbidden-path test from that source, and runs only read verbs.
+///
+/// Mutation: flip the expected value of the API test; delete the absence check;
+/// add a write verb (`create`, `rerun`, `delete`, `update`) to the script.
+#[test]
+fn the_connectivity_probe_reader_names_the_api_test_and_compares_it_to_the_label() {
+    let script = read(PROBE_READER);
+    let code = shell_commands(&script);
+    assert!(
+        code.contains("api=\"qip-${ENVIRONMENT}-api-to-google-apis\""),
+        "the reader does not name the API probe's test"
+    );
+    assert!(
+        code.contains("[ \"$got\" = \"REACHABLE\" ]"),
+        "the reader does not require the API probe to read REACHABLE"
+    );
+    assert!(
+        code.contains("forbidden=\"qip-${ENVIRONMENT}-api-to-internet\"")
+            && code.contains("[ -z \"$present\" ]"),
+        "the reader does not refuse a forbidden-path test from the API's probe address"
+    );
+    assert!(
+        code.contains("reachabilityDetails.result"),
+        "the reader does not read the analysis result"
+    );
+    // The names it holds are the names the root declares: the test is keyed
+    // `<source>-to-google-apis` and prefixed `qip-<env>-` by the module.
+    let module = read("infrastructure/terraform/modules/connectivity-tests/main.tf");
+    assert!(
+        module.contains("name     = \"qip-${var.environment}-${each.key}\""),
+        "premise: the module's test names are no longer qip-<env>-<key>"
+    );
+    let main = read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("\"${name}-to-google-apis\" => {")
+            && !main.contains("\"${name}-to-internet\" => {\n      source_ip"),
+        "the root's probe tests are not the one `-to-google-apis` per source the reader names"
+    );
+    // Read-only: every gcloud verb the reader runs is a read.
+    let verbs = gcloud_verbs(&script);
+    assert!(!verbs.is_empty(), "premise: the reader runs gcloud");
+    for (path, _) in &verbs {
+        assert!(
+            path.split_whitespace().all(|w| [
+                "network-management",
+                "connectivity-tests",
+                "describe",
+                "list"
+            ]
+            .contains(&w)),
+            "the reader runs a gcloud command that is not a read of connectivity tests: {path}"
+        );
+    }
+}
+
+/// Every connectivity test with an `expect` label has a reader, so the label
+/// is not a figure nobody computes. The module admits two labels; the reader
+/// maps each to the analysis result it must read, filters on the label so a
+/// test it was not told about is still read, and fails when none is found.
+///
+/// Mutation: flip one mapping (`reachable) want=UNREACHABLE`); change the
+/// filter to a fixed name; admit a third label in the module; delete the
+/// reader.
+#[test]
+fn every_expect_label_the_module_admits_has_a_reader_that_computes_it() {
+    let module = read("infrastructure/terraform/modules/connectivity-tests/variables.tf");
+    let admitted: BTreeSet<&str> = module
+        .lines()
+        .find(|l| l.contains("contains([\"reachable\", \"unreachable\"], t.expect)"))
+        .map(|_| ["reachable", "unreachable"].into_iter().collect())
+        .expect("premise: the module's expect labels were not read");
+    assert_eq!(admitted.len(), 2);
+    let code = shell_commands(&read(PROBE_READER));
+    for (label, result) in [("reachable", "REACHABLE"), ("unreachable", "UNREACHABLE")] {
+        assert!(
+            admitted.contains(label) && code.contains(&format!("{label}) want={result} ;;")),
+            "the reader does not turn expect={label} into {result}"
+        );
+    }
+    assert!(
+        code.contains("labels.expect:*"),
+        "the reader does not select every test that carries an expect label"
+    );
+    assert!(
+        code.contains("[ \"$checked\" -gt 0 ]"),
+        "the reader passes when it found no labelled test to read"
+    );
+    assert!(
+        code.contains("[ \"$evidence\" = \"advisory\" ] && [ \"$want\" = \"UNREACHABLE\" ]"),
+        "the reader does not refuse an advisory test that expects UNREACHABLE"
+    );
+    // The reader is named where a person is told to run it.
+    let release = read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        release.contains("scripts/post-deploy/connectivity-probes.sh"),
+        "the release step does not tell anyone to run the connectivity reader"
+    );
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");

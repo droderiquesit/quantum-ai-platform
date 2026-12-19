@@ -1,15 +1,23 @@
 # Reserved probe addresses: the source of the node and API connectivity tests
-# (R12-GCP-10060, decisions 33.148 to 33.150).
+# (R12-GCP-10060, decisions 33.150 and 33.452).
 #
 # An execution node is a managed instance group whose machine's name is not
 # known at plan, and the Cloud Run API is a service the manifests own, so
 # neither can be a test's source by instance. Decision 33.150 rules that a
 # source is a reserved internal address plus its network instead: one
 # `google_compute_address` per path, in the node's subnet and in the API's
-# egress subnet (the `application-identity` zone's). The address is a claim
-# that "a packet from this subnet" reaches or does not reach somewhere; the
-# firewall rules that apply by tag are checked as far as an address can carry
-# them, and the machine-sourced paths in main.tf keep naming machines.
+# egress subnet (the `application-identity` zone's).
+#
+# Decision 33.452 limits what that proves. A forbidden-path test is evidence
+# only when its source is what the rules govern, and the zone's egress rules
+# apply by network tag: a bare address carries none, and a Cloud Run revision
+# is not a tagged instance. So these probes are ADVISORY and expect REACHABLE
+# only; the module refuses an advisory source with expect = unreachable. The
+# probes' answers are read after a plan by
+# scripts/post-deploy/connectivity-probes.sh, and a forbidden path from the
+# API is not claimed. The provider can source a test from a Cloud Run revision
+# (`source.cloud_run_revision`), but a revision uri exists only after a
+# deploy and changes with each one, so it cannot be committed here.
 #
 # Off by default. A reserved address is free while unattached, but each one
 # is a resource and a test, and an environment with nothing to probe should
