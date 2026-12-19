@@ -261,6 +261,17 @@ variable "broker_port" {
   }
 }
 
+variable "partitions" {
+  type        = number
+  description = "How many partitions every stream is declared with (QIP_EVENT_FABRIC_PARTITIONS, which qip-fabricd requires and refuses to start without). Read by the root from the catalogue's entry for the P1 outcomes stream, the same value the ledger reads (R12-FABRIC-9182); there is deliberately no default, so a second source cannot grow here."
+  nullable    = false
+
+  validation {
+    condition     = var.partitions == floor(var.partitions) && var.partitions >= 1 && var.partitions <= 1024
+    error_message = "partitions is a whole number from 1 to 1024, the range qip-fabricd accepts."
+  }
+}
+
 variable "qip_events_config" {
   type        = string
   description = "Base64-encoded qip-events configuration JSON"

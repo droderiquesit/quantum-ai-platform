@@ -27,6 +27,7 @@ variables {
   broker_internal_addresses = ["10.0.20.10"]
   network_tags              = ["qip-dev-tz-control-fabric"]
   qip_events_config         = "{}"
+  partitions                = 1
   qip_fabricd_config        = "{}"
   deployment                = "dev"
   google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"

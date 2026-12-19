@@ -25,6 +25,7 @@
     },
     {
       "name": "reflex-outcomes.local",
+      "partitions": 1,
       "qos_class": "p1_outcomes",
       "partition_key": "cell",
       "ordering": "per_partition",
