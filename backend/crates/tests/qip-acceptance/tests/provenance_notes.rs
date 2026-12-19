@@ -9,6 +9,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod container_analysis_schema;
+
 use qip_acceptance::{read, repository_root};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -240,4 +242,49 @@ fn the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_
     for d in [dir, wrong, dropped, swapped, unknown] {
         let _ = std::fs::remove_dir_all(d);
     }
+}
+
+/// The note files are bodies of the schema's `Note`, and name no field it does
+/// not declare, checked against the recorded Container Analysis schema (decision
+/// 33.418), whose revision the check records. The failure this prevents: a note
+/// file the service rejects at the first creation, with a field typed from memory.
+///
+/// Mutation: rename `builderVersion` to `builderVersions` in the provenance
+/// note, `format` to `formatt` in the SBOM note, or add a made-up field; each
+/// fails here naming it.
+#[test]
+fn the_note_files_name_only_fields_the_recorded_schema_declares_for_a_note() {
+    let schema = container_analysis_schema::Schema::load();
+    assert_eq!(
+        schema.revision(),
+        "20261210",
+        "the recorded schema was re-trimmed: re-check the note files against revision {}",
+        schema.revision()
+    );
+    for id in ["qip-build-provenance", "qip-build-sbom"] {
+        let value: serde_json::Value =
+            serde_json::from_str(&read(&format!("{NOTES}/{id}.json"))).expect("json");
+        let undeclared = schema.undeclared("Note", &value);
+        assert!(
+            undeclared.is_empty(),
+            "{id}.json names fields the recorded schema (revision {}) does not declare: {undeclared:?}",
+            schema.revision()
+        );
+    }
+    // The checker itself: it refuses a field the schema lacks and builds only
+    // from declared paths.
+    let bad = serde_json::json!({"build": {"builderVersions": "x"}});
+    assert_eq!(
+        schema.undeclared("Note", &bad).len(),
+        1,
+        "a misspelt field was admitted"
+    );
+    let built = schema.build(
+        "Note",
+        &[
+            ("shortDescription", "x".into()),
+            ("sbomReference.format", "SPDX".into()),
+        ],
+    );
+    assert!(schema.undeclared("Note", &built).is_empty());
 }
