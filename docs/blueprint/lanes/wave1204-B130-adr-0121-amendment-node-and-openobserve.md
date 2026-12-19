@@ -51,13 +51,10 @@ run it, because the OBS-025 guard forbade the name `openobserve` anywhere under
      pass loop is built, and no file on the pass path names it (held by a test);
    - an explicit timeout on every call: the drain's HTTP client carries
      connect, read and write timeouts;
-   - a bounded buffer that drops the oldest snapshot and counts each drop: the
-     drain keeps **no queue**. Each pass reads the registry afresh, so there is
-     no buffer that can grow and no snapshot to drop; a failed pass is counted
-     (`qip_telemetry_drain::record`) and the next attempt backs off, bounded by
-     `BACKOFF_CEILING` and never shorter than the interval. This meets the
-     decision's bound by having nothing to bound; if the owner wants a queue
-     that spans a collector outage, that is a new mechanism and a new record;
+   - a bounded buffer: the drain keeps no queue. Each pass reads the registry
+     afresh, so nothing can grow, and a failed pass is counted and backed off,
+     bounded by `BACKOFF_CEILING`. A queue spanning a collector outage is not
+     wanted (decision 33.462);
    - a failed push is counted, never retried inline;
    - off while the endpoint is unset: `QIP_OPENOBSERVE_URL` is unset in every
      deployment, and a URL with no organisation stops the process rather than
@@ -65,21 +62,21 @@ run it, because the OBS-025 guard forbade the name `openobserve` anywhere under
    - a credential, when one exists, arrives as a Secret Manager file
      (`QIP_OPENOBSERVE_AUTHORIZATION_FILE`), never as a value in the
      environment.
-3. **The OBS-025 guard is narrowed, not removed.** The name `openobserve` may
-   appear in exactly three node files: the thin module, `main.rs` and `lib.rs`'s
-   `pub mod`. Every trace spelling (`tracer.start(`, `tracer.export(`,
-   `Tracer::new(`, `traces_url`) stays banned there and everywhere in the node and
-   the edge crates, and the name stays banned in every edge crate and every other
-   node file, the pass path included. The node records metrics only, and the
-   tracer and logger it hands the drain are fresh ones that export no span or log
-   the node never produced. This is the one part of the change that loosens a
-   guard, so it is called out in the patch header for a person to read.
-4. **Setting the endpoint is a release act**, and has a prerequisite this record
-   does not build: the egress bootstrap (`infrastructure/egress/envoy.yaml`, the
-   one file every node's proxy renders) has no listener for the collector, and the
-   drain posts plaintext HTTP/1.1 by design, so it needs the proxy in front. Until
-   that listener exists and the owner sets the URL, the node exports nothing to
-   OpenObserve.
+3. **The OBS-025 guard is unchanged** (decision 33.462). The node calls a
+   metrics-only entry point of `qip-telemetry-drain`, `spawn_metrics`, which takes
+   the registry and no tracer, no logger and no `Telemetry`, so it cannot export a
+   trace by construction. The node names neither the full drain nor any string
+   OBS-025 bans, and a qip-acceptance test holds the node's reach into the drain
+   to that one entry point. Narrowing a guard to admit a design was ruled the
+   wrong direction: the design meets the guard.
+4. **The collector's listener is in the egress bootstrap** (decision 33.468). The
+   drain posts plaintext HTTP/1.1 by design, so it reaches the collector through
+   the loopback `collector` listener, which routes only `POST` of the metrics path.
+   The collector's host is a run.app name carrying the project number, which one
+   static file cannot spell, so the file holds a token between marker comments and
+   `modules/egress-proxy` substitutes it from the collector's own output, or strips
+   the sections when there is none. Setting the endpoint on the node remains a
+   release act; until the owner sets it, the node exports nothing to OpenObserve.
 
 ## What it costs
 
@@ -90,7 +87,8 @@ run it, because the OBS-025 guard forbade the name `openobserve` anywhere under
 - Two exposition paths for the same registry (`/metrics` for the Ops Agent, the
   push for OpenObserve). They read one registry, so they cannot disagree about a
   value, but they can disagree about whether it was delivered.
-- A guard narrowed in three files of one crate.
+- A shared bootstrap that is now rendered rather than read, so every rendering
+  (sidecars, the node, the broker) runs the module's output.
 
 ## Alternatives rejected
 

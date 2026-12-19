@@ -6462,8 +6462,48 @@ fn every_hash_named_path_a_manifest_mounts_is_the_name_terraform_publishes_the_c
         !universe.is_empty(),
         "{UNIVERSE_CATALOGUE} is empty; the prefix this test derives would name nothing"
     );
-    let bootstrap = std::fs::read(repository_root().join(EGRESS_BOOTSTRAP))
-        .unwrap_or_else(|error| panic!("cannot read {EGRESS_BOOTSTRAP}: {error}"));
+    // The text the module publishes where no collector exists (decision
+    // 33.468): the committed file with its two marked collector sections
+    // removed. Every committed environment has none, because the collector's
+    // image digest is null in each; an environment that sets one publishes
+    // other bytes under another name, and its manifest's `-c` argument moves
+    // with it in the same change.
+    let bootstrap = {
+        let text = std::fs::read_to_string(repository_root().join(EGRESS_BOOTSTRAP))
+            .unwrap_or_else(|error| panic!("cannot read {EGRESS_BOOTSTRAP}: {error}"));
+        let mut kept = String::new();
+        let mut inside = false;
+        let mut dropped = 0;
+        let mut lines = text.split_inclusive('\n').peekable();
+        while let Some(line) = lines.next() {
+            let trimmed = line.trim();
+            if trimmed == "# BEGIN collector-listener" || trimmed == "# BEGIN collector-cluster" {
+                inside = true;
+                dropped += 1;
+                // The blank line that separated the section from its
+                // predecessor goes with it, as the module's strip removes it.
+                if trimmed.ends_with("cluster") && kept.ends_with("\n\n") {
+                    kept.pop();
+                }
+            }
+            if !inside {
+                kept.push_str(line);
+            }
+            if trimmed == "# END collector-listener" || trimmed == "# END collector-cluster" {
+                inside = false;
+                if trimmed.ends_with("listener")
+                    && lines.peek().is_some_and(|l| l.trim().is_empty())
+                {
+                    lines.next();
+                }
+            }
+        }
+        assert_eq!(
+            dropped, 2,
+            "the bootstrap's collector sections were not both found"
+        );
+        kept.into_bytes()
+    };
     assert!(
         !bootstrap.is_empty(),
         "{EGRESS_BOOTSTRAP} is empty; the object name this test derives would name nothing"

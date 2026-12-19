@@ -13,24 +13,25 @@ variables {
   egress_bootstrap = file("../../../egress/envoy.yaml")
   egress_endpoint  = "http://127.0.0.1:9101"
 
-  project_id                = "test-project"
-  region                    = "us-east4"
-  zone                      = "us-east4-a"
-  enabled                   = true
-  network_id                = "projects/test-project/global/networks/fabric"
-  subnet_id                 = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
-  boot_image                = "projects/test-project/global/images/qip-broker-image"
-  service_account_email     = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
-  dns_zone_name             = "fabric.qip-dev.internal"
-  managed_zone              = "qip-dev-fabric"
-  broker_internal_addresses = ["10.0.20.10"]
-  network_tags              = ["qip-dev-tz-control-fabric"]
-  qip_events_config         = "{}"
-  partitions                = 1
-  qip_fabricd_config        = "{}"
-  deployment                = "dev"
-  google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
-  admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  project_id                      = "test-project"
+  region                          = "us-east4"
+  zone                            = "us-east4-a"
+  enabled                         = true
+  network_id                      = "projects/test-project/global/networks/fabric"
+  subnet_id                       = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
+  boot_image                      = "projects/test-project/global/images/qip-broker-image"
+  service_account_email           = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
+  dns_zone_name                   = "fabric.qip-dev.internal"
+  managed_zone                    = "qip-dev-fabric"
+  broker_internal_addresses       = ["10.0.20.10"]
+  network_tags                    = ["qip-dev-tz-control-fabric"]
+  qip_events_config               = "{}"
+  partitions                      = 1
+  sustained_peak_bytes_per_second = 1638400
+  qip_fabricd_config              = "{}"
+  deployment                      = "dev"
+  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
+  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
@@ -604,4 +605,116 @@ run "zero_partitions_are_refused" {
   }
 
   expect_failures = [var.partitions]
+}
+
+# Decision 33.137: any single broker carries the region's full sustained peak
+# at or below 50% utilisation. The catalogue's four streams sum to 1,638,400
+# B/s; the default journal throughput of 140 MiB/s is 146,800,640 B/s, so the
+# good plan sits at about 2% and is admitted, and a peak over half the
+# provisioned throughput is refused.
+run "a_peak_within_half_the_journal_throughput_is_admitted" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400320
+  }
+}
+
+run "a_peak_over_half_the_journal_throughput_is_refused" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400321
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 0
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+# Decision 33.479, withdrawing 33.471's division by the broker count: one
+# surviving broker carries the whole peak at half its journal, so three
+# brokers admit exactly what one does. A peak of 100,000,000 B/s is
+# 200,000,000 against one journal's 146,800,640 B/s (140 MiB/s) and is
+# refused at one broker and at three alike; 73,400,320 B/s, half of one
+# journal, is admitted at three and plans three machines.
+#
+# Mutation (fired 2026-12-19): put `* length(var.broker_internal_addresses)`
+# back on the right of the comparison. `three_brokers_are_refused_a_peak_one_survivor_cannot_carry`
+# fails with "Missing expected failure", because three brokers then admit
+# what a lone survivor cannot carry.
+# Mutation (fired 2026-12-19): change `* 2` to `* 1`.
+# `a_peak_over_half_the_journal_throughput_is_refused` fails with "Missing
+# expected failure", and the runs after it are skipped.
+run "one_broker_is_refused_a_peak_over_half_its_journal" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 100000000
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "three_brokers_are_refused_a_peak_one_survivor_cannot_carry" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 100000000
+    broker_internal_addresses       = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "three_brokers_admit_the_peak_one_survivor_carries_at_half" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400320
+    broker_internal_addresses       = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_instance_from_template.event_fabric_broker) == 3
+    error_message = "Three brokers at a peak one survivor carries at half its journal did not plan three machines."
+  }
+}
+
+run "no_broker_with_a_declared_catalogue_is_refused" {
+  command = plan
+
+  variables {
+    broker_internal_addresses = []
+  }
+
+  # The address list's own validation refuses an empty list before the
+  # headroom check is evaluated: Terraform skips a validation whose other
+  # variable is itself invalid. So the refusal a person sees, and the one
+  # this run holds, is the empty list's, whatever the catalogue declares.
+  expect_failures = [var.broker_internal_addresses]
 }

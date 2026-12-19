@@ -757,5 +757,84 @@
       "touch after every mutation restore; the full workspace run was used for the gate this time, not crate by crate.",
       "No protected path edited; no ADR number allocated; no dependency added."
     ]
+  },
+  "round6": {
+    "decisions": [
+      "33.453",
+      "33.137",
+      "33.429"
+    ],
+    "rows": {
+      "R12-LEDGER-5014": {
+        "claim": "STILL-PARTIAL",
+        "detail": "check separates no-fills (exit 3) from malformed (exit 1), runs the full walk via qip ledger-lineage under --journal, adjacent-mutation spec added; needs execution-node enable patch + node deploy for any fill to exist"
+      },
+      "R12-LEDGER-5018": {
+        "claim": "DEPLOY-READY",
+        "detail": "desk-operations patch applies clean on integration head and branch HEAD; no central manifest sets QIP_FABRIC_URL so the refusal reaches no deployed process yet"
+      },
+      "R12-FABRIC-9182": {
+        "claim": "DEPLOY-READY pending Terraform",
+        "detail": "per-stream count path proved on the committed catalogue (qip-streaming); headroom check in broker module with tftest reject/admit runs not run by me; acceptance pins P1 count and headroom text"
+      }
+    },
+    "mutations": [
+      "service.rs apply_catalogue ignoring declaration.partitions: both partitions tests failed",
+      "variables.tf '* 2' -> '* 1' (50 to 100 percent): fabric_partitions pin failed",
+      "fabric.tf P1 filter dropped: the_p1_stream test failed",
+      "catalogue peak raised: headroom test failed",
+      "ledger-lineage-check: no-fills exit collapsed to 1; full-walk status ignored; Array.isArray branch removed: each failed a spec",
+      "not claimed: broker count 3 to 1 (no count check exists; see release-step round 6)"
+    ],
+    "paper_trading": "variables.tf autonomy_ceiling refusal, AutonomyLevel::deployable, qip-edge Cell and Determinism::Required untouched"
+  },
+  "round7": {
+    "rows": {
+      "R12-LEDGER-5014": {
+        "claim": "STILL-PARTIAL",
+        "detail": "producers named (node FabricSink; desk DeskShipper, proved in-process by vertical_slice_ship); neither reaches dev's committed config; desk path needs a manifest and a Cloud Run to broker path nobody designed; no new producer built"
+      },
+      "R12-LEDGER-5011": {
+        "claim": "unchanged",
+        "detail": "root ledgerd.account_id removed by protected patch wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch, test in release_step_patches"
+      }
+    },
+    "mutations": [
+      "patch hunk altered so the attribute line is kept as context: the new release_step_patches test failed (patch no longer applies); restored, passes"
+    ],
+    "paper_trading": "untouched: no live path, no autonomy change"
+  },
+  "round8": {
+    "source": "reader r101 (callers) on R12-LEDGER-5018",
+    "done": {
+      "1_recut": "patch re-cut in round 7 (4dd962d9); git apply --check passes on the tree at that head",
+      "3_catalogue_guard": "desk_ship_catalogue now names the URL in whole, concatenated/joined and template-variable spellings, excludes modules/ledgerd, modules/event-fabric-broker, fabric.tf, modules/execution-node with reasons; spelling test + decoys; mutations fired: names() reduced (2 fail), '+' dropped from joined (1 fail)",
+      "6_mutations": "covered_stream.rs: blank catalogue path must not fall through to a read error; blank URL ships nowhere; mutations fired: whitespace filter removed, URL blank filter removed, Permission::Produce test removed (each fails a named test)"
+    },
+    "not_done": {
+      "2_manifest_patch": "needs a decision: Cloud Run to broker path and token secrets for deepbrain/fastbrain/api are not designed",
+      "4_rebind": "conflicts with 33.453/5014 as built: the shipper ships fill OutcomeRecords at P1; rebinding to a p2_market_journal operations stream changes class and needs a second ledgerd consumer; asked the orchestrator which is meant",
+      "5_post_deploy_check": "depends on a producer reaching the ledger on dev config (item 2)"
+    }
+  },
+  "round9": {
+    "rows": {
+      "R12-FABRIC-9182": {
+        "claim": "STILL-PARTIAL",
+        "detail": "per-broker headroom (33.471) built and pinned; Terraform not run by this lane"
+      },
+      "R12-LEDGER-5014": {
+        "claim": "POST-DEPLOY-CHECK",
+        "detail": "node URL arrives via existing node-enable+broker+token+Reflex patches; test holds the composition; exit 3 is a failed release check once the node runs"
+      },
+      "R12-LEDGER-5018": {
+        "claim": "STILL-PARTIAL",
+        "detail": "manifest patch not written: see report; manifests already use Direct VPC egress ALL_TRAFFIC, gitops services are manifests not modules/cloudrun resources"
+      }
+    },
+    "mutations": [
+      "broker-count factor dropped from the headroom condition: acceptance pin failed",
+      "Reflex patch dropped from sequence: node-URL test failed; template guard inverted: node-URL test failed"
+    ]
   }
 }

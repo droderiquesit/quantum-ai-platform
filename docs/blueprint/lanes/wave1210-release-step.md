@@ -1475,9 +1475,11 @@ root:
    Then `cargo test -p qip-edge-node --test product_classes`.
 2. `git apply docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch`
    (decision 33.365). Arms `CellConfig::with_book_ownership_required` in the
-   node's cell configuration. It is written against the tree step 1 leaves
-   (both edit `main.rs`'s `cell_configuration` and `lib.rs`), so it does not
-   apply alone. Then `cargo test -p qip-edge-node --test book_ownership`.
+   node's cell configuration. Re-cut by lane B83 (round 11) to anchor on lines
+   that exist with and without step 1, so it applies alone and after or before
+   step 1 and lane B83's two node patches; `release_step_patches`
+   `the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours`
+   holds that. Then `cargo test -p qip-edge-node --test book_ownership`.
 
 - Order: after the kernel and cell changes lane B29 put in the tree
   (the issuer states the authority block; the cell gate exists), and
@@ -1779,13 +1781,51 @@ a tfvars file or a deployed setting.
    `Cell::admit_replacement` returns, and the repricer passes it. A
    replacement that skipped the cell's grounds, conduct, fence and Risk Gate no
    longer compiles, where before it was a call site a reviewer had to read.
-2. `docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch`: the
-   `ledger_lag` module reads `qip_ledger_lag_records` (worst partition) from the
-   ledger's exposition text and feeds the cell. **Not wired into `main.rs`**: how
-   the node obtains that text (a loopback scrape of the ledger's health port with
-   an explicit timeout, or a file a sidecar writes) is a transport decision this
-   patch does not make. Until it is made no deployed node is fed, the gauge is
-   absent, and nothing halts.
+2. `docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch`
+   (decision 33.458): the `ledger_lag` module and its poller, wired into the
+   decision turn and `main.rs`. The poller scrapes the ledger's own metrics
+   listener over `qip-transport` (plaintext HTTP/1.1, 2 s timeout) on a thread
+   of its own every 5 s, and hands the cell the worst partition's
+   `qip_ledger_lag_records`. A reading older than 15 s (three intervals), a
+   failed scrape, an error status, and a text with no lag series each hold the
+   cell as over the ceiling, under their own cause (`Stale` or `ScrapeFailed`),
+   so an operator can tell a ledger that is behind from a node that cannot read
+   it. The node reads the address from `QIP_LEDGER_METRICS_URL`. **No
+   environment sets it**: no ledger is deployed and no node exists, so the
+   variable is argued unset in `manifest_wiring`'s `READ_BUT_NOT_SET`, to be
+   deleted with the change that deploys both. Unset, a node reads no ledger lag
+   and halts on none.
+
+The ledger-lag patch also carries the `READ_BUT_NOT_SET` entry for
+`QIP_LEDGER_METRICS_URL` in `manifest_wiring.rs`, because that suite fails an
+entry for a variable the committed binary does not read. Neither patch touches a workflow, a tfvars file or a deployed setting. Both
+apply cleanly before and after the other patches that edit
+`qip-edge-node/src/main.rs`, which is why the variable is read at the wiring
+site and not in `Config::from_env`.
+
+### R12-RES-10131: the uplink circuit as the region outlook
+
+`docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch` (a
+`qip-edge-node` apps patch, a release act with the two lane B83 sends before it):
+the decision turn hands the cell the uplink's circuit as the last flush read it,
+and a circuit that is not `Closed` makes every other region unreadable to the
+cell until it closes. It touches no workflow, tfvars or deployed setting, and it
+applies before or after the other node patches.
+
+### R12-RES-10127: the post-deploy read (decision 33.470)
+
+`PROJECT=<project> ENVIRONMENT=dev scripts/post-deploy/ledger-lag-halt.sh`, run by
+a person after a node and a ledger are both up. It reads each node's own
+`/metrics` over IAP SSH for `qip_edge_halted{source="ledger_lag"}`. An absent
+series is UNMEASURED and exits 0: the node has run no turn since it was told
+where the ledger is, or was told nothing. `0` is not held. `1` is reported as
+HELD and fails only under `REQUIRE=1`, for after the ledger and the node have
+both been up long enough that a held cell is a fault. No node is a failure.
+**Not yet written: the patch that sets `QIP_LEDGER_METRICS_URL` in the node's
+startup template.** The ledger's metrics listener is loopback-only by refusal
+(`qip-ledgerd` config), so the node cannot reach it; see the round-11 report for
+the two ways out. Until one is ruled, no node is given an address and every node
+reads UNMEASURED.
 
 ## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
 
@@ -2162,11 +2202,16 @@ separate from this row's per-instrument arm.
   (with `.spec.mjs`, imported by `harness.test.mjs`, listed in
   `blueprint_rules.rs`). Fetch the route's body from the ledger over its
   workload certificate and run `node scripts/game-day/ledger-lineage-check.mjs
-  --events fill-events.json`. On a node-less dev config it runs the
-  **ledger-only walk**: every event's lineage keys present and well-formed, the
-  postings balanced per unit, the settlement state one the ledger writes; the
-  record says `walk: "ledger-only"` and that the full walk was not run. With a
-  node, `qip ledger-lineage --journal` completes it.
+  --events fill-events.json`. It runs the **ledger-only walk**: every event's
+  lineage keys present and well-formed, the postings balanced per unit, the
+  settlement state one the ledger writes; the record says `walk: "ledger-only"`
+  and that the full walk was not run. With `--journal entries.json` (and
+  `--qip <binary>`) it spawns `qip ledger-lineage` and takes that exit code
+  (decision 33.453). Exit codes: 0 held; 1 malformed or full walk failed; 3
+  "ledger booked no fills: no producer on this configuration", a record of its
+  own. **The claim needs fills, and only an execution node produces them**, so
+  the release acts are the execution-node enable patch and a node deploy; there
+  is no node-less dev route to this claim.
 - **The signed export loop (B27, R12-LEDGER-8141) is unarmed on the committed
   configuration**: the module sets no `QIP_LEDGER_EXPORT_*`. `qip-acceptance`
   `ledger_arms` holds that by name, and fails on any constant the binary reads
@@ -2189,12 +2234,38 @@ applied, nothing here is deployed, and the order below is the safe one.
    then names an assignee per workload, which starts a cost with a $4,380
    monthly cap (33.139). The ADR is `wave1204-B130-adr-bigquery-standard-reservations.md`,
    numbered at the release step (33.287).
-4. **R12-GCP-10060.**
-   `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
-   `connectivity_probes_enabled = true`), then the owner's `infra.yml plan` for
-   dev, recorded on the row (33.149).
-   Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
-   reads every labelled connectivity test back against its own analysis. The
+4. **R12-GCP-10060 (decisions 33.150, 33.452, 33.463).** Order, because the
+   probes are advisory and the only forbidden-path evidence is a governed
+   machine's own: each machine's patch comes AFTER the image it boots, and
+   both come BEFORE the probe switch.
+   1. `wave1204-B23-R12-SEC-9128-broker-bake-protected.patch` (the
+      `qip-fabricd` bake), then
+      `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch` (the
+      broker's dev declaration; its `boot_image` is the owner's, written after
+      the bake prints the self-link);
+   2. `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` (the ledger's dev
+      declaration), then `wave1204-B28-ledgerd-deploy-image-protected.patch`
+      (the deploy matrix entry; it edits the ledger block the first one writes,
+      so it cannot go before it), then
+      `wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch` (the
+      `qip-ledgerd` bake, which follows both). The ledger's declaration is
+      applied before the ledger's bake patch because the patches depend on each
+      other in that direction; the image itself is baked, and its self-link
+      written into `boot_image`, before the plan;
+   3. (the plan refuses the broker and the ledger until each `boot_image` is
+      the baked image's self-link: bake, write, then plan);
+   4. `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
+      `connectivity_probes_enabled = true`), then the owner's `infra.yml plan`
+      for dev, recorded on the row (33.149).
+   The probe patch alone plans NO governed forbidden path (a plan test records
+   it); the broker and ledger machines' `-to-internet` tests are what carry one,
+   so a dev without both is one whose forbidden paths are unchecked.
+   Then `PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh`
+   reads every labelled connectivity test back against its own analysis. Run it
+   with `REQUIRE_FORBIDDEN=1` only after the broker and ledgerd release acts
+   above: before them it says UNMEASURED and exits 0, and with the switch set a
+   dev with no such machine is a failed release check, not a quiet pass
+   (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
 5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**
@@ -2245,15 +2316,37 @@ The other round-4 patches, applied with the rest of the B133 chain:
 - 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
 - No new apps patch and no register-order change in this round.
 
-6. **R12-GCP-8036, decision 33.456 (the node's push to OpenObserve).**
-   `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`, an apps
-   patch (33.333) that narrows one guard (OBS-025's name rule in
-   `architecture.rs`, in three node files, trace spellings still banned), so a
-   person reads it before applying. The ADR amendment is
+## Lane B135 round 6 (decisions 33.453, 33.137; reader r98/r99)
+
+- LEDGER-5014 (33.453, option a): `ledger-lineage-check.mjs` now records "ledger booked no fills: no producer on this configuration" as its own kind (`no-fills-booked`) with exit 3, distinct from a malformed event or a body that is not fill events (exit 1). With `--journal` it spawns `qip ledger-lineage --journal .. --events ..` (`--qip` names the binary) and takes its exit code. A route answering operations instead of fill events fails as malformed. The claim needs the execution-node enable patch and a node deploy; the "node-less dev" wording is removed from this file and from the check header.
+- LEDGER-5018: the desk-operations patch still `git apply --check`s clean against the integration head and against this branch's HEAD (checked after this round's `fabric.tf` edit). No central manifest sets `QIP_FABRIC_URL` yet, so the 33.449 refusal reaches no deployed process until one does; there is no manifest to patch, and `desk_ship_catalogue` fails the day one sets the URL without the catalogue.
+- FABRIC-9182 (33.137, 33.429): the broker module takes `sustained_peak_bytes_per_second` (the root passes the sum of the catalogue's `peak_bytes_per_second`) and refuses a plan where it exceeds 50% of `journal_provisioned_throughput_mibps`; tftest runs reject over and zero and admit a good plan. `fabric_partitions.rs` pins only the P1 count; per-stream counts are by design.
+- Not built: a check on the broker count (3 versus 1 for zone loss during maintenance). The headroom figure in 33.137 is per single broker, so the count does not enter the 50% arithmetic, and no environment declares `event_fabric_broker`, so a count check would be vacuous. Proposed for the owner: say whether 33.137 also requires three brokers.
+
+## Lane B135 round 7 (orchestrator round 6: 5014 producer, 33.448 leftover)
+
+- **Root `ledgerd.account_id` removed (33.448 leftover):** protected patch `wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch` drops the attribute and rewrites the one sentence that named it. It touches only `infrastructure/terraform/variables.tf`, applies after B80's enable-spanner patch and the 5018 desk-operations patch (the 5018 hunk is at the end of the file), and no environment tfvars sets the attribute. Register it after the 5018 patch. Proof: `release_step_patches::the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_only_that_attribute`.
+- **R12-LEDGER-5014, the fill producer.** Committed producers of ledger fill events: (1) the execution node's cell, `qip-edge-node` `FabricSink` (`src/event_fabric/drain.rs`), configured by `modules/execution-node/templates/startup.sh.tftpl`; (2) the desk's shipper, `qip-desk-ship` `DeskShipper` (`src/lib.rs`), driven from the fast brain's cycle loop in `qip-fastbrain/src/node.rs`, proved end to end in-process by `vertical_slice_ship.rs` (desk fill, broker on the committed catalogue, ledger partition worker, ledger store). Neither reaches the ledger **on dev's committed configuration**: (1) needs `execution_nodes_enabled` and a deployed node (none is), and (2) needs `QIP_FABRIC_URL` and a token in a central manifest, which no manifest sets, and a Cloud Run to broker path that no module designs (the broker sits on the Fabric network; the designed producer path is the node's Reflex interface). Nothing was built for (2): wiring it is a networking decision, not the smallest paper-path step, so the claim stays as ruled in 33.453 (option a): it needs the node-enable patch and a node deploy.
+
+6. **R12-GCP-8036, decisions 33.456, 33.462, 33.468 (the node's push to
+   OpenObserve).** `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`,
+   an apps patch (33.333) that changes no guard: the node calls only
+   `spawn_metrics`, the metrics-only entry point of `qip-telemetry-drain`, which
+   takes a registry and no tracer, and names no OBS-025 string. The entry point
+   and the egress listener are already in the tree (the listener is the `collector`
+   section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
+   from the collector's own output). The ADR amendment is
    `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). It exports nothing until the owner sets
-   `QIP_OPENOBSERVE_URL` on the node and the egress bootstrap
-   (`infrastructure/egress/envoy.yaml`) has a listener for the collector.
+   release step (33.287). The node exports nothing until
+   `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch` is applied,
+   after the node-enable patch and after the OpenObserve service exists: it
+   writes `QIP_OPENOBSERVE_URL` and `QIP_OPENOBSERVE_ORG` into the node's
+   `node.env` behind `metrics_push != null` (the root sets it only where the
+   service exists) and amends the ADR 0156 5.4 guard in that one place, which a
+   person reads first. Then
+   `OPENOBSERVE_URL=<collector run.app host> scripts/post-deploy/node-metrics-arrive.sh`
+   (UNMEASURED until a point arrives; `REQUIRE_METRIC=1` once the node has run
+   longer than one push interval, decision 33.467).
 
 ## Lane B133, round 4 addendum (reader round r97)
 
@@ -2338,3 +2431,37 @@ marker, `locals` included; every call that observes records into
 `platform` in qip-api sources, with the one feed route allowed by file, method
 and the `feed.sense(` that precedes it). Adding a price input to a `locals`
 map merged into the api entry now fails; before, it passed.
+
+## Lane B135 round 9 (decisions 33.471, 33.472)
+
+- **9182 (33.471, superseded by 33.479 on 2026-12-19: the module now holds one broker to half its journal whatever the count, so the division described next is withdrawn):** the broker module divides the sustained peak by the declared broker count and holds one broker's share to 50% of the journal throughput; a count of zero is refused while the catalogue declares streams; three brokers are not required. tftest: one broker refused at a 100 MB/s peak, the same catalogue admitted at three, empty addresses refused. Terraform was not run by this lane.
+- **5014 (33.472):** no start-up template patch is needed. The execution node's template already writes `QIP_FABRIC_URL` whenever `fabric_url` is non-empty, and the root derives it from the broker's Reflex interface plus `execution_nodes_enabled`; both arrive with the node-enable patch, the broker patch, the token patch and the Reflex patch, in that order. `release_step_patches::the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applied` holds it. Once the node runs, the lineage check's exit 3 ("ledger booked no fills") is a failed release check, not an unmeasured one.
+
+## Lane B133, round 6 (reader r100, decision 33.464)
+
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch`
+  (R12-OBS-3118, R12-OBS-10057), applied after the Spanner and Monitoring egress
+  patches and the two deep-brain manifest patches, last in the B133 chain. Reader
+  r100 refuted both rows on one ground: no committed configuration set
+  `QIP_METRICS_EXPORT_PROJECT`, so the exporter never started. The patch:
+  - declares the root variable `metrics_export_location` (null = off) and sets it
+    to the dev region in `environments/dev/terraform.tfvars`;
+  - renders `QIP_METRICS_EXPORT_PROJECT`, `_ENDPOINT` (the egress proxy's `gcp`
+    listener, loopback) and `_LOCATION` into `qip-api` and `qip-deepbrain` only,
+    in the catalogue and in the two dev manifests the gitops suite holds equal to
+    it. `qip-fastbrain` takes none of it: ADR 0024 gives it no egress proxy;
+  - adds `terraform_data.metrics_export_route`, a precondition that refuses the
+    location when the bootstrap the sidecar mounts has no Monitoring route or
+    either pushing workload carries no proxy;
+  - ends the `manifest_wiring` exceptions for those three variables on those two
+    binaries (the interval stays excused: it is left to the exporter's default),
+    and adds `tests/metrics-export.tftest.hcl`, planned both ways.
+- The grant needs no new line. `modules/cloudrun` gives every workload identity
+  `roles/monitoring.metricWriter` unconditionally, and
+  `the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_route_and_a_grant`
+  pins that it stays unconditional. Adding a second grant would be the quiet
+  widening the module's own comment refuses.
+- `scripts/post-deploy/central-metrics-export.sh` reads the pushed series back
+  from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
+  and fails if the exporter's failure counter has points. It is the only evidence
+  that a point arrived; nothing in the tree can show that without an apply.

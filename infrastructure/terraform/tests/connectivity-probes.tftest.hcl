@@ -250,3 +250,55 @@ run "no_probe_sourced_test_is_a_forbidden_path_claim" {
     error_message = "A probe-sourced test is not advisory and reachable-only (decision 33.452)."
   }
 }
+
+# Decision 33.463: the 10060 patch alone (probes on, no broker, no ledger)
+# plans no governed forbidden path. The advisory probes claim none, and the
+# machines' own `-to-internet` tests do not exist until the machines do, so the
+# post-deploy reader's "a governed UNREACHABLE must be read wherever a machine
+# exists" has nothing to require here. This run records that fact; it is not a
+# proof the path is closed. Mutation: give a probe an unreachable expectation,
+# or build a `-to-internet` test with no machine; this run then fails.
+run "the_probe_patch_alone_plans_no_governed_forbidden_path" {
+  command = plan
+
+  variables {
+    connectivity_probes_enabled = true
+  }
+
+  assert {
+    condition     = length(local.connectivity_sources) == 0 && length(local.connectivity_probe_tests) > 0
+    error_message = "Premise: no machine should exist and the API probe should."
+  }
+
+  assert {
+    condition     = length([for t in values(local.connectivity_tests) : t if t.expect == "unreachable"]) == 0
+    error_message = "A forbidden-path (unreachable) test is planned with no broker or ledger machine to source it (decision 33.463)."
+  }
+}
+
+# The root gate: probes enabled with nothing to probe from is refused, naming
+# the variable, before any module is evaluated. The admitting twins are the
+# API and node runs above (the zone declared; a provisioned node), so a
+# validation that refused every enablement would fail them. Mutation: delete
+# the validation; this run then plans on to a catalogue precondition and fails.
+run "probes_with_no_zone_and_no_provisioned_node_are_refused" {
+  command = plan
+
+  variables {
+    connectivity_probes_enabled = true
+    trust_zones = {
+      "cognition" = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
+    }
+  }
+
+  # Removing the application-identity zone also trips the catalogue's own
+  # placement checks (no workload can be placed without it), and those are named
+  # beside the gate under test so that the run fails only on a failure nobody
+  # listed. The probe gate is the one this run exists for: it is the entry that
+  # is missing when the validation is deleted.
+  expect_failures = [
+    var.connectivity_probes_enabled,
+    terraform_data.identities_are_placed,
+    terraform_data.catalogue_is_placed,
+  ]
+}

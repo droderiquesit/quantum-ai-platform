@@ -835,11 +835,13 @@ fn the_connectivity_probe_reader_names_the_api_test_and_compares_it_to_the_label
             path.split_whitespace().all(|w| [
                 "network-management",
                 "connectivity-tests",
+                "compute",
+                "instances",
                 "describe",
                 "list"
             ]
             .contains(&w)),
-            "the reader runs a gcloud command that is not a read of connectivity tests: {path}"
+            "the reader runs a gcloud command that is not a read: {path}"
         );
     }
 }
@@ -886,6 +888,247 @@ fn every_expect_label_the_module_admits_has_a_reader_that_computes_it() {
         release.contains("scripts/post-deploy/connectivity-probes.sh"),
         "the release step does not tell anyone to run the connectivity reader"
     );
+}
+
+/// R12-GCP-10060 (decision 33.463). The advisory probes claim no forbidden
+/// path, so the broker's and the ledger's own `-to-internet` tests are the only
+/// evidence one is closed. The reader must fail wherever one of those machines
+/// exists and no governed forbidden test was read as UNREACHABLE: passing there
+/// would say a path was proven closed when nothing proved it.
+///
+/// Mutation: delete the check; flip it (`-gt 0` to `-eq 0`).
+#[test]
+fn the_connectivity_reader_fails_unless_a_governed_forbidden_path_was_read_where_a_machine_exists()
+{
+    let code = shell_commands(&read(PROBE_READER));
+    assert!(
+        code.contains("name~^qip-event-fabric-broker- OR labels.component=ledgerd"),
+        "the reader does not look for the broker's and the ledger's machines by the names the modules give them"
+    );
+    assert!(
+        code.contains("if [ -n \"$machines\" ]; then"),
+        "the reader's machine check is not conditional on a machine existing"
+    );
+    assert!(
+        code.contains("[ \"$governed_forbidden\" -gt 0 ] || fail"),
+        "the reader does not fail when a machine exists and no governed forbidden path was read"
+    );
+    assert!(
+        code.contains(
+            "[ \"$want\" = \"UNREACHABLE\" ] && [ \"${evidence:-governed}\" = \"governed\" ]"
+        ),
+        "the reader counts something other than a governed UNREACHABLE read"
+    );
+    // The names it relies on are the modules' own.
+    let broker = read("infrastructure/terraform/modules/event-fabric-broker/main.tf");
+    assert!(
+        broker.contains(
+            "name         = \"qip-event-fabric-broker-${replace(each.value, \".\", \"-\")}\""
+        ),
+        "premise: the broker's instances are no longer named qip-event-fabric-broker-<ip>"
+    );
+    let ledger = read("infrastructure/terraform/modules/ledgerd/main.tf");
+    assert!(
+        ledger.contains("component = \"ledgerd\""),
+        "premise: the ledger's instance no longer carries component=ledgerd"
+    );
+}
+
+/// R12-GCP-10060 (decision 33.463). The machines' forbidden-path tests are the
+/// evidence the probes cannot give, so the root's definition of them is held:
+/// the destination, and a `-to-internet` test per machine from a `for_each`
+/// over the broker's and the ledger's instances.
+///
+/// Mutation: change `connectivity_forbidden_destination`; drop the
+/// `-to-internet` `for_each`.
+#[test]
+fn the_machines_forbidden_path_tests_keep_their_destination_and_their_for_each() {
+    let main = read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("connectivity_forbidden_destination = \"1.1.1.1\""),
+        "connectivity_forbidden_destination is no longer 1.1.1.1; the egress-range precondition and the reader were written against that address"
+    );
+    let at = main
+        .find("for name, instance in local.connectivity_sources : \"${name}-to-internet\" => {")
+        .expect("main.tf no longer builds a `-to-internet` test for each machine");
+    let body = &main[at..at + main[at..].find("\n    },").expect("block end")];
+    for needle in [
+        "source_instance = instance",
+        "destination_ip  = local.connectivity_forbidden_destination",
+        "expect          = \"unreachable\"",
+    ] {
+        assert!(
+            body.contains(needle),
+            "the machines' `-to-internet` test lost `{needle}`"
+        );
+    }
+    assert!(
+        main.contains("broker.broker_instances")
+            && main.contains("module.ledgerd[*].instance_self_link"),
+        "connectivity_sources no longer names the broker's and the ledger's machines"
+    );
+}
+
+/// R12-GCP-10060 (decisions 33.463, 33.467). The reader runs here against a
+/// stub `gcloud`: with no broker or ledger machine it says UNMEASURED and
+/// exits 0, and `REQUIRE_FORBIDDEN=1` makes the same absence a failure; with a
+/// machine and a governed forbidden test read UNREACHABLE it passes, and with a
+/// machine and none it fails in both modes.
+///
+/// Mutation: drop the REQUIRE_FORBIDDEN branch (the strict no-machine case
+/// passes); turn the UNMEASURED line into a failure (the lax case fails).
+#[test]
+fn the_connectivity_reader_says_unmeasured_without_machines_and_fails_when_required() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-conn-probes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"compute instances list"*) printf '%s' "$MACHINES" ;;
+  *"connectivity-tests describe"*)
+    case "$*" in *to-internet*) echo UNREACHABLE ;; *) echo REACHABLE ;; esac ;;
+  *"connectivity-tests list"*"labels.expect"*) printf '%b' "$ROWS" ;;
+  *"connectivity-tests list"*) : ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |machines: &str, rows: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/connectivity-probes.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .env("MACHINES", machines)
+            .env("ROWS", rows)
+            .env("REQUIRE_FORBIDDEN", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let probe_only = "qip-dev-api-to-google-apis\treachable\tadvisory\n";
+    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\n";
+
+    let (code, text) = run("", probe_only, "0");
+    assert_eq!(code, Some(0), "no machine must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: no broker or ledger machine exists"),
+        "{text}"
+    );
+    let (code, text) = run("", probe_only, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_FORBIDDEN=1"), "{text}");
+
+    // A machine and no governed forbidden read fails in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run("qip-ledgerd-dev\n", probe_only, strict);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(
+            text.contains("no governed forbidden-path test was read"),
+            "{text}"
+        );
+    }
+    // A machine and a governed UNREACHABLE read passes in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run("qip-ledgerd-dev\n", with_forbidden, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("1 governed forbidden-path test(s) read UNREACHABLE"),
+            "{text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-GCP-8036 (decisions 33.456, 33.467). `node-metrics-arrive.sh` reads the
+/// node's pass counter back from the collector. Run here against stub `gcloud`
+/// and `curl`: points present pass in both modes; none is UNMEASURED and exits 0,
+/// and `REQUIRE_METRIC=1` makes the same absence a failure; a reply with no count
+/// and a collector that does not answer both fail; a host that is not a run.app
+/// address is refused before any request.
+///
+/// Mutation: drop the REQUIRE_METRIC branch (the strict zero case passes); read
+/// the count as always positive (the lax zero case reports a pass).
+#[test]
+fn the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-node-metrics-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    stub(
+        "curl",
+        "[ \"$REPLY\" = FAIL ] && exit 22\nprintf '%s' \"$REPLY\"",
+    );
+    let run = |url: &str, reply: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("OPENOBSERVE_URL", url)
+            .env("REPLY", reply)
+            .env("REQUIRE_METRIC", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let host = "https://qip-dev-openobserve-123456789012.us-east4.run.app";
+    let some = "{\"hits\":[{\"points\":42}],\"total\":1}";
+    let none = "{\"hits\":[{\"points\":0}],\"total\":1}";
+    for strict in ["0", "1"] {
+        let (code, text) = run(host, some, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("42 point(s) of qip_edge_work_passes_total reached the collector"),
+            "{text}"
+        );
+    }
+    let (code, text) = run(host, none, "0");
+    assert_eq!(code, Some(0), "an empty collector must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: no point of qip_edge_work_passes_total"),
+        "{text}"
+    );
+    let (code, text) = run(host, none, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_METRIC=1"), "{text}");
+    let (code, text) = run(host, "{}", "0");
+    assert_eq!(code, Some(1), "a reply with no count must fail: {text}");
+    let (code, text) = run(host, "FAIL", "0");
+    assert_eq!(code, Some(1), "an unanswering collector must fail: {text}");
+    let (code, text) = run("https://example.com", some, "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not an https run.app address"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1373,6 +1616,167 @@ esac
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `scripts/post-deploy/ledger-lag-halt.sh` (R12-RES-10127, decisions 33.458 and
+/// 33.470) reads the node's own `/metrics` for the ledger-lag halt and tells a
+/// node that has read nothing from one that is held.
+///
+/// The failure it prevents is the check that reads "no series" as "no lag": a
+/// node built without the ledger's address, or one that has run no turn, has no
+/// `source="ledger_lag"` series, and that is UNMEASURED and passes, not a
+/// reading of zero. And a held cell must fail under REQUIRE=1, not be filed
+/// under the journal source's series beside it.
+///
+/// Mutations: match `source=` loosely instead of `"ledger_lag"` (the `journal`
+/// case reads as held); treat an absent series as 0 (the UNMEASURED text
+/// disappears); drop the REQUIRE branch (the held case passes under REQUIRE=1);
+/// drop the empty-node-list refusal (the no-node case passes).
+#[test]
+fn the_ledger_lag_check_tells_an_unmeasured_node_from_a_held_one_and_fails_a_held_one_only_when_required()
+ {
+    let dir = std::env::temp_dir().join(format!("qip-ledger-lag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("gcloud");
+    // `instances list` prints $NODE_ROWS only when --format is passed (the real
+    // command prints a table the script would not parse); `compute ssh` prints
+    // $METRICS only when it was asked to tunnel through IAP and to curl the
+    // metrics path, else nothing, which the script must refuse.
+    std::fs::write(
+        &stub,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$ARGV_LOG"
+has() { case " $* " in *" $FLAG "*) return 0 ;; *) return 1 ;; esac; }
+case "$1 $2 $3" in
+  "compute instances list")
+    case "$*" in *" --format="*) printf '%s' "$NODE_ROWS" ;; esac ;;
+  "compute ssh "*)
+    if FLAG=--tunnel-through-iap has "$@" && case "$*" in *"curl -sf localhost:8080/metrics"*) true ;; *) false ;; esac; then
+      printf '%s' "$METRICS"
+    else
+      exit 5
+    fi ;;
+  *) exit 3 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", stub.to_str().unwrap()])
+        .status()
+        .unwrap();
+    let argv_log = dir.join("argv.log");
+    let script = root().join("scripts/post-deploy/ledger-lag-halt.sh");
+    let run = |rows: &str, metrics: &str, require: bool| {
+        let _ = std::fs::remove_file(&argv_log);
+        let mut command = std::process::Command::new("bash");
+        if require {
+            command.env("REQUIRE", "1");
+        }
+        let output = command
+            .arg(&script)
+            .env("ARGV_LOG", &argv_log)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("NODE_ROWS", rows)
+            .env("METRICS", metrics)
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    let one_node = "qip-dev-exec-newyork-1-abcd\tus-east4-a\n";
+    let series = |source: &str, value: &str| {
+        format!(
+            "# TYPE qip_edge_halted gauge\nqip_edge_halted{{cell=\"c\",region=\"r\",source=\"{source}\"}} {value}\n"
+        )
+    };
+
+    // Not held: passes, and says so.
+    let (code, out) = run(one_node, &series("ledger_lag", "0"), true);
+    assert_eq!(code, Some(0), "a node not held must pass: {out}");
+    assert!(out.contains("not held on the ledger"), "{out}");
+
+    // No series at all: UNMEASURED, exit 0, even under REQUIRE=1. Not a pass.
+    for require in [false, true] {
+        let (code, out) = run(one_node, "# TYPE qip_edge_halted gauge\n", require);
+        assert_eq!(
+            code,
+            Some(0),
+            "an unread node must not fail (require={require}): {out}"
+        );
+        assert!(
+            out.contains("UNMEASURED"),
+            "an unread node was reported as read: {out}"
+        );
+        assert!(!out.contains("not held on the ledger"), "{out}");
+    }
+
+    // Another halt's series is not this one: the journal source reads 1 and the
+    // ledger-lag series is absent, which is UNMEASURED and not held.
+    let (code, out) = run(one_node, &series("journal", "1"), true);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED") && !out.contains("HELD"), "{out}");
+
+    // Held: reported without REQUIRE, failed with it.
+    let (code, out) = run(one_node, &series("ledger_lag", "1"), false);
+    assert_eq!(
+        code,
+        Some(0),
+        "held without REQUIRE=1 is reported, not failed: {out}"
+    );
+    assert!(out.contains("HELD"), "{out}");
+    let (code, out) = run(one_node, &series("ledger_lag", "1"), true);
+    assert_eq!(
+        code,
+        Some(1),
+        "a held node under REQUIRE=1 must fail: {out}"
+    );
+    assert!(out.contains("held on the ledger"), "{out}");
+
+    // A value that is neither 0 nor 1 is refused, not read as either.
+    let (code, out) = run(one_node, &series("ledger_lag", "2"), false);
+    assert_eq!(code, Some(1), "{out}");
+
+    // No node: nothing to prove, so it fails.
+    let (code, out) = run("", &series("ledger_lag", "0"), false);
+    assert_eq!(code, Some(1), "no node must fail: {out}");
+    assert!(out.contains("none is deployed"), "{out}");
+
+    // What it asked: the project, the IAP tunnel and the node's metrics port.
+    let _ = run(one_node, &series("ledger_lag", "0"), false);
+    let log = std::fs::read_to_string(&argv_log).unwrap();
+    assert!(
+        log.contains("compute instances list --project proj-x"),
+        "the list is not scoped to the project: {log}"
+    );
+    assert!(
+        log.contains("--tunnel-through-iap") && log.contains("curl -sf localhost:8080/metrics"),
+        "the read is not over IAP at the metrics port: {log}"
+    );
+
+    // Read-only: no gcloud write verb anywhere in the script.
+    let text = read("scripts/post-deploy/ledger-lag-halt.sh");
+    for (path, verb) in gcloud_verbs(&text) {
+        assert!(
+            ["list", "ssh"].contains(&verb.as_str()),
+            "ledger-lag-halt.sh runs `gcloud {path}`, which is not a read: {verb}"
+        );
+    }
+    assert!(
+        indirect_gcloud(&text).is_empty(),
+        "{:?}",
+        indirect_gcloud(&text)
+    );
+}
+
 /// Whether `needle` occurs in `haystack` bounded by whitespace or its ends, so
 /// `--limit 1` is not satisfied by `--limit 10` and `upstream_status=200` not
 /// by `upstream_status=2001`.
@@ -1502,7 +1906,130 @@ fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
     assert!(ledger.contains("ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml"));
     let fabric = read("infrastructure/terraform/fabric.tf");
     assert!(
-        fabric.contains("egress_bootstrap") && fabric.contains("envoy.yaml"),
+        fabric.contains("egress_bootstrap = module.egress_proxy.bootstrap"),
         "the ledger module is not handed the committed bootstrap"
     );
+}
+
+/// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the Cloud Monitoring query
+/// that reads back what the central binaries pushed. Pinned three ways: every
+/// series name is one the binaries record, the descriptor prefix is the one
+/// the exporter writes, and the script's verdict follows the answer -- a
+/// missing series fails, a failure series that exists fails, and a clean
+/// answer passes. qip-fastbrain must not be expected: ADR 0024 gives it no
+/// egress proxy.
+///
+/// Mutations: rename a series (the names assertion fires); change PREFIX (the
+/// prefix assertion fires); let a present failure series pass (the failure
+/// case passes and fails); drop the generic_task filter (the filter assertion
+/// fires).
+#[test]
+fn the_central_metrics_export_check_reads_back_the_series_the_exporter_pushes() {
+    use qip_observability::metrics::names;
+    use std::os::unix::fs::PermissionsExt;
+    let script = read("scripts/post-deploy/central-metrics-export.sh");
+    let words = |key: &str| -> BTreeSet<String> {
+        script
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|r| r.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {key}"))
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    let series = words("SERIES=\"");
+    let absent = words("MUST_BE_ABSENT=\"");
+    let recorded: BTreeSet<String> = [
+        names::CYCLES_RUN,
+        names::KILL_SWITCH_TRIPPED,
+        names::METRICS_EXPORT_REQUESTS,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(
+        series, recorded,
+        "the check must read names the binaries record"
+    );
+    assert_eq!(
+        absent,
+        BTreeSet::from([names::METRICS_EXPORT_FAILURES.to_string()]),
+        "the one series that must be absent is the exporter's failure counter"
+    );
+    assert!(
+        script.contains(&format!(
+            "PREFIX=\"{}\"",
+            qip_observability::cloud_monitoring::METRIC_TYPE_PREFIX
+        )),
+        "the descriptor prefix must be the one the exporter writes"
+    );
+    assert!(
+        script.contains("resource.type=\\\"generic_task\\\""),
+        "the filter must name the resource the exporter writes"
+    );
+    assert!(
+        script.contains("qip-fastbrain is deliberately absent") && script.contains("ADR 0024"),
+        "the script must say why qip-fastbrain is not expected: it has no egress proxy (ADR 0024) and pushes nothing"
+    );
+
+    let dir = std::env::temp_dir().join(format!("qip-central-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    // $MISSING names a series with no point; $PRESENT names one that has one
+    // even though it must not.
+    stub(
+        "curl",
+        "case \"$*\" in *\"$MISSING\"*) echo '{}';; \
+         *qip_metrics_export_failures_total*) if [ \"${FAILURES:-0}\" = 1 ]; then echo '{\"timeSeries\":[{\"metric\":{}}]}'; else echo '{}'; fi;; \
+         *) echo '{\"timeSeries\":[{\"metric\":{}}]}';; esac",
+    );
+    let run = |missing: &str, failures: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/central-metrics-export.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .env("FAILURES", failures)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (code, text) = run("no-such-series", "0");
+    assert_eq!(code, Some(0), "a clean answer passes: {text}");
+    for name in &recorded {
+        let (code, text) = run(name, "0");
+        assert_eq!(code, Some(1), "{name} absent must fail: {text}");
+        assert!(
+            text.contains(name.as_str()),
+            "the failure names {name}: {text}"
+        );
+    }
+    let (code, text) = run("no-such-series", "1");
+    assert_eq!(
+        code,
+        Some(1),
+        "a failure series with points must fail: {text}"
+    );
+    assert!(
+        text.contains("pushes are failing"),
+        "the failure says why: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

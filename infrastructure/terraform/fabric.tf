@@ -198,7 +198,7 @@ module "event_fabric_broker" {
   # workload runs, as a loopback unit beside qip-fabricd. The destination is
   # the bootstrap's `spanner.googleapis.com` cluster and the network path the
   # zone's existing rule to the restricted Google APIs range; nothing wider.
-  egress_bootstrap = file("${path.module}/../egress/envoy.yaml")
+  egress_bootstrap = module.egress_proxy.bootstrap
   egress_endpoint  = module.egress_proxy.endpoints["gcp"]
 
   # ADR 0110/0111/0112: what qip-fabricd refuses to start without outside
@@ -213,6 +213,9 @@ module "event_fabric_broker" {
   # The one count, read from the catalogue's P1 outcomes entry, that the
   # ledger reads too (`local.fabric_partitions`).
   partitions = local.fabric_partitions
+  # Decision 33.137's headroom check reads the region's sustained peak: the
+  # sum of every catalogued stream's own peak_bytes_per_second.
+  sustained_peak_bytes_per_second = local.fabric_sustained_peak_bytes_per_second
   # The sha256 of each producer's token, by identity (decision 33.331). The
   # hash lines are written at release; absent, the broker admits no token.
   identities = try(var.event_fabric_broker.identities, {})
@@ -281,6 +284,9 @@ locals {
   fabric_partitions = one([
     for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.partitions
     if stream.qos_class == "p1_outcomes"
+  ])
+  fabric_sustained_peak_bytes_per_second = sum([
+    for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.peak_bytes_per_second
   ])
   ledger_fabric_partitions        = local.fabric_partitions
   ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"

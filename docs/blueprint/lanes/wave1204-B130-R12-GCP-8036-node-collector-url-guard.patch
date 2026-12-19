@@ -1,0 +1,250 @@
+# R12-GCP-8036 (decisions 33.456, 33.462, 33.468): sets the execution node's
+# metrics push. Two lines, QIP_OPENOBSERVE_URL and QIP_OPENOBSERVE_ORG, are
+# written into the node's node.env when the module is given `metrics_push`, which
+# the root derives from the egress proxy's loopback `collector` listener and
+# only where the OpenObserve service exists. With no collector the variable is
+# null and the node exports nothing.
+#
+# It is a patch, and a guard-suite one, because
+# manifest_wiring::the_otlp_exporter_is_defined_in_exactly_one_file_and_no_manifest_sets_a_collector_url
+# (ADR 0156 5.4) refuses every committed assignment of QIP_OPENOBSERVE_URL. This
+# patch amends that guard in the one place it admits an assignment: the node's
+# own startup template, behind `metrics_push != null`, with the condition itself
+# held by the test. Every other manifest stays refused. A person reads that
+# hunk before applying.
+#
+# Order: after the node-enable patch (a node must exist) and after the
+# OpenObserve service exists (a collector must exist); with neither it renders
+# nothing. Then run scripts/post-deploy/node-metrics-arrive.sh, which says
+# UNMEASURED until a point arrives and fails under REQUIRE_METRIC=1.
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 650e73325..4e1ee6231 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -4852,11 +4852,33 @@ fn the_otlp_exporter_is_defined_in_exactly_one_file_and_no_manifest_sets_a_colle
+                 || trimmed == "name: QIP_OPENOBSERVE_URL"
+                 || trimmed.starts_with("- name: QIP_OPENOBSERVE_URL")
+                 || trimmed.starts_with("\"QIP_OPENOBSERVE_URL\"");
++            // The one admitted assignment (decisions 33.456, 33.462, 33.468): the
++            // node's own startup template, behind the `metrics_push != null`
++            // condition, to the value the module renders from its own loopback
++            // listener. Everything else stays refused, and the condition is
++            // held: an unconditional line would point every node at a collector.
++            let node_template = path.ends_with("modules/execution-node/templates/startup.sh.tftpl")
++                && trimmed == "QIP_OPENOBSERVE_URL=${metrics_push.endpoint}";
++            if node_template {
++                let before: Vec<&str> = text.lines().take(number).collect();
++                let guard = before
++                    .iter()
++                    .rposition(|l| l.trim_start().starts_with("%{ if "))
++                    .map(|at| before[at].trim());
++                assert_eq!(
++                    guard,
++                    Some("%{ if metrics_push != null ~}"),
++                    "{path}:{} assigns the collector URL outside the `metrics_push != null` condition",
++                    number + 1
++                );
++                continue;
++            }
+             assert!(
+                 !assigns,
+-                "{path}:{} points a process at a collector (`{trimmed}`). No collector is \
+-                 vendored or attested and the egress bootstrap has no listener for one \
+-                 (ADR 0156 5.4); the variable stays unset until a record says otherwise",
++                "{path}:{} points a process at a collector (`{trimmed}`). The only admitted \
++                 assignment is the execution node's, behind `metrics_push != null` (ADR 0156 \
++                 5.4, amended by decisions 33.456 and 33.468); the variable stays unset \
++                 everywhere else until a record says otherwise",
+                 number + 1
+             );
+         }
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index 9afe7c812..6b1e607ea 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -933,6 +933,15 @@ module "execution_node" {
+   egress_bootstrap = module.egress_proxy.bootstrap
+   egress_endpoints = module.egress_proxy.endpoints
+ 
++  # The node's own metrics push (decisions 33.456, 33.462, 33.468): through the
++  # loopback `collector` listener of its proxy, to OpenObserve's own bootstrap
++  # organisation, and only where the collector exists. With no collector the
++  # variable is null and the node exports nothing.
++  metrics_push = length(module.openobserve) == 0 ? null : {
++    endpoint = module.egress_proxy.endpoints["collector"]
++    org      = "default"
++  }
++
+   # ADR 0110 and 0112: the node verifies against the baked trust bundle and
+   # speaks mutual TLS on a CA Service workload certificate. It holds no shared
+   # key. `execution-nodes-enabled.tf` refuses enabling a node until the
+diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
+index 08eb54b8e..8a2b4ef62 100644
+--- a/infrastructure/terraform/modules/execution-node/main.tf
++++ b/infrastructure/terraform/modules/execution-node/main.tf
+@@ -557,6 +557,7 @@ resource "google_compute_instance_template" "node" {
+       health_port                = var.health_port
+       egress_endpoint            = var.egress_endpoints["gcp"]
+       egress_bootstrap           = var.egress_bootstrap
++      metrics_push               = var.metrics_push
+       shadow_mode                = var.shadow_mode
+       default_pricing            = var.default_pricing
+       venue_quote_limits         = var.venue_quote_limits
+@@ -1146,6 +1147,7 @@ resource "google_compute_instance_template" "standby" {
+       health_port                = var.health_port
+       egress_endpoint            = var.egress_endpoints["gcp"]
+       egress_bootstrap           = var.egress_bootstrap
++      metrics_push               = var.metrics_push
+       shadow_mode                = var.shadow_mode
+       default_pricing            = var.default_pricing
+       venue_quote_limits         = var.venue_quote_limits
+diff --git a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+index 6a0a1ea78..2a0ef63d2 100644
+--- a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+@@ -301,6 +301,12 @@ QIP_PEER_MESH_PEERS=${peer_mesh_peers}
+ QIP_PEER_MESH_CLOCK_BOUND_MS=${peer_mesh.clock_bound_ms}
+ %{ endif ~}
+ %{ endif ~}
++%{ if metrics_push != null ~}
++# The node pushes its own metrics through the loopback collector listener of its
++# egress proxy (decision 33.468), on its own thread and never on the pass.
++QIP_OPENOBSERVE_URL=${metrics_push.endpoint}
++QIP_OPENOBSERVE_ORG=${metrics_push.org}
++%{ endif ~}
+ %{ if fencing_lease_path != "" ~}
+ # The fencing lease (GCP-043), written on the primary and the standby alike,
+ # each under its own role and name: a standby with no lease would trade as a
+diff --git a/infrastructure/terraform/modules/execution-node/tests/metrics-push.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/metrics-push.tftest.hcl
+new file mode 100644
+index 000000000..bad2966c8
+--- /dev/null
++++ b/infrastructure/terraform/modules/execution-node/tests/metrics-push.tftest.hcl
+@@ -0,0 +1,91 @@
++# R12-GCP-8036 (decisions 33.456, 33.462, 33.468), planned rather than read.
++# The node's own metrics push is configured by two lines in node.env,
++# QIP_OPENOBSERVE_URL and QIP_OPENOBSERVE_ORG, written only when the module is
++# given `metrics_push`. Null writes neither. The standby renders the same
++# template from its own call, so it must carry the same lines. The endpoint is
++# the node's own loopback listener, because the drain speaks plaintext HTTP.
++
++mock_provider "google" {}
++
++variables {
++  project_id            = "metrics-push-plan-harness"
++  environment           = "dev"
++  node_id               = "harness"
++  region                = "us-east4"
++  zone                  = "us-east4-a"
++  network_id            = "projects/metrics-push-plan-harness/global/networks/harness"
++  subnet_cidr           = "10.0.48.0/24"
++  boot_image            = "projects/metrics-push-plan-harness/global/images/qip-node-harness"
++  venues                = { "simulated-1" = { cidr = "192.0.2.0/24", port = 443 } }
++  egress_endpoints      = { "gcp" = "http://127.0.0.1:9105" }
++  trust_bundle_path     = "/etc/qip/trust/harness.json"
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++  workload_certificates = {
++    ca_pool              = "projects/harness-project/locations/us-east4/caPools/qip-harness-internal"
++    certificate_template = "projects/harness-project/locations/us-east4/certificateTemplates/qip-harness-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++  region_allocation = "0.25"
++  egress_bootstrap  = "static_resources:\n${join("\n", [for i in range(60) : "  # bootstrap line ${i} keeps this fixture past the one-kilobyte floor the module refuses below"])}\n"
++  machine_type      = "c4-highcpu-8"
++}
++
++run "a_node_with_a_collector_is_written_the_loopback_endpoint_and_the_organisation" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default" }
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_OPENOBSERVE_URL=http://127.0.0.1:9107\nQIP_OPENOBSERVE_ORG=default\n")
++    error_message = "the startup script does not write the node's metrics push into node.env"
++  }
++}
++
++run "a_node_with_no_collector_is_written_neither_line" {
++  command = plan
++
++  assert {
++    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_OPENOBSERVE_URL=") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_OPENOBSERVE_ORG=")
++    error_message = "a node given no collector still has a metrics push configured"
++  }
++}
++
++run "a_standby_is_written_the_same_push_as_its_primary" {
++  command = plan
++
++  variables {
++    standby_enabled     = true
++    standby_zone        = "us-east4-c"
++    standby_subnet_cidr = "10.0.49.0/24"
++    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
++    metrics_push        = { endpoint = "http://127.0.0.1:9107", org = "default" }
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.standby[0].metadata["startup-script"], "\nQIP_OPENOBSERVE_URL=http://127.0.0.1:9107\n")
++    error_message = "the standby's startup script does not carry the metrics push"
++  }
++}
++
++run "an_endpoint_that_leaves_the_node_is_refused" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://10.0.0.5:9107", org = "default" }
++  }
++
++  expect_failures = [var.metrics_push]
++}
++
++run "an_organisation_that_could_write_a_second_line_is_refused" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default\nQIP_X=1" }
++  }
++
++  expect_failures = [var.metrics_push]
++}
+diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
+index 45f253964..139aa2eb5 100644
+--- a/infrastructure/terraform/modules/execution-node/variables.tf
++++ b/infrastructure/terraform/modules/execution-node/variables.tf
+@@ -1318,3 +1318,31 @@ variable "fabric" {
+     error_message = "fabric.partition is a whole, non-negative partition number."
+   }
+ }
++
++variable "metrics_push" {
++  description = <<-EOT
++    Where the node pushes its own metrics (decisions 33.456, 33.462, 33.468):
++    the loopback `collector` listener of the node's egress proxy, and the
++    OpenObserve organisation the push writes to. Null renders neither
++    variable, so the node exports nothing and the push stays off.
++
++    The endpoint is always the node's own loopback proxy: the drain posts
++    plaintext HTTP/1.1 by design and has no TLS stack, so an address that is not
++    a loopback one is a metrics export that would leave the node in clear text.
++  EOT
++  type = object({
++    endpoint = string
++    org      = string
++  })
++  default = null
++
++  validation {
++    condition     = var.metrics_push == null || can(regex("^http://127\\.0\\.0\\.1:[0-9]{4,5}$", var.metrics_push.endpoint))
++    error_message = "metrics_push.endpoint is the node's own loopback egress listener, http://127.0.0.1:<port>. Any other address would carry metrics off the node without TLS."
++  }
++
++  validation {
++    condition     = var.metrics_push == null || can(regex("^[A-Za-z0-9_-]{1,64}$", var.metrics_push.org))
++    error_message = "metrics_push.org is an OpenObserve organisation name: letters, digits, underscore and hyphen."
++  }
++}

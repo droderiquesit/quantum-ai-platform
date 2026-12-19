@@ -249,6 +249,34 @@ variable "journal_provisioned_throughput_mibps" {
   }
 }
 
+variable "sustained_peak_bytes_per_second" {
+  type        = number
+  description = "The region's sustained peak ingest across every stream the broker carries, in bytes per second: the sum of the catalogue's peak_bytes_per_second (decision 33.137)."
+  nullable    = false
+
+  # Decisions 33.137 and 33.479: any single broker carries the region's whole
+  # sustained peak at or below 50% of its journal's provisioned throughput,
+  # whatever the declared broker count. A region holds at most three brokers,
+  # one per zone, so a zone loss while a second broker is under maintenance
+  # leaves one broker carrying everything, and that is the case this figure
+  # sizes. The broker count is therefore deliberately absent from the
+  # comparison: decision 33.471 divided the peak by it, which admitted a peak
+  # three brokers share and a lone survivor cannot carry, and 33.479 withdrew
+  # that. Adding brokers buys availability and leaders, not throughput
+  # headroom; throughput headroom is bought with journal throughput. Three
+  # brokers are not required. A count of zero while the catalogue declares
+  # streams (a positive peak) is refused, and so is a peak of zero, which
+  # would read as unlimited headroom.
+  validation {
+    condition = (
+      length(var.broker_internal_addresses) > 0
+      && var.sustained_peak_bytes_per_second > 0
+      && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576
+    )
+    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, so one surviving broker could not carry it after a zone loss during maintenance; or the peak is not positive; or no broker is declared while the catalogue declares streams (decisions 33.137, 33.479). Raise the journal throughput or lower the peak: more brokers do not raise this ceiling."
+  }
+}
+
 variable "broker_port" {
   type        = number
   description = "Port for event fabric broker protocol (TCP, ADR 0100 §1)"
