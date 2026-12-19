@@ -3368,3 +3368,67 @@ reviewer refused.
 
   Review: none needed. It amends a check this wave added and does not loosen
   what it refuses. Rows: R12-COVERAGE-7149.
+- **33.437** The ambient door takes a producer after it opens, once.
+  - PR #355's runtime job failed nine `qip-deepbrain` ambient tests on their
+    own premise ("a draft was written", left 0). Decision 33.425 holds the
+    door shut until an externality producer is attached. The deep brain
+    builds its door through `AmbientAgency::over_with`, which has no way to
+    hand one over. The constructor that does is in the release patch, under
+    `apps/qip-deepbrain/src`, which 33.333 leaves to a person. Main cannot
+    stay red until the release step.
+  - `AmbientIntake::attach_externality` (through `ActionGuard` and
+    `ConductGate`) hands a producer to a door already open. That is what
+    `open_with_externality` already does at opening, so it adds no
+    capability. A second producer is refused rather than swapped in: a swap
+    could release a draft the first producer withholds, and the door narrows
+    and never widens.
+  - The deep brain's tests attach a "none found" producer through
+    `intake_mut()`, as the release patch's tests do through its constructor.
+    A new test proves the deployed default: with no producer, the run writes
+    nothing and every offered draft is withheld on externality grounds.
+  - `apps/qip-deepbrain/tests` is not one of 33.333's four groups. Only
+    `apps/*/src` is, so the tests change here and the source does not.
+  - Lane B83 re-cuts its deep brain patch onto this tree. The patch's test
+    hunks no longer apply to the changed test file.
+
+  Review: none needed. The door stays shut on every deployed path. Rows:
+  R12-RISK-4103.
+- **33.438** Lane B135's ledger stream ruling is accepted.
+  `ledger.operation_recorded` stays on `reflex-outcomes.local` until the
+  ledger reads two streams. The desk-operations grant and
+  `refuse_uncovered_stream` ship now. Moving the record before the ledger
+  can read its new stream would leave it read by nobody.
+
+  Review: none needed. Rows: R12-LEDGER-5014, R12-LEDGER-5018.
+- **33.439** "Tradable" in 33.424 counts every listed instrument, priced or
+  not.
+  - Lane B25 asked whether an instrument listed at the strategy's venue but
+    with no price history is tradable. Counting it is the restrictive
+    reading. A listed instrument with no proposition then withholds the
+    cell's grant, instead of going unmeasured because nobody priced it.
+  - Remove the price-history filter in the federation stage. Seed the five
+    kernel fixtures that then withhold with a price tape or a proposition.
+    Do not change what they assert.
+  - In production the universe is taped. A listed instrument with no price
+    is a configuration fault, and withholding names it.
+
+  Review: none needed. It keeps the restrictive reading (principle 3). Rows:
+  R12-RISK-4112.
+- **33.440** Lane B83's three rulings on the desk conduct work.
+  - (a) The default message allowance is the record's ceiling, 100000 per
+    second, until the kernel calls `with_desk_rate_limits` with each venue's
+    schedule. Before this there was no allowance at all, so the ceiling
+    tightens. A 500-per-second default would have refused acceptance suites
+    that send 20000 orders at one frozen instant, through an order manager
+    whose limits the kernel does not yet set. The per-venue call is
+    remaining work on R12-GOV-6126.
+  - (b) Expiry is inclusive at the deadline: an order unfilled at exactly
+    `t + 60 s` is cancelled. The one existing test that worked a sale at
+    exactly `t + 60 s` tests working a sale down, not the deadline. Moving
+    its offset to 30 s with its assertions unchanged does not weaken it.
+  - (c) `OrderManager::submit_batch` is the coordinated-draft check. A caller
+    that submits one draft at a time keeps only the self-trade gate for the
+    second draft. The kernel calling `submit_batch` is remaining work.
+
+  Review: none needed. Each keeps or tightens a control. Rows:
+  R12-GOV-6126.

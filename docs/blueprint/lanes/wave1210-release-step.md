@@ -1652,7 +1652,6 @@ Not a patch: the broker now writes `QIP_EVENT_FABRIC_PARTITIONS`, taken with the
 ledger's count from the catalogue's per-stream `partitions` (all four streams
 declare 1).
 
-
 ## R12-SEC-9078: the model gateway service (decision 33.270, lane B83)
 
 Nothing here is applied, built or deployed by a lane. It is the person's

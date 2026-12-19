@@ -10425,6 +10425,66 @@
      "note": "Code and patch are ready; only the ADR draft needs a correction before it can be numbered. Not run: tests (reader may not build)."
     }
    ]
+  },
+  "callers:O93-4103": {
+   "tree": "adbe3d627",
+   "note": "Lane O93's round 108 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch: git apply --check prints no error (APPLY_OK); -R check fails, so not yet applied",
+      "patch touches ambient_agency.rs and tests/ambient_agency.rs; switches over_with to IntakeConfig::committed, adds over_with_externality, startup_notices. Tree still has IntakeConfig::new at backend/crates/apps/qip-deepbrain/src/ambient_agency.rs:329",
+      "Caller reached: qip-deepbrain/src/main.rs:1031 AmbientAgency::open -> over_with (ambient_agency.rs:310-317)",
+      "qip-agency built: conduct_brain.rs:296 ExternalitySource, :770 check_externality_computed, :1134 require_externality; evaluate() holds 7 existing + check_overclaiming + check_externality_computed = 9 (conduct_brain.rs:1198-1219); guard.rs:256 release_fingerprint; ambient_intake.rs:328 IntakeConfig::committed, :425 open_with_externality, :662/:677 startup_notices/log_startup",
+      "ADR draft docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md exists, unnumbered, matches built code; all 13 test names it cites exist as fn in qip-agency src/tests (grep count 1 each); docs/adr tail is 0762, so number unclaimed",
+      "Decisions 33.425/33.432/33.434 (owner-decisions-2026-12-10.md:3206,3283,3306) accept door held shut with no producer and say a producer is a separate row, not a condition; release-step doc lists patch at wave1210-release-step.md:1687-1706 and 33.255 at :199"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.432, 33.406)",
+      "number and accept ADR draft wave1204-B83-adr-0146-d6-amendment-conduct-checks.md per 33.287/33.255, claiming the number in the docs/adr index first"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --lib --test ambient_agency (after patch)",
+      "cargo test -p qip-agency --test conduct_brain --test ambient_intake"
+     ],
+     "note": "Production door writes no draft after patch by owner decision; no producer is a separate row. Claim DEPLOY-READY matches READY TO RELEASE."
+    }
+   ]
+  },
+  "tests:O93-4103": {
+   "tree": "adbe3d627",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/services/qip-agency/src/guard.rs:1106 a_draft_changed_between_the_check_and_the_send_is_refused_at_authorise: premise first (untouched draft admitted), then six tamper cases (content, audience, channel, sender, disclosures cleared, disclosure text) plus missing-face case",
+      "guard.rs:256 release_fingerprint covers channel, sender, audience, content, disclosures, length-prefixed; guard.rs:859 compare in authorise",
+      "tests/conduct_brain.rs:681 overclaiming_refuses_only_against_a_recorded_bound_and_says_when_it_could_not_check; :878 the_externality_check_reads_an_absent_producer_restrictively_only_when_one_is_required (doc comment names mutation required && source.is_none()); :931 computed finding released once disclosed",
+      "tests/ambient_intake.rs:1027 held-shut test (mutation: drop .require_externality()); :1081 clearance refusal (mutation named); :1174 computed finding withholds (mutation named); :1227 clearance refused through both constructors; :837 and :929 recorded-severity tests, advise-copy mutation recorded as killed by the advise test",
+      "docs/blueprint/lanes/wave1204-B83.json round_2026_12_19d lists mutations for require_externality, ignored required, clearance removal, manifest dropping clearances, computed finding ignored, narrowing ignored; deep brain log_startup removed and over_with attaching a producer; round d claim 'cargo test -p qip-agency --no-fail-fast ok 0 failed'",
+      "Deep brain patch docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch: git apply --check rc=0 on this tree; adds tests opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced and the_production_ambient_door_writes_no_draft_while_no_producer_exists, each asserting a premise first (producer attached drafts / empty notices); registered in wave1210-release-step.md:1687",
+      "ADR draft wave1204-B83-adr-0146-d6-amendment-conduct-checks.md exists, unnumbered, describes built code; only test name it cites in backticks (a_draft_changed_between...) found as fn once. Latest lane commit adbe3d627 is docs-only, so the earlier mutation record stands. ambient_agency.rs:329 still IntakeConfig::new pre-patch, which is the release-step patch application"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.432, protected apps path)",
+      "number and accept ADR draft wave1204-B83-adr-0146-d6-amendment-conduct-checks.md (33.287)",
+      "after apply, run the deep brain tests listed below"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-agency --no-fail-fast",
+      "cargo test -p qip-agency --test conduct_brain --test ambient_intake",
+      "cargo test -p qip-agency --lib a_draft_changed_between_the_check_and_the_send_is_refused_at_authorise",
+      "after applying the patch: cargo test -p qip-deepbrain --test ambient_agency"
+     ],
+     "note": "Tests adequate. Minor unrecorded gap: no test shifts bytes between adjacent fingerprint fields to prove the length prefix; not required by the row. Claim should read READY TO RELEASE (patch apply plus ADR numbering), which matches the claim."
+    }
+   ]
   }
  }
 }

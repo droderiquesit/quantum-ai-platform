@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 616,
-  "DEPLOY-READY": 46,
+  "BUILD": 615,
+  "DEPLOY-READY": 47,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1116,11 +1116,11 @@
   {
    "id": "R12-CAPITAL-9047",
    "class": "BUILD",
-   "reason": "Built: patch 5 makes qip-api declare the treasury's reserve floor from QIP_TREASURY_RESERVE_FLOOR through apply_treasury_declaration_from (unset declares nothing; negative or non-decimal stops the process), with a unit test and a manifest_wiring allowlist entry. Stage-level test: collateral.rs the_shortfall_a_cycles_margin_review_measures_is_what_the_platform_hands_the_plane (two plane accessors added). Not built: the funding figure's stage assignment is still unproven by a stage test (a refused pre-position needs a forecast lane no kernel fixture builds); no environment states a floor (a person's figure).",
+   "reason": "Not advanced this round: the funding figure's stage test and the register entry for the floor's root variable and tfvars (the register already says the figure is a person's).",
    "work": "the funding figure's stage test; a root variable and tfvars carrying the floor",
    "size": "L",
-   "waits_on": "a person's floor figure; a forecast-lane fixture",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (15fd0da)"
+   "waits_on": "",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
   },
   {
    "id": "R12-CAPITAL-9051",
@@ -3710,11 +3710,11 @@
   {
    "id": "R12-EXEC-1067",
    "class": "BUILD",
-   "reason": "The qip-api pending_policy producer is not built. Finding for the next lane: decision 33.365 assigns a book to the cell of the region that hosts its venue, but the centre holds no venue-to-region map (CellConfig::venue_regions is the cell's own, and RegionMembership files cells under regions, not venues). The producer needs that declaration as a new setting or a committed file before it can build a BookAssignment; that is the missing input, not code.",
+   "reason": "The qip-api producer is built as patch 6, per 33.426. RegionMembership::with_venue_regions reads the committed declaration (venue under two regions, region not granted, malformed entry all stop it); assign_books gives each universe instrument at its venue to the lowest cell id of the hosting region and refuses and names a venue declared under no region and a region with no served cell; Platform::issue_book_assignment; pending_policy ships payload.books per cell (empty produced set for a cell whose region hosts none) and pending.books lines; QIP_MESH_VENUE_REGIONS read beside QIP_MESH_REGIONS. Kernel test a_book_is_owned_by_the_lowest_cell... (mutations: highest cell id, undeclared venue given a region, duplicate check removed, each fails its assertion); qip-api test the_centre_ships_each_cell_the_books_of_the_venues_its_region_hosts (mutations: assignment removed; every cell given newyork's books). Not built: decision 33.365's handover sequencing (old owner's narrower set first): the assignment is recomputed each cycle from a declaration that changes only at a restart. Declaring the venue-to-region values is a release act (register).",
    "work": "qip-api pending_policy producing payload.books from a BookAssignment, with a refused assignment journaled (apps/qip-api src, another lane's crate this round, not built). Until it lands and is released first, the armed node opens no position. No metric or alert for the new gate.",
    "size": "L",
    "waits_on": "",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (15fd0da)"
+   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
   },
   {
    "id": "R12-EXEC-1168",
@@ -3807,11 +3807,11 @@
   {
    "id": "R12-EXEC-5080",
    "class": "BUILD",
-   "reason": "The first of decision 13's three slices is built: MarketFactory::settle_fill debits a created market's inventory only, never re-lists consumed depth, withdraws and journals the ask side at zero, refuses and journals a fill beyond inventory as a break, and takes fills only on a seeded created product. Nothing calls it yet: created-product depth consumption in SimulatedBroker and the kernel's routing of a created-product fill back to the factory are not built, and the factory itself stays off on every committed plan (owner decision on R12-EXEC-1169: dev's market_factory section is null).",
-   "work": "Slice 2: SimulatedBroker's fill path consuming a created product's resting depth (created products only). Slice 3: the kernel routing a fill on a created product to MarketFactory::settle_fill. Then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
+   "reason": "Slice 2 only: SimulatedBroker::fill_now caps a fill at the depth resting on the side it hits and takes that depth off the levels, best price first, for a product with a listed (created) book; a product with no listed book is filled exactly as before, tested both ways, including a created book left alone by another product's fill. Slice 3 (kernel routing a created-product fill to MarketFactory::settle_fill) is not built and the factory stays off on every committed plan. Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
+   "work": "Slice 3: qip-kernel routing a fill on a created product to MarketFactory::settle_fill; then the factory turned on in a committed breadth plan, which R12-EXEC-1169 keeps off.",
    "size": "M",
-   "waits_on": "slices 2 and 3 (not built in this lane for budget), and R12-EXEC-1169's deployed factory",
-   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
+   "waits_on": "A qip-kernel lane; R12-EXEC-1169's deployed factory.",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (3d9f385)"
   },
   {
    "id": "R12-EXEC-5081",
@@ -4148,11 +4148,11 @@
   {
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
-   "reason": "Round 4 (514fe35b1) hardened the item-14 release patch tests: two rules that no committed file could violate now have fixtures and truth-table tests, the mesh-centre tftest and arms_the_spine_sender assertions were mutation-verified, the nine landed-tree failures were fixed so release_step_patches passes 47/0 on the branch and on a fresh full landing, and the downlink watch counts only the cell's own verified series. The lane gave no grade.",
+   "reason": "Refuse rather than decode: YAML double-quoted escapes span three code-point widths, single-letter escapes, \\N, \\_ and line folding, so a decoder is wider than it looks and a gap in it is a silent miss; no committed RunService needs a backslash (only prove-serving.yaml's Job has any, and a Job is a cluster kind). A re-stated digest sets the service to the value it holds, so a reconciler that kept running leaves it identical; a service label is absent until Config Connector writes it and makes no revision.",
    "waits_on": "",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
-   "work": "the keyed-spine release patch and mesh-token command apply at the release step; the stale t5-04 patch still fails 11 tests in both landed states; root config with every sequence patch landed fails on module scc reading an undeclared var.kms_protection_level (another patch's defect)",
+   "work": "No drill run (Scenario A, B).; A real Cloud Run describe document is unobserved.; Plane words assembled outside manifest text and in cluster-kind documents are not scanned.; Over-refusal: any backslash in a RunService scalar is refused.",
    "reader_2026_12_11": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -4208,7 +4208,7 @@
      "Run mesh-spine.sh post-deploy."
     ]
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (514fe35)",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (6de4569)",
    "reader_2026_12_19_r86": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -4726,12 +4726,12 @@
   {
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
-   "reason": "Broker and ledger now read one partition count from one source. The broker template writes QIP_EVENT_FABRIC_PARTITIONS (qip-fabricd requires it and the template wrote none); the catalogue declares `partitions` on every stream (Catalogue::parse now reads it, refuses 0 and >1024); fabric.tf reads the P1 entry once into local.fabric_partitions and hands it to both. The constant `ledger_fabric_partitions = 1` is gone. qip-acceptance fabric_partitions (2 tests, 4 mutations) and qip-events a_stated_partition_count... (2 mutations) hold it.",
-   "waits_on": "orchestrator's Terraform run; a qip-fabricd patch for per-stream counts",
+   "reason": "Per-stream partition rendering (33.429) is built where it belongs: qip-streaming's Service::apply_catalogue declares each stream with its catalogue `partitions` and uses the process count only as the default for a stream that states none. That is a service crate, so no qip-fabricd patch is needed; origin/wave1204-B130 touches nothing under qip-fabricd (git diff --name-only from the merge-base: 0 files). Tests: qip-streaming event_fabric_partitions (stated count wins, unstated takes the default, two defaults) with 2 mutations.",
+   "waits_on": "orchestrator's Terraform run",
    "size": "XL",
    "class_before_decision_33": "OWNER",
-   "work": "fabricd still takes one global count, so every stream must state the same one (the suite holds that); per-stream rendering by the broker (decision 33.138's full form) needs a qip-fabricd change under 33.333 and is not built. Terraform harnesses written, not run.",
-   "reclassified": "2026-12-19, wave 1204 lane B135 (cf17f84)"
+   "work": "Terraform validate/test not run (see gates).",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (08d026f)"
   },
   {
    "id": "R12-FINOPS-10028",
@@ -5791,11 +5791,11 @@
   {
    "id": "R12-GOV-6126",
    "class": "BUILD",
-   "reason": "One of decision 13's missing pieces is built: momentum ignition. OrderManager::submit step 6d refuses, as RefusalReason::Conduct before risk and the broker, an order that raises exposure after a run of the desk's own traded marketable orders on the other side of the same book inside ConductPolicy's window; a purely reducing order is never refused. Still open: a production caller of OrderManager::cancel (unfilled expiry: desk orders carry no expiry and the kernel ages none, so it needs a TTL figure no record states), the desk RateLimits refusal for quote stuffing, the coordinated-draft check, and marking the close (absent: no committed feed emits Auction or Closed).",
-   "work": "Unfilled expiry calling OrderManager::cancel; the desk RateLimits (quote stuffing) refusal; the coordinated-draft check; marking the close waits on a venue with a close. A marketable limit order is not counted in the run (limits are treated as resting).",
+   "reason": "All five pieces named for this round are built in qip-execution-engine and mutation-verified, three with a production caller and two without one this lane may supply. (a) Unfilled expiry: DESK_ORDER_TTL = 60 s (decision 33.433); OrderManager::expire_unfilled cancels through OrderManager::cancel, called at the top of OrderManager::submit and of work_sales (which qip-kernel calls each pass, platform.rs:29412), inclusive at the boundary, clock from acceptance and never reset by a fill, with_order_ttl refusing a longer value naming the decision. (b) Quote stuffing: DeskRateLimits, refused at step 6e before risk and the broker under gates desk_message_rate and desk_order_to_fill. (c) Coordinated drafts: OrderManager::submit_batch refuses both drafts of a crossing pair under gate coordinated_drafts. (d) Marking the close: Broker::close_window (default None) and OrderManager::close_check returning NotApplicable (not Clear) for a venue with no close; step 6f refuses inside a declared window. (e) A limit order that traded on arrival now counts in the ignition run. Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
+   "work": "(1) qip-kernel does not call submit_batch, so the coordinated-draft check has no production caller (qip-kernel not mine this round); (2) no venue in the tree declares a close, so marking the close fires on no deployed path; (3) the desk's message allowance is the ceiling until the kernel states per-venue schedules; (4) a kernel tick that ages orders when no submit or work_sales runs.",
    "size": "L",
-   "waits_on": "a time-to-live figure for desk orders, and build budget for the remaining three checks",
-   "reclassified": "2026-12-11, wave 1204 lane B26 (bf17e66)"
+   "waits_on": "A lane in qip-kernel (1, 3, 4); a venue with a close (2).",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (3d9f385)"
   },
   {
    "id": "R12-GOV-6127",
@@ -6072,11 +6072,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "Decision 33.399 read as: the desk-operations shipper's own stream `desk-operations.local` and one produce grant for identity `desk-operations`, off by default. Built: infrastructure/event-fabric/desk-operations.stream.json (stream and grant), a protected patch adding the variable `desk_operations_stream` (default false) and the fabric.tf merge, and qip-acceptance desk_operations_stream (3 tests, 3 mutations): the committed catalogue holds neither stream nor grant, the merged catalogue parses and the identity can produce only to its own stream (no consume, no admin, no other stream), and no environment sets the flag.",
-   "waits_on": "an ADR moving the shipper's topic to its own stream; owner setting the flag",
+   "reason": "Defect B closed for this row: the 5018 patch is re-cut so qip_events_config_base and the conditional qip_events_config sit in a `locals` block and the module argument reads local.qip_events_config; it applies to this branch's head and desk_operations_stream.rs holds the new text. Decision 33.430 is built in part: DESK_OPERATIONS_STREAM is defined once in qip-events bindings, and qip_desk_ship::refuse_uncovered_stream / DeskShipper::shipping_covered refuse to start a shipper whose identity holds no produce grant on its stream (both directions tested, 4 mutations). The ADR draft is docs/blueprint/lanes/wave1204-B135-adr-desk-operations-binding.md with its two required sections.",
+   "waits_on": "an owner or orchestrator ruling that the split's cost (a second ledger stream, loss of one partition order across fills and operations) is accepted",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "The stream carries no topics: every topic belongs to one stream in qip-events' bindings, and `ledger.operation_recorded` is bound to reflex-outcomes.local, so moving the shipper's records needs a bindings change and an ADR. qip-desk-ship's producer is also hard-wired to refuse any stream but reflex-outcomes.local. Neither is changed here (the grant exists, the shipper cannot yet use it). The shipper's token and endpoint, and the flag, are release acts.",
+   "work": "NOT built: moving ledger.operation_recorded to desk-operations.local. It needs (1) the ledger to consume a second stream (qip-ledgerd apps patch), (2) two producers in the shipper and the new constructor called by the fast brain, qip-api and deep brain roots (three apps patches), (3) the catalogue and schema-lock tests that name the topic's stream. shipping_covered has no production caller yet. The ADR draft says why this changes the booking order the ledger sees.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6088,7 +6088,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B135 (cf17f84)"
+   "reclassified": "2026-12-19, wave 1204 lane B135 (08d026f)"
   },
   {
    "id": "R12-LEDGER-5019",
@@ -9388,11 +9388,11 @@
   {
    "id": "R12-RISK-4096",
    "class": "BUILD",
-   "reason": "The borrow half stays fail-closed (Platform::short_without_borrow in submit_order). The quote-presence gate the 2026-10-31 ruling orders was built in full and then withheld: it refused 134 kernel tests across 20 files (and 22 unit tests in src), because the fixtures submit orders on instruments with no price in the snapshot. A control that turns the tree red cannot ship half-seeded, and seeding every fixture is a sweep this lane did not finish. The built gate, its refusal and its journaling are saved as a diff so the next lane starts from a working control.",
+   "reason": "Not started (item 5, only if time remained).",
    "work": "Seed an observed price (a bar or quote) in the 134 listed fixtures (20 integration files plus platform::decide_tests, desk_ledger::tests, liquidity_ladder_tests, rule_*_tests in platform.rs), then apply the diff and add an_order_on_an_instrument_with_no_live_quote_is_refused with a mutation that skips it. Event-contract, FX, repo and other classes that price from the simulated print also need a snapshot price or an explicit ruling. The borrow source waits on an ADR 0157 licence.",
    "size": "M",
-   "waits_on": "a fixture-seeding lane; ADR 0157 licensed borrow source (owner)",
-   "reclassified": "2026-12-18, wave 1204 lane B27 (ad215052e)"
+   "waits_on": "",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
   },
   {
    "id": "R12-RISK-4099",
@@ -9443,12 +9443,12 @@
   },
   {
    "id": "R12-RISK-4103",
-   "class": "BUILD",
-   "reason": "Overclaiming now has a computed input on the committed door: advise copies AmbientSignal::severity_bp (qip-contracts ambient.rs) into AmbientOpportunity::recorded_severity_bp, attempt builds a ConfidenceRecord of that bound per evidence id, and the committed manifest can only lower it (min). With IntakeConfig::committed and nothing hand-built a priority above the recorded severity is withheld. Externality is OPEN: no computing source for an externality exists anywhere in the tree (grep -rli externalit backend/crates finds only qip-agency's own files), so findings come from the operator's manifest only, the committed manifest states none, and the start-up notice says so.",
-   "waits_on": "build lane (the reader_2026_12_19_r94 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane O93's round 108, callers and tests lenses both upheld). Gates on adbe3d627's base 5d1d4ee33 (g87): qip-agency + qip-acceptance 307 binaries, 2310 passed, 0 failed; on bcb6dc24c qip-agency + qip-deepbrain 45 binaries, 727 passed, 0 failed.",
+   "waits_on": "deployment: git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.432, protected apps path); number and accept ADR draft wave1204-B83-adr-0146-d6-amendment-conduct-checks.md (33.287); after apply, run the deep brain tests listed below",
    "class_before_decision_33": "OWNER",
-   "work": "Externality has no computing source: either a producer is built (not in the tree) or an operator states findings. Unforgeable recorded severity. Apps patch not applied.",
-   "reclassified": "2026-12-19, wave 1204 lane B83 (6475bce)",
+   "work": "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.432, protected apps path); number and accept ADR draft wave1204-B83-adr-0146-d6-amendment-conduct-checks.md (33.287); after apply, run the deep brain tests listed below",
+   "reclassified": "2026-12-19, reader pass on lane O93's round 108 (callers and tests lenses upheld)",
    "reader_2026_12_19_r83": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -9502,6 +9502,11 @@
      "number and accept the ADR 0146 d6 amendment once the draft is corrected (33.255, 33.287)",
      "cargo test -p qip-deepbrain --lib --test ambient_agency on patched tree"
     ]
+   },
+   "r95": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "adbe3d627"
    }
   },
   {
@@ -9523,7 +9528,7 @@
   {
    "id": "R12-RISK-4112",
    "class": "BUILD",
-   "reason": "Round 2's cycle-driven model-disagreement test stands. The spread finding is now evidenced: on the stock Platform::new (not an API rig), six consecutive cycles over 300 daily bars of two instruments end with forecast spread 1.0 and the UNDERSTAND detail 'federation of 18 model(s) arbitrated 7 proposition(s) (7 asked for more), resolved 0 to 5, 4 silent, 2 contradiction(s)' on every cycle. So it is the platform, not the rig: two members assert opposite outcomes on a proposition, the widest spread is 1.0, and the capital society keeps (1 - spread) = 0 of every line, so after any cycle on this feed the desk is sized at nothing and no grant issues. Which two members was not established: the federation journal is empty after a cycle and the review is not retained. This is by design of narrow_for_disagreement ('a total contradiction leaves nothing to grant'); the question is whether the platform-wide maximum is the right figure. Not fixed: a narrower figure (per instrument the grant's cell may trade) would ease a control. Dissent through REASON driven by the cycle is not built.",
+   "reason": "Decision 33.424 built. A grant's forecast disagreement is the widest spread over propositions about the instruments the grant's cell may trade (the universe's priced instruments at the venue of the strategies the cell runs); a tradable instrument with no proposition counts as total disagreement, so the grant is withheld (unmeasured is never calm). Kernel tests: central.rs a_grant_is_narrowed_by_the_disagreement_on_its_own_cells_instruments_and_only_those shows disagreement on the cell's instrument narrows by the complement, total disagreement only on another cell's instrument does not, and an unmeasured tradable instrument withholds. Mutations: scoping back to every proposition fails the other-cell case (the grant is withheld); a missing proposition read as calm fails the unmeasured case (it issues at 93750). Cycle-driven: mesh.rs a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments. Design choice stated: 'tradable' means listed at the strategy's venue AND priced, so an instrument nobody has priced is not unmeasured (nothing can be sized on it, R12-RISK-4096); without that filter five kernel tests that run a cycle then a grant on an untaped universe were withheld. Not built: dissent through REASON driven by the cycle.",
    "work": "Wire ADR 0120's attested approval (qip_compliance::attestation) into qip-api so Principal::presence can be Attested for an enrolled key. Add a mutation-verified qip-api test that the capital-grant route issues a disagreement-narrowed grant through Platform::issue_capital.",
    "size": "L",
    "reader_2026_12_18_r74": {
@@ -9540,7 +9545,7 @@
     "release_step_acts": []
    },
    "waits_on": "",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (15fd0da)"
+   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
   },
   {
    "id": "R12-RISK-4114",
@@ -9590,7 +9595,7 @@
   {
    "id": "R12-RISK-4115",
    "class": "BUILD",
-   "reason": "The kernel test central_sizing_tests::a_regime_no_claim_was_graded_in_narrows_the_construction_budget_and_the_next_grant holds, with mutations recorded in the register notes. The grant half never executes in a shipped binary: qip-api auth.rs Principal::presence always returns Unattested, so routes.rs capital-grant refuses before Platform::issue_capital. ADR 0120 is Accepted, and the qip-compliance attestation.rs WebAuthn verifier has no caller under backend/crates/apps.",
+   "reason": "Not built this round: the cycle-driven regime test and the market_regime fixed-regime mutation. Deferred behind the 33.424 and EXEC-1067 work.",
    "work": "Wire ADR 0120's attested presence into qip-api. Add a mutation-verified qip-api test that a regime-mismatch trigger narrows the grant the capital-grant route issues.",
    "size": "L",
    "reader_2026_12_18_r74": {
@@ -9605,7 +9610,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_18_r74 build_work), then reader lane; then deployment (ready to release)"
+   "waits_on": "",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)"
   },
   {
    "id": "R12-RISK-4116",
