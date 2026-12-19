@@ -4,6 +4,16 @@
  "base": "31a52abef",
  "round_2026_12_19e": {
   "reader_round": "r90",
+  "gates": [
+   {"run": "cd backend && cargo fmt --all --check (tree; five patches stacked)", "result": "exit 0, no output"},
+   {"run": "cargo clippy --locked --workspace --all-targets -- -D warnings (tree)", "result": "Finished dev profile in 1m 48s, CLIPPY_EXIT=0, no warnings"},
+   {"run": "five patches stacked (9098, 9101, 10088, 10088-flag, 10046) in a scratch worktree: pipeline_scripts branch_rules fuzz_gate deploy_provenance infrastructure gitops prod_guard event_fabric_schema_lock pipeline_waivers cicd_102_attestation_check terraform_contract terraform_plan architecture_memory_index provenance_notes", "result": "every test result ok, 0 failed: 15, 9, 3, 33, 201, 60, 3, 6, 8, 22, 15, 14, 9, 3 passed"},
+   {"run": "tree: release_step_patches (applies the workflow sequence) pipeline_waivers architecture_memory_index provenance_notes gitops infrastructure branch_rules", "result": "release_step_patches 66 passed; the others ok"},
+   {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"},
+   {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
+   {"run": "gitleaks", "result": "not installed here; the fixtures put no api, key, token, secret or auth word beside a colon, equals or comma and a high-entropy value, and the 10088 tag stays qip-api:0123abcd"},
+   {"run": "terraform fmt / test / validate", "result": "not run: terraform is not installed here; round 4 changed no Terraform"}
+  ],
   "rows": [
    {
     "id": "R12-CICD-9098",
