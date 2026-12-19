@@ -1642,3 +1642,68 @@ fn one_cycle_records_a_placement_a_partial_fill_and_a_decline_on_one_verified_ch
     );
     Ok(())
 }
+
+/// R12-CAPITAL-9047 at the stage, not only at the plane's setter: the funding
+/// the treasury could not source for a cycle's pre-positioning plan is what
+/// the platform hands the plane when it next issues region shares, so the
+/// coordinator's funding claim is made on a figure the cycle measured and not
+/// on one a test wrote. A weekday cycle before the cut-off plans a move
+/// (instructed after the cut-off, T+1 settles too late and the plan is empty).
+/// With no reserve floor declared the treasury sources the move whole and the
+/// plane is told zero; with a floor that leaves the plan's budget no free
+/// capital it refuses the move and the plane is told exactly that move's
+/// amount.
+///
+/// Mutations, each restored: drop `self.unfunded_requirement = Some(..)` in the
+/// pre-positioning stage (the plane is told nothing); drop the
+/// `set_funding_requirement` call in `issue_region_shares` (the plane is never
+/// told); count the sourced moves instead of the refused ones (the unfloored
+/// case is told the move's amount and the second assertion fails).
+#[test]
+fn the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane()
+-> Result<()> {
+    let membership = qip_kernel::central::RegionMembership::parse("europe-west2=1:london-1")?;
+    let at = start().saturating_add(Duration::from_hours(170));
+    let run = |floor: Option<Decimal>| -> Result<(Option<Decimal>, Decimal)> {
+        let (mut platform, _) = platform_with_a_funding_lane()?;
+        if let Some(floor) = floor {
+            platform.declare_treasury(qip_kernel::treasury::TreasuryDeclaration {
+                reserve_floor: Some(floor),
+                ..qip_kernel::treasury::TreasuryDeclaration::default()
+            })?;
+        }
+        assert_eq!(
+            platform.central().funding_requirement(),
+            None,
+            "premise: the plane has been told no funding before a cycle"
+        );
+        platform.run_cycle(at);
+        let retained = plans_retained(&platform);
+        assert_eq!(retained.len(), 1, "premise: the cycle retained a plan");
+        let moved: Decimal = retained[0]
+            .plan
+            .moves
+            .iter()
+            .fold(Decimal::ZERO, |sum, planned| sum + planned.amount_base);
+        let _ = platform.issue_region_shares(["london-1"], &membership, at);
+        Ok((platform.central().funding_requirement(), moved))
+    };
+    let (sourced, moved) = run(None)?;
+    assert!(
+        moved.is_positive(),
+        "premise: the cycle planned a move to source ({moved})"
+    );
+    assert_eq!(
+        sourced,
+        Some(Decimal::ZERO),
+        "the plane was told {sourced:?} for a move the treasury sourced whole; it is owed \
+         exactly zero unfunded"
+    );
+    let (unfunded, moved) = run(Some(Decimal::from_int(5_000_000)))?;
+    assert_eq!(
+        unfunded,
+        Some(moved),
+        "the plane was not told the amount of the move the treasury could not source"
+    );
+    Ok(())
+}

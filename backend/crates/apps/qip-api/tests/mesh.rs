@@ -4259,6 +4259,111 @@ mod attested {
         Ok(())
     }
 
+    /// A rig whose platform graded a claim the way it runs: a cycle through
+    /// `POST /cycle` over the vertical slice's records approves a thesis and
+    /// opens its claim, a later bar arrives, and a second cycle at the claim's
+    /// horizon has LEARN resolve and grade it. The regime the claim was graded
+    /// in is what `market_regime` read off the tape; nothing states it.
+    fn rig_graded_by_its_own_cycles() -> Result<Rig> {
+        use qip_market::bar::{Bar, Interval};
+        use qip_market_ingestion::adapter::SensedRecord;
+        let centre = rig_over(64, PlatformConfig::default(), None, None, acme_universe())?;
+        centre
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .observe(split_panel_records());
+        run_cycle(&centre)?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            let resolves = platform
+                .predictions()
+                .first()
+                .map(|prediction| prediction.proposition.resolves_at)
+                .ok_or_else(|| Error::not_found("the claim the first cycle opened"))?;
+            let price = Decimal::from_int(95);
+            platform.observe(vec![SensedRecord::Bar(Box::new(Bar {
+                object_id: ObjectId::from_string("obj-ACME"),
+                venue: "XNYS".to_string(),
+                interval: Interval::Day,
+                open_time: resolves.saturating_sub(Duration::from_days(1)),
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: Decimal::from_int(1_000_000),
+                trade_count: 5_000,
+                vwap: Some(price),
+                quality: qip_financial::quality::DataQuality::default(),
+            }))]);
+            let report = platform.run_cycle(resolves);
+            assert!(
+                report
+                    .stage(qip_kernel::cycle::Stage::Learn)
+                    .is_some_and(|learn| learn.detail.contains("1 thesis(es) resolved, 1 graded")),
+                "premise: the second cycle's LEARN graded the claim: {}",
+                report.summarise()
+            );
+            platform.central_mut().set_forecast_spread(None)?;
+        }
+        Ok(centre)
+    }
+
+    /// R12-RISK-4115, the cycle-driven half: the regime a claim was graded in
+    /// is read by the cycle's LEARN off the tape (`market_regime`), not stated,
+    /// and a thesis in a regime that grading never saw narrows the attested
+    /// grant by the regime-mismatch factor while a thesis in the graded regime
+    /// is issued the calm figure. The thesis's own regime is stated at the
+    /// construction, as `construct` does; what the cycle supplies is the
+    /// graded set.
+    ///
+    /// Mutations: `market_regime` fixed to `Trending` or to `MeanReverting`
+    /// grades the claim in the wrong regime and the first assertion fails;
+    /// skip the `Trigger::RegimeMismatch` arm in `decide_for_grant` and the
+    /// narrowed grant equals the calm one.
+    #[test]
+    fn a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant() -> Result<()> {
+        use qip_kernel::MarketRegime;
+        use qip_kernel::confidence::REGIME_MISMATCH;
+        let graded = rig_graded_by_its_own_cycles()?
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .confidence_signals()
+            .graded_regimes()
+            .clone();
+        assert_eq!(
+            graded,
+            std::collections::BTreeSet::from([MarketRegime::Quiet]),
+            "the cycle graded the quiet tape's claim in another regime"
+        );
+        let (home, _) =
+            attested_grant_on("graded-home", rig_graded_by_its_own_cycles()?, |platform| {
+                construct(platform, MarketRegime::Quiet);
+            })?;
+        assert!(
+            home > Decimal::from_int(0),
+            "premise: a thesis in the graded regime is issued a grant"
+        );
+        let (away, record) =
+            attested_grant_on("graded-away", rig_graded_by_its_own_cycles()?, |platform| {
+                construct(platform, MarketRegime::Trending);
+            })?;
+        assert_eq!(
+            away,
+            home * REGIME_MISMATCH,
+            "the grant for a thesis in a regime the cycle never graded was not narrowed: {record}"
+        );
+        assert!(
+            text(&record, "detail").contains("regime"),
+            "the issued record does not name the regime that narrowed it: {record}"
+        );
+        Ok(())
+    }
+
     /// R12-RISK-4114, driven the way the platform runs: an instrument whose
     /// recent returns left the distribution its own history set is measured
     /// by the cycle `POST /cycle` runs (`feature_statistics` into

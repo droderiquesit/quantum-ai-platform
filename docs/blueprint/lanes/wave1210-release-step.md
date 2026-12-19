@@ -2221,3 +2221,51 @@ The other round-4 patches, applied with the rest of the B133 chain:
   table with evaluations above zero, or with no figure given, still fails with
   "no load has landed". The warehouse arm's `QIP_GCP_ENDPOINT` is pinned to the
   deep brain's sidecar listener by `warehouse_isolation`.
+
+## wave1204-B25 round 5: R12-RISK-4115 cycle-driven grading, R12-CAPITAL-9047 funding stage test
+
+R12-RISK-4115: the regime a claim is graded in is now read by a cycle, not
+stated. Two cycles (the first approves a thesis and opens its claim, the second
+at the claim's horizon has LEARN grade it) leave the confidence governor's
+graded set at the regime `market_regime` read off the tape, and an attested
+grant for a thesis in any other regime is narrowed by the regime-mismatch
+factor. The thesis's own regime is still stated at the construction, because
+the second cycle's panel does not approve a second thesis; the claim is
+DEPLOY-READY on the same release acts as R12-RISK-4112 (the funding-route,
+spent-nonce-journal and operator-presence-wiring patches in order, then the
+decision 33.288 key enrolment), since the grant arm is dormant until operator
+presence exists.
+
+R12-CAPITAL-9047: the funding figure now has a stage test. A weekday cycle
+before the cut-off plans a move; with no floor the plane is told zero unfunded,
+with a floor equal to the plan's liquidity the treasury refuses the move and
+the plane is told that move's amount. The release acts for the floor are
+unchanged and are not written here: the root variable and the tfvars line that
+carry `QIP_TREASURY_RESERVE_FLOOR` are a person's.
+
+## wave1204-B25 round 5, reader r98: 4112 scanner, 4114 catalogue scan, 4116 guards
+
+Patch order is now 1 to 6 as before, then
+`wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch` as patch 7,
+`git apply --check` clean in that order on a fresh worktree. Patch 4
+(`...joint-tail-reserve-roots-apps.patch`) was regenerated: its guard now
+judges the call against the **last** binding of `platform` that is not built
+from the previous one (the root wraps the served platform as
+`Arc::new(Mutex::new(platform))`, which is the same value), and refuses an
+attribute directly above the call.
+
+The api_boundary patch (a protected guard suite, so a patch) is the finding
+behind r98's "reconcile patch 4 with api_boundary": with patches 1 to 6
+applied, `api_boundary` failed three tests, and not only on the setter. The
+funding route, `fund_user_as`, `record_operator_nonce_spent`, `declare_treasury`,
+`set_joint_tail_reserve_applied`, `apply_treasury_declaration(_from)` and
+`attest` were all unreviewed there. Patch 7 reviews each with its reason and
+names the typed intent it raises; 10 tests pass on the patched tree, and
+dropping any one entry fails its own test.
+
+R12-RISK-4112, R12-RISK-4114: the dormancy of qip-api's grant arm is held by
+`qip_acceptance::price_inputs` (catalogue read outside the brains' entries by
+marker, `locals` included; every call that observes records into
+`platform` in qip-api sources, with the one feed route allowed by file, method
+and the `feed.sense(` that precedes it). Adding a price input to a `locals`
+map merged into the api entry now fails; before, it passed.

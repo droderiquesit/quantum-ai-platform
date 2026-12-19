@@ -28,28 +28,9 @@
 use qip_acceptance::{read, repository_root};
 
 const CATALOGUE: &str = "infrastructure/terraform/catalogue.tf";
-const FEED_SOURCE: &str = "backend/crates/apps/qip-api/src/feed.rs";
 
-/// The three settings that give qip-api a price history, from the binary's own
-/// constants so the list tracks the source.
 fn price_inputs() -> Vec<String> {
-    let source = read(FEED_SOURCE);
-    let found: Vec<String> = [
-        "TAPE_PATH_VARIABLE",
-        "CONNECTOR_SOURCE_VARIABLE",
-        "CONNECTOR_BASE_URL_VARIABLE",
-    ]
-    .iter()
-    .map(|name| {
-        let at = source
-            .find(&format!("pub const {name}: &str = \""))
-            .unwrap_or_else(|| panic!("feed.rs declares {name}"));
-        let rest = &source[at..];
-        let start = rest.find('"').unwrap() + 1;
-        let end = start + rest[start..].find('"').unwrap();
-        rest[start..end].to_string()
-    })
-    .collect();
+    let found = qip_acceptance::price_inputs::names();
     assert_eq!(
         found.len(),
         3,
@@ -115,46 +96,6 @@ fn no_committed_environment_names_a_price_input_for_qip_api() {
     );
 }
 
-/// Whether `text` assigns one of `names`, and the offending line. An
-/// assignment is the name followed by `=` or `:` (HCL, YAML, shell, JSON), or
-/// the name as a quoted string, which is how an environment entry is written
-/// as `{ name = "..." }`. A name in prose, a description or an error message
-/// is not one, and a comment line says why a thing is off rather than setting
-/// it.
-fn assignment_of<'a>(text: &'a str, names: &[String]) -> Option<(&'a str, String)> {
-    text.lines().find_map(|line| {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with('#') || trimmed.starts_with("//") {
-            return None;
-        }
-        names.iter().find_map(|name| {
-            let mut from = 0;
-            while let Some(found) = line[from..].find(name.as_str()) {
-                let at = from + found;
-                let end = at + name.len();
-                from = end;
-                let before = line[..at].chars().next_back();
-                let after = line[end..].chars().next();
-                if before.is_some_and(|c| c.is_alphanumeric() || c == '_')
-                    || after.is_some_and(|c| c.is_alphanumeric() || c == '_')
-                {
-                    continue; // a longer identifier that contains this one
-                }
-                let quoted = matches!(before, Some('"' | '\''))
-                    && matches!(after, Some('"' | '\''))
-                    && before == after;
-                let rest = line[end..].trim_start_matches(['"', '\'']).trim_start();
-                let sets =
-                    rest.starts_with(':') || (rest.starts_with('=') && !rest.starts_with("=="));
-                if quoted || sets {
-                    return Some((line.trim(), name.clone()));
-                }
-            }
-            None
-        })
-    })
-}
-
 fn files_under(root: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
@@ -186,14 +127,22 @@ fn no_file_under_infrastructure_or_the_workflows_assigns_a_price_input_to_qip_ap
     files_under(&root.join(".github"), &mut files);
     let mut scanned = 0;
     for path in files {
-        if path.ends_with("terraform/catalogue.tf") {
-            continue;
-        }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue; // a binary file assigns nothing
         };
+        // The catalogue holds every workload's settings in one file. The fast
+        // brain and the deep brain legitimately set the connector's source and
+        // base URL for their own streams, so those two entries are excluded by
+        // their markers; every other line, `locals` and the api entry included,
+        // is read, because a price input defined in `locals` and merged into
+        // the api entry is the same change by another route.
+        let text = if path.ends_with("terraform/catalogue.tf") {
+            qip_acceptance::price_inputs::outside_the_brains(&text)
+        } else {
+            text
+        };
         scanned += 1;
-        if let Some((line, name)) = assignment_of(&text, &names) {
+        if let Some((line, name)) = qip_acceptance::price_inputs::assignment_of(&text, &names) {
             panic!(
                 "{} assigns {name} (`{line}`). A price input reaching qip-api ends decision                  33.441's accepted posture (every grant at the floor, shift unmeasured): \
                  replace the first test in this file with one that a grant after that \
@@ -223,7 +172,7 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
         "  - name: 'QIP_CONNECTOR_SOURCE'",
     ] {
         assert!(
-            assignment_of(assigned, &names).is_some(),
+            qip_acceptance::price_inputs::assignment_of(assigned, &names).is_some(),
             "an assignment was not recognised: {assigned}"
         );
     }
@@ -235,7 +184,7 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
         "QIP_API_TAPE_PATH_FALLBACK = \"x\"",
     ] {
         assert_eq!(
-            assignment_of(harmless, &names),
+            qip_acceptance::price_inputs::assignment_of(harmless, &names),
             None,
             "prose or a comment was read as an assignment: {harmless}"
         );
@@ -247,3 +196,32 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
 // qip-survival: `a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured`
 // (decision 33.441). It replaces a check here that the source contained the
 // right words, which a rewording or a dead branch would have satisfied.
+
+/// The catalogue is scanned outside the brains' entries, so a price input
+/// defined in a `locals` map and merged into the api entry fails the scan, and
+/// the brains' own connector settings do not.
+///
+/// Mutation: skip `catalogue.tf` in the file scan again (the old behaviour) and
+/// a price input planted in the real catalogue's `locals` passes; blank the
+/// whole catalogue and this self-test's planted text is not found.
+#[test]
+fn a_price_input_defined_in_locals_and_merged_into_the_api_entry_is_found_and_the_brains_are_not() {
+    use qip_acceptance::price_inputs::{assignment_of, outside_the_brains};
+    let names = price_inputs();
+    let catalogue = |locals: &str| {
+        format!(
+            "locals {{\n{locals}}}\nlocals {{\n  cloud_run_catalogue = {{\n    api = {{\n      env = merge(local.api_ledger_env, local.api_feed_env)\n    }}\n    fastbrain = {{\n      env = {{\n        QIP_CONNECTOR_SOURCE = var.market_data_connector.source\n        QIP_CONNECTOR_BASE_URL = var.market_data_connector.base_url\n      }}\n    }}\n    deepbrain = {{\n      env = {{\n        QIP_CONNECTOR_SOURCE = join(\",\", var.deepbrain_connector.sources)\n      }}\n    }}\n  }}\n}}\n"
+        )
+    };
+    assert_eq!(
+        assignment_of(&outside_the_brains(&catalogue("")), &names),
+        None,
+        "the brains' connector settings were read as qip-api's"
+    );
+    let planted = catalogue("  api_feed_env = {\n    QIP_API_TAPE_PATH = \"/x\"\n  }\n");
+    let found = assignment_of(&outside_the_brains(&planted), &names);
+    assert!(
+        found.is_some_and(|(line, name)| name == "QIP_API_TAPE_PATH" && line.contains("/x")),
+        "a price input defined in locals and merged into the api entry was not found"
+    );
+}

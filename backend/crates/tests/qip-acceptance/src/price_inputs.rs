@@ -1,0 +1,281 @@
+//! Where a price history could reach qip-api's cycle (R12-RISK-4112 and
+//! R12-RISK-4114; decisions 33.441 and 33.444).
+//!
+//! A deployed qip-api that is given no price input measures no distribution
+//! and no per-instrument spread, and the grants it issues say so. That posture
+//! is accepted in writing, and these helpers are what the tests holding it read
+//! with: the names of the three settings that give qip-api a price history, a
+//! catalogue stripped of the two brains that legitimately set them, a scan for
+//! an assignment of one, and a scan for a call that observes records into the
+//! platform.
+
+/// The three settings that give qip-api a price history, from the binary's own
+/// constants so the list tracks the source.
+pub fn names() -> Vec<String> {
+    let source = crate::read("backend/crates/apps/qip-api/src/feed.rs");
+    [
+        "TAPE_PATH_VARIABLE",
+        "CONNECTOR_SOURCE_VARIABLE",
+        "CONNECTOR_BASE_URL_VARIABLE",
+    ]
+    .iter()
+    .map(|name| {
+        let at = source
+            .find(&format!("pub const {name}: &str = \""))
+            .unwrap_or_else(|| panic!("feed.rs declares {name}"));
+        let rest = &source[at..];
+        let start = rest.find('"').unwrap_or(0) + 1;
+        let end = start + rest[start..].find('"').unwrap_or(0);
+        rest[start..end].to_string()
+    })
+    .collect()
+}
+
+/// `catalogue` with the fast brain's and the deep brain's entries blanked,
+/// newlines kept. Those two legitimately set the connector's source and base
+/// URL for their own streams, so they are excluded **by their entry markers**,
+/// not by skipping the file: every other line, `locals` and the api entry
+/// included, is still read. An entry runs from its marker to the next entry's
+/// marker, and the last one to the closing brace of the catalogue.
+pub fn outside_the_brains(catalogue: &str) -> String {
+    let mut text = catalogue.to_string();
+    for (marker, next) in [
+        ("\n    fastbrain = {", "\n    deepbrain = {"),
+        ("\n    deepbrain = {", "\n  }\n"),
+    ] {
+        let Some(start) = text.find(marker) else {
+            continue;
+        };
+        let end = text[start + marker.len()..]
+            .find(next)
+            .map_or(text.len(), |at| start + marker.len() + at);
+        let blank: String = text[start..end]
+            .chars()
+            .map(|c| if c == '\n' { '\n' } else { ' ' })
+            .collect();
+        text.replace_range(start..end, &blank);
+    }
+    text
+}
+
+/// Whether `text` assigns one of `names`, and the offending line. An
+/// assignment is the name followed by `=` or `:` (HCL, YAML, shell, JSON), or
+/// the name as a quoted string, which is how an environment entry is written
+/// as `{ name = "..." }`. A name in prose, a description or an error message
+/// is not one, and a comment line says why a thing is off rather than setting
+/// it.
+pub fn assignment_of(text: &str, names: &[String]) -> Option<(String, String)> {
+    text.lines().find_map(|line| {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') || trimmed.starts_with("//") {
+            return None;
+        }
+        names.iter().find_map(|name| {
+            let mut from = 0;
+            while let Some(found) = line[from..].find(name.as_str()) {
+                let at = from + found;
+                let end = at + name.len();
+                from = end;
+                let before = line[..at].chars().next_back();
+                let after = line[end..].chars().next();
+                if before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    || after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                {
+                    continue; // a longer identifier that contains this one
+                }
+                let quoted = matches!(before, Some('"' | '\''))
+                    && matches!(after, Some('"' | '\''))
+                    && before == after;
+                let rest = line[end..].trim_start_matches(['"', '\'']).trim_start();
+                let sets =
+                    rest.starts_with(':') || (rest.starts_with('=') && !rest.starts_with("=="));
+                if quoted || sets {
+                    return Some((line.trim().to_string(), name.clone()));
+                }
+            }
+            None
+        })
+    })
+}
+
+/// `source` with comments (line and block, nested), string literals (plain
+/// and raw) and character literals replaced by spaces, newlines kept, cut at
+/// the first `#[cfg(test)]`: what the compiler would run in a deployed
+/// binary, read as text.
+pub fn code_above_the_tests(source: &str) -> String {
+    let chars: Vec<char> = source
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or("")
+        .chars()
+        .collect();
+    let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
+    let mut out = String::with_capacity(chars.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if c == '/' && next == Some('/') {
+            while i < chars.len() && chars[i] != '\n' {
+                out.push(' ');
+                i += 1;
+            }
+        } else if c == '/' && next == Some('*') {
+            let mut depth = 0;
+            while i < chars.len() {
+                if chars[i] == '/' && chars.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    out.push_str("  ");
+                    i += 2;
+                } else if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    out.push_str("  ");
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    out.push(blank(chars[i]));
+                    i += 1;
+                }
+            }
+        } else if c == 'r' && matches!(next, Some('"' | '#')) && {
+            let mut j = i + 1;
+            while chars.get(j) == Some(&'#') {
+                j += 1;
+            }
+            chars.get(j) == Some(&'"')
+        } {
+            let mut hashes = 0;
+            let mut j = i + 1;
+            while chars.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            j += 1;
+            let closing: Vec<char> = std::iter::once('"')
+                .chain(std::iter::repeat_n('#', hashes))
+                .collect();
+            while j < chars.len() && chars[j..].iter().take(closing.len()).ne(closing.iter()) {
+                j += 1;
+            }
+            let end = (j + closing.len()).min(chars.len());
+            for &c in &chars[i..end] {
+                out.push(blank(c));
+            }
+            i = end;
+        } else if c == '"' {
+            out.push(' ');
+            i += 1;
+            while i < chars.len() && chars[i] != '"' {
+                if chars[i] == '\\' {
+                    out.push(' ');
+                    i += 1;
+                }
+                if i < chars.len() {
+                    out.push(blank(chars[i]));
+                    i += 1;
+                }
+            }
+            out.push(' ');
+            i += 1;
+        } else if c == '\'' && chars.get(i + 2) == Some(&'\'') {
+            out.push_str("   ");
+            i += 3;
+        } else if c == '\'' && next == Some('\\') {
+            let mut j = i + 2;
+            while j < chars.len() && chars[j] != '\'' {
+                j += 1;
+            }
+            for &c in &chars[i..(j + 1).min(chars.len())] {
+                out.push(blank(c));
+            }
+            i = (j + 1).min(chars.len());
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The methods that put records into a platform's price history.
+pub const OBSERVING_METHODS: [&str; 5] = [
+    "observe",
+    "observe_fresh",
+    "observe_with_lineage",
+    "observe_admitted",
+    "observe_into",
+];
+
+/// One call that observes records into something named `platform`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservingCall {
+    pub method: String,
+    /// The function the call sits in, the nearest `fn` above it.
+    pub function: String,
+    /// The text of the function above the call, comments and strings blanked.
+    pub before: String,
+}
+
+/// Every call in `source`'s non-test code to one of [`OBSERVING_METHODS`] whose
+/// receiver chain ends in the word `platform`: `platform.observe(`,
+/// `state.platform.observe_fresh(`, and the same with the dot on the next
+/// line. A receiver under another name (`pulse.observe(`) is a different
+/// object. An alias (`let p = &mut platform; p.observe(`) is not seen, which
+/// is stated here rather than discovered.
+pub fn platform_observations(source: &str) -> Vec<ObservingCall> {
+    let code = code_above_the_tests(source);
+    let mut found = Vec::new();
+    let bytes = code.as_bytes();
+    for method in OBSERVING_METHODS {
+        let needle = format!(".{method}");
+        let mut from = 0;
+        while let Some(at) = code[from..].find(&needle) {
+            let dot = from + at;
+            from = dot + needle.len();
+            let after = &code[dot + needle.len()..];
+            // A longer method (`observe_fresh` for `observe`) is its own entry.
+            if after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            {
+                continue;
+            }
+            if !after.trim_start().starts_with('(') {
+                continue;
+            }
+            let receiver = code[..dot].trim_end();
+            let word: String = receiver
+                .chars()
+                .rev()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            if word != "platform" {
+                continue;
+            }
+            let _ = bytes;
+            let head = &code[..dot];
+            let function = head
+                .rfind("fn ")
+                .map(|start| {
+                    head[start + 3..]
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect::<String>()
+                })
+                .unwrap_or_default();
+            let function_start = head.rfind("fn ").unwrap_or(0);
+            found.push(ObservingCall {
+                method: method.to_string(),
+                function,
+                before: head[function_start..].to_string(),
+            });
+        }
+    }
+    found
+}

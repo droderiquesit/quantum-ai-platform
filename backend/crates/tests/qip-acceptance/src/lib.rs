@@ -19,6 +19,8 @@
 //! * `resilience.rs` is the same platform under load, a degraded feed and an
 //!   operator pulling things out from under it.
 
+pub mod price_inputs;
+
 /// The repository root, found by walking up from this crate.
 ///
 /// Tests read files from the repository, and `CARGO_MANIFEST_DIR` is the only

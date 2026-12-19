@@ -51,10 +51,10 @@ index 873681227..7bc337dff 100644
      // decision 3 of 2026-11-28, ADR 0748). On the committed `memory` store
 diff --git a/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs b/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs
 new file mode 100644
-index 000000000..e8241e989
+index 000000000..0c0cad83d
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,504 @@
 +//! Does every deployed composition root apply the generated joint tail world?
 +//!
 +//! R12-RISK-4116 (decision 33.361): `Platform::set_joint_tail_reserve_applied`
@@ -220,28 +220,63 @@ index 000000000..e8241e989
 +    c.is_alphanumeric() || c == '_'
 +}
 +
-+/// Where `body` first binds the value named `platform`: `let platform`,
++/// Where `body` last binds the value named `platform`: `let platform`,
 +/// `let mut platform` or a destructuring that names `mut platform`, and never
 +/// `&mut platform`, which borrows one that already exists. The offset is the
-+/// end of the name, so a call has to start after it.
++/// end of the name, so a call has to start after it. The **last** binding is
++/// the one the call is judged against: a later `let mut platform` shadows the
++/// served one, and a call made before it is made on a value nothing serves.
 +fn platform_bound_at(body: &str) -> Option<usize> {
-+    body.match_indices("platform").find_map(|(at, _)| {
-+        let end = at + "platform".len();
-+        if body[end..].chars().next().is_some_and(is_word_char)
-+            || body[..at].chars().next_back().is_some_and(is_word_char)
-+        {
-+            return None;
-+        }
-+        let before = body[..at].trim_end();
-+        let keyword = before
-+            .strip_suffix("mut")
-+            .or_else(|| before.strip_suffix("let"))?;
-+        let leading = keyword.chars().next_back();
-+        if leading.is_some_and(is_word_char) {
-+            return None; // `permut platform`, not a binding keyword
-+        }
-+        (leading != Some('&')).then_some(end)
-+    })
++    body.match_indices("platform")
++        .filter_map(|(at, _)| {
++            let end = at + "platform".len();
++            if body[end..].chars().next().is_some_and(is_word_char)
++                || body[..at].chars().next_back().is_some_and(is_word_char)
++            {
++                return None;
++            }
++            let before = body[..at].trim_end();
++            let keyword = before
++                .strip_suffix("mut")
++                .or_else(|| before.strip_suffix("let"))?;
++            let leading = keyword.chars().next_back();
++            if leading.is_some_and(is_word_char) {
++                return None; // `permut platform`, not a binding keyword
++            }
++            if leading == Some('&') {
++                return None;
++            }
++            // A rebinding built from the previous `platform` (the root wraps
++            // the served platform as `Arc::new(Mutex::new(platform))` to hand
++            // it to the routes) is the same value, not another one. Only a
++            // binding whose initializer does not use `platform` is a platform
++            // of its own.
++            let initializer = body[end..]
++                .split_once('=')
++                .map(|(_, rest)| rest.split(';').next().unwrap_or(""))
++                .unwrap_or("");
++            let derived = initializer
++                .split(|c: char| !is_word_char(c))
++                .any(|word| word == "platform");
++            (!derived).then_some(end)
++        })
++        .last()
++}
++
++/// Whether the line directly above the call at `at` in `body` is an attribute:
++/// `#[cfg(feature = "x")]` or `#[cfg(any())]` makes the call conditional on
++/// something the deployed build may not enable, which a text search cannot see
++/// past.
++fn attribute_above(body: &str, at: usize) -> bool {
++    // Up to the start of the line the call is on, so the half-line before the
++    // call on its own line is not what is read.
++    let line_start = body[..at].rfind('\n').map_or(0, |newline| newline + 1);
++    body[..line_start]
++        .lines()
++        .rev()
++        .map(str::trim)
++        .find(|line| !line.is_empty())
++        .is_some_and(|line| line.starts_with("#["))
 +}
 +
 +/// What is wrong with how `source`'s root applies the joint tail reserve, or
@@ -310,8 +345,15 @@ index 000000000..e8241e989
 +        }
 +        if at < bound {
 +            return Some(
-+                "the call comes before the line that binds `platform`, so it is made on a \
++                "the call comes before the last line that binds `platform`, so it is made on a \
 +                 platform other than the one served"
++                    .to_string(),
++            );
++        }
++        if attribute_above(body, at) {
++            return Some(
++                "an attribute sits directly above the call, which can make it conditional on \
++                 something the deployed build does not enable"
 +                    .to_string(),
 +            );
 +        }
@@ -454,7 +496,7 @@ index 000000000..e8241e989
 +fn a_call_before_the_platform_is_bound_is_refused() {
 +    let before = "fn run() {\n    platform.set_joint_tail_reserve_applied(true);\n    let mut platform = build();\n}\n";
 +    assert!(
-+        refusal(before).is_some_and(|why| why.contains("before the line that binds")),
++        refusal(before).is_some_and(|why| why.contains("before the last line that binds")),
 +        "a call ahead of the binding satisfied the check"
 +    );
 +    // The destructuring the deep brain uses binds it too, and a borrow of a
@@ -466,6 +508,41 @@ index 000000000..e8241e989
 +        refusal(borrow_only).is_some_and(|why| why.contains("never binds")),
 +        "a borrow was read as a binding"
 +    );
++}
++
++#[test]
++fn a_second_binding_of_platform_after_the_call_is_refused() {
++    // A later `let mut platform` shadows the served one: the call was made on a
++    // value nothing serves, which the first-binding check accepted.
++    let shadowed = "fn run() {\n    let mut platform = build();\n    platform.set_joint_tail_reserve_applied(true);\n    let mut platform = other();\n}\n";
++    assert!(
++        refusal(shadowed).is_some_and(|why| why.contains("before the last line that binds")),
++        "a call before a shadowing binding satisfied the check"
++    );
++    assert_eq!(
++        refusal(
++            "fn run() {\n    let mut platform = build();\n    let mut platform = other();\n    platform.set_joint_tail_reserve_applied(true);\n}\n"
++        ),
++        None,
++        "premise: a call after the last binding is accepted"
++    );
++}
++
++#[test]
++fn a_cfg_attribute_on_the_call_is_refused() {
++    for attribute in [
++        "#[cfg(feature = \"x\")]",
++        "#[cfg(any())]",
++        "#[allow(unused)]",
++    ] {
++        let source = format!(
++            "fn run() {{\n    let mut platform = build();\n    {attribute}\n    platform.set_joint_tail_reserve_applied(true);\n}}\n"
++        );
++        assert!(
++            refusal(&source).is_some_and(|why| why.contains("an attribute sits directly above")),
++            "an attribute above the call satisfied the check: {attribute}"
++        );
++    }
 +}
 +
 +#[test]
