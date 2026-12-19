@@ -8819,6 +8819,93 @@ fn the_idle_lag_patch_gives_an_empty_poll_a_lag_reading_and_the_script_names_it(
     assert!(script.contains("wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch"));
 }
 
+const B133_BROKER_BAKE_ENVOY: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
+
+/// A broker whose managed log runs the egress proxy needs Envoy on its boot
+/// image, so the bake must install it: when `startup.sh.tftpl` refuses to start
+/// without `/usr/local/bin/envoy`, the bake workflow stages the attested
+/// vendored Envoy as `payload/envoy` under the predicates `image.yml` holds it
+/// to, the manifest lists it, the provenance names its digest, and
+/// `provision.sh` installs it and runs it once. On the tree before this patch
+/// the bake had no Envoy and a dev broker with the managed log could never
+/// start (reader round r97).
+///
+/// Mutations on the patch text: drop the extraction step (the staging
+/// assertion fails); drop `envoy` from the manifest line; drop the INTERP
+/// predicate; drop the attestation check; drop the install line in
+/// `provision.sh`; drop its `--version` run.
+#[test]
+fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
+    let sequence = release_workflow_sequence();
+    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let at = sequence
+        .iter()
+        .position(|held| held == bake)
+        .expect("the workflow sequence names the broker bake");
+    let mut chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    chain.push(B133_BROKER_BAKE_ENVOY);
+    let release = Scratch::applying(&chain);
+
+    // The requirement: the broker's script refuses a managed log without it.
+    let startup = qip_acceptance::read(
+        "infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl",
+    );
+    assert!(
+        startup.contains("[ -x /usr/local/bin/envoy ]") && startup.contains("managed_log_database"),
+        "premise: the broker's startup script requires /usr/local/bin/envoy for a managed log"
+    );
+
+    // Line continuations joined, so a wrapped command reads as one.
+    let workflow =
+        normalised_source(&release.read(".github/workflows/image-broker.yml")).replace(" \\ ", " ");
+    for needle in [
+        "crane export --platform linux/amd64 \"${PREFIX}/vendor/envoy@${ENVOY_DIGEST}\" - | tar -xO usr/local/bin/envoy > payload/envoy",
+        "readelf -l payload/envoy | grep -q INTERP",
+        "head -c 4 payload/envoy | grep -q \"ELF\"",
+        "--artifact-url \"${envoy_image}\"",
+        "echo \"envoy_digest=$envoy_digest\" >> \"$GITHUB_OUTPUT\"",
+        "sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb",
+        "echo \"envoy=${ENVOY_DIGEST}\"",
+    ] {
+        assert!(
+            workflow.contains(needle),
+            "the bake workflow lacks `{needle}`"
+        );
+    }
+    // The pin copies the guarded job exactly, so the same lines are in it.
+    let pin = normalised_source(&release.read("scripts/agent-guard-pins/image-broker.yml.txt"));
+    assert!(pin.contains("readelf -l payload/envoy | grep -q INTERP"));
+    assert!(
+        pin.contains("sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb")
+    );
+
+    let provision =
+        normalised_source(&release.read("infrastructure/images/event-fabric-broker/provision.sh"))
+            .replace(" \\ ", " ");
+    assert!(
+        provision.contains("install -D -m 0755 -o root -g root envoy /usr/local/bin/envoy"),
+        "provision.sh does not install the staged Envoy to /usr/local/bin/envoy"
+    );
+    assert!(provision.contains("[ -x /usr/local/bin/envoy ] || fail"));
+    assert!(
+        provision.contains("/usr/local/bin/envoy --version >/dev/null || fail"),
+        "provision.sh does not run the Envoy it installed"
+    );
+    // Where it installs: after the payload manifest was verified, so Envoy is
+    // one of the files the manifest vouched for.
+    let verified = provision
+        .find("sha256sum -c MANIFEST.sha256")
+        .expect("provision.sh verifies the manifest");
+    let installed = provision
+        .find("envoy /usr/local/bin/envoy")
+        .expect("provision.sh installs Envoy");
+    assert!(
+        verified < installed,
+        "Envoy is installed before the manifest is verified"
+    );
+}
+
 /// A source file with comments removed and whitespace collapsed, so a
 /// reformatted or one-line form reads the same.
 fn normalised_source(source: &str) -> String {

@@ -619,8 +619,43 @@
       }
     ],
     "decisions_proposed": [
-      "The mirror-lag ceiling is the consumer-lag figure (1000 records) until a stream commits its own bound (ADR 0119 §2); the owner replaces it.",
+      "The mirror-lag ceiling is the consumer-lag figure (1000 records) until a stream commits its own bound (ADR 0119 \u00a72); the owner replaces it.",
       "Under-replication of the RF1 broker will burn its budget under any steady write rate while the mirror is asynchronous; that is the finding the ruling asks for."
     ]
+  },
+  "round5": {
+    "note": "Reader round r97 rebuild. No grades or gap fields touched.",
+    "base": "1ccfb3de",
+    "items": {
+      "R12-OBS-9162": {
+        "claim": "POST-DEPLOY-CHECK",
+        "work": "ledger_commit_path.rs (comment-stripped, whitespace-normalised source reads: empty poll takes mismatch-age unconditionally; exactly 3 commit(\"success\") sites, no alias; consumer reads the p1_outcomes stream the catalogue names); listener patch test strengthened (404 on any path but /metrics, non-loopback refused); discovered defect: idle ledger recorded no lag counter, fixed by apps patch wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch",
+        "mutations": "store alias, one-line double, removed site; idle arm guarded/deleted; stream typed/unrequired/other variable/other class; lag guarded/deleted; listener path flipped, 404->200, health route, loopback refusal removed, shared-port refusal removed, second success path. All fired and restored."
+      },
+      "R12-OBS-9146": {
+        "claim": "DEPLOY-READY after re-bake and boot_image replacement (owner act)",
+        "post_deploy_check": "scripts/post-deploy/fabric-quorum.sh",
+        "work": "wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch; test the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it",
+        "mutations": "six fired and restored, including dropping the staging step"
+      },
+      "R12-DATA-8014": {
+        "claim": "POST-DEPLOY-CHECK",
+        "work": "manifest-round-trip-via-node.sh wrapper; test the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves",
+        "mutations": "six fired and restored, including the port"
+      },
+      "R12-DATA-8127": {
+        "claim": "POST-DEPLOY-CHECK",
+        "work": "warehouse-load.sh UNMEASURED with EVALUATIONS=0, REQUIRE_ROWS=1 strict; two warehouse_isolation tests",
+        "mutations": "EVALUATIONS condition dropped, REQUIRE_ROWS test dropped, empty branch exit 1, fall-through to fail, arm pointed at another local, gcp listener port moved. All fired and restored."
+      }
+    },
+    "gates": {
+      "fmt": "cargo fmt --all --check clean",
+      "clippy": "cargo clippy -p qip-acceptance --all-targets -- -D warnings: Finished, zero warnings",
+      "acceptance": "cargo test -p qip-acceptance --no-fail-fast: 302 binaries, 2159 passed, 0 failed",
+      "deps": "42 third-party package(s), all permitted",
+      "secrets": "nothing found",
+      "not_run": "terraform on the 40-patch chain after the envoy patch (envoy patch touches no terraform); workspace-wide clippy"
+    }
   }
 }

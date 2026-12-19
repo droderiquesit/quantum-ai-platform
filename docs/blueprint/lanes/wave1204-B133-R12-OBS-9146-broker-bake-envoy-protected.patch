@@ -1,0 +1,236 @@
+diff --git a/.github/workflows/image-broker.yml b/.github/workflows/image-broker.yml
+--- a/.github/workflows/image-broker.yml
++++ b/.github/workflows/image-broker.yml
+@@ -3,7 +3,7 @@
+ # The broker runs `qip-fabricd` bare under systemd on the one machine
+ # `fabric.tf` creates, as the node runs `qip-edge-node`, and its startup
+ # script refuses an image that carries no `qip-fabricd.service`. This is
+-# `image.yml`'s bake with the node's parts taken out — no Envoy, no
++# `image.yml`'s bake with the node's parts taken out — its Envoy kept, since the managed log reaches Spanner through it, and no
+ # isolated cores, no huge pages, no secret reader — and the broker's put
+ # in: the attested `qip-fabricd` binary, the baked unit from
+ # `infrastructure/images/event-fabric-broker/`, and the trust files out of
+@@ -328,6 +328,7 @@
+           GCP_PROJECT: ${{ steps.identity.outputs.project }}
+           ATTESTOR: ${{ steps.identity.outputs.attestor }}
+           NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++          PREFIX: ${{ steps.identity.outputs.prefix }}
+         run: |
+           set -euo pipefail
+           # deploy.yml builds, signs and attests qip-fabricd once its matrix
+@@ -355,10 +356,41 @@
+           echo "qip-fabricd is attested: ${image}"
+           echo "fabricd_digest=$fabricd_digest" >> "$GITHUB_OUTPUT"
+ 
+-      - name: extract the broker binary and the trust files from the attested image
++          # Envoy's digest out of the one committed list, as image.yml reads
++          # it, so the broker's proxy and every sidecar's are the same bytes.
++          # The managed log reaches Spanner through it (R12-OBS-9146): the
++          # broker's startup script refuses to start a managed log without it.
++          envoy_line="$(grep -c ' vendor/envoy ' infrastructure/egress/vendored-images.txt || true)"
++          if [ "$envoy_line" != "1" ]; then
++            echo "infrastructure/egress/vendored-images.txt names ${envoy_line} entries for vendor/envoy; exactly one, pinned by digest, is what vendor.yml mirrors." >&2
++            exit 1
++          fi
++          envoy_digest="$(grep ' vendor/envoy ' infrastructure/egress/vendored-images.txt | awk '{print $1}' | cut -d@ -f2)"
++          case "$envoy_digest" in
++            sha256:*) ;;
++            *) echo "the vendor/envoy entry names no sha256 digest" >&2; exit 1 ;;
++          esac
++          envoy_image="${PREFIX}/vendor/envoy@${envoy_digest}"
++          found="$(gcloud container binauthz attestations list \
++            --project "${GCP_PROJECT}" \
++            --attestor "${ATTESTOR}" \
++            --attestor-project "${GCP_PROJECT}" \
++            --artifact-url "${envoy_image}" \
++            --format='value(name)')"
++          if [ -z "$found" ]; then
++            echo "the vendored Envoy is not attested by ${ATTESTOR}:" >&2
++            echo "  ${envoy_image}" >&2
++            exit 1
++          fi
++          echo "the vendored Envoy is attested: ${envoy_image}"
++          echo "envoy_digest=$envoy_digest" >> "$GITHUB_OUTPUT"
++
++      - name: extract the broker binary, Envoy and the trust files from the attested images
+         env:
+           NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++          PREFIX: ${{ steps.identity.outputs.prefix }}
+           FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          ENVOY_DIGEST: ${{ steps.artefacts.outputs.envoy_digest }}
+         run: |
+           set -euo pipefail
+           mkdir -p payload/trust-extract payload/trust
+@@ -371,6 +403,16 @@
+             echo "qip-fabricd has an ELF interpreter, so it is not the static musl binary infrastructure/docker/Dockerfile produces." >&2
+             exit 1
+           fi
++          # Envoy comes out of the vendored image by the path it puts the
++          # binary at, and is held to the same predicates image.yml holds it
++          # to: an ELF file, with an interpreter (it is dynamically linked
++          # against glibc, which the Debian base provides).
++          crane export --platform linux/amd64 "${PREFIX}/vendor/envoy@${ENVOY_DIGEST}" - \
++            | tar -xO usr/local/bin/envoy > payload/envoy
++          chmod 0755 payload/envoy
++          [ -s payload/envoy ] || { echo "payload/envoy came out empty; the vendored image no longer carries it at the path this step reads" >&2; exit 1; }
++          head -c 4 payload/envoy | grep -q "ELF" || { echo "payload/envoy is not an ELF executable" >&2; exit 1; }
++          readelf -l payload/envoy | grep -q INTERP || { echo "the vendored envoy has no ELF interpreter; the extraction read the wrong file" >&2; exit 1; }
+           crane export --platform linux/amd64 "${NODE_PREFIX}/qip-fabricd@${FABRICD_DIGEST}" - \
+             | tar -x -C payload/trust-extract etc/qip/trust
+           [ -d payload/trust-extract/etc/qip/trust ] || { echo "the attested qip-fabricd image carries no /etc/qip/trust; the broker's startup script refuses to start without the pinned Google roots" >&2; exit 1; }
+@@ -394,12 +436,13 @@
+         env:
+           BASE_IMAGE: ${{ inputs.base_image }}
+           FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          ENVOY_DIGEST: ${{ steps.artefacts.outputs.envoy_digest }}
+           REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
+           REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
+         run: |
+           set -euo pipefail
+           cp reviewed/qip-fabricd.service payload/qip-fabricd.service
+-          ( cd payload && sha256sum qip-fabricd qip-fabricd.service google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
++          ( cd payload && sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
+           cat payload/MANIFEST.sha256
+           {
+             echo "# The event-fabric broker's boot image. Built by .github/workflows/image-broker.yml."
+@@ -409,6 +452,7 @@
+             echo "environment=${TARGET_ENVIRONMENT}"
+             echo "base_image=${BASE_IMAGE}"
+             echo "qip_fabricd=${FABRICD_DIGEST}"
++            echo "envoy=${ENVOY_DIGEST}"
+             echo "ops_agent=${OPS_AGENT_VERSION} sha256:${OPS_AGENT_SHA256}"
+             echo "reviewed_source=${REVIEWED_BRANCH} ${REVIEWED_COMMIT}"
+           } > provenance.txt
+diff --git a/scripts/agent-guard-pins/image-broker.yml.txt b/scripts/agent-guard-pins/image-broker.yml.txt
+--- a/scripts/agent-guard-pins/image-broker.yml.txt
++++ b/scripts/agent-guard-pins/image-broker.yml.txt
+@@ -257,6 +257,7 @@
+           GCP_PROJECT: ${{ steps.identity.outputs.project }}
+           ATTESTOR: ${{ steps.identity.outputs.attestor }}
+           NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++          PREFIX: ${{ steps.identity.outputs.prefix }}
+         run: |
+           set -euo pipefail
+           # deploy.yml builds, signs and attests qip-fabricd once its matrix
+@@ -284,10 +285,41 @@
+           echo "qip-fabricd is attested: ${image}"
+           echo "fabricd_digest=$fabricd_digest" >> "$GITHUB_OUTPUT"
+ 
+-      - name: extract the broker binary and the trust files from the attested image
++          # Envoy's digest out of the one committed list, as image.yml reads
++          # it, so the broker's proxy and every sidecar's are the same bytes.
++          # The managed log reaches Spanner through it (R12-OBS-9146): the
++          # broker's startup script refuses to start a managed log without it.
++          envoy_line="$(grep -c ' vendor/envoy ' infrastructure/egress/vendored-images.txt || true)"
++          if [ "$envoy_line" != "1" ]; then
++            echo "infrastructure/egress/vendored-images.txt names ${envoy_line} entries for vendor/envoy; exactly one, pinned by digest, is what vendor.yml mirrors." >&2
++            exit 1
++          fi
++          envoy_digest="$(grep ' vendor/envoy ' infrastructure/egress/vendored-images.txt | awk '{print $1}' | cut -d@ -f2)"
++          case "$envoy_digest" in
++            sha256:*) ;;
++            *) echo "the vendor/envoy entry names no sha256 digest" >&2; exit 1 ;;
++          esac
++          envoy_image="${PREFIX}/vendor/envoy@${envoy_digest}"
++          found="$(gcloud container binauthz attestations list \
++            --project "${GCP_PROJECT}" \
++            --attestor "${ATTESTOR}" \
++            --attestor-project "${GCP_PROJECT}" \
++            --artifact-url "${envoy_image}" \
++            --format='value(name)')"
++          if [ -z "$found" ]; then
++            echo "the vendored Envoy is not attested by ${ATTESTOR}:" >&2
++            echo "  ${envoy_image}" >&2
++            exit 1
++          fi
++          echo "the vendored Envoy is attested: ${envoy_image}"
++          echo "envoy_digest=$envoy_digest" >> "$GITHUB_OUTPUT"
++
++      - name: extract the broker binary, Envoy and the trust files from the attested images
+         env:
+           NODE_PREFIX: ${{ steps.identity.outputs.node_prefix }}
++          PREFIX: ${{ steps.identity.outputs.prefix }}
+           FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          ENVOY_DIGEST: ${{ steps.artefacts.outputs.envoy_digest }}
+         run: |
+           set -euo pipefail
+           mkdir -p payload/trust-extract payload/trust
+@@ -300,6 +332,16 @@
+             echo "qip-fabricd has an ELF interpreter, so it is not the static musl binary infrastructure/docker/Dockerfile produces." >&2
+             exit 1
+           fi
++          # Envoy comes out of the vendored image by the path it puts the
++          # binary at, and is held to the same predicates image.yml holds it
++          # to: an ELF file, with an interpreter (it is dynamically linked
++          # against glibc, which the Debian base provides).
++          crane export --platform linux/amd64 "${PREFIX}/vendor/envoy@${ENVOY_DIGEST}" - \
++            | tar -xO usr/local/bin/envoy > payload/envoy
++          chmod 0755 payload/envoy
++          [ -s payload/envoy ] || { echo "payload/envoy came out empty; the vendored image no longer carries it at the path this step reads" >&2; exit 1; }
++          head -c 4 payload/envoy | grep -q "ELF" || { echo "payload/envoy is not an ELF executable" >&2; exit 1; }
++          readelf -l payload/envoy | grep -q INTERP || { echo "the vendored envoy has no ELF interpreter; the extraction read the wrong file" >&2; exit 1; }
+           crane export --platform linux/amd64 "${NODE_PREFIX}/qip-fabricd@${FABRICD_DIGEST}" - \
+             | tar -x -C payload/trust-extract etc/qip/trust
+           [ -d payload/trust-extract/etc/qip/trust ] || { echo "the attested qip-fabricd image carries no /etc/qip/trust; the broker's startup script refuses to start without the pinned Google roots" >&2; exit 1; }
+@@ -323,12 +365,13 @@
+         env:
+           BASE_IMAGE: ${{ inputs.base_image }}
+           FABRICD_DIGEST: ${{ steps.artefacts.outputs.fabricd_digest }}
++          ENVOY_DIGEST: ${{ steps.artefacts.outputs.envoy_digest }}
+           REVIEWED_COMMIT: ${{ steps.reviewed.outputs.commit }}
+           REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
+         run: |
+           set -euo pipefail
+           cp reviewed/qip-fabricd.service payload/qip-fabricd.service
+-          ( cd payload && sha256sum qip-fabricd qip-fabricd.service google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
++          ( cd payload && sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
+           cat payload/MANIFEST.sha256
+           {
+             echo "# The event-fabric broker's boot image. Built by .github/workflows/image-broker.yml."
+@@ -338,6 +381,7 @@
+             echo "environment=${TARGET_ENVIRONMENT}"
+             echo "base_image=${BASE_IMAGE}"
+             echo "qip_fabricd=${FABRICD_DIGEST}"
++            echo "envoy=${ENVOY_DIGEST}"
+             echo "ops_agent=${OPS_AGENT_VERSION} sha256:${OPS_AGENT_SHA256}"
+             echo "reviewed_source=${REVIEWED_BRANCH} ${REVIEWED_COMMIT}"
+           } > provenance.txt
+diff --git a/infrastructure/images/event-fabric-broker/provision.sh b/infrastructure/images/event-fabric-broker/provision.sh
+--- a/infrastructure/images/event-fabric-broker/provision.sh
++++ b/infrastructure/images/event-fabric-broker/provision.sh
+@@ -19,8 +19,11 @@
+ # Derived from `infrastructure/images/execution-node/provision.sh`, whose
+ # comments hold the rationale for the shared steps (fetching the payload by
+ # its digest, the sentinels the workflow waits on, clearing the builder's
+-# identity). The node's kernel command line, swap removal, Envoy and secret
+-# reader are not here: the broker needs none of them.
++# identity). The node's kernel command line, swap removal and secret reader
++# are not here: the broker needs none of them. Its Envoy is: with a managed
++# log the startup script runs the proxy the binary reaches Spanner through
++# (R12-OBS-9146) and refuses to start without /usr/local/bin/envoy, so the
++# bake installs the attested one the payload carries.
+ 
+ set -euo pipefail
+ 
+@@ -115,6 +118,7 @@
+ say "installing the broker"
+ install -D -m 0755 -o root -g root qip-fabricd /usr/local/bin/qip-fabricd
+ install -D -m 0644 -o root -g root qip-fabricd.service /etc/systemd/system/qip-fabricd.service
++install -D -m 0755 -o root -g root envoy /usr/local/bin/envoy
+ say "installing the trust files"
+ install -d -m 0755 -o root -g root /etc/qip/trust
+ if [ -d trust ]; then
+@@ -129,6 +133,13 @@
+   command -v "$runtime" >/dev/null 2>&1 && fail "${runtime} appeared during provisioning."
+ done
+ [ -x /usr/local/bin/qip-fabricd ] || fail "/usr/local/bin/qip-fabricd is not executable"
++[ -x /usr/local/bin/envoy ] || fail "/usr/local/bin/envoy is not executable"
++# Dynamically linked against glibc: it runs only where its interpreter and
++# libraries are, so run it once here rather than learn at the broker's first
++# boot that the base image lacks something (the same check the node's bake
++# makes).
++/usr/local/bin/envoy --version >/dev/null \
++  || fail "/usr/local/bin/envoy will not run on this base image. It is dynamically linked against glibc; the base is missing something it needs."
+ systemctl daemon-reload
+ systemctl cat qip-fabricd.service >/dev/null 2>&1 \
+   || fail "qip-fabricd.service is not on this image; the broker's startup script refuses an image without it"

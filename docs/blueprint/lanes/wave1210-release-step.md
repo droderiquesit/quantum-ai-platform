@@ -713,6 +713,7 @@ docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
@@ -1883,3 +1884,30 @@ The other round-4 patches, applied with the rest of the B133 chain:
   `scripts/post-deploy/ledger-slo.sh` can report the commit series UNMEASURED
   instead of failing on a ledger it cannot tell from an unscraped one. Before
   this patch the counter moved only when a batch arrived.
+
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch`
+  (R12-OBS-9146, on the workflow sequence right after the broker bake it edits):
+  the broker's bake stages the attested vendored Envoy as `payload/envoy`, lists
+  it in the manifest and the provenance, and `provision.sh` installs and runs it.
+  Without it a dev broker with a managed log exits "envoy is missing from the
+  boot image" at every start. The boot image must be baked again after applying it
+  (`image-broker.yml`), and `event_fabric_broker.boot_image` replaced by the new
+  self-link, which is the owner's act.
+
+- `scripts/post-deploy/manifest-round-trip-via-node.sh` (R12-DATA-8014, round 5):
+  names where `manifest-round-trip.sh` runs on a committed configuration. The
+  script needs `QIP_GCP_ENDPOINT` to be an address something serves; the only
+  committed server of the Google bootstrap is the loopback Envoy `gcp`
+  listener on 127.0.0.1:9101, beside the execution node and the ledger VM. The
+  wrapper forwards a local port to that listener over an IAP SSH tunnel
+  (`-N -L`, no remote command, no token) and runs the script against it. A
+  person runs it after the node or the ledger VM exists; nothing in a pipeline
+  does. Until a node is applied the check cannot run, which is why the claim is
+  a post-deploy check and not deploy-ready.
+- `scripts/post-deploy/warehouse-load.sh` (R12-DATA-8127, round 5): an empty
+  table is reported UNMEASURED, exit 0, only when `EVALUATIONS=0` (the deep
+  brain's `qip_belief_evaluations` gauge) says nothing has resolved, because
+  then no row was owed. `REQUIRE_ROWS=1` restores the strict failure. An empty
+  table with evaluations above zero, or with no figure given, still fails with
+  "no load has landed". The warehouse arm's `QIP_GCP_ENDPOINT` is pinned to the
+  deep brain's sidecar listener by `warehouse_isolation`.

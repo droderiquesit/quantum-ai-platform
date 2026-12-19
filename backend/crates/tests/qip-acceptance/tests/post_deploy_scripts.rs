@@ -1308,3 +1308,97 @@ fn rfc3339_epoch_secs(text: &str) -> i64 {
     let days = era * 146_097 + doe - 719_468;
     days * 86_400 + hh * 3_600 + mm * 60 + ss
 }
+
+/// R12-DATA-8014 (reader round r97): `manifest-round-trip.sh` needs
+/// `QIP_GCP_ENDPOINT` to be a plaintext egress proxy it can reach, and the only
+/// committed hosts that serve one are the execution node and the ledger's VM, on
+/// their loopback. The test ties every address the check and its wrapper name to
+/// the `gcp` listener the committed bootstrap serves, and each host to running
+/// that bootstrap: the script's example, the wrapper's remote end, and the
+/// listener cannot drift apart, and the wrapper stays a forward that carries no
+/// command and no credential.
+///
+/// Mutations: change the example port in `manifest-round-trip.sh`; change
+/// `REMOTE_PORT` in the wrapper; drop `--tunnel-through-iap`; add a `--command`
+/// to the SSH call; pass the token on the wrapper's command line; stop the ledger
+/// template running the committed bootstrap.
+#[test]
+fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
+    let envoy = read("infrastructure/egress/envoy.yaml");
+    let gcp = envoy
+        .split("    - name: gcp\n")
+        .nth(1)
+        .expect("the bootstrap has a gcp listener")
+        .split("\n    - name: ")
+        .next()
+        .unwrap();
+    let port: u16 = gcp
+        .lines()
+        .find_map(|line| line.split("port_value: ").nth(1))
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok())
+        .expect("the gcp listener has a port");
+    assert!(
+        gcp.contains("address: 127.0.0.1"),
+        "premise: the listener is on loopback, which is why a forward is needed"
+    );
+    // That this listener routes the Spanner path is the Spanner egress patch's
+    // (`spanner_egress.rs` ships in it and holds the route); the bootstrap in
+    // the tree before it has no such route.
+
+    let script = read("scripts/post-deploy/manifest-round-trip.sh");
+    let example = script
+        .lines()
+        .find_map(|line| {
+            line.trim_start_matches("# ")
+                .trim()
+                .strip_prefix("QIP_GCP_ENDPOINT=http://")
+        })
+        .expect("the usage names an example QIP_GCP_ENDPOINT")
+        .trim_end_matches(" \\");
+    assert_eq!(
+        example,
+        format!("127.0.0.1:{port}"),
+        "the script's example endpoint is not an address a committed host serves"
+    );
+    assert!(
+        script.contains("manifest-round-trip-via-node.sh"),
+        "the script does not say where it runs"
+    );
+
+    let wrapper = read("scripts/post-deploy/manifest-round-trip-via-node.sh");
+    assert!(
+        wrapper.contains(&format!("REMOTE_PORT={port}\n")),
+        "the wrapper forwards to a port other than the listener's {port}"
+    );
+    assert!(wrapper.contains("--tunnel-through-iap"));
+    assert!(wrapper.contains("-N -L \"${LOCAL_PORT}:127.0.0.1:${REMOTE_PORT}\""));
+    assert!(
+        wrapper.contains(
+            "QIP_GCP_ENDPOINT=\"http://127.0.0.1:${LOCAL_PORT}\" \"$here/manifest-round-trip.sh\""
+        ),
+        "the wrapper does not point the script at the local end of the forward"
+    );
+    let code: String = wrapper
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for refused in ["--command", "access-token", "TOKEN", "--impersonate"] {
+        assert!(
+            !code.contains(refused),
+            "the wrapper carries `{refused}`: it must forward a port and nothing else"
+        );
+    }
+
+    // Each host runs the committed bootstrap's proxy.
+    let node = read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(node.contains("ExecStart=/usr/local/bin/envoy -c $EGRESS_DIR/envoy.yaml"));
+    let ledger = read("infrastructure/terraform/modules/ledgerd/startup.sh.tftpl");
+    assert!(ledger.contains("ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml"));
+    let fabric = read("infrastructure/terraform/fabric.tf");
+    assert!(
+        fabric.contains("egress_bootstrap") && fabric.contains("envoy.yaml"),
+        "the ledger module is not handed the committed bootstrap"
+    );
+}
