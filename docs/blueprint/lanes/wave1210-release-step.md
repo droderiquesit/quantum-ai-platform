@@ -1842,3 +1842,9 @@ of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
   configuration**: the module sets no `QIP_LEDGER_EXPORT_*`. `qip-acceptance`
   `ledger_arms` holds that by name, and fails on any constant the binary reads
   that the module neither sets nor lists as unarmed with a reason.
+
+## Lane B135 round 5 (decisions 33.448, 33.449)
+
+- 33.448: the ledgerd module no longer writes `QIP_LEDGER_ACCOUNT_ID`; the startup line, the module `account_id` variable and the root pass-through are gone, and `ledger_arms` `WRITTEN_BUT_UNREAD` is empty. Root `variables.tf` `ledgerd.account_id` (protected) is now unused; dropping it is an optional protected-path follow-up, no patch registered.
+- 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
+- No new apps patch and no register-order change in this round.

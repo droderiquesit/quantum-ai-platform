@@ -669,5 +669,93 @@
       "Mutation restores: a restore by cp within the same second as the mutated build can leave cargo with the mutated artefact; touch the file after every restore.",
       "No protected path edited; no ADR number allocated; no dependency added; paper-trading layers untouched."
     ]
+  },
+  "round5": {
+    "head_before_record": "7c7ff2d12f4ad3afdaaa53e16fba2e84adc10467",
+    "rows": [
+      {
+        "id": "R12-LEDGER-5018",
+        "claim": "DEPLOY-READY (33.449's build half built and proven; the manifest half has no manifest to patch today)",
+        "reason": "Decision 33.449, fail-closed: qip_desk_ship::build now refuses when QIP_FABRIC_URL is set and QIP_DESK_SHIP_CATALOGUE is unset or blank, naming the variable; with no URL nothing ships and no catalogue is needed. Tested through build (unset, empty and blank all refuse; a covered chain starts; an uncovered chain and an unreadable catalogue refuse; no URL is not an error). The manifest half: no manifest in the tree sets QIP_FABRIC_URL for a desk shipper (the only hits are the execution node's own producer, a different consumer, and a B130 doc table), so there is no manifest to patch and no protected-path patch is written. A new acceptance check, desk_ship_catalogue, fails the commit that adds QIP_FABRIC_URL to any infrastructure manifest without the catalogue beside it, and is vacuous on today's tree by design. The ceiling stays DEPLOY-READY, not COMPLETE: when a root's manifest first sets the URL it must also mount the catalogue file (a committed-file secret and mount, like qip-universe-catalogue) and set the variable, which is that manifest's own change.",
+        "code": [
+          "backend/crates/runtime/qip-desk-ship/src/lib.rs (build)",
+          "backend/crates/tests/qip-acceptance/tests/desk_ship_catalogue.rs"
+        ],
+        "caller": "qip_desk_ship::build, called by qip-api, qip-fastbrain and qip-deepbrain",
+        "tests": [
+          "qip-desk-ship tests/covered_stream.rs (2, updated)",
+          "qip-acceptance desk_ship_catalogue (2)"
+        ],
+        "mutations": [
+          "refusal removed (`if false && catalogue.is_none()`) -> 'a shipper with a fabric URL and no catalogue started'; restored",
+          "manifest check given a URL-only manifest -> failed; restored",
+          "offenders() returning nothing -> failed; restored",
+          "execution node's producer URL counted -> failed; restored",
+          "Not claimed: two mutants (the refusal's message without the name; a blank path counted as named) are equivalent, because the refusal on a blank path also names the variable"
+        ],
+        "commands": [
+          "cargo test -p qip-desk-ship: 10 + 2 passed"
+        ],
+        "remaining": "The manifest that first sets QIP_FABRIC_URL for qip-api, qip-fastbrain or qip-deepbrain must mount the catalogue and set QIP_DESK_SHIP_CATALOGUE; none does yet, so no deployed shipper is configured at all.",
+        "waits_on": "a root manifest that sets the fabric URL (33.5 and the deploy decisions)",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": []
+      },
+      {
+        "id": "R12-LEDGER-5014",
+        "claim": "unchanged (DEPLOY-READY under 33.442), one input removed",
+        "reason": "Decision 33.448: the module no longer writes QIP_LEDGER_ACCOUNT_ID, the variable the module declared for it and the root's pass-through (fabric.tf). ledger_arms holds the module to writing only what the binary reads (its written-but-unread list is empty). Two module runs that proved the name's shape were replaced by one proving its absence, since the property they tested left with the variable. The root variable's own `account_id` attribute lives in protected infrastructure/terraform/variables.tf and is now unused; environments that set it still convert. Dropping it is a one-line protected patch, not written.",
+        "code": [
+          "infrastructure/terraform/modules/ledgerd/{startup.sh.tftpl,main.tf,variables.tf,tests/ledgerd.tftest.hcl}",
+          "infrastructure/terraform/fabric.tf",
+          "backend/crates/tests/qip-acceptance/tests/{ledger_arms.rs,ledger_start.rs}"
+        ],
+        "caller": "",
+        "tests": [
+          "ledger_arms (2)",
+          "modules/ledgerd/tests the_ledger_is_not_told_a_book_name (written, not run by me)"
+        ],
+        "mutations": [
+          "QIP_LEDGER_ACCOUNT_ID written back into the startup script -> ledger_arms failed ('no Rust source names them'); restored"
+        ],
+        "commands": [
+          "Terraform not run by me"
+        ],
+        "remaining": "Terraform harness for the module: run by the orchestrator.",
+        "waits_on": "",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "Optional: a protected patch dropping `account_id` from the root `ledgerd` variable's object type and the tfvars that set it."
+        ]
+      }
+    ],
+    "gates": [
+      {
+        "run": "git merge origin/claude/wave1204-integration-1796940926",
+        "result": "Already up to date at the start of the round"
+      },
+      {
+        "run": "cd backend && cargo fmt --all --check",
+        "result": "exit 0"
+      },
+      {
+        "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+        "result": "see next line"
+      },
+      {
+        "run": "cd backend && cargo test --workspace --no-fail-fast (CARGO_TARGET_DIR=backend/target)",
+        "result": "cargo test --workspace --no-fail-fast: 1166 binaries, 12636 passed, 0 failed"
+      },
+      {
+        "run": "./scripts/check-dependencies.sh / ./scripts/check-secrets.sh",
+        "result": "dependency policy: 42 third-party package(s), all permitted / secret scan: nothing found"
+      }
+    ],
+    "notes": [
+      "touch after every mutation restore; the full workspace run was used for the gate this time, not crate by crate.",
+      "No protected path edited; no ADR number allocated; no dependency added."
+    ]
   }
 }
