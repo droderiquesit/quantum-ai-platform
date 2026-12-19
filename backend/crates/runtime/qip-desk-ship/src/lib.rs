@@ -103,7 +103,7 @@ pub const FABRIC_PARTITION_VARIABLE: &str = "QIP_FABRIC_PARTITION";
 /// the stream it ships to ([`refuse_uncovered_stream`]). A shipper bound to a
 /// stream its grant does not cover is refused by the broker batch by batch
 /// while the link looks up, so the refusal belongs at start.
-pub const CATALOGUE_VARIABLE: &str = "QIP_DESK_SHIP_CATALOGUE";
+pub const CATALOGUE_VARIABLE: &str = "QIP_DESK_SHIP_CATALOGUE_PATH";
 
 /// The fast brain's producer id, which is its desk chain: one desk, one id. A
 /// second process starting against the same partition under the same id

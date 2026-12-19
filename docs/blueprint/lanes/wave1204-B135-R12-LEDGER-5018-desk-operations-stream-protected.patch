@@ -10,7 +10,7 @@ index b69f39b8..c140370b 100644
 +      content           = local.qip_events_config
        file_name         = "desk-ship-streams.json"
        content_type      = "application/json"
-       env_file_variable = "QIP_DESK_SHIP_CATALOGUE"
+       env_file_variable = "QIP_DESK_SHIP_CATALOGUE_PATH"
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
 index 8f7053da..fb36c45a 100644
 --- a/infrastructure/terraform/fabric.tf

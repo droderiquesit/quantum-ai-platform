@@ -2206,7 +2206,7 @@ separate from this row's per-instrument arm.
   (a backend that reads balances back edited). Same register order as round 3;
   the five ledger apps patches pass `git apply --check` in that order.
 - `qip-desk-ship` (a runtime crate, in the tree) now has a production caller for
-  the stream-coverage refusal: `build` reads `QIP_DESK_SHIP_CATALOGUE` (a file
+  the stream-coverage refusal: `build` reads `QIP_DESK_SHIP_CATALOGUE_PATH` (a file
   path, optional) and, when set, `DeskShipper::shipping_covered` refuses to
   start a shipper whose `reflex:<chain>` identity holds no produce grant on
   its stream. **Unset it checks nothing**, so no root is protected by it until a
@@ -2372,7 +2372,7 @@ The other round-4 patches, applied with the rest of the B133 chain:
 ## Lane B135 round 5 (decisions 33.448, 33.449)
 
 - 33.448: the ledgerd module no longer writes `QIP_LEDGER_ACCOUNT_ID`; the startup line, the module `account_id` variable and the root pass-through are gone, and `ledger_arms` `WRITTEN_BUT_UNREAD` is empty. Root `variables.tf` `ledgerd.account_id` (protected) is now unused; dropping it is an optional protected-path follow-up, no patch registered.
-- 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
+- 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE_PATH` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
 - No new apps patch and no register-order change in this round.
 
 ## Lane B135 round 6 (decisions 33.453, 33.137; reader r98/r99)

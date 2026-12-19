@@ -54,7 +54,7 @@ fn start(workload: &str, catalogue: &str) -> qip_core::error::Result<String> {
             "QIP_FABRIC_URL" => Some("http://127.0.0.1:9".to_string()),
             "QIP_FABRIC_TOKEN" => Some(TOKEN.to_string()),
             "QIP_TLS_MODE" => Some("plaintext".to_string()),
-            "QIP_DESK_SHIP_CATALOGUE" => Some(catalogue.clone()),
+            "QIP_DESK_SHIP_CATALOGUE_PATH" => Some(catalogue.clone()),
             _ => None,
         }
     };
