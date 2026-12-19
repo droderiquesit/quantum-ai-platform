@@ -6,7 +6,7 @@
   {
    "id": "R12-CICD-9098",
    "claim": "DEPLOY-READY",
-   "reason": "Patch wave1204-B131-R12-CICD-9098-locked-everywhere.patch supersedes A01: the five ci.yml --locked edits, both deploy.yml gates (simulation, paper boundary; A01 missed them), prod_guard.rs's pin on the paper-gate command, and a scanner test over every workflow and the Dockerfile that joins backslash and folded-scalar continuations, splits on &&/||, and ignores flags after a bare --. A01's file is removed (it overlaps and would be an unlisted workflow patch); the release register lists the new patch in its place.",
+   "reason": "Patch wave1204-B131-R12-CICD-9098-locked-everywhere.patch supersedes A01: the five ci.yml --locked edits, both deploy.yml gates (simulation, paper boundary; A01 missed them), prod_guard.rs's pin on the paper-gate command, and a scanner test over every workflow and the Dockerfile that joins backslash and folded-scalar continuations, splits on &&/||, and ignores flags after a bare --. A01's file is removed (it overlaps and would be an unlisted workflow patch); the release register lists the new patch in its place. Round 2 (reader 77): the scanner strips quotes, skips leading option tokens and the values of --config/-Z/-C/--color, counts a leading --locked, treats metadata/fetch/vendor as resolving, refuses cargo update outright, and scans every scripts/*.sh a workflow names. The Makefile's developer targets are out of scope, stated in the test doc.",
    "code": [
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch",
     "docs/blueprint/lanes/wave1210-release-step.md"
@@ -20,12 +20,14 @@
    "mutations": [
     "--locked removed from each of clippy, nextest run, schema-gate cargo run (continued line), replay test, doc test, folded second command, release build, deploy.yml simulation gate, Dockerfile, plus an added unlocked step: each failed the test naming the step",
     "scanner: && split dropped and continuation join disabled: the shape cases failed",
-    "all restored byte-for-byte (cmp)"
+    "all restored byte-for-byte (cmp)",
+    "round 2: +toolchain skip, option skip, quote strip, option-value skip and leading --locked each failed the shape case that names it; restored byte-for-byte"
    ],
    "commands": [
     "git apply --check (clean)",
     "pipeline_scripts 12 passed; prod_guard 3 passed (scratch worktree)",
-    "stacked: qip-acceptance subset, every test result ok"
+    "stacked: qip-acceptance subset, every test result ok",
+    "round 2: pipeline_scripts 12 passed; git apply --check clean"
    ],
    "remaining": "",
    "waits_on": "",
@@ -39,7 +41,7 @@
   {
    "id": "R12-CICD-9101",
    "claim": "POST-DEPLOY-CHECK",
-   "reason": "The fuzz tests run in ci.yml's test job: qip-contracts, qip-kernel, qip-storage in partition runtime, qip-peer in partition core (none in acceptance or nodes). Only acceptance was a required check, so a crash there did not block main. Patch adds the runtime, nodes and core contexts, copied from the ci.yml matrix expansion, to main-integrity.json, with three branch_rules tests that read the contexts from the matrix and drive rules.yml's real checker with each missing.",
+   "reason": "The fuzz tests run in ci.yml's test job: qip-contracts, qip-kernel, qip-storage in partition runtime, qip-peer in partition core (none in acceptance or nodes). Only acceptance was a required check, so a crash there did not block main. Patch adds the runtime, nodes and core contexts, copied from the ci.yml matrix expansion, to main-integrity.json, with three branch_rules tests that read the contexts from the matrix and drive rules.yml's real checker with each missing. Round 2 (reader 77, callers lens): GitHub stores a check name to 100 characters and ends a longer one with '...', so the round-1 contexts would never have reported. The ruleset now holds the three names exactly as GitHub cuts them (97 characters plus '...'); partition_context applies that rule; new test every_committed_required_context_is_at_most_the_length_github_stores; every_required_check_is_a_job_this_repository_runs matches a truncated value by its prefix.",
    "code": [
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-9101-partition-contexts.patch"
    ],
@@ -53,11 +55,13 @@
    "mutations": [
     "delete runtime / nodes / core context from the ruleset: partition tests failed naming the context and the fuzz crate",
     "rules.yml loop made to skip contexts: checker test failed",
-    "restored byte-for-byte"
+    "restored byte-for-byte",
+    "round 2: one context put back to its untruncated spelling failed four tests; the 97 constant and the 100 limit each failed three; a deleted context failed three; restored byte-for-byte"
    ],
    "commands": [
     "git apply --check (clean)",
-    "branch_rules 8 passed, fuzz_gate 3 passed (scratch worktree)"
+    "branch_rules 8 passed, fuzz_gate 3 passed (scratch worktree)",
+    "round 2: branch_rules 9 passed, fuzz_gate 3 passed; git apply --check clean"
    ],
    "remaining": "",
    "waits_on": "",
@@ -73,43 +77,52 @@
   {
    "id": "R12-CICD-10088",
    "claim": "POST-DEPLOY-CHECK",
-   "reason": "Patch adds .github/provenance/{statement,attach,verify-attached}.sh and one deploy.yml step, last in the images job (once per matrix binary): in-toto SLSA v1 provenance generated from the run's identity with nothing defaulted, a trivy SPDX SBOM, both attached to the signed digest and read back, no if / failure-tolerance key / || true. Not verified: the real Artifact Analysis API shapes and gcloud flags; no committed test can reach them, so verify-attached.sh against the real registry is the check.",
+   "reason": "Round 2 (reader 77, decision 33.384): CI creates no note, a person creates qip-build-provenance (BUILD) and qip-build-sbom (SBOM_REFERENCE) once. The SBOM now goes up as an occurrence on its own note through the same REST call as the provenance; gcloud artifacts sbom load (which creates notes) is gone and a test refuses it. The step attaches in the build project (new build_project identity output) and only on the build run (a promotion pushes nothing); the SBOM is kept as a 90-day run artifact and its sha256 is recorded in the reference; read-back checks the SBOM subject digest. Terraform: modules/binaryauthorization binds notes.attacher and notes.viewer to the CI account on the two notes only, behind provenance_notes_exist (default false); a root-flag patch sets it true in dev. Not verified: the real Artifact Analysis API shapes (SBOM_REFERENCE payload fields) and gcloud flags, which no committed test reaches; verify-attached.sh against the registry is the check. terraform is not installed here, so fmt/validate/plan did not run.",
    "code": [
-    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch"
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch",
+    "infrastructure/terraform/modules/binaryauthorization/main.tf",
+    "infrastructure/terraform/modules/binaryauthorization/variables.tf"
    ],
    "caller": "deploy.yml images job step 'attach build provenance and SBOM to the pushed digest and read them back'",
    "tests": [
     "deploy_provenance.rs::every_pushed_digest_is_attached_provenance_and_the_step_cannot_be_dropped",
     "::a_digest_is_attached_provenance_naming_it_and_a_rerun_attaches_nothing_twice",
-    "::an_attach_that_is_absent_unreadable_for_the_wrong_digest_or_names_a_tag_fails_the_step (scripts run against a fake gcloud/curl)"
+    "::an_attach_that_is_absent_unreadable_for_the_wrong_digest_or_names_a_tag_fails_the_step (scripts run against a fake gcloud/curl)",
+    "deploy_provenance.rs::every_permission_the_attach_and_verify_scripts_need_is_held_by_the_ci_account_in_terraform_and_no_note_is_created (patch)",
+    "infrastructure.rs::the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_rights_and_no_creation_verb (in tree)",
+    "infrastructure.rs::the_provenance_notes_flag_is_passed_to_the_module_false_by_default_and_true_in_dev_alone (flag patch)"
    ],
    "mutations": [
     "step: if, if :, continue-on-error, || true, tag image, rename, wrong order each failed",
     "scripts: digest comparison, SBOM check, note check, skip-on-existing each failed",
-    "restored byte-for-byte"
+    "restored byte-for-byte",
+    "round 2: attach project back to .outputs.project; the build-run condition removed (first survived, assertion added, then failed) or widened; upload step failure mode; build_project output dropped; SBOM note unchecked; gcloud sbom load added; SBOM digest comparison (first survived, wrong-digest SBOM case added, then failed); Terraform viewer resource deleted; attacher made project-wide; viewer widened to notes.editor; third note; flag defaulted true; occurrences.editor swapped for admin; flag passed-through removed, defaulted true, set in test's tfvars, dev set false. All restored byte-for-byte"
    ],
    "commands": [
     "git apply --check (clean)",
-    "deploy_provenance 26 passed; pipeline_waivers 8 passed; clippy -D warnings clean (scratch worktree)"
+    "deploy_provenance 26 passed; pipeline_waivers 8 passed; clippy -D warnings clean (scratch worktree)",
+    "round 2, patches stacked in a scratch worktree: deploy_provenance 31, infrastructure 199, gitops 59, branch_rules 9, terraform_contract 15, terraform_plan 14 passed; git apply --check clean in register order"
    ],
    "remaining": "",
    "waits_on": "",
    "release_step_acts": [
-    "apply the patch after the earlier workflow patches (register order)",
-    "create the Container Analysis note qip-build-provenance (kind BUILD) once, in the build project",
-    "confirm the CI service account can run gcloud artifacts sbom load (needs notes/occurrences rights beyond occurrences.editor, which it holds); grant only the missing one",
+    "apply the 10088 workflow patch in register order (after the B132 patch)",
+    "a person creates the notes qip-build-provenance (kind BUILD) and qip-build-sbom (kind SBOM_REFERENCE) in the build (dev) project BEFORE applying the flag patch",
+    "apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch (dev provenance_notes_exist = true), review the infra.yml plan, a person applies",
     "owner deploy run"
    ],
    "post_deploy_check": ".github/provenance/verify-attached.sh IMAGE@DIGEST PROJECT, read-only, per pushed digest",
    "decisions_proposed": [
-    "Proposed: the pipeline never creates the provenance note (a person creates it once), so the CI identity gains no note-creation right and a missing note stops the run naming itself."
+    "A promotion run attaches nothing (the step runs only when TARGET_ENVIRONMENT == BUILD_ENVIRONMENT): it pushes no bytes and the target environment's CI account holds no rights in the build project.",
+    "The SBOM's location in the reference is the run's GitHub artifact (90 days). Proposed: if the owner wants it kept longer, a bucket in the build project is a separate decision with its own IAM."
    ],
    "paper_boundary": "Paper boundary untouched: Terraform variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are not edited; no order path, limit or autonomy setting is touched."
   },
   {
    "id": "R12-CICD-10117",
    "claim": "DEPLOY-READY",
-   "reason": "l9-CICD-10117.patch cannot apply because every hunk is already in the tree (compare-image-trees.sh, portal-exceptions.txt, the portal-reproducibility deploy.yml step, deploy_provenance tests, the three-builds count, the kargo README); no apply remains and 33.48 in the register says so. The new test drives the real script over exception lists spelled as two paths on one line, a trailing comment, .. and // aliases, a trailing slash, a relative path, a duplicate, a symlink and a directory.",
+   "reason": "l9-CICD-10117.patch cannot apply because every hunk is already in the tree (compare-image-trees.sh, portal-exceptions.txt, the portal-reproducibility deploy.yml step, deploy_provenance tests, the three-builds count, the kargo README); no apply remains and 33.48 in the register says so. The new test drives the real script over exception lists spelled as two paths on one line, a trailing comment, .. and // aliases, a trailing slash, a relative path, a duplicate, a symlink and a directory. Round 2 (reader 77): three more refusals are run, not read: two_portal_builds_differing_only_in_mode_or_type_are_refused, a_symlink_pointing_at_a_different_target_in_the_second_build_is_refused, two_empty_trees_are_refused_as_compared_nothing, plus a glob list (refused) and a CRLF copy of the list (read as the same four paths). Two trees holding only the excused files are admitted by design (their shared directories are compared); the test doc says so.",
    "code": [
     "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs",
     "docs/blueprint/lanes/wave1210-release-step.md"
@@ -120,11 +133,13 @@
     "the six existing portal tests, which execute the script (7 portal tests passed)"
    ],
    "mutations": [
-    "script: alias arm, duplicate check, symlink test (first survived on a dangling link, fixture fixed, then failed), regular-file test, absolute-path arm: each failed; restored byte-for-byte"
+    "script: alias arm, duplicate check, symlink test (first survived on a dangling link, fixture fixed, then failed), regular-file test, absolute-path arm: each failed; restored byte-for-byte",
+    "round 2: stat comparison, readlink comparison, compared-nothing block, whitespace trim each failed the test that names it; restored byte-for-byte"
    ],
    "commands": [
     "deploy_provenance 26 passed (stacked)",
-    "git apply --check of l9 patch: fails, every hunk already merged"
+    "git apply --check of l9 patch: fails, every hunk already merged",
+    "round 2: deploy_provenance 27 passed in tree"
    ],
    "remaining": "",
    "waits_on": "",
@@ -207,24 +222,24 @@
  ],
  "gates": [
   {
-   "run": "cd backend && cargo fmt --all --check (patches stacked in scratch worktree; tree)",
+   "run": "cd backend && cargo fmt --all --check (tree; and with all six patches stacked)",
    "result": "exit 0, no output"
   },
   {
-   "run": "cargo clippy --locked -p qip-acceptance --all-targets -- -D warnings (tree, and tree with all five patches)",
+   "run": "cargo clippy --locked -p qip-acceptance --all-targets -- -D warnings (tree; and with the six patches stacked)",
    "result": "Finished dev profile, zero warnings"
   },
   {
-   "run": "cargo test -p qip-acceptance --no-fail-fast, all five patches stacked, before fixes",
-   "result": "2018 passed, 4 failed (pipeline_waivers: continue-on-error spelled in a deploy.yml comment; release_step_patches x3: A01 stale in sequence). Fixed; not re-run as one full suite"
+   "run": "patches stacked in a scratch worktree (9098, 9101, 10088, 10088-flag, 10046, 10118): pipeline_scripts branch_rules fuzz_gate deploy_provenance infrastructure gitops prod_guard event_fabric_schema_lock pipeline_waivers cicd_102_attestation_check terraform_contract terraform_plan",
+   "result": "every test result ok: 12, 9, 3, 31, 199, 59, 3, 6, 8, 22, 15, 14 passed, 0 failed"
   },
   {
-   "run": "after fixes: release_step_patches + pipeline_waivers on the tree",
-   "result": "45 passed; 8 passed"
+   "run": "tree: release_step_patches pipeline_waivers branch_rules deploy_provenance gitops infrastructure",
+   "result": "every test result ok: 45, 8, 8, 27, 58, 198 passed"
   },
   {
-   "run": "after fixes, patches stacked: pipeline_scripts branch_rules fuzz_gate deploy_provenance infrastructure gitops prod_guard event_fabric_schema_lock pipeline_waivers cicd_102_attestation_check",
-   "result": "every test result ok (12, 8, 3, 26, 197, 59, 3, 6, 8, 22 passed)"
+   "run": "cargo test -p qip-acceptance --no-fail-fast, full suite",
+   "result": "last run in round 1 with the then-five patches stacked: 2018 passed, 4 failed, all four fixed. Not re-run in full in round 2; the suites above are the ones the round touches (manifest_wiring alone takes about 30 minutes)"
   },
   {
    "run": "./scripts/check-dependencies.sh",
@@ -235,18 +250,16 @@
    "result": "secret scan: nothing found"
   },
   {
-   "run": "terraform fmt / test",
-   "result": "not run: terraform is not installed in this environment; only tfvars comment/value changed, in a patch"
-  },
-  {
-   "run": "full cargo test --workspace",
-   "result": "not run: only qip-acceptance tests and docs/manifests changed; no crate source touched"
+   "run": "terraform fmt / test / validate",
+   "result": "not run: terraform is not installed here; the module and root edits follow the file's alignment by hand. The orchestrator runs it."
   }
  ],
  "notes": [
   "Guard refused three commands, none routed around: git clean -fdq and git clean -n in my own scratch worktrees, and a commit message containing a short force flag next to 'push'. Each was redone another way (fresh worktree, reworded message). No row blocked on them.",
   "CARGO_TARGET_DIR was shared between worktrees at first; qip-acceptance's baked repository root went stale across trees, so main-tree runs were re-done with their own target dir after touching lib.rs. Every mutation reported fired, which a stale root would have prevented.",
   "Release register: wave1210-release-step.md sequence now lists B131's 9098 patch in A01's place and the 10088 patch last; A01 file removed; 33.48 says nothing remains. l6-res-9177 patch is stale for the same reason as l9-10117.",
-  "Paper boundary untouched: Terraform variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are not edited; no order path, limit or autonomy setting is touched."
+  "Paper boundary untouched: Terraform variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are not edited; no order path, limit or autonomy setting is touched.",
+  "Round 2: merged integration (d425467b3) with a merge commit; the one conflict was the workflow-sequence list in wave1210-release-step.md, resolved keeping the B132 patch then the B131 provenance patch.",
+  "Round 2 mistake caught by stacking: a mutation harness backed up dev's and test's tfvars under one name and restored dev's into test, so the first flag patch carried a change to test's tfvars. Stacked suites failed on it (every_environment_names_a_project_of_its_own and the gitops project checks); the patch was regenerated and the stack re-run green."
  ]
 }

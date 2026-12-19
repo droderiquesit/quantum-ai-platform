@@ -1,9 +1,9 @@
 diff --git a/.github/provenance/attach.sh b/.github/provenance/attach.sh
 new file mode 100755
-index 0000000..1c26625
+index 0000000..4b1c364
 --- /dev/null
 +++ b/.github/provenance/attach.sh
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,105 @@
 +#!/usr/bin/env bash
 +# attach.sh IMAGE@DIGEST PROJECT SBOM_FILE
 +#
@@ -13,9 +13,20 @@ index 0000000..1c26625
 +# deploy that signs a digest and attaches nothing has produced an artifact
 +# whose provenance nobody can ask for.
 +#
-+# The provenance note (qip-build-provenance) is created once, out of band;
-+# this script never creates it, so the pipeline's identity needs no note
-+# creation right and a missing note stops the run naming itself.
++# Both notes (qip-build-provenance, kind BUILD, and qip-build-sbom, kind
++# SBOM_REFERENCE) are created once by a person (owner decisions 33.372 and
++# 33.384); this script never creates one, so the pipeline's identity holds no
++# note-creation right and a missing note stops the run naming itself. The SBOM
++# goes up as an occurrence on its note through the same documented call as the
++# provenance, never `gcloud artifacts sbom load`, which creates notes.
++#
++# The calls, and the permission each needs (held by the CI account in
++# Terraform, modules/binaryauthorization; deploy_provenance.rs pins the map):
++#   GET  .../notes/<id>          containeranalysis.notes.get
++#   GET  .../occurrences?filter  containeranalysis.occurrences.list
++#   POST .../occurrences         containeranalysis.occurrences.create, and
++#                                containeranalysis.notes.attachOccurrence on
++#                                the note the occurrence names
 +set -euo pipefail
 +
 +if [ "$#" -ne 3 ]; then
@@ -40,10 +51,12 @@ index 0000000..1c26625
 +base="https://containeranalysis.googleapis.com/v1/projects/${project}"
 +note="projects/${project}/notes/qip-build-provenance"
 +
-+if ! curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" "${base}/notes/qip-build-provenance" >/dev/null; then
-+  echo "the Container Analysis note ${note} is not readable; create it once (kind BUILD) before the first deploy." >&2
-+  exit 1
-+fi
++for id in qip-build-provenance qip-build-sbom; do
++  if ! curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" "${base}/notes/${id}" >/dev/null; then
++    echo "the Container Analysis note projects/${project}/notes/${id} is not readable; a person creates it once (kind BUILD for qip-build-provenance, SBOM_REFERENCE for qip-build-sbom) before the first deploy, and this script creates no note." >&2
++    exit 1
++  fi
++done
 +
 +existing="$(curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" \
 +  -G "${base}/occurrences" \
@@ -69,7 +82,30 @@ index 0000000..1c26625
 +if jq -e 'any(.occurrences[]?; .kind == "SBOM_REFERENCE")' <<<"$sbom_existing" >/dev/null; then
 +  echo "${image} already has an SBOM attached."
 +else
-+  gcloud artifacts sbom load --source="$sbom_file" --uri="$image" --project="$project"
++  : "${GITHUB_SERVER_URL:?not set; the SBOM reference would name no location}"
++  : "${GITHUB_REPOSITORY:?not set; the SBOM reference would name no referrer}"
++  : "${GITHUB_RUN_ID:?not set; the SBOM reference would name no run}"
++  work="$(mktemp -d)"
++  trap 'rm -rf "$work"' EXIT
++  sbom_sha="$(sha256sum "$sbom_file" | cut -d' ' -f1)"
++  jq -n --arg uri "https://${image}" --arg note "projects/${project}/notes/qip-build-sbom" \
++    --arg hex "${digest#sha256:}" --arg sha "$sbom_sha" \
++    --arg referrer "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
++    --arg location "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
++    '{ resourceUri: $uri, noteName: $note, kind: "SBOM_REFERENCE",
++       sbomReference: {
++         payloadType: "application/vnd.in-toto+json",
++         payload: {
++           "_type": "https://in-toto.io/Statement/v1",
++           subject: [ { digest: { sha256: $hex } } ],
++           predicateType: "https://spdx.dev/Document",
++           predicate: { referrerId: $referrer, location: $location,
++                        mimeType: "application/spdx+json", digest: { sha256: $sha } } } } }' \
++    > "$work/sbom-occurrence.json"
++  curl -fsS --max-time 60 -X POST -H "Authorization: Bearer ${token}" \
++    -H "Content-Type: application/json" --data "@${work}/sbom-occurrence.json" \
++    "${base}/occurrences" >/dev/null
++  echo "SBOM reference attached to ${image}."
 +fi
 +
 +bash "$here/verify-attached.sh" "$image" "$project"
@@ -143,17 +179,18 @@ index 0000000..d466307
 +  }'
 diff --git a/.github/provenance/verify-attached.sh b/.github/provenance/verify-attached.sh
 new file mode 100755
-index 0000000..0b411e6
+index 0000000..2ef91b0
 --- /dev/null
 +++ b/.github/provenance/verify-attached.sh
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,57 @@
 +#!/usr/bin/env bash
 +# verify-attached.sh IMAGE@DIGEST PROJECT
 +#
 +# Read-only (R12-CICD-10088). Exits 0 only when Artifact Analysis holds, for
 +# exactly this digest, a BUILD occurrence carrying an in-toto SLSA provenance
 +# statement whose subject is this digest and which names a builder and an
-+# invocation, and an SBOM_REFERENCE occurrence. deploy.yml runs it right after
++# invocation, and an SBOM_REFERENCE occurrence whose subject is this digest
++# and which records the SBOM's own sha256 and where it is kept. deploy.yml runs it right after
 +# attaching, and an operator can run it against the registry at any time: it
 +# is the post-deploy check, and it writes nothing.
 +set -euo pipefail
@@ -191,8 +228,12 @@ index 0000000..0b411e6
 +  problems+=("no SLSA provenance occurrence for ${image} names this digest, a builder and an invocation")
 +fi
 +sbom="$(occurrences SBOM_REFERENCE)" || { echo "listing SBOM_REFERENCE occurrences for ${image} failed." >&2; exit 1; }
-+if ! jq -e 'any(.occurrences[]?; .kind == "SBOM_REFERENCE")' <<<"$sbom" >/dev/null; then
-+  problems+=("no SBOM reference is attached to ${image}")
++if ! jq -e --arg hex "$hex" '
++    any(.occurrences[]?;
++      .sbomReference.payload.subject[0].digest.sha256 == $hex
++      and ((.sbomReference.payload.predicate.digest.sha256 // "") | test("^[0-9a-f]{64}$"))
++      and ((.sbomReference.payload.predicate.location // "") != ""))' <<<"$sbom" >/dev/null; then
++  problems+=("no SBOM reference for this digest, naming the SBOM's own digest and where it is kept, is attached to ${image}")
 +fi
 +if [ "${#problems[@]}" -ne 0 ]; then
 +  printf '%s\n' "${problems[@]}" >&2
@@ -200,10 +241,18 @@ index 0000000..0b411e6
 +fi
 +echo "${image} carries SLSA provenance and an SBOM reference."
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efc..f67c2f1 100644
+index 4fa8efc..368be35 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
-@@ -1292,6 +1292,43 @@ jobs:
+@@ -712,6 +712,7 @@ jobs:
+           fi
+           {
+             echo "project=$project"
++            echo "build_project=${build_project}"
+             echo "region=$region"
+             echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
+             echo "account=qip-ci-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
+@@ -1292,6 +1293,64 @@ jobs:
            fi
            echo "${BINARY}@${digest} is in ${SECONDARY_REGISTRY} as well as ${BUILD_REGISTRY}."
  
@@ -213,17 +262,26 @@ index 4fa8efc..f67c2f1 100644
 +      # The signature says the pipeline pushed these bytes; it carries no
 +      # statement of what built them. This attaches an in-toto SLSA
 +      # provenance statement (.github/provenance/statement.sh, generated here
-+      # from the run's own identity and nothing defaulted) and a trivy SPDX
-+      # SBOM to the digest in Artifact Analysis, then asks Artifact Analysis
-+      # for both again (.github/provenance/verify-attached.sh) and fails the
-+      # job unless they are there. No `if`, no key that tolerates a failed step, no
-+      # `|| true`: a promotion that skipped it would leave a digest signed
-+      # and unexplained, and acceptance's deploy_provenance suite fails if any
-+      # of those is added or the step is dropped. It runs on every matrix
-+      # entry, so every deployable's digest passes through it.
++      # from the run's own identity and nothing defaulted) and an SBOM
++      # reference for a trivy SPDX SBOM to the digest in Artifact Analysis,
++      # then asks Artifact Analysis for both again
++      # (.github/provenance/verify-attached.sh) and fails the job unless they
++      # are there. No key that tolerates a failed step, no `|| true`.
++      #
++      # In the build project, because a digest and its occurrences live
++      # where the registry does: `build_project` is the project the registry
++      # path names, which for the build environment's own run is also the
++      # CI account's project. Only that run pushes bytes, so only it attaches;
++      # a promotion pushes nothing and the digest already carries what the
++      # build run attached. That is the one condition on this step, and
++      # acceptance's deploy_provenance suite pins its exact text.
++      #
++      # Both notes are created once by a person; CI holds attach rights on
++      # them and no right to create a note (decisions 33.372, 33.384).
 +      - name: attach build provenance and SBOM to the pushed digest and read them back
++        if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT
 +        env:
-+          GCP_PROJECT: ${{ steps.identity.outputs.project }}
++          GCP_PROJECT: ${{ steps.identity.outputs.build_project }}
 +          BUILD_REGISTRY: ${{ steps.identity.outputs.registry }}
 +          BINARY: ${{ matrix.binary }}
 +        run: |
@@ -244,14 +302,26 @@ index 4fa8efc..f67c2f1 100644
 +          export GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_WORKFLOW_REF
 +          bash .github/provenance/attach.sh "${image}" "${GCP_PROJECT}" "${RUNNER_TEMP}/${BINARY}.spdx.json"
 +
++      # The SBOM the reference above points at: the run's own artifact, named
++      # by binary and commit, kept 90 days. The reference records the SBOM's
++      # sha256, so the file is checkable against it for as long as it is kept.
++      - name: keep the SBOM the attached reference points at
++        if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
++        with:
++          name: sbom-${{ matrix.binary }}-${{ env.DEPLOY_SHA }}
++          path: ${{ runner.temp }}/${{ matrix.binary }}.spdx.json
++          retention-days: 90
++          if-no-files-found: error
++
    # ── Record ─────────────────────────────────────────────────────────────
    #
    # What this job did until ADR 0036 — `gcloud run services update`, the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index 6a8a5ac..cbdec79 100644
+index d8b1d11..b004c85 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-@@ -4371,3 +4371,410 @@ fn an_exceptions_list_spelled_as_one_line_an_alias_a_symlink_or_a_directory_is_r
+@@ -4493,3 +4493,593 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
      );
      let _ = std::fs::remove_dir_all(&scratch);
  }
@@ -334,6 +404,16 @@ index 6a8a5ac..cbdec79 100644
 +        .take_while(|line| line.trim() != "run: |")
 +        .collect();
 +    for line in &header {
++        // The one condition the step carries: only the build environment's
++        // run pushes bytes, so only it attaches; a promotion pushes nothing.
++        if is_key(line, "if") {
++            assert_eq!(
++                line.trim(),
++                "if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT",
++                "the attach step's only permitted condition is the build run's own"
++            );
++            continue;
++        }
 +        for key in ["if", "continue-on-error", "timeout-minutes"] {
 +            assert!(
 +                !is_key(line, key),
@@ -346,6 +426,13 @@ index 6a8a5ac..cbdec79 100644
 +            "the attach step uses a flow mapping ({line:?}) that could hide a key"
 +        );
 +    }
++    assert!(
++        header
++            .iter()
++            .any(|line| line.trim() == "if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT"),
++        "the attach step lost its build-run condition: a promotion would try to attach with the \
++         target environment's account in a project it holds no rights in"
++    );
 +    let code: String = step
 +        .lines()
 +        .filter(|line| !line.trim_start().starts_with('#'))
@@ -365,6 +452,30 @@ index 6a8a5ac..cbdec79 100644
 +            "the attach step contains `{forbidden}`, which lets it fail quietly"
 +        );
 +    }
++    // The occurrences live in the project the registry path names, which is
++    // not always the project the run authenticates into.
++    assert!(
++        step.lines()
++            .any(|line| line.trim() == "GCP_PROJECT: ${{ steps.identity.outputs.build_project }}"),
++        "the attach step no longer attaches in the build project"
++    );
++    assert!(
++        images
++            .lines()
++            .any(|line| line.trim() == "echo \"build_project=${build_project}\""),
++        "the identity step no longer outputs build_project"
++    );
++    // The SBOM the reference points at is kept, after the reference exists.
++    let keep = step_text(&workflow, "keep the SBOM the attached reference points at");
++    assert!(
++        keep.contains("if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT")
++            && keep.contains(
++                "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4"
++            )
++            && keep.contains("if-no-files-found: error")
++            && keep.contains("path: ${{ runner.temp }}/${{ matrix.binary }}.spdx.json"),
++        "the SBOM upload step lost its condition, its pin, its failure on a missing file or its path"
++    );
 +    // One call, inside the images job, which runs once per matrix binary.
 +    let calls = |text: &str| {
 +        text.lines()
@@ -411,12 +522,6 @@ index 6a8a5ac..cbdec79 100644
 +echo "gcloud $*" >> "$FAKE_STATE/calls"
 +case "$1 $2" in
 +  "auth print-access-token") echo fake-token ;;
-+  "artifacts sbom")
-+    [ "$3" = load ] || exit 1
-+    for arg in "$@"; do case "$arg" in --uri=*) uri=${arg#--uri=} ;; esac; done
-+    [ "${FAKE_SBOM_DROP:-0}" = 1 ] || \
-+      jq -nc --arg u "https://$uri" '{resourceUri:$u,kind:"SBOM_REFERENCE"}' >> "$FAKE_STATE/occ.jsonl"
-+    ;;
 +  *) exit 1 ;;
 +esac
 +"#;
@@ -434,9 +539,11 @@ index 6a8a5ac..cbdec79 100644
 +done
 +case "$url" in
 +  */notes/qip-build-provenance) [ "${FAKE_NOTE:-1}" = 1 ] && echo '{}' || exit 22 ;;
++  */notes/qip-build-sbom) [ "${FAKE_NOTE_SBOM:-1}" = 1 ] && echo '{}' || exit 22 ;;
 +  */occurrences)
 +    if [ "$method" = POST ]; then
-+      [ "${FAKE_DROP_POST:-0}" = 1 ] || jq -c . "$data" >> "$FAKE_STATE/occ.jsonl"
++      kind=$(jq -r .kind "$data")
++      [ "${FAKE_DROP_POST:-0}" = 1 ] || { [ "$kind" = SBOM_REFERENCE ] && [ "${FAKE_SBOM_DROP:-0}" = 1 ]; } || jq -c . "$data" >> "$FAKE_STATE/occ.jsonl"
 +      echo '{}'
 +    else
 +      kind=$(sed -n 's/.*kind="\([A-Z_]*\)".*/\1/p' <<<"$filter")
@@ -547,6 +654,33 @@ index 6a8a5ac..cbdec79 100644
 +            .is_some_and(|id| id.ends_with("/actions/runs/42/attempts/1"))
 +    );
 +    assert_eq!(value["resourceUri"], format!("https://{image}"));
++    let sbom_line = text
++        .lines()
++        .find(|line| line.contains("\"kind\":\"SBOM_REFERENCE\""))
++        .expect("an SBOM_REFERENCE occurrence");
++    let sbom_value: serde_json::Value = serde_json::from_str(sbom_line).expect("json");
++    let payload = &sbom_value["sbomReference"]["payload"];
++    assert_eq!(payload["subject"][0]["digest"]["sha256"], HEX);
++    assert_eq!(
++        sbom_value["noteName"], "projects/p/notes/qip-build-sbom",
++        "the SBOM is attached to its own person-created note"
++    );
++    let own = Command::new("sha256sum")
++        .arg(&sbom)
++        .output()
++        .unwrap_or_else(|error| panic!("sha256sum runs: {error}"));
++    let own = String::from_utf8_lossy(&own.stdout);
++    assert_eq!(
++        payload["predicate"]["digest"]["sha256"].as_str(),
++        own.split_whitespace().next(),
++        "the reference does not record the SBOM file's own sha256"
++    );
++    assert!(
++        payload["predicate"]["location"]
++            .as_str()
++            .is_some_and(|location| location.ends_with("/actions/runs/42")),
++        "the reference does not say where the SBOM is kept"
++    );
 +    let (code, _, stderr) = provenance_run(&dir, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
 +    assert_eq!(code, 0, "a re-run was refused: {stderr}");
 +    assert_eq!(
@@ -619,6 +753,27 @@ index 6a8a5ac..cbdec79 100644
 +    );
 +    assert!(stderr.contains("no SLSA provenance occurrence"), "{stderr}");
 +
++    // An SBOM reference exists for this resource but names another digest.
++    let dir6 = fake_registry("sbom-wrong-digest");
++    let mut seeded = String::new();
++    for kind_line in [
++        serde_json::json!({"resourceUri": format!("https://{image}"), "kind": "BUILD",
++          "build": {"inTotoSlsaProvenanceV1": {"subject": [{"digest": {"sha256": HEX}}],
++          "predicate": {"runDetails": {"builder": {"id": "x"}, "metadata": {"invocationId": "y"}}}}}}),
++        serde_json::json!({"resourceUri": format!("https://{image}"), "kind": "SBOM_REFERENCE",
++          "sbomReference": {"payload": {"subject": [{"digest": {"sha256": "b".repeat(64)}}],
++          "predicate": {"digest": {"sha256": "c".repeat(64)}, "location": "https://x"}}}}),
++    ] {
++        seeded.push_str(&format!("{kind_line}\n"));
++    }
++    std::fs::write(dir6.join("occ.jsonl"), seeded).expect("seed");
++    let (code, _, stderr) = provenance_run(&dir6, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
++    assert_eq!(
++        code, 1,
++        "an SBOM reference for another digest was admitted: {stderr}"
++    );
++    assert!(stderr.contains("no SBOM reference"), "{stderr}");
++
 +    let dir4 = fake_registry("no-note");
 +    let (code, _, stderr) = provenance_run(
 +        &dir4,
@@ -632,6 +787,23 @@ index 6a8a5ac..cbdec79 100644
 +        stored(&dir4, "BUILD"),
 +        0,
 +        "an occurrence was written without its note"
++    );
++
++    // Only the SBOM note missing: the provenance must not be written either,
++    // so a run that stops names the note and leaves nothing half-attached.
++    let dir5 = fake_registry("no-sbom-note");
++    let (code, _, stderr) = provenance_run(
++        &dir5,
++        ATTACH_SCRIPT,
++        &[&image, "p", &sbom],
++        &[("FAKE_NOTE_SBOM", "0")],
++    );
++    assert_eq!(code, 1, "a missing SBOM note was admitted: {stderr}");
++    assert!(stderr.contains("qip-build-sbom"), "{stderr}");
++    assert_eq!(
++        stored(&dir5, "BUILD"),
++        0,
++        "provenance written before the SBOM note was checked"
 +    );
 +
 +    // A tag, a short digest and an empty SBOM never reach the registry.
@@ -658,7 +830,88 @@ index 6a8a5ac..cbdec79 100644
 +        &[("GITHUB_RUN_ID", "")],
 +    );
 +    assert_eq!(code, 2, "a statement with no run id was produced: {stderr}");
-+    for d in [dir, dir2, dir3, dir4] {
++    for d in [dir, dir2, dir3, dir4, dir5, dir6] {
 +        let _ = std::fs::remove_dir_all(&d);
++    }
++}
++
++/// The permissions the two scripts need, and the Terraform that holds each for
++/// the CI account (decision 33.384). The scripts' calls are read from the
++/// scripts, so adding a call without its right fails here, and a right removed
++/// from Terraform fails here too. No script creates a note or calls
++/// `gcloud artifacts sbom`, which does.
++///
++/// Mutation: delete the `ci_creates_occurrences` grant, the note-scoped
++/// attacher or the viewer from binaryauthorization/main.tf; add a note POST or
++/// a `gcloud artifacts sbom load` to attach.sh. Each fails here.
++#[test]
++fn every_permission_the_attach_and_verify_scripts_need_is_held_by_the_ci_account_in_terraform_and_no_note_is_created()
++ {
++    let attach = read(ATTACH_SCRIPT);
++    let verify = read(VERIFY_SCRIPT);
++    let code = |text: &str| {
++        text.lines()
++            .filter(|line| !line.trim_start().starts_with('#'))
++            .collect::<Vec<_>>()
++            .join("\n")
++    };
++    let (attach, verify) = (code(&attach), code(&verify));
++    // What the scripts do, read from them.
++    let reads_note = attach.contains("${base}/notes/${id}");
++    let lists = attach.contains("-G \"${base}/occurrences\"") && verify.contains("-G \"$api\"");
++    let creates = attach.contains("-X POST") && attach.contains("\"${base}/occurrences\"");
++    assert!(
++        reads_note && lists && creates,
++        "premise: the scripts' three calls were read"
++    );
++    for forbidden in [
++        "gcloud artifacts sbom",
++        "notes?noteId",
++        "/notes\"",
++        "-X PUT",
++        "-X DELETE",
++    ] {
++        assert!(
++            !attach.contains(forbidden) && !verify.contains(forbidden),
++            "a script contains `{forbidden}`, which creates or changes a note"
++        );
++    }
++    assert!(
++        !verify.contains("-X POST"),
++        "verify-attached.sh writes; it is the read-only post-deploy check"
++    );
++    // The Terraform side: the roles bound to the CI account in the module.
++    let main = read("infrastructure/terraform/modules/binaryauthorization/main.tf");
++    let held = |resource: &str, role: &str| {
++        let at = main
++            .find(&format!("\"{resource}\" {{"))
++            .unwrap_or_else(|| panic!("binaryauthorization/main.tf has no {resource}"));
++        main[at..]
++            .lines()
++            .skip(1)
++            .take_while(|line| line.trim() != "}")
++            .any(|line| line.contains(&format!("\"{role}\"")))
++    };
++    for (permission, resource, role) in [
++        (
++            "containeranalysis.notes.get",
++            "ci_reads_provenance_notes",
++            "roles/containeranalysis.notes.viewer",
++        ),
++        (
++            "containeranalysis.notes.attachOccurrence",
++            "ci_attaches_provenance",
++            "roles/containeranalysis.notes.attacher",
++        ),
++        (
++            "containeranalysis.occurrences.list and .create",
++            "ci_creates_occurrences",
++            "roles/containeranalysis.occurrences.editor",
++        ),
++    ] {
++        assert!(
++            held(resource, role),
++            "the scripts need {permission}, held in Terraform as {role} by {resource}, and it is not"
++        );
 +    }
 +}

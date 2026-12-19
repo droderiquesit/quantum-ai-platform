@@ -19020,3 +19020,144 @@ fn the_asset_change_release_step_names_every_post_deploy_check_and_its_ceiling()
         "the 33.163 line names a foundation grant the foundation does not make"
     );
 }
+
+// --- R12-CICD-10088: the pipeline attaches to notes and never creates one ---
+
+/// Every `resource "google_*_iam_*"` block under `infrastructure/terraform`
+/// whose text names the CI account, as `(file, resource, roles)`. Comments are
+/// removed first: a role quoted in prose is not a grant.
+fn ci_account_grants() -> Vec<(String, String, Vec<String>)> {
+    let mut found = Vec::new();
+    for path in files_with_extension("infrastructure/terraform", "tf") {
+        let text = without_comments(&std::fs::read_to_string(&path).expect("readable"));
+        let mut block: Option<(String, Vec<String>)> = None;
+        for line in text.lines() {
+            if line.starts_with("resource \"google_") && line.contains("_iam_") {
+                let name = line.split('"').nth(3).unwrap_or_default().to_string();
+                block = Some((name, Vec::new()));
+            } else if line == "}" {
+                if let Some((name, lines)) = block.take() {
+                    let body = lines.join("\n");
+                    if body.contains("ci_service_account")
+                        || body.contains("google_service_account.ci.")
+                    {
+                        let roles = lines
+                            .iter()
+                            .filter_map(|l| {
+                                let l = collapsed(l);
+                                l.strip_prefix("role = \"")
+                                    .and_then(|r| r.strip_suffix('"'))
+                                    .map(str::to_string)
+                            })
+                            .collect();
+                        found.push((path.display().to_string(), name, roles));
+                    }
+                }
+            } else if let Some((_, lines)) = block.as_mut() {
+                lines.push(line.to_string());
+            }
+        }
+    }
+    found
+}
+
+/// The two notes a person creates are the only notes the pipeline can attach
+/// to, and the grant on each is note-scoped, carries `attachOccurrence` and
+/// `get` and no creation verb. The flag that turns it on is false by default,
+/// because a binding on a note that does not exist fails at apply.
+///
+/// Mutation: change `ci_attaches_provenance`'s `google_container_analysis_note_iam_member`
+/// to `google_project_iam_member` (project-wide); widen the viewer role to
+/// `roles/containeranalysis.notes.editor`; add a third note id; default the
+/// flag true. Each fails here.
+#[test]
+fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_rights_and_no_creation_verb()
+ {
+    let main = without_comments(&read(
+        "infrastructure/terraform/modules/binaryauthorization/main.tf",
+    ));
+    for (resource, role) in [
+        (
+            "ci_attaches_provenance",
+            "roles/containeranalysis.notes.attacher",
+        ),
+        (
+            "ci_reads_provenance_notes",
+            "roles/containeranalysis.notes.viewer",
+        ),
+    ] {
+        let header =
+            format!("resource \"google_container_analysis_note_iam_member\" \"{resource}\" {{");
+        let at = main
+            .find(&header)
+            .unwrap_or_else(|| panic!("binaryauthorization/main.tf has no note-scoped {resource}"));
+        let body: Vec<String> = main[at..]
+            .lines()
+            .skip(1)
+            .take_while(|line| *line != "}")
+            .map(collapsed)
+            .collect();
+        for expected in [
+            "for_each = local.provenance_note_ids".to_string(),
+            "note = \"projects/${var.project_id}/notes/${each.value}\"".to_string(),
+            format!("role = \"{role}\""),
+            "member = \"serviceAccount:${var.ci_service_account}\"".to_string(),
+        ] {
+            assert!(
+                body.contains(&expected),
+                "{resource} lacks `{expected}`: {body:?}"
+            );
+        }
+    }
+    assert!(
+        main.lines().any(|line| collapsed(line)
+            == "provenance_note_ids = var.provenance_notes_exist ? toset([\"qip-build-provenance\", \"qip-build-sbom\"]) : toset([])"),
+        "the notes the grants cover are no longer exactly qip-build-provenance and qip-build-sbom, or the flag no longer gates them"
+    );
+    let variables = without_comments(&read(
+        "infrastructure/terraform/modules/binaryauthorization/variables.tf",
+    ));
+    let at = variables
+        .find("variable \"provenance_notes_exist\" {")
+        .expect("variables.tf declares provenance_notes_exist");
+    let declaration: Vec<String> = variables[at..]
+        .lines()
+        .take_while(|line| *line != "}")
+        .map(collapsed)
+        .collect();
+    assert!(
+        declaration.contains(&"default = false".to_string()),
+        "provenance_notes_exist no longer defaults to false: {declaration:?}"
+    );
+
+    // No role that can create or administer notes reaches the CI account
+    // anywhere in the Terraform root, whatever resource carries it.
+    let grants = ci_account_grants();
+    assert!(
+        grants.len() >= 4,
+        "premise: the CI account's grants were found, got {grants:?}"
+    );
+    assert!(
+        grants.iter().any(|(_, _, roles)| roles
+            .iter()
+            .any(|role| role == "roles/containeranalysis.occurrences.editor")),
+        "premise: the CI account's occurrence grant was found"
+    );
+    for (file, resource, roles) in &grants {
+        for role in roles {
+            for forbidden in [
+                "roles/containeranalysis.admin",
+                "roles/containeranalysis.notes.editor",
+                "roles/containeranalysis.notes.owner",
+                "roles/owner",
+                "roles/editor",
+            ] {
+                assert!(
+                    role != forbidden,
+                    "{file}: {resource} grants the CI account {role}, which can create or \
+                     administer notes; decision 33.384 has a person create each note once"
+                );
+            }
+        }
+    }
+}

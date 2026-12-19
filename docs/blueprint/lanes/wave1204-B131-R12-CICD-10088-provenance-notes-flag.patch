@@ -1,0 +1,122 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index a461957..57ce43c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -19154,3 +19154,65 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
+         }
+     }
+ }
++
++/// R12-CICD-10088: the flag that grants the pipeline its rights on the two
++/// person-created notes is passed from the root to the module, defaults to
++/// false, and is true in the build environment alone. The failure it
++/// prevents: a flag declared and never passed (the grant never exists and
++/// the first deploy attaches nothing), or true where no person created the
++/// notes (an apply that fails on a binding to nothing).
++///
++/// Mutation: remove the pass-through; default the variable true; set it true
++/// in test's tfvars. Each fails here.
++#[test]
++fn the_provenance_notes_flag_is_passed_to_the_module_false_by_default_and_true_in_dev_alone() {
++    let block = root_module_block("binary_authorization");
++    assert!(
++        block
++            .lines()
++            .any(|line| collapsed(line) == "provenance_notes_exist = var.provenance_notes_exist"),
++        "the root's binary_authorization module does not pass provenance_notes_exist"
++    );
++    let variables = without_comments(&read("infrastructure/terraform/variables.tf"));
++    let at = variables
++        .find("variable \"provenance_notes_exist\" {")
++        .expect("the root declares provenance_notes_exist");
++    let declaration: Vec<String> = variables[at..]
++        .lines()
++        .take_while(|line| !line.starts_with('}'))
++        .map(collapsed)
++        .collect();
++    assert!(
++        declaration.contains(&"default = false".to_string()),
++        "provenance_notes_exist no longer defaults to false: {declaration:?}"
++    );
++    let tfvars = files_with_extension("infrastructure/environments", "tfvars");
++    assert!(
++        tfvars.len() >= 4,
++        "premise: the four tfvars, found {tfvars:?}"
++    );
++    for path in &tfvars {
++        let text = std::fs::read_to_string(path).expect("readable");
++        let settings: Vec<String> = text
++            .lines()
++            .filter(|line| {
++                line.strip_prefix("provenance_notes_exist")
++                    .is_some_and(|rest| rest.trim_start().starts_with('='))
++            })
++            .map(collapsed)
++            .collect();
++        let is_dev = path.components().any(|part| part.as_os_str() == "dev");
++        let expected: Vec<String> = if is_dev {
++            vec!["provenance_notes_exist = true".to_string()]
++        } else {
++            Vec::new()
++        };
++        assert_eq!(
++            settings,
++            expected,
++            "{} must {} provenance_notes_exist: only the build environment's project holds the notes",
++            path.display(),
++            if is_dev { "set" } else { "leave unset" }
++        );
++    }
++}
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..7f66d9a 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -843,3 +843,10 @@ deepbrain_quantum_inspired = "on"
+ # they turned main's ci red on ec1c81ce. The guard is the restrictive half
+ # and stays; turning the cadence on is a reviewed change that either sets it
+ # in the later environments too or narrows the guard with an argument.
++
++# The notes the pipeline attaches build provenance and an SBOM reference to
++# (R12-CICD-10088, decision 33.384). Dev is the build environment. A person
++# creates `qip-build-provenance` (kind BUILD) and `qip-build-sbom` (kind
++# SBOM_REFERENCE) in this project BEFORE this line is applied; the apply
++# fails on a binding to a note that does not exist.
++provenance_notes_exist = true
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index d6eca37..d100643 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -1006,6 +1006,10 @@ module "binary_authorization" {
+   # modules/binaryauthorization/OUT-OF-BAND.md says what a stronger
+   # arrangement would be and why this repository cannot hold it.
+   ci_service_account = module.cicd.service_account_email
++
++  # Note-scoped attach rights for build provenance and the SBOM reference,
++  # once a person has created the two notes (R12-CICD-10088).
++  provenance_notes_exist = var.provenance_notes_exist
+ }
+ 
+ # Network Intelligence Center Connectivity Tests, for the machines that exist
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..0c5c857 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -2196,3 +2196,17 @@ variable "desk_risk_tolerance" {
+     error_message = "desk_risk_tolerance must be a decimal fraction from 0 to 1 written as a string, such as \"0.5\" (divide a percentage by 100), or null to run the operator's limits exactly as written."
+   }
+ }
++
++# Whether the two Container Analysis notes the pipeline attaches build
++# provenance and an SBOM reference to exist (R12-CICD-10088, owner decision
++# 33.384). A person creates `qip-build-provenance` (kind BUILD) and
++# `qip-build-sbom` (kind SBOM_REFERENCE) once, in the build environment's
++# project; the pipeline creates no note. Terraform then grants its account
++# note-scoped attach and read rights on them (modules/binaryauthorization).
++# False until then, because a binding on a note that does not exist fails at
++# apply, on a permission the plan never mentioned.
++variable "provenance_notes_exist" {
++  description = "True once a person has created the notes qip-build-provenance and qip-build-sbom in this project; it grants the pipeline's account note-scoped attach rights on them. Only the build environment sets it."
++  type        = bool
++  default     = false
++}
