@@ -3241,14 +3241,14 @@ pub fn replay_each(platform: &crate::platform::Platform) -> Result<Vec<Result<Fe
             envelope
                 .decode::<JournaledReview>()
                 .and_then(|decoded| rebuild(decoded.body, &mut bases))
-                .and_then(trusted),
+                .and_then(re_derived),
         );
     }
     Ok(reviews)
 }
 
 /// The review, if it re-derives from its own recorded views.
-fn trusted(review: FederationReview) -> Result<FederationReview> {
+fn re_derived(review: FederationReview) -> Result<FederationReview> {
     for a in &review.arbitrations {
         let (decision, reason, merged) =
             qip_world_model::federation::decide_on(&a.proposition, &a.disagreement);
