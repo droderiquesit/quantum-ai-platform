@@ -9539,6 +9539,56 @@ fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_regi
     );
 }
 
+/// R12-LEDGER-5014, decisions 33.191, 33.203 and 33.487: after the node-enable
+/// patch, the node patch gives dev's node the committed paper plan and
+/// `marketable` pricing, the plan file it names is the committed one, and that
+/// plan loads through the node's own parser as one strategy on one subject.
+/// Without them the node deploys no strategy, places nothing, and the lineage
+/// check has nothing to read (reader r105).
+///
+/// Mutation: set `default_pricing` back to "" in the patch and the pricing
+/// assertion fails; point `strategy_plan_source` at a file that does not exist
+/// and the source assertion fails; give the plan a second strategy and the
+/// loads-as-one assertion fails.
+#[test]
+fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let value = |name: &str| -> String {
+        dev.lines()
+            .find_map(|line| {
+                let line = line.trim_start();
+                let rest = line.strip_prefix(name)?;
+                let rest = rest.trim_start().strip_prefix('=')?;
+                Some(rest.trim().trim_matches('"').to_string())
+            })
+            .unwrap_or_else(|| panic!("dev's tfvars sets no {name}"))
+    };
+    assert_eq!(value("default_pricing"), "marketable");
+    let path = value("strategy_plan_path");
+    assert!(
+        path.starts_with('/') && path.ends_with(".json"),
+        "the node reads its plan from {path}"
+    );
+    let source = value("strategy_plan_source");
+    let bytes = release.read(&source);
+    let plan = qip_edge_node::strategies::StrategyPlan::from_bytes(bytes.as_bytes())
+        .unwrap_or_else(|error| panic!("the committed plan does not load: {error:?}"));
+    assert_eq!(
+        plan.strategies.len(),
+        1,
+        "the paper plan is one strategy (decision 33.191)"
+    );
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables.contains("strategy_plan_source = optional(string, \"\")"),
+        "the root accepts no source attribute for the plan"
+    );
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,

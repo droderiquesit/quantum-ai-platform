@@ -883,5 +883,22 @@
       "e: R12-SEC-8100 fabricd peer-accounts apps patch and module rows",
       "item 5 commerce-receipt post-deploy check"
     ]
+  },
+  "round12": {
+    "decisions": [
+      "33.485",
+      "33.487"
+    ],
+    "done": [
+      "rename to QIP_DESK_SHIP_CATALOGUE_PATH (head 3139b739)",
+      "module strategy_plan_content + root strategy_plan_source (try-guarded)",
+      "features.rs: committed plan fills under marketable on SimulatedFeed; mutations: rest-at-mid pricing, no offer, zero size",
+      "protected patch node-plan-pricing + release_step test; mutations: pricing emptied, source absent"
+    ],
+    "not_done": [
+      "lineage-check exit 3 only when node had an input (needs statement of the input)",
+      "inline-model plan of 33.191 not committed (slice fixture used)"
+    ],
+    "terraform": "not run by this lane; three new runs in modules/execution-node/tests/deployment.tftest.hcl"
   }
 }
