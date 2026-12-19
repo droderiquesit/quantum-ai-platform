@@ -65,7 +65,7 @@ locals {
   # execution nodes. A requester added later — qip-api, which requests a
   # certificate only to read the ledger (decision 33.315) — is admitted to
   # the fabric by nobody until it is named here.
-  fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-")])
+  fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-") || contains(local.desk_shippers, key)])
 
   # The ledger read API's readers, by allowlist: qip-api alone (decision
   # 33.315). Without it the listener serves any pool certificate.

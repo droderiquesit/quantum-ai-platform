@@ -1,0 +1,121 @@
+//! R12-LEDGER-5018, decisions 33.472, 33.473 and 33.475: the central services
+//! that ship the desk's records to the fabric are the ones whose trust zone
+//! holds a sanctioned `publish` path to `control-fabric`, they are CA Service
+//! requesters only while the switch is on, and nothing turns it on. Terraform
+//! is not run by this suite, so this holds the text; the root tftest the
+//! orchestrator runs holds the plan.
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
+use std::fs;
+
+fn read(relative: &str) -> String {
+    fs::read_to_string(qip_acceptance::repository_root().join(relative))
+        .unwrap_or_else(|error| panic!("could not read {relative}: {error}"))
+}
+
+fn code(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The trust zone the catalogue places `workload` in.
+fn zone_of(catalogue: &str, workload: &str) -> String {
+    let at = catalogue
+        .find(&format!("    {workload} = {{\n      binary"))
+        .unwrap_or_else(|| panic!("catalogue has no entry for {workload}"));
+    catalogue[at..]
+        .lines()
+        .find(|line| line.trim_start().starts_with("trust_zone"))
+        .and_then(|line| line.split('"').nth(1))
+        .unwrap_or_else(|| panic!("{workload} names no trust zone"))
+        .to_string()
+}
+
+#[test]
+fn the_shippers_are_exactly_the_services_whose_zone_may_publish_to_the_fabric() {
+    let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    assert!(
+        shipping.contains("var.desk_ships_to_fabric ? [\"fastbrain\", \"deepbrain\"] : []"),
+        "the shipper list is not exactly fastbrain and deepbrain behind the switch"
+    );
+    let catalogue = read("infrastructure/terraform/catalogue.tf");
+    let zones = read("infrastructure/terraform/modules/trust-zones/main.tf");
+    for service in ["fastbrain", "deepbrain"] {
+        let zone = zone_of(&catalogue, service);
+        assert!(
+            zones.contains(&format!("\"{zone}->control-fabric\"")) && {
+                let at = zones.find(&format!("\"{zone}->control-fabric\"")).unwrap();
+                zones[at..].lines().next().unwrap().contains("publish")
+            },
+            "{service} runs in {zone}, which has no sanctioned publish path to control-fabric"
+        );
+    }
+    // The services that do not: api keeps its NOT SHIPPED line.
+    for service in ["api"] {
+        let zone = zone_of(&catalogue, service);
+        assert!(
+            !zones.contains(&format!("\"{zone}->control-fabric\"")),
+            "{service} is in {zone}, which now has a publish path: add it to the shippers deliberately"
+        );
+    }
+}
+
+#[test]
+fn the_switch_is_off_by_default_no_environment_sets_it_and_it_needs_a_broker_and_a_pool() {
+    let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    assert!(shipping.contains("variable \"desk_ships_to_fabric\""));
+    assert!(
+        shipping.contains("default     = false"),
+        "the switch no longer defaults to false"
+    );
+    assert!(
+        shipping.contains("var.event_fabric_broker != null && var.certificate_authority != null"),
+        "the switch no longer requires a broker and a CA Service pool"
+    );
+    for environment in ["dev", "test", "stage", "prod"] {
+        let tfvars = read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !tfvars
+                .lines()
+                .any(|line| line.trim_start().starts_with("desk_ships_to_fabric")),
+            "{environment} turns the desk shippers on"
+        );
+    }
+}
+
+#[test]
+fn the_requesters_the_peers_and_the_services_read_one_list_and_the_catalogue_is_mounted() {
+    let security = code(&read("infrastructure/terraform/security.tf"));
+    assert_eq!(
+        security.matches("for name in local.desk_shippers").count(),
+        2,
+        "the requester ids and emails must both be written from local.desk_shippers"
+    );
+    let fabric = code(&read("infrastructure/terraform/fabric.tf"));
+    assert!(
+        fabric.contains("contains(local.desk_shippers, key)"),
+        "the broker does not admit the shippers by their certificate names"
+    );
+    let catalogue = code(&read("infrastructure/terraform/catalogue.tf"));
+    assert_eq!(
+        catalogue.matches("local.desk_ship_env,").count(),
+        2,
+        "exactly fastbrain and deepbrain take the shipper's environment"
+    );
+    assert_eq!(
+        catalogue.matches("local.desk_ship_config_files,").count(),
+        2,
+        "exactly fastbrain and deepbrain mount the shipper's catalogue"
+    );
+    let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    assert!(shipping.contains("env_file_variable = \"QIP_DESK_SHIP_CATALOGUE\""));
+    assert!(shipping.contains("QIP_TLS_MODE                 = \"cas\""));
+    assert!(
+        !shipping.contains("QIP_FABRIC_TOKEN"),
+        "a bearer token reached the shipper's environment (decision 33.473: none is issued)"
+    );
+}
