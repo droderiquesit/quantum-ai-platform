@@ -127,10 +127,14 @@ run "the_broker_may_create_objects_in_the_segment_bucket_and_do_nothing_else_the
 
   override_module {
     target = module.data
+    # A run's override replaces the file's, so it repeats every output the
+    # file-level override gives, the fabric log's database included: with
+    # Spanner on, the broker's database grant reads it.
     outputs = {
-      spanner_instance = "qip-dev-global"
-      spanner_database = "positions"
-      segment_bucket   = "qip-dev-segments-europe-west2"
+      spanner_instance            = "qip-dev-global"
+      spanner_database            = "positions"
+      spanner_fabric_log_database = "fabric_log"
+      segment_bucket              = "qip-dev-segments-europe-west2"
     }
   }
 
