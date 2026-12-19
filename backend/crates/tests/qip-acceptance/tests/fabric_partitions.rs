@@ -194,3 +194,129 @@ fn broker_and_ledger_are_given_the_count_from_one_root_local() {
         "the broker module does not pass its partitions to the template"
     );
 }
+
+/// The text of the block that opens with `header`, braces matched, or `None`
+/// when no such block exists.
+fn block_opening(text: &str, header: &str) -> Option<String> {
+    let start = text.find(header)?;
+    let mut depth = 0usize;
+    for (offset, character) in text[start..].char_indices() {
+        match character {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(text[start..=start + offset].to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reader r104 (R12-FABRIC-9182): the root's aggregation of the catalogue's
+/// peaks was pinned only by the substring `stream.peak_bytes_per_second`, so a
+/// `max` in place of the `sum`, or an `if` that drops a stream, passed every
+/// test while the broker was sized for less than the region carries. The
+/// local is pinned whole, whitespace aside, and the catalogue's peaks are read
+/// exactly once.
+///
+/// Mutation (fired 2026-12-19): `sum([` to `max([` in fabric.tf — the
+/// whole-expression assertion fails. Mutation (fired 2026-12-19): add
+/// `if stream.qos_class == "p1_outcomes"` inside the `for` — it fails too.
+#[test]
+fn the_root_sizes_the_broker_by_the_sum_of_every_streams_peak() {
+    let root = code(&read(ROOT));
+    let name = "fabric_sustained_peak_bytes_per_second = sum([";
+    let start = root
+        .find(name)
+        .or_else(|| root.find("fabric_sustained_peak_bytes_per_second ="))
+        .expect("premise: the root declares the local the broker is sized by");
+    let end = root[start..]
+        .find("])")
+        .map(|offset| start + offset + 2)
+        .expect("premise: the local's list closes");
+    let expression = root[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(
+        expression,
+        "fabric_sustained_peak_bytes_per_second = sum([ for stream in \
+         jsondecode(file(\"${path.module}/../event-fabric/streams.local.json\")).streams : \
+         stream.peak_bytes_per_second ])",
+        "the broker is no longer sized by the sum of every stream's peak in the committed catalogue"
+    );
+    assert_eq!(
+        root.matches("stream.peak_bytes_per_second").count(),
+        1,
+        "the catalogue's peaks are read in more than one place, so the broker and another reader can be told different figures"
+    );
+}
+
+/// Reader r104 (R12-FABRIC-9182): the guard on decision 33.479 matched one
+/// spelling of the withdrawn broker-count factor, so `length(...) *` in front,
+/// a local holding the count, or a second check elsewhere in the module
+/// combining the peak with the count all evaded it. This reads the headroom
+/// check's own block with its comments removed, takes out the one clause
+/// that names the broker list on purpose (refusing zero brokers), and refuses
+/// any other mention of the brokers; and it refuses any reference to the peak
+/// outside that block, where a second check could reintroduce the division.
+///
+/// Mutation (fired 2026-12-19): write the factor as
+/// `length(var.broker_internal_addresses) * var.journal_provisioned_throughput_mibps`
+/// — the block assertion fails. Mutation (fired 2026-12-19): add a
+/// `precondition` in main.tf naming `var.sustained_peak_bytes_per_second` —
+/// the elsewhere assertion fails.
+#[test]
+fn no_broker_count_reaches_the_headroom_check_in_any_spelling() {
+    let module = qip_acceptance::repository_root()
+        .join("infrastructure/terraform/modules/event-fabric-broker");
+    let mut files: Vec<_> = fs::read_dir(&module)
+        .expect("the broker module directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "tf"))
+        .collect();
+    files.sort();
+    assert!(
+        files.iter().any(|path| path.ends_with("variables.tf"))
+            && files.iter().any(|path| path.ends_with("main.tf")),
+        "premise: the walk reads the module's own files: {files:?}"
+    );
+
+    let variables = code(&read(BROKER_VARIABLES));
+    let check = block_opening(&variables, "variable \"sustained_peak_bytes_per_second\" {")
+        .expect("premise: the headroom variable exists");
+    assert!(
+        check.contains("var.sustained_peak_bytes_per_second * 2"),
+        "premise: the block read is the headroom check: {check}"
+    );
+    let rest = check.replace("length(var.broker_internal_addresses) > 0", "");
+    for broker in [
+        "broker_internal_addresses",
+        "local.brokers",
+        "broker_zones",
+        "length(",
+    ] {
+        assert!(
+            !rest.contains(broker),
+            "the headroom check names `{broker}` beyond refusing zero brokers, which can put the broker count back into the ceiling (decision 33.479): {check}"
+        );
+    }
+
+    for path in &files {
+        let text = code(&fs::read_to_string(path).expect("a module file"));
+        let outside = if path.ends_with("variables.tf") {
+            text.replace(&check, "")
+        } else {
+            text
+        };
+        assert!(
+            !outside.contains("var.sustained_peak_bytes_per_second"),
+            "{} names the sustained peak outside its own headroom check, where a second check could divide it by the broker count (decision 33.479)",
+            path.display()
+        );
+    }
+}

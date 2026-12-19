@@ -4296,3 +4296,52 @@ reviewer refused.
   because its own artifacts are never in the deleted set. The policy is
   planned and tested like the module's other policies, and the deploy brief
   states the bound. Lane B131b. Row: R12-CICD-9107.
+- **33.485** The desk shipper's catalogue variable is renamed
+  `QIP_DESK_SHIP_CATALOGUE_PATH`. (2026-12-19)
+  The root plan harness for `desk_ships_to_fabric` found that turning the
+  switch on fails plan in `modules/cloudrun`, once per brain: its
+  `config_files` validation requires every file-pointer variable to match
+  `^QIP_[A-Z0-9_]*_PATH$`, and decision 33.475 named the catalogue
+  `QIP_DESK_SHIP_CATALOGUE`. The module rule stays. It is the restrictive
+  one, it keeps a configuration file from being read as a `_FILE` secret,
+  and every other mounted file already follows it. So the switch was never
+  plannable on in any environment, and the rename is the fix. Lane B135
+  renames `qip_desk_ship::CATALOGUE_VARIABLE`, the crate's tests,
+  `desk_ship_catalogue.rs`, `desk_fabric_shipping.rs`,
+  `desk-fabric-shipping.tf` and the 5018 stream patch together, before any
+  other 5018 work. The orchestrator then adds the root harness
+  `tests/desk-fabric-shipping.tftest.hcl`, whose switch-on run must pass,
+  and runs its two remaining mutations. Decision 33.475's other clauses
+  stand. Rows: R12-LEDGER-5018.
+- **33.486** ADR 0763 (a refused canary is reverted to stable, with an
+  incident record) is accepted under decision 33. (2026-12-19)
+  Reader r105 asked for a ruling, because the ADR is Proposed. It follows
+  ADR 0452 decision 4 and ADR 0121 and adds no dependency. As decision
+  33.287 sets out for drafts, its `Status` line changes to Accepted in the
+  release patch, so being Proposed does not hold R12-CICD-9115 back. The
+  row still needs r105's build work, which lane B131b takes:
+  - a runnable check of the `failure()`/`status()` chain in
+    `promotiontask.yaml` (an acceptance test that evaluates those exact
+    expressions over every step-status combination);
+  - a committed fault-injection input for dev, so the post-deploy check
+    does not wait on an accidental bad canary;
+  - mutations on the `push` status guard and the Argo CD application
+    guard.
+  Rows: R12-CICD-9115.
+- **33.487** The dev node is given the committed paper plan and
+  `marketable` pricing. (2026-12-19)
+  Reader r105 refuted R12-LEDGER-5014's post-deploy check. The node patch
+  leaves `strategy_plan_path` and `default_pricing` empty, so the node
+  deploys no strategy, places nothing, and its lineage check has nothing to
+  read. Decisions 33.191 and 33.203 already rule the plan: one paper-only,
+  single-instrument, minimum-size plan for the simulated venue, in shadow
+  mode, set in the node patch. This decision adds the pricing. It is
+  `marketable`, because a resting order may never fill and the check needs
+  one fill. The venue is simulated only, and no live-class venue can be
+  named (the cell refuses one at `Cell::send`). The work goes in a
+  protected patch that applies after `node-enable-newyork-1`. It needs a
+  test that the patched dev node has both values and that the plan file
+  loads. It needs a node test that runs the committed plan through
+  `run_pass` with the simulated feed and asserts a fill. The exit-3 path of
+  the lineage check must be reachable only when the node had an input.
+  Rows: R12-LEDGER-5014, R12-OBS-9152.
