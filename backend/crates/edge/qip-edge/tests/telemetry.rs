@@ -1877,3 +1877,153 @@ fn the_inputs_a_cell_declares_an_envelope_for_are_the_inputs_its_narrowing_reads
     }
     Ok(())
 }
+
+// --- the ledger-lag halt (R12-RES-10127) ---------------------------------------
+
+fn refusals_under(metrics: &Metrics, gate: &str) -> u64 {
+    metrics
+        .snapshot()
+        .counter(names::EDGE_REFUSALS, &by("gate", gate))
+}
+
+fn ledger_lag_gauge(metrics: &Metrics) -> Option<f64> {
+    metrics
+        .snapshot()
+        .gauge(names::EDGE_HALTED, &by("source", "ledger_lag"))
+}
+
+/// Orders stop when the ledger trails by more than the committed ceiling and
+/// resume when it has caught up. The ceiling itself is still keeping up, as the
+/// objective that declares it reads it.
+///
+/// The failure this prevents: a cell that goes on trading on capital the ledger
+/// has not confirmed because the lag it could see never reached it. A cell fed
+/// nothing is not halted and charts nothing, because there is no ledger for it
+/// to be behind.
+///
+/// Mutations: `>` to `>=` on the ceiling (the boundary reading halts); drop
+/// `ledger_lag_halted` from `halted_other_than_by_journal` (no pass is refused);
+/// drop the gate arm (the refusal is filed under `journal_pressure`).
+#[test]
+fn orders_stop_past_the_ledger_lag_ceiling_and_resume_when_the_ledger_catches_up() -> Result<()> {
+    let ceiling = qip_observability::critical_paths::LEDGER_LAG_CEILING_RECORDS;
+    let (mut cell, metrics) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
+
+    // Premise: nothing has been fed, so nothing is charted and the cell trades.
+    assert_eq!(
+        ledger_lag_gauge(&metrics),
+        None,
+        "premise: a series before any reading"
+    );
+    let quiet = work(&mut cell, t(50))?;
+    assert_eq!(
+        quiet.orders.len(),
+        1,
+        "premise: the cell placed no order: {:?}",
+        quiet.refusals
+    );
+
+    cell.observe_ledger_lag(ceiling, t(51))?;
+    assert_eq!(
+        ledger_lag_gauge(&metrics),
+        Some(0.0),
+        "a lag at the ceiling is keeping up"
+    );
+    assert!(!cell.ledger_lagging());
+
+    cell.observe_ledger_lag(ceiling + 1.0, t(52))?;
+    assert_eq!(ledger_lag_gauge(&metrics), Some(1.0));
+    let before = refusals_under(&metrics, "ledger_lag");
+    let halted = work(&mut cell, t(53))?;
+    assert!(halted.halted, "a lagging cell did not halt");
+    assert!(
+        halted.orders.is_empty(),
+        "a lagging cell placed an order: {:?}",
+        halted.orders
+    );
+    assert_eq!(
+        refusals_under(&metrics, "ledger_lag"),
+        before + 1,
+        "the halt was not refused under its own gate"
+    );
+
+    cell.observe_ledger_lag(0.0, t(54))?;
+    let resumed = work(&mut cell, t(55))?;
+    assert_eq!(
+        resumed.orders.len(),
+        1,
+        "the cell stayed stopped after the ledger caught up"
+    );
+    assert_eq!(ledger_lag_gauge(&metrics), Some(0.0));
+    Ok(())
+}
+
+/// A reading that is not a count is refused, not read as zero.
+///
+/// Mutation: delete the finiteness and sign check in `observe_ledger_lag` -
+/// the NaN is stored, the comparison with the ceiling is false, and the cell
+/// reads as keeping up.
+#[test]
+fn a_ledger_lag_that_is_not_a_count_is_refused_and_leaves_the_cell_as_it_was() -> Result<()> {
+    let (mut cell, metrics) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
+    cell.observe_ledger_lag(5000.0, t(10))?;
+    assert!(
+        cell.ledger_lagging(),
+        "premise: a lag past the ceiling halts"
+    );
+    for bad in [f64::NAN, f64::INFINITY, -1.0] {
+        let refusal = cell
+            .observe_ledger_lag(bad, t(11))
+            .expect_err("a lag nobody can read was accepted");
+        assert!(
+            refusal.message().contains("not a count"),
+            "{}",
+            refusal.message()
+        );
+        assert!(cell.ledger_lagging(), "{bad} released a halt");
+    }
+    assert_eq!(ledger_lag_gauge(&metrics), Some(1.0));
+    Ok(())
+}
+
+/// A capital share is not re-based while the ledger lags, and is taken when it
+/// has caught up, without waiting for the centre's next payload.
+///
+/// Mutations: delete the `ledger_lag_holds_share` check in `apply_region_share`
+/// (the bound is funded during the lag); delete the re-apply on catching up (the
+/// bound stays unfunded until the next payload).
+#[test]
+fn a_region_share_is_not_rebased_while_the_ledger_lags_and_is_taken_once_it_catches_up()
+-> Result<()> {
+    let table = RegionTable::unfunded(d(CEILING))?;
+    let (mut cell, metrics) = share_cell(&table, &["alpha"])?;
+    let signature = envelope_of("alpha", d(GRANT))?.signature().to_string();
+
+    cell.observe_ledger_lag(5000.0, t(9))?;
+    let before = refusals_under(&metrics, "ledger_lag");
+    cell.apply_policy(share_policy(1, t(10), Some(vec![signature]))?, t(10))?;
+    assert_eq!(
+        cell.region_allocation_bound(),
+        Some(Decimal::ZERO),
+        "a share was re-based while the ledger lagged"
+    );
+    assert_eq!(
+        shares(&metrics, "applied"),
+        0,
+        "the share was counted as applied while held"
+    );
+    assert_eq!(
+        refusals_under(&metrics, "ledger_lag"),
+        before + 1,
+        "the hold was not refused under its gate"
+    );
+
+    cell.observe_ledger_lag(10.0, t(11))?;
+    assert_eq!(
+        cell.region_allocation_bound(),
+        Some(d(GRANT)),
+        "the held share was not taken when the ledger caught up"
+    );
+    assert_eq!(shares(&metrics, "applied"), 1);
+    Ok(())
+}

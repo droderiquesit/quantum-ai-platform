@@ -1,0 +1,83 @@
+diff --git a/.github/workflows/image.yml b/.github/workflows/image.yml
+index ede17be3..775132d1 100644
+--- a/.github/workflows/image.yml
++++ b/.github/workflows/image.yml
+@@ -752,6 +752,21 @@ jobs:
+           ( cd payload && sha256sum qip-edge-node envoy qip-fetch-secret google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
+           cat payload/MANIFEST.sha256
+ 
++          # The build's identity (R12-RISK-4101, ADR 0155 section 14, decision
++          # 33.254): the SHA-256 of the `qip-edge-node` this run extracted,
++          # which is the form `PolicyPayload::acceptable_builds` names, the
++          # form the node's own `/etc/qip/build-identity` holds (written by
++          # `infrastructure/images/execution-node/provision.sh` from the
++          # installed binary and checked there against the manifest line
++          # above), and the form the manifest line above already carries. It
++          # is exposed as a step output for whoever states the set of builds
++          # a cell may run. Nothing here gates, signs or attests anything.
++          build_identity="$(cd payload && sha256sum qip-edge-node | awk '{print $1}')"
++          grep -q "^${build_identity}  qip-edge-node$" payload/MANIFEST.sha256 \
++            || { echo "the build identity ${build_identity} is not the manifest's line for qip-edge-node" >&2; exit 1; }
++          echo "build_identity=${build_identity}" >> "$GITHUB_OUTPUT"
++          echo "build identity ${build_identity}"
++
+           # What the image will say about itself, on the image, at
+           # /etc/qip/boot-image-manifest.
+           {
+@@ -1055,6 +1070,7 @@ jobs:
+           REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
+           FETCH_SECRET_BLOB: ${{ steps.reviewed.outputs.fetch_secret_blob }}
+           PROVISION_BLOB: ${{ steps.reviewed.outputs.provision_blob }}
++          BUILD_IDENTITY: ${{ steps.payload.outputs.build_identity }}
+         run: |
+           set -euo pipefail
+           {
+@@ -1065,6 +1081,7 @@ jobs:
+             echo "| boot_image | \`${SELF_LINK}\` |"
+             echo "| built from commit | \`${BAKE_SHA}\` |"
+             echo "| qip-edge-node | \`${NODE_DIGEST}\` (attested) |"
++            echo "| build identity | \`${BUILD_IDENTITY}\` (sha256 of qip-edge-node) |"
+             echo "| envoy | \`${ENVOY_DIGEST}\` (attested, vendored) |"
+             echo "| ops agent | \`${OPS_AGENT_VERSION}\` |"
+             echo "| qip-fetch-secret | blob \`${FETCH_SECRET_BLOB}\` |"
+diff --git a/scripts/agent-guard-pins/image.yml.txt b/scripts/agent-guard-pins/image.yml.txt
+--- a/scripts/agent-guard-pins/image.yml.txt
++++ b/scripts/agent-guard-pins/image.yml.txt
+@@ -583,6 +583,21 @@
+           ( cd payload && sha256sum qip-edge-node envoy qip-fetch-secret google-cloud-ops-agent.deb $(find trust -type f | sort) > MANIFEST.sha256 )
+           cat payload/MANIFEST.sha256
+ 
++          # The build's identity (R12-RISK-4101, ADR 0155 section 14, decision
++          # 33.254): the SHA-256 of the `qip-edge-node` this run extracted,
++          # which is the form `PolicyPayload::acceptable_builds` names, the
++          # form the node's own `/etc/qip/build-identity` holds (written by
++          # `infrastructure/images/execution-node/provision.sh` from the
++          # installed binary and checked there against the manifest line
++          # above), and the form the manifest line above already carries. It
++          # is exposed as a step output for whoever states the set of builds
++          # a cell may run. Nothing here gates, signs or attests anything.
++          build_identity="$(cd payload && sha256sum qip-edge-node | awk '{print $1}')"
++          grep -q "^${build_identity}  qip-edge-node$" payload/MANIFEST.sha256 \
++            || { echo "the build identity ${build_identity} is not the manifest's line for qip-edge-node" >&2; exit 1; }
++          echo "build_identity=${build_identity}" >> "$GITHUB_OUTPUT"
++          echo "build identity ${build_identity}"
++
+           # What the image will say about itself, on the image, at
+           # /etc/qip/boot-image-manifest.
+           {
+@@ -886,6 +901,7 @@
+           REVIEWED_BRANCH: ${{ steps.reviewed.outputs.branch }}
+           FETCH_SECRET_BLOB: ${{ steps.reviewed.outputs.fetch_secret_blob }}
+           PROVISION_BLOB: ${{ steps.reviewed.outputs.provision_blob }}
++          BUILD_IDENTITY: ${{ steps.payload.outputs.build_identity }}
+         run: |
+           set -euo pipefail
+           {
+@@ -896,6 +912,7 @@
+             echo "| boot_image | \`${SELF_LINK}\` |"
+             echo "| built from commit | \`${BAKE_SHA}\` |"
+             echo "| qip-edge-node | \`${NODE_DIGEST}\` (attested) |"
++            echo "| build identity | \`${BUILD_IDENTITY}\` (sha256 of qip-edge-node) |"
+             echo "| envoy | \`${ENVOY_DIGEST}\` (attested, vendored) |"
+             echo "| ops agent | \`${OPS_AGENT_VERSION}\` |"
+             echo "| qip-fetch-secret | blob \`${FETCH_SECRET_BLOB}\` |"

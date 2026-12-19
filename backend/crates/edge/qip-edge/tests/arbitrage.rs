@@ -1791,11 +1791,39 @@ fn every_leg_cites_its_desks_mandate_and_its_books_and_every_offset_cites_the_br
             vec![&format!("grant:{}", grants[0].0)],
             "a leg does not cite the grant it was charged to: {grounds:?}"
         );
+        // R12-GOV-6127, decision 33.401: the anchor is the signal the desk
+        // journaled for the cycle it found, and nothing else on the leg is one.
+        let signals: Vec<&String> = grounds
+            .iter()
+            .filter(|g| g.starts_with("journal:signal_raised:"))
+            .collect();
+        assert_eq!(
+            signals.len(),
+            1,
+            "a leg does not cite the signal its cycle was found on: {grounds:?}"
+        );
+        let cited: u64 = signals[0]
+            .trim_start_matches("journal:signal_raised:")
+            .parse()
+            .expect("a journal sequence");
+        let raised = entries
+            .iter()
+            .find(|entry| entry.sequence == cited)
+            .expect("the cited signal is in the journal");
+        assert!(
+            matches!(
+                &raised.decision,
+                qip_edge::journal::Decision::SignalRaised { kind, .. } if kind == "arbitrage_cycle"
+            ),
+            "the signal a leg cites is not the desk's cycle signal: {:?}",
+            raised.decision
+        );
         assert!(
             grounds.iter().all(|g| g == "expected_profit"
                 || g.starts_with("book:")
-                || g.starts_with("grant:")),
-            "a leg cites something other than its mandate and its books: {grounds:?}"
+                || g.starts_with("grant:")
+                || g.starts_with("journal:signal_raised:")),
+            "a leg cites something other than its signal, mandate and books: {grounds:?}"
         );
     }
     for grounds in &offsets {

@@ -718,6 +718,7 @@ docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protec
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
 docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1694,11 +1695,15 @@ test `tests/ambient_agency.rs` (33.333): the door opens on
 (`AmbientAgency::startup_notices`) and a test asserts them. **After this patch the production door
 writes no draft** (decision 33.425): no producer computes externality, so
 `AmbientAgency::over_with` reads it at its restrictive value and withholds every
-draft; its notice says HELD SHUT. `over_with_externality` is the seam a producer
-will use, and the patch's tests attach a stand-in. Apply it only if that is
-wanted before a producer exists. Apply with `git apply` after `git apply --check`; it was
-proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
-scratch worktree (281 and 13 passed, 0 failed). It has no ordering constraint
+draft (as does the tree today: the door is held shut in `qip-agency`); its
+notice says HELD SHUT. `over_with_externality` is a construction-time seam for
+a producer, beside `AmbientIntake::attach_externality` (decision 33.437), which
+the tree's own tests use. Apply with `git apply` after `git apply --check`. Re-cut
+on integration `bcb6dc24c` after 33.437 changed the test file; proven there
+with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a scratch
+worktree (281 and 14 passed, 0 failed). Its two tests are
+`opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced`
+and `the_production_ambient_door_writes_no_draft_while_no_producer_exists`. It has no ordering constraint
 against the other patches in this document.
 
 ## R12-RISK-4101: the node's build identity (decisions 33.254, 33.416, lane B83)
@@ -1716,12 +1721,37 @@ What a person does, and in what order. Nothing here is applied by a lane.
    declared with `execution_nodes_enabled = false`), so nothing is stranded.
 2. **Apply the `image.yml` build-set patch** under 33.254 only after its
    independent reader has confirmed it adds the build-set identity output and
-   changes no gate, permission or signing step. That patch is separate and is
-   not written by this lane.
+   changes no gate, permission or signing step. The patch is
+   `wave1204-B83-R12-RISK-4101-build-set-protected` (in `docs/blueprint/lanes/`),
+   seventeen added lines and no removed one: it hashes `qip-edge-node` in the
+   payload, refuses a payload whose `MANIFEST.sha256` does not carry that same
+   digest, exposes it as the step output `build_identity`, and prints it in the
+   run summary. It is on the workflow sequence above, after FINOPS-8040.
 3. **Order deviation, accepted (33.416).** ADR 0155 section 14 states the
    rollout order consumer, producer, writer. The writer lands before the
    producer. Until a produced `acceptable_builds` set exists nothing narrows,
    and a node reports its `deployment` halt series (present, not absent).
+
+## Lane B83: the node-side patches for R12-GOV-6127 and R12-RES-10127
+
+Both change `backend/crates/apps/qip-edge-node`, which a lane does not edit
+(decision 33.333), so each is a patch with its tests. Both apply to a tree that
+holds the `qip-edge` changes beside them (`Cell::admit_replacement` returning
+`ReplacementAdmitted`; `Cell::observe_ledger_lag`). Neither touches a workflow,
+a tfvars file or a deployed setting.
+
+1. `docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch`:
+   `SimulatedGateway::place_resting` takes the `ReplacementAdmitted` that only
+   `Cell::admit_replacement` returns, and the repricer passes it. A
+   replacement that skipped the cell's grounds, conduct, fence and Risk Gate no
+   longer compiles, where before it was a call site a reviewer had to read.
+2. `docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch`: the
+   `ledger_lag` module reads `qip_ledger_lag_records` (worst partition) from the
+   ledger's exposition text and feeds the cell. **Not wired into `main.rs`**: how
+   the node obtains that text (a loopback scrape of the ledger's health port with
+   an explicit timeout, or a file a sidecar writes) is a transport decision this
+   patch does not make. Until it is made no deployed node is fed, the gauge is
+   absent, and nothing halts.
 
 ## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
 
