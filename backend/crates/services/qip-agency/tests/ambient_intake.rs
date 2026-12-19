@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic_in_result_fn)]
 
 use qip_agency::ambient_intake::{
-    AmbientIntake, AmbientOpportunity, Intake, IntakeConfig, IntakeManifest,
+    AmbientIntake, AmbientOpportunity, ExternalityClearance, Intake, IntakeConfig, IntakeManifest,
 };
 use qip_agency::conduct_brain::{CommunicationDraft, ExternalityFinding, ExternalitySource};
 use qip_agency::engine::Adapter;
@@ -1156,4 +1156,112 @@ fn an_operator_statement_narrows_the_door_and_a_widening_one_is_refused() {
         withheld_reason(&outcome).contains("computed: thin-book"),
         "{outcome:?}"
     );
+}
+
+/// R12-RISK-4103 (decision 33.425), the door half of "a computed finding is
+/// released once the draft discloses it". The door writes its own draft and
+/// that draft carries only the `internal_draft` disclosure, so a computed
+/// finding naming the signal's subject can never be released through the door:
+/// the release path (a finding plus an `externality` disclosure with text) is
+/// exercised at the gate in `tests/conduct_brain.rs`, and this test pins that
+/// the door does not fake it. Failure prevented: a door that reads a computed
+/// finding as satisfied by its own boilerplate disclosure. Premise first: the
+/// same producer over a subject the draft does not name is drafted, so the
+/// producer is consulted and the withheld case is the finding's doing.
+/// Mutation: in `check_externality_computed`, stop extending the findings with
+/// `source.findings(draft)` - the withheld assertion fails.
+#[test]
+fn a_computed_finding_for_the_signals_subject_withholds_because_the_doors_own_draft_discloses_no_externality()
+ {
+    let mut elsewhere = AmbientIntake::open_with_externality(
+        config(),
+        EventLog::in_memory(),
+        Arc::new(Finds("USDJPY")),
+    )
+    .unwrap();
+    let drafted = elsewhere
+        .admit(
+            advisory("sig-q", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "premise: a finding for another subject is drafted: {drafted:?}"
+    );
+
+    let mut named = AmbientIntake::open_with_externality(
+        config(),
+        EventLog::in_memory(),
+        Arc::new(Finds("EURUSD")),
+    )
+    .unwrap();
+    let outcome = named
+        .admit(
+            advisory("sig-r", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    let reason = withheld_reason(&outcome);
+    assert!(
+        reason.contains("'externality' disclosure") && reason.contains("EURUSD"),
+        "{reason}"
+    );
+    assert!(named.outbox().is_empty(), "a withheld draft writes nothing");
+}
+
+/// A clearance set directly on the config, bypassing the manifest, must stop
+/// the door opening through both constructors, and the refusal must name the
+/// FIRST subject. Failure prevented: a validation that looks only at one
+/// clearance, or only when the manifest loader was used, so a second entry (or
+/// a hand-built config) widens the door. Premise first: the same config
+/// without clearances opens through both. Mutation: in
+/// `IntakeConfig::validate`, skip the clearance check when
+/// `externality_clearances.len() > 1` - the two-entry assertions fail; the
+/// single-entry assertions still hold, which is why both are asserted.
+#[test]
+fn a_directly_pushed_clearance_is_refused_by_both_constructors_naming_the_first_subject() {
+    let clearance = |subject: &str| ExternalityClearance {
+        subject: subject.into(),
+        reason: "operator says it is fine".into(),
+    };
+    assert!(
+        open_computed(config(), EventLog::in_memory()).is_ok()
+            && AmbientIntake::open_with_externality(
+                config(),
+                EventLog::in_memory(),
+                Arc::new(Finds("EURUSD"))
+            )
+            .is_ok(),
+        "premise: without a clearance both constructors open"
+    );
+
+    for subjects in [vec!["EURUSD"], vec!["EURUSD", "USDJPY"]] {
+        let build = || {
+            let mut c = config();
+            for s in &subjects {
+                c.externality_clearances.push(clearance(s));
+            }
+            c
+        };
+        let via_open = AmbientIntake::open(build(), EventLog::in_memory()).unwrap_err();
+        let via_computed = AmbientIntake::open_with_externality(
+            build(),
+            EventLog::in_memory(),
+            Arc::new(Finds("EURUSD")),
+        )
+        .unwrap_err();
+        for err in [via_open, via_computed] {
+            let text = err.to_string();
+            assert!(
+                text.contains("never widen") && text.contains("`EURUSD`"),
+                "{} clearance(s): {text}",
+                subjects.len()
+            );
+        }
+    }
 }
