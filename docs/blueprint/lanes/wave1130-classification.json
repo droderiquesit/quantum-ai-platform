@@ -5042,7 +5042,7 @@
    "reason": "Decision 33 (33.148, 33.149, 33.150), 2026-12-10: Connectivity-test sources by reserved probe IP and network for node and API paths; dev tfvars patch; record the dev plan.",
    "work": "Connectivity-test sources by reserved probe IP and network for node and API paths; dev tfvars patch; record the dev plan.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r98 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r100 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r98": {
@@ -5058,6 +5058,23 @@
      "Either give the node probe a committed input (a dev node declaration) or record that dev yields only the api probe and the node arm is untested on any committed config."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r100": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "581dba8db",
+    "build_work": [
+     "Decide scope: either narrow the row claim to 'intended path only, forbidden paths pending broker/ledger' in requirements/traceability, or make forbidden paths part of this row's release chain",
+     "If forbidden paths stay claimed: add to wave1210-release-step.md item 4 the exact ordered prerequisites (SEC-9128 event-fabric-broker-dev patch + bake and owner-filled boot_image; LEDGER-10041 ledgerd patch + qip-ledgerd bake) and add a qip-acceptance test in release_step_patches that git-applies the 10060 patch after them in order",
+     "Add a flag to scripts/post-deploy/connectivity-probes.sh (e.g. REQUIRE_FORBIDDEN=1, or default on when broker/ledger instances exist) that fails unless at least one test with expect=unreachable and evidence!=advisory was read and returned UNREACHABLE; extend post_deploy_scripts.rs with a test asserting that string and mutation-verify (delete the check, flip it)",
+     "Add a plan-time tftest in tests/connectivity-probes.tftest.hcl showing dev with 10060 patch alone plans zero governed unreachable tests, so the gap is recorded rather than silent",
+     "Mutation-verify adjacent behaviour: change connectivity_forbidden_destination or drop the broker/ledger -to-internet for_each in main.tf and confirm a test fails (post_deploy_scripts.rs currently asserts only the probe naming at main.tf:1090, not the governed forbidden arm)"
+    ],
+    "release_step_acts": [
+     "apply 10060 dev tfvars patch",
+     "owner infra.yml plan dev (33.149)",
+     "run connectivity-probes.sh"
+    ]
    }
   },
   {
@@ -5149,13 +5166,13 @@
   {
    "id": "R12-GCP-8036",
    "class": "BUILD",
-   "reason": "round 9: fabric.tf objectCreator for the broker identity on module.data.segment_bucket only, gated on a broker and enable_cloud_storage (33.447); 2 tftest runs, fabric_segment_writer.rs, seven mutations",
-   "waits_on": "lane B130 round 10",
+   "reason": "round 11 under decision 33.456: node drain apps patch over qip-telemetry-drain; it narrows the OBS-025 guard, which decision 33.462 refuses",
+   "waits_on": "lane B130",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "the OpenObserve push under 33.456 (apps patch, ADR 0121 amendment draft)",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (7aeafc1)"
+   "work": "re-cut without narrowing OBS-025 (decision 33.462); OpenObserve listener in the egress bootstrap",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (f683247)"
   },
   {
    "id": "R12-GCP-8037",
@@ -6176,11 +6193,11 @@
   {
    "id": "R12-LEDGER-5014",
    "class": "BUILD",
-   "reason": "Orchestrator, 2026-12-19: the lane claimed DEPLOY-READY, but the release chain the register names (B27 export-job, cli-lineage, ledger-export, journal-export-walk) does not compile with B27's patch applied: wave1204-B27-R12-LEDGER-8141-export-job.patch adds `pub mod export;` to qip-ledgerd's lib.rs and ships no export.rs. The lane's 632-passed run was taken without B27's patch. The claim is withheld until B27's patch carries the module and the chained tree compiles and passes. Lane's own reason: Both producers the reader found missing are written as patches and run end to end: `qip-ledgerd export-lineage-events --ledger-dir --out` (LedgerStore::fill_events, on a copy of the archive) and `qip-edge-node journal-export --spool --out` (the spool's journal records through the writer's reader, on a copy; two different entries for one sequence refused). The new vertical_slice_cell_ledger test drives a real cell through the spool and the store, both exports and `qip ledger-lineage`'s run() with no hand-built JSON, asserting the export equals what the ledger booked. `--forward` on a sequence that is not a chain's signal exits 1, tested.",
-   "work": "Release acts only. One defect in another lane's patch: B27's export-job patch declares `pub mod export;` and carries no export.rs, so qip-ledgerd does not compile with it applied; my ledger-export patch is cut to apply after it (its lib.rs line follows `pub mod export;`), and without B27 the same line goes after `pub mod cycles;` (rustfmt orders modules).",
+   "reason": "round 5: one unread input removed (33.448); no fill producer yet (reader r98)",
+   "work": "a committed fill producer",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_19_r98 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B135 (cf17f84)",
+   "waits_on": "lane B135",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (b7e43d8)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -7813,9 +7830,21 @@
    "id": "R12-OBS-10057",
    "class": "BUILD",
    "reason": "Decision 33 (row ruling), 2026-12-10: Builder: add the monitoring.googleapis.com cluster and route to envoy.yaml with an egress.rs assertion (protected if that suite is a guard). Rewrite every central policy that still names a bare series to the pushed type custom_googleapis_com:qip_*, in the same commit as ADR 0121 d3 requires, with the acceptance test that ties spelling to cloud_monitoring::promql_name. Protected patch: split workload_metrics_exist into central and edge gates (variables.tf), enable the push in the deep-brain, fast-brain and api configuration. Release step: apply. Post-deploy check, mandatory before any flip: read a pushed series back from the Monitoring API in dev. Then a protected tfvars patch flips the central gate. The edge gate stays false until the execution node tranche has been scraped.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r100 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "EXTERNAL",
-   "work": "Builder: add the monitoring.googleapis.com cluster and route to envoy.yaml with an egress.rs assertion (protected if that suite is a guard). Rewrite every central policy that still names a bare series to the pushed type custom_googleapis_com:qip_*, in the same commit as ADR 0121 d3 requires, with the acceptance test that ties spelling to cloud_monitoring::promql_name. Protected patch: split workload_metrics_exist into central and edge gates (variables.tf), enable the push in the deep-brain, fast-brain and api configuration. Release step: apply. Post-deploy check, mandatory before any flip: read a pushed series back from the Monitoring API in dev. Then a protected tfvars patch flips the central gate. The edge gate stays false until the execution node tranche has been scraped."
+   "work": "Builder: add the monitoring.googleapis.com cluster and route to envoy.yaml with an egress.rs assertion (protected if that suite is a guard). Rewrite every central policy that still names a bare series to the pushed type custom_googleapis_com:qip_*, in the same commit as ADR 0121 d3 requires, with the acceptance test that ties spelling to cloud_monitoring::promql_name. Protected patch: split workload_metrics_exist into central and edge gates (variables.tf), enable the push in the deep-brain, fast-brain and api configuration. Release step: apply. Post-deploy check, mandatory before any flip: read a pushed series back from the Monitoring API in dev. Then a protected tfvars patch flips the central gate. The edge gate stays false until the execution node tranche has been scraped.",
+   "reader_2026_12_19_r100": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "581dba8db",
+    "build_work": [
+     "Same input wiring as R12-OBS-3118: patch setting QIP_METRICS_EXPORT_PROJECT/_ENDPOINT(http://127.0.0.1:<port>)/_LOCATION in the gitops api.yaml/deepbrain.yaml (dev first), with an acceptance test in manifest_wiring.rs asserting every env that carries the egress listener also sets the project and a metricWriter grant",
+     "Decide fastbrain: either add egress sidecar (ADR 0024 says none) or document it as out of scope and keep the row's evidence to api+deepbrain",
+     "Define a post-deploy ingestion check that runs on the committed dev config (named query against monitoring.googleapis.com series qip_*), written as a runbook step or script, before claiming POST-DEPLOY-CHECK",
+     "Verify the full patch chain with git apply --check sequentially after the Spanner patch in a scratch worktree and record output"
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-OBS-10059",
@@ -7846,9 +7875,22 @@
    "id": "R12-OBS-3118",
    "class": "BUILD",
    "reason": "Decision 33 (row ruling), 2026-12-10: Builder: rewrite the belief_calibration query to custom_googleapis_com:qip_qip_belief_brier_score{monitored_resource=\"generic_task\"} (spelling from cloud_monitoring::promql_name), keep it in SERIES_THAT_MUST_PAGE, and add a test that the policy's query names a pushed type. Depends on the R12-OBS-10057 listener and enablement. Post-deploy: read back the series, then the central-gate flip in the protected tfvars patch creates the policy.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r100 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "EXTERNAL",
-   "work": "Builder: rewrite the belief_calibration query to custom_googleapis_com:qip_qip_belief_brier_score{monitored_resource=\"generic_task\"} (spelling from cloud_monitoring::promql_name), keep it in SERIES_THAT_MUST_PAGE, and add a test that the policy's query names a pushed type. Depends on the R12-OBS-10057 listener and enablement. Post-deploy: read back the series, then the central-gate flip in the protected tfvars patch creates the policy."
+   "work": "Builder: rewrite the belief_calibration query to custom_googleapis_com:qip_qip_belief_brier_score{monitored_resource=\"generic_task\"} (spelling from cloud_monitoring::promql_name), keep it in SERIES_THAT_MUST_PAGE, and add a test that the policy's query names a pushed type. Depends on the R12-OBS-10057 listener and enablement. Post-deploy: read back the series, then the central-gate flip in the protected tfvars patch creates the policy.",
+   "reader_2026_12_19_r100": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "581dba8db",
+    "build_work": [
+     "Add a root Terraform variable (e.g. metrics_export_project/endpoint/location in infrastructure/terraform/variables.tf, default null=off) and wire QIP_METRICS_EXPORT_PROJECT/_ENDPOINT/_LOCATION into modules/cloudrun env for qip-api and qip-deepbrain (or into gitops env manifests), set in dev tfvars; protected files, so ship as a patch under docs/blueprint/lanes/ that passes git apply --check",
+     "Ship the roles/monitoring.metricWriter grant check (cloudrun/main.tf:323) as proven for the services the push runs in; add a test that fails if the variable is set without the egress route",
+     "Update manifest_wiring.rs NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET allow-list entries accordingly (end them) in the same patch",
+     "Write a read-back runbook or acceptance test that names the exact Monitoring query on the committed deployed configuration, so a post-deploy check can run",
+     "Mutate adjacent behaviour in the terraform test (spelling of metric type, monitored_resource label, gate) to prove each fails the module test"
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-OBS-7017",

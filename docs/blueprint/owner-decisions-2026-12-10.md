@@ -3840,3 +3840,55 @@ reviewer refused.
   STILL-PARTIAL: nothing in `qip-fabricd` starts the mirror, the second region
   is not authorised, and `StreamPolicy` refuses mirroring (decision 33.174
   holds that tranche).
+
+- **33.462** The node's metrics push leaves the OBS-025 guard as it is. (2026-12-19)
+  Lane B130's round 11 implements decision 33.456 by running the shared
+  `qip-telemetry-drain` in `qip-edge-node`. Its patch narrows the OBS-025 test
+  in `architecture.rs` so that `openobserve` may appear in three node files.
+  The shared drain also drains the tracer, and OBS-025 exists to keep any
+  trace export off the Reflex path. Narrowing a guard to admit a design is the
+  wrong direction. The design should meet the guard.
+
+  Ruling: the narrowing patch is not applied. The node's push calls a
+  metrics-only entry point that takes the registry and no tracer, so it
+  cannot export a trace by construction. The entry point lives in
+  `qip-telemetry-drain`. The node names neither the full drain nor any
+  string OBS-025 bans. A qip-acceptance test holds the node to that entry
+  point and fails if a node file reaches the tracer-draining one. The
+  OBS-025 test is unchanged.
+
+  On 33.456's "bounded buffer": the drain keeps no queue. Each pass reads the
+  registry afresh, and a failed pass is counted and backed off, so nothing
+  grows, and that meets the bound. A queue that spans a collector outage is
+  not wanted. The OpenObserve listener in the egress bootstrap is part of the
+  same row and is built beside the push. Lane B130. Row: R12-GCP-8036.
+
+- **33.463** R12-GCP-10060 keeps its forbidden paths, ordered in its release chain. (2026-12-19)
+  Reader r100 refuted the row. After the 10060 patch alone, dev declares no
+  broker and no ledger machine, so it has no governed forbidden path, and
+  the row's text asks for both intended and forbidden paths. The row keeps
+  the claim rather than narrowing its text. The changes:
+  - The release step orders the event-fabric-broker dev patch (SEC-9128,
+    after its bake) and the ledgerd patch (LEDGER-10041, after its bake)
+    before the 10060 patch.
+  - A release_step_patches test applies them in that order.
+  - `connectivity-probes.sh` fails unless at least one governed
+    `expect=unreachable` test was read and returned UNREACHABLE, wherever a
+    broker or ledger instance exists.
+  - A plan-time test records that the 10060 patch alone plans no governed
+    forbidden path.
+  Lane B130.
+
+- **33.464** The Cloud Monitoring push is wired on dev's committed configuration. (2026-12-19)
+  Reader r100 refuted R12-OBS-3118 and R12-OBS-10057 on one ground: no
+  committed configuration sets `QIP_METRICS_EXPORT_PROJECT`, so the exporter
+  never starts and no read-back can run. The fix:
+  - A protected patch sets the project, endpoint and location for `qip-api`
+    and `qip-deepbrain` on dev, with the `roles/monitoring.metricWriter`
+    grant those services need.
+  - The same patch ends the matching `manifest_wiring` allow-list entries.
+  - A test refuses the variable without the egress route.
+  `qip-fastbrain` has no egress proxy (ADR 0024) and stays out of the row's
+  evidence. The read-back is a named Monitoring query, written as a
+  post-deploy script, against the committed dev configuration. Lane B133,
+  after its round 5.

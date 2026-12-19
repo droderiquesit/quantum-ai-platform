@@ -11167,6 +11167,80 @@
      "note": "The per-stream counts, the module's three-broker shape and the Terraform runs all hold. The row is refuted on the headroom half, which has no computation behind it, and on a stale guard that blocks per-domain scaling."
     }
    ]
+  },
+  "callers:B130-r100": {
+   "tree": "581dba8db",
+   "note": "Lane B130's round 10 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-GCP-10060",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch applies cleanly (git apply --check OK); it sets only connectivity_probes_enabled = true",
+      "infrastructure/terraform/main.tf:1089-1099 probe tests are all evidence=advisory, expect=reachable; connectivity_probe_sources (connectivity-probes.tf:48-63) in dev yields only 'api' (execution_nodes_enabled=false)",
+      "Governed forbidden tests (main.tf:1112-1120 broker/ledger -to-internet) exist only if dev declares event_fabric_broker or ledgerd; dev terraform.tfvars declares neither on the committed tree (grep empty)",
+      "Those declarations are other patches: wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch (boot_image OWNER-FILLS placeholder, tfvars hunk ~line 212+) and wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch (boot_image '...qip-ledgerd-not-yet-baked', apply fails at Google until a bake). 33.148 says one dev patch declares both; no such single patch exists",
+      "wave1210-release-step.md:2106-2113 item 4 lists only the 10060 patch + plan + reader; it names no prerequisite for a forbidden path. After its acts, dev has zero governed forbidden path, so the row text 'intended and forbidden paths' is unmet",
+      "modules/connectivity-tests/variables.tf (last validation) admits a suite of only advisory tests, so the plan passes with no forbidden path",
+      "scripts/post-deploy/connectivity-probes.sh:35-77 passes with just api-to-google-apis REACHABLE and checked>=1; it never requires a governed unreachable test, so a deploy with zero forbidden-path evidence exits 0",
+      "api-to-google-apis REACHABLE from a bare reserved address toward cidrhost(google_apis_range,0) is unproven until a plan/apply; no evidence in tree it analyses REACHABLE (retry risk 1)"
+     ],
+     "build_work": [
+      "Decide scope: either narrow the row claim to 'intended path only, forbidden paths pending broker/ledger' in requirements/traceability, or make forbidden paths part of this row's release chain",
+      "If forbidden paths stay claimed: add to wave1210-release-step.md item 4 the exact ordered prerequisites (SEC-9128 event-fabric-broker-dev patch + bake and owner-filled boot_image; LEDGER-10041 ledgerd patch + qip-ledgerd bake) and add a qip-acceptance test in release_step_patches that git-applies the 10060 patch after them in order",
+      "Add a flag to scripts/post-deploy/connectivity-probes.sh (e.g. REQUIRE_FORBIDDEN=1, or default on when broker/ledger instances exist) that fails unless at least one test with expect=unreachable and evidence!=advisory was read and returned UNREACHABLE; extend post_deploy_scripts.rs with a test asserting that string and mutation-verify (delete the check, flip it)",
+      "Add a plan-time tftest in tests/connectivity-probes.tftest.hcl showing dev with 10060 patch alone plans zero governed unreachable tests, so the gap is recorded rather than silent",
+      "Mutation-verify adjacent behaviour: change connectivity_forbidden_destination or drop the broker/ledger -to-internet for_each in main.tf and confirm a test fails (post_deploy_scripts.rs currently asserts only the probe naming at main.tf:1090, not the governed forbidden arm)"
+     ],
+     "release_step_acts": [
+      "apply 10060 dev tfvars patch",
+      "owner infra.yml plan dev (33.149)",
+      "run connectivity-probes.sh"
+     ],
+     "tests_to_run": []
+    }
+   ]
+  },
+  "callers:B133-r100": {
+   "tree": "581dba8db",
+   "note": "Lane B133's round 4 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-OBS-3118",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/observability/main.tf:548-559: policy query and gate exist, count gated on workload_metrics_exist (commented out at environments/dev/terraform.tfvars:405)",
+      "grep QIP_METRICS_EXPORT_PROJECT across infrastructure/ finds no setter; only apps main.rs (qip-api:528, fastbrain:349, deepbrain:431) read it and default to off",
+      "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs:1488-1498 states no environment has route, grant or re-pointed policy; entries end only when an environment sets the variable",
+      "So qip_belief_brier_score is never pushed on any committed config; the read-back before the central-gate flip cannot run (pattern 1/3)"
+     ],
+     "build_work": [
+      "Add a root Terraform variable (e.g. metrics_export_project/endpoint/location in infrastructure/terraform/variables.tf, default null=off) and wire QIP_METRICS_EXPORT_PROJECT/_ENDPOINT/_LOCATION into modules/cloudrun env for qip-api and qip-deepbrain (or into gitops env manifests), set in dev tfvars; protected files, so ship as a patch under docs/blueprint/lanes/ that passes git apply --check",
+      "Ship the roles/monitoring.metricWriter grant check (cloudrun/main.tf:323) as proven for the services the push runs in; add a test that fails if the variable is set without the egress route",
+      "Update manifest_wiring.rs NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET allow-list entries accordingly (end them) in the same patch",
+      "Write a read-back runbook or acceptance test that names the exact Monitoring query on the committed deployed configuration, so a post-deploy check can run",
+      "Mutate adjacent behaviour in the terraform test (spelling of metric type, monitored_resource label, gate) to prove each fails the module test"
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-OBS-10057",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch exists and is listed at wave1210-release-step.md:2150; git apply --check on its own fails on envoy.yaml:91, egress.rs:82 etc. because it must follow the Spanner patch (chain order, test release_step_patches reported passing by orchestrator, not re-run by me)",
+      "Patch touches only egress route, allow-list, manifest hashes, monitoring_egress.rs (+++ lines 3-373); grep finds no QIP_METRICS_EXPORT_PROJECT being set by it",
+      "No committed config sets QIP_METRICS_EXPORT_PROJECT (infrastructure grep empty), so the exporter in qip-api/qip-deepbrain/qip-fastbrain main.rs never starts; fastbrain has no egress proxy",
+      "Requirement text (requirements.md:1486) needs observed ingestion; traceability-matrix.md:1431 still says Cloud Run collector blocked, workload_metrics_exist false, no ingestion proven"
+     ],
+     "build_work": [
+      "Same input wiring as R12-OBS-3118: patch setting QIP_METRICS_EXPORT_PROJECT/_ENDPOINT(http://127.0.0.1:<port>)/_LOCATION in the gitops api.yaml/deepbrain.yaml (dev first), with an acceptance test in manifest_wiring.rs asserting every env that carries the egress listener also sets the project and a metricWriter grant",
+      "Decide fastbrain: either add egress sidecar (ADR 0024 says none) or document it as out of scope and keep the row's evidence to api+deepbrain",
+      "Define a post-deploy ingestion check that runs on the committed dev config (named query against monitoring.googleapis.com series qip_*), written as a runbook step or script, before claiming POST-DEPLOY-CHECK",
+      "Verify the full patch chain with git apply --check sequentially after the Spanner patch in a scratch worktree and record output"
+     ],
+     "release_step_acts": []
+    }
+   ]
   }
  }
 }
