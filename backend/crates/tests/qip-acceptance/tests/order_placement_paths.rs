@@ -1072,10 +1072,10 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
         },
     ),
     // The ACT stage's door, carrying whether construction targeted the sell
-    // at zero weight (R12-ASSET-1160).
-    // The ACT stage no longer calls `submit_released` itself: it submits through
-    // `submit_reasoned`, which takes the anchor only a DECIDE thesis mints
-    // (R12-GOV-6127, decision 33.457), and `submit_reasoned` forwards.
+    // at zero weight (R12-ASSET-1160). Since decision 33.457 the stage reaches
+    // it through `Platform::submit_reasoned`, which only a thesis anchored on a
+    // DECIDE thesis can open (`act_door.rs` holds that the stage calls nothing
+    // else); the one `submit_released` call is in that function.
     (
         "runtime/qip-kernel/src/platform.rs",
         ".submit_released(",

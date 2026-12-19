@@ -44,16 +44,18 @@ fn a_shipper_starts_on_a_stream_its_produce_grant_covers_and_not_otherwise() {
     refuse_uncovered_stream(&committed(), "reflex:desk-deep", REFLEX_OUTCOMES_STREAM)
         .expect("a grant present covers the stream it names");
     // Covered once the flag merges the fragment in.
-    refuse_uncovered_stream(
-        &with_desk_stream(),
-        "desk-operations",
-        DESK_OPERATIONS_STREAM,
-    )
-    .expect("the desk-operations identity covers its own stream");
+    for identity in ["desk-operations-fastbrain", "desk-operations-deepbrain"] {
+        refuse_uncovered_stream(&with_desk_stream(), identity, DESK_OPERATIONS_STREAM)
+            .expect("each shipping service's identity covers its own stream");
+    }
 
     // Flag off: the committed catalogue declares no such stream.
-    let absent = refuse_uncovered_stream(&committed(), "desk-operations", DESK_OPERATIONS_STREAM)
-        .expect_err("a stream the catalogue does not declare was admitted");
+    let absent = refuse_uncovered_stream(
+        &committed(),
+        "desk-operations-fastbrain",
+        DESK_OPERATIONS_STREAM,
+    )
+    .expect_err("a stream the catalogue does not declare was admitted");
     assert!(
         absent.message().contains("declares no such stream"),
         "{}",
