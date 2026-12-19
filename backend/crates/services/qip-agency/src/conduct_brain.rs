@@ -1128,6 +1128,25 @@ impl ConductGate {
         self
     }
 
+    /// [`Self::with_externality_source`] on a gate already built, for a door
+    /// that was opened before its producer was handed to it. Refused when a
+    /// source is already attached: swapping one producer for another could
+    /// release a draft the first one withheld, and the door may be narrowed
+    /// and never widened (decision 33.425).
+    pub fn attach_externality_source(
+        &mut self,
+        source: Arc<dyn ExternalitySource>,
+    ) -> Result<(), Error> {
+        if self.externality_source.is_some() {
+            return Err(Error::denied(
+                "an externality source is already attached; replacing it could release a draft \
+                 the attached one withholds, so a second source is refused",
+            ));
+        }
+        self.externality_source = Some(source);
+        Ok(())
+    }
+
     /// Read externality at its restrictive value until a source is attached:
     /// with this set and no source, every draft is refused on externality
     /// grounds. A door that must not open on an unproduced input sets it.
