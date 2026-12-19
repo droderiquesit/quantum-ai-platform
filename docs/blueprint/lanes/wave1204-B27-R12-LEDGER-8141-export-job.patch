@@ -524,10 +524,10 @@ index 1601a14b..b886fac5 100644
      })
  }
 diff --git a/backend/crates/apps/qip-ledgerd/tests/store.rs b/backend/crates/apps/qip-ledgerd/tests/store.rs
-index 72da4cbe..38658f16 100644
+index 72da4cbe..9a4dc78d 100644
 --- a/backend/crates/apps/qip-ledgerd/tests/store.rs
 +++ b/backend/crates/apps/qip-ledgerd/tests/store.rs
-@@ -2652,3 +2652,226 @@ fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offe
+@@ -2652,3 +2652,313 @@ fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offe
          "premise: the second break raised a new halt"
      );
  }
@@ -752,5 +752,92 @@ index 72da4cbe..38658f16 100644
 +        !printed.contains("export-signing-key-for-tests")
 +            && !printed.contains(&format!("{EXPORT_KEY:?}")),
 +        "the signing key is in the job's Debug output: {printed}"
++    );
++}
++
++/// A backend that reads balance rows back altered while a flag is set, as a
++/// store whose balances were edited behind the ledger's back would: the
++/// events are untouched, so the refold of the history no longer matches the
++/// balances `export_state` reads.
++#[derive(Debug)]
++struct EditedBalances {
++    inner: qip_ledgerd::backend::LocalBackend,
++    edited: Arc<std::sync::atomic::AtomicBool>,
++}
++
++impl qip_ledgerd::backend::LedgerBackend for EditedBalances {
++    fn get(&self, key: &str) -> qip_core::error::Result<Option<serde_json::Value>> {
++        self.inner.get(key)
++    }
++    fn scan_prefix(
++        &self,
++        prefix: &str,
++    ) -> qip_core::error::Result<Vec<(String, serde_json::Value)>> {
++        let mut rows = self.inner.scan_prefix(prefix)?;
++        if prefix == "balance/" && self.edited.load(Ordering::SeqCst) {
++            for (_, row) in &mut rows {
++                row["amount"] = serde_json::json!("999999999");
++            }
++        }
++        Ok(rows)
++    }
++    fn commit(&self, batch: qip_ledgerd::backend::LedgerBatch) -> qip_core::error::Result<()> {
++        self.inner.commit(batch)
++    }
++    fn kind(&self) -> &'static str {
++        self.inner.kind()
++    }
++}
++
++/// An export is verified against the refold of the history before it is
++/// signed, so a ledger whose stored balances no longer match its history signs
++/// nothing and writes neither a body nor a manifest.
++///
++/// Mutation: delete `store.verify_export(&state)?` from `export_once` and the
++/// edited ledger exports, failing the refusal and the empty-store assertions.
++#[test]
++fn a_ledger_whose_stored_balances_differ_from_its_history_does_not_sign_an_export() {
++    use qip_ledgerd::export::ExportJob;
++    let mut a = Journal::new("cell-a", 1);
++    let records: Vec<_> = (0..2)
++        .map(|i| a.outcome(fill(&format!("a-{i}"), 100, "10.50", BookSide::Ask, true)))
++        .collect();
++    let edited = Arc::new(std::sync::atomic::AtomicBool::new(false));
++    let backend = EditedBalances {
++        inner: qip_ledgerd::backend::LocalBackend::open(temp_dir("export-edited"), config())
++            .expect("the backend opens"),
++        edited: edited.clone(),
++    };
++    let store = LedgerStore::with_backend(
++        Box::new(backend),
++        LedgerTelemetry::new(Arc::new(Metrics::new("qip-ledgerd"))),
++    )
++    .expect("the store opens");
++    for delivery in &schedule(&records) {
++        store.apply(delivery).expect("apply");
++    }
++    let blobs = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    let job = ExportJob::new(Box::new(blobs.clone()), EXPORT_KEY.to_vec()).expect("a job");
++    job.export_once(&store, 1_000)
++        .expect("premise: an unedited ledger exports");
++    assert_eq!(
++        manifest_keys(&blobs).len(),
++        1,
++        "premise: one manifest written"
++    );
++
++    edited.store(true, Ordering::SeqCst);
++    let refused = job
++        .export_once(&store, 2_000)
++        .expect_err("a ledger whose balances differ from its history signed an export");
++    assert!(
++        refused.message().contains("differ"),
++        "{}",
++        refused.message()
++    );
++    assert_eq!(
++        manifest_keys(&blobs).len(),
++        1,
++        "the refused export wrote a manifest"
 +    );
 +}

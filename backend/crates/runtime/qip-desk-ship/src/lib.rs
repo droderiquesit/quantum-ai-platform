@@ -95,6 +95,14 @@ pub const FABRIC_URL_VARIABLE: &str = "QIP_FABRIC_URL";
 pub const FABRIC_TOKEN_VARIABLE: &str = "QIP_FABRIC_TOKEN";
 /// The partition the desk's chain is produced to.
 pub const FABRIC_PARTITION_VARIABLE: &str = "QIP_FABRIC_PARTITION";
+/// The stream catalogue the broker serves, as a file the process can read
+/// (decision 33.438, R12-LEDGER-5018). Optional: unset, the shipper starts as
+/// it always has; set, it must be readable and valid, and the shipper does not
+/// start unless the desk's `reflex:<chain>` identity holds a produce grant on
+/// the stream it ships to ([`refuse_uncovered_stream`]). A shipper bound to a
+/// stream its grant does not cover is refused by the broker batch by batch
+/// while the link looks up, so the refusal belongs at start.
+pub const CATALOGUE_VARIABLE: &str = "QIP_DESK_SHIP_CATALOGUE";
 
 /// The fast brain's producer id, which is its desk chain: one desk, one id. A
 /// second process starting against the same partition under the same id
@@ -225,6 +233,20 @@ impl ShipSettings {
         clock: Arc<dyn Clock>,
         link: &LinkSecurity,
     ) -> Result<DeskShipper> {
+        self.shipper_checked(chain, clock, link, None)
+    }
+
+    /// [`Self::shipper_for`], refusing to start when `catalogue` is given and
+    /// its grants do not cover the shipper's stream for the `reflex:<chain>`
+    /// identity ([`DeskShipper::shipping_covered`]). [`build`] is the caller:
+    /// it passes the catalogue [`CATALOGUE_VARIABLE`] names.
+    pub fn shipper_checked(
+        self,
+        chain: &str,
+        clock: Arc<dyn Clock>,
+        link: &LinkSecurity,
+        catalogue: Option<&Catalogue>,
+    ) -> Result<DeskShipper> {
         qip_kernel::desk_ledger::validate_chain(chain)?;
         let scheme = format!("{}://", link.scheme());
         let Some(authority) = self.url.strip_prefix(&scheme) else {
@@ -253,12 +275,38 @@ impl ShipSettings {
             breaker_seed: seed.wrapping_add(1),
             timeouts: CALL_TIMEOUTS,
         })?;
-        DeskShipper::shipping(
-            producer,
-            DESK_REGION,
-            format!("{} over {}", self.url, link.describe()),
-        )
+        let destination = format!("{} over {}", self.url, link.describe());
+        match catalogue {
+            Some(catalogue) => DeskShipper::shipping_covered(
+                producer,
+                DESK_REGION,
+                destination,
+                catalogue,
+                &format!("reflex:{chain}"),
+            ),
+            None => DeskShipper::shipping(producer, DESK_REGION, destination),
+        }
     }
+}
+
+/// The catalogue [`CATALOGUE_VARIABLE`] names, or `None` when it is unset.
+/// A path that cannot be read or a file that does not parse is refused: a
+/// check asked for and not run is not a check that passed.
+pub fn read_catalogue(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Option<Catalogue>> {
+    let Some(path) = lookup(CATALOGUE_VARIABLE).filter(|value| !value.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(path.trim()).map_err(|error| {
+        Error::invalid(format!(
+            "configuration: {CATALOGUE_VARIABLE}={path} cannot be read: {error}"
+        ))
+    })?;
+    Catalogue::parse(&bytes).map(Some).map_err(|error| {
+        Error::invalid(format!(
+            "configuration: {CATALOGUE_VARIABLE}={path} is not a valid stream catalogue: {}",
+            error.message()
+        ))
+    })
 }
 
 /// The desk shipper a composition root starts with, and the issued workload
@@ -289,6 +337,9 @@ pub fn build(
     let Some(settings) = read_settings(lookup)? else {
         return Ok((DeskShipper::unshipped(FABRIC_URL_VARIABLE), None));
     };
+    // Read before the link is built, so a catalogue that cannot be read stops
+    // the start before a workload certificate is requested.
+    let catalogue = read_catalogue(lookup)?;
     let source = qip_transport::tls::link_source(deployment, lookup)
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
     let mut issued = None;
@@ -315,7 +366,7 @@ pub fn build(
         None => LinkSecurity::Plaintext,
     };
     Ok((
-        settings.shipper_for(chain, Arc::clone(clock), &link)?,
+        settings.shipper_checked(chain, Arc::clone(clock), &link, catalogue.as_ref())?,
         issued,
     ))
 }

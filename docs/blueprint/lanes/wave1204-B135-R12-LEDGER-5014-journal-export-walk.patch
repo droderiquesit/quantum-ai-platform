@@ -1,6 +1,26 @@
+diff --git a/backend/crates/apps/qip-cli/src/ledger_lineage.rs b/backend/crates/apps/qip-cli/src/ledger_lineage.rs
+index 786e6027..f52bb93c 100644
+--- a/backend/crates/apps/qip-cli/src/ledger_lineage.rs
++++ b/backend/crates/apps/qip-cli/src/ledger_lineage.rs
+@@ -48,6 +48,15 @@ fn read_array<T: serde::de::DeserializeOwned>(path: &str, what: &str) -> Result<
+ pub fn run(arguments: &[String]) -> Result<(Vec<String>, u8)> {
+     let journal: Vec<JournalEntry> = read_array(&flag(arguments, "--journal")?, "journal")?;
+     let events: Vec<LedgerEvent> = read_array(&flag(arguments, "--events")?, "ledger events")?;
++    // An empty export walked as "0 event(s) walked" and exit 0 would read as a
++    // lineage that held: a ledger that booked nothing, or a route that answered
++    // nothing, has nothing to explain and is refused (decision 33.442's check).
++    if events.is_empty() {
++        return Ok((
++            vec!["REFUSED: the events file holds no events; there is nothing to walk".to_string()],
++            REFUSED,
++        ));
++    }
+     if arguments.iter().any(|a| a == "--forward") {
+         let text = flag(arguments, "--forward")?;
+         let sequence: u64 = text.parse().map_err(|_| {
 diff --git a/backend/crates/apps/qip-edge-node/src/journal_export.rs b/backend/crates/apps/qip-edge-node/src/journal_export.rs
 new file mode 100644
-index 0000000..adbfc78
+index 00000000..adbfc787
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/src/journal_export.rs
 @@ -0,0 +1,76 @@
@@ -81,7 +101,7 @@ index 0000000..adbfc78
 +    )])
 +}
 diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
-index 16b9a34..291f40b 100644
+index 16b9a343..291f40bd 100644
 --- a/backend/crates/apps/qip-edge-node/src/lib.rs
 +++ b/backend/crates/apps/qip-edge-node/src/lib.rs
 @@ -39,6 +39,7 @@ pub mod gateway;
@@ -93,7 +113,7 @@ index 16b9a34..291f40b 100644
  /// A measured borrow rate laid over the stated one (ADR 0681).
  pub mod measured_borrow;
 diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
-index a567ac1..77f20af 100644
+index a567ac11..77f20afa 100644
 --- a/backend/crates/apps/qip-edge-node/src/main.rs
 +++ b/backend/crates/apps/qip-edge-node/src/main.rs
 @@ -194,6 +194,19 @@ fn main() {
@@ -117,7 +137,7 @@ index a567ac1..77f20af 100644
      };
      match outcome {
 diff --git a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
-index ec6e5aa..5e00575 100644
+index ec6e5aaf..fd3e38f3 100644
 --- a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
 @@ -240,6 +240,8 @@ struct Fabric {
@@ -137,7 +157,7 @@ index ec6e5aa..5e00575 100644
      }
  }
  
-@@ -1276,3 +1279,165 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
+@@ -1276,3 +1279,224 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
      );
      Ok(())
  }
@@ -201,6 +221,7 @@ index ec6e5aa..5e00575 100644
 +        LedgerTelemetry::new(Arc::new(Metrics::new("qip-ledgerd"))),
 +    )?
 +    .with_settlement_cycle_venues([VENUE.to_string()])?;
++    let store = Arc::new(store);
 +    for (offset, record) in records.iter().enumerate() {
 +        store.apply(&Delivery {
 +            partition: "p0".to_string(),
@@ -234,6 +255,31 @@ index ec6e5aa..5e00575 100644
 +        journal_file.clone(),
 +    ])?;
 +    assert!(said[0].contains("entr"), "{said:?}");
++
++    // The read API route is how a deployed (Spanner) ledger is exported: the
++    // body of `GET /api/v1/ledger/fill-events` is the same array, and the walk
++    // runs over it as well. Mutation: have the route answer `[]` and the
++    // route-fed walk below refuses (exit 1, "0 event(s)" is not walked).
++    let api = qip_ledgerd::read_api::ReadApi::new(
++        store.clone(),
++        Arc::new(qip_ledgerd::read_api::Readiness::default()),
++        Arc::new(Metrics::new("qip-ledgerd")),
++        Arc::new(std::sync::Mutex::new(BTreeMap::new())),
++    );
++    let route = qip_transport::server::Handler::handle(
++        &api,
++        &qip_transport::server::Request {
++            method: qip_transport::server::Method::Get,
++            path: "/api/v1/ledger/fill-events".to_string(),
++            query: BTreeMap::new(),
++            headers: BTreeMap::new(),
++            body: Vec::new(),
++            peer: "127.0.0.1:1".to_string(),
++        },
++    );
++    assert_eq!(route.status, 200, "the fill-events route is not served");
++    let route_file = out.join("route-events.json").display().to_string();
++    std::fs::write(&route_file, &route.body).expect("the route body");
 +
 +    // The export carries what the ledger booked, and the journal what the
 +    // cell's own journal holds.
@@ -283,6 +329,39 @@ index ec6e5aa..5e00575 100644
 +        .find(|entry| matches!(&entry.decision, Recorded::SignalRaised { strategy, .. } if strategy == STRATEGY))
 +        .expect("premise: the strategy's signal is journaled");
 +    let sequence = signal.sequence.to_string();
++    // An empty events file is refused, not walked as zero events with exit 0.
++    // Mutation: delete the `events.is_empty()` refusal in `ledger_lineage::run`.
++    let empty_file = out.join("empty-events.json").display().to_string();
++    std::fs::write(&empty_file, "[]").expect("an empty events file");
++    let empty_arguments: Vec<String> = [
++        "--journal",
++        journal_file.as_str(),
++        "--events",
++        empty_file.as_str(),
++    ]
++    .into_iter()
++    .map(str::to_string)
++    .collect();
++    let (empty_lines, empty_code) = qip_cli::ledger_lineage::run(&empty_arguments)?;
++    assert_eq!(empty_code, 1, "an empty export was walked: {empty_lines:?}");
++    // The same walk over the route's body, not the archive export's.
++    let route_arguments: Vec<String> = [
++        "--journal",
++        journal_file.as_str(),
++        "--events",
++        route_file.as_str(),
++    ]
++    .into_iter()
++    .map(str::to_string)
++    .collect();
++    let (route_lines, route_code) = qip_cli::ledger_lineage::run(&route_arguments)?;
++    assert_eq!(route_code, 0, "{route_lines:?}");
++    assert!(
++        route_lines
++            .iter()
++            .any(|line| line.contains("2 event(s) walked")),
++        "{route_lines:?}"
++    );
 +    let (forward, code) =
 +        qip_cli::ledger_lineage::run(&arguments(&["--forward", sequence.as_str()]))?;
 +    assert_eq!(code, 0, "{forward:?}");
