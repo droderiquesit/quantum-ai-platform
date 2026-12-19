@@ -1851,13 +1851,15 @@ fails if one is missing here.
    R12-CICD-8008, R12-CICD-10160), in this order. The draft
    `wave1204-B131-adr-private-build-pool.md` is read first: its ceiling is the
    deploy brief's decision 33.147 line (ruling 33.460), which must state the
-   figure before the flip, and it asks whether Artifact Registry can mirror
-   crates.io at all.
+   figure before the flip, and it says why there is no crates.io remote
+   (Artifact Registry has no Cargo remote, ruling 33.466).
    1. Number and accept the ADR draft, once the deploy brief states the 33.147 ceiling.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
-      false everywhere, that passes `no_external_ip` and both remote names to
-      the module, which refuses the one without the other. It changes nothing
+      false everywhere, that creates the Docker Hub remote, writes the egress rules
+      (crates.io's two hosts and the region's registry on 443, deny the rest) and
+      passes `no_external_ip` and the remote's name to the module, which refuses
+      the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
    3. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch`
       (dev's `cloud_build_private_pool_enabled = true`, and the `build_pool_flip`
@@ -1871,9 +1873,15 @@ fails if one is missing here.
       stages once the control plane is resumed (ADR 0093 suspension, decision
       33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
       the patches.
-   7. Not done by any step above: turning private egress on. It waits on the
-      two remote repositories existing, the build reading from them, and a
-      tfvars line a person writes in a later reviewed patch.
+   7. Not done by any step above: turning private egress on, and moving the
+      build's base image onto the remote. Moving it is
+      `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch`
+      (the Dockerfile gains `ARG BASE_REGISTRY`, empty by default, and the
+      `build_pool_sources` ratchet drops its entry), then setting that argument
+      in the build environment, a release act because a build must first show
+      the image id still agrees. The switch itself is a tfvars line a person
+      writes in a later reviewed patch. Before it, show that the pool's
+      internet traffic traverses the Engineering VPC at all.
 9. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch`
    (decision 33.460; workflow sequence, after the 9112 patch): a deploy.yml step
    that fails an image built on the runner while dev's tfvars require the
