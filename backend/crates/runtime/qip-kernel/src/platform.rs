@@ -19315,14 +19315,9 @@ impl Platform {
                 self.instrument_venues
                     .iter()
                     .filter(|(_, listed)| listed.as_str() == venue)
-                    // Tradable means priced: an instrument with no observed
-                    // history is one no order can be sized on (R12-RISK-4096),
-                    // so there is nothing about it to be unmeasured.
-                    .filter(|(instrument, _)| {
-                        self.price_history
-                            .get(instrument.as_str())
-                            .is_some_and(|history| !history.is_empty())
-                    })
+                    // Every listed instrument counts, priced or not (decision
+                    // 33.439): one nobody has priced has no proposition, which
+                    // makes it unmeasured, and unmeasured is never calm.
                     .map(|(instrument, _)| instrument.clone()),
             );
         }
@@ -44245,6 +44240,77 @@ mod central_sizing_tests {
         assert!(
             split_grant.multiplier <= Decimal::ONE && calm_grant.multiplier <= Decimal::ONE,
             "a grant multiplier exceeded one"
+        );
+    }
+
+    /// R12-RISK-4115 with the regime pinned from the tape, not read back from
+    /// the function under test. The sibling test below computes the present
+    /// regimes with `market_regime` itself, so a `market_regime` that returned
+    /// one fixed regime would still pass it. Here AAPL's closes alternate (sign
+    /// persistence below a half: `MeanReverting`) and MSFT's rise steadily
+    /// (above a half: `Trending`), and DECIDE's own sizing is read for which
+    /// regime-mismatch contraction it took: graded only in `Trending`, AAPL's
+    /// thesis is the mismatched one; graded only in `MeanReverting`, MSFT's.
+    ///
+    /// Not driven through `run_cycle`: a graded regime is LEARN's output of a
+    /// resolved claim, which needs a claim that has resolved. The regimes are
+    /// stated to the governor as LEARN states them (`observe_calibration`),
+    /// and DECIDE's regime reading and sizing are the production ones.
+    ///
+    /// Mutations: `market_regime` returning `Trending` always (the first case
+    /// finds no mismatch on AAPL); returning `MeanReverting` always (the second
+    /// finds none on MSFT).
+    #[test]
+    fn a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch() {
+        use qip_cost_router::context::MarketRegime;
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mismatched = |graded: MarketRegime| -> Vec<String> {
+            let mut platform = platform();
+            platform
+                .governor
+                .signals_mut()
+                .observe_calibration(0.0, 60, [graded]);
+            feed_history(&mut platform, "AAPL", 30);
+            feed_history(&mut platform, "MSFT", 30);
+            // The regime is read from the observation history, not the price
+            // history sizing reads: AAPL's closes alternate, MSFT's climb.
+            for index in 0..30 {
+                let wiggle = if index % 2 == 0 { 0.7 } else { -0.5 };
+                platform
+                    .observation_history
+                    .entry("AAPL".to_string())
+                    .or_default()
+                    .push(100.0 + wiggle);
+                platform
+                    .observation_history
+                    .entry("MSFT".to_string())
+                    .or_default()
+                    .push(100.0 + index as f64 * 0.5);
+            }
+            platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
+            platform
+                .pending_theses
+                .push(justified(thesis("MSFT", -0.4)));
+            platform.stage_decide(now);
+            platform
+                .sizing_budget()
+                .expect("DECIDE constructed")
+                .confidence
+                .contractions
+                .iter()
+                .filter(|c| c.trigger == crate::confidence::Trigger::RegimeMismatch)
+                .filter_map(|c| c.subject.clone())
+                .collect()
+        };
+        assert_eq!(
+            mismatched(MarketRegime::Trending),
+            vec!["AAPL".to_string()],
+            "graded only in Trending, the mean-reverting AAPL is the mismatch"
+        );
+        assert_eq!(
+            mismatched(MarketRegime::MeanReverting),
+            vec!["MSFT".to_string()],
+            "graded only in MeanReverting, the trending MSFT is the mismatch"
         );
     }
 
