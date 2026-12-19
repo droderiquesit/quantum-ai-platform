@@ -458,6 +458,12 @@ impl ActionGuard {
         self
     }
 
+    /// Replace the confidence record the overclaiming check reads: the door
+    /// computes a fresh one for each draft from what the platform recorded.
+    pub fn set_confidence_record(&mut self, record: Arc<dyn EvidenceResolver>) {
+        self.gate.set_confidence_record(record);
+    }
+
     /// How many externality findings the gate holds; zero means the
     /// externality check is unchecked.
     pub fn externality_input(&self) -> usize {
