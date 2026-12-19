@@ -14,7 +14,6 @@ variables {
   network_tags     = ["qip-dev-tz-ledger"]
   internal_address = "10.0.21.10"
   boot_image       = "projects/test-project/global/images/qip-ledgerd-20261011"
-  account_id       = "paper-book"
 
   ledger_database = {
     project  = "test-project"
@@ -94,26 +93,19 @@ run "the_ledger_identity_holds_only_telemetry_roles" {
   }
 }
 
-# The refusals that keep `templatefile` from writing a command into a
-# root-run script, and a real account number out of committed config.
-run "a_book_name_carrying_shell_syntax_is_refused" {
+# Decision 33.448: the ledger is not told a book name. The module wrote
+# QIP_LEDGER_ACCOUNT_ID, validated at plan time and read by nothing, until
+# 2026-12-19; no requirement keys the ledger on a configured book name. Two
+# runs that held the name's shape (shell syntax refused, a numeric account
+# number refused) went with the variable, because the property they proved is
+# gone with it; this holds the absence.
+run "the_ledger_is_not_told_a_book_name" {
   command = plan
 
-  variables {
-    account_id = "paper$(reboot)"
+  assert {
+    condition     = !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_ACCOUNT_ID")
+    error_message = "The ledger's environment file names a book the binary never reads (decision 33.448)."
   }
-
-  expect_failures = [var.account_id]
-}
-
-run "a_numeric_account_number_is_refused" {
-  command = plan
-
-  variables {
-    account_id = "12345678"
-  }
-
-  expect_failures = [var.account_id]
 }
 
 run "an_image_family_is_refused" {

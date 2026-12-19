@@ -261,7 +261,6 @@ module "ledgerd" {
   boot_image            = var.ledgerd.boot_image
   machine_type          = var.ledgerd.machine_type
   archive_disk_size_gb  = var.ledgerd.archive_disk_size_gb
-  account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
   admitted_peers        = local.ledger_admitted_peers
 
