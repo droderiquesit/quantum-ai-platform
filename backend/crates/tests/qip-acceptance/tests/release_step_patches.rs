@@ -10647,3 +10647,176 @@ fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_
         "the quote-gate fixture is the last patch of the chain"
     );
 }
+
+// --- R12-EXEC-1169 (decision 33.112): the factory plan dev mounts, against the
+// --- committed catalogue.
+
+/// What the patched dev configuration does with a buy on the product its
+/// factory plan creates: the plan the tfvars name after `mount_patch`, loaded
+/// against the committed catalogue, a buy filled by the simulated venue, and
+/// what the Market Factory then holds.
+struct FactoryTrade {
+    product: String,
+    seeded: qip_core::Decimal,
+    left: Option<qip_core::Decimal>,
+    debits: usize,
+    refusal: Option<String>,
+}
+
+/// Install the plan `plan_text` over the committed catalogue and buy
+/// `shares` of the product its one market names. `plan_text` is the plan as
+/// the patched dev configuration mounts it, or a copy of it with the product
+/// renamed, which is how the test proves the universe gate is what admits the
+/// order.
+fn trade_the_factory_product(plan_text: &str, catalogue_text: &str) -> FactoryTrade {
+    use qip_core::{Context, Decimal, ObjectId, dec};
+    use qip_events::Topic;
+    use qip_execution_engine::market_creation::FactoryAction;
+    use qip_kernel::breadth::BreadthPlan;
+    use qip_kernel::market_factory_stage::MarketFactoryRecorded;
+    use qip_kernel::{Platform, PlatformConfig};
+    use qip_observability::Telemetry;
+    use qip_risk::limits::LimitSet;
+    use qip_streaming::envelope::StreamEnvelope;
+    let now = qip_core::Timestamp::from_civil(2026, 9, 2);
+    let catalogue =
+        qip_financial::catalogue::load(catalogue_text, now).expect("the catalogue loads");
+    let plan = BreadthPlan::from_json(plan_text).expect("the plan parses");
+    let section = plan
+        .market_factory
+        .as_ref()
+        .expect("the plan has a factory");
+    assert_eq!(section.markets.len(), 1, "exactly one market");
+    let market = &section.markets[0];
+    assert_eq!(
+        market.venue, "simulated-venue",
+        "exactly the simulated venue"
+    );
+    let product = market.product.clone();
+    let seeded = market.inventory;
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(now, config.seed);
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        catalogue.universe,
+        LimitSet::conservative_default(),
+    )
+    .expect("the platform assembles over the committed catalogue");
+    for _ in 0..3 {
+        platform.run_cycle(now);
+    }
+    platform
+        .install_breadth_deferring_factory(&plan, now)
+        .expect("the plan installs");
+    let price = Decimal::from_int(100);
+    platform.observe_close(&product, price, now);
+    let order = platform.order_from(
+        ObjectId::from_string(product.clone()),
+        qip_execution_engine::order::Side::Buy,
+        dec!("10"),
+        price,
+        "prop-factory",
+        vec!["hyp-factory".to_string()],
+        now,
+    );
+    let refusal = platform
+        .submit_order(order, now)
+        .err()
+        .map(|error| error.message().to_string());
+    let left = platform
+        .market_factory()
+        .and_then(|stage| stage.factory().market(&product))
+        .map(|market| market.inventory);
+    let debits = platform
+        .event_log()
+        .by_topic(Topic::ComplianceEvaluated)
+        .into_iter()
+        .filter_map(|event| {
+            StreamEnvelope::from_frame(event)
+                .ok()?
+                .decode::<MarketFactoryRecorded>()
+                .ok()
+        })
+        .filter(|decoded| decoded.body.record.action == FactoryAction::Debited)
+        .count();
+    FactoryTrade {
+        product,
+        seeded,
+        left,
+        debits,
+        refusal,
+    }
+}
+
+/// R12-EXEC-1169 / R12-EXEC-5080 slice 3 on the patched dev configuration: the
+/// plan the tfvars name once the mount patch lands creates exactly one market
+/// on the simulated venue, in a product the committed catalogue already lists,
+/// and a buy filled on it reaches the factory's router (`route_fills`): the
+/// inventory falls by what filled and the log holds the debit. Decision 33.112:
+/// the plan's product is drawn from already-listed instruments and the plan
+/// lands only through the release patch.
+///
+/// Mutation, which is the second half of this test: the same plan with its
+/// product renamed to an instrument the catalogue does not list is refused at
+/// the universe gate, so nothing reaches the router.
+#[test]
+fn a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills() {
+    const PLAN: &str = "data/breadth/dev-commerce-and-factory-paper.json";
+    let release = Scratch::applying(&[FACTORY_MOUNT]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars
+            .lines()
+            .map(code)
+            .any(|l| l == format!("deepbrain_breadth_plan_file = \"{PLAN}\"")),
+        "premise: the patched dev tfvars name the factory plan"
+    );
+    let plan = release.read(PLAN);
+    let catalogue = release.read("data/datasets/universe.json");
+    assert!(
+        qip_acceptance::read("data/datasets/universe.json") == catalogue,
+        "premise: the catalogue is the committed one"
+    );
+    let trade = trade_the_factory_product(&plan, &catalogue);
+    assert!(
+        catalogue.contains(&trade.product),
+        "the plan's product {} is not an instrument the committed catalogue lists",
+        trade.product
+    );
+    assert_eq!(
+        trade.refusal, None,
+        "the buy on the listed product was refused"
+    );
+    let left = trade.left.expect("the market is installed");
+    assert!(
+        left < trade.seeded,
+        "a filled buy did not reach route_fills: the inventory is {left} of {}",
+        trade.seeded
+    );
+    assert!(
+        trade.debits >= 1,
+        "the log holds no Debited record for the fill"
+    );
+
+    // The same plan naming an instrument nobody lists: the universe gate
+    // refuses the order, and nothing is debited.
+    let unlisted = "OBJ0000000000000000UNLST";
+    assert!(
+        !catalogue.contains(unlisted),
+        "premise: the stand-in is not in the committed catalogue"
+    );
+    let renamed = plan.replace(&trade.product, unlisted);
+    let control = trade_the_factory_product(&renamed, &catalogue);
+    let refusal = control.refusal.expect("an unlisted product was admitted");
+    assert!(
+        refusal.contains("not in the universe"),
+        "the order on an unlisted product was refused at some other gate: {refusal}"
+    );
+    assert_eq!(
+        control.left,
+        Some(control.seeded),
+        "an order the universe refused debited the inventory"
+    );
+}
