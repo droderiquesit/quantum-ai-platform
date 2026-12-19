@@ -46,7 +46,7 @@
 
 use crate::conduct_brain::{
     CheckResult, CommunicationDraft, ConductGate, ConductPolicy, EvidenceResolver,
-    HoldingsResolver, StepConduct, check_step_conduct,
+    ExternalitySource, HoldingsResolver, StepConduct, check_step_conduct,
 };
 use crate::goal::GoalSpec;
 use crate::plan::Step;
@@ -456,6 +456,23 @@ impl ActionGuard {
     pub fn with_confidence_record(mut self, record: Arc<dyn EvidenceResolver>) -> Self {
         self.gate = self.gate.with_confidence_record(record);
         self
+    }
+
+    /// Attach a computed externality reading to the conduct gate (33.425).
+    pub fn with_externality_source(mut self, source: Arc<dyn ExternalitySource>) -> Self {
+        self.gate = self.gate.with_externality_source(source);
+        self
+    }
+
+    /// Read externality at its restrictive value until a source is attached.
+    pub fn require_externality(mut self) -> Self {
+        self.gate = self.gate.require_externality();
+        self
+    }
+
+    /// Whether a computed externality source is attached.
+    pub fn externality_computed(&self) -> bool {
+        self.gate.externality_computed()
     }
 
     /// Replace the confidence record the overclaiming check reads: the door
