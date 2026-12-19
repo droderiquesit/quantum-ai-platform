@@ -9429,8 +9429,19 @@ fn the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_p
 /// A module declaration is `mod name;` with a semicolon: an inline `mod name {`
 /// needs no file. A declaration under `#[path = ...]` is not resolved by the
 /// usual rule and is skipped. The file sits beside the declaring file for
-/// `lib.rs`, `main.rs` and `mod.rs`, and in a directory named for the declaring
-/// file otherwise.
+/// `lib.rs`, `main.rs` and `mod.rs`, and for a crate root that is none of
+/// those — a file directly under a crate's `tests/`, `examples/` or `benches/`,
+/// or under `src/bin/` — and in a directory named for the declaring file
+/// otherwise.
+///
+/// The crate-root arm is not a nicety. Until 2026-12-19 this function treated
+/// `qip-acceptance/tests/deploy_provenance.rs` as an ordinary module and looked
+/// for its `mod container_analysis_schema;` under
+/// `tests/deploy_provenance/`, so it refused
+/// `wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch` although the module
+/// sat where rustc finds it, `tests/container_analysis_schema/mod.rs` — the
+/// `tests/common/mod.rs` pattern every integration-test crate uses. A guard
+/// that refuses a correct patch teaches its readers to route around it.
 fn missing_module_files(patch: &str, exists: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
     // Files the patch creates: a `--- /dev/null` followed by a `+++ b/<path>`.
     let mut created = std::collections::BTreeSet::new();
@@ -9490,7 +9501,16 @@ fn missing_module_files(patch: &str, exists: &dyn Fn(&str) -> bool) -> Vec<(Stri
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("");
-        let base = if matches!(stem, "lib" | "main" | "mod") {
+        // A target's own root: `<crate>/tests/x.rs` (and examples, benches)
+        // with no `src` above it, so `src/tests/x.rs` stays a module, and
+        // `<crate>/src/bin/x.rs`.
+        let parent = directory.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        let under_src = directory
+            .components()
+            .any(|component| component.as_os_str() == "src");
+        let crate_root = (matches!(parent, "tests" | "examples" | "benches") && !under_src)
+            || directory.ends_with("src/bin");
+        let base = if crate_root || matches!(stem, "lib" | "main" | "mod") {
             directory.to_path_buf()
         } else {
             directory.join(stem)
@@ -9585,5 +9605,48 @@ fn the_module_check_refuses_a_declared_module_with_no_file_and_admits_one_with_a
         missing_module_files(inline, &none).len(),
         1,
         "an inline `mod tests {{` was read as a declaration"
+    );
+}
+
+/// An integration-test file is its own crate root, so its `mod common;` is
+/// `tests/common.rs` or `tests/common/mod.rs`, beside it — not under
+/// `tests/flow/`. The check refused B131's CICD-10088 patch on exactly this
+/// until 2026-12-19. The last case keeps the arm from swallowing a module
+/// that merely lives in a directory called `tests` inside `src`.
+///
+/// Mutation record: dropping `crate_root` from the `base` condition fails the
+/// first assertion; dropping `!under_src` fails the last.
+#[test]
+fn the_module_check_resolves_an_integration_test_or_bin_file_as_its_own_crate_root() {
+    let flow = "+++ b/crate/tests/flow.rs\n@@ -1,0 +1,1 @@\n+mod common;\n";
+    let common_dir = |candidate: &str| candidate == "crate/tests/common/mod.rs";
+    assert!(
+        missing_module_files(flow, &common_dir).is_empty(),
+        "tests/common/mod.rs was not found for tests/flow.rs"
+    );
+    let none = |_: &str| false;
+    assert_eq!(
+        missing_module_files(flow, &none),
+        vec![(
+            "crate/tests/flow.rs".to_string(),
+            "crate/tests/common.rs".to_string()
+        )],
+        "premise: with no file the declaration is still refused, and named beside the root"
+    );
+    let bin = "+++ b/crate/src/bin/tool.rs\n@@ -1,0 +1,1 @@\n+mod helper;\n";
+    let helper = |candidate: &str| candidate == "crate/src/bin/helper.rs";
+    assert!(
+        missing_module_files(bin, &helper).is_empty(),
+        "src/bin/helper.rs was not found for src/bin/tool.rs"
+    );
+    let inner = "+++ b/crate/src/tests/flow.rs\n@@ -1,0 +1,1 @@\n+mod common;\n";
+    let beside = |candidate: &str| candidate == "crate/src/tests/common/mod.rs";
+    assert_eq!(
+        missing_module_files(inner, &beside),
+        vec![(
+            "crate/src/tests/flow.rs".to_string(),
+            "crate/src/tests/flow/common.rs".to_string()
+        )],
+        "a module file in src/tests/ was treated as a crate root"
     );
 }

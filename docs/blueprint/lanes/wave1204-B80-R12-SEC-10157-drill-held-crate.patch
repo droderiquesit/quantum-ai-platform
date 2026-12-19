@@ -1,17 +1,17 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
-index bf93a3d6..add39fe4 100644
+index 85fdbabe4..80088392f 100644
 --- a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
 @@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
  /// Sorted, repository-relative, and exactly what the walk reports, so that a
  /// diff to this array is a diff a reviewer can read against the failure
  /// message.
--const ACCEPTED_NON_RUST_TOOLING: [&str; 56] = [
-+const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
      ".claude/hooks/format-rust-after-edit.py",
      ".claude/hooks/guard-dangerous-command.py",
      // Tests the guard above, the hook the harness runs before every Bash
-@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 56] = [
+@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
      // it is Node for the reason they are; Rust would have to shell out to
      // them and could not import the functions it is testing.
      "scripts/game-day/agent-escalation.mjs",
@@ -29,7 +29,7 @@ index bf93a3d6..add39fe4 100644
      // (R12-RES-9176). It belongs beside `harness.mjs` and for the same
 diff --git a/scripts/game-day/agent-sandbox-drill.mjs b/scripts/game-day/agent-sandbox-drill.mjs
 new file mode 100644
-index 00000000..7217a2e6
+index 000000000..7217a2e6d
 --- /dev/null
 +++ b/scripts/game-day/agent-sandbox-drill.mjs
 @@ -0,0 +1,176 @@
@@ -211,7 +211,7 @@ index 00000000..7217a2e6
 +}
 diff --git a/scripts/game-day/agent-sandbox-drill.spec.mjs b/scripts/game-day/agent-sandbox-drill.spec.mjs
 new file mode 100644
-index 00000000..86819af6
+index 000000000..86819af6f
 --- /dev/null
 +++ b/scripts/game-day/agent-sandbox-drill.spec.mjs
 @@ -0,0 +1,168 @@
@@ -385,7 +385,7 @@ index 00000000..86819af6
 +});
 diff --git a/scripts/game-day/as-lane.sh b/scripts/game-day/as-lane.sh
 new file mode 100755
-index 00000000..5949af5b
+index 000000000..5949af5b4
 --- /dev/null
 +++ b/scripts/game-day/as-lane.sh
 @@ -0,0 +1,25 @@
@@ -415,13 +415,13 @@ index 00000000..5949af5b
 +    NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
 +  "$@"
 diff --git a/scripts/game-day/harness.test.mjs b/scripts/game-day/harness.test.mjs
-index c0fbb8fe..26096e65 100644
+index 5a22dfcdd..f22227c30 100644
 --- a/scripts/game-day/harness.test.mjs
 +++ b/scripts/game-day/harness.test.mjs
-@@ -21,6 +21,8 @@ import "./gitops-plane-loss.spec.mjs";
- // R12-LEDGER-10041: the ledger-of-record post-deploy check. Registered here for
+@@ -22,6 +22,8 @@ import "./gitops-plane-loss.spec.mjs";
  // the same reason.
  import "./ledger-spanner-check.spec.mjs";
+ import "./ledger-lineage-check.spec.mjs";
 +// R12-SEC-10157: the sandbox drill judge agent-sandbox.yml runs.
 +import "./agent-sandbox-drill.spec.mjs";
  // R12-COVERAGE-7149: the reflex node needs no cognitive-lane endpoint, and
