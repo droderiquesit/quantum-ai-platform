@@ -11479,6 +11479,230 @@
      "note": "Tests exist and assert premises; two evasion/adjacent-mutation gaps in the posture scan, so not adequate to hold 33.441. Row 4114 does not depend on patch 7."
     }
    ]
+  },
+  "callers:B131-r101": {
+   "tree": "b75d3b971",
+   "note": "Lane B131b's round 6 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch applies cleanly (git apply --check silent); on the workflow sequence (wave1210-release-step.md, first workflow patch of B131).",
+      "Patch scan covers workflows, infrastructure/docker/Dockerfile, reachable scripts, and scripts/lanes/**/*.json|*.mjs (patch lines ~783-990). l6-cicd-9083-lane-manifest.patch adds only --locked cargo commands.",
+      ".github/workflows/agent-sandbox.yml:47-48,93,108 takes `manifest` as ANY repo-relative path on the default branch (its own example is docs/lanes/round-2.json) and agent-lanes.mjs accept runs each lane's acceptance under bash -c. Only scripts/lanes/ is scanned, so a manifest committed elsewhere (docs/lanes/, docs/blueprint/lanes/) carries unlocked cargo commands the scan never reads. scripts/agent-policy.json:79 pins lane_manifest.path only for agent-guard, not for the sandbox workflow.",
+      "Makefile cargo lines (52,55,77,80,83) and scripts/count-tests.sh:24 are unlocked but documented out of scope (no workflow runs them)."
+     ],
+     "build_work": [
+      "Write a new protected patch under docs/blueprint/lanes/ editing .github/workflows/agent-sandbox.yml: in step 'the inputs are the shapes they claim' (line ~93) refuse any MANIFEST not matching `scripts/lanes/*.json`; change the input description example from docs/lanes/round-2.json to scripts/lanes/round-N.json.",
+      "Add the patch to the workflow-sequence list in docs/blueprint/lanes/wave1210-release-step.md (after the 9098 patch) and confirm it applies in order.",
+      "Add test in pipeline_scripts.rs (or agent_sandbox suite) `agent_sandbox_refuses_a_manifest_outside_scripts_lanes` that reads agent-sandbox.yml and asserts the case-guard pattern; mutate by deleting the pattern and by widening it to `*/*.json`, both must fail.",
+      "Add a test that every `*.json` under the repo with a top-level `lanes` array whose lanes have `acceptance` is under scripts/lanes/ (a second manifest elsewhere fails)."
+     ],
+     "release_step_acts": [
+      "apply patch 9098 (decision 33.60)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --locked --test pipeline_scripts",
+      "cargo test -p qip-acceptance --locked --test release_step_patches"
+     ]
+    },
+    {
+     "id": "R12-CICD-9112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch wave1204-B131-R12-CICD-9112-negative-control.patch applies cleanly alone; last on the workflow sequence (wave1210-release-step.md:724); negative-control.yml holds contents: read only; deploy.yml calls .github/reproducibility/image-ids-agree.sh; negative_control suite pins tests.",
+      "scripts/post-deploy/promoted-digest-equals-built.sh exists, jq path .status.freightHistory[0].items[].images[] matches Kargo's CRD, promoted_digest.rs drives it. Kargo dev stage auto-promotes (infrastructure/gitops/kargo/README.md) and dev has gitops_enabled = true (dev/terraform.tfvars:190), so it can run on dev.",
+      "No caller names the verifier: grep 'promoted-digest' finds it only in the script, promoted_digest.rs, traceability-matrix.md and lane JSONs. wave1210-release-step.md names negative-control dispatch (lines ~1830-1836) but not this check; owner-decisions-2026-12-10.md does not mention it; docs/ops has no runbook line.",
+      "The BUILT_DIGESTS input exists only as a gcloud command in the script's header comment (lines 11-16). Nothing writes the file, so record (deploy.yml images job) and evaluate (the script) meet only through a hand-made file.",
+      "Stage paper cannot be promoted until releaseStandingURL is set (traceability row remaining item 1, decision 33.46); the script skips unpromoted stages, so it proves dev only."
+     ],
+     "build_work": [
+      "Add a step to docs/blueprint/lanes/wave1210-release-step.md in the post-deploy list (after step 6, 9112): `kubectl -n qip get stages.kargo.akuity.io -o json > stages.json`, build built.txt with `gcloud artifacts docker images describe us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/<image>:<sha> --format='value(image_summary.digest)'` for qip-api, qip-fastbrain, qip-deepbrain, then `scripts/post-deploy/promoted-digest-equals-built.sh stages.json built.txt`; name it a person-run post-deploy check after the first dev promotion.",
+      "Better: add scripts/post-deploy/built-digests.sh (PROJECT, SHA) that emits the `<image> <digest>` lines for the three warehouse images, with a fake-gcloud test in promoted_digest.rs (`built_digests_script_emits_one_line_per_warehouse_image`), and have the verifier's header cite it.",
+      "Add promoted_digest.rs test `a_stage_promoted_an_image_outside_the_warehouse_set_exits_1` and a real-shape fixture whose `items` key is `Warehouse/qip-images` with freightHistory length 2 to pin that only [0] is read; mutate [0] to [1] and confirm failure.",
+      "Add acceptance test pinning that the warehouse subscriptions (kargo/base/warehouse.yaml) equal the images in the release-step built-digest list, so a fourth subscribed image cannot make the check fail with 'no build recorded'."
+     ],
+     "release_step_acts": [
+      "apply patch 9112 (decision 33.69)",
+      "dispatch negative-control once"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --locked --test promoted_digest --test negative_control --test release_step_patches"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Patches wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch and ...-provenance-notes-flag.patch both pass git apply --check on this tree; provenance-and-sbom is on the workflow sequence (release-step.md:719).",
+      "deploy.yml attach step (patch lines 376-464) runs attach.sh then verify-attached.sh on every matrix binary when TARGET_ENVIRONMENT == BUILD_ENVIRONMENT; matrix (deploy.yml:527-533) is qip-api, fastbrain, deepbrain, edge-node, portal, with fabricd added by the earlier B23 sequence patch.",
+      "modules/binaryauthorization/main.tf:206-226 binds attacher and viewer on all three notes (provenance, sbom, scan) when provenance_notes_exist; occurrences.create/list/get project grant present; scripts/create-provenance-notes.sh and infrastructure/provenance/notes/*.json exist; docs/ops/provenance-notes.md documents the person step.",
+      "Post-deploy check is named: wave1210-release-step.md:1795-1830 lists notes creation, flag patch, infra up, patch + dev deploy, then verify-attached.sh per digest and the gcloud --show-sbom-references close. It runs on committed config (dev is the build environment, flag set true by the patch).",
+      "container_analysis_schema/mod.rs reads type (80, 282), format (281, 291-292) and enum (285); SCHEMA_SHA256 pinned (34, 59); provenance_notes.rs:327 has schema_checker_refuses_a_value_of_the_wrong_type_or_enum and :368-377 the hash pin; deploy_provenance.rs uses Schema::load."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "person runs scripts/create-provenance-notes.sh <dev project> (3 notes)",
+      "apply 10088-provenance-notes-flag patch (dev provenance_notes_exist = true)",
+      "infra.yml up with plan shown, applied by a person",
+      "apply 10088-provenance-and-sbom patch and run deploy.yml on dev",
+      "person runs .github/provenance/verify-attached.sh per pushed digest and the gcloud --show-sbom-references close"
+     ],
+     "note": "Caveat not blocking: vendor.yml pushes (incl. the CI-built argocd-patched image, :472) get a Binary Authorization attestation but no SLSA/SBOM occurrence; the row text says attested, which they are. B28 ledgerd matrix patch does not apply to this tree (deploy.yml:488 conflict) and is off the sequence; ledgerd is not in the matrix today, so it pushes nothing to attest."
+    }
+   ]
+  },
+  "tests:B131-r101": {
+   "tree": "b75d3b971",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/container_analysis_schema/mod.rs:22-31,145-186: Schema::check/leaf_problem read type, format (byte, int64/uint64) and enum; SCHEMA_SHA256 pinned and Schema::load asserts it plus >100 schemas as premise",
+      "sha256sum of docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json = 253b4db2...dc849, equals SCHEMA_SHA256 (checked here)",
+      "provenance_notes.rs:327-370 schema_checker_refuses_a_value_of_the_wrong_type_or_enum asserts a good Occurrence is admitted first, then 5 wrong-type/enum/base64 cases; :373 digest-pin test; :280 note files vs schema with revision premise",
+      "wave1204-B131.json round_2026_12_19g.orchestrator_addendum_r97 'R12-CICD-10088 (tests lens)': 8 recorded mutations (enum/base64/named-object arms disabled, notes kind comparison deleted, schema byte changed, attach.sh bodies mistyped), each failed the named test and was restored; deploy_provenance 34 passed with the 10088 patch stacked",
+      "wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch: adds deploy_provenance.rs tests (step cannot be dropped; attach idempotent with POST body through undeclared(); verify-attached fails on absent/wrong-digest/tag; verify_attached_reads_a_recorded_occurrence_list built from Schema::build with premise; every_jq_path_the_scripts_read_resolves_in_the_recorded_schema with premise needles and bad-path negatives); git apply --check of the patch on this tree is clean",
+      "verify-attached.sh (patch :293-376) is read-only, needs only gcloud token + curl to Container Analysis, and deploy.yml runs it after attach, so it can run on the committed dev deployment"
+     ],
+     "build_work": [],
+     "note": "Residual, not blocking: the jq-path scan in every_jq_path_the_scripts_read_resolves_in_the_recorded_schema only reads the first single-quoted string after 'jq ' and only paths led by one of ' (;|,{', so double-quoted programs, paths after ':' '[' or at column 0, and '$s.' paths on the decoded DSSE payload are unscanned. The verify fixtures and attach POST-body undeclared() still catch a misspelt field on those, so coverage holds. Optional hardening: add '[:=!' and newline to the lead set. Mutation for adjacent behaviour (leaf_problem int32 range, null on Named) not recorded but not required by the row.",
+     "release_step_acts": [
+      "create the three notes with scripts/create-provenance-notes.sh (person)",
+      "apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch",
+      "infra.yml up with plan shown",
+      "apply wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, run deploy.yml on dev",
+      "run verify-attached.sh per digest and gcloud artifacts docker images describe --show-sbom-references"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test provenance_notes --no-fail-fast",
+      "cargo test -p qip-acceptance --test deploy_provenance --no-fail-fast (after applying the 10088 provenance-and-sbom patch to a scratch tree)",
+      "cargo test -p qip-acceptance --test release_step_patches --no-fail-fast the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order",
+      "cargo test -p qip-acceptance --test infrastructure --no-fail-fast R12_CICD_10088"
+     ]
+    }
+   ]
+  },
+  "callers:B131-r102": {
+   "tree": "ce3a06305",
+   "note": "Lane B131b's rounds 7 and 8 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "note": "Refuse-runner step would break test/stage deploys and dev reruns once the flip patch lands; ceiling figure is unstated. The VPC-traversal gap is not a release act: the switch-on patch does not exist and the row does not need it.",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch:14-24: refusal step condition is `steps.identity.outputs.private_pool == 'true' && steps.build.outputs.where != 'pool'` with no guard on whether the build step ran",
+      "deploy.yml:874-875: `build` step runs only when `steps.existing.outputs.digest == ''` and TARGET_ENVIRONMENT == BUILD_ENVIRONMENT; the promotion step (deploy.yml:~792) runs when TARGET != BUILD. A skipped step has empty outputs, so `where != 'pool'` is true and the refusal exits 1",
+      "deploy.yml:663-726: private_pool is read from the BUILD environment's (dev) tfvars for every target. After the flip patch (dev cloud_build_private_pool_enabled = true), every deploy to test/stage and every dev rerun of an already-built commit fails. The patch's test build_pool_runner_refusal only pins the condition text and cannot see this",
+      "All four 10045 patches pass apply --check, and the whole workflow-sequence list applies in order on a scratch index with no errors",
+      "ADR draft wave1204-B131-adr-private-build-pool.md exists, but its ceiling is unstated. docs/blueprint/deploy-brief-2026-11-29.md has no 33.147 build-pool line (grep finds none), and release-step.md:1857 (step 8.1) waits on that figure. Stating it is an owner act other than deploying",
+      "The unshown VPC traversal concerns only the private-egress switch, which is off everywhere. release-step.md step 8.7 calls turning it on 'a later reviewed patch', and no such file exists under docs/blueprint/lanes/. The row's inspection (pool exists, deploy.yml submits to it, runner build fails) does not need it, so it is unbuilt scope and not a release act. The row must either say so or the patch must be built"
+     ],
+     "build_work": [
+      "Fix the refuse-runner patch: in `refuse a runner build while the private pool is required`, add `steps.build.outcome != 'skipped'` (or `steps.existing.outputs.digest == '' && env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT`) to the `if:`. Regenerate wave1204-B131-R12-CICD-10045-refuse-runner-build.patch and re-run git apply --check in sequence order",
+      "In build_pool_runner_refusal.rs add `a_promotion_to_a_later_environment_and_a_rerun_with_an_existing_digest_are_not_refused`: the step's if-expression must be false when the build step is skipped. Mutation-verify by restoring the old condition; also mutate the TARGET != BUILD arm and the existing.digest arm separately",
+      "State the pool's monthly ceiling: add the 33.147 line with a cited figure to docs/blueprint/deploy-brief-2026-11-29.md, replacing the unstated ceiling in the ADR draft, so step 8.1 is only 'number and accept' (33.287)",
+      "Either write the protected patch that sets cloud_build_private_pool_private_egress in dev tfvars, with a post-deploy check that can run (a pool build whose log shows crates.io fetched through the allow rule), or record in the row and the ADR draft that private egress is out of this row's scope"
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "UPHELD",
+     "note": "The r101 refutation concerned agent-sandbox.yml taking a manifest from anywhere. The sandbox patch closes it, and the locked scan covers the one directory it admits.",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch and ...-9098-sandbox-manifest-path.patch both pass git apply --check. Both sit on the workflow-sequence list (release-step.md:703-704) and the whole 27-patch sequence applies in order on a scratch index. Release-step item 10 (release-step.md:1892) names the sandbox patch",
+      "Sandbox patch: step `the inputs are the shapes they claim` (agent-sandbox.yml:85, the first step of job `plan`, which `accept` needs) admits only `scripts/lanes/<name>.json` and refuses a subdirectory. Every later use of MANIFEST (agent-sandbox.yml:104,135,148,175) takes the same inputs.manifest",
+      "Patched tree (checked in a scratch index): scripts/lanes holds only round-3.json, fixtures/round-wave1031.json and generate-round.mjs, and none has a cargo command without --locked. The locked patch scans every json and mjs file under scripts/lanes recursively and fails on a manifest that is not JSON or has no acceptance array (patch lines ~783-960)",
+      "Tests agent_sandbox_manifest.rs: agent_sandbox_refuses_a_manifest_outside_scripts_lanes runs the step's own script against one admitted and seven refused paths. every_lane_manifest_in_the_repository_lives_under_scripts_lanes has a premise assert (manifests >= 1). pipeline_scripts has every_lane_acceptance_command_passes_locked and a_lane_manifest_acceptance_command_without_locked_is_found"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (33.60, workflow sequence position 4)",
+      "apply wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch (release-step item 10, right after it)",
+      "run ci"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test agent_sandbox_manifest --test pipeline_scripts --test prod_guard --no-fail-fast (after applying both patches)"
+     ]
+    },
+    {
+     "id": "R12-CICD-9112",
+     "verdict": "UPHELD",
+     "note": "Both halves of the acceptance have a committed arm. The synthetic-id negative control runs from the patch. The digest comparison runs from scripts already in the tree and is named in release-step item 11.",
+     "evidence": [
+      "scripts/post-deploy/built-digests.sh and promoted-digest-equals-built.sh are in the tree. built-digests reads repoURL lines from infrastructure/gitops/kargo/base/warehouse.yaml (three images, tag ^[0-9a-f]{40}$, the same registry and tag deploy.yml pushes). The verifier reads .status.freightHistory[0].items[].images[] on the Stages in namespace qip (stages.yaml: dev/test/... in qip)",
+      "backend/crates/tests/qip-acceptance/tests/promoted_digest.rs has 6 tests, including built_digests_script_emits_one_line_per_warehouse_image, a_stage_promoted_an_image_outside_the_warehouse_set_exits_1, the_verifier_reads_the_current_freight_of_a_two_deep_history_and_not_the_older_one and the_warehouse_subscriptions_equal_the_images_its_criteria_compare_and_deploy_builds. The script takes its input from deploy.yml's own tag SHA, so the input exists on committed config",
+      "wave1204-B131-R12-CICD-9112-negative-control.patch passes git apply --check and applies in sequence. Its negative_control tests cover the r99 gaps: the_second_build_step_takes_first_from_the_built_tag_and_second_from_the_rebuild_tag and the_refusal_step_ends_green_only_after_the_status_and_both_ids_are_checked_and_records_the_refusal",
+      "release-step.md:1831-1840 (item 6) and :1897-1908 (item 11) name the dispatch of negative-control and the person-run post-deploy commands, each with its inputs. The check runs after dev's first Kargo promotion, which is itself the listed release acts 8.4-8.6 (up, deploy dispatch, control-plane resume)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9112-negative-control.patch (33.69, last on the workflow sequence before the 10045 refusal patch)",
+      "dispatch negative-control and see its first step go green",
+      "after the first dev deploy and Kargo promotion: scripts/post-deploy/built-digests.sh <dev project> <sha> > built.txt, then kubectl get stages.kargo.akuity.io -n qip -o json > stages.json, then scripts/post-deploy/promoted-digest-equals-built.sh stages.json built.txt"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test promoted_digest --test negative_control --test post_deploy_scripts --no-fail-fast"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r102": {
+   "tree": "ce3a06305",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch: new tests agent_sandbox_manifest.rs agent_sandbox_refuses_a_manifest_outside_scripts_lanes (asserts premise: scripts/lanes/round-3.json exits 0, then 7 refused shapes exit 1: other dir, other scripts dir, subdir fixture, .mjs, bare name, absolute, ..) and every_lane_manifest_in_the_repository_lives_under_scripts_lanes (asserts manifests>=1 premise)",
+      "Patch runs the real step body of agent-sandbox.yml under bash, so a workflow edit is what fails, not a copy; git apply --check clean on tree (ran)",
+      "Recorded mutations wave1204-B131.json round8_r101 and round_2026_12_19g: case pattern deleted, widened to */*.json, subdirectory refusal dropped, manifest copied to docs/lanes/x.json: each failed; restored",
+      "Locked-scan side (the reason scripts/lanes is the one dir): locked-everywhere patch has a_lane_manifest_acceptance_command_without_locked_is_found plus 13 mutation rounds r77/r84/r90/r97 recorded in wave1130-classification.json",
+      "Consumers of the manifest input are agent-sandbox.yml:104-188 only; the guard is in the first input step, so a refused path never reaches validate/accept",
+      "Minor gap, not blocking: the .. refusal in the older case is not independently mutation-tested because scripts/lanes/*/* also refuses it; the second test walks only 6 roots (not frontend/ or vendor/), but dispatch refusal covers those"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "git -C <tree> apply --check docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch && same for ...-9098-sandbox-manifest-path.patch (stacked, then apply both)",
+      "cargo test -p qip-acceptance --test agent_sandbox_manifest (after applying the sandbox patch)",
+      "cargo test -p qip-acceptance --test pipeline_scripts (after applying the locked-everywhere patch)",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (33.60), then a ci run",
+      "apply wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch right after it"
+     ]
+    },
+    {
+     "id": "R12-CICD-9112",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/promoted_digest.rs (in tree): 6 tests; each asserts premise first (4 compared, warehouse names >=3 images, subscribed.len()>=3); covers differing digest exit 1 naming stage+both digests, unbuilt image, empty promotion, no digest, malformed input exit 2, freightHistory[0] vs [1], warehouse set == imageFrom criteria == deploy.yml matrix",
+      "built-digests.sh exists (scripts/post-deploy/built-digests.sh) and reads warehouse.yaml repoURLs; fake-gcloud test checks one line per image, missing image exit 1, bad project/sha exit 2; verifier input shape matches Kargo CRD freightHistory (install.yaml:5099); kubectl -n qip matches project.yaml name qip",
+      "Patch wave1204-B131-R12-CICD-9112-negative-control.patch applies clean (ran); negative_control.rs has 7 tests incl. the r99 asks: the_second_build_step_takes_first_from_the_built_tag_and_second_from_the_rebuild_tag and the_refusal_step_ends_green_only_after_the_status_and_both_ids_are_checked_and_records_the_refusal; deploy.yml:1003-1004 tags match what the test pins",
+      "Recorded mutations (wave1204-B131.json:537-538 and round_2026_12_19g): == for !=, shape check off, empty label off, mismatch exits 0, refusal drops 2nd id, inline compare back in deploy.yml, push:/id-token/environment added, second=$first, rebuild tag renamed, status check/id check/summary line dropped, plus 7 mutations on promoted_digest (e.g. [0]->[1]); each failed, restored",
+      "Post-deploy check (negative-control dispatch; item 11 compare) runs on committed code and committed Kargo config; not run against a real cluster, so the verifier's real-cluster output is a release-step observation, not a missing test",
+      "Minor: no test ties deploy.yml's registry prefix to the warehouse repoURL project/path; writer reads the warehouse so drift fails loudly at the registry lookup, not silently"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "git -C <tree> apply --check docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch, then apply it",
+      "cargo test -p qip-acceptance --test promoted_digest",
+      "cargo test -p qip-acceptance --test negative_control (after applying the 9112 patch)",
+      "cargo test -p qip-acceptance --test infrastructure --test release_step_patches (after the patch; infrastructure.rs pin changes with it)"
+     ],
+     "release_step_acts": [
+      "apply wave1204-B131-R12-CICD-9112-negative-control.patch (last on workflow sequence, 33.69), then dispatch negative-control once and read the refusal step green",
+      "person-run item 11: built-digests.sh then promoted-digest-equals-built.sh after first dev promotion"
+     ]
+    }
+   ]
   }
  }
 }

@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 614,
-  "DEPLOY-READY": 48,
+  "BUILD": 611,
+  "DEPLOY-READY": 51,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "round 6 (r99): refuse-runner-build patch on the workflow sequence after 9112; build_pool_runner_refusal; ADR draft cites 33.147",
-   "waits_on": "lane B131b",
+   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "the two remote repositories and the build reading through them (decision 33.466)",
@@ -1152,7 +1152,19 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B131 (ae3b379)"
+   "reclassified": "2026-12-19, wave 1204 lane B131 (ae3b379)",
+   "reader_2026_12_19_r102": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "ce3a06305",
+    "build_work": [
+     "Fix the refuse-runner patch: in `refuse a runner build while the private pool is required`, add `steps.build.outcome != 'skipped'` (or `steps.existing.outputs.digest == '' && env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT`) to the `if:`. Regenerate wave1204-B131-R12-CICD-10045-refuse-runner-build.patch and re-run git apply --check in sequence order",
+     "In build_pool_runner_refusal.rs add `a_promotion_to_a_later_environment_and_a_rerun_with_an_existing_digest_are_not_refused`: the step's if-expression must be false when the build step is skipped. Mutation-verify by restoring the old condition; also mutate the TARGET != BUILD arm and the existing.digest arm separately",
+     "State the pool's monthly ceiling: add the 33.147 line with a cited figure to docs/blueprint/deploy-brief-2026-11-29.md, replacing the unstated ceiling in the ADR draft, so step 8.1 is only 'number and accept' (33.287)",
+     "Either write the protected patch that sets cloud_build_private_pool_private_egress in dev tfvars, with a post-deploy check that can run (a pool build whose log shows crates.io fetched through the allow rule), or record in the row and the ADR draft that private egress is out of this row's scope"
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CICD-10046",
@@ -1182,12 +1194,12 @@
   },
   {
    "id": "R12-CICD-10088",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.41), 2026-12-10: A deploy run showing every digest attested; held for the owner's deploy.",
-   "work": "A deploy run showing every digest attested; held for the owner's deploy.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B131b's round 6, callers and tests lenses both upheld). Gates: both R12-CICD-10088 patches pass git apply --check on the integration tree (b424473fa), and the committed v1 schema's sha256 prefix 253b4db24769 matches its pin.",
+   "work": "create the three notes with scripts/create-provenance-notes.sh (person); apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch; infra.yml up with plan shown; apply wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, run deploy.yml on dev; run verify-attached.sh per digest and gcloud artifacts docker images describe --show-sbom-references",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r97 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
+   "waits_on": "deployment: create the three notes with scripts/create-provenance-notes.sh (person); apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch; infra.yml up with plan shown; apply wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, run deploy.yml on dev; run verify-attached.sh per digest and gcloud artifacts docker images describe --show-sbom-references",
+   "reclassified": "2026-12-19, reader pass on lane B131b's round 6 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -1250,6 +1262,11 @@
      "Add a test that the committed discovery copy was not hand-edited. Pin its sha256 in the test, or record a fetch command and digest in the schema file's `note`, so 'nothing typed by hand' is checkable from the tree."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r101": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "b75d3b971"
    }
   },
   {
@@ -1815,12 +1832,12 @@
   },
   {
    "id": "R12-CICD-9098",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.60), 2026-12-10: Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
-   "work": "Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B131b's rounds 7 and 8, callers and tests lenses both upheld). Gates: both lenses read tree ce3a06305, which carries lane B131b's round 8 (1d1a466).",
+   "work": "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (33.60), then a ci run; apply wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch right after it",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r97 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
+   "waits_on": "deployment: apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (33.60), then a ci run; apply wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch right after it",
+   "reclassified": "2026-12-19, reader pass on lane B131b's rounds 7 and 8 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -1886,6 +1903,25 @@
      "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch (and l6-cicd-9083-lane-manifest.patch if its strings change), re-run git apply --check in sequence order."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r101": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b75d3b971",
+    "build_work": [
+     "Write a new protected patch under docs/blueprint/lanes/ editing .github/workflows/agent-sandbox.yml: in step 'the inputs are the shapes they claim' (line ~93) refuse any MANIFEST not matching `scripts/lanes/*.json`; change the input description example from docs/lanes/round-2.json to scripts/lanes/round-N.json.",
+     "Add the patch to the workflow-sequence list in docs/blueprint/lanes/wave1210-release-step.md (after the 9098 patch) and confirm it applies in order.",
+     "Add test in pipeline_scripts.rs (or agent_sandbox suite) `agent_sandbox_refuses_a_manifest_outside_scripts_lanes` that reads agent-sandbox.yml and asserts the case-guard pattern; mutate by deleting the pattern and by widening it to `*/*.json`, both must fail.",
+     "Add a test that every `*.json` under the repo with a top-level `lanes` array whose lanes have `acceptance` is under scripts/lanes/ (a second manifest elsewhere fails)."
+    ],
+    "release_step_acts": [
+     "apply patch 9098 (decision 33.60)"
+    ]
+   },
+   "reader_2026_12_19_r102": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "ce3a06305"
    }
   },
   {
@@ -2048,12 +2084,12 @@
   },
   {
    "id": "R12-CICD-9112",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.46, 33.69), 2026-12-10: Negative-control build dispatch and its acceptance test (protected patch); releaseStandingURL and credential set at release so the paper gate can pass.",
-   "work": "Negative-control build dispatch and its acceptance test (protected patch); releaseStandingURL and credential set at release so the paper gate can pass.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B131b's rounds 7 and 8, callers and tests lenses both upheld). Gates: both lenses read tree ce3a06305, which carries lane B131b's round 8 (1d1a466).",
+   "work": "apply wave1204-B131-R12-CICD-9112-negative-control.patch (last on workflow sequence, 33.69), then dispatch negative-control once and read the refusal step green; person-run item 11: built-digests.sh then promoted-digest-equals-built.sh after first dev promotion",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers",
+   "waits_on": "deployment: apply wave1204-B131-R12-CICD-9112-negative-control.patch (last on workflow sequence, 33.69), then dispatch negative-control once and read the refusal step green; person-run item 11: built-digests.sh then promoted-digest-equals-built.sh after first dev promotion",
+   "reclassified": "2026-12-19, reader pass on lane B131b's rounds 7 and 8 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r99": {
     "callers": "REFUTED",
@@ -2065,6 +2101,26 @@
      "Add a negative_control assertion that the workflow's refusal step output (status 1, both ids named) is the thing the job's pass condition reads, so that the 'refusal fired' record decision 33.69 asks for is pinned."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r101": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b75d3b971",
+    "build_work": [
+     "Add a step to docs/blueprint/lanes/wave1210-release-step.md in the post-deploy list (after step 6, 9112): `kubectl -n qip get stages.kargo.akuity.io -o json > stages.json`, build built.txt with `gcloud artifacts docker images describe us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/<image>:<sha> --format='value(image_summary.digest)'` for qip-api, qip-fastbrain, qip-deepbrain, then `scripts/post-deploy/promoted-digest-equals-built.sh stages.json built.txt`; name it a person-run post-deploy check after the first dev promotion.",
+     "Better: add scripts/post-deploy/built-digests.sh (PROJECT, SHA) that emits the `<image> <digest>` lines for the three warehouse images, with a fake-gcloud test in promoted_digest.rs (`built_digests_script_emits_one_line_per_warehouse_image`), and have the verifier's header cite it.",
+     "Add promoted_digest.rs test `a_stage_promoted_an_image_outside_the_warehouse_set_exits_1` and a real-shape fixture whose `items` key is `Warehouse/qip-images` with freightHistory length 2 to pin that only [0] is read; mutate [0] to [1] and confirm failure.",
+     "Add acceptance test pinning that the warehouse subscriptions (kargo/base/warehouse.yaml) equal the images in the release-step built-digest list, so a fourth subscribed image cannot make the check fail with 'no build recorded'."
+    ],
+    "release_step_acts": [
+     "apply patch 9112 (decision 33.69)",
+     "dispatch negative-control once"
+    ]
+   },
+   "reader_2026_12_19_r102": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "ce3a06305"
    }
   },
   {
