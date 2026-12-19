@@ -66,7 +66,7 @@
    "remaining": "",
    "waits_on": "",
    "release_step_acts": [
-    "apply the patch; POST main-integrity.json and main-review.json as repository admin (decisions 33.45, 33.61)"
+    "apply wave1204-B131-R12-CICD-9101-partition-contexts.patch; POST main-integrity.json and main-review.json as repository admin (decisions 33.45, 33.61)"
    ],
    "post_deploy_check": "rules.yml (read-only, daily and on ruleset push) fails unless every committed context is in force on main",
    "decisions_proposed": [
@@ -107,10 +107,10 @@
    "remaining": "",
    "waits_on": "",
    "release_step_acts": [
-    "apply the 10088 workflow patch in register order (after the B132 patch)",
-    "a person creates the notes qip-build-provenance (kind BUILD) and qip-build-sbom (kind SBOM_REFERENCE) in the build (dev) project BEFORE applying the flag patch",
-    "apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch (dev provenance_notes_exist = true), review the infra.yml plan, a person applies",
-    "owner deploy run"
+    "a person creates the notes qip-build-provenance (kind BUILD) and qip-build-sbom (kind SBOM_REFERENCE) in the build (dev) project, following docs/ops/provenance-notes.md",
+    "apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch (dev provenance_notes_exist = true)",
+    "infra.yml up, plan shown, a person applies",
+    "apply wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch (workflow sequence, last) and run deploy.yml on dev"
    ],
    "post_deploy_check": ".github/provenance/verify-attached.sh IMAGE@DIGEST PROJECT, read-only, per pushed digest",
    "decisions_proposed": [
@@ -175,8 +175,8 @@
    "remaining": "terraform test / plan with secondary_region = us-central1 not run (terraform absent); first infra.yml plan after the patch shows it",
    "waits_on": "",
    "release_step_acts": [
-    "accept the ADR (orchestrator numbers the draft; decisions 33.42, 33.47)",
-    "apply the tfvars patch",
+    "accept the ADR draft wave1204-B131-adr-secondary-registry-ceiling.md (orchestrator numbers it; decisions 33.42, 33.47)",
+    "apply wave1204-B131-R12-CICD-10046-dev-secondary-region.patch",
     "review the infra.yml plan, then a person applies and dispatches deploy"
    ],
    "post_deploy_check": "",
@@ -212,7 +212,7 @@
    "waits_on": "owner-dispatched vendor.yml run for vendor/argocd-patched v3.5.4-patched; resuming the control plane; the Secret and URL release acts; one real promotion",
    "release_step_acts": [
     "owner dispatches vendor.yml, then pins the printed digest in the dev overlay",
-    "apply the standing-url patch",
+    "apply wave1204-B131-R12-CICD-10118-standing-url.patch",
     "create the qip-release-standing token in Secret Manager and as the Kargo Secret, configure qip-api to accept it"
    ],
    "post_deploy_check": "",
