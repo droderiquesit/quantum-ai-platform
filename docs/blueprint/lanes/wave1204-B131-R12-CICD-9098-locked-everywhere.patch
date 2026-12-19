@@ -97,10 +97,10 @@ index 2be620d74..eae91ee53 100644
      if !runs_the_matrix {
          return None;
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index a4619570a..4cf94aa9b 100644
+index b0acd10ce..a070b619a 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-@@ -7110,8 +7110,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
+@@ -7181,8 +7181,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
      let workflow = read(".github/workflows/ci.yml");
      for gate in [
          "cargo fmt --all --check",
@@ -112,7 +112,7 @@ index a4619570a..4cf94aa9b 100644
          "check-dependencies.sh",
          "cargo audit",
 diff --git a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
-index 89d8513f0..70433948c 100644
+index 89d8513f0..d3c8f2af3 100644
 --- a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 @@ -354,11 +354,11 @@ fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
@@ -138,7 +138,7 @@ index 89d8513f0..70433948c 100644
          }),
          "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
      );
-@@ -638,9 +638,405 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
+@@ -638,9 +638,543 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
      assert!(
          lines.iter().any(|line| {
              line.starts_with(
@@ -232,50 +232,118 @@ index 89d8513f0..70433948c 100644
 +                .split_whitespace()
 +                .map(|token| token.trim_matches(|c| c == '"' || c == '\''))
 +                .collect();
-+            let Some(start) = tokens.iter().position(|token| *token == "cargo") else {
-+                continue;
-+            };
-+            let mut rest = tokens[start + 1..].iter().copied().peekable();
-+            // Everything cargo accepts before the subcommand: a toolchain
-+            // override (`+nightly`), global flags (`-q`, `--offline`,
-+            // `--locked`), and the global options that take the next token as
-+            // their value. `--locked` given here locks the whole invocation.
-+            let mut leading_locked = false;
-+            while let Some(token) = rest.peek().copied() {
-+                if token.starts_with('+') || token.starts_with('-') {
-+                    rest.next();
-+                    leading_locked |= token == "--locked";
-+                    if matches!(token, "--config" | "-Z" | "-C" | "--color") {
++            // Every cargo in the segment is its own invocation, up to the next
++            // one: `time cargo build --locked cargo test` runs two. A cargo
++            // is matched by file name, so `$HOME/.cargo/bin/cargo`, `./cargo`
++            // and `/usr/local/bin/cargo` are read as cargo, and a wrapper
++            // (`xargs`, `env X=1`, `rustup run stable`) in front changes
++            // nothing about what follows it.
++            let cargo_at: Vec<usize> = tokens
++                .iter()
++                .enumerate()
++                .filter(|(_, token)| is_cargo_token(token))
++                .map(|(at, _)| at)
++                .collect();
++            for (nth, &start) in cargo_at.iter().enumerate() {
++                let end = cargo_at.get(nth + 1).copied().unwrap_or(tokens.len());
++                let mut rest = tokens[start + 1..end].iter().copied().peekable();
++                // Everything cargo accepts before the subcommand: a toolchain
++                // override (`+nightly`), global flags (`-q`, `--offline`,
++                // `--locked`), and the global options that take the next token as
++                // their value. `--locked` given here locks the whole invocation.
++                let mut leading_locked = false;
++                while let Some(token) = rest.peek().copied() {
++                    if token.starts_with('+') || token.starts_with('-') {
 +                        rest.next();
++                        leading_locked |= token == "--locked";
++                        if matches!(token, "--config" | "-Z" | "-C" | "--color") {
++                            rest.next();
++                        }
++                    } else {
++                        break;
 +                    }
-+                } else {
-+                    break;
 +                }
-+            }
-+            let Some(subcommand) = rest.next() else {
-+                continue;
-+            };
-+            if subcommand == "update" {
-+                // `cargo update` exists to rewrite the lockfile and takes no
-+                // meaningful `--locked`: any use in CI is a deliberate
-+                // re-resolve, which is refused outright.
-+                unlocked.push(segment.trim().to_string());
-+                continue;
-+            }
-+            if !RESOLVING_SUBCOMMANDS.contains(&subcommand) {
-+                continue;
-+            }
-+            let before_separator: Vec<&str> = rest.take_while(|token| *token != "--").collect();
-+            // `cargo nextest --version` resolves nothing; only `run` does.
-+            if subcommand == "nextest" && before_separator.first() != Some(&"run") {
-+                continue;
-+            }
-+            if !leading_locked && !before_separator.contains(&"--locked") {
-+                unlocked.push(segment.trim().to_string());
++                let Some(subcommand) = rest.next() else {
++                    continue;
++                };
++                if subcommand == "update" {
++                    // `cargo update` exists to rewrite the lockfile and takes no
++                    // meaningful `--locked`: any use in CI is a deliberate
++                    // re-resolve, which is refused outright.
++                    unlocked.push(segment.trim().to_string());
++                    continue;
++                }
++                if !RESOLVING_SUBCOMMANDS.contains(&subcommand) {
++                    continue;
++                }
++                let before_separator: Vec<&str> = rest.take_while(|token| *token != "--").collect();
++                // `cargo nextest --version` resolves nothing; only `run` does.
++                if subcommand == "nextest" && before_separator.first() != Some(&"run") {
++                    continue;
++                }
++                if !leading_locked && !before_separator.contains(&"--locked") {
++                    unlocked.push(segment.trim().to_string());
++                }
 +            }
 +        }
 +    }
 +    unlocked
++}
++
++/// Whether a token is a cargo executable: `cargo`, `cargo.exe`, or a path
++/// whose file name is one. Not an option that merely ends in such a path.
++fn is_cargo_token(token: &str) -> bool {
++    if token.starts_with('-') {
++        return false;
++    }
++    let name = token.rsplit(['/', '\\']).next().unwrap_or(token);
++    name == "cargo" || name == "cargo.exe"
++}
++
++/// Every shell script reachable from `roots`: named in a root's text, named in
++/// a script that is, and so on to a fixpoint. A name is resolved as written,
++/// without a leading `./` or `/`, under `scripts/`, and beside the file that
++/// names it (`"$(dirname "$0")/b.sh"` is `b.sh` beside `a.sh`). `read_file`
++/// answers `None` for a path that is not a file, which is how a word that only
++/// looks like a script is ignored.
++fn reachable_scripts(roots: &[String], read_file: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
++    let mut seen: Vec<String> = Vec::new();
++    let mut queue: Vec<String> = roots.to_vec();
++    while let Some(file) = queue.pop() {
++        let Some(text) = read_file(&file) else {
++            continue;
++        };
++        let directory = file.rsplit_once('/').map_or("", |(directory, _)| directory);
++        for word in text.split(|c: char| !(c.is_ascii_alphanumeric() || "/._-".contains(c))) {
++            if !word.ends_with(".sh") {
++                continue;
++            }
++            let base = word.rsplit('/').next().unwrap_or(word);
++            let candidates = [
++                word.to_string(),
++                word.trim_start_matches("./").to_string(),
++                word.trim_start_matches('/').to_string(),
++                format!(
++                    "{directory}/{}",
++                    word.trim_start_matches("./").trim_start_matches('/')
++                ),
++                format!("scripts/{base}"),
++                format!("{directory}/{base}"),
++            ];
++            for candidate in candidates {
++                if !seen.contains(&candidate)
++                    && !roots.contains(&candidate)
++                    && read_file(&candidate).is_some()
++                {
++                    seen.push(candidate.clone());
++                    queue.push(candidate);
++                    break;
++                }
++            }
++        }
++    }
++    seen.sort();
++    seen
 +}
 +
 +/// GitHub runs a workflow from either extension, so the scan reads both. A
@@ -316,19 +384,16 @@ index 89d8513f0..70433948c 100644
 +            }
 +        }
 +    }
-+    // The scripts the workflows run are CI too.
-+    let mut scripts: Vec<String> = Vec::new();
-+    for file in &files {
-+        for word in read(file).split(|c: char| !(c.is_ascii_alphanumeric() || "/._-".contains(c))) {
-+            if word.starts_with("scripts/")
-+                && word.ends_with(".sh")
-+                && !scripts.iter().any(|known| known == word)
-+                && repo_root().join(word).is_file()
-+            {
-+                scripts.push(word.to_string());
-+            }
++    // The scripts the workflows run are CI too, and so are the scripts those
++    // run, to a fixpoint.
++    let scripts = reachable_scripts(&files, &|path: &str| {
++        let full = repo_root().join(path);
++        if full.is_file() {
++            std::fs::read_to_string(full).ok()
++        } else {
++            None
 +        }
-+    }
++    });
 +    assert!(
 +        scripts
 +            .iter()
@@ -374,7 +439,8 @@ index 89d8513f0..70433948c 100644
 +///
 +/// Mutation: make the scan ignore tokens after `&&` (drop the `&&` replace) or
 +/// stop joining `\` continuations; skip the `+toolchain` / option tokens;
-+/// stop stripping quotes. The matching case below fails each.
++/// stop stripping quotes; match `cargo` by equality instead of file name; read
++/// only the first cargo of a segment. The matching case below fails each.
 +#[test]
 +fn the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms() {
 +    let found = |text: &str| unlocked_cargo_invocations(text).len();
@@ -510,6 +576,38 @@ index 89d8513f0..70433948c 100644
 +            "`cargo {command}` resolves and is read as doing so"
 +        );
 +    }
++    for line in [
++        "$HOME/.cargo/bin/cargo build",
++        "~/.cargo/bin/cargo test",
++        "./cargo test",
++        "/usr/local/bin/cargo build",
++        "cargo.exe build",
++        "xargs cargo build",
++        "env X=1 cargo build",
++        "rustup run stable cargo build",
++        "time cargo build --locked cargo test",
++    ] {
++        assert_eq!(
++            found(&format!("      - run: {line}")),
++            1,
++            "`{line}` runs an unlocked cargo and is read as one"
++        );
++    }
++    for line in [
++        "/usr/bin/cargo build --locked",
++        "$HOME/.cargo/bin/cargo test --locked",
++        "env X=1 cargo build --locked",
++        "rustup run stable cargo build --locked",
++        "time cargo build --locked cargo test --locked",
++        "cargo build --locked --target-dir=/tmp/cargo",
++        "cargo build --locked --config=/etc/cargo test",
++    ] {
++        assert_eq!(
++            found(&format!("      - run: {line}")),
++            0,
++            "`{line}` is locked and is read as unlocked"
++        );
++    }
 +    assert_eq!(found("      - run: cargo metadata"), 1, "metadata resolves");
 +    assert_eq!(
 +        found("      - run: cargo fetch --locked"),
@@ -544,6 +642,46 @@ index 89d8513f0..70433948c 100644
 +    assert!(!is_workflow_file(Path::new(".github/workflows/README.md")));
 +    assert!(!is_workflow_file(Path::new(".github/workflows/notes.txt")));
 +    assert!(!is_workflow_file(Path::new(".github/workflows/ci.yml.bak")));
++}
++
++/// A script that a script calls is CI too: `a.sh` calls `b.sh`, and `b.sh`
++/// holds the unlocked build. The fixture is in memory, so the reachability is
++/// tested and not the tree's present scripts.
++///
++/// Mutation: stop following names found in scripts (read only the roots' text);
++/// drop the beside-the-caller candidate (the `$(dirname "$0")/b.sh` case fails).
++#[test]
++fn a_script_called_from_a_scanned_script_is_scanned_to_a_fixpoint() {
++    let files: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::from([
++        (".github/workflows/x.yml", "      - run: scripts/a.sh"),
++        (
++            "scripts/a.sh",
++            "set -e\nbash \"$(dirname \"$0\")/lib/b.sh\"\n",
++        ),
++        ("scripts/lib/b.sh", "source ./c.sh\ncargo build --release\n"),
++        ("scripts/lib/c.sh", "echo ok\n"),
++        ("scripts/unrelated.sh", "cargo build\n"),
++    ]);
++    let read_file = |path: &str| files.get(path).map(|text| (*text).to_string());
++    let reached = reachable_scripts(&[".github/workflows/x.yml".to_string()], &read_file);
++    assert_eq!(
++        reached,
++        vec![
++            "scripts/a.sh".to_string(),
++            "scripts/lib/b.sh".to_string(),
++            "scripts/lib/c.sh".to_string()
++        ],
++        "reachability does not follow a script's own calls, or follows a script nobody calls"
++    );
++    let offenders: Vec<&String> = reached
++        .iter()
++        .filter(|path| !unlocked_cargo_invocations(&read_file(path).unwrap_or_default()).is_empty())
++        .collect();
++    assert_eq!(
++        offenders,
++        vec![&"scripts/lib/b.sh".to_string()],
++        "the unlocked build two scripts down was not found"
++    );
 +}
 diff --git a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
 index 678bf29f1..ee5e608a6 100644
