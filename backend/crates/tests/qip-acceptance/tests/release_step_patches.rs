@@ -66,6 +66,12 @@ const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-1005
 /// outside those sequences.
 fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
     match name {
+        // Decision 33.469: private egress is stated in dev after the pool is
+        // flipped on, and the flip follows the switch's declaration.
+        "wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch" => Some(&[
+            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
+            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+        ]),
         "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
