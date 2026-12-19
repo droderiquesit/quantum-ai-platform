@@ -64,7 +64,7 @@ false, so nothing is billed until an owner's tfvars set it.
 
 1. `modules/network`: the scout VPC, deny-all ingress, private Google APIs zone,
    baseline firewall policy association; all on `scout_vpc_enabled`
-   (default false); tftest `scout-vpc.tftest.hcl`.
+   (default false); the scout runs at the end of `three-networks.tftest.hcl`.
 2. `modules/trust-zones`: `scout_network_id`, and one Cloud Router per network
    (scout and shared) so the scout's NAT is on its own network; tests in
    `three-networks.tftest.hcl`.

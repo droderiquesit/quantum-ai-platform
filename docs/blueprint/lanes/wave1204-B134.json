@@ -309,5 +309,203 @@
   "Terraform 1.9.8 was downloaded to target/tf (sha256 checked against HashiCorp's SHA256SUMS); not committed.",
   "No protected path and no apps/*/src changed; no patch files needed.",
   "Not run: nothing applied; foundation apply is owner-only."
- ]
+ ],
+ "round2": {
+  "base": "4db3571a0 (round 1) merged with origin/claude/wave1204-integration-1796940926 at d425467",
+  "rows": [
+   {
+    "id": "R12-SEC-9131",
+    "claim": "DEPLOY-READY",
+    "reason": "The four reader items are closed: the comparison now reads the foundation's own variable by name and refuses a range in one list only (decision 33.390); the foundation exports firewall_policy_id/short_name; wave1210-release-step.md records order, a USD 5/month logging ceiling with its basis, and the exact post-deploy check.",
+    "code": [
+     "backend/crates/tests/qip-acceptance/tests/egress.rs: variable_cidrs, foundation_egress_cidrs, egress_range_gaps",
+     "infrastructure/foundation/outputs.tf: firewall_policy_id, firewall_policy_short_name",
+     "docs/blueprint/lanes/wave1210-release-step.md: R12-SEC-9131 entry"
+    ],
+    "tests": [
+     "egress::a_range_recorded_in_both_lists_is_admitted_and_in_one_list_is_refused",
+     "egress::the_foundation_egress_floor_equals_the_platform_allowlist (now uses egress_range_gaps)",
+     "foundation.tftest.hcl: the_firewall_policy_is_exported_for_the_post_deploy_check_and_null_when_off, no_firewall_policy_exports_null_outputs"
+    ],
+    "mutations": [
+     {
+      "change": "parser key reverted to external_egress",
+      "failed": "'premise: the foundation list was read by its own name'",
+      "restored": true
+     },
+     {
+      "change": "foundation-only loop dropped",
+      "failed": "foundation_only.len() 0 != 1",
+      "restored": true
+     },
+     {
+      "change": "platform-only check dropped",
+      "failed": "platform_only.len() 0 != 1",
+      "restored": true
+     },
+     {
+      "change": "output short_name hard-coded / id not null when off",
+      "failed": "both new tftest runs",
+      "restored": true
+     }
+    ],
+    "release_step_acts": [
+     "Owner applies infrastructure/foundation via scripts/bootstrap-foundation.sh after reading the plan (needs compute.orgFirewallPolicyAdmin)."
+    ],
+    "post_deploy_check": "gcloud compute firewall-policies rules list --firewall-policy=$(terraform -chdir=infrastructure/foundation output -raw firewall_policy_id) --organization=$(terraform -chdir=infrastructure/foundation output -raw org_id): expects 1100 goto_next, 2100 and 2101 EGRESS deny with logging. Read-only; runs only against the applied folder.",
+    "remaining": "",
+    "waits_on": "Owner's apply of the foundation root. The USD 5 ceiling's price (USD 0.50/GiB over 50 GiB free) is from memory, not re-read: re-read before applying."
+   },
+   {
+    "id": "R12-RISK-4095",
+    "claim": "COMPLETE",
+    "reason": "Reader items closed; item 4 found that the Greeks findings are GROSS, not signed. Kept gross (the restrictive reading, never below netted) and pinned it; netting the short leg is a proposed decision, not done.",
+    "code": [
+     "backend/crates/libs/qip-risk/tests/market_risk_domain.rs: each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step; hair rows in the gap/basis test; doc list updated",
+     "backend/crates/runtime/qip-kernel/tests/market_exposure.rs: a_cycle_measures_the_gross_gamma_and_vega_of_a_held_option_and_a_short_one",
+     "backend/crates/runtime/qip-kernel/src/hedge.rs: the findings' detail text says 'summed over the gross notionals held so a short leg adds' (was 'signed')"
+    ],
+    "mutations": [
+     {
+      "change": "+0.05 on position-weight, leverage, volatility arms and *1.05 on the axis arm of LimitSet::evaluate",
+      "failed": "each_shipped_limit_admits_its_bound_exactly... (one run each)",
+      "restored": true
+     },
+     {
+      "change": "assess: figure > bound + 0.05",
+      "failed": "gap_and_basis... hair-under row",
+      "restored": true
+     },
+     {
+      "change": "MaxBookVega arm reads book.gamma, no equity",
+      "failed": "greeks_are_bounded_when_an_owner_states_a_bound...",
+      "restored": true
+     },
+     {
+      "change": "discover_risk feeds signed_position_notionals into book_convexity",
+      "failed": "gamma finding 599.1 is not the gross sum 2999.82",
+      "restored": true
+     },
+     {
+      "change": "vega finding without division by equity",
+      "failed": "vega finding 21604.32 is not gross vega / equity",
+      "restored": true
+     },
+     {
+      "change": "record_convexity returns None for an option",
+      "failed": "gamma finding None",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-risk --test market_risk_domain",
+      "result": "test result: ok. 8 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-kernel --test market_exposure",
+      "result": "test result: ok. 6 passed; 0 failed"
+     }
+    ],
+    "decisions_proposed": [
+     {
+      "decision": "Ruling needed: should the Greeks findings and MaxBookGamma/MaxBookVega net a short leg against a long one (signed notionals), or stay gross? Gross is built and restrictive; netting eases a control (a hedged book reads lower) and so needs an owner/orchestrator ruling. Until then: gross. The reader's request 'equal abs signed sum' was therefore not built; the test pins gross and its premise shows gross differs from netted.",
+      "derives_from": "principle 3 (fail closed); rules 10-product-direction 'does it make a guarantee weaker'"
+     }
+    ],
+    "remaining": "",
+    "waits_on": "The netting ruling, which does not block COMPLETE: the row's check (each exposure measured and limited or recorded, a test drives each) is met on the gross reading."
+   },
+   {
+    "id": "R12-SEC-9064",
+    "claim": "STILL-PARTIAL",
+    "reason": "Built per 33.391: the scout VPC (off by default), a router per network so the scout's NAT is on its own network, peering-absence checks, the root wiring as a tested protected patch, ADR cost section. Not applied or enabled anywhere; the ADR is still unnumbered and the Google API grant has no workload to bind.",
+    "code": [
+     "infrastructure/terraform/modules/network: scout_vpc, scout_vpc_deny_ingress, scout_googleapis zone and records, baseline_scout association; var scout_vpc_enabled (default false); outputs scout_vpc_id/name",
+     "infrastructure/terraform/modules/trust-zones/main.tf: egress_router_key(s), one router per network",
+     "infrastructure/terraform/main.tf: scout_network_id = module.network.scout_vpc_id",
+     "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch (root variable + network module input)",
+     "egress.rs: three scout checks; release_step_patches.rs: the patch test; infrastructure.rs: baseline-association test now covers count-gated networks"
+    ],
+    "tests": [
+     "network three-networks.tftest.hcl scout runs (28 pass)",
+     "trust-zones three-networks.tftest.hcl router runs (37 pass)",
+     "egress::the_scout_vpc_is_peered_tunnelled_routed_and_spoked_to_nothing, the_join_matcher_..., the_scout_vpc_and_each_of_its_controls_hang_on_one_default_off_flag",
+     "release_step_patches::the_scout_vpc_patch_declares_one_default_off_variable_and_wires_it_to_the_network_module"
+    ],
+    "mutations": [
+     {
+      "change": "scout VPC count=1; deny priority 1000; scout on shared router; NAT on shared router; same router name",
+      "failed": "each by its tftest run",
+      "restored": true
+     },
+     {
+      "change": "peering naming the scout added; matcher without peering; flag default true; deny ungated",
+      "failed": "each by its egress test",
+      "restored": true
+     },
+     {
+      "change": "patch variable default true; patch wiring line commented out",
+      "failed": "patch test (first version accepted the comment; tightened to a whole-line match and re-mutated)",
+      "restored": true
+     },
+     {
+      "change": "association retargeted / ungated",
+      "failed": "infrastructure::every_network_is_associated_with_a_network_firewall_policy",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "scratch copy of infrastructure/ with the patch applied: git apply --check, apply, terraform validate, terraform test",
+      "result": "Success! The configuration is valid.; Success! 173 passed, 0 failed."
+     },
+     {
+      "run": "infrastructure/terraform (unpatched tree) terraform validate / test",
+      "result": "Success! The configuration is valid.; Success! 173 passed, 0 failed."
+     }
+    ],
+    "release_step_acts": [
+     "Apply the protected patch; set scout_vpc_enabled = true in an environment's tfvars (protected) after reading the plan; ADR numbering by the orchestrator."
+    ],
+    "post_deploy_check": "gcloud compute networks peerings list --network=qip-<env>-scout prints nothing; the ingestion-discovery subnet's network ends in /networks/qip-<env>-scout (release-step entry). Applied project only.",
+    "remaining": "Number and accept the ADR; owner enables scout_vpc_enabled in an environment; the Google API grant for the scout identity (no workload yet).",
+    "waits_on": "Release step (patch, tfvars), orchestrator (ADR number)."
+   }
+  ],
+  "gates": [
+   {
+    "run": "cd backend && cargo fmt --all --check",
+    "result": "fmt exit 0"
+   },
+   {
+    "run": "cargo clippy --workspace --all-targets -- -D warnings",
+    "result": "Finished `dev` profile [unoptimized] target(s) in 3m 05s (no warnings)"
+   },
+   {
+    "run": "cargo test -p qip-risk --no-fail-fast",
+    "result": "11 binaries, 221 passed, 0 failed"
+   },
+   {
+    "run": "cargo test -p qip-kernel --test market_exposure",
+    "result": "test result: ok. 6 passed; 0 failed"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --no-fail-fast",
+    "result": "287 binaries: 2030 passed, 2 failed (infrastructure::every_network_is_associated_with_a_network_firewall_policy, terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission, both caused by the new scout VPC). Fixed; reruns: infrastructure 197 passed, terraform_plan 14 passed, egress 34 passed, release_step_patches 46 passed, all 0 failed. The full suite was not re-run after the fixes."
+   },
+   {
+    "run": "terraform 1.9.8 fmt -check -recursive infrastructure",
+    "result": "exit 0"
+   },
+   {
+    "run": "terraform validate / test: foundation, modules/network, modules/trust-zones, root (unpatched tree)",
+    "result": "valid in each; 32, 28, 37 and 173 passed, 0 failed"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh; ./scripts/check-secrets.sh",
+    "result": "dependency policy: 42 third-party package(s), all permitted; secret scan: nothing found"
+   }
+  ]
+ }
 }
