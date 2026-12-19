@@ -6,8 +6,12 @@
 //! provenance scripts write or read is checked against that copy and nothing
 //! typed by hand stands in for it:
 //!
-//! * `undeclared` lists every field of a JSON value the schema does not
-//!   declare for the named root;
+//! * `undeclared` lists every problem a JSON value has against the named
+//!   root: a field the schema does not declare, and a value whose JSON type,
+//!   `format` or `enum` is not the one the schema states for that property
+//!   (an object where a string belongs, an int64 as a number, bytes that are
+//!   not base64, a `kind` outside its enum). The name predates the second half;
+//!   it is kept so the callers read as they did;
 //! * `build` makes a value from the schema, setting only paths the schema
 //!   declares (a path it does not hold stops the test naming it);
 //! * `path_problem` checks a jq-style path (`.build.inTotoSlsaProvenanceV1…`)
@@ -20,6 +24,16 @@ use serde_json::{Map, Value};
 pub(crate) const SCHEMA_FILE: &str =
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json";
 
+/// The sha256 of the committed copy, recorded when it was fetched and trimmed
+/// (source URL and read date are inside the file: the document is
+/// `https://containeranalysis.googleapis.com/$discovery/rest?version=v1`, read
+/// 2026-12-19, revision 20261210). `load` refuses a copy whose bytes are
+/// anything else, so a hand edit that makes a fixture pass fails every test
+/// that reads the schema. A re-trim from a new fetch changes this digest in
+/// the same reviewed diff, which is the point: the change is then visible.
+pub(crate) const SCHEMA_SHA256: &str =
+    "253b4db24769e8d7299fb85f253e49fbacd72b71624425de11ebf316480dc849";
+
 /// What a property is, as far as checking goes.
 enum Node {
     /// An object with declared properties: a schema by name.
@@ -28,8 +42,9 @@ enum Node {
     Array(Box<Node>),
     /// An object whose keys are free (`additionalProperties`), values a node.
     Map(Box<Node>),
-    /// Anything: a string, a number, a free-form value.
-    Leaf,
+    /// A scalar or free-form value, with the property that describes it
+    /// (`type`, `format`, `enum`); `Null` where the schema states none.
+    Leaf(Value),
 }
 
 pub(crate) struct Schema {
@@ -39,6 +54,12 @@ pub(crate) struct Schema {
 impl Schema {
     pub(crate) fn load() -> Schema {
         let text = qip_acceptance::read(SCHEMA_FILE);
+        assert_eq!(
+            qip_core::hash::sha256_hex(text.as_bytes()),
+            SCHEMA_SHA256,
+            "the recorded Container Analysis schema is not the copy that was fetched: it was \
+             edited by hand, or re-trimmed without updating SCHEMA_SHA256 in the same change"
+        );
         let doc: Value = serde_json::from_str(&text).expect("the recorded schema is JSON");
         assert!(
             doc["schemas"].as_object().is_some_and(|s| s.len() > 100),
@@ -60,9 +81,9 @@ impl Schema {
             Some("array") => Node::Array(Box::new(self.node(&property["items"]))),
             Some("object") => match property.get("additionalProperties") {
                 Some(inner) => Node::Map(Box::new(self.node(inner))),
-                None => Node::Leaf,
+                None => Node::Leaf(property.clone()),
             },
-            _ => Node::Leaf,
+            _ => Node::Leaf(property.clone()),
         }
     }
 
@@ -95,11 +116,33 @@ impl Schema {
                     self.check(item, inner, &format!("{path}.{key}"), out);
                 }
             }
-            _ => {}
+            (Node::Leaf(property), value) => {
+                if let Some(problem) = leaf_problem(property, value) {
+                    out.push(format!("{path} ({problem})"));
+                }
+            }
+            (Node::Named(name), other) => {
+                out.push(format!(
+                    "{path} (expected an object of {name}, got {})",
+                    kind_of(other)
+                ));
+            }
+            (Node::Array(_), other) => {
+                out.push(format!(
+                    "{path} (expected an array, got {})",
+                    kind_of(other)
+                ));
+            }
+            (Node::Map(_), other) => {
+                out.push(format!(
+                    "{path} (expected an object, got {})",
+                    kind_of(other)
+                ));
+            }
         }
     }
 
-    /// Every field of `value` that `root` does not declare, as paths.
+    /// Every problem `value` has against `root`, as paths with the reason.
     pub(crate) fn undeclared(&self, root: &str, value: &Value) -> Vec<String> {
         let mut out = Vec::new();
         self.check(&Node::Named(root.to_string()), value, root, &mut out);
@@ -177,13 +220,13 @@ impl Schema {
                     }
                 },
                 Node::Map(item) => *item,
-                Node::Leaf => return None,
+                Node::Leaf(_) => return None,
                 Node::Array(_) => return Some(format!("`{name}` follows an array without a step")),
             };
             if steps_into_array {
                 node = match node {
                     Node::Array(item) => *item,
-                    Node::Leaf => Node::Leaf,
+                    Node::Leaf(inner) => Node::Leaf(inner),
                     _ => {
                         return Some(format!(
                             "`{name}[..]` indexes something that is not an array"
@@ -200,5 +243,68 @@ impl Schema {
         roots
             .iter()
             .any(|root| self.path_problem(root, path).is_none())
+    }
+}
+
+fn kind_of(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
+/// Standard base64 with padding, which is what the discovery document's
+/// `format: byte` means for a JSON string.
+fn is_base64(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if !bytes.len().is_multiple_of(4) {
+        return false;
+    }
+    let body = bytes
+        .iter()
+        .rposition(|b| *b != b'=')
+        .map_or(0, |at| at + 1);
+    bytes.len() - body <= 2
+        && bytes[..body]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'+' || *b == b'/')
+}
+
+/// Why `value` is not what the schema states for this leaf property, or
+/// `None`. A property that states no `type` is free-form and admits anything;
+/// a stated `type`, `format` or `enum` is held.
+fn leaf_problem(property: &Value, value: &Value) -> Option<String> {
+    let format = property["format"].as_str();
+    let wanted = property["type"].as_str()?;
+    match (wanted, value) {
+        ("string", Value::String(text)) => {
+            if let Some(allowed) = property["enum"].as_array()
+                && !allowed.iter().any(|a| a.as_str() == Some(text.as_str()))
+            {
+                return Some(format!("`{text}` is not in the enum"));
+            }
+            match format {
+                Some("byte") if !is_base64(text) => Some("format byte: not base64".into()),
+                Some("int64" | "uint64") if text.parse::<i128>().is_err() => Some(format!(
+                    "format {}: not an integer string",
+                    format.unwrap_or_default()
+                )),
+                _ => None,
+            }
+        }
+        ("string", other) => Some(format!("expected a string, got {}", kind_of(other))),
+        ("integer", Value::Number(number)) if number.is_i64() || number.is_u64() => None,
+        ("integer", other) => Some(format!("expected an integer, got {}", kind_of(other))),
+        ("number", Value::Number(_)) | ("boolean", Value::Bool(_)) => None,
+        ("number", other) => Some(format!("expected a number, got {}", kind_of(other))),
+        ("boolean", other) => Some(format!("expected a boolean, got {}", kind_of(other))),
+        ("object", Value::Object(_)) | ("array", Value::Array(_)) => None,
+        ("object", other) => Some(format!("expected an object, got {}", kind_of(other))),
+        ("array", other) => Some(format!("expected an array, got {}", kind_of(other))),
+        _ => None,
     }
 }

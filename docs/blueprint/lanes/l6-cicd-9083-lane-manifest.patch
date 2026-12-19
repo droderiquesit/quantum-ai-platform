@@ -537,7 +537,7 @@ index 0000000..953d2e5
 +      ],
 +      "depends_on": [],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-capital -p qip-cost-router -p qip-kernel -p qip-ledgerd"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-capital -p qip-cost-router -p qip-kernel -p qip-ledgerd"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -561,7 +561,7 @@ index 0000000..953d2e5
 +      ],
 +      "depends_on": [],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-ai -p qip-capital -p qip-cost-router -p qip-financial -p qip-kernel"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-ai -p qip-capital -p qip-cost-router -p qip-financial -p qip-kernel"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -583,7 +583,7 @@ index 0000000..953d2e5
 +      ],
 +      "depends_on": [],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -618,7 +618,7 @@ index 0000000..953d2e5
 +        "l1-money-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-cli -p qip-edge-node -p qip-events -p qip-ledgerd -p qip-streaming -p qip-transport"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-cli -p qip-edge-node -p qip-events -p qip-ledgerd -p qip-streaming -p qip-transport"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -647,7 +647,7 @@ index 0000000..953d2e5
 +        "l1-money-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-contracts -p qip-edge -p qip-events -p qip-streaming -p qip-transport"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-contracts -p qip-edge -p qip-events -p qip-streaming -p qip-transport"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -669,7 +669,7 @@ index 0000000..953d2e5
 +        "l1-money-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -687,8 +687,8 @@ index 0000000..953d2e5
 +      ],
 +      "depends_on": [],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-events --test event_fabric_policy",
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance --test event_fabric_catalogue --test event_fabric_foundations"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-events --test event_fabric_policy",
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance --test event_fabric_catalogue --test event_fabric_foundations"
 +      ],
 +      "budget": {
 +        "minutes": 120,
@@ -714,7 +714,7 @@ index 0000000..953d2e5
 +        "l1b-fabric-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-agency -p qip-cli -p qip-deepbrain -p qip-kernel"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-agency -p qip-cli -p qip-deepbrain -p qip-kernel"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -742,7 +742,7 @@ index 0000000..953d2e5
 +        "l1b-fabric-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-agency -p qip-expansion -p qip-kernel -p qip-learning-engine"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-agency -p qip-expansion -p qip-kernel -p qip-learning-engine"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -768,7 +768,7 @@ index 0000000..953d2e5
 +        "l1b-fabric-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -792,7 +792,7 @@ index 0000000..953d2e5
 +        "l2-intel-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-deepbrain -p qip-investment-agents -p qip-kernel"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-deepbrain -p qip-investment-agents -p qip-kernel"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -819,7 +819,7 @@ index 0000000..953d2e5
 +        "l2-intel-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-agents -p qip-investment-agents -p qip-kernel -p qip-market-ingestion"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-agents -p qip-investment-agents -p qip-kernel -p qip-market-ingestion"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -842,7 +842,7 @@ index 0000000..953d2e5
 +        "l2-intel-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -876,7 +876,7 @@ index 0000000..953d2e5
 +        "l2b-ambient-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-cli -p qip-events -p qip-investment-agents -p qip-kernel -p qip-simulation-engine -p qip-storage -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-cli -p qip-events -p qip-investment-agents -p qip-kernel -p qip-simulation-engine -p qip-storage -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -916,7 +916,7 @@ index 0000000..953d2e5
 +        "l2b-ambient-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-contracts -p qip-events -p qip-evidence -p qip-financial -p qip-investment-agents -p qip-kernel -p qip-simulation-engine -p qip-storage -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-contracts -p qip-events -p qip-evidence -p qip-financial -p qip-investment-agents -p qip-kernel -p qip-simulation-engine -p qip-storage -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -945,7 +945,7 @@ index 0000000..953d2e5
 +        "l2b-ambient-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -973,7 +973,7 @@ index 0000000..953d2e5
 +        "l3-data-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-contracts -p qip-deepbrain -p qip-edge-node -p qip-feature-dag -p qip-financial -p qip-kernel -p qip-simulation-engine -p qip-twin"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-contracts -p qip-deepbrain -p qip-edge-node -p qip-feature-dag -p qip-financial -p qip-kernel -p qip-simulation-engine -p qip-twin"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -1005,7 +1005,7 @@ index 0000000..953d2e5
 +        "l3-data-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-contracts -p qip-edge -p qip-feature-dag -p qip-financial -p qip-kernel -p qip-market-ingestion -p qip-simulation-engine -p qip-twin"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-contracts -p qip-edge -p qip-feature-dag -p qip-financial -p qip-kernel -p qip-market-ingestion -p qip-simulation-engine -p qip-twin"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -1025,7 +1025,7 @@ index 0000000..953d2e5
 +        "l3-data-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -1051,7 +1051,7 @@ index 0000000..953d2e5
 +        "l3b-tick-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-cli -p qip-kernel -p qip-twin -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-cli -p qip-kernel -p qip-twin -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -1079,7 +1079,7 @@ index 0000000..953d2e5
 +        "l3b-tick-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-kernel -p qip-twin -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-kernel -p qip-twin -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -1103,7 +1103,7 @@ index 0000000..953d2e5
 +        "l3b-tick-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -1136,7 +1136,7 @@ index 0000000..953d2e5
 +        "l4-quant-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-agency -p qip-agents -p qip-ai -p qip-cli -p qip-contracts -p qip-data-finder -p qip-deepbrain -p qip-expansion -p qip-kernel -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-agency -p qip-agents -p qip-ai -p qip-cli -p qip-contracts -p qip-data-finder -p qip-deepbrain -p qip-expansion -p qip-kernel -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -1170,7 +1170,7 @@ index 0000000..953d2e5
 +        "l4-quant-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-agency -p qip-agents -p qip-ai -p qip-contracts -p qip-data-finder -p qip-expansion -p qip-kernel -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-agency -p qip-agents -p qip-ai -p qip-contracts -p qip-data-finder -p qip-expansion -p qip-kernel -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -1196,7 +1196,7 @@ index 0000000..953d2e5
 +        "l4-quant-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -1222,7 +1222,7 @@ index 0000000..953d2e5
 +        "l4b-expand-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-cli -p qip-edge -p qip-edge-node -p qip-kernel -p qip-strategy"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-cli -p qip-edge -p qip-edge-node -p qip-kernel -p qip-strategy"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -1249,7 +1249,7 @@ index 0000000..953d2e5
 +        "l4b-expand-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-contracts -p qip-edge -p qip-kernel -p qip-mesh -p qip-strategy"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-contracts -p qip-edge -p qip-kernel -p qip-mesh -p qip-strategy"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -1273,7 +1273,7 @@ index 0000000..953d2e5
 +        "l4b-expand-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -1297,7 +1297,7 @@ index 0000000..953d2e5
 +        "l5-edge-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-api -p qip-cli"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-api -p qip-cli"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -1322,7 +1322,7 @@ index 0000000..953d2e5
 +        "l5-edge-code"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-contracts -p qip-edge -p qip-kernel -p qip-mesh"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-contracts -p qip-edge -p qip-kernel -p qip-mesh"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -1348,7 +1348,7 @@ index 0000000..953d2e5
 +        "l5-edge-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -1377,7 +1377,7 @@ index 0000000..953d2e5
 +        "l5b-mesh-tests"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-deepbrain -p qip-edge-node -p qip-fabricd -p qip-kernel -p qip-prediction"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-deepbrain -p qip-edge-node -p qip-fabricd -p qip-kernel -p qip-prediction"
 +      ],
 +      "budget": {
 +        "minutes": 180,
@@ -1397,7 +1397,7 @@ index 0000000..953d2e5
 +      ],
 +      "depends_on": [],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-kernel -p qip-observability -p qip-prediction -p qip-tls"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-kernel -p qip-observability -p qip-prediction -p qip-tls"
 +      ],
 +      "budget": {
 +        "minutes": 240,
@@ -1429,7 +1429,7 @@ index 0000000..953d2e5
 +        "l5b-mesh-docs"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 60,
@@ -1459,8 +1459,8 @@ index 0000000..953d2e5
 +        "cd infrastructure/terraform/modules/network && terraform init -backend=false && terraform test",
 +        "cd infrastructure/terraform/modules/trust-zones && terraform init -backend=false && terraform test",
 +        "cd infrastructure/terraform && terraform init -backend=false && terraform test",
-+        "cd backend && cargo test --no-fail-fast -p qip-tls",
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance --test infrastructure"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-tls",
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance --test infrastructure"
 +      ],
 +      "budget": {
 +        "minutes": 120,
@@ -1523,7 +1523,7 @@ index 0000000..953d2e5
 +        "l6-platform-platform"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-acceptance -p qip-deepbrain -p qip-edge-node -p qip-events -p qip-kernel -p qip-twin"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-acceptance -p qip-deepbrain -p qip-edge-node -p qip-events -p qip-kernel -p qip-twin"
 +      ],
 +      "budget": {
 +        "minutes": 360,
@@ -1579,7 +1579,7 @@ index 0000000..953d2e5
 +        "l6-platform-platform"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test --no-fail-fast -p qip-events -p qip-kernel -p qip-twin -p qip-world-model"
++        "cd backend && cargo test --locked --no-fail-fast -p qip-events -p qip-kernel -p qip-twin -p qip-world-model"
 +      ],
 +      "budget": {
 +        "minutes": 360,
@@ -1649,7 +1649,7 @@ index 0000000..953d2e5
 +        "l6-platform-platform"
 +      ],
 +      "acceptance": [
-+        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test documentation --test blueprint_rules"
 +      ],
 +      "budget": {
 +        "minutes": 360,
@@ -1787,8 +1787,8 @@ index 0000000..ee11c7d
 +  ["cloud-platform-engineer", "platform"],
 +];
 +const ACCEPTANCE = {
-+  tests: ["cd backend && cargo test --workspace --no-fail-fast"],
-+  code: ["cd backend && cargo test --workspace --no-fail-fast"],
++  tests: ["cd backend && cargo test --locked --workspace --no-fail-fast"],
++  code: ["cd backend && cargo test --locked --workspace --no-fail-fast"],
 +  frontend: ["cd frontend/portal && npm run lint && npm run build"],
 +  docs: ["./scripts/check-secrets.sh"],
 +  platform: ["node --test scripts/agent-guard.test.mjs scripts/agent-lanes.test.mjs"],

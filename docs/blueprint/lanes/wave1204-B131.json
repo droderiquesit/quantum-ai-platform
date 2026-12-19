@@ -385,7 +385,123 @@
    "Commit ee8f689's message says twelve mutations on the new suite; the true figure is seven distinct mutations that fired on sast_mesh_source (six earlier attempts at mutating Rust sources failed to compile and prove nothing, and were discarded) and two on the release test. Commit 0f6bf81's message is right on its terraform count.",
    "Disk: 56G free at the end; every build used backend/target; the one scratch worktree (inside backend/target) was removed with git worktree remove; no recursive delete outside the repository was attempted and the guard refused nothing.",
    "Reader-facing limits stated once more: no hosted run, no cloud call and no CodeQL run took place; the SHA256SUMS signature of the terraform download was not checked."
-  ]
+  ],
+  "orchestrator_addendum_r97": {
+   "note": "Read from the orchestrator's message queued 10:02Z (reader round r97, integration 0c4ddb921); done first, as asked.",
+   "R12-CICD-10088 (tests lens)": {
+    "claim": "POST-DEPLOY-CHECK (unchanged)",
+    "built": [
+     "container_analysis_schema/mod.rs: Schema::check now reads each property's type, format and enum from the discovery copy and reports a string where an object belongs (and the reverse), an off-enum string, format byte that is not padded base64, format int64 that is not an integer string, integer/number/boolean/array mismatches; `undeclared` keeps its name and now returns every problem.",
+     "provenance_notes.rs::schema_checker_refuses_a_value_of_the_wrong_type_or_enum: one good value admitted first, then a string payload, an object noteName, an off-enum kind, non-base64 and bad-length base64, each refused with the path named.",
+     "provenance_notes.rs: the fake curl takes FAKE_KIND (another kind, or none) and the notes-script test runs both and requires exit 1 naming the kind; the comment says the fake derives kind from the discovery document's statement that kind is output only, not from an observed response.",
+     "container_analysis_schema::SCHEMA_SHA256 pins the discovery copy (source URL, read date and revision are recorded in the constant's comment); Schema::load refuses another digest; provenance_notes.rs::the_committed_discovery_copy_is_the_one_whose_digest_is_pinned also holds it.",
+     "deploy_provenance.rs needed no patch change: its POST-body check and every fixture build already go through `undeclared`, so they now hold type, format and enum. With the 10088 patch stacked, deploy_provenance is `test result: ok. 34 passed` against the stricter checker, so attach.sh's bodies and the verify fixtures conform."
+    ],
+    "mutations": [
+     {
+      "change": "attach.sh: sbomReference.payload a string",
+      "failed": "a_digest_is_attached_provenance_naming_it_and_a_rerun_attaches_nothing_twice, a_scan_result_is_attached_only_when_clean_..., verify_attached_reads_a_recorded_occurrence_list_...; said honestly: the script's own read-back (jq: Cannot index string with string \"subject\") trips before the body reaches the type check, so the type check's own firing is shown by the unit test and the fixture mutation below",
+      "restored": true
+     },
+     {
+      "change": "attach.sh: DSSE payload not base64 (@text for @base64)",
+      "failed": "the same three; the script's read-back refuses it first",
+      "restored": true
+     },
+     {
+      "change": "attach.sh: resourceUri a number",
+      "failed": "the same three, by the script's read-back",
+      "restored": true
+     },
+     {
+      "change": "verify fixture: SBOM occurrence kind SBOM (off the enum), built through schema.build",
+      "failed": "verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong: `the SBOM fixture names a field the schema does not declare` (the enum arm)",
+      "restored": true
+     },
+     {
+      "change": "checker: enum arm disabled, base64 arm disabled, named-object arm disabled",
+      "failed": "schema_checker_refuses_a_value_of_the_wrong_type_or_enum each time",
+      "restored": true
+     },
+     {
+      "change": "notes fake: sbom note derives kind BUILD; fake stores no kind",
+      "failed": "the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_vouch_for",
+      "restored": true
+     },
+     {
+      "change": "notes script: kind comparison deleted (re-run on a fresh binary)",
+      "failed": "the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_vouch_for",
+      "restored": true
+     },
+     {
+      "change": "schema file: one byte changed (re-run on a fresh binary)",
+      "failed": "the_committed_discovery_copy_is_the_one_whose_digest_is_pinned and three others",
+      "restored": true
+     }
+    ]
+   },
+   "R12-CICD-9098 (callers lens)": {
+    "claim": "DEPLOY-READY (unchanged)",
+    "built": [
+     "pipeline_scripts.rs: lane_command_files walks scripts/lanes recursively for *.json (manifests and fixtures) and *.mjs (generator sources); unlocked_in_lane_files reads each manifest as JSON, scans every lane's `acceptance` strings with the existing unlocked_cargo_invocations, scans a script as text, and refuses a manifest that is not JSON or a lane with no acceptance array. The doc comment states the scope: agent-sandbox.yml runs agent-lanes.mjs accept, which runs those strings under bash -c.",
+     "every_lane_acceptance_command_passes_locked (real tree, premise: at least ten cargo commands read) and a_lane_manifest_acceptance_command_without_locked_is_found (scratch tree: a locked manifest is read and clean; an unlocked manifest, an unlocked fixture below the top directory and an unlocked generator string are each found; a broken manifest and a lane with no acceptance are refused).",
+     "scripts/lanes/round-3.json: --locked on all eleven cargo test strings (in the regenerated 9098 patch, a protected path).",
+     "l6-cicd-9083-lane-manifest.patch: --locked on every acceptance string of scripts/lanes/fixtures/round-wave1031.json and on generate-round.mjs's ACCEPTANCE tests and code strings, so the manifest the apply writes is locked. The drill manifest in scripts/game-day/agent-escalation.mjs (`acceptance: [\"cargo test\"]`) is a fixture handed to validate() and never run, and is left as it is."
+    ],
+    "mutations": [
+     {
+      "change": "the manifest read removed (JSON read as plain text)",
+      "failed": "a_lane_manifest_acceptance_command_without_locked_is_found",
+      "restored": true
+     },
+     {
+      "change": "the file walk stops descending into subdirectories (drops the fixtures)",
+      "failed": "a_lane_manifest_acceptance_command_without_locked_is_found",
+      "restored": true
+     },
+     {
+      "change": ".mjs dropped from the scanned extensions",
+      "failed": "a_lane_manifest_acceptance_command_without_locked_is_found",
+      "restored": true
+     },
+     {
+      "change": "one command of round-3.json loses --locked (re-run on a fresh binary)",
+      "failed": "every_lane_acceptance_command_passes_locked",
+      "restored": true
+     },
+     {
+      "change": "acceptance arrays not read (lane loop emptied)",
+      "failed": "both new tests",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "git apply --check of the regenerated 9098 patch on the bare tree; the sequence with 9083 after it",
+      "result": "clean; release_step_patches `test result: ok. 68 passed` (it applies 9083 and runs both node suites)"
+     },
+     {
+      "run": "9098 and 9083 applied: cargo test -p qip-acceptance --test pipeline_scripts",
+      "result": "test result: ok. 17 passed"
+     }
+    ]
+   },
+   "harness_flaw_found": "My mutation harness restored files with their old mtime, so a later data-only mutation could run against the previous mutant's binary. Found when a clean tree failed; fixed by touching the file after restore; the four mutations that could have been affected (notes-script kind comparison, schema byte, 9098 round-3 command, the 7116 patch spelling) were re-run on fresh binaries and failed as expected.",
+   "gates_after_addendum": [
+    {
+     "run": "cargo clippy --locked --workspace --all-targets -- -D warnings with every patch stacked (the twelve plus 9083)",
+     "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.49s, no warnings (it first refused an is_multiple_of and a collapsible if in the new checker; fixed)"
+    },
+    {
+     "run": "13 suites stacked: pipeline_scripts provenance_notes deploy_provenance negative_control sast_mesh_source build_pool_guard build_pool_flip infrastructure gitops manifest_wiring branch_rules prod_guard action_pins",
+     "result": "every `test result: ok`, no FAILED (17, 5, 34, 5, 3, 2, 2, 201, 60, 28, 9, 3, 2)"
+    },
+    {
+     "run": "release_step_patches and provenance_notes on the clean tree",
+     "result": "test result: ok. 68 passed; test result: ok. 5 passed"
+    }
+   ]
+  }
  },
  "round_2026_12_19e": {
   "reader_round": "r90",
