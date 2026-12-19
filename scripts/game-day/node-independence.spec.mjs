@@ -139,3 +139,16 @@ test("the shared token list refuses QIP_BRAIN_URL and a brain host, and not brai
   assert.equal(brainReferences("let brainstorm = 1;").length, 0);
   assert.equal(brainReferences("// QIP_BRAIN_URL is not read").length, 0);
 });
+
+// Mutation: put brainReferences back to the line-start comment filter.
+test("code after a block comment and a leading dereference are seen; a block comment holding the token is not", () => {
+  assert.equal(brainReferences('/* x */ let u = "QIP_BRAIN_URL";').length, 1);
+  assert.equal(brainReferences('*slot = "http://qip-deepbrain:8080";').length, 1);
+  assert.equal(brainReferences('/* the node never reads\n * QIP_BRAIN_URL or qip-deepbrain\n */\nlet x = 1;').length, 0);
+  assert.equal(brainReferences("let x = 1; // qip-deepbrain").length, 0);
+  assert.equal(brainReferences("/* a /* nested */ qip-deepbrain */ let x = 1;").length, 0);
+  assert.equal(brainReferences('let u = "http://qip-deepbrain:8080"; // c').length, 1);
+  assert.equal(brainReferences("FOO=http://qip-deepbrain:8080").length, 1);
+  assert.equal(brainReferences('let q = \'"\'; let u = "qip-deepbrain";').length, 1);
+  assert.equal(brainReferences("fn f<'a>(x: &'a str) { let u = \"qip-deepbrain\"; }").length, 1);
+});

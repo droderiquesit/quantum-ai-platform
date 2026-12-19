@@ -81,12 +81,59 @@ const ALIAS = new RegExp(
   "i",
 );
 
+/**
+ * The code of each line of `text` with its comments removed, as a lexer sees it,
+ * mirroring `code_lines` in independent_lane_deploy.rs: `//` tails are cut (not
+ * the `//` of `http://` nor one inside a string), block-comment spans are cut
+ * wherever they sit and nest, code after a closing star-slash is kept, and a
+ * leading `*` is a comment only inside an open block comment. A line left with
+ * nothing, or starting `#`, is dropped. The line-start regex this replaces hid
+ * any line that merely began like a comment: a block comment followed by a QIP_BRAIN_URL literal
+ * and a dereference `*slot = "http://qip-deepbrain:8080";` passed unseen.
+ * Returns [{ line, text }] with 1-based line numbers of the original text.
+ */
+export function codeLines(text) {
+  let depth = 0;
+  const out = [];
+  String(text).split("\n").forEach((raw, index) => {
+    const c = [...raw];
+    let res = "";
+    let inStr = false;
+    for (let i = 0; i < c.length; ) {
+      const next = c[i + 1];
+      if (depth > 0) {
+        if (c[i] === "/" && next === "*") { depth += 1; i += 2; }
+        else if (c[i] === "*" && next === "/") { depth -= 1; i += 2; }
+        else i += 1;
+        continue;
+      }
+      if (inStr) {
+        res += c[i];
+        if (c[i] === "\\" && i + 1 < c.length) { res += c[i + 1]; i += 2; continue; }
+        if (c[i] === '"') inStr = false;
+        i += 1;
+        continue;
+      }
+      if (c[i] === '"') { inStr = true; res += '"'; i += 1; }
+      else if (c[i] === "'" && next !== undefined && next !== "\\" && c[i + 2] === "'") { res += c.slice(i, i + 3).join(""); i += 3; }
+      else if (c[i] === "'" && next === "\\") {
+        let end = -1;
+        for (let k = i + 3; k < Math.min(i + 8, c.length); k += 1) if (c[k] === "'") { end = k; break; }
+        if (end < 0) { res += c[i]; i += 1; } else { res += c.slice(i, end + 1).join(""); i = end + 1; }
+      }
+      else if (c[i] === "/" && next === "/" && (i === 0 || c[i - 1] !== ":")) break;
+      else if (c[i] === "/" && next === "*") { depth = 1; i += 2; }
+      else { res += c[i]; i += 1; }
+    }
+    const t = res.trim();
+    if (t !== "" && !t.startsWith("#")) out.push({ line: index + 1, text: res });
+  });
+  return out;
+}
+
 /** Lines of `text` that are not comments and name a brain. */
 export function brainReferences(text) {
-  return String(text)
-    .split("\n")
-    .map((line, index) => ({ line: index + 1, text: line }))
-    .filter(({ text: t }) => !/^\s*(#|\/\/|\/\*|\*)/.test(t) && (BRAIN.test(t) || ALIAS.test(t)));
+  return codeLines(text).filter(({ text: t }) => BRAIN.test(t) || ALIAS.test(t));
 }
 
 export function judgeStatic(files) {

@@ -55,9 +55,89 @@ fn tokens() -> Tokens {
     }
 }
 
-fn is_comment(line: &str) -> bool {
-    let t = line.trim_start();
-    t.starts_with('#') || t.starts_with("//") || t.starts_with("/*") || t.starts_with('*')
+/// The code of each line of `text` with its comments removed, as a lexer would
+/// see it rather than as a line-start test: `//` tails are cut (not the `//` in
+/// `http://` or inside a string literal), `/* ... */` spans are cut wherever
+/// they sit and nest, and code after a closing `*/` is kept. A leading `*` is a
+/// comment only inside an open block comment, so a dereference like
+/// `*slot = "http://qip-deepbrain:8080";` is code. A line left with nothing but
+/// whitespace, or starting `#` (shell, TOML, tftpl comments), is dropped.
+/// The old test (`starts_with('*')`, `/*`, `//`) hid every line that merely
+/// began like a comment, so `/* c */ let u = "QIP_BRAIN_URL";` and a
+/// dereference passed unseen.
+fn code_lines(text: &str) -> Vec<String> {
+    let mut depth = 0usize;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let c: Vec<char> = line.chars().collect();
+        let mut res = String::new();
+        let mut in_str = false;
+        let mut i = 0;
+        while i < c.len() {
+            let next = c.get(i + 1).copied();
+            if depth > 0 {
+                if c[i] == '/' && next == Some('*') {
+                    depth += 1;
+                    i += 2;
+                } else if c[i] == '*' && next == Some('/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            if in_str {
+                res.push(c[i]);
+                if c[i] == '\\' && i + 1 < c.len() {
+                    res.push(c[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                if c[i] == '"' {
+                    in_str = false;
+                }
+                i += 1;
+                continue;
+            }
+            match c[i] {
+                '"' => {
+                    in_str = true;
+                    res.push('"');
+                    i += 1;
+                }
+                // A char literal ('"', '\'', b'"'), not a lifetime: one char (or an
+                // escape) then a closing quote. A lifetime has no closing quote.
+                '\'' if next.is_some_and(|n| n != '\\') && c.get(i + 2) == Some(&'\'') => {
+                    res.extend(&c[i..i + 3]);
+                    i += 3;
+                }
+                '\'' if next == Some('\\')
+                    && (i + 3..(i + 8).min(c.len())).any(|k| c[k] == '\'') =>
+                {
+                    let end = (i + 3..(i + 8).min(c.len()))
+                        .find(|&k| c[k] == '\'')
+                        .unwrap();
+                    res.extend(&c[i..=end]);
+                    i = end + 1;
+                }
+                '/' if next == Some('/') && (i == 0 || c[i - 1] != ':') => break,
+                '/' if next == Some('*') => {
+                    depth = 1;
+                    i += 2;
+                }
+                ch => {
+                    res.push(ch);
+                    i += 1;
+                }
+            }
+        }
+        let t = res.trim();
+        if !t.is_empty() && !t.starts_with('#') {
+            out.push(res);
+        }
+    }
+    out
 }
 
 /// Whether `needle` occurs in `lower` with no alphanumeric on the left (and,
@@ -75,13 +155,12 @@ fn has_token(lower: &str, needle: &str, bound_right: bool) -> bool {
 /// Non-comment lines of `text` naming a fast or deep brain, by whole token.
 fn brain_lines(text: &str) -> Vec<String> {
     let t = tokens();
-    text.lines()
-        .filter(|line| !is_comment(line))
+    code_lines(text)
+        .into_iter()
         .filter(|line| {
             let lower = line.to_ascii_lowercase();
             t.brain_names.iter().any(|n| has_token(&lower, n, true))
         })
-        .map(str::to_string)
         .collect()
 }
 
@@ -91,8 +170,8 @@ fn brain_lines(text: &str) -> Vec<String> {
 /// for it however the key is spelled.
 fn alias_lines(text: &str) -> Vec<String> {
     let t = tokens();
-    text.lines()
-        .filter(|line| !is_comment(line))
+    code_lines(text)
+        .into_iter()
         .filter(|line| {
             let l = line.to_ascii_lowercase();
             t.alias_substrings.iter().any(|n| l.contains(n.as_str()))
@@ -101,7 +180,6 @@ fn alias_lines(text: &str) -> Vec<String> {
                     .iter()
                     .any(|n| has_token(&l, n, false))
         })
-        .map(str::to_string)
         .collect()
 }
 
@@ -208,6 +286,34 @@ fn the_scan_sees_a_brain_read_in_any_module_a_one_line_env_read_a_dependency_and
 /// R12-COVERAGE-7149: the Rust suite and `node-independence.mjs` refuse the
 /// same aliases. They read one committed list, and this feeds the two
 /// spellings the script's ALIAS caught and the Rust copy once did not.
+#[test]
+fn the_scan_sees_code_after_a_block_comment_and_a_leading_deref() {
+    assert_eq!(
+        brain_lines("/* x */ let u = \"qip-deepbrain:8080\";").len(),
+        1
+    );
+    assert_eq!(alias_lines("/* x */ let u = \"QIP_BRAIN_URL\";").len(), 1);
+    assert_eq!(
+        brain_lines("*slot = \"http://qip-deepbrain:8080\";").len(),
+        1
+    );
+    assert_eq!(alias_lines("*slot = \"QIP_BRAIN_URL\";").len(), 1);
+    // Comments in every shape are still comments, and `//` inside a URL is not one.
+    let block = "/* the node never reads\n * QIP_BRAIN_URL or qip-deepbrain\n */\nlet x = 1;";
+    assert!(brain_lines(block).is_empty() && alias_lines(block).is_empty());
+    assert!(brain_lines("let x = 1; // qip-deepbrain").is_empty());
+    assert!(brain_lines("/* a /* nested */ qip-deepbrain */ let x = 1;").is_empty());
+    assert_eq!(
+        brain_lines("let u = \"http://qip-deepbrain:8080\"; // c").len(),
+        1
+    );
+    assert_eq!(brain_lines("FOO=http://qip-deepbrain:8080").len(), 1);
+    assert_eq!(
+        brain_lines("let q = '\"'; let u = \"qip-deepbrain\";").len(),
+        1
+    );
+}
+
 #[test]
 fn the_rust_scan_and_the_node_script_refuse_the_same_aliases() {
     for line in [
