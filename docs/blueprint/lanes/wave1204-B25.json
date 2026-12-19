@@ -372,5 +372,45 @@
       "scratch tree with all six patches applied in order: qip-api API=0, 330 passed; qip-acceptance operator_presence, joint_tail_reserve_roots (9 tests), manifest_wiring (28): 0 failed",
       "qip-fastbrain and qip-deepbrain were NOT re-run this round (the only change to them is patch 4's call, unchanged since round 3 where 666 passed)"
     ]
+  },
+  "round5": {
+    "base": "integration bcb6dc24c merged at a4247aa0",
+    "rows": [
+      {
+        "id": "R12-RISK-4112",
+        "claim": "COMPLETE",
+        "reason": "Decision 33.439 applied: the federation stage no longer filters listed instruments by price history, so a listed instrument nobody priced has no proposition, carries spread 1 and withholds the cell's grant. Five kernel fixtures seeded with a tape, assertions unchanged. Mutation: restoring the filter fails a_listed_instrument_nobody_has_priced_withholds_the_cells_grant_after_a_cycle (Ok(Decimal(46875)) issued), restored, passes."
+      },
+      {
+        "id": "R12-RISK-4115",
+        "claim": "STILL-PARTIAL",
+        "reason": "New a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch pins tapes and asserts which thesis takes RegimeMismatch; market_regime fixed to Trending fails it and fixed to MeanReverting fails it, each restored byte-for-byte (cmp). Graded regimes are stated through observe_calibration, not produced by run_cycle, so the cycle-driven half is not built.",
+        "remaining": "a run_cycle-driven fixture whose LEARN stage grades claims in a regime",
+        "waits_on": "nothing external"
+      },
+      {
+        "id": "R12-CAPITAL-9047",
+        "claim": "STILL-PARTIAL",
+        "reason": "Funding figure stage test not built: the stock funding-lane fixture plans no move, so the treasury refuses nothing and unfunded_requirement stays zero; a fixture with a real refused move is needed. The root variable and tfvars carrying the floor are a release act and are not written.",
+        "remaining": "stage test with a refused pre-positioning move; release act: root variable plus tfvars for QIP_TREASURY_RESERVE_FLOOR",
+        "waits_on": "forecast fixture; release step"
+      },
+      {
+        "id": "R12-RISK-4096",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not started: B27's gate diff and the 134-fixture observed-price sweep did not fit the round.",
+        "remaining": "apply the B27 diff, seed the refused fixtures",
+        "waits_on": "B27 diff"
+      }
+    ],
+    "decisions_proposed": [],
+    "gates": [
+      "cargo fmt --all --check: FMT=0",
+      "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-api --no-fail-fast: EXIT=0, 0 FAILED lines",
+      "./scripts/check-dependencies.sh: 42 third-party package(s), all permitted",
+      "./scripts/check-secrets.sh: nothing found",
+      "qip-acceptance, qip-compliance, and the scratch patched tree were NOT re-run this round: no patch, protected path or cross-cutting seam changed; the kernel change is the federation-stage filter"
+    ]
   }
 }

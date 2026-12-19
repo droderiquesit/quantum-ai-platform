@@ -1788,3 +1788,14 @@ named in the cycle's `books` lines.
   narrower set first). The assignment is recomputed every cycle from the
   declaration, which changes only at a restart; a restart that moves a venue
   between regions would publish both sets at once.
+
+## wave1204-B25 round 5: R12-CAPITAL-9047 floor declaration (register entry)
+
+The treasury reserve floor reaches the plane through
+`QIP_TREASURY_RESERVE_FLOOR` (patch 5, round 4). Carrying a value for it in a
+deployed environment needs a root Terraform variable and the per-environment
+tfvars line. Both are protected paths and a release act, so this lane writes
+neither: until a person declares the floor, `declare_treasury` is never called
+with one and the coordinator's liquidity claim on the shipped shares is zero.
+The funding-requirement stage test is not built yet (see the lane record,
+round 5).
