@@ -8388,6 +8388,42 @@ fn the_ledger_metrics_listener_patch_applies_and_leaves_a_loopback_only_metrics_
     assert!(listener.contains("\"/metrics\""));
 }
 
+/// Decision 33.448's leftover: the ledger is told no book name, so the root
+/// `ledgerd` object stops declaring `account_id`. The patch (variables.tf is
+/// protected) applies after the ledger's own protected patches, and an object
+/// carrying the attribute would make every caller state a value nothing reads.
+///
+/// Mutation: restore the `account_id` line in the patch's hunk — the first
+/// assertion fails; drop the 5018 patch from the sequence's tail — the second
+/// fails, because the tail hunk would be absent.
+#[test]
+fn the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_only_that_attribute() {
+    let release = Scratch::applying(&[
+        B80_ENABLE_SPANNER,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch",
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let start = variables
+        .find("variable \"ledgerd\" {")
+        .expect("the ledgerd variable");
+    let block = &variables[start..start + variables[start..].find("\n}\n").unwrap()];
+    assert!(
+        !block
+            .lines()
+            .any(|line| line.trim_start().starts_with("account_id ")),
+        "the root ledgerd object still declares account_id"
+    );
+    assert!(
+        block.contains("internal_address") && block.contains("fabric_consumer_group"),
+        "the patch removed more than the one attribute"
+    );
+    assert!(
+        variables.contains("variable \"desk_operations_stream\""),
+        "the earlier ledger patch's hunk did not survive composition"
+    );
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,
