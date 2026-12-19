@@ -10850,11 +10850,11 @@
   {
    "id": "R12-SEC-10157",
    "class": "BUILD",
-   "reason": "round 7-8: both held patches regenerated and apply; drill ordering test mutation-verified",
-   "waits_on": "release step",
+   "reason": "Re-cut at 2e6a1679b. The B80 protected patch had left .github/workflows/agent-sandbox.yml with neither of the --no-new-privs and --regid lines the guard's sandbox rule requires. It now keeps both, through AS_LANE_CONFINEMENT, and as-lane.sh refuses a mismatch with exit 64. New release_step test the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule fails on the old patch and on two variants.",
+   "waits_on": "build",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "the patches are applied at the release step and a hosted run is observed",
+   "work": "The row's other open items stand as recorded by lane B80; the lane did not claim this row.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10871,7 +10871,7 @@
      "commit the resulting record under docs/ops/game-days/agent-escalation/"
     ]
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
+   "reclassified": "2026-12-19, wave 1204 lane B131 (3a284a8)"
   },
   {
    "id": "R12-SEC-10201",
