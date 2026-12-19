@@ -1904,6 +1904,16 @@ fails if one is missing here.
     another digest, or an image nobody built. Its input shape is the Kargo
     CRD's (`.status.freightHistory[0].items[].images[]`), read from the
     committed install manifest and not from a real cluster.
+12. `docs/blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch`
+    (R12-CICD-8031, decision 17): `scripts/check-secrets.sh` stops excluding
+    every `tests/` path and reads `scripts/secrets-fixtures.txt` instead, a
+    list of `<path><TAB><sha256 of the line>`, one occurrence excused per path;
+    it also carries four reviewed historical findings in
+    `scripts/secrets-reviewed.txt` and the new suite `secrets_fixtures`
+    (3 tests). No workflow is touched. Apply it after
+    `wave1204-secrets-reviewed-15d1c4d-protected.patch`, whose appended line it
+    sits behind; the other order fails to apply. The history scan needs
+    `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

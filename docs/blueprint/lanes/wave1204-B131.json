@@ -1051,6 +1051,86 @@
    "post_deploy_check": "",
    "decisions_proposed": [],
    "paper_boundary": "Paper boundary untouched: Terraform variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are not edited; no order path, limit or autonomy setting is touched."
+  },
+  {
+   "id": "R12-CICD-8031",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "The tree and history scans excluded every path with a tests/ segment, so a key pasted into a test file was invisible to both. The patch deletes the exclusion and excuses a fixture only by exact path and sha256 of its whole line, once per path; no marker is honoured. Measured on the tree with the exclusion removed: six findings, all listed. The same scan over full history found eleven more added lines in four commits; all were read (placeholders and detector strings) and recorded in secrets-reviewed.txt.",
+   "code": [
+    "docs/blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch (check-secrets.sh, secrets-fixtures.txt, secrets-reviewed.txt, new suite secrets_fixtures.rs)"
+   ],
+   "tests": [
+    "secrets_fixtures::a_credential_pasted_into_a_test_file_is_found_by_both_scans",
+    "secrets_fixtures::a_fixture_passes_only_on_its_exact_path_and_text_and_only_once",
+    "secrets_fixtures::every_committed_fixture_names_a_line_that_is_still_there"
+   ],
+   "mutations": [
+    {
+     "change": "restore ':(exclude)*/tests/*' to EXCLUDE_PATHS",
+     "failed": "a_credential_pasted_into_a_test_file_is_found_by_both_scans: the tree scan skipped a tests/ file; and a_fixture_passes...: one entry excused two lines",
+     "restored": true
+    },
+    {
+     "change": "drop the once-per-scope check in fixture_excused",
+     "failed": "a_fixture_passes_only_on_its_exact_path_and_text_and_only_once: one entry excused two lines",
+     "restored": true
+    },
+    {
+     "change": "replace the list lookup with true",
+     "failed": "a_fixture_passes_only_on_its_exact_path_and_text_and_only_once: the path was not matched",
+     "restored": true
+    },
+    {
+     "change": "history scope: drop the used check (first form of the mutation, before the shared function)",
+     "failed": "a_fixture_passes...: history too",
+     "restored": true
+    }
+   ],
+   "evidence": [
+    "full history run, after git fetch --unshallow (is-shallow false): 'secret scan: nothing found in 7746 commits of history'",
+    "tree run: 'secret scan: nothing found'",
+    "pipeline_scripts 10 passed, security 29 passed, secrets_fixtures 3 passed, with the patch applied"
+   ],
+   "remaining": "The patch is protected (scripts/check-*.sh): a person applies it. Hosted ci was not run.",
+   "waits_on": "the release step",
+   "release_step_acts": [
+    "apply l6-cicd-8031-secrets-fixtures-protected.patch after wave1204-secrets-reviewed-15d1c4d-protected.patch"
+   ],
+   "post_deploy_check": "ci's secrets job runs the tree and --history scans green on the patched tree",
+   "decisions_proposed": []
+  },
+  {
+   "id": "R12-CICD-10203",
+   "claim": "STILL-PARTIAL",
+   "reason": "body_schema_lock.rs now locks a third CycleJournalEntry sample with rule_review, strategy_review and family_structure filled (cost_by was already filled in the second). Seven optional sub-journals and about 86 other hash-chained EventBody impls stay unlocked; the 4 TO-PIN digests per environment are a release act.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
+   ],
+   "tests": [
+    "body_schema_lock::each_hash_chained_kernel_body_has_the_shape_its_version_locks (1 passed)"
+   ],
+   "mutations": [
+    {
+     "change": "serde rename on RuleReviewJournal.defended, no SCHEMA_VERSION bump",
+     "failed": "the lock test: new schema id for CycleJournalEntry/rule_review+strategy_review+family_structure",
+     "restored": true
+    },
+    {
+     "change": "serde rename on StrategyReviewJournal.reviewed",
+     "failed": "same lock, new id",
+     "restored": true
+    },
+    {
+     "change": "serde rename on FamilyStructureJournal.families",
+     "failed": "same lock, new id",
+     "restored": true
+    }
+   ],
+   "remaining": "horizon_arming, pre_positioning, solver_routing, second_order, experience, risk_discovery, self_model sub-journals and the other kernel EventBody types are not locked.",
+   "waits_on": "",
+   "release_step_acts": [],
+   "post_deploy_check": "",
+   "decisions_proposed": []
   }
  ],
  "gates": [
