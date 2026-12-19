@@ -73,19 +73,13 @@ pub fn assignment_of(text: &str, names: &[String]) -> Option<(String, String)> {
         names.iter().find_map(|name| {
             // A name given as the *value* of a `name:` key, the way a container
             // env list or a manifest names a variable: `- name: X`,
-            // `name: "X"`, `"name": "X"`. The assignment's own value is on the
-            // next line, so the name is the whole of this one.
-            let item = trimmed.trim_start_matches("- ").trim_start();
-            for key in ["name", "\"name\"", "'name'"] {
-                if let Some(rest) = item.strip_prefix(key) {
-                    let value = rest
-                        .trim_start()
-                        .strip_prefix(':')
-                        .map(|v| v.trim().trim_end_matches(',').trim_matches(['"', '\'']));
-                    if value == Some(name.as_str()) {
-                        return Some((line.trim().to_string(), name.clone()));
-                    }
-                }
+            // `name: "X"`, `"name": "X"`, and the flow forms
+            // `{ name: X, value: y }` and `[{name: X}]`. Every `name:` in the
+            // line is read, not only the one a line starts with, and the value
+            // stops at a trailing comment or a closing `,`/`}`/`]`, so a
+            // commented or flow-style assignment is the same assignment.
+            if names_value_of_a_name_key(line, name) {
+                return Some((line.trim().to_string(), name.clone()));
             }
             let mut from = 0;
             while let Some(found) = line[from..].find(name.as_str()) {
@@ -321,4 +315,38 @@ pub fn rust_sources_under(root: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     found.sort();
     found
+}
+
+/// Whether any `name:` key in `line` has `wanted` as its whole value.
+fn names_value_of_a_name_key(line: &str, wanted: &str) -> bool {
+    for key in ["name", "\"name\"", "'name'"] {
+        let mut from = 0;
+        while let Some(found) = line[from..].find(key) {
+            let at = from + found;
+            let end = at + key.len();
+            from = end;
+            // `rename:` or `hostname:` is another key, not this one.
+            if line[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-')
+            {
+                continue;
+            }
+            let Some(rest) = line[end..].trim_start().strip_prefix(':') else {
+                continue;
+            };
+            let value_end = rest
+                .find(|c| matches!(c, ',' | '}' | ']' | '#'))
+                .unwrap_or(rest.len());
+            let mut value = &rest[..value_end];
+            if let Some(slashes) = value.find("//") {
+                value = &value[..slashes];
+            }
+            if value.trim().trim_matches(['"', '\'']) == wanted {
+                return true;
+            }
+        }
+    }
+    false
 }
