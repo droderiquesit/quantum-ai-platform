@@ -9550,6 +9550,76 @@
      ]
     }
    ]
+  },
+  "callers:B130-r94": {
+   "tree": "9a736406919f91ae23cc9626a591f20f196ed409",
+   "note": "Lane B130's round 94 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Scratch copy of 9a7364069: applied in order node-enable, EXEC-5075, broker-dev, fabric-token, broker-reflex, ORCH keyed-mesh, custody-halt-ack, node-cloud-run-link, CAPITAL-4086 series, CAPITAL seed-list, B130 seed-list, B130 release, ADR 0757 accept, ADR 0759 accept: every git apply --check passed. Series patch (formerly failing at halt_intake.rs:111 and tests/mesh.rs) now applies after the three ORCH patches.",
+      "Separate scratch with all 21 workflow-sequence patches (wave1210-release-step.md:~700-722) applied in order, then node-enable, EXEC-5075, fabric-token, reflex, 3 ORCH, series, B130 release, ADR 0757: all check clean, including after B135's ledger patch (main.tf context re-merge holds). B135 does not apply on a bare tree without the earlier sequence, same as pristine, so that is not caused by this lane.",
+      "ADR 0759 accept then ADR 0757 accept: --check passes (either order). ADR draft exists at docs/adr/0757-*.md, Status: Proposed (line 3). Acceptance patch exists, decision 33.410 (owner-decisions-2026-12-10.md:2983).",
+      "Callers on patched dev: infrastructure/gitops/envs/dev/api.yaml:72-77 sets QIP_MESH_CELLS=newyork-1, QIP_MESH_SERVE=keyed, QIP_MESH_TOKEN_HASHES_FILE; startup.sh.tftpl:268-270 writes QIP_MESH_PEER and QIP_MESH_TOKEN_FILE on the node; QIP_VENUE_FEED=simulated at :282 and QIP_GOOGLE_TLS_ROOTS_PATH at :255, so the cell runs passes. catalogue.tf:92-93 carries the keyed env; main.tf passes mesh_centre_url = module.cloud_run[\"api\"].uri. qip-api reads the variables (apps/qip-api/src/mesh.rs:120-143). qip-edge-node reads QIP_MESH_PEER (apps/qip-edge-node/src/mesh.rs:102,139) and CentreLink is wired at main.rs:80. A private run.app zone for the Reflex VPC is in modules/network/main.tf:257.",
+      "Arming test a_committed_configuration_arms_the_spine_sender is at release_step_patches.rs:7020. It applies the chain and asserts cells equal dev's declared nodes, keyed mode, hash file, min=max=1, invoker accounts, catalogue and template lines. Lane lists 14 mutations that fire.",
+      "Post-deploy check scripts/post-deploy/mesh-spine.sh (node, project, watch) assumes no policy publisher. watch fails only on the uplink (delivered deltas rise, circuit closed). The downlink is SKIPPED unless a grant or policy frame was verified (script lines ~150-170). Dev sets no QIP_ARBITRAGE_POLICY_PATH (qip-api main.rs:1175-1200 shows unset means no desk). mesh_spine_scripts.rs exists. Owner decision 33.410 states the dev-absent downlink does not hold the row and the halt stays with the custody-halt drill.",
+      "Release-step doc wave1210-release-step.md:1103-1170 lists steps 1-4 and the post-deploy check, with the seed-list patch ordered before the release patch (line 719 sequence entry)."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Generate per-cell tokens and the hash file with scripts/mesh-token-generate.sh (release-step step 1)",
+      "After infra.yml up creates the secrets, write first versions of qip-mesh-token-newyork-1-dev and qip-mesh-token-hashes-dev (step 2)",
+      "Apply wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch, -custody-halt-ack.patch and -node-cloud-run-link.patch, in that order, plus the dev chain (node-enable, EXEC-5075, broker, fabric-token, broker-reflex)",
+      "Apply wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch, then wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch, with the node-enable (execution_nodes_enabled true) in one commit (step 3)",
+      "Apply wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch after the three ORCH patches",
+      "Number and accept ADR 0757 via wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch (33.410)",
+      "Show the dev plan with execution_nodes_enabled false, then true, then apply and deploy (step 4)",
+      "Post-deploy: scripts/post-deploy/mesh-spine.sh node, project and watch, read-only. watch proves the uplink only. The downlink is reported SKIPPED, as owner decision 33.410 permits."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches --test release_step_series --test ledger_reads_flip --test mesh_spine_scripts --test manifest_wiring --test gitops --test console_route",
+      "terraform test in infrastructure/terraform and modules/execution-node after the patches land"
+     ],
+     "note": "Caveats, not blockers. (1) The downlink (grant, policy, halt at the cell) has no publisher on any committed dev configuration, so the proof does not exercise it. Owner decision 33.410 explicitly says this does not hold the row. If the owner wanted the requirement's down-direction proven in dev, this would be REFUTED. (2) The lane reports 9 release_step_patches tests that fail on a fully landed tree with or without its own patches. I could not run cargo and did not verify those. They belong to other patches and are not this row's remainder. (3) I read the tests and could not run them; the lane's pass counts are its own claims."
+    }
+   ]
+  },
+  "tests:B130-r94": {
+   "tree": "9a736406919f91ae23cc9626a591f20f196ed409",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-10077",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7020 a_committed_configuration_arms_the_spine_sender asserts premises first (CapitalDispatcher, variable consts, declared nodes, execution_nodes_enabled=true) then cells==declared nodes, keyed, hash file, min=max=1, invokers, catalogue, node template, infra.yml seed-list; 7 recorded mutations in the lane record",
+      "release_step_patches.rs:8034 the_release_proof_names_what_the_committed_dev_configuration_has_after_the_flip reads script names off patched tree; mesh_spine_scripts.rs:402,426 test watch uplink-only pass/SKIPPED downlink and fail on no delta/open circuit; mutations recorded for these",
+      "uplink check can run on dev: scripts/post-deploy/mesh-spine.sh:133-170 fails only on uplink; qip-edge-node/src/scheduler.rs:662 offers a delta each pass, mesh.rs:361 says empty-feed delta still sent, so no publisher needed",
+      "release_step_patches.rs:7173,7220 ADR 0757 acceptance tests exist and assert premise (Proposed 2026-12-13) first, but grep of docs/blueprint shows NO recorded mutation for adr_0757_acceptance_patch_flips_status_and_index_together or the_two_adr_acceptance_patches_apply_in_either_order; claim itself says orchestrator had not run them",
+      "Lane admits 9 release_step_patches tests fail on a tree with every sequence patch landed (same 9 without this lane) and 1 ledger_reads_flip check retire-at-release: post-release suite is red, so tests do not hold on the landed state",
+      "patched tests in console_route.rs, gitops.rs, manifest_wiring.rs (invokers only where nodes enabled; scaling differs only for qip-api where nodes enabled; keyed-only guard) are inside the patch with no recorded mutation; mesh-centre.tftest.hcl has no recorded mutation; downlink (grant/policy/halt at cell) has no test or check on any committed config, only SKIPPED"
+     ],
+     "build_work": [
+      "Mutation-verify and record in docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-patches.md: in wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch drop the README row flip, and drop the Status flip; expect adr_0757_acceptance_patch_flips_status_and_index_together to fail each time. Re-add 3-line context to the ADR 0759 patch and expect the_two_adr_acceptance_patches_apply_in_either_order to fail.",
+      "Mutation-verify the patched-in tests: on the L2 scratch tree, break console_route.rs node-invoker rule, gitops.rs/manifest_wiring.rs qip-api scaling-only-where-nodes-enabled rule, and the keyed-only mesh-listener guard; each must fail its own test. Record results.",
+      "Mutate mesh-centre.tftest.hcl assertions (QIP_MESH_PEER, QIP_MESH_TOKEN_FILE lines in startup.sh.tftpl) and confirm 'terraform test' in infrastructure/terraform/modules/execution-node fails; record.",
+      "Fix or make landed-state-tolerant the 9 release_step_patches tests that fail on a fully landed tree (every_release_patch_leaves_the_tfvars..., credential_workflows x2, model_pack_upload, plan_patch, post_apply, post_deploy_download, real_key_check, lane_manifest) so the suite is green after the release step; owner of those patches or this lane's chain test must carry it.",
+      "Add adjacent mutation for a_committed_configuration_arms_the_spine_sender: QIP_MESH_TOKEN_HASHES_FILE path and the qip-mesh-token-hashes-dev secret mount (api.yaml) and mesh_centre_url main.tf line; none recorded.",
+      "Downlink: add a mesh-spine.sh test or committed publisher config that exercises a grant or policy frame at the cell, or narrow the row text to uplink-only so the downlink is not part of ready-to-release."
+     ],
+     "release_step_acts": [
+      "apply keyed-spine release and seed-list patches in LANE_RELEASE_ORDER; apply ADR 0757 acceptance patch (decision 33.410); terraform apply with execution_nodes_enabled; mesh-spine.sh node|project|watch post-deploy"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches a_committed_configuration_arms_the_spine_sender the_release_proof_names the_two_adr adr_0757 --no-fail-fast",
+      "cargo test -p qip-acceptance --test mesh_spine_scripts --no-fail-fast",
+      "cargo test -p qip-acceptance --test release_step_series --no-fail-fast",
+      "terraform test in infrastructure/terraform/modules/execution-node"
+     ]
+    }
+   ]
   }
  }
 }

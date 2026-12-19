@@ -4063,7 +4063,7 @@
    "id": "R12-FABRIC-10077",
    "class": "BUILD",
    "reason": "Round 3: STILL-PARTIAL by the orchestrator's own test (what remains is release acts plus one honest limit); every reader build item is done and proven. No grade edited. In my view the callers lens' build gaps are closed: the series patch applies after the apps patches, the harness reads a landed lane chain, the seed-list test applies in order, terraform ran, and the post-deploy script runs on dev's committed configuration without a publisher. What cannot be closed from the tree: the downlink (grant/policy/halt at the cell within one cycle plus one second) has no publisher in dev, so the proof reports it SKIPPED and does not claim it, and the halt is mutating. Release acts remain.",
-   "waits_on": "Owner acceptance of ADR 0757; execution_nodes_enabled flip; release acts in wave1210-release-step.md; the downlink (grant, policy, halt at the cell) needs a publisher dev does not run, so it is reported SKIPPED by the proof and not claimed",
+   "waits_on": "build lane (the reader_2026_12_19_r86 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "complete",
    "work": "Release acts in wave1210-release-step.md (token secrets and hash file, seed-list then release patch with node-enable, plan with execution_nodes_enabled false then true); ADR 0757 acceptance patch (decision 33.410); the downlink is proven only where a policy publisher runs.",
@@ -4122,7 +4122,23 @@
      "Run mesh-spine.sh post-deploy."
     ]
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (f1999ab82)"
+   "reclassified": "2026-12-19, wave 1204 lane B130 (f1999ab82)",
+   "reader_2026_12_19_r86": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "9a736406919f91ae23cc9626a591f20f196ed409",
+    "build_work": [
+     "Mutation-verify and record in docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-patches.md: in wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch drop the README row flip, and drop the Status flip; expect adr_0757_acceptance_patch_flips_status_and_index_together to fail each time. Re-add 3-line context to the ADR 0759 patch and expect the_two_adr_acceptance_patches_apply_in_either_order to fail.",
+     "Mutation-verify the patched-in tests: on the L2 scratch tree, break console_route.rs node-invoker rule, gitops.rs/manifest_wiring.rs qip-api scaling-only-where-nodes-enabled rule, and the keyed-only mesh-listener guard; each must fail its own test. Record results.",
+     "Mutate mesh-centre.tftest.hcl assertions (QIP_MESH_PEER, QIP_MESH_TOKEN_FILE lines in startup.sh.tftpl) and confirm 'terraform test' in infrastructure/terraform/modules/execution-node fails; record.",
+     "Fix or make landed-state-tolerant the 9 release_step_patches tests that fail on a fully landed tree (every_release_patch_leaves_the_tfvars..., credential_workflows x2, model_pack_upload, plan_patch, post_apply, post_deploy_download, real_key_check, lane_manifest) so the suite is green after the release step; owner of those patches or this lane's chain test must carry it.",
+     "Add adjacent mutation for a_committed_configuration_arms_the_spine_sender: QIP_MESH_TOKEN_HASHES_FILE path and the qip-mesh-token-hashes-dev secret mount (api.yaml) and mesh_centre_url main.tf line; none recorded.",
+     "Downlink: add a mesh-spine.sh test or committed publisher config that exercises a grant or policy frame at the cell, or narrow the row text to uplink-only so the downlink is not part of ready-to-release."
+    ],
+    "release_step_acts": [
+     "apply keyed-spine release and seed-list patches in LANE_RELEASE_ORDER; apply ADR 0757 acceptance patch (decision 33.410); terraform apply with execution_nodes_enabled; mesh-spine.sh node|project|watch post-deploy"
+    ]
+   }
   },
   {
    "id": "R12-FABRIC-10102",
