@@ -3951,3 +3951,31 @@ reviewer refused.
   tree stays a patch (33.333). It is met by a chain test that applies the
   patch to a scratch copy, in release-step order, and runs the patch's own
   tests there. Rows: R12-OBS-9146, R12-OBS-9162.
+- **33.468** The envoy listener to the metrics collector names its host by a
+  token the egress-proxy module fills from the collector's own output, never
+  from a committed hostname. (2026-12-19)
+  The node's metrics drain (33.456, 33.462) reaches OpenObserve through an
+  Envoy listener. The collector is a Cloud Run service whose run.app host
+  carries the project number, so `infrastructure/egress/envoy.yaml`, one
+  static file for every environment, cannot spell it. The module's gate
+  requires the hosts the bootstrap dials to equal the declared allowlist. The
+  ruling:
+  - `envoy.yaml` carries one placeholder token for the collector cluster's
+    address. The listener and cluster sit between two marker comments.
+  - `modules/egress-proxy` is the one place that renders. It substitutes the
+    token from a new variable, and when the variable is null it strips the
+    marked section. The rendered text is what is uploaded, what the node
+    unit runs, and what `dialled` is computed from. There is still one file
+    and one rendering.
+  - Root `main.tf` feeds the variable from `module.openobserve`'s `uri`
+    output with the scheme trimmed. No tfvars file names the host, so no
+    project number is committed.
+  - The gate compares the rendered dials with the allowlist plus the
+    collector host when it is set. A token left unsubstituted fails the
+    plan. A variable value that is not a `.run.app` host is refused by a
+    validation.
+  - Tests: an admission run with the variable set, and one with it null
+    (no listener rendered), plus a refusal run on a non-run.app value. The
+    module test mutates the substitution and the strip.
+  Lane B130 owns `modules/egress-proxy` and `infrastructure/egress/` for this
+  change. Rows: R12-GCP-8036, R12-OBS-025.
