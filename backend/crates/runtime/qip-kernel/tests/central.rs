@@ -8143,6 +8143,106 @@ fn issue_through_the_platform(
     Ok((envelope.gross_limit(), entry))
 }
 
+/// Decision 33.426 (R12-EXEC-1067): the centre's venue-to-region declaration
+/// and the books it assigns. A book is owned by the cell of the region that
+/// hosts its venue, a tie to the lowest cell id; a venue declared nowhere and a
+/// region with no served cell are refused and named, never defaulted; a venue
+/// under two regions, a region the membership does not grant and a malformed
+/// entry stop the declaration.
+///
+/// Mutations, each restored: the tie broken to the highest cell id (the
+/// ownership assertion fails); a venue declared nowhere given the first served
+/// cell (the refusal assertion fails); the duplicate-venue check removed (the
+/// two-regions assertion fails).
+#[test]
+fn a_book_is_owned_by_the_lowest_cell_of_the_region_hosting_its_venue_and_a_missing_one_is_refused()
+-> Result<()> {
+    use qip_contracts::policy::BookKey;
+    let membership = RegionMembership::parse("eu=1000:cell-b,cell-a;us=1000:cell-c")?
+        .with_venue_regions("XNYS=eu;XNAS=us")?;
+    let venues: std::collections::BTreeMap<String, String> =
+        [("obj-A", "XNYS"), ("obj-B", "XNAS"), ("obj-C", "XOFF")]
+            .into_iter()
+            .map(|(i, v)| (i.to_string(), v.to_string()))
+            .collect();
+    let issue = membership.assign_books(["cell-a", "cell-b", "cell-c"], &venues)?;
+    let book = |venue: &str, object: &str| {
+        BookKey::new(
+            qip_contracts::venue::VenueId::new(venue),
+            ObjectId::from_string(object),
+        )
+    };
+    assert_eq!(
+        issue.assignment.owner_of(&book("XNYS", "obj-A")),
+        Some("cell-a"),
+        "the tie in region eu did not go to the lowest cell id"
+    );
+    assert_eq!(
+        issue.assignment.owner_of(&book("XNAS", "obj-B")),
+        Some("cell-c")
+    );
+    assert_eq!(
+        issue.assignment.owner_of(&book("XOFF", "obj-C")),
+        None,
+        "a venue declared under no region was given a cell"
+    );
+    assert!(
+        issue
+            .lines
+            .iter()
+            .any(|line| line.contains("XOFF") && line.contains("assigned to no cell")),
+        "the refusal is not named: {:?}",
+        issue.lines
+    );
+    // A region with no served cell refuses its books.
+    let unserved = membership.assign_books(["cell-c"], &venues)?;
+    assert_eq!(unserved.assignment.owner_of(&book("XNYS", "obj-A")), None);
+    assert!(
+        unserved
+            .lines
+            .iter()
+            .any(|line| line.contains("region eu has no served cell")),
+        "{:?}",
+        unserved.lines
+    );
+    // The declaration stops on what 33.426 says stops it.
+    let base = RegionMembership::parse("eu=1000:cell-a;us=1000:cell-c")?;
+    for (declaration, expected) in [
+        ("XNYS=eu;XNYS=us", "declared under both"),
+        ("XNYS=asia", "does not grant"),
+        ("XNYS", "is not `venue=region`"),
+    ] {
+        let refusal = base.clone().with_venue_regions(declaration).unwrap_err();
+        assert!(
+            refusal.message().contains(expected),
+            "{declaration}: {}",
+            refusal.message()
+        );
+    }
+    Ok(())
+}
+
+/// The platform's side: `Platform::issue_book_assignment` assigns the
+/// universe's own instruments at their own venue, so the centre's slot names
+/// books the cells can place on and no others.
+#[test]
+fn the_platform_assigns_its_universe_instruments_at_their_venue_to_the_hosting_cell() -> Result<()>
+{
+    let platform = platform()?;
+    let membership = RegionMembership::parse(&format!("europe-west2=1000:{CELL}"))?
+        .with_venue_regions(&format!("{VENUE}=europe-west2"))?;
+    let issue = platform.issue_book_assignment([CELL], &membership)?;
+    let owned = issue.assignment.ownership_of(CELL);
+    assert_eq!(
+        owned.books.len(),
+        2,
+        "the universe's two instruments at {VENUE}: {:?}",
+        owned.books
+    );
+    assert!(owned.books.iter().all(|book| book.venue.as_str() == VENUE));
+    Ok(())
+}
+
 /// Decision 33.424 (R12-RISK-4112): a grant's forecast disagreement is the
 /// widest spread over propositions about the instruments *its cell* may trade.
 /// One platform each, one cell trading AAA; the baseline has every proposition

@@ -60,6 +60,14 @@ use qip_core::{Decimal, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// What assigning books produced: the assignment, and one line per fact an
+/// operator reads (what each cell owns, what was refused and why).
+#[derive(Clone, Debug)]
+pub struct BookIssue {
+    pub assignment: qip_contracts::policy::BookAssignment,
+    pub lines: Vec<String>,
+}
+
 /// Which cells make up which region, and what each region is granted.
 ///
 /// Both maps are `BTreeMap` so the same membership partitions the same plan
@@ -75,6 +83,10 @@ pub struct RegionMembership {
     grants: BTreeMap<String, Decimal>,
     /// Cell to the region it belongs to.
     cells: BTreeMap<String, String>,
+    /// Venue to the region that hosts it (decision 33.426); empty until a
+    /// deployment declares one.
+    #[serde(default)]
+    venues: BTreeMap<String, String>,
 }
 
 impl RegionMembership {
@@ -108,7 +120,11 @@ impl RegionMembership {
                 )));
             }
         }
-        Ok(Self { grants, cells })
+        Ok(Self {
+            grants,
+            cells,
+            venues: BTreeMap::new(),
+        })
     }
 
     /// Read a membership from a committed declaration.
@@ -192,6 +208,116 @@ impl RegionMembership {
              that is shipped no share",
             missing.join(", ")
         )))
+    }
+
+    /// File each venue under the region that hosts it (decision 33.426): the
+    /// committed declaration `venue=region[;venue=region…]`, read where the
+    /// membership is. Refused, each naming what to write: a malformed entry, a
+    /// venue declared under two regions (the process stops, because a book at
+    /// that venue would have two owners), and a region the membership does not
+    /// grant (a venue hosted nowhere).
+    pub fn with_venue_regions(mut self, declaration: &str) -> Result<Self> {
+        let mut venues = BTreeMap::new();
+        for entry in declaration.split(';') {
+            let entry = entry.trim();
+            if entry.is_empty() {
+                continue;
+            }
+            let Some((venue, region)) = entry.split_once('=') else {
+                return Err(Error::invalid(format!(
+                    "venue declaration `{entry}` is not `venue=region`; every venue names the \
+                     region that hosts it, so none is left to a default"
+                )));
+            };
+            let (venue, region) = (venue.trim(), region.trim());
+            if venue.is_empty() || region.is_empty() {
+                return Err(Error::invalid(format!(
+                    "venue declaration `{entry}` has a blank venue or region"
+                )));
+            }
+            if !self.grants.contains_key(region) {
+                return Err(Error::invalid(format!(
+                    "venue {venue} is hosted by region {region}, which this membership does not \
+                     grant; declare the region or host the venue in one that is"
+                )));
+            }
+            if let Some(first) = venues.insert(venue.to_string(), region.to_string()) {
+                return Err(Error::invalid(format!(
+                    "venue {venue} is declared under both {first} and {region}; one venue has \
+                     one hosting region, or its books would have two owners"
+                )));
+            }
+        }
+        self.venues = venues;
+        Ok(self)
+    }
+
+    /// The region that hosts `venue`, if the deployment declared one.
+    pub fn region_of_venue(&self, venue: &str) -> Option<&str> {
+        self.venues.get(venue).map(String::as_str)
+    }
+
+    /// Whether any venue was declared. Without one the centre assigns no
+    /// books and the `books` slot ships unproduced.
+    pub fn declares_venues(&self) -> bool {
+        !self.venues.is_empty()
+    }
+
+    /// Assign every book (an instrument at its venue) to the cell of the region
+    /// that hosts the venue, a tie to the lowest cell id (decision 33.365,
+    /// 33.426). A book whose venue is declared nowhere, or whose region has no
+    /// served cell, is **refused** and named, never defaulted to a cell. `cells`
+    /// is the set the centre serves; `instrument_venues` maps each instrument
+    /// to the venue it is listed at.
+    pub fn assign_books<'a>(
+        &self,
+        cells: impl IntoIterator<Item = &'a str>,
+        instrument_venues: &BTreeMap<String, String>,
+    ) -> Result<BookIssue> {
+        use qip_contracts::policy::{BookAssignment, BookKey};
+        let served: std::collections::BTreeSet<&str> = cells.into_iter().collect();
+        let mut by_cell: BTreeMap<String, std::collections::BTreeSet<BookKey>> = BTreeMap::new();
+        let mut lines = Vec::new();
+        let mut refused: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for (instrument, venue) in instrument_venues {
+            let Some(region) = self.region_of_venue(venue) else {
+                if refused.insert(format!("venue:{venue}")) {
+                    lines.push(format!(
+                        "books at {venue}: assigned to no cell, the venue is declared under no \
+                         region"
+                    ));
+                }
+                continue;
+            };
+            let owner = served
+                .iter()
+                .filter(|cell| self.region_of(cell) == Some(region))
+                .min()
+                .copied();
+            let Some(owner) = owner else {
+                if refused.insert(format!("region:{region}")) {
+                    lines.push(format!(
+                        "books at {venue}: assigned to no cell, region {region} has no served \
+                         cell"
+                    ));
+                }
+                continue;
+            };
+            by_cell
+                .entry(owner.to_string())
+                .or_default()
+                .insert(BookKey::new(
+                    qip_contracts::venue::VenueId::new(venue.as_str()),
+                    qip_core::ObjectId::from_string(instrument.clone()),
+                ));
+        }
+        for (cell, books) in &by_cell {
+            lines.push(format!("books for {cell}: {} book(s) owned", books.len()));
+        }
+        Ok(BookIssue {
+            assignment: BookAssignment::new(by_cell)?,
+            lines,
+        })
     }
 
     /// The region a cell belongs to, if it is in any.

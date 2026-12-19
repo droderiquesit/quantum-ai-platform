@@ -8763,6 +8763,18 @@ impl Platform {
             .grant_manifests(cells, membership, drawdown, now)
     }
 
+    /// The books each served cell owns (ADR 0136, decisions 33.365 and 33.426):
+    /// every universe instrument at its venue, assigned to the cell of the
+    /// region that hosts the venue. Reads; the API supplies the cells and the
+    /// membership with its declared venues, and nothing a caller sent.
+    pub fn issue_book_assignment<'a>(
+        &self,
+        cells: impl IntoIterator<Item = &'a str>,
+        membership: &RegionMembership,
+    ) -> Result<crate::central::BookIssue> {
+        membership.assign_books(cells, &self.instrument_venues)
+    }
+
     pub fn issue_cycle_whitelist(&mut self, cell: &str, now: Timestamp) -> Result<WhitelistIssue> {
         let issue = self.central.cycle_whitelist_for(cell, now)?;
         let correlation_id = self
