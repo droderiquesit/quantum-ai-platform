@@ -725,6 +725,7 @@ docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
 docs/blueprint/lanes/cicd-9107-protected.patch
 <!-- workflow-sequence:end -->
@@ -1918,12 +1919,24 @@ fails if one is missing here.
       stages once the control plane is resumed (ADR 0093 suspension, decision
       33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
       the patches.
-   7. Not a lane act, after the dev deploy of step 5 shows the image id still
-      agrees: moving the build's base image onto the remote is
+   7. Base images through the remote (R12-CICD-10045, reader r106). Two
+      patches, applied together and after the dev deploy of step 5 shows the
+      image id still agrees:
       `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch`
-      (the Dockerfile gains `ARG BASE_REGISTRY`, empty by default, and the
-      `build_pool_sources` ratchet drops its entry), then setting that argument
-      in the build environment.
+      (all three pool Dockerfiles take their base through `ARG BASE_REGISTRY`,
+      empty by default so the runner path is unchanged; `build_pool_sources`
+      drops its list of implicit Docker Hub bases and refuses any pool `FROM`
+      without the prefix, a Hub host anywhere, or a non-empty default, including
+      the split-line and flagged forms) and, on the workflow sequence right
+      after the refuse-runner patch,
+      `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch`
+      (the identity step derives `base_registry` from the committed build
+      project, region and environment, empty off the pool; the pool submit
+      passes it as `_BASE_REGISTRY`; the Cloud Build recipe hands it on as the
+      build argument and refuses an empty or foreign value; the
+      `build_pool_base_registry` suite runs the identity step's decision and the
+      recipe's own check). With both applied nothing is set by hand in the
+      build environment.
    8. Private egress (decision 33.469), ordered after the flip of step 3:
       apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch`
       (dev's `cloud_build_private_pool_private_egress = true`, and the
