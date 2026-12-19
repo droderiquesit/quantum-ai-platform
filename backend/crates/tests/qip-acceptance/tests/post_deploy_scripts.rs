@@ -872,23 +872,41 @@ fn the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let stub = dir.join("gcloud");
-    // `logging read` prints $LOG_ROW; `connectivity-tests describe <name>`
-    // prints $PROBE_APIS or $PROBE_INTERNET; `get-iam-policy` prints $HOLDERS.
+    // The stub honours the flags the script must pass, so dropping one changes
+    // the answer and not only the argv: `logging read` prints $LOG_ROW only
+    // with --format (without it, the real command prints whole entries the
+    // script would not parse as an id; the stub prints nothing, which the
+    // script must refuse); `connectivity-tests describe <name>` prints
+    // $PROBE_APIS or $PROBE_INTERNET only with --format, else a raw YAML-like
+    // description; `get-iam-policy` prints $HOLDERS only with --flatten,
+    // --filter and --format all present, else the whole raw policy, in which
+    // fleet-worker holds roles/monitoring.viewer (a role the check must not
+    // mistake for the model-call right).
     std::fs::write(
         &stub,
         r#"#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$ARGV_LOG"
+has() { case " $* " in *" $FLAG "*) return 0 ;; *) return 1 ;; esac; }
 case "$1 $2" in
-  "logging read") printf '%s' "$LOG_ROW" ;;
+  "logging read")
+    if FLAG=--format has "$@"; then printf '%s' "$LOG_ROW"; fi ;;
   "network-management connectivity-tests")
-    case "$4" in
-      fleet-egress-to-google-apis) echo "$PROBE_APIS" ;;
-      fleet-egress-to-internet) echo "$PROBE_INTERNET" ;;
-      *) exit 4 ;;
-    esac ;;
-  "projects get-iam-policy") printf '%s
-' "$HOLDERS" ;;
+    if FLAG=--format has "$@"; then
+      case "$4" in
+        fleet-egress-to-google-apis) echo "$PROBE_APIS" ;;
+        fleet-egress-to-internet) echo "$PROBE_INTERNET" ;;
+        *) exit 4 ;;
+      esac
+    else
+      printf 'name: %s\nreachabilityDetails:\n  result: %s\n' "$4" "RAW"
+    fi ;;
+  "projects get-iam-policy")
+    if FLAG=--flatten has "$@" && FLAG=--filter has "$@" && FLAG=--format has "$@"; then
+      printf '%s\n' "$HOLDERS"
+    else
+      printf 'bindings:\n- members:\n  - serviceAccount:fleet-worker@p.iam.gserviceaccount.com\n  role: roles/monitoring.viewer\n- members:\n  - serviceAccount:fleet-gateway@p.iam.gserviceaccount.com\n  role: roles/aiplatform.user\n'
+    fi ;;
   *) exit 3 ;;
 esac
 "#,
@@ -913,14 +931,14 @@ esac
     let argv_log = dir.join("argv.log");
     // The script run against the stub, with the stub's argv log emptied first
     // and `FRESHNESS_HOURS` set only when a case names it.
-    let exec = |w: &World, hours: Option<&str>| {
+    let exec_script = |script_path: &std::path::Path, w: &World, hours: Option<&str>| {
         let _ = std::fs::remove_file(&argv_log);
         let mut command = std::process::Command::new("bash");
         if let Some(hours) = hours {
             command.env("FRESHNESS_HOURS", hours);
         }
         let output = command
-            .arg(root().join("scripts/post-deploy/model-gateway.sh"))
+            .arg(script_path)
             .env("ARGV_LOG", &argv_log)
             .env(
                 "PATH",
@@ -940,6 +958,8 @@ esac
                 + &String::from_utf8_lossy(&output.stderr),
         )
     };
+    let real_script = root().join("scripts/post-deploy/model-gateway.sh");
+    let exec = |w: &World, hours: Option<&str>| exec_script(&real_script, w, hours);
     let run = |w: &World| exec(w, None);
     // Premise first: the all-good world passes, and says it did.
     let (code, out) = run(&good);
@@ -993,6 +1013,25 @@ esac
         (24 * 3600 - 120..=24 * 3600 + 120).contains(&default_window),
         "the default window is 24h back, not {default_window}s: {default_call}"
     );
+    // The flags, from the recorded argv and not from script text: the stub
+    // answers the same question the same way whatever else is asked, so a
+    // dropped `--limit 1` (an unbounded read of the audit log), a dropped
+    // `--format` (whole entries instead of one id) or a rewritten filter
+    // (another service, decision or status counted as the proof) passes
+    // unless the call itself is read.
+    for needle in [
+        "--limit 1",
+        "--format value(jsonPayload.id)",
+        "jsonPayload.event=model_gateway_request",
+        "jsonPayload.decision=forwarded",
+        "jsonPayload.upstream_status=200",
+        "resource.labels.service_name=fleet-gateway",
+    ] {
+        assert!(
+            delimited(&default_call, needle),
+            "the logging read lacks `{needle}`: {default_call}"
+        );
+    }
     let all = calls(&argv_log);
     // The connectivity tests take the project as a flag; `get-iam-policy`
     // takes it as its positional argument, directly after the verb.
@@ -1001,8 +1040,18 @@ esac
         .filter(|l| l.starts_with("network-management connectivity-tests describe"))
         .collect();
     assert_eq!(connectivity.len(), 2, "two connectivity tests: {all:?}");
-    for line in connectivity {
+    for line in &connectivity {
         assert!(line.contains("--project p"), "no --project p: {line}");
+        assert!(
+            delimited(line, "--format value(reachabilityDetails.result)"),
+            "a connectivity describe does not read reachabilityDetails.result: {line}"
+        );
+    }
+    for probe in ["fleet-egress-to-google-apis", "fleet-egress-to-internet"] {
+        assert!(
+            connectivity.iter().any(|l| delimited(l, probe)),
+            "no connectivity describe names {probe}: {connectivity:?}"
+        );
     }
     let iam: Vec<&String> = all
         .iter()
@@ -1014,6 +1063,17 @@ esac
         "get-iam-policy is not asked of project p: {}",
         iam[0]
     );
+    for needle in [
+        "--flatten bindings[].members",
+        "--filter bindings.role=roles/aiplatform.user",
+        "--format value(bindings.members)",
+    ] {
+        assert!(
+            delimited(iam[0], needle),
+            "get-iam-policy lacks `{needle}`: {}",
+            iam[0]
+        );
+    }
     // A shorter freshness window is passed through, so a hard-coded or
     // dropped window cannot pass.
     let (code, out) = exec(&good, Some("1"));
@@ -1075,7 +1135,65 @@ esac
             "{why}: {out}"
         );
     }
+    // Dropped-flag worlds: the script with one flag removed, run against the
+    // flag-honouring stub. Each must fail, because the stub then answers as the
+    // real command does without the flag. (`--limit 1` is argv-only: no answer
+    // the stub could give changes with it, so the argv assertions above hold it.)
+    let script_text = std::fs::read_to_string(&real_script).unwrap();
+    let mutant_path = dir.join("model-gateway-mutant.sh");
+    for (why, from, to) in [
+        (
+            "logging read without --format",
+            "--limit 1 --format 'value(jsonPayload.id)')",
+            "--limit 1)",
+        ),
+        (
+            "get-iam-policy without --flatten",
+            "  --flatten 'bindings[].members' \\\n",
+            "",
+        ),
+        (
+            "get-iam-policy without --filter",
+            "  --filter 'bindings.role=roles/aiplatform.user' \\\n",
+            "",
+        ),
+        (
+            "get-iam-policy without --format",
+            "\\\n  --format 'value(bindings.members)')",
+            ")",
+        ),
+        (
+            "a connectivity describe without --format",
+            "--project \"$PROJECT\" --format 'value(reachabilityDetails.result)')",
+            "--project \"$PROJECT\")",
+        ),
+    ] {
+        assert_eq!(
+            script_text.matches(from).count(),
+            1,
+            "{why}: premise, the flag text to drop is in the script exactly once"
+        );
+        std::fs::write(&mutant_path, script_text.replace(from, to)).unwrap();
+        let (code, out) = exec_script(&mutant_path, &good, None);
+        assert_eq!(code, Some(1), "{why}: must exit 1: {out}");
+        assert!(
+            out.contains("FAIL:") && !out.contains("all model-gateway post-deploy checks passed"),
+            "{why}: {out}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whether `needle` occurs in `haystack` bounded by whitespace or its ends, so
+/// `--limit 1` is not satisfied by `--limit 10` and `upstream_status=200` not
+/// by `upstream_status=2001`.
+fn delimited(haystack: &str, needle: &str) -> bool {
+    haystack.match_indices(needle).any(|(i, _)| {
+        let before = haystack[..i].chars().next_back();
+        let after = haystack[i + needle.len()..].chars().next();
+        before.is_none_or(|c| c.is_whitespace() || c == '"' || c == '(')
+            && after.is_none_or(|c| c.is_whitespace() || c == '"' || c == ')')
+    })
 }
 
 /// Seconds since the epoch of a `YYYY-MM-DDTHH:MM:SSZ` instant, by the

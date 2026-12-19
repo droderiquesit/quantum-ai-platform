@@ -1616,7 +1616,6 @@ until step 2 and an apply.
 Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
 --project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
 
-<<<<<<< HEAD
 ### Lane B135, round 2 (2026-12-19): the lineage producers, the desk-operations stream, the partition count
 
 Register of the three new patches, in the order they apply. None deploys or
@@ -1652,7 +1651,6 @@ order, after the lineage patch.
 Not a patch: the broker now writes `QIP_EVENT_FABRIC_PARTITIONS`, taken with the
 ledger's count from the catalogue's per-stream `partitions` (all four streams
 declare 1).
-=======
 ## R12-SEC-9078: the model gateway service (decision 33.270, lane B83)
 
 Nothing here is applied, built or deployed by a lane. It is the person's
@@ -1763,4 +1761,3 @@ Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
 `wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
 of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
->>>>>>> origin/claude/wave1204-integration-1796940926

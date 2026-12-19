@@ -464,6 +464,15 @@ impl ActionGuard {
         self
     }
 
+    /// Attach a computed externality reading to a guard already built; a
+    /// second source is refused (see `ConductGate::attach_externality_source`).
+    pub fn attach_externality_source(
+        &mut self,
+        source: Arc<dyn ExternalitySource>,
+    ) -> Result<(), Error> {
+        self.gate.attach_externality_source(source)
+    }
+
     /// Read externality at its restrictive value until a source is attached.
     pub fn require_externality(mut self) -> Self {
         self.gate = self.gate.require_externality();

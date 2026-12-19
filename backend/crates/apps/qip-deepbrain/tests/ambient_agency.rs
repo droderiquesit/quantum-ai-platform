@@ -12,6 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use qip_agency::autonomy::Authority;
+use qip_agency::conduct_brain::{CommunicationDraft, ExternalityFinding, ExternalitySource};
 use qip_agency::guard::{HealthDimension, HealthOutcome};
 use qip_agency::memory::Observed;
 use qip_agency::outbox::DRAFT_TOOL;
@@ -66,6 +67,22 @@ struct Ran {
     metrics: Snapshot,
 }
 
+/// A producer standing where one will (R12-RISK-4103, decision 33.425): it
+/// computes "none found" for every draft. No producer exists in the tree, so
+/// the deployed deep brain's door is held shut and writes nothing; these tests
+/// exercise the drafting path that door releases once a producer is attached
+/// (`AmbientIntake::attach_externality`), and
+/// `without_an_externality_producer_the_deep_brain_door_writes_no_draft`
+/// proves the held-shut default.
+#[derive(Debug)]
+struct NoneFound;
+
+impl ExternalitySource for NoneFound {
+    fn findings(&self, _draft: &CommunicationDraft) -> Vec<ExternalityFinding> {
+        Vec::new()
+    }
+}
+
 /// How to run the node for one test.
 struct Run {
     every: u64,
@@ -79,6 +96,9 @@ struct Run {
     /// Revoke the drafting tool before the first cycle, so every draft the
     /// guard reaches is withheld.
     revoke: bool,
+    /// Attach the test producer to the door. `false` leaves it as the
+    /// deployed node has it: held shut.
+    producer: bool,
 }
 
 impl Run {
@@ -91,6 +111,7 @@ impl Run {
             cycles: 2,
             advance: None,
             revoke: false,
+            producer: true,
         }
     }
 
@@ -147,6 +168,12 @@ fn run(options: Run) -> Ran {
     let mut ambient = AmbientJournal::open(&JournalDestination::InMemory).unwrap();
     let mut agency = AmbientAgency::over_with(options.outbox, options.learning)
         .unwrap_or_else(|e| panic!("{e}"));
+    if options.producer {
+        agency
+            .intake_mut()
+            .attach_externality(Arc::new(NoneFound))
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
     if options.revoke {
         agency.intake_mut().revoke().unwrap();
     }
@@ -319,6 +346,48 @@ fn without_the_agency_or_without_a_sweep_nothing_is_drafted() {
     let idle = run_node(0, true, EventLog::in_memory());
     assert!(idle.journal.is_empty(), "premise: no sweep ran");
     assert!(idle.outbox.is_empty());
+}
+
+/// The deployed door is held shut (decision 33.425): with no externality
+/// producer attached, the run that drafts with one writes nothing, and every
+/// offered draft is withheld on externality grounds rather than refused or
+/// lost. Failure prevented: a deep brain that writes drafts nobody checked for
+/// externality because no producer exists to check them. Premise first: the
+/// same run with the test producer attached drafts.
+/// Mutation: in `AmbientIntake::open_inner`, drop `.require_externality()` -
+/// the held-shut run drafts and the empty-outbox assertion fails.
+#[test]
+fn without_an_externality_producer_the_deep_brain_door_writes_no_draft() {
+    let opened = run_node(1, true, EventLog::in_memory());
+    assert!(
+        !opened.outbox.is_empty(),
+        "premise: the same run with a producer drafts"
+    );
+    let shut = run(Run {
+        producer: false,
+        ..Run::new(1, true, EventLog::in_memory())
+    });
+    assert!(
+        !activated_ids(&shut.journal).is_empty(),
+        "premise: signals were activated"
+    );
+    assert!(shut.outbox.is_empty(), "{:?}", shut.rounds);
+    let offered: usize = shut.rounds.iter().map(|r| r.offered).sum();
+    assert!(offered > 0, "premise: drafts were offered to the door");
+    let withheld: usize = shut.rounds.iter().flat_map(|r| r.withheld.values()).sum();
+    assert_eq!(
+        withheld, offered,
+        "every offered draft is withheld: {:?}",
+        shut.rounds
+    );
+    assert!(
+        shut.rounds
+            .iter()
+            .flat_map(|r| r.withheld.keys())
+            .all(|reason| reason.contains("no producer computes externality")),
+        "each is withheld on externality grounds: {:?}",
+        shut.rounds
+    );
 }
 
 /// Failure: a full outbox does not stop the node. The refusal is counted
@@ -766,6 +835,10 @@ fn a_draft_is_measured_against_the_reading_it_was_written_on_not_the_follow_up_r
     }
     let telemetry = Telemetry::silent();
     let mut agency = AmbientAgency::over(EventLog::in_memory()).unwrap();
+    agency
+        .intake_mut()
+        .attach_externality(Arc::new(NoneFound))
+        .unwrap();
 
     let drafted = reading("sig-1", 100, 5);
     let policy =

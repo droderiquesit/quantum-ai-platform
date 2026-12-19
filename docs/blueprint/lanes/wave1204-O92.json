@@ -1,0 +1,114 @@
+{
+  "lane": "O92",
+  "branch": "w1204-o92",
+  "rows": [
+    {
+      "id": "R12-RISK-4103",
+      "claim": "DEPLOY-READY",
+      "reason": "Three test sets added in qip-agency. The gate-level release test, the check_externality_computed cell tests and the directly-pushed-clearance tests are in and mutation-verified. The requested door-level test (admit a draft whose disclosures carry an externality entry, assert Drafted) cannot be written: AmbientIntake builds its own CommunicationDraft with only the internal_draft disclosure, so no caller can supply an externality disclosure, and a computed finding naming the signal's subject is withheld at the door with no release path. The release property is proven at ConductGate instead and the door test pins the withheld behaviour. If the door is meant to release disclosed findings, it needs a code change (door-authored externality disclosure or a caller-supplied one), which was out of this builder's test-only scope.",
+      "code": [
+        "backend/crates/services/qip-agency/tests/ambient_intake.rs",
+        "backend/crates/services/qip-agency/tests/conduct_brain.rs"
+      ],
+      "tests": [
+        "ambient_intake::a_computed_finding_for_the_signals_subject_withholds_because_the_doors_own_draft_discloses_no_externality: a producer finding for the signal subject is withheld naming the externality disclosure; a finding for another subject drafts",
+        "ambient_intake::a_directly_pushed_clearance_is_refused_by_both_constructors_naming_the_first_subject: one or two hand-pushed clearances are refused by open and open_with_externality, naming the first subject",
+        "conduct_brain::the_externality_check_reads_an_absent_producer_restrictively_only_when_one_is_required: the four (required, source) cells of check_externality_computed",
+        "conduct_brain::a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it: gate refuses on externality alone without the disclosure and releases with it"
+      ],
+      "mutations": [
+        "conduct_brain.rs `let disclosed = draft` -> `false && draft`: conduct_brain::a_computed_externality_finding_is_released_by_the_gate... failed at the release assert_eq/can_release (reason: carries no 'externality' disclosure with text)",
+        "conduct_brain.rs `if required && source.is_none()` -> `if source.is_none()`: the_externality_check_reads... failed: 'not required and no source is the legacy unchecked pass: ... passed: false'",
+        "conduct_brain.rs drop `findings.extend(source.findings(draft))`: ambient_intake::a_computed_finding_for_the_signals... failed: 'expected the draft to be withheld, got Drafted'",
+        "ambient_intake.rs validate skips clearance check when len()>1: a_directly_pushed_clearance... failed: 'called Result::unwrap_err() on an Ok value' for the two-entry config"
+      ],
+      "commands": [
+        "cargo test -p qip-agency --no-fail-fast: test result: ok. 35 passed; ok. 67 passed; ok. 24 passed; ok. 15 passed; ok. 26 passed; ok. 7 passed; ok. 5 passed; ok. 0 passed (doc); 0 failed everywhere",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-agency --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "",
+      "waits_on": "",
+      "release_step_acts": [
+        "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch after --check (33.432)",
+        "number and accept the ADR 0146 d6 amendment draft (33.255, 33.287)",
+        "cargo test -p qip-deepbrain --lib --test ambient_agency on the patched tree"
+      ],
+      "builder_claim": "STILL-PARTIAL",
+      "claim_note": "Raised from the builder's STILL-PARTIAL by the orchestrator under decision 33.434. The builder's only remaining item was whether the door may release a draft that discloses computed externality. 33.434 decides it may not: the door withholds, and the release path is ConductGate's, proven by a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it. Reader round r93 (callers) refuted COMPLETE: qip-deepbrain's ambient_agency.rs still opens the door on IntakeConfig::new until B83's deep-brain patch is applied, and ADR 0146's d6 amendment is unnumbered. It found no missing code or test. The claim is therefore DEPLOY-READY: apply the patch (33.432) and number the ADR at the release step.",
+      "remaining_before_33_434": "The door cannot release a computed finding even with disclosure, since the door authors its own draft with no externality disclosure. Decide whether that is intended; if not, a src change is needed."
+    },
+    {
+      "id": "R12-COVERAGE-7149",
+      "claim": "DEPLOY-READY",
+      "reason": "Reader r92 refuted the static half on one evasion: a brain name split by concat! or a string backslash continuation never sits whole on one physical line, so the per-line scan passed it. Both scans (independent_lane_deploy.rs and node-independence.mjs) now also match the token list (brain names, alias substrings, qip_brain prefix) against a joined view: comment-free code, backslash continuations joined, then quotes, commas, whitespace and concat!( stripped. Chosen over refusing concat!/stringify!/format! because it needs no judgement about macros and produced zero hits on the current qip-edge-node sources. Whole-token alias 'brain' stays per-line only (no boundary survives stripping). The running half still waits on a deployed node (newyork-1 not applied).",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs",
+        "scripts/game-day/node-independence.mjs",
+        "scripts/game-day/node-independence.spec.mjs"
+      ],
+      "tests": [
+        "the_scan_sees_a_brain_name_split_by_concat_or_a_line_continuation: concat! and backslash-continued splits of FAST/DEEP brain names each give >=1 joined hit while the per-line brain scan gives 0",
+        "the_deployed_node_is_told_no_fast_or_deep_brain_endpoint: now also runs the joined view over every node .rs module",
+        "node-independence.spec.mjs 'the scan sees a brain name split by concat or a line continuation': same cases in the script"
+      ],
+      "mutations": [
+        "Rust joined_hits filter made always-false: the joined view must see a split brain name in concat!(QIP_DEEP, BRAIN_URL)",
+        "JS joinedReferences returns []: the joined view sees const X: &str = concat!(\"QIP_DEEPBR\", \"AIN_URL\");",
+        "mesh.rs + concat!(QIP_DEEPBR, AIN_URL): mesh.rs names the cognitive lane in a name split by concat! or a line continuation: [deepbrain]",
+        "mesh.rs + backslash-continued QIP_FASTBR/AIN_URL: ...split by concat! or a line continuation: [fastbrain]",
+        "mesh.rs + concat!(QIP_FAST, BRAIN_URL): mesh.rs names the cognitive lane by an alias (per-line alias scan; joined view also fires)"
+      ],
+      "commands": [
+        "node --test scripts/game-day/node-independence.spec.mjs: # pass 15 / # fail 0",
+        "cargo test -p qip-acceptance --test independent_lane_deploy: test result: ok. 12 passed; 0 failed",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "",
+      "waits_on": "a deployed execution node (newyork-1) for the running half",
+      "release_step_acts": [
+        "node scripts/game-day/node-independence.mjs --node <health url> once newyork-1 exists"
+      ]
+    },
+    {
+      "id": "R12-SEC-9078",
+      "claim": "POST-DEPLOY-CHECK",
+      "reason": "The gateway post-deploy test now asserts from the recorded gcloud argv that the logging read carries --limit 1, --format value(jsonPayload.id) and a filter naming event=model_gateway_request, decision=forwarded, upstream_status=200 and service_name=fleet-gateway; each connectivity describe names its probe with --format value(reachabilityDetails.result); get-iam-policy carries --flatten, --filter and --format. The stub now honours the flags (raw whole policy with fleet-worker holding roles/monitoring.viewer unless all three IAM flags are present; log row and probe results only with --format), and five dropped-flag script copies are run and must exit 1. The script was not changed; no test proved it wrong. Only running the script against a deployed fleet remains, which a person does after the release acts.",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs"
+      ],
+      "tests": [
+        "the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold: good-world argv carries every flag and filter term, stub honours flags, five dropped-flag script copies fail"
+      ],
+      "mutations": [
+        "drop --limit 1: the logging read lacks `--limit 1`",
+        "drop --format from the logging read: the good world must pass (script reports no forwarded 200 request)",
+        "drop --flatten: the good world must pass (FAIL: fleet-gateway does not hold roles/aiplatform.user)",
+        "drop --filter: the good world must pass (FAIL: fleet-gateway does not hold roles/aiplatform.user)",
+        "drop --format from get-iam-policy: the good world must pass (FAIL: fleet-gateway does not hold roles/aiplatform.user)",
+        "drop --format from a connectivity describe: the good world must pass (FAIL: fleet-egress-to-google-apis reads name: ...)",
+        "service_name=fleet-gateway -> other-gateway: the logging read lacks `resource.labels.service_name=fleet-gateway`",
+        "decision=forwarded -> refused: the logging read lacks `jsonPayload.decision=forwarded`",
+        "upstream_status=200 -> 201: the logging read lacks `jsonPayload.upstream_status=200`",
+        "test stub prints LOG_ROW regardless of --format: logging read without --format: must exit 1"
+      ],
+      "commands": [
+        "cargo test -p qip-acceptance --test post_deploy_scripts --no-fail-fast: test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "Run scripts/post-deploy/model-gateway.sh against the deployed fleet after the release acts.",
+      "waits_on": "Deployment of the gateway image, fleet root applied with gateway_enabled = true, and one packet run.",
+      "release_step_acts": [
+        "push gateway image by digest",
+        "apply fleet root with gateway_enabled = true",
+        "run one packet",
+        "run scripts/post-deploy/model-gateway.sh"
+      ]
+    }
+  ]
+}
