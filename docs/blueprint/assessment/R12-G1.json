@@ -179,7 +179,7 @@
       "infrastructure/environments/dev/terraform.tfvars:145 gitops_enabled = true",
       "infrastructure/gitops/bootstrap/argocd, infrastructure/gitops/bootstrap/kargo"
     ],
-    "gap": "2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. This is the same ruling as phase 1. Config Sync and Rollouts are graded against ADR 0114 D4: Argo CD with Config Connector, and the Cloud Run traffic split. I will not write an ADR keeping GitHub-hosted builds, because that would reword the requirement to pass the row. The private pool is built and switched off. It is funded and turned on after dev serves, with its monthly cost named first. The row stays PARTIAL until images are built in it. Closes on: Regrade the Config Sync and Rollouts text against ADR 0114 D4. Close when a deploy.yml run builds in the dev private pool and Kargo promotes that digest. Earlier: Cloud Build private pool (or ADR keeping GitHub-hosted builds), Config Sync, Argo Rollouts.",
+    "gap": "2026-12-19 (wave 1204, lane B131, b704bd0). Remaining: a deploy run in the pool and a promotion Waits on: the release step and the resumed control plane (ADR 0093) Earlier gap text, which may be stale: 2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. This is the same ruling as phase 1. Config Sync and Rollouts are graded against ADR 0114 D4: Argo CD with Config Connector, and the Cloud Run traffic split. I will not write an ADR keeping GitHub-hosted builds, because that would reword the requirement to pass the row. The private pool is built and switched off. It is funded and turned on after dev serves, with its monthly cost named first. The row stays PARTIAL until images are built in it. Closes on: Regrade the Config Sync and Rollouts text against ADR 0114 D4. Close when a deploy.yml run builds in the dev private pool and Kargo promotes that digest. Earlier: Cloud Build private pool (or ADR keeping GitHub-hosted builds), Config Sync, Argo Rollouts.",
     "implemented": true,
     "tested": false,
     "integrated": true,
@@ -190,7 +190,7 @@
     "verification": "inspection of modules/cicd and gitops bootstrap; deploy.yml run",
     "work_item": "",
     "size": "M",
-    "notes": "Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): This is the same ruling as phase 1. Config Sync and Rollouts are graded against ADR 0114 D4: Argo CD with Config Connector, and the Cloud Run traffic split."
+    "notes": "Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): This is the same ruling as phase 1. Config Sync and Rollouts are graded against ADR 0114 D4: Argo CD with Config Connector, and the Cloud Run traffic split. 2026-12-19 (wave 1204, lane B131, b704bd0): The pool half is built and listed under R12-CICD-10045. The row's check also needs images stored by digest and promoted only by Kargo/Argo commits with a manual deploy refused, which only a promotion shows; Config Sync and Rollouts are regraded against ADR 0114 D4 by the orchestrator. No build has run in the pool and no promotion has happened."
   },
   {
     "id": "R12-FABRIC-8009",

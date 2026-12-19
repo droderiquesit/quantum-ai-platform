@@ -1323,12 +1323,13 @@
   {
    "id": "R12-CICD-10160",
    "class": "BUILD",
-   "reason": "Decision 33 (33.40, 33.49), 2026-12-10: Pool ADR and flip at release, phase 1 exit test recorded, one pool-built deploy run with Kargo promotion.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "Phase 1's exit test needs every deliverable present and passing; the pool's deliverable waits on the same deploy run as R12-CICD-10045 and the phase register's exit record.",
+   "waits_on": "the release step",
    "size": "L",
    "code": "infrastructure/terraform/build-pool.tf; infrastructure/terraform/tests/build-pool.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "Pool ADR and flip at release, phase 1 exit test recorded, one pool-built deploy run with Kargo promotion."
+   "work": "the pool-build run and the exit record",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (b704bd0)"
   },
   {
    "id": "R12-CICD-10168",
@@ -1423,12 +1424,13 @@
   {
    "id": "R12-CICD-8008",
    "class": "BUILD",
-   "reason": "Decision 33 (33.40), 2026-12-10: Pool ADR and flip at release, then a deploy.yml run that builds in the pool with Kargo promoting that digest.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "The pool half is built and listed under R12-CICD-10045. The row's check also needs images stored by digest and promoted only by Kargo/Argo commits with a manual deploy refused, which only a promotion shows; Config Sync and Rollouts are regraded against ADR 0114 D4 by the orchestrator. No build has run in the pool and no promotion has happened.",
+   "waits_on": "the release step and the resumed control plane (ADR 0093)",
    "size": "M",
    "code": "infrastructure/terraform/build-pool.tf; infrastructure/terraform/modules/registry; modules/binaryauthorization",
    "class_before_decision_33": "OWNER",
-   "work": "Pool ADR and flip at release, then a deploy.yml run that builds in the pool with Kargo promoting that digest."
+   "work": "a deploy run in the pool and a promotion",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (b704bd0)"
   },
   {
    "id": "R12-CICD-8030",

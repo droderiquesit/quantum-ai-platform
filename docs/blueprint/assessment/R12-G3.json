@@ -3779,7 +3779,7 @@
       "infrastructure/gitops/kargo/base/stages.yaml",
       "Makefile:123"
     ],
-    "gap": "2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. Config Sync and Argo Rollouts are scored against ADR 0114 D4's equivalents, as R12-CICD-10087 already is: Argo CD with Config Connector does the sync, and the Cloud Run traffic split (R12-CICD-9116) does the canary. No fifth controller goes on the cluster. The private pool stays the requirement, and I will not replace it with an ADR for GitHub-hosted builds. It is written and switched off. It is turned on only after dev serves again, with its monthly cost stated before the flag flips. The row stays PARTIAL until a deploy.yml run has built in the pool and phase 0 has exited. Closes on: Regrade the Config Sync and Rollouts clauses against ADR 0114 D4 in the row. Close when the owner funds and flips cloud_build_private_pool_enabled in dev, a deploy.yml run builds in qip-dev-build, and phase 1's exit test is recorded in the phase register. Earlier: Cloud Build pools, Config Sync, Rollouts.",
+    "gap": "2026-12-19 (wave 1204, lane B131, b704bd0). Remaining: the pool-build run and the exit record Waits on: the release step Earlier gap text, which may be stale: 2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. Config Sync and Argo Rollouts are scored against ADR 0114 D4's equivalents, as R12-CICD-10087 already is: Argo CD with Config Connector does the sync, and the Cloud Run traffic split (R12-CICD-9116) does the canary. No fifth controller goes on the cluster. The private pool stays the requirement, and I will not replace it with an ADR for GitHub-hosted builds. It is written and switched off. It is turned on only after dev serves again, with its monthly cost stated before the flag flips. The row stays PARTIAL until a deploy.yml run has built in the pool and phase 0 has exited. Closes on: Regrade the Config Sync and Rollouts clauses against ADR 0114 D4 in the row. Close when the owner funds and flips cloud_build_private_pool_enabled in dev, a deploy.yml run builds in qip-dev-build, and phase 1's exit test is recorded in the phase register. Earlier: Cloud Build pools, Config Sync, Rollouts.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3793,7 +3793,7 @@
     "verification": "per-deliverable checks above",
     "work_item": "",
     "size": "L",
-    "notes": "Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): Config Sync and Argo Rollouts are scored against ADR 0114 D4's equivalents, as R12-CICD-10087 already is: Argo CD with Config Connector does the sync, and the Cloud Run traffic split (R12-CICD-9116) does the canary."
+    "notes": "Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): Config Sync and Argo Rollouts are scored against ADR 0114 D4's equivalents, as R12-CICD-10087 already is: Argo CD with Config Connector does the sync, and the Cloud Run traffic split (R12-CICD-9116) does the canary. 2026-12-19 (wave 1204, lane B131, b704bd0): Phase 1's exit test needs every deliverable present and passing; the pool's deliverable waits on the same deploy run as R12-CICD-10045 and the phase register's exit record."
   },
   {
     "id": "R12-FABRIC-10161",

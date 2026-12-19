@@ -3689,3 +3689,21 @@ reviewer refused.
   through `qip ledger-lineage` and takes its exit code. A test proves that a
   route answering operations rather than fill events fails the check. Lane
   B135.
+
+- **33.454** R12-CICD-9098's locked-cargo scan reaches the lane manifests from the test side. (2026-12-19)
+
+  Reader r97 refuted R12-CICD-9098. Its `--locked` scan reads only `ci.yml`.
+  Lane manifests under `scripts/lanes/` carry cargo acceptance commands that
+  run unlocked, and a resolving `cargo test` in a lane is exactly the drift the
+  row exists to stop. The reader offered two scopes: widen the acceptance test
+  to scan the manifests, or make `scripts/agent-lanes.mjs` refuse or rewrite an
+  unlocked command.
+
+  Ruling: the test side. `pipeline_scripts.rs` scans the `acceptance` arrays of
+  `scripts/lanes/*.json` and `scripts/lanes/fixtures/*.json` and the 9083
+  patch's manifests, and the manifests gain `--locked` through
+  `wave1204-B131-R12-CICD-9098-locked-everywhere.patch`, because
+  `scripts/lanes/**` is protected. `agent-lanes.mjs` is not changed. It is
+  itself protected, and a runner that silently rewrites a command is the
+  clamping principle 2 forbids; a test that refuses the manifest says what is
+  wrong and where. Lane B131b, round 6.

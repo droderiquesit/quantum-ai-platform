@@ -5278,6 +5278,43 @@
     "rows": 3,
     "complete": 1
    }
+  },
+  {
+   "round": 123,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "b704bd0"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-7116",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-CICD-10045",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-8008",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-10160",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   }
   }
  ]
 }
