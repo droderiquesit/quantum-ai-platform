@@ -1919,3 +1919,44 @@ not something the tree can say, so `scripts/post-deploy/ledger-slo.sh` reports
 the two commit series UNMEASURED, and not failed, on a ledger whose lag checks
 reached Monitoring; `REQUIRE_COMMITS=1` fails on the same absence once a
 delivery should have been committed.
+
+## wave1204-B25 round 5 additions: patch 4 regenerated, 4114 posture held (decision 33.441)
+
+Patch order is unchanged (1 to 6, `git apply --check` clean in that order on a
+fresh worktree at the round-5 head). Patch 4,
+`wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch`, was
+regenerated: its acceptance test now takes the body of `fn run()`,
+brace-matched on code-only text, and accepts the call only as a whole
+statement at that body's top nesting depth after the line that binds
+`platform` (`let mut platform`, or the deep brain's destructuring), so a call in
+a helper `run` never calls, or inside a branch, or ahead of the binding, is
+refused. The three root `main.rs` edits in the patch are unchanged.
+
+R12-RISK-4114 builds no route. A deployed qip-api holds no price input, so
+every grant is issued at `OOD_FLOOR` with the shift marked unmeasured, which
+decision 33.441 accepts in writing. The day a person commits a tape or
+connector for qip-api, `grant_distribution_posture.rs` fails on whichever file
+carries it (the scan now covers every file under `infrastructure/` and
+`.github/`) and says what to replace it with.
+
+## wave1204-B25 round 5, R12-RISK-4112: DEPLOY-READY under decision 33.444
+
+The sizing half of 4112 runs in the default cycle. The grant half (the
+per-cell, per-instrument disagreement narrowing of an attested capital grant)
+is dormant on every committed configuration: operator presence is off until
+the presence patches are applied, and qip-api's cycle holds no price history,
+so it measures no per-instrument spread. Decision 33.444 accepts that posture
+in writing, and the row's ceiling is DEPLOY-READY. Release acts, in this order:
+
+1. `wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch`
+2. `wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch`
+3. `wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch`
+4. the decision 33.288 operator key enrolment (a person enrols each capital
+   operator's authenticator under `infrastructure/operator-keys/`).
+
+`terraform_contract.rs` now holds the dormant posture as a test: it fails the
+day a tape or connector setting is committed for the api workload, or a call
+that observes records into the platform is added to qip-api's sources, and it
+names this row. Until a price input exists a deployed grant is also narrowed
+to the floor and says the shift is unmeasured (decision 33.441), which is
+separate from this row's per-instrument arm.

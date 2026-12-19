@@ -407,10 +407,44 @@
     "gates": [
       "cargo fmt --all --check: FMT=0",
       "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
-      "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-api --no-fail-fast: EXIT=0, 0 FAILED lines",
+      "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-api --no-fail-fast (round-5 code, before the r96 additions): EXIT=0, 2271 passed 0 failed",
+      "cargo test -p qip-survival --no-fail-fast (after additions): EXIT=0, 47 passed 0 failed",
+      "cargo test -p qip-acceptance --no-fail-fast (tree, after additions): EXIT=0, 2135 passed 0 failed",
+      "scratch tree, patches 1 to 6 applied: joint_tail_reserve_roots + manifest_wiring + operator_presence EXIT=0; qip-api --no-fail-fast EXIT=0",
       "./scripts/check-dependencies.sh: 42 third-party package(s), all permitted",
       "./scripts/check-secrets.sh: nothing found",
-      "qip-acceptance, qip-compliance, and the scratch patched tree were NOT re-run this round: no patch, protected path or cross-cutting seam changed; the kernel change is the federation-stage filter"
-    ]
+      "qip-fastbrain and qip-deepbrain tests NOT re-run (patch 4's main.rs edits are unchanged)"
+    ],
+    "additions_r96": {
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY",
+        "release_step_acts": "apply patches 1 to 6 in order; patch 4 regenerated (joint_tail_reserve_roots scoped to fn run, after the binding, top depth); git apply --check clean in order 1 to 6 on a fresh worktree",
+        "evidence": "scratch tree with all six patches: joint_tail_reserve_roots 11 tests, manifest_wiring, operator_presence and qip-api all EXIT=0; mutations: outside-fn-run check dropped, nesting check dropped, before-binding check dropped each fail exactly the new test, restored byte-for-byte"
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against decision 33.441 (accepted posture; no route built)",
+        "evidence": "scan covers every file under infrastructure/ and .github/; qip-survival behaviour test replaces the contains() check; planted assignments under infrastructure/ and .github/ fail the scan, scanner without the .github walk misses the planted workflow; three survival mutations fail the test; adjacent mutation (observe_distribution replaced by an empty reading) fails a_cycle_observed_shift_narrows_the_attested_grant while an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues stays green"
+      }
+    },
+    "additions_r97": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY (decision 33.444; the row's ceiling)",
+        "release_step_acts": [
+          "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+          "decision 33.288 operator key enrolment"
+        ],
+        "evidence": "a_cycle_that_approves_a_thesis_over_a_lone_dissenter_issues_the_grant_with_no_disagreement_contraction drives POST /cycle over the vertical slice's records (approved thesis, one dissenter of thirty runs) then an attested grant. FINDING: the shipped panel cannot split past the schedule's one-third threshold on a thesis it approves, so a cycle-driven split-panel narrowing cannot be built on the stock panel; the test holds that as behaviour and fails the day the panel splits (then assert the narrowed figure). Hand-fed dissent still proves the narrowing at the route (a_split_panel_narrows_the_grant_the_attested_route_issues). terraform_contract.rs the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price_history_is_committed names the posture. Mutations: cycle records full dissent -> new test fails; forget_theses made a no-op -> kernel dissent_narrows_the_construction_that_sizes_the_thesis_and_is_then_forgotten fails; decide_for_grant(None) in survival.rs -> a_split_panel_narrows_the_grant_the_attested_route_issues and a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues fail (kernel stress.rs stays green, so route tests carry it); planted tape setting in catalogue api entry and a platform.observe( in qip-api source each fail the posture test.",
+        "gates": [
+          "fmt FMT=0",
+          "clippy -D warnings CLIPPY=0",
+          "cargo test -p qip-api -p qip-survival EXIT=0, 374 passed 0 failed",
+          "terraform_contract + grant_distribution_posture EXIT=0, 20 passed 0 failed",
+          "scratch tree with patches 1 to 6 (git apply --check clean in order): qip-api EXIT=0, 331 passed 0 failed",
+          "check-dependencies 42 permitted; check-secrets nothing found"
+        ]
+      }
+    }
   }
 }

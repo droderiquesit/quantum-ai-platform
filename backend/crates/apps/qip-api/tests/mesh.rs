@@ -4103,6 +4103,162 @@ mod attested {
         Ok(centre)
     }
 
+    /// The vertical slice's instrument, listed with a geography so the macro
+    /// analyst has an economy to read (`vertical_slice_decide.rs`).
+    fn acme_universe() -> qip_financial::universe::Universe {
+        use qip_financial::asset_class::{InstrumentType, Sector};
+        use qip_financial::object::FinancialObject;
+        use qip_financial::quality::Provenance;
+        let mut universe = qip_financial::universe::Universe::new();
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("obj-ACME"),
+                    "ACME",
+                    InstrumentType::CommonStock,
+                    qip_financial::costs::LiquidityProfile::listed(
+                        Decimal::from_int(5_000_000),
+                        3.0,
+                    ),
+                )
+                .venue("XNYS")
+                .geography("US")
+                .sector(Sector::InformationTechnology)
+                .price(Decimal::from_int(100))
+                .provenance(Provenance::synthetic("split-panel", start()))
+                .build(start())
+                .expect("valid object"),
+            )
+            .expect("insertable");
+        universe
+    }
+
+    /// The records `vertical_slice_decide.rs` shows reach an approved thesis
+    /// with a dissenter: a quiet tape ending on a twelve percent drop, four
+    /// supportive macro series for the instrument's economy, and a dividend
+    /// declaration the catalyst detector links to the drop. The equity analyst
+    /// and the macro analyst support the buy and the simulation analyst
+    /// dissents, so the panel the cycle convenes is split.
+    fn split_panel_records() -> Vec<qip_market_ingestion::adapter::SensedRecord> {
+        use qip_financial::intelligence::MacroObservation;
+        use qip_financial::quality::{DataQuality, LicensingClass, Provenance};
+        use qip_market::corporate_action::{CorporateAction, CorporateActionKind};
+        use qip_market_ingestion::adapter::SensedRecord;
+        const BARS: usize = 400;
+        const PRINTS: usize = 40;
+        let returns: Vec<f64> = (0..BARS)
+            .map(|i| {
+                let noise = ((i as f64 * 0.7548776662) % 1.0 - 0.5) * 0.003;
+                let drop = if i == BARS - 1 { -0.12 } else { 0.0 };
+                (1.0 + noise + drop).ln()
+            })
+            .collect();
+        let mut records = bars_from_returns("ACME", &returns);
+        for (code, level, amplitude, supportive) in [
+            ("POLICY_RATE", 4.0, 0.05, -1.0),
+            ("INFLATION_YOY", 3.0, 0.1, -1.0),
+            ("GROWTH_YOY", 2.0, 0.2, 1.0),
+            ("CREDIT_SPREAD_BPS", 120.0, 4.0, -1.0),
+        ] {
+            for i in 0..PRINTS {
+                let noise = ((i as f64 * 0.7548776662 + 0.3) % 1.0 - 0.5) * 2.0 * amplitude;
+                let step = if i == PRINTS - 1 {
+                    supportive * 6.0 * amplitude
+                } else {
+                    0.0
+                };
+                let at = start().saturating_sub(Duration::from_days((PRINTS - i) as i64 + 1));
+                records.push(SensedRecord::Macro(Box::new(MacroObservation {
+                    series_id: format!("US.{code}"),
+                    region: "US".to_string(),
+                    value: level + noise + step,
+                    unit: "pct".to_string(),
+                    reference_date: at,
+                    consensus: None,
+                    previous: None,
+                    is_revision: false,
+                    provenance: Provenance::synthetic("macro-fixture", at)
+                        .with_licensing(LicensingClass::Synthetic),
+                    quality: DataQuality::default(),
+                    evidence_unretrievable: false,
+                })));
+            }
+        }
+        records.push(SensedRecord::CorporateAction(Box::new(CorporateAction {
+            object_id: ObjectId::from_string("obj-ACME"),
+            ex_date: start().saturating_add(Duration::from_days(30)),
+            record_date: None,
+            payment_date: None,
+            kind: CorporateActionKind::CashDividend {
+                amount: Decimal::from_f64(0.10).expect("a dividend"),
+            },
+            announced_at: start().saturating_sub(Duration::from_days(3)),
+        })));
+        records
+    }
+
+    /// R12-RISK-4112, driven the way the platform runs, decision 33.444. A
+    /// cycle through `POST /cycle` over the vertical slice's records convenes
+    /// the shipped panel, the review approves the thesis over its one
+    /// dissenter (the simulation analyst), DECIDE sizes it, and the cycle
+    /// records how split the panel was (`observe_dissent`, called from REASON
+    /// with the real counts) before DECIDE forgets it. The grant two attested
+    /// signatures then issue carries **no** disagreement contraction: one
+    /// dissenter in thirty runs is below the schedule's one-third threshold,
+    /// so the shipped panel cannot split enough, on a thesis it approves, to
+    /// narrow a grant. That is the finding, held here as behaviour.
+    ///
+    /// What narrows a grant is proven by hand-fed dissent in
+    /// `a_split_panel_narrows_the_grant_the_attested_route_issues`; what this
+    /// test adds is that the cycle's own dissent reaches the governor. The day
+    /// the shipped panel splits past a third on an approved thesis this test
+    /// fails and names what to do: assert the narrowed figure here.
+    ///
+    /// Mutation: record full dissent from the cycle (`reasoned.dissenters.len()`
+    /// for `report.runs.len()` in the `observe_dissent` call in REASON); the
+    /// grant is then narrowed and the last assertion fails.
+    #[test]
+    fn a_cycle_that_approves_a_thesis_over_a_lone_dissenter_issues_the_grant_with_no_disagreement_contraction()
+    -> Result<()> {
+        let centre = rig_over(64, PlatformConfig::default(), None, None, acme_universe())?;
+        centre
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .observe(split_panel_records());
+        let report = run_cycle(&centre)?;
+        let stage = |name: &str| -> String {
+            report["stages"]
+                .as_array()
+                .and_then(|stages| stages.iter().find(|s| s["stage"] == name))
+                .map(|s| s["detail"].to_string())
+                .unwrap_or_default()
+        };
+        assert!(
+            stage("reason").contains("hypothesis approved at confidence")
+                && stage("decide").contains("1 leg(s) proposed"),
+            "premise: the cycle approved a thesis over a dissenter and sized it: {report}"
+        );
+        {
+            let platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            assert!(
+                platform.sizing_budget().is_some(),
+                "premise: DECIDE constructed a sizing budget the grant reads"
+            );
+        }
+        let (_, record) = attested_grant_on("split-cycle", centre, |_| {})?;
+        assert!(
+            !text(&record, "detail").contains("dissenting"),
+            "the cycle's panel split past the schedule's threshold: the shipped panel now \
+             narrows a grant. Replace this test with one that asserts the narrowed figure \
+             (decision 33.444): {record}"
+        );
+        Ok(())
+    }
+
     /// R12-RISK-4114, driven the way the platform runs: an instrument whose
     /// recent returns left the distribution its own history set is measured
     /// by the cycle `POST /cycle` runs (`feature_statistics` into
