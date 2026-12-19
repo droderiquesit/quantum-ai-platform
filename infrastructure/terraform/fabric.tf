@@ -235,7 +235,7 @@ locals {
   # stream, so the two cannot be told different numbers. A ledger reading
   # fewer partitions than the broker writes never books the rest.
   fabric_partitions = one([
-    for stream in jsondecode(local.qip_events_config).streams : stream.partitions
+    for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.partitions
     if stream.qos_class == "p1_outcomes"
   ])
   ledger_fabric_partitions        = local.fabric_partitions
