@@ -3979,3 +3979,28 @@ reviewer refused.
     module test mutates the substitution and the strip.
   Lane B130 owns `modules/egress-proxy` and `infrastructure/egress/` for this
   change. Rows: R12-GCP-8036, R12-OBS-025.
+- **33.469** The build pool's private egress is part of R12-CICD-10045, and
+  is switched on by a reviewed patch with a check that can read its result.
+  (2026-12-19)
+  Reader r102 refuted R12-CICD-10045 on two counts.
+  - The refuse-runner step fires when the build step was skipped, so once
+    the pool flip lands, every promotion to test or stage and every dev
+    rerun of an already-built commit would fail. That is a defect, and it
+    is fixed before anything else in the row.
+  - Release step 8.7 called switching private egress on "a later reviewed
+    patch", and no such patch exists.
+  Decision 33.466 put the private egress inside this row, and it stays
+  there; narrowing the row to drop it would leave the pool's crates path
+  unproven. The ruling:
+  - The lane writes the protected dev tfvars patch that sets the
+    private-egress switch, ordered after the pool flip in the release
+    sequence.
+  - The lane writes a post-deploy script that reads the first pool build's
+    log for a crates index fetch through the allow rule. It reports
+    UNMEASURED with exit 0 before any pool build exists, and a REQUIRE
+    switch turns that into a failure (the shape 33.467 set).
+  - The pool's monthly ceiling, and the Docker Hub remote's storage, are
+    stated in the deploy brief from a cited published price, and the ADR
+    draft cites that line, so release step 8.1 is "number and accept" only
+    (33.287).
+  Lane B131b. Row: R12-CICD-10045.
