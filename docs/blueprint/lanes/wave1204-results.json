@@ -4560,6 +4560,31 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 98,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B83",
+     "head": "5039889"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-9078",
+     "final_claim": "POST-DEPLOY-CHECK"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }

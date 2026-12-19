@@ -3064,3 +3064,26 @@ reviewer refused.
     `image.yml` entry is needed.
 
   Review: none needed. Rows: R12-SEC-9064, R12-OBS-9162.
+- **33.416** The node image bakes its build identity in the same change that
+  makes the node require it.
+  - Lane B83's round 1 for R12-RISK-4101 made the execution node's start-up
+    script require `/etc/qip/build-identity`, and it stops the boot when the
+    file is missing. `infrastructure/images/execution-node/provision.sh`
+    writes no such file. A node baked from this tree would stop at boot. This
+    is the fail-closed reading, but no bake can satisfy it. That makes the
+    node half of the release unreachable rather than safe.
+  - The bake writes the file, readable by everyone and writable by no one. It
+    holds the SHA-256 of the `qip-edge-node` binary the bake installs, in the
+    same form `MANIFEST.sha256` records it. ADR 0155 section 14 names that
+    digest as the node's identity: the digest of the binary its unit starts.
+    The bake checks the written value against the payload manifest's line
+    for that binary and stops on a mismatch.
+  - Lane B83 reported that the start-up script now writes the variable before
+    any producer states `acceptable_builds`. That departs from ADR 0155
+    section 14's rollout order (consumer, producer, then the writer). The
+    departure is accepted. The ADR's own text says an unproduced item changes
+    nothing, and the node narrows only. The ADR is not amended.
+  - Lane B83 round 3 builds the bake step and its test.
+    `image.yml`'s build-set output stays the protected patch under 33.254.
+
+  Review: none needed. Rows: R12-RISK-4101.
