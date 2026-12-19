@@ -26,37 +26,25 @@ impersonation of `qip-ci-dev`. Do this from your own shell with
 
 ## Create the notes
 
-```bash
-PROJECT=<the build project's id>          # project_id in environments/dev/terraform.tfvars
-TOKEN="$(gcloud auth print-access-token)"
-API="https://containeranalysis.googleapis.com/v1/projects/${PROJECT}"
-
-# kind BUILD: the provenance note. `build.builderVersion` is required and
-# immutable; it names the builder as the pipeline's workflow, not a version
-# of any tool.
-curl -fsS -X POST -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
-  "${API}/notes?noteId=qip-build-provenance" \
-  -d '{"shortDescription":"qip build provenance (SLSA v1)","build":{"builderVersion":"qip-deploy-workflow-v1"}}'
-
-# kind SBOM_REFERENCE: the SBOM reference note, for SPDX 2.3, the format
-# trivy writes in the deploy step.
-curl -fsS -X POST -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
-  "${API}/notes?noteId=qip-build-sbom" \
-  -d '{"shortDescription":"qip SBOM reference","sbomReference":{"format":"SPDX","version":"2.3"}}'
-```
-
-The note's `kind` is output only: it is set by which detail the body carries
-(`build` gives `BUILD`, `sbomReference` gives `SBOM_REFERENCE`), so the bodies
-above name no `kind`. Read each back and check it:
+Terraform cannot declare these notes: the provider's
+`google_container_analysis_note` (v6.12) takes an attestation authority and
+nothing else, so there is no resource that makes a `BUILD` or an
+`SBOM_REFERENCE` note. A committed script creates them from committed note
+files (`infrastructure/provenance/notes/qip-build-provenance.json` and
+`qip-build-sbom.json`):
 
 ```bash
-curl -fsS -H "Authorization: Bearer ${TOKEN}" "${API}/notes/qip-build-provenance" | jq '{name, kind}'
-curl -fsS -H "Authorization: Bearer ${TOKEN}" "${API}/notes/qip-build-sbom" | jq '{name, kind}'
+gcloud auth login                              # your own identity, not the CI account
+scripts/create-provenance-notes.sh <the build project's id>   # project_id in environments/dev/terraform.tfvars
 ```
 
-Expected: `projects/<project>/notes/qip-build-provenance` with `"kind": "BUILD"`, and
-`projects/<project>/notes/qip-build-sbom` with `"kind": "SBOM_REFERENCE"`. A
-create that answers 409 means the note already exists; read it and stop.
+The script reads each note first and leaves one that exists alone, creates the
+rest with `POST .../notes?noteId=<id>`, reads each back, and refuses unless the
+service reports the kind the note's name promises. A note's `kind` is output
+only: it is set by which detail the body carries (`build` gives `BUILD`,
+`sbomReference` gives `SBOM_REFERENCE`), so the note files name no `kind`.
+Expected output ends `both notes exist with their kinds.` A note of the wrong
+kind is refused, not repaired: delete it by hand and run the script again.
 
 ## Where this sits in the release
 

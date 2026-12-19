@@ -165,11 +165,11 @@ are done by a person at release, never by an agent, because one reads a
 deployed address and the other mints a credential.
 
 1. **`releaseStandingURL`.** The `paper` Stage's `releaseStandingURL` var is
-   empty, and empty refuses (`releasetask.yaml`). At release it is set to the
-   deployed qip-api address the control plane can reach: the address
-   `infra.yml` prints under `urls`, which for dev is the one
-   `gitops/envs/dev/portal.yaml` already names for `QIP_API_BASE_URL`. The
-   edit is `docs/blueprint/lanes/wave1204-B131-R12-CICD-10118-standing-url.patch`.
+   empty where no address is stated, and empty refuses (`releasetask.yaml`).
+   Dev's is committed in `overlays/dev/kustomization.yaml` (decision 33.204):
+   the address `gitops/envs/dev/portal.yaml` already names for
+   `QIP_API_BASE_URL`, held there by `gitops.rs`. test, stage and prod stay
+   empty until a record states an address; no patch is needed for dev.
 2. **The `qip-release-standing` Secret.** `verify-release-standing` sends
    `Authorization: Bearer ${{ secret('qip-release-standing').token }}`. At
    release, create a fresh random token in the owner's own Secret Manager,

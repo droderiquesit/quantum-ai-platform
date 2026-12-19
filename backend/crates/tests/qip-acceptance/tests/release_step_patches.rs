@@ -8494,8 +8494,9 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
         }
     }
     assert!(
-        listed.len() >= 6,
-        "premise: the lane's release steps name at least its six patches, got {listed:?}"
+        listed.len() >= 5,
+        "premise: the lane's release steps name at least its five patches (the standing-URL \
+         patch was retired when dev's address was committed, decision 33.204), got {listed:?}"
     );
     assert_eq!(
         listed, on_disk,
