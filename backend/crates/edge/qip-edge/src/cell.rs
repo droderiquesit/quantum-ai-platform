@@ -119,7 +119,7 @@ pub enum Saga {
 /// two mean a new read cannot reach a pass without an envelope.
 /// `regime_state` and `risk_envelope` are absent because nothing in this
 /// crate reads them.
-pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 11] = [
+pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 12] = [
     qip_contracts::policy::PolicyItem::TrainedModels,
     qip_contracts::policy::PolicyItem::CompiledPlan,
     qip_contracts::policy::PolicyItem::CapitalGrants,
@@ -131,6 +131,7 @@ pub const PAYLOAD_READS: [qip_contracts::policy::PolicyItem; 11] = [
     qip_contracts::policy::PolicyItem::OpportunityDefinitions,
     qip_contracts::policy::PolicyItem::AcceptableBuilds,
     qip_contracts::policy::PolicyItem::Books,
+    qip_contracts::policy::PolicyItem::VenueCredentials,
 ];
 
 /// The gate a cell refuses under when the gateway it was handed is not a
@@ -505,6 +506,12 @@ pub const GATE_SIGNAL_EDGE: &str = "signal_edge";
 /// 14). Named apart from `policy_halt` because the release is different: a
 /// fresh payload whose set names the build, not a halt barrier.
 pub const GATE_DEPLOYMENT_HALT: &str = "deployment_halt";
+
+/// The gate a pass is refused under when a venue the cell trades has a
+/// credential inside its lead window (ADR 0155 section 15, decision 33.253).
+/// Its own gate: the release is a fresh payload whose schedule moves the
+/// expiry out, or the clock never reaching it, and neither is a halt barrier.
+pub const GATE_CREDENTIAL_EXPIRY: &str = "credential_expiry";
 
 /// The gate an order is refused under when the instrument's product class is
 /// not one the envelope's authority bounds name, or the instrument has no
@@ -1900,6 +1907,11 @@ pub struct Cell {
     /// payload saying it is over. Two halts, two release disciplines, and
     /// neither can release the other.
     policy_halted: bool,
+    /// Whether a venue this cell trades has a credential inside its lead
+    /// window, as the last pass found it (ADR 0155 section 15). Re-read at the
+    /// start of every pass from the applied payload and the pass's own `now`,
+    /// so it can only disagree with the payload between passes.
+    credential_halted: bool,
     /// The instant of the newest halt applied. A payload releases the policy
     /// halt only if it was issued *after* this, so a pre-halt payload still in
     /// flight cannot un-halt the cell it was racing.
@@ -2263,6 +2275,7 @@ impl Cell {
             previous_policy: None,
             highest_policy_sequence: None,
             policy_halted: false,
+            credential_halted: false,
             policy_halt_barrier: None,
             hedge: None,
             polled_halt: None,
@@ -3361,6 +3374,57 @@ impl Cell {
             || self.policy_halted
             || self.polled_halt.is_some()
             || self.deployment_halted()
+            || self.credential_halted
+    }
+
+    /// The venues of `payload`'s credential schedule that this cell trades
+    /// and that are inside their lead window at `now`, with each one's seconds
+    /// to expiry (ADR 0155 section 15). Empty for an unproduced schedule: no
+    /// schedule is not a credential that expires, so it halts nothing.
+    fn credentials_in_lead(
+        &self,
+        payload: &qip_contracts::policy::PolicyPayload,
+        now: Timestamp,
+    ) -> Vec<(String, i64)> {
+        let Some(schedule) = payload.venue_credentials.value() else {
+            return Vec::new();
+        };
+        self.config
+            .venues
+            .iter()
+            .filter(|venue| schedule.in_lead(venue.as_str(), now))
+            .filter_map(|venue| {
+                schedule
+                    .seconds_to_not_after(venue.as_str(), now)
+                    .map(|seconds| (venue.as_str().to_string(), seconds))
+            })
+            .collect()
+    }
+
+    /// Read the applied credential schedule against `now` (ADR 0155 section
+    /// 15, decision 33.253): chart seconds to expiry for every venue the
+    /// schedule names and the cell trades, and latch the halt for any inside
+    /// its lead. Narrowing only: a payload carrying no schedule clears the
+    /// latch only because there is nothing left to read, and a schedule can
+    /// never be read as permission to trade past an expiry it names.
+    fn refresh_credential_halt(&mut self, now: Timestamp) {
+        let Some(policy) = self.policy.as_ref() else {
+            self.credential_halted = false;
+            return;
+        };
+        let payload = policy.payload();
+        let Some(schedule) = payload.venue_credentials.value() else {
+            self.credential_halted = false;
+            return;
+        };
+        for venue in &self.config.venues {
+            if let Some(seconds) = schedule.seconds_to_not_after(venue.as_str(), now) {
+                self.metrics
+                    .credential_seconds_to_not_after(venue.as_str(), seconds);
+            }
+        }
+        self.credential_halted = !self.credentials_in_lead(payload, now).is_empty();
+        self.metrics.credential_halt(self.credential_halted);
     }
 
     /// Whether the applied policy's produced `acceptable_builds` set omits
@@ -4144,6 +4208,13 @@ impl Cell {
                 "a rollback cannot release or impose a deployment halt: this build is absent \
                  from an acceptable-builds set, and only a fresh payload naming it can say \
                  otherwise",
+            ));
+        }
+        if self.credential_halted || !self.credentials_in_lead(previous.payload(), now).is_empty() {
+            return Err(Error::denied(
+                "a rollback cannot release or impose a credential-expiry halt: a venue's \
+                 credential is inside its lead window, and only a fresh payload that moves the \
+                 expiry can say otherwise",
             ));
         }
         let payload = previous.payload();
@@ -5869,6 +5940,7 @@ impl Cell {
     /// Every gate that refuses records why, in order, so the reason a cell was
     /// quiet is reconstructable without re-running it.
     pub fn work(&mut self, now: Timestamp, gateway: &mut dyn Placer) -> Result<WorkReport> {
+        self.refresh_credential_halt(now);
         let mut report = WorkReport {
             halted: self.is_halted(),
             ..WorkReport::default()
@@ -6044,6 +6116,8 @@ impl Cell {
                 "polled_halt"
             } else if self.deployment_halted() {
                 GATE_DEPLOYMENT_HALT
+            } else if self.credential_halted {
+                GATE_CREDENTIAL_EXPIRY
             } else {
                 GATE_JOURNAL_PRESSURE
             };
@@ -12574,6 +12648,16 @@ impl Cell {
         self.policy
             .as_ref()
             .and_then(|policy| policy.payload().acceptable_builds.value())
+    }
+
+    /// The credential schedule the applied payload carries, as served: a venue
+    /// inside its lead halts the cell whatever the schedule's age, and an
+    /// absent schedule halts nothing (`credential_halted`; ADR 0155 section
+    /// 15, `SlotReading::AsServed`).
+    pub fn venue_credentials(&self) -> Option<&qip_contracts::policy::CredentialSchedule> {
+        self.policy
+            .as_ref()
+            .and_then(|policy| policy.payload().venue_credentials.value())
     }
 
     /// The books the applied policy assigns this cell (ADR 0136), only while

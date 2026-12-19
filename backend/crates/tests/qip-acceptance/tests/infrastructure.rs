@@ -18955,6 +18955,172 @@ fn b82_group_check(case: &str, groups: &[(&str, &str)]) -> (Option<i32>, String)
     )
 }
 
+// ---- R12-RISK-4101 (decision 33.254): the image workflow's build-set identity ----------
+
+const BUILD_SET_PATCH: &str =
+    "docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch";
+
+/// The lines the patch adds, in order, with the leading `+` removed.
+fn patch_additions(patch: &str) -> Vec<String> {
+    patch
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .map(|l| l[1..].to_string())
+        .collect()
+}
+
+/// 33.254 approves the `image.yml` patch only if it adds the build-set
+/// identity output and changes no gate, permission or signing step. Held here
+/// as: every changed line is an addition, the file is the one workflow, none of
+/// the lines it adds touches permissions, attestation, signing or an `exit`
+/// that gates, and the patch still applies to the tree.
+///
+/// Mutation: add a `-` line (delete a gate) - the first assertion fails; add a
+/// `permissions:` or `id-token` line - the third fails.
+#[test]
+fn the_image_build_set_patch_only_adds_the_identity_output_and_changes_no_gate() {
+    let patch = read(BUILD_SET_PATCH);
+    let files: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with("diff --git "))
+        .collect();
+    assert_eq!(
+        files,
+        vec![
+            "diff --git a/.github/workflows/image.yml b/.github/workflows/image.yml",
+            "diff --git a/scripts/agent-guard-pins/image.yml.txt b/scripts/agent-guard-pins/image.yml.txt",
+        ],
+        "the patch touches the image workflow and the pin of its guarded job, which \
+         the job's change obliges (decision 33.309), and nothing else"
+    );
+    let removed: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with('-') && !l.starts_with("---"))
+        .collect();
+    assert!(
+        removed.is_empty(),
+        "the patch removes or rewrites lines: {removed:?}"
+    );
+    // Comments are prose: the patch explains itself in them, and a scan that
+    // read them would refuse its own account of what it does not do.
+    let added = patch_additions(&patch)
+        .into_iter()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        added.contains("build_identity="),
+        "premise: it adds the output"
+    );
+    for forbidden in [
+        "permissions",
+        "id-token",
+        "attest",
+        "cosign",
+        "sign ",
+        "require_attested",
+        "gcloud",
+        "crane",
+        "secrets.",
+        "vars.",
+        "uses:",
+    ] {
+        assert!(
+            !added.contains(forbidden),
+            "the patch adds `{forbidden}`, which is not the identity output"
+        );
+    }
+    let status = std::process::Command::new("git")
+        .args(["apply", "--check", BUILD_SET_PATCH])
+        .current_dir(repository_root())
+        .status()
+        .expect("git runs");
+    assert!(status.success(), "the patch no longer applies to the tree");
+}
+
+/// The identity the workflow exposes is the identity the node holds: both are
+/// the SHA-256 of the `qip-edge-node` binary, and the workflow refuses to
+/// output one the payload manifest does not carry. Run on the added lines
+/// against a scratch payload, not read.
+///
+/// Mutations: hash `envoy` instead of `qip-edge-node` in the patch - the
+/// equality assertion fails; delete the manifest cross-check - the tampered
+/// manifest is accepted and the refusal assertion fails.
+#[test]
+fn the_workflows_build_identity_is_the_sha256_of_the_node_binary_and_checked_against_the_manifest()
+{
+    let patch = read(BUILD_SET_PATCH);
+    let added = patch_additions(&patch);
+    let from = added
+        .iter()
+        .position(|l| l.contains("build_identity=\"$(cd payload"))
+        .expect("the identity is computed in the payload step");
+    let to = added
+        .iter()
+        .position(|l| l.contains("echo \"build identity ${build_identity}\""))
+        .expect("the step reports it");
+    let block = added[from..=to].join("\n");
+
+    let dir = std::env::temp_dir().join(format!("qip-build-identity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("payload")).unwrap();
+    std::fs::write(dir.join("payload/qip-edge-node"), b"the node binary").unwrap();
+    std::fs::write(dir.join("payload/envoy"), b"envoy").unwrap();
+    let script = |manifest: &str| {
+        std::fs::write(dir.join("payload/MANIFEST.sha256"), manifest).unwrap();
+        let _ = std::fs::remove_file(dir.join("out"));
+        let output = std::process::Command::new("bash")
+            .args(["-c", &format!("set -euo pipefail\n{block}\n")])
+            .env("GITHUB_OUTPUT", dir.join("out"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            std::fs::read_to_string(dir.join("out")).unwrap_or_default(),
+            String::from_utf8_lossy(&output.stderr).to_string(),
+        )
+    };
+    let sha = |name: &str| -> String {
+        let out = std::process::Command::new("sha256sum")
+            .arg(dir.join("payload").join(name))
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    let node = sha("qip-edge-node");
+    let envoy = sha("envoy");
+    assert_ne!(node, envoy, "premise: the two files differ");
+
+    let (code, out, err) = script(&format!("{node}  qip-edge-node\n{envoy}  envoy\n"));
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(
+        out.trim(),
+        format!("build_identity={node}"),
+        "the output is the node binary's digest"
+    );
+    // The node's own form: provision.sh writes the same digest of the same file.
+    let provision = read(IMAGE_PROVISION);
+    assert!(
+        provision.contains("sha256sum /usr/local/bin/qip-edge-node | awk '{ print $1 }'"),
+        "provision.sh no longer hashes the installed node binary"
+    );
+
+    // A manifest that carries a different digest for the node is refused.
+    let (code, out, err) = script(&format!("{envoy}  qip-edge-node\n{envoy}  envoy\n"));
+    assert_eq!(code, Some(1), "a tampered manifest was accepted: {out}");
+    assert!(
+        err.contains("is not the manifest's line for qip-edge-node"),
+        "{err}"
+    );
+    assert!(out.is_empty(), "nothing was output: {out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Owner decision 33.322: a `group:` is as people-only as its membership,
 /// and nothing in this repository manages the membership of the two groups
 /// dev's asset-change-reader entitlement names. The post-deploy check lists
