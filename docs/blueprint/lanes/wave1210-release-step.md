@@ -2450,6 +2450,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    port that refuses construction, and naming it would stop every central
    service. That is the owner's call.
 
+9. **R12-FABRIC-1027, decision 33.492 (the broker's third interface, for qip-api and
+   qip-deepbrain).** The module half is in the tree and off while its variable is null:
+   a subnet the broker module owns on the service network, one reserved address per
+   broker, an ingress rule from the two clients' zone subnets only (application-identity
+   and cognition), a deny-egress rule above every allow, no forwarding, and a refusal of
+   a machine type with fewer vCPUs than interfaces. The protected half is
+   `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
+   Reflex patch: the root variable's `service_access` field and dev's value,
+   `10.0.40.0/28`, a range no other file or patch names. Not in it, and not yet built:
+   the broker's listener on the new interface, the clients' mutual TLS and token, and
+   `QIP_FABRIC_URL` for the two services, which are apps changes (decision 33.333).
+
 ## Lane B133, round 4 addendum (reader round r97)
 
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch`

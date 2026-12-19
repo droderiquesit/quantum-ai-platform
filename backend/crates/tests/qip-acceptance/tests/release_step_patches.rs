@@ -2532,8 +2532,20 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
             git(&probe.dir, &["apply", "--check", &patch])
                 || git(&probe.dir, &["apply", "--check", "-R", &patch])
         };
+        let owned_chain: Vec<String>;
         let chain: Vec<&str> = if alone {
             vec![relative.as_str()]
+        } else if name == "wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch" {
+            // Decision 33.492: the service interface is the third the broker
+            // takes, after the node, the release sequence, the fabric token and
+            // the Reflex interface it sits beside.
+            owned_chain = [NODE_ENABLE.to_string(), EXEC_5075.to_string()]
+                .into_iter()
+                .chain(release_workflow_sequence())
+                .chain([FABRIC_TOKEN.to_string(), BROKER_REFLEX.to_string()])
+                .chain([relative.clone()])
+                .collect();
+            owned_chain.iter().map(String::as_str).collect()
         } else if let Some(before) = perimeter_predecessors(&name) {
             // The dev perimeter's hunks apply in their own order (33.296,
             // 33.298): each later one only on the tree the earlier left.
@@ -3217,6 +3229,66 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-FABRIC-1027 (decision 33.492). The service-interface patch applies on the
+/// chain the broker's Reflex interface sits at the end of, adds the root field and
+/// dev's value, and the range it names, 10.0.40.0/28, is named by no other file in
+/// the tree and no other patch: an address plan nobody else uses is the whole claim.
+///
+/// Mutation: name 10.0.36.0/28 (the GKE control plane's range); name a /24.
+#[test]
+fn the_service_interface_patch_names_one_range_nothing_else_uses() {
+    if skipped_on_a_landed_release("the_service_interface_patch_names_one_range_nothing_else_uses")
+    {
+        return;
+    }
+    let patch =
+        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
+    let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    paths.extend(release_workflow_sequence());
+    paths.push(FABRIC_TOKEN.to_string());
+    paths.push(BROKER_REFLEX.to_string());
+    paths.push(patch.to_string());
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let applied = Scratch::applying(&refs);
+    let variables = applied.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .contains("service_access = optional(object({\n      subnet_cidr = string\n    }))"),
+        "the root variable carries no service_access field"
+    );
+    let tfvars = applied.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("service_access = {\n    subnet_cidr = \"10.0.40.0/28\"\n  }"),
+        "dev names no service_access range"
+    );
+    // The range is wholly the patch's own: no committed file and no other held
+    // patch names an address in 10.0.40.
+    let mut users: Vec<String> = Vec::new();
+    for dir in [
+        "infrastructure",
+        "docs/blueprint/lanes",
+        "backend/crates/tests",
+    ] {
+        for ext in ["tf", "tfvars", "tftpl", "yaml", "patch", "rs"] {
+            for file in qip_acceptance::files_with_extension(dir, ext) {
+                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                if text.contains("10.0.40.") {
+                    users.push(file.display().to_string());
+                }
+            }
+        }
+    }
+    users.retain(|f| {
+        !f.ends_with("wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch")
+            && !f.ends_with("tests/release_step_patches.rs")
+            && !f.contains("event-fabric-broker/tests/service-access.tftest.hcl")
+    });
+    assert!(
+        users.is_empty(),
+        "10.0.40.0/28 is named elsewhere, so it is not a range nothing else uses: {users:?}"
+    );
 }
 
 /// R12-GCP-8056, 8057, 8058 (decisions 33.478, 33.482). The dev spokes patch
@@ -5938,11 +6010,32 @@ fn reflex_listener_findings(
         .lines()
         .filter(|line| *line == "network_interface {" || *line == "dynamic \"network_interface\" {")
         .collect();
-    if interfaces != ["network_interface {", "dynamic \"network_interface\" {"] {
+    // The Reflex interface stays the second. Decision 33.492 adds the service
+    // network's as a third, after it, so the nodes' URL (which names the second)
+    // is unmoved; a fourth, or a service interface before Reflex, is refused.
+    let two = ["network_interface {", "dynamic \"network_interface\" {"];
+    let three = [
+        "network_interface {",
+        "dynamic \"network_interface\" {",
+        "dynamic \"network_interface\" {",
+    ];
+    if interfaces != two && interfaces != three {
         return Err(format!(
             "the broker's Reflex interface is not its second (network-interfaces/1): \
              {interfaces:?}"
         ));
+    }
+    if interfaces.len() == 3 {
+        let third = instance
+            .match_indices("dynamic \"network_interface\" {")
+            .nth(1)
+            .map(|(at, _)| &instance[at..])
+            .unwrap_or("");
+        if !third.contains("google_compute_subnetwork.service_access[0].id") {
+            return Err(
+                "the broker's third interface is not the service network's subnet".to_string(),
+            );
+        }
     }
     let second = tfvars_block(&instance, "dynamic \"network_interface\" {")
         .ok_or("premise: the instance's dynamic interface has a body")?;
