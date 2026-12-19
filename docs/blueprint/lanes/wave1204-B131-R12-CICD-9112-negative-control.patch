@@ -179,7 +179,7 @@ index 0000000..45b7229
 +        .args(args)
 +        .current_dir(qip_acceptance::repository_root())
 +        .output()
-+        .expect("bash runs the script")
++        .unwrap_or_else(|error| panic!("bash could not run {script}: {error}"))
 +}
 +
 +fn stderr(output: &Output) -> String {

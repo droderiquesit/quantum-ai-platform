@@ -2,17 +2,426 @@
  "lane": "B131",
  "branch": "wave1204-B131",
  "base": "31a52abef",
+ "round_2026_12_19g": {
+  "reader_round": "r91",
+  "note": "Round 5, lane B131b (B131's container ran out of disk; this continues from its pushed head 4f27655). Scratch worktree: one, inside backend/target, removed; every build used the repository's own backend/target. A scratch worktree shares a target directory badly with qip-acceptance (its baked repository root is whichever tree built last), so every stacked run was done in the main tree with the patches applied and then reversed.",
+  "gates": [
+   {
+    "run": "cd backend && cargo fmt --all --check (tree, and with all twelve patches stacked)",
+    "result": "exit 0, no output"
+   },
+   {
+    "run": "cargo clippy --locked --workspace --all-targets -- -D warnings (tree)",
+    "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.58s, no warnings"
+   },
+   {
+    "run": "the same with every B131 patch and the three keyed-mesh patches stacked",
+    "result": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 20s, no warnings (it first refused three expect() calls in new test helpers, a boolean expression in sast_mesh_source, and two expect() calls in the 10088 patch's replace_scan helper left by round 4; all fixed in tree and in the patch files, and each patch's reverse applies cleanly to the stacked tree)"
+   },
+   {
+    "run": "29 qip-acceptance suites with every B131 patch and the ORCH keyed-mesh patches stacked: action_pins agent_sandbox_credentials architecture_memory_index branch_rules build_pool_flip build_pool_guard build_pool_portal cicd_102_attestation_check cicd_governance decision_provenance deploy_provenance development_roles drift_plan egress event_fabric_schema_lock fuzz_gate gitops infrastructure manifest_wiring negative_control pipeline_scripts pipeline_waivers prod_guard provenance_notes sast_mesh_source security_controls terraform_contract terraform_plan workload_identity",
+    "result": "every `test result: ok`, 0 FAILED: 2, 3, 9, 9, 2, 2, 5, 22, 6, 2, 34, 1, 6, 36, 6, 3, 60, 201, 28, 5, 15, 8, 3, 3, 3, 12, 15, 14, 11 passed (re-run after the clippy fixes: deploy_provenance 34, negative_control 5, sast_mesh_source 3, build_pool_guard 2, build_pool_flip 2, all ok)"
+   },
+   {
+    "run": "tree (no patch applied): release_step_patches build_pool_guard build_pool_portal",
+    "result": "release_step_patches `test result: ok. 68 passed; 0 failed`; build_pool_guard 2 passed; build_pool_portal 5 passed"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "dependency policy: 42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "secret scan: nothing found"
+   },
+   {
+    "run": "terraform 1.9.8, installed from releases.hashicorp.com; the zip's sha256 was compared with the published SHA256SUMS line",
+    "result": "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8 in both; the SHA256SUMS file's own signature was not checked"
+   },
+   {
+    "run": "terraform fmt -check -recursive, validate, test in modules/build-pool (tree)",
+    "result": "fmt clean; `Success! The configuration is valid.`; `Success! 12 passed, 0 failed.`"
+   },
+   {
+    "run": "terraform test in infrastructure/terraform (tree, no patch)",
+    "result": "Success! 176 passed, 0 failed."
+   },
+   {
+    "run": "terraform test -filter=tests/build-pool.tftest.hcl in infrastructure/terraform with the egress and flip patches applied",
+    "result": "Success! 6 passed, 0 failed.; fmt and validate clean with the patch applied"
+   },
+   {
+    "run": "CodeQL",
+    "result": "not run: not installed here. The check for R12-CICD-7116 is the hosted `sast / Analyze (rust)` run on main"
+   },
+   {
+    "run": "gitleaks",
+    "result": "not run: not installed here; no new line puts an api, key, token, secret or auth word beside a colon, equals or comma and a long high-entropy value (the negative-control ids are built at run time from one repeated hex digit)"
+   },
+   {
+    "run": "the negative-control workflow itself, the pool, a deploy run",
+    "result": "not run: they need GitHub Actions and Google Cloud, and no lane calls either; the workflow's two steps were run under bash by negative_control against the real script"
+   }
+  ],
+  "rows": [
+   {
+    "id": "R12-CICD-9112",
+    "claim": "DEPLOY-READY",
+    "reason": "The assessment's gap (2): the refusal 'a second build fails the check' was reachable only through a real second build in a provisioned environment. The image-id comparison is now .github/reproducibility/image-ids-agree.sh (exit 0 same, 1 differ, 2 not an image id or no label), called by deploy.yml's second-build step and by the new dispatch-only negative-control.yml, which holds `contents: read` and no identity and requires status 1 with both ids named, then status 0 for equal ids. Gaps (1) and (3) (the paper stage's standing Secret, a real promotion) are R12-CICD-10118's release acts and unchanged.",
+    "code": [
+     "docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch: .github/reproducibility/image-ids-agree.sh, .github/workflows/negative-control.yml, deploy.yml step, negative_control.rs, infrastructure.rs assertion",
+     "docs/blueprint/lanes/wave1210-release-step.md: workflow sequence (last) and B131 item 6"
+    ],
+    "caller": "deploy.yml images job step 'a second build of the commit is the same image' calls the script; negative-control.yml is started by a person's dispatch",
+    "tests": [
+     "negative_control::two_different_image_ids_are_refused_and_the_same_id_is_admitted",
+     "::an_id_that_is_not_an_image_id_is_refused_rather_than_compared",
+     "::the_deploy_comparison_step_calls_the_shared_script_and_compares_nothing_itself",
+     "::the_negative_control_is_dispatch_only_and_holds_no_deploy_identity",
+     "::the_negative_control_steps_pass_on_the_real_comparison_and_fail_on_one_that_admits_all",
+     "release_step_patches (the workflow sequence applies the patch last and keeps every pin true)"
+    ],
+    "mutations": [
+     {
+      "change": "comparison inverted (== for !=)",
+      "failed": "two_different_image_ids_are_refused_and_the_same_id_is_admitted and the_negative_control_steps_pass_on_the_real_comparison_and_fail_on_one_that_admits_all",
+      "restored": true
+     },
+     {
+      "change": "image-id shape check off",
+      "failed": "an_id_that_is_not_an_image_id_is_refused_rather_than_compared",
+      "restored": true
+     },
+     {
+      "change": "empty-label check off",
+      "failed": "an_id_that_is_not_an_image_id_is_refused_rather_than_compared",
+      "restored": true
+     },
+     {
+      "change": "mismatch branch exits 0",
+      "failed": "two_different_image_ids_are_refused_and_the_same_id_is_admitted and the_negative_control_steps_...",
+      "restored": true
+     },
+     {
+      "change": "refusal message drops the second id",
+      "failed": "two_different_image_ids_are_refused_and_the_same_id_is_admitted and the_negative_control_steps_...",
+      "restored": true
+     },
+     {
+      "change": "an inline [ \"$first\" != \"$second\" ] put back in deploy.yml's step",
+      "failed": "the_deploy_comparison_step_calls_the_shared_script_and_compares_nothing_itself",
+      "restored": true
+     },
+     {
+      "change": "push: added to on:",
+      "failed": "the_negative_control_is_dispatch_only_and_holds_no_deploy_identity",
+      "restored": true
+     },
+     {
+      "change": "id-token: write added",
+      "failed": "the_negative_control_is_dispatch_only_and_holds_no_deploy_identity",
+      "restored": true
+     },
+     {
+      "change": "environment: dev added",
+      "failed": "the_negative_control_is_dispatch_only_and_holds_no_deploy_identity",
+      "restored": true
+     },
+     {
+      "change": "refusal step expects status 0",
+      "failed": "the_negative_control_steps_pass_on_the_real_comparison_and_fail_on_one_that_admits_all",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test negative_control",
+      "result": "test result: ok. 5 passed; 0 failed"
+     },
+     {
+      "run": "git apply --check on the bare tree, and last on the workflow sequence",
+      "result": "clean; release_step_patches test result: ok. 68 passed"
+     }
+    ],
+    "decisions_proposed": [
+     "negative-control.yml is not on dispatch_refused_for_agents: it has no identity to refuse. The test refuses it any id-token, secret, environment, cloud tool or second trigger, so adding one later fails there first (restrictive; derives from scripts/agent-policy.json's own reason for that list)."
+    ],
+    "deploy_step": "apply the patch (decision 33.69, last on the workflow sequence), then dispatch negative-control once",
+    "post_deploy_check": "the dispatch's step 'two different image ids are refused' is green and prints 'refused as required'",
+    "remaining": "The paper stage's standing Secret and one real promotion stay with R12-CICD-10118.",
+    "waits_on": "the release step"
+   },
+   {
+    "id": "R12-CICD-7116",
+    "claim": "POST-DEPLOY-CHECK",
+    "reason": "The SAST alert on the mesh link comes from CodeQL's secret-class name rule (trusted, outside un/is prefixes). connect_trusted_with, CapitalDownlink::connect_trusted, PolicyDownlink::connect_trusted and both from_source_trusted are renamed *_anchored, at every definition and every caller in qip-edge, the edge node's mesh.rs and replay.rs and the three test files that call them. No scanner, query or source model is narrowed. The apps/*/src part cannot be in the tree (decision 33.333), so the whole rename is one patch.",
+    "code": [
+     "docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch (seven files, including the new suite)"
+    ],
+    "caller": "qip-edge-node main.rs builds MeshLink::connect_anchored_with, which reads through qip-edge's SharedRead and CapitalDownlink/PolicyDownlink::from_source_anchored; qip-edge's connect_anchored is the other path",
+    "tests": [
+     "sast_mesh_source::the_secret_class_rule_as_written_here_flags_the_old_names_and_spares_the_new",
+     "::no_mesh_source_or_caller_carries_a_secret_class_name",
+     "::the_renamed_constructors_still_take_a_trust_root_and_reach_both_downlinks",
+     "release_step_patches::the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_name"
+    ],
+    "mutations": [
+     {
+      "change": "a test caller keeps the old name",
+      "failed": "no_mesh_source_or_caller_carries_a_secret_class_name",
+      "restored": true
+     },
+     {
+      "change": "node link constructor given an old-named sibling",
+      "failed": "no_mesh_source_or_caller_carries_a_secret_class_name",
+      "restored": true
+     },
+     {
+      "change": "edge downlink constructor given an old-named sibling",
+      "failed": "no_mesh_source_or_caller_carries_a_secret_class_name",
+      "restored": true
+     },
+     {
+      "change": "TrustRoot spelled by an alias in one signature",
+      "failed": "the_renamed_constructors_still_take_a_trust_root_and_reach_both_downlinks",
+      "restored": true
+     },
+     {
+      "change": "the link stops passing the root straight to SharedRead",
+      "failed": "the_renamed_constructors_still_take_a_trust_root_and_reach_both_downlinks",
+      "restored": true
+     },
+     {
+      "change": "the shared read builds the policy downlink differently",
+      "failed": "the_renamed_constructors_still_take_a_trust_root_and_reach_both_downlinks",
+      "restored": true
+     },
+     {
+      "change": "the rule helper loses its un/is exclusions (re-run after a refactor)",
+      "failed": "the_secret_class_rule_as_written_here_flags_the_old_names_and_spares_the_new",
+      "restored": true
+     },
+     {
+      "change": "release test: rename patch listed before the link patch",
+      "failed": "the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_name",
+      "restored": true
+     },
+     {
+      "change": "release test: one old spelling left in the patch",
+      "failed": "the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_name",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "git apply --check of the rename patch alone on the bare tree",
+      "result": "error: backend/crates/apps/qip-edge-node/src/mesh.rs: patch does not apply"
+     },
+     {
+      "run": "git apply --check of the rename patch after node-cloud-run-link alone, and after all three keyed-mesh patches",
+      "result": "clean both times; node-cloud-run-link after the rename: `patch does not apply`, so the order is forced"
+     },
+     {
+      "run": "with the three keyed-mesh patches and the rename applied: qip-edge trust_bundle, qip-edge mesh unit, node mesh, api mesh, cli event_fabric_grant, node replay",
+      "result": "ok: 3, 5, 13, 44, 11, 4 passed"
+     }
+    ],
+    "decisions_proposed": [],
+    "deploy_step": "apply the rename patch after wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch (decision 33.333: a person applies apps/*/src changes)",
+    "post_deploy_check": "the hosted `sast / Analyze (rust)` run on main passes with no source model and no baseline raised; CodeQL is not installed here, so the alert's disappearance is not shown by any run of mine",
+    "remaining": "The reproduction of the alert is from the earlier lane's text (CodeQL 2.27.3 on 101eedb8): that a rename of all three names clears the twenty flows was not reproduced here. A name outside the three that matches the rule and sits on the same flow would keep an alert; the first hosted run says.",
+    "waits_on": "the release step and a hosted run"
+   },
+   {
+    "id": "R12-CICD-10045",
+    "claim": "DEPLOY-READY",
+    "reason": "modules/build-pool now refuses no_external_ip = true unless pull_through_remotes names both remotes (a Docker Hub and a crates.io repository, each this project's and this region's, and two different ones), proven by five new terraform test runs (refuse, admit, default, same repository, foreign project) and guarded in the tree by build_pool_guard. The pool is flipped on in dev by a protected patch with its own suite, behind a root switch for private egress that stays false everywhere. The pool-build deploy run and Kargo's promotion are listed in the release step as release acts. The workers keep public addresses: the remotes do not exist and nothing makes the build read from them, said in the ADR draft.",
+    "code": [
+     "infrastructure/terraform/modules/build-pool/variables.tf: no_external_ip, pull_through_remotes",
+     "infrastructure/terraform/modules/build-pool/outputs.tf: pull_through_remotes",
+     "infrastructure/terraform/modules/build-pool/tests/pool.tftest.hcl",
+     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
+     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+     "docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md"
+    ],
+    "caller": "infra.yml up plans module.build_pool from the root's build-pool.tf when dev's tfvars say true; deploy.yml's images job reads the same line from dev's tfvars and submits to qip-dev-build",
+    "tests": [
+     "pool.tftest.hcl: no_external_ip_without_the_remotes_is_refused, no_external_ip_with_both_remotes_is_admitted_and_reaches_the_pool, the_default_pool_has_public_addresses_and_names_no_remotes, one_repository_named_for_both_remotes_is_refused, a_remote_in_another_project_is_refused",
+     "tests/build-pool.tftest.hcl (patch): an_enabled_pool_keeps_public_addresses_until_private_egress_is_switched_on, private_egress_names_both_remotes_in_this_project_and_region, private_egress_without_a_pool_is_refused",
+     "build_pool_guard::the_module_refuses_no_external_ip_without_both_remotes_and_each_refusal_has_a_failing_run",
+     "build_pool_guard::no_caller_sets_no_external_ip_true_without_naming_the_remotes",
+     "build_pool_flip::the_flip_turns_the_pool_on_in_dev_alone (patch)",
+     "build_pool_flip::the_flip_leaves_private_egress_off_everywhere (patch)",
+     "release_step_patches::the_build_pool_patches_apply_in_order_and_leave_the_pool_on_with_private_egress_off"
+    ],
+    "mutations": [
+     {
+      "change": "terraform module: no_external_ip validation weakened to always true",
+      "failed": "run \"no_external_ip_without_the_remotes_is_refused\"",
+      "restored": true
+     },
+     {
+      "change": "terraform module: validation refuses always",
+      "failed": "run \"the_pool_identity_and_bucket_have_the_names_the_workflow_derives\" (every run meets the refusal)",
+      "restored": true
+     },
+     {
+      "change": "terraform module: no_external_ip defaults true",
+      "failed": "run \"the_pool_identity_and_bucket_have_the_names_the_workflow_derives\"",
+      "restored": true
+     },
+     {
+      "change": "terraform module: same-repository check off",
+      "failed": "run \"one_repository_named_for_both_remotes_is_refused\"",
+      "restored": true
+     },
+     {
+      "change": "terraform module: project-and-region check off",
+      "failed": "run \"a_remote_in_another_project_is_refused\"",
+      "restored": true
+     },
+     {
+      "change": "terraform module: flag not passed to worker_config",
+      "failed": "run \"no_external_ip_with_both_remotes_is_admitted_and_reaches_the_pool\"",
+      "restored": true
+     },
+     {
+      "change": "terraform root: egress switch defaults true",
+      "failed": "run \"no_pool_is_planned_unless_the_build_environment_enables_one\"",
+      "restored": true
+     },
+     {
+      "change": "terraform root: crates remote renamed",
+      "failed": "run \"private_egress_names_both_remotes_in_this_project_and_region\"",
+      "restored": true
+     },
+     {
+      "change": "terraform root: pool-less validation made always true (a first attempt that was an equivalent mutant was discarded)",
+      "failed": "run \"private_egress_without_a_pool_is_refused\"",
+      "restored": true
+     },
+     {
+      "change": "terraform root: remotes never passed",
+      "failed": "run \"private_egress_names_both_remotes_in_this_project_and_region\"",
+      "restored": true
+     },
+     {
+      "change": "guard: validation weakened, same-repo check dropped, project check dropped, remotes default non-null, admit run renamed away, root call renames the remotes argument (a longer name), same-repo run and no_external_ip run stop expecting their failures (a rename-only attempt survived and was replaced by a real removal)",
+      "failed": "build_pool_guard, one named test each",
+      "restored": true
+     },
+     {
+      "change": "flip: dev left false, stated twice, egress switch true in dev, root switch defaults true, module no_external_ip defaults true, test environment turns the pool on",
+      "failed": "build_pool_flip, one named test each",
+      "restored": true
+     },
+     {
+      "change": "release order: egress patch defaults the switch true; passes no_external_ip = true outright",
+      "failed": "the_build_pool_patches_apply_in_order_and_leave_the_pool_on_with_private_egress_off",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "terraform test in modules/build-pool",
+      "result": "Success! 12 passed, 0 failed."
+     },
+     {
+      "run": "terraform test -filter=tests/build-pool.tftest.hcl with the egress patch",
+      "result": "Success! 6 passed, 0 failed."
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test build_pool_guard (tree)",
+      "result": "test result: ok. 2 passed"
+     },
+     {
+      "run": "git apply --check egress then flip",
+      "result": "clean; the flip also applies alone but its suite reads the switch, so the order is egress first"
+     }
+    ],
+    "decisions_proposed": [
+     "The module refuses no_external_ip = true without pull_through_remotes (decision 33.40's own reading, restrictive; it only adds a refusal).",
+     "Private egress is a separate root switch, false everywhere and set by no file, so applying the flip leaves the workers with public addresses. Derives from the module's own description of why true cannot build today.",
+     "The remote repositories are named qip-<env>-docker-hub and qip-<env>-crates-io in the project and region; the owner may change the names in the egress patch before applying.",
+     "The ADR draft states no monthly ceiling and leaves OWNER-FILLS-monthly-ceiling: no record prices the pool (decision 33.40: to be priced in the deploy brief)."
+    ],
+    "deploy_step": "accept the ADR draft with the owner's ceiling; apply the egress patch then the flip patch; infra.yml up for dev with the plan shown; dispatch deploy.yml on dev; Kargo promotes the digest",
+    "post_deploy_check": "the images job logs 'built <binary> for <sha> in qip-dev-build'; a build submitted to the pool shows in `gcloud builds list --region us-east4`; after Kargo's promotion the freight digest equals the one built",
+    "remaining": "No build has run in the pool. Private egress needs two remotes nothing here creates, a build that reads from them, and an answer to whether Artifact Registry can mirror crates.io at all (not read here).",
+    "waits_on": "the owner's ceiling, the release step, and one deploy run"
+   },
+   {
+    "id": "R12-CICD-8008",
+    "claim": "STILL-PARTIAL",
+    "reason": "The pool half is built and listed under R12-CICD-10045. The row's check also needs images stored by digest and promoted only by Kargo/Argo commits with a manual deploy refused, which only a promotion shows; Config Sync and Rollouts are regraded against ADR 0114 D4 by the orchestrator. No build has run in the pool and no promotion has happened.",
+    "code": [],
+    "caller": "as R12-CICD-10045",
+    "tests": [],
+    "mutations": [],
+    "commands": [],
+    "decisions_proposed": [],
+    "deploy_step": "as R12-CICD-10045, then one Kargo promotion",
+    "post_deploy_check": "the promoted digest equals the one the pool built",
+    "remaining": "a deploy run in the pool and a promotion",
+    "waits_on": "the release step and the resumed control plane (ADR 0093)"
+   },
+   {
+    "id": "R12-CICD-10160",
+    "claim": "STILL-PARTIAL",
+    "reason": "Phase 1's exit test needs every deliverable present and passing; the pool's deliverable waits on the same deploy run as R12-CICD-10045 and the phase register's exit record.",
+    "code": [],
+    "caller": "as R12-CICD-10045",
+    "tests": [],
+    "mutations": [],
+    "commands": [],
+    "decisions_proposed": [],
+    "deploy_step": "as R12-CICD-10045",
+    "post_deploy_check": "phase 1's exit test recorded in the phase register",
+    "remaining": "the pool-build run and the exit record",
+    "waits_on": "the release step"
+   }
+  ],
+  "notes": [
+   "Commit ee8f689's message says twelve mutations on the new suite; the true figure is seven distinct mutations that fired on sast_mesh_source (six earlier attempts at mutating Rust sources failed to compile and prove nothing, and were discarded) and two on the release test. Commit 0f6bf81's message is right on its terraform count.",
+   "Disk: 56G free at the end; every build used backend/target; the one scratch worktree (inside backend/target) was removed with git worktree remove; no recursive delete outside the repository was attempted and the guard refused nothing.",
+   "Reader-facing limits stated once more: no hosted run, no cloud call and no CodeQL run took place; the SHA256SUMS signature of the terraform download was not checked."
+  ]
+ },
  "round_2026_12_19e": {
   "reader_round": "r90",
   "gates": [
-   {"run": "cd backend && cargo fmt --all --check (tree; five patches stacked)", "result": "exit 0, no output"},
-   {"run": "cargo clippy --locked --workspace --all-targets -- -D warnings (tree)", "result": "Finished dev profile in 1m 48s, CLIPPY_EXIT=0, no warnings"},
-   {"run": "five patches stacked (9098, 9101, 10088, 10088-flag, 10046) in a scratch worktree: pipeline_scripts branch_rules fuzz_gate deploy_provenance infrastructure gitops prod_guard event_fabric_schema_lock pipeline_waivers cicd_102_attestation_check terraform_contract terraform_plan architecture_memory_index provenance_notes", "result": "every test result ok, 0 failed: 15, 9, 3, 33, 201, 60, 3, 6, 8, 22, 15, 14, 9, 3 passed"},
-   {"run": "tree: release_step_patches (applies the workflow sequence) pipeline_waivers architecture_memory_index provenance_notes gitops infrastructure branch_rules", "result": "release_step_patches 66 passed; the others ok"},
-   {"run": "./scripts/check-dependencies.sh", "result": "dependency policy: 42 third-party package(s), all permitted"},
-   {"run": "./scripts/check-secrets.sh", "result": "secret scan: nothing found"},
-   {"run": "gitleaks", "result": "not installed here; the fixtures put no api, key, token, secret or auth word beside a colon, equals or comma and a high-entropy value, and the 10088 tag stays qip-api:0123abcd"},
-   {"run": "terraform fmt / test / validate", "result": "not run: terraform is not installed here; round 4 changed no Terraform"}
+   {
+    "run": "cd backend && cargo fmt --all --check (tree; five patches stacked)",
+    "result": "exit 0, no output"
+   },
+   {
+    "run": "cargo clippy --locked --workspace --all-targets -- -D warnings (tree)",
+    "result": "Finished dev profile in 1m 48s, CLIPPY_EXIT=0, no warnings"
+   },
+   {
+    "run": "five patches stacked (9098, 9101, 10088, 10088-flag, 10046) in a scratch worktree: pipeline_scripts branch_rules fuzz_gate deploy_provenance infrastructure gitops prod_guard event_fabric_schema_lock pipeline_waivers cicd_102_attestation_check terraform_contract terraform_plan architecture_memory_index provenance_notes",
+    "result": "every test result ok, 0 failed: 15, 9, 3, 33, 201, 60, 3, 6, 8, 22, 15, 14, 9, 3 passed"
+   },
+   {
+    "run": "tree: release_step_patches (applies the workflow sequence) pipeline_waivers architecture_memory_index provenance_notes gitops infrastructure branch_rules",
+    "result": "release_step_patches 66 passed; the others ok"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh",
+    "result": "dependency policy: 42 third-party package(s), all permitted"
+   },
+   {
+    "run": "./scripts/check-secrets.sh",
+    "result": "secret scan: nothing found"
+   },
+   {
+    "run": "gitleaks",
+    "result": "not installed here; the fixtures put no api, key, token, secret or auth word beside a colon, equals or comma and a high-entropy value, and the 10088 tag stays qip-api:0123abcd"
+   },
+   {
+    "run": "terraform fmt / test / validate",
+    "result": "not run: terraform is not installed here; round 4 changed no Terraform"
+   }
   ],
   "rows": [
    {

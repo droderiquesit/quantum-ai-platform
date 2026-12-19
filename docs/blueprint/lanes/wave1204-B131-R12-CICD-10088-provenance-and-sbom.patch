@@ -1099,7 +1099,7 @@ index d8b1d118a..f3c16b2e0 100644
 +    payload_type: &str,
 +    statement: &serde_json::Value,
 +) {
-+    let text = std::fs::read_to_string(dir.join("occ.jsonl")).expect("state");
++    let text = std::fs::read_to_string(dir.join("occ.jsonl")).unwrap_or_else(|e| panic!("{e}"));
 +    let mut out = String::new();
 +    for line in text.lines() {
 +        if line.contains("\"kind\":\"DSSE_ATTESTATION\"") {
@@ -1117,7 +1117,7 @@ index d8b1d118a..f3c16b2e0 100644
 +            out.push_str(&format!("{line}\n"));
 +        }
 +    }
-+    std::fs::write(dir.join("occ.jsonl"), out).expect("rewrite");
++    std::fs::write(dir.join("occ.jsonl"), out).unwrap_or_else(|e| panic!("{e}"));
 +}
 +
 +/// The scan result, end to end: counts come from the Trivy file at the severity

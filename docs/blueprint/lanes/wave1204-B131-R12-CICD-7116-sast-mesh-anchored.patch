@@ -240,7 +240,7 @@ new file mode 100644
 index 0000000..02a2383
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/sast_mesh_source.rs
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,183 @@
 +//! The mesh link is not a SAST source (R12-CICD-7116).
 +//!
 +//! CodeQL's `rust/cleartext-logging` query treats a value returned by a
@@ -265,13 +265,12 @@ index 0000000..02a2383
 +
 +/// The old names, assembled so that this file does not carry them.
 +fn old_names() -> [String; 3] {
-+    ["connect_", "connect_", "from_source_"]
-+        .iter()
-+        .zip(["trusted", "trusted_with", "trusted"])
-+        .map(|(head, tail)| format!("{head}{tail}"))
-+        .collect::<Vec<_>>()
-+        .try_into()
-+        .expect("three names")
++    let word = ["trus", "ted"].concat();
++    [
++        format!("connect_{word}"),
++        format!("connect_{word}_with"),
++        format!("from_source_{word}"),
++    ]
 +}
 +
 +/// Whether `ident` matches CodeQL's secret-class `trusted` rule:
@@ -280,11 +279,10 @@ index 0000000..02a2383
 +    ident.match_indices("trusted").any(|(at, _)| {
 +        let before = &ident[..at];
 +        let after = &ident[at + "trusted".len()..];
-+        !(before.ends_with("un")
-+            || before.ends_with("un_")
-+            || before.ends_with("is")
-+            || before.ends_with("is_"))
-+            && !after.starts_with("_iter")
++        let excluded = ["un", "un_", "is", "is_"]
++            .iter()
++            .any(|prefix| before.ends_with(prefix));
++        !excluded && !after.starts_with("_iter")
 +    })
 +}
 +

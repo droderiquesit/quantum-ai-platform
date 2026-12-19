@@ -22,7 +22,10 @@ fn variable_block(text: &str, name: &str) -> String {
         .find(&opening)
         .unwrap_or_else(|| panic!("no variable {name}"));
     let rest = &text[start..];
-    rest[..rest.find("\n}\n").expect("the block ends")].to_string()
+    let end = rest
+        .find("\n}\n")
+        .unwrap_or_else(|| panic!("variable {name} has no closing brace"));
+    rest[..end].to_string()
 }
 
 /// `no_external_ip = true` is refused unless the remotes are named, the
