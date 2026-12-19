@@ -9850,7 +9850,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r98 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
@@ -9885,6 +9885,22 @@
      "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
      "33.288 operator key enrolment, plus rp_id/origin tfvars and challenge-key seeding"
     ]
+   },
+   "reader_2026_12_19_r102": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "ce3a06305",
+    "build_work": [
+     "backend/crates/tests/qip-acceptance/src/price_inputs.rs platform_observations: stop keying on the receiver word. Flag every `.observe*(` and `observe*(` UFCS call in qip-api code, whatever the receiver. Drop the 'alias not seen' carve-out.",
+     "price_inputs.rs: derive OBSERVING_METHODS from `pub fn observe*` in qip-kernel/src/platform.rs, or match the prefix `observe`, so observe_chain, observe_statement and observe_borrow are covered. Allow-list main.rs load_wallet_statement (observe_into) and the statement feed explicitly by file and function.",
+     "terraform_contract.rs the_per_instrument_disagreement_grant_arm_is_dormant...: walk apps/qip-api/src recursively, including subdirectories.",
+     "terraform_contract.rs is_the_feed_route: require `feed.sense(` to precede the call in the same function. Add a self-test case where `feed.sense(` appears only after the call.",
+     "terraform_contract.rs the_observation_scan_sees_every_way_a_platform_is_fed...: add planted cases `let p = &mut platform; p.observe(r);`, `self.platform.lock().unwrap().observe(r);`, `Platform::observe(&mut platform, r);`, a one-line `platform.observe(r);` in a nested module, and a call in src/sub/mod.rs. Mutation-verify each: remove the matching logic and confirm the case fails."
+    ],
+    "release_step_acts": [
+     "After build work: apply patches 1-7 in register order",
+     "decision 33.288 operator key enrolment"
+    ]
    }
   },
   {
@@ -9905,7 +9921,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r98 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -9960,6 +9976,18 @@
      "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
      "33.288 operator key enrolment"
     ]
+   },
+   "reader_2026_12_19_r102": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "ce3a06305",
+    "build_work": [
+     "Edit backend/crates/tests/qip-acceptance/src/price_inputs.rs assignment_of: also return a match when the name is the value of a `name:` key (YAML env list `- name: QIP_API_TAPE_PATH`, `name: QIP_API_TAPE_PATH`) and when the identifier stands alone on a line before `=`/`:` on the next; keep the longer-identifier and comment exclusions.",
+     "In grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: add assigned cases `- name: QIP_CONNECTOR_SOURCE`, `        - name: QIP_API_TAPE_PATH` followed by `value: x` (two-line text), and `export QIP_API_TAPE_PATH=x`; add harmless `name: QIP_API_TAPE_PATH_FALLBACK`.",
+     "Add a test to grant_distribution_posture.rs (e.g. a_price_input_planted_in_a_locals_after_the_catalogue_is_found) that builds the fixture catalogue with the planted locals block AFTER the deepbrain entry's closing and asserts assignment_of(outside_the_brains(..)) finds it; then mutate the deepbrain end marker to text.len() and record that it fails.",
+     "Record the two new mutations (unquoted YAML name evading, end-marker widening) in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114 with output."
+    ],
+    "release_step_acts": []
    }
   },
   {
