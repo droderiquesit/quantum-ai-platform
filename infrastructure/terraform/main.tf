@@ -1076,7 +1076,34 @@ locals {
     { for instance in module.ledgerd[*].instance_self_link : "ledger" => instance },
   )
 
+  # Decision 33.150: the node and API paths are sourced by a reserved probe
+  # address and its network (connectivity-probes.tf), the same two paths each
+  # machine gets: the one its zone's rules state and the one they forbid.
+  connectivity_probe_tests = merge(
+    {
+      for name, source in local.connectivity_probe_sources : "${name}-to-google-apis" => {
+        source_ip      = google_compute_address.connectivity_probe[name].address
+        source_network = source.network
+        destination_ip = local.connectivity_google_apis_address
+        protocol       = "TCP"
+        port           = 443
+        expect         = "reachable"
+      }
+    },
+    {
+      for name, source in local.connectivity_probe_sources : "${name}-to-internet" => {
+        source_ip      = google_compute_address.connectivity_probe[name].address
+        source_network = source.network
+        destination_ip = local.connectivity_forbidden_destination
+        protocol       = "TCP"
+        port           = 443
+        expect         = "unreachable"
+      }
+    },
+  )
+
   connectivity_tests = merge(
+    local.connectivity_probe_tests,
     {
       for name, instance in local.connectivity_sources : "${name}-to-google-apis" => {
         source_instance = instance

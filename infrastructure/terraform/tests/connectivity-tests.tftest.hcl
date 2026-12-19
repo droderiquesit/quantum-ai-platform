@@ -177,10 +177,13 @@ run "a_declared_broker_and_ledger_each_get_an_intended_and_a_forbidden_path" {
     error_message = "A forbidden path does not end at the public address the deny-all egress rule refuses."
   }
 
-  # Every test leaves a machine by name, never a bare address: the zone's
-  # rules apply by network tag, and an address carries none.
+  # Every machine's test leaves it by name, never a bare address: the zone's
+  # rules apply by network tag, and an address carries none. The node and API
+  # paths are the exception decision 33.150 rules: they have no name to give,
+  # and are sourced by a reserved probe address and its network instead
+  # (tests/connectivity-probes.tftest.hcl holds those).
   assert {
-    condition     = alltrue([for test in values(local.connectivity_tests) : try(test.source_ip, null) == null])
+    condition     = alltrue([for name, test in local.connectivity_tests : try(test.source_ip, null) == null if !contains(keys(local.connectivity_probe_tests), name)])
     error_message = "A connectivity test names its source by address; the firewall rules it is meant to check apply to tagged machines."
   }
 }

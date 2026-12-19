@@ -13,6 +13,12 @@ variable "project_id" {
 # service that has no instance is a quota surface, an audit-log stream and a
 # line in a security review, bought for nothing.
 
+variable "enable_bigquery_reservations" {
+  description = "True when the root sets bigquery_reservations (R12-FINOPS-9186). Enables bigqueryreservation.googleapis.com, which the reservations and their assignments need and nothing else does."
+  type        = bool
+  default     = false
+}
+
 variable "enable_bigquery" {
   description = "Mirrors the root's enable_bigquery. Enables bigquery.googleapis.com."
   type        = bool

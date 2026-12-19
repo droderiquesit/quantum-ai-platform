@@ -1,0 +1,27 @@
+# R12-GCP-10060 (decisions 33.148 to 33.150): turns the node and API connectivity
+# probes on in dev. environments/** is a protected path, so the one line is a
+# patch. The root variable it sets (connectivity_probes_enabled) is declared in
+# infrastructure/terraform/connectivity-probes.tf, already in the tree, and
+# defaults false everywhere. Applying this creates one free internal address and
+# two connectivity tests for the API path in dev; the node path adds its own only
+# once execution_nodes_enabled provisions a node. The plan is the owner's release
+# act (33.149): dispatch infra.yml plan for dev and record its output on the row.
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de951..47e77fe2 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -304,6 +304,14 @@ certificate_authority = { location = "us-east4", organization = "Algorik" }
+ 
+ execution_nodes_enabled = false
+ 
++# R12-GCP-10060 (decisions 33.148 to 33.150): reserve one internal probe
++# address in the API's egress subnet and, once a node is provisioned, one in
++# its subnet, and test from them: the path each zone's rules state is open and
++# the path they forbid is not. The address is a free reservation attached to
++# nothing; the test is Google's own analysis, not traffic. The plan is a
++# release act (33.149): dispatch infra.yml plan for dev and record it.
++connectivity_probes_enabled = true
++
+ 
+ # --- Where the node's boot image is baked ------------------------------------
+ #

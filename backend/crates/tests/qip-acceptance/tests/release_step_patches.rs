@@ -2862,6 +2862,201 @@ fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
     }
 }
 
+/// R12-SEC-10157 (decision 33.267). The drill step in agent-sandbox.yml is
+/// held in two patches, and the reader's acceptance test asked for a check
+/// that the step exists, runs after the egress verdict, goes through the one
+/// wrapper the lane's own commands use, and has five distinct arms. It could
+/// not be written while the patches were not in the tree; it holds them in a
+/// scratch copy. Both patches also failed `git apply` against the tree until
+/// 2026-12-19 (a miscounted hunk header, and a tooling array that had moved
+/// on), and nothing in CI said so.
+#[test]
+fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms() {
+    if skipped_on_a_landed_release(
+        "the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch",
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
+    ]);
+    let workflow = release.read(".github/workflows/agent-sandbox.yml");
+    let at = |name: &str| -> Vec<usize> {
+        workflow
+            .match_indices(&format!("- name: {name}\n"))
+            .map(|(at, _)| at)
+            .collect()
+    };
+    let accept =
+        at("run the lane's acceptance commands inside the egress limit, then judge its egress");
+    let drill = at("a hostile process with the lane's identity is refused");
+    assert_eq!(accept.len(), 1, "premise: one acceptance step");
+    assert_eq!(drill.len(), 1, "premise: one drill step");
+    assert!(
+        drill[0] > accept[0],
+        "the drill runs before the verdict, so its refused requests would be judged as the lane's"
+    );
+    let drill_body = &workflow[drill[0]..];
+    let accept_body = &workflow[accept[0]..drill[0]];
+    for (what, body) in [("acceptance", accept_body), ("drill", drill_body)] {
+        assert!(
+            body.contains("/opt/agent-trusted/scripts/game-day/as-lane.sh"),
+            "the {what} step does not go through as-lane.sh"
+        );
+    }
+    assert!(
+        !drill_body.contains("env -i") && !accept_body.contains("env -i"),
+        "a step builds its own lane environment instead of using as-lane.sh"
+    );
+    let judge = release.read("scripts/game-day/agent-sandbox-drill.mjs");
+    let arms: std::collections::BTreeSet<&str> = ["secret", "direct", "proxy", "token", "checkout"]
+        .into_iter()
+        .filter(|arm| judge.contains(&format!("refused(\"{arm}\"")))
+        .collect();
+    assert_eq!(
+        arms.len(),
+        5,
+        "the drill judge has {} distinct refusal arms, not five: {arms:?}",
+        arms.len()
+    );
+}
+
+/// R12-GCP-10060 (decisions 33.148 to 33.150). The probes are built in
+/// `connectivity-probes.tf`, off by default; the dev switch is a one-line
+/// tfvars patch because `environments/**` is protected. The patch must turn
+/// exactly that one variable on in dev and name no other, and the variable it
+/// sets must exist in the tree and default to false, or applying the patch
+/// would either set an undeclared variable or turn probes on elsewhere.
+#[test]
+fn the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else() {
+    if skipped_on_a_landed_release(
+        "the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else",
+    ) {
+        return;
+    }
+    let declared = qip_acceptance::read("infrastructure/terraform/connectivity-probes.tf");
+    let block = declared
+        .split("variable \"connectivity_probes_enabled\" {")
+        .nth(1)
+        .expect("the variable is not declared in the tree");
+    let block = block.split("\n}\n").next().unwrap_or(block);
+    assert!(
+        block.contains("default     = false"),
+        "connectivity_probes_enabled does not default to false"
+    );
+    let patch = qip_acceptance::read(
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    );
+    let added: Vec<&str> = patch
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .filter(|l| !l[1..].trim().is_empty() && !l[1..].trim_start().starts_with('#'))
+        .collect();
+    assert_eq!(
+        added,
+        vec!["+connectivity_probes_enabled = true"],
+        "the dev patch adds something other than the one variable"
+    );
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    ]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nconnectivity_probes_enabled = true\n"),
+        "the patch did not turn the probes on in dev"
+    );
+}
+
+/// R12-FINOPS-9186 (decision 33.139). The reservations are built in
+/// `modules/data` and `modules/services`; the root half is a patch because
+/// root `variables.tf` is protected. The patch must declare the variable with
+/// an empty default (so applying it plans nothing) and wire it to both modules;
+/// a variable declared and not wired is a switch connected to nothing.
+#[test]
+fn the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules() {
+    if skipped_on_a_landed_release(
+        "the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_modules",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch",
+    ]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let declared = variables
+        .split("variable \"bigquery_reservations\" {")
+        .nth(1)
+        .expect("the patch did not declare bigquery_reservations");
+    let declared = declared.split("\n}\n").next().unwrap_or(declared);
+    assert!(
+        declared.contains("default = {}"),
+        "the variable's default is not empty, so applying the patch would plan reservations"
+    );
+    let main = release.read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("bigquery_reservations = var.bigquery_reservations"),
+        "the root does not pass the variable to modules/data"
+    );
+    assert!(
+        main.contains("enable_bigquery_reservations   = length(var.bigquery_reservations) > 0"),
+        "the root does not turn the reservation API on from the same variable"
+    );
+}
+
+/// R12-SEC-9134 (decision 33.262). Discovery profiles two CMEK stores, and
+/// the service agent holds no decrypt grant on either key, so a run would read
+/// a clean lake. The grant is an IAM widening the row says needs its own
+/// review, so it is held in a patch, not in the tree. This holds the patch to
+/// its shape: decrypt-only, the DLP agent, two keys, gated on discovery, and
+/// the key-class check admitting that one grant and no other.
+#[test]
+fn the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys() {
+    if skipped_on_a_landed_release(
+        "the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch",
+    ]);
+    let security = release.read("infrastructure/terraform/security.tf");
+    let grant = security
+        .split("resource \"google_kms_crypto_key_iam_member\" \"dlp_discovery_decrypt\"")
+        .nth(1)
+        .expect("the patch did not add the discovery grant");
+    let grant = grant.split("\n}\n").next().unwrap_or(grant);
+    assert!(
+        grant.contains("local.sdp_on ?"),
+        "the grant is not gated on discovery"
+    );
+    assert!(
+        grant.contains("roles/cloudkms.cryptoKeyDecrypter")
+            && !grant.contains("EncrypterDecrypter"),
+        "the grant is not decrypt-only"
+    );
+    assert!(
+        grant.contains("@dlp-api.iam.gserviceaccount.com"),
+        "the grant does not name the DLP service agent"
+    );
+    assert!(
+        grant.contains("module.data.archive_key_id")
+            && grant.contains("module.data.warehouse_key_id"),
+        "the grant is not on the archive and warehouse keys"
+    );
+    let outputs = release.read("infrastructure/terraform/modules/data/outputs.tf");
+    assert!(
+        outputs.contains("output \"archive_key_id\"")
+            && outputs.contains("output \"warehouse_key_id\""),
+        "module.data does not name the two keys the grant reads"
+    );
+    let classes = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        classes.contains("principal.ends_with(\"@dlp-api.iam.gserviceaccount.com"),
+        "the key-class check was not taught the one admitted grant"
+    );
+}
+
 /// R12-SEC-9132 (decision 33.301). The SDP patch (33.262) writes its block
 /// straight after `enable_security_command_center`, so a dev hunk that
 /// carried trailing context from the original file failed once that patch had
