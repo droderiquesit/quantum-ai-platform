@@ -430,6 +430,16 @@ impl AmbientIntake {
         Self::open_inner(config, outbox, Some(source))
     }
 
+    /// Hand a computed externality source to a door already open, which
+    /// [`Self::open_with_externality`] does at opening. A composition root
+    /// that builds the door before its producer exists attaches it here. The
+    /// door stays held shut until this succeeds, and a second source is
+    /// refused rather than swapped in: replacing one producer with another
+    /// could release a draft the first withheld (decision 33.425).
+    pub fn attach_externality(&mut self, source: Arc<dyn ExternalitySource>) -> Result<(), Error> {
+        self.guard.attach_externality_source(source)
+    }
+
     fn open_inner(
         config: IntakeConfig,
         outbox: EventLog,

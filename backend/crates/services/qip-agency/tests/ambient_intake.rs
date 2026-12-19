@@ -1214,6 +1214,75 @@ fn a_computed_finding_for_the_signals_subject_withholds_because_the_doors_own_dr
     assert!(named.outbox().is_empty(), "a withheld draft writes nothing");
 }
 
+/// A producer handed to a door already open (`AmbientIntake::attach_externality`)
+/// opens it as one handed at opening does, and a second producer is refused
+/// rather than swapped in. Failure prevented: a composition root that builds
+/// the door before its producer exists (the deep brain's does) either cannot
+/// attach one at all, or can replace a producer that withholds a subject with
+/// one that does not, widening the door after it opened. Premise first: the
+/// door is held shut before the attach.
+/// Mutations: in `ConductGate::attach_externality_source`, drop the
+/// already-attached refusal - the second-attach assertion fails; make the
+/// attach a no-op returning `Ok` - the door stays shut and the held-shut
+/// notice assertion fails first.
+#[test]
+fn a_producer_attached_after_opening_opens_the_door_and_a_second_producer_is_refused() {
+    let mut door = AmbientIntake::open(config(), EventLog::in_memory()).unwrap();
+    let shut = door
+        .admit(
+            advisory("sig-s", "EURUSD basis widening"),
+            APPROVER,
+            at(120),
+            1,
+        )
+        .unwrap();
+    let reason = withheld_reason(&shut);
+    assert!(
+        reason.contains("no producer computes externality"),
+        "premise: the door is held shut before the attach: {reason}"
+    );
+
+    door.attach_externality(Arc::new(Finds("USDJPY"))).unwrap();
+    assert!(
+        !door
+            .startup_notices()
+            .iter()
+            .any(|notice| notice.contains("HELD SHUT")),
+        "an attached producer clears the held-shut notice"
+    );
+    let drafted = door
+        .admit(
+            advisory("sig-t", "EURUSD basis widening"),
+            APPROVER,
+            at(121),
+            1,
+        )
+        .unwrap();
+    assert!(
+        matches!(drafted, Intake::Drafted { .. }),
+        "an attached producer opens the door: {drafted:?}"
+    );
+
+    let refused = door
+        .attach_externality(Arc::new(Finds("NOTHING-LISTED")))
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("already attached"), "{refused}");
+    let still = door
+        .admit(
+            advisory("sig-u", "USDJPY carry unwinding"),
+            APPROVER,
+            at(122),
+            1,
+        )
+        .unwrap();
+    let reason = withheld_reason(&still);
+    assert!(
+        reason.contains("'externality' disclosure") && reason.contains("USDJPY"),
+        "the first producer still governs after the refused swap: {reason}"
+    );
+}
+
 /// A clearance set directly on the config, bypassing the manifest, must stop
 /// the door opening through both constructors, and the refusal must name the
 /// FIRST subject. Failure prevented: a validation that looks only at one
