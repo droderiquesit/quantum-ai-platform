@@ -1385,13 +1385,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "body_schema_lock.rs gains a third filled sample (rule_review, strategy_review, family_structure); three serde renames each fail with a new schema id and were restored; 1 passed.",
-   "work": "Lock the other seven sub-journals and the remaining EventBody impls.",
+   "reason": "A second filled sample batch locks horizon_arming, pre_positioning, second_order and solver_routing (6 serde renames across 4 crates each failed and were restored).",
+   "work": "experience, risk_discovery, self_model, solver_routing.compute and about 86 other EventBody impls are not locked",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
    "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
    "waits_on": "B131b",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (3a9243b)"
+   "reclassified": "2026-12-19, wave 1204 lane B131 (12980ea)"
   },
   {
    "id": "R12-CICD-7116",
@@ -1623,14 +1623,14 @@
   {
    "id": "R12-CICD-9072",
    "class": "BUILD",
-   "reason": "Protected patch l6-cicd-9072-role-model-trailers-protected.patch (applies after l6-cicd-9083): guard step 1d, agent definitions pinned, agent-guard tests pass 45 with 9083 under it; 8 mutations failed and were restored.",
-   "work": "Rework per 33.480: drop the Agent-Model trailer and the model identifier in comments; judge independence from each role's committed model; pin code-reviewer to security-engineer's model. Then the 9083 instant and decision 16 preconditions.",
+   "reason": "Re-cut to decision 33.480 (7b358df9d): no model trailer; the guard resolves each coder and reviewer role's model from .claude/agents and refuses a change whose reviewing role shares a model with a coding role, or whose roles it cannot resolve; Agent-Role required after trailer_required_after; code-reviewer pins security-engineer's model; no model identifier in the patch outside the agent definitions' own model lines. Node guard tests 45 passed, 1 failed (the sequence test re-applying 9083); 8 mutations failed and were restored.",
+   "work": "trailer_required_after and decision 16's preconditions; the workflow running agent-guard.mjs change must check .claude/agents out and pass --agents (pinned job, named in release step 13); the failing 9083 sequence test",
    "size": "M",
    "code": "scripts/agent-guard.mjs step 1a",
    "caller": ".github/workflows/agent-boundary.yml",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models",
    "waits_on": "B131b",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (33e843d)"
+   "reclassified": "2026-12-19, wave 1204 lane B131 (12980ea)"
   },
   {
    "id": "R12-CICD-9076",
