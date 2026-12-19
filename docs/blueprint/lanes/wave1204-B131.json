@@ -1109,7 +1109,7 @@
   {
    "id": "R12-CICD-10203",
    "claim": "STILL-PARTIAL",
-   "reason": "body_schema_lock.rs now locks four filled CycleJournalEntry samples: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, and horizon_arming+pre_positioning+second_order+solver_routing (quantum dispatch fully filled). Still unlocked: the experience, risk_discovery and self_model sub-journals, solver_routing's compute decision, and about 86 other hash-chained EventBody impls.",
+   "reason": "body_schema_lock.rs now locks five filled CycleJournalEntry samples covering every optional sub-journal: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, horizon_arming+pre_positioning+second_order+solver_routing, and experience+risk_discovery+self_model (the self model's uncertainty map holds a reading and a withdrawn one). Still unlocked: solver_routing's compute decision (it nests the optimisation engine's compiled task and information-value types) and about 86 other hash-chained EventBody impls in the kernel.",
    "code": [
     "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
    ],
@@ -1136,9 +1136,14 @@
      "change": "serde rename, no version bump, on HorizonArming.liability, HorizonStanding.treatment (qip-lifecycle), PrePositioningJournal.bias_stat, SecondOrderJournal.edges_considered, SolverRoutingJournal.ran and QuantumDispatch.cost_micros (qip-optimization-engine)",
      "failed": "the lock test: new schema id for CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing (6 of 6)",
      "restored": true
+    },
+    {
+     "change": "serde rename, no version bump, on ExperienceReport.episodes_examined, RegimeExperience.traded (qip-ai), CrowdedPosition.cells_disagree (qip-capital), EmergingRisk.bucket and PrincipalRisk.variance_share (qip-kernel), UncertaintyReading.below_minimum_sample and OperationalHealth.halted (qip-learning-engine)",
+     "failed": "the lock test: new schema id for CycleJournalEntry/experience+risk_discovery+self_model (7 of 7)",
+     "restored": true
     }
    ],
-   "remaining": "experience, risk_discovery, self_model, solver_routing.compute and the other kernel EventBody types are not locked.",
+   "remaining": "solver_routing.compute and the other kernel EventBody types are not locked.",
    "waits_on": "",
    "release_step_acts": [],
    "post_deploy_check": "",
@@ -1171,12 +1176,15 @@
    "remaining": "Set trailer_required_after and decision 16's preconditions; the workflow that runs `agent-guard.mjs change` must check .claude/agents out and pass --agents (pinned job, not in this patch); the owner applies the .claude/agents hunk.",
    "waits_on": "the release step and decision 16",
    "release_step_acts": [
-    "apply l6-cicd-9072-role-model-trailers-protected.patch after l6-cicd-9083-lane-manifest.patch"
+    "apply l6-cicd-9072-role-model-trailers-protected.patch after the workflow sequence (at the latest after l6-sec-9068-credential-workflows-protected.patch)"
    ],
    "post_deploy_check": "",
    "decisions_proposed": [
     "The old CICD-021 test asserted code-reviewer and security-engineer pin distinct models; decision 33.480 pins them the same, so that test now asserts equality and independence is held between reviewers and coders."
-   ]
+   ],
+   "round9_followup": {
+    "red_test_root_cause": "the node failure (the sequence test re-applying 9083) was a real defect in how the pieces fit, found by reproducing it: scripts/agent-guard.test.mjs is edited by 9083, 9068 and 9072, and 9072 (not a workflow patch, so not on the list) was built on 9083 alone. The sequence test unwinds the longest prefix of the listed patches the tree holds; with 9072's hunks on top, 9083 could not be reversed, so the test failed on any tree that held 9072. Putting 9072 on the list was refused by release_step_patches (the list holds workflow patches only). Fix: the sequence test reverses the non-workflow companion (9072) first when the tree holds it; 9072 is rebuilt on the stacked tree through 9068 and its loadRoleModels import moved inside its test so it adds no line other patches read as context; the Rust chain test applies the sequence through 9068 and then 9072. Checked in the landed state: all 29 listed patches then 9072 applied to the tree, the sequence test passes (pass 1, fail 0), and unwinds back to the tree."
+   }
   },
   {
    "id": "R12-CICD-8030",

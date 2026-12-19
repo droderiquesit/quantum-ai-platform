@@ -379,19 +379,10 @@ index d0d345351..8af6e2da3 100644
    for (const refusal of refusals) err(refusal);
    if (!agent) {
 diff --git a/scripts/agent-guard.test.mjs b/scripts/agent-guard.test.mjs
-index b4bd8f842..1629cae04 100644
+index ae75bb567..a81e9d121 100644
 --- a/scripts/agent-guard.test.mjs
 +++ b/scripts/agent-guard.test.mjs
-@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
- import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
- import { tmpdir } from "node:os";
- import { join } from "node:path";
--import { gatherRange, ghApi, globToRegExp, isAgentCommit, judgeChange, judgeDispatch, judgeRange, judgeSandboxWorkflow, loadLanes, main, matchesAny, pathsOf } from "./agent-guard.mjs";
-+import { gatherRange, ghApi, globToRegExp, isAgentCommit, judgeChange, judgeDispatch, judgeRange, judgeSandboxWorkflow, loadLanes, loadRoleModels, main, matchesAny, pathsOf } from "./agent-guard.mjs";
- 
- const COMMITTED = JSON.parse(readFileSync(new URL("./agent-policy.json", import.meta.url), "utf8"));
- // The committed policy with the CICD-9083 lane trailer switched off. The
-@@ -1205,33 +1205,98 @@ test("a commit naming a lane the manifest lacks, or with no readable manifest, i
+@@ -1396,33 +1396,101 @@ test("a commit naming a lane the manifest lacks, or with no readable manifest, i
    assert.ok(loadLanes({ lane_manifest: { path: "../etc/passwd" } }, "scripts/agent-policy.json").problem);
  });
  
@@ -409,7 +400,10 @@ index b4bd8f842..1629cae04 100644
 +// model is admitted), the `unresolved` refusal (a role with no pinned model is
 +// admitted), or the `models instanceof Map` refusal (no definitions at all is
 +// admitted); or read a `model:` line past the frontmatter's closing `---`.
-+test("a reviewing role must resolve to a different model from every coding role in the change", () => {
++test("a reviewing role must resolve to a different model from every coding role in the change", async () => {
++  // Imported here, not in the list at the top, so this test adds no line that
++  // other release patches read as context in this file.
++  const { loadRoleModels } = await import("./agent-guard.mjs");
 +  const dir = mkdtempSync(join(tmpdir(), "agents-"));
 +  const define = (role, body) => writeFileSync(join(dir, `${role}.md`), body);
 +  define("backend-engineer", "---\nname: backend-engineer\nmodel: Placeholder-One\n---\n\nbody\n");
@@ -511,7 +505,7 @@ index b4bd8f842..1629cae04 100644
  });
  
  // CICD-9083. An agent commit with no Agent-Lane trailer was held to no lane.
-@@ -1244,7 +1309,7 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
+@@ -1435,7 +1503,7 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
      commit: {
        author: { name: "Claude", email: "noreply@anthropic.com" },
        committer: { name: "Claude", email: "noreply@anthropic.com", date },
@@ -520,7 +514,7 @@ index b4bd8f842..1629cae04 100644
      },
    });
    const policy = (instant) => ({ ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: instant } });
-@@ -1322,7 +1387,7 @@ test("the committed policy turns the lane trailer on, against the running round'
+@@ -1513,7 +1581,7 @@ test("the committed policy turns the lane trailer on, against the running round'
      commit: {
        author: { name: "Claude", email: "noreply@anthropic.com" },
        committer: { name: "Claude", email: "noreply@anthropic.com", date: now },

@@ -1968,9 +1968,12 @@ fails if one is missing here.
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
-    (R12-CICD-9072, decisions 17 and 33.480), after
-    `l6-cicd-9083-lane-manifest.patch` and not before it: its hunks sit on that
-    patch's text. Twelve files in four groups: `scripts/agent-guard.mjs` (step
+    (R12-CICD-9072, decisions 17 and 33.480), applied after
+    the whole workflow sequence above, or at the latest after
+    `l6-sec-9068-credential-workflows-protected.patch`, which follows
+    `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those two leave
+    in `scripts/agent-guard.test.mjs`. It changes no workflow, so it is not on
+    the list; the workflow sequence test reverses it first when a tree holds it. Twelve files in four groups: `scripts/agent-guard.mjs` (step
     1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
     a model with a coding role in it; there is no model trailer; step 1d
