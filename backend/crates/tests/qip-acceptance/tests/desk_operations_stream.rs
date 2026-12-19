@@ -9,7 +9,8 @@
 //!   grant, so the broker is told nothing about it;
 //! * with the flag on (the fragment merged in, as `fabric.tf` merges it) the
 //!   catalogue parses, and the shipper's identity can produce to its own stream
-//!   and to nothing else — no consume, no admin, no other stream;
+//!   and to nothing else — no consume, no admin, no other stream (the ledger
+//!   alone holds the stream's one consume grant, which is how it reads it);
 //! * the flag is a variable that defaults to false and that no environment sets.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
@@ -100,8 +101,19 @@ fn with_the_flag_on_the_shipper_can_produce_to_its_own_stream_and_nothing_else()
             .grants()
             .iter()
             .filter(|grant| grant.stream == STREAM)
-            .all(|grant| IDENTITIES.contains(&grant.identity.as_str())),
-        "an identity other than the shipper holds a grant on its stream"
+            .all(|grant| IDENTITIES.contains(&grant.identity.as_str())
+                || (grant.identity == "ledger" && grant.permission == Permission::Consume)),
+        "an identity other than the shippers and the ledger's read holds a grant on the stream"
+    );
+    assert_eq!(
+        catalogue
+            .grants()
+            .iter()
+            .filter(|grant| grant.stream == STREAM && grant.permission == Permission::Consume)
+            .map(|grant| grant.identity.as_str())
+            .collect::<Vec<_>>(),
+        ["ledger"],
+        "the ledger does not hold the stream's one consume grant, so it cannot join the group"
     );
 }
 

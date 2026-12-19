@@ -31,6 +31,12 @@
       "stream": "desk-operations.local",
       "permission": "produce",
       "key_scope": "own_key"
+    },
+    {
+      "identity": "ledger",
+      "stream": "desk-operations.local",
+      "permission": "consume",
+      "key_scope": "any"
     }
   ]
 }
