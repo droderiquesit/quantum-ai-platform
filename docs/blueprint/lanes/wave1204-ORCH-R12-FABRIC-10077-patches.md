@@ -1,5 +1,13 @@
 # R12-FABRIC-10077: the three composition-root patches (decision 33.343, items 11-13)
 
+**Update 2026-12-18 (lane B130).** Item 14, the protected release patch, is
+`wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch`, applied after
+these three patches and after the dev chain; `release_step_patches` applies it and
+`a_committed_configuration_arms_the_spine_sender` reads the patched tree. The
+token command is `scripts/mesh-token-generate.sh`, the release proof
+`scripts/post-deploy/mesh-spine.sh`. The release steps are in
+`wave1210-release-step.md` under R12-FABRIC-10077. Terraform was not run on it.
+
 **Status 2026-12-13.** Three patch files, for a person to apply under 33.56
 and 33.333, because each changes `backend/crates/apps/*/src` and no agent
 edits that in the tree. Each was applied to a scratch worktree made from this
@@ -201,9 +209,9 @@ above.
 - No real Cloud Run front end, metadata server or run.app certificate chain
   was reached. The three Google behaviours ADR 0757 names are confirmed only
   by release proof.
-- The release patch (item 14) is not written here. It is the protected
-  change that sets these variables, makes qip-api a singleton and mounts the
-  hash file.
+- The release patch (item 14) is not in these three files; it is lane B130's
+  patch named above, which sets these variables, makes qip-api a singleton and
+  mounts the hash file.
 - The halt confirmation is coarse. `CellStateDelta` carries only
   `halted: bool`, so a cell already halted for another reason, and reporting
   after the issue, confirms a custody halt early (ADR 0757, "What it costs").

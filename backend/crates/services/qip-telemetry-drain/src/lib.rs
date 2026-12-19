@@ -79,6 +79,7 @@ pub mod cloud_monitoring;
 use qip_core::error::{Error, Result};
 use qip_core::{Clock, Timestamp};
 use qip_observability::Telemetry;
+use qip_observability::deployment::DeploymentKey;
 use qip_observability::metrics::{labels, names};
 use qip_transport::{ClientLimits, HttpClient, HttpRequest, Method, Url};
 use std::sync::Arc;
@@ -174,9 +175,59 @@ pub struct OpenObserveConfig {
     org: String,
     credential: Option<String>,
     interval: StdDuration,
+    /// The service, region and cell stamped on everything exported, so a
+    /// collector can join this process to every other on shared keys
+    /// (ADR 0156 5.6). `None` only for a config built by [`Self::parse`]
+    /// alone; [`Self::read_keyed`], which every composition root uses,
+    /// refuses to produce a drain without one.
+    deployment: Option<DeploymentKey>,
 }
 
 impl OpenObserveConfig {
+    /// [`Self::read`], then the deployment key from `region_variable` and
+    /// `cell_variable` through the same lookup, for a process named `service`.
+    ///
+    /// The key is required whenever the URL is set. A drain that exported
+    /// under only its own name would chart one process per node and leave the
+    /// join (R12-OBS-7115) to be done by hand, and "refuse rather than guess"
+    /// means the process stops at start-up and names the two variables, not
+    /// that it exports unkeyed. With the URL unset nothing is read: a process
+    /// that exports nothing needs no key, and a deployment that sets neither
+    /// stays as it was.
+    pub fn read_keyed(
+        service: &str,
+        region_variable: &str,
+        cell_variable: &str,
+        lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Option<Self>> {
+        let Some(config) = Self::read(lookup)? else {
+            return Ok(None);
+        };
+        let present = |name: &str| lookup(name).filter(|value| !value.trim().is_empty());
+        let (Some(region), Some(cell)) = (present(region_variable), present(cell_variable)) else {
+            return Err(Error::invalid(format!(
+                "configuration: {URL_VARIABLE} is set, so {region_variable} and {cell_variable} \
+                 must both be set: every export is keyed on service, region and cell so the \
+                 collector can join this process to the others. Set both, or unset {URL_VARIABLE}"
+            )));
+        };
+        let key = DeploymentKey::new(service, &region, &cell)
+            .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+        Ok(Some(config.with_deployment(key)))
+    }
+
+    /// Key every export on `key`.
+    #[must_use]
+    pub fn with_deployment(mut self, key: DeploymentKey) -> Self {
+        self.deployment = Some(key);
+        self
+    }
+
+    /// The key this drain exports under, if any.
+    pub fn deployment(&self) -> Option<&DeploymentKey> {
+        self.deployment.as_ref()
+    }
+
     /// Read the configuration through `lookup`, or `None` when this process
     /// exports nothing. Absence is not a misconfiguration — see
     /// [`URL_VARIABLE`].
@@ -305,6 +356,7 @@ impl OpenObserveConfig {
             org,
             credential,
             interval,
+            deployment: None,
         })
     }
 
@@ -323,10 +375,13 @@ impl OpenObserveConfig {
     /// A one-line description for the start-up banner.
     pub fn describe(&self) -> String {
         format!(
-            "{} org={} every {}s{}",
+            "{} org={} every {}s as {}{}",
             self.base,
             self.org,
             self.interval.as_secs(),
+            self.deployment
+                .as_ref()
+                .map_or_else(|| "unkeyed".to_string(), DeploymentKey::id),
             if self.credential.is_some() {
                 ", authenticated"
             } else {
@@ -411,7 +466,11 @@ pub fn export_once(
 ) -> Result<ExportPass> {
     let metrics_url = config.metrics_url()?;
     let traces_url = config.traces_url()?;
-    let metrics_body = telemetry.metrics.snapshot().to_otlp_metrics(now.as_nanos());
+    let snapshot = telemetry.metrics.snapshot();
+    let metrics_body = match config.deployment() {
+        Some(key) => snapshot.to_otlp_metrics_keyed(now.as_nanos(), key),
+        None => snapshot.to_otlp_metrics(now.as_nanos()),
+    };
     let traces_body = telemetry.tracer.export();
     Ok(ExportPass {
         metrics: post(

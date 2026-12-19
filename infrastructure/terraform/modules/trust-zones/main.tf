@@ -39,7 +39,7 @@ locals {
   zone_network = {
     "public-edge"          = var.service_network_id
     "application-identity" = var.service_network_id
-    "ingestion-discovery"  = var.service_network_id
+    "ingestion-discovery"  = coalesce(var.scout_network_id, var.service_network_id)
     "cognition"            = var.service_network_id
     "valuation"            = var.service_network_id
     "intelligence"         = var.service_network_id
@@ -180,6 +180,22 @@ locals {
   # Which zones may use the NAT, derived from what was declared rather than
   # from a second list that can disagree with it.
   egress_zones = distinct([for entry in values(var.external_egress) : entry.zone])
+
+  # One Cloud Router per network the egress zones sit on (R12-SEC-9064): the
+  # scout zone, when it has a network of its own, gets its own router and so
+  # its own NAT, apart from every other zone's. Keyed by a fixed literal, not
+  # by network id, because a router's key must be known at plan and a network
+  # created in the same apply has no id yet. Every other zone keeps the one
+  # shared router, and its single-network precondition, exactly as before.
+  egress_router_key = {
+    for zone in local.egress_zones :
+    zone => (zone == "ingestion-discovery" && var.scout_network_id != null) ? "scout" : "shared"
+  }
+  egress_router_keys = toset(values(local.egress_router_key))
+  egress_zones_by_router = {
+    for key in local.egress_router_keys :
+    key => [for zone in local.egress_zones : zone if local.egress_router_key[zone] == key]
+  }
 
   nat_zones = [
     for name in local.egress_zones : name
@@ -522,22 +538,22 @@ resource "google_compute_firewall" "public_ingress" {
 # not otherwise — a control that works only when it is not the only thing
 # needed. Found by the first plan ever run against this module.
 resource "google_compute_router" "egress" {
-  count = length(local.egress_zones) > 0 ? 1 : 0
+  for_each = local.egress_router_keys
 
   project = var.project_id
-  name    = "qip-${var.environment}-tz-router"
+  name    = each.key == "scout" ? "qip-${var.environment}-tz-router-scout" : "qip-${var.environment}-tz-router"
   region  = var.region
   # The network the egress zones' subnets are on, read from the same map
   # that places them. This read `var.network_id`, deprecated and defaulting
   # to "", so the first apply into algorik-qip-dev (2026-10-11) was refused
   # with "Required field 'resource.network' not specified". A router can NAT
   # only subnets on its own network, hence the precondition.
-  network = local.zone_network[local.egress_zones[0]]
+  network = local.zone_network[local.egress_zones_by_router[each.key][0]]
 
   lifecycle {
     precondition {
-      condition     = length(distinct([for zone in local.egress_zones : local.zone_network[zone]])) == 1
-      error_message = "The zones declaring external egress (${join(", ", local.egress_zones)}) are on more than one network, and a Cloud Router NATs only subnets on its own network. Split the egress across one router per network rather than letting a zone fall silently outside the NAT."
+      condition     = length(distinct([for zone in local.egress_zones_by_router[each.key] : local.zone_network[zone]])) == 1
+      error_message = "The zones declaring external egress (${join(", ", local.egress_zones_by_router[each.key])}) are on more than one network, and a Cloud Router NATs only subnets on its own network. Split the egress across one router per network rather than letting a zone fall silently outside the NAT."
     }
   }
 }
@@ -570,7 +586,7 @@ resource "google_compute_router_nat" "egress" {
 
   project = var.project_id
   name    = "qip-${var.environment}-tz-nat-${each.key}"
-  router  = google_compute_router.egress[0].name
+  router  = google_compute_router.egress[local.egress_router_key[each.key]].name
   region  = var.region
 
   nat_ip_allocate_option = "MANUAL_ONLY"

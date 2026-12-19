@@ -96,3 +96,18 @@ output "security_approvers_group" {
   description = "The group that may approve the asset-change-reader PAM entitlement, as group:<address>, or null with no organisation."
   value       = local.org_mode ? "group:${google_cloud_identity_group.security["approvers"].group_key[0].id}" : null
 }
+
+# The folder's hierarchical firewall policy (R12-SEC-9131, decision 33.390),
+# for the release step's read-only check. `name` is the policy's numeric id,
+# which `gcloud compute firewall-policies rules list --firewall-policy` takes
+# with `--organization`. Null where the policy was not applied
+# (`controls_not_applied` says why).
+output "firewall_policy_id" {
+  description = "The folder firewall policy's numeric id, or null where none is applied."
+  value       = local.firewall_applied ? google_compute_firewall_policy.platform[0].name : null
+}
+
+output "firewall_policy_short_name" {
+  description = "The folder firewall policy's short name, or null where none is applied."
+  value       = local.firewall_applied ? google_compute_firewall_policy.platform[0].short_name : null
+}

@@ -4,6 +4,18 @@
 # promotion writes it differs between control planes (R12 CICD-9112). What
 # differs is which Argo CD this Kargo can reach — its own — so the one patch
 # names `qip-dev` as the application the `dev` stage notifies.
+#
+# The second patch is R12-OBS-9156: the address of the qip-api the freight
+# ran under, which the `paper` stage's release-standing check asks (ADR 0504).
+# It is not invented: it is the deterministic Cloud Run address, service name,
+# project number and region, that `envs/dev/portal.yaml` already commits as
+# `QIP_API_BASE_URL`, and `the_dev_paper_stage_asks_the_api_address_the_console_is_given`
+# in qip-acceptance's `gitops` suite holds the two equal. Committing it does
+# not make the check pass. qip-api's ingress is internal and its invoker is a
+# named service account, so a Kargo that cannot reach the VPC, or cannot
+# present an identity token, gets a refusal and the promotion stays refused,
+# which is the ruling (a standing that cannot be read refuses). What the
+# check waits on is in docs/blueprint/lanes/wave1204-B133-adr-release-standing-reachability.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -28,3 +40,20 @@ patches:
             value: us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev
           - name: argocdApplication
             value: qip-dev
+- target:
+    kind: Stage
+    name: paper
+  patch: |-
+    apiVersion: kargo.akuity.io/v1alpha1
+    kind: Stage
+    metadata:
+      name: paper
+      namespace: qip
+    spec:
+      promotionTemplate:
+        spec:
+          vars:
+          - name: warehouseRegistry
+            value: us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev
+          - name: releaseStandingURL
+            value: https://qip-dev-api-101249892564.us-east4.run.app

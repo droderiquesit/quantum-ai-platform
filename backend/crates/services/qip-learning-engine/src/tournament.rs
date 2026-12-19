@@ -1924,6 +1924,53 @@ mod tests {
         Ok(())
     }
 
+    /// The capacity the 33.185 reading of "thousands" rests on: a tournament
+    /// holding `MAX_FORECASTERS` refuses the next admission, naming the limit,
+    /// and admits again once one forecaster expires. Without this a ceiling
+    /// that silently admitted past 4,096 (or refused below it) would leave the
+    /// thousand-forecaster test green and the claimed capacity false.
+    ///
+    /// Mutation: lower `MAX_FORECASTERS` below 4,096 — the premise assertion
+    /// fails; delete the `retire_expired` call before the second bound check
+    /// — the final admission fails; delete the denial — the `is_err` fails.
+    #[test]
+    fn a_tournament_at_max_forecasters_refuses_the_next_admission_and_admits_after_one_expires()
+    -> Result<()> {
+        let mut t = Tournament::new();
+        for i in 0..MAX_FORECASTERS - 1 {
+            t.admit(spec(&format!("standing-{i:04}")), at(0))?;
+        }
+        t.admit(
+            ForecasterSpec {
+                id: "temporary-last".to_string(),
+                kind: ForecasterKind::Temporary { expires_at: at(3) },
+                horizon: LatticeHorizon::HoursDays,
+                lane: PromotionLane::StrategyCapitalRisk,
+            },
+            at(0),
+        )?;
+        assert_eq!(
+            t.forecasters.len(),
+            MAX_FORECASTERS,
+            "premise: the tournament is full"
+        );
+        assert_eq!(MAX_FORECASTERS, 4_096, "the capacity decision 33.185 cites");
+        let refused = t.admit(spec("one-too-many"), at(1));
+        assert!(
+            matches!(refused, Err(Error::Denied(_))),
+            "a full tournament must refuse with a denial, got {refused:?}"
+        );
+        assert!(!t.is_admitted("one-too-many"));
+        t.admit(spec("one-too-many"), at(5))?;
+        assert!(t.is_admitted("one-too-many"));
+        assert!(
+            !t.is_admitted("temporary-last"),
+            "the expired one made the room"
+        );
+        assert_eq!(t.forecasters.len(), MAX_FORECASTERS);
+        Ok(())
+    }
+
     /// R12-WORLD-3086/-3087/-3088. Mutation: deleting the lane check in
     /// `admit` admits all three mismatches.
     #[test]

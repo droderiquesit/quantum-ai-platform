@@ -639,3 +639,114 @@ run "no_org_mode_grants_no_pam_service_agent" {
     error_message = "Without an organisation there is no organisation-level PAM agent to grant."
   }
 }
+
+# R12-SEC-9131, the egress half: the same folder policy carries a floor under
+# every project's own egress rules. A rule that denied everything would pass
+# the deny assertions alone, and one that delegated 0.0.0.0/0 would pass the
+# delegation assertions alone, so each run checks both sides: the delegate
+# rule names what the platform reaches and no wildcard, and the denies come
+# after it and log.
+run "the_folder_denies_and_logs_egress_outside_the_platform_allowlist" {
+  command = plan
+
+  assert {
+    condition = (
+      google_compute_firewall_policy_rule.deny_other_egress_ipv4[0].action == "deny" &&
+      google_compute_firewall_policy_rule.deny_other_egress_ipv4[0].direction == "EGRESS" &&
+      google_compute_firewall_policy_rule.deny_other_egress_ipv4[0].enable_logging == true &&
+      contains(flatten([for m in google_compute_firewall_policy_rule.deny_other_egress_ipv4[0].match : m.dest_ip_ranges]), "0.0.0.0/0") &&
+      google_compute_firewall_policy_rule.deny_other_egress_ipv6[0].action == "deny" &&
+      google_compute_firewall_policy_rule.deny_other_egress_ipv6[0].enable_logging == true &&
+      contains(flatten([for m in google_compute_firewall_policy_rule.deny_other_egress_ipv6[0].match : m.dest_ip_ranges]), "::/0")
+    )
+    error_message = "The folder does not deny and log egress to every other IPv4 and IPv6 destination (R12-SEC-9131)."
+  }
+
+  assert {
+    condition = (
+      google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].action == "goto_next" &&
+      google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].direction == "EGRESS" &&
+      google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].priority < google_compute_firewall_policy_rule.deny_other_egress_ipv4[0].priority &&
+      !contains(flatten([for m in google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].match : m.dest_ip_ranges]), "0.0.0.0/0") &&
+      !contains(flatten([for m in google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].match : m.dest_ip_ranges]), "::/0")
+    )
+    error_message = "The egress delegation is not a goto_next ahead of the deny, or it names the whole internet."
+  }
+
+  assert {
+    condition = alltrue([
+      for range in ["10.0.0.0/8", "199.36.153.4/30", "140.82.112.0/20", "185.199.108.0/22"] :
+      contains(flatten([for m in google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].match : m.dest_ip_ranges]), range)
+    ])
+    error_message = "The egress delegation omits a range the platform reaches (private space, the Google API VIP, a GitHub block); the folder would deny a path the project rules allow."
+  }
+}
+
+run "a_recorded_external_destination_is_delegated_and_nothing_else_is_added" {
+  command = plan
+
+  variables {
+    hierarchical_firewall_egress_allowed_cidrs = {
+      "venue-feed" = { cidr = "203.0.113.16/28", note = "a recorded venue range" }
+    }
+  }
+
+  assert {
+    condition     = contains(flatten([for m in google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].match : m.dest_ip_ranges]), "203.0.113.16/28")
+    error_message = "A recorded external egress range is not delegated by the folder."
+  }
+
+  assert {
+    condition     = length(flatten([for m in google_compute_firewall_policy_rule.delegate_egress_to_the_platform_allowlist[0].match : m.dest_ip_ranges])) == 10
+    error_message = "The delegation holds more than the five private/Google ranges, the four GitHub blocks and the one recorded destination."
+  }
+}
+
+run "an_egress_allowance_wider_than_a_slash_24_is_refused" {
+  command = plan
+
+  variables {
+    hierarchical_firewall_egress_allowed_cidrs = {
+      "everything" = { cidr = "0.0.0.0/0", note = "the whole internet" }
+    }
+  }
+
+  expect_failures = [var.hierarchical_firewall_egress_allowed_cidrs]
+}
+
+run "a_slash_16_egress_allowance_is_refused_too" {
+  command = plan
+
+  variables {
+    hierarchical_firewall_egress_allowed_cidrs = {
+      "wide" = { cidr = "203.0.0.0/16", note = "a range typed by hand" }
+    }
+  }
+
+  expect_failures = [var.hierarchical_firewall_egress_allowed_cidrs]
+}
+
+# R12-SEC-9131 (decision 33.390): the release step's read-only check takes its
+# policy id and name from these outputs, so they must exist where the policy
+# does and be null where it does not.
+run "the_firewall_policy_is_exported_for_the_post_deploy_check_and_null_when_off" {
+  command = plan
+
+  assert {
+    condition     = output.firewall_policy_short_name == "qip-harness-platform"
+    error_message = "The firewall policy's short name is not exported as <prefix>-platform."
+  }
+}
+
+run "no_firewall_policy_exports_null_outputs" {
+  command = plan
+
+  variables {
+    hierarchical_firewall_enabled = false
+  }
+
+  assert {
+    condition     = output.firewall_policy_id == null && output.firewall_policy_short_name == null
+    error_message = "A foundation without the firewall policy exports a policy id or name."
+  }
+}

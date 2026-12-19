@@ -102,3 +102,45 @@ fn the_variable_refuses_a_schedule_from_another_region_and_the_post_deploy_check
             && script.contains("compute disks describe")
     );
 }
+
+/// R12-FINOPS-8040: the post-deploy check selects the node's disks by
+/// `component=execution-node` beside `qip_journal=true`, because the ledger's
+/// archive disk and the broker's journal disks carry `qip_journal` too and the
+/// script exited 1 on them. Both node disk blocks must set the label the
+/// script filters on, or it finds no node disk.
+#[test]
+fn both_node_journal_disk_blocks_carry_the_component_label_the_post_deploy_check_filters_on() {
+    let main = read("infrastructure/terraform/modules/execution-node/main.tf");
+    let blocks = journal_disk_blocks(&main);
+    assert!(
+        blocks.len() >= 2,
+        "premise: two labelled journal disk blocks, found {}",
+        blocks.len()
+    );
+    for block in &blocks {
+        assert!(
+            block.contains("component = \"execution-node\""),
+            "a node journal disk without component=execution-node is invisible to verify-node-disk.sh:\n{block}"
+        );
+    }
+    let script = read("scripts/post-deploy/verify-node-disk.sh");
+    assert!(
+        script.contains("labels.qip_journal=true AND labels.component=execution-node"),
+        "the script must filter on both labels"
+    );
+    for (module, label) in [
+        ("ledgerd", "component = \"ledgerd\""),
+        (
+            "event-fabric-broker",
+            "component   = \"event-fabric-broker\"",
+        ),
+    ] {
+        let text = read(&format!(
+            "infrastructure/terraform/modules/{module}/main.tf"
+        ));
+        assert!(
+            text.contains(label),
+            "premise: {module}'s disk carries its own component label"
+        );
+    }
+}

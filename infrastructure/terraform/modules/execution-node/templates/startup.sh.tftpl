@@ -143,6 +143,14 @@ chown qip-node:qip-node "$RUN_DIR"
 [ -r "${trust_bundle_path}" ] || fail "${trust_bundle_path} is not on this image. The trust bundle is baked from infrastructure/trust/ (ADR 0110); bake an image from a commit that carries it."
 [ -r "${google_tls_roots_path}" ] || fail "${google_tls_roots_path} is not on this image. The node authenticates CA Service against the pinned Google roots baked from infrastructure/trust/ (ADR 0112)."
 
+# ADR 0155 section 14: this build's own identity, baked at /etc/qip/build-identity
+# by the image build, which is what a produced `acceptable_builds` set is
+# compared with. A literal path, not a substitution: nothing a variable holds
+# reaches this line. Checked here so a node on an image without it stops
+# naming the file; the binary also stops if the variable names an unreadable
+# file, and neither reads that as "no build set to check".
+[ -r /etc/qip/build-identity ] || fail "/etc/qip/build-identity is not on this image. The build identity is baked by the image build (ADR 0155 section 14); bake an image that carries it."
+
 # The venue credential is fetched only when the module bound one — which needs
 # the environment's autonomy ceiling to permit live trading *and* the node to be
 # out of shadow mode. When it did not, this string is empty and nothing here
@@ -223,6 +231,8 @@ QIP_STORAGE_ROOT=/var/lib/qip/journal
 # ADR 0110: the committed trust bundle, baked into the image. The node holds
 # public keys only and refuses an HMAC-signed frame.
 QIP_TRUST_BUNDLE_PATH=${trust_bundle_path}
+# ADR 0155 section 14: the file holding this build's identity.
+QIP_BUILD_IDENTITY_FILE=/etc/qip/build-identity
 # ADR 0112: every link this node owns is mutual TLS on a CA Service workload
 # certificate, requested at start through the workload template for the one
 # SAN naming this node's own service account, renewed at two-thirds of its

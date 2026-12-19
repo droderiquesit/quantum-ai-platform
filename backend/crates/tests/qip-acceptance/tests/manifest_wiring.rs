@@ -1568,7 +1568,23 @@ const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
      ladder anyway. The entries end when a broker is deployed and the owner \
      names the resolver and the two figures.";
 
+/// The Source Manifest Registry's Spanner database (R12-DATA-8014).
+const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset because \
+     the registry needs a Spanner database and no environment has one: \
+     `enable_spanner` is false everywhere (decision 33.121 accepts the design \
+     only, with the flip waiting on a measured ledger load from a deployed \
+     qip-ledgerd and the owner's ceiling), so there is no project, instance \
+     or database to name. Unset, the deep brain keeps accepted manifests in \
+     its bounded queue alone, as before; a half-named database stops the \
+     process rather than reading as off. Set all three in the same change \
+     that flips `enable_spanner`, and delete these entries with it.";
+
 const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+    (
+        "qip-deepbrain",
+        "QIP_MANIFEST_SPANNER_PROJECT",
+        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
     (
         "qip-edge-node",
         "QIP_FABRIC_SRV_RESOLVER",
@@ -1682,11 +1698,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         "qip-api",
         "QIP_MODEL_PACKS_PATH",
         NO_KMS_KEY_OR_TRUST_BUNDLE_IS_APPLIED_YET,
-    ),
-    (
-        "qip-edge-node",
-        "QIP_BUILD_IDENTITY_FILE",
-        NO_PRODUCER_STATES_THE_ACCEPTABLE_BUILDS_YET,
     ),
     (
         "qip-edge-node",
@@ -2560,15 +2571,6 @@ const HAND_PLACED_CERTIFICATES_ARE_A_WORKSTATION_PATH: &str = "Unset because \
      `cas`. Set, a private key would sit on the node's disk for as long as the \
      file lived, which is what short-lived workload certificates exist to \
      avoid.";
-
-/// The deployment-identity wire (ADR 0155 section 14), consumer first.
-const NO_PRODUCER_STATES_THE_ACCEPTABLE_BUILDS_YET: &str = "Unset because the \
-     centre does not yet produce an `acceptable_builds` set in any policy \
-     payload, so a node holding its build identity would compare it with \
-     nothing: the wire is built and tested, and the rollout order the ADR \
-     fixes is consumer, then producer, then the unit that writes the identity \
-     file. Set earlier, nothing narrows; unset, the cell reports no \
-     `deployment` halt series at all rather than a zero.";
 
 /// The simulated venue's settlement calendar (ADR 0530).
 const A_SETTLEMENT_CYCLE_MOVES_WITH_THE_LEDGERS_SETTING: &str = "Unset because \

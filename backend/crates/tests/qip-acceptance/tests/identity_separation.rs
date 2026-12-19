@@ -514,9 +514,17 @@ fn the_fabric_token_is_read_by_the_node_alone() {
         .collect();
     assert_eq!(
         located,
-        ["infrastructure/terraform/modules/execution-node/main.tf:\
-          google_secret_manager_secret_iam_member.fabric_token"],
-        "the fabric token is granted somewhere other than the execution node's own grant"
+        // The ledger writer reads the broker as a consumer, with a secret of
+        // its own, `qip-fabric-token-ledgerd` (R12-LEDGER-5013): its one
+        // grant is secretAccessor on that secret in `modules/ledgerd`, and
+        // the broker still holds only hashes. A third location is refused.
+        [
+            "infrastructure/terraform/modules/execution-node/main.tf:\
+          google_secret_manager_secret_iam_member.fabric_token",
+            "infrastructure/terraform/modules/ledgerd/main.tf:\
+          google_secret_manager_secret_iam_member.fabric_token"
+        ],
+        "the fabric token is granted somewhere other than the execution node's and the ledger's own grants"
     );
     let (_, _, _, body) = &fabric_grants[0];
     assert_eq!(

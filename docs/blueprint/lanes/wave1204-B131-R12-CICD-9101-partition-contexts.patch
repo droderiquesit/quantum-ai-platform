@@ -1,0 +1,235 @@
+diff --git a/.github/rulesets/main-integrity.json b/.github/rulesets/main-integrity.json
+index 78dbb83..d914ad2 100644
+--- a/.github/rulesets/main-integrity.json
++++ b/.github/rulesets/main-integrity.json
+@@ -21,6 +21,9 @@
+           { "context": "format" },
+           { "context": "clippy" },
+           { "context": "test (acceptance, -p qip-acceptance)" },
++          { "context": "test (runtime, -p qip-kernel -p qip-cli -p qip-web -p qip-deepbrain -p qip-contracts -p qip-marke..." },
++          { "context": "test (nodes, -p qip-api -p qip-edge-node -p qip-fabricd -p qip-ledgerd -p qip-edge -p qip-world-m..." },
++          { "context": "test (core, --workspace --exclude qip-acceptance --exclude qip-fastbrain --exclude qip-kernel --e..." },
+           { "context": "dependency policy" },
+           { "context": "secret scan" },
+           { "context": "infrastructure" },
+diff --git a/backend/crates/tests/qip-acceptance/tests/branch_rules.rs b/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
+index 7dac556..8b55bb9 100644
+--- a/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
++++ b/backend/crates/tests/qip-acceptance/tests/branch_rules.rs
+@@ -108,8 +108,16 @@ fn every_required_check_is_a_job_this_repository_runs() {
+             assert!(
+                 ci.lines().any(|line| {
+                     let line = line.trim().trim_start_matches("- ");
+-                    line.split_once(": ")
+-                        .is_some_and(|(_, v)| v.trim_matches('"') == value)
++                    line.split_once(": ").is_some_and(|(_, v)| {
++                        let v = v.trim_matches('"');
++                        // GitHub cuts a long matrix job name to 100
++                        // characters and ends it with `...`, so a
++                        // truncated value matches by its prefix.
++                        match value.strip_suffix("...") {
++                            Some(prefix) => v.starts_with(prefix),
++                            None => v == value,
++                        }
++                    })
+                 }),
+                 "{INTEGRITY} requires `{context}`, but ci.yml's matrix has no value `{value}`"
+             );
+@@ -293,3 +301,197 @@ fn the_gate_checks_stay_required_on_main_when_the_committed_ruleset_is_edited()
+         );
+     }
+ }
++
++// ---------------------------------------------------------------------------
++// R12-CICD-9101: the test job's every partition is a required check of main.
++// ---------------------------------------------------------------------------
++
++/// The `(partition, packages)` pairs of ci.yml's `test` job matrix, in file
++/// order. GitHub names each matrix job `test (<partition>, <packages>)`, with
++/// the values in the order the matrix keys are written, and that string is the
++/// context a ruleset must name.
++fn test_partitions() -> Vec<(String, String)> {
++    let ci = read(".github/workflows/ci.yml");
++    let job: Vec<&str> = ci
++        .lines()
++        .skip_while(|line| line.trim_end() != "  test:")
++        .skip(1)
++        .take_while(|line| {
++            !(line.starts_with("  ") && !line.starts_with("   ") && !line.trim().starts_with('#'))
++        })
++        .collect();
++    let mut found = Vec::new();
++    let mut pending: Option<String> = None;
++    for line in job {
++        let line = line.trim().trim_start_matches("- ");
++        if let Some(name) = line.strip_prefix("partition: ") {
++            pending = Some(name.trim().to_string());
++        } else if let Some(packages) = line.strip_prefix("packages: ")
++            && let Some(partition) = pending.take()
++        {
++            found.push((partition, packages.trim().trim_matches('"').to_string()));
++        }
++    }
++    found
++}
++
++/// GitHub stores a check run's name to this many characters.
++const CHECK_NAME_LIMIT: usize = 100;
++
++/// The context GitHub reports for a matrix job: `test (<partition>, <packages>)`,
++/// and, when that is longer than GitHub stores, the first 97 characters and
++/// `...`. A required context spelled in full never matches a truncated check,
++/// so main would stay blocked with every check green (the 2026-11-16 block,
++/// docs/blueprint/branch-disposition-2026-11-16.md).
++fn partition_context(partition: &str, packages: &str) -> String {
++    let full = format!("test ({partition}, {packages})");
++    if full.chars().count() > CHECK_NAME_LIMIT {
++        let kept: String = full.chars().take(CHECK_NAME_LIMIT - 3).collect();
++        format!("{kept}...")
++    } else {
++        full
++    }
++}
++
++/// The failure this prevents: a partition of the test job that can fail while
++/// main merges. Only `acceptance` was required, so a red `runtime` or `core`
++/// partition, which hold the fuzz tests of R12-CICD-9101 and most of the unit
++/// suites, left the merge button enabled. Whatever partition ci.yml gains or
++/// renames is checked against the committed ruleset by reading the matrix, not
++/// by a list here that could drift from it.
++///
++/// Mutation: delete any one `test (...)` context from main-integrity.json;
++/// this fails naming that partition.
++#[test]
++fn every_partition_of_the_ci_test_job_is_a_required_check_of_main() {
++    let partitions = test_partitions();
++    assert!(
++        partitions.len() >= 4,
++        "premise: the matrix has at least the four partitions it had when this was written: {partitions:?}"
++    );
++    let required = required_contexts();
++    for (partition, packages) in &partitions {
++        let context = partition_context(partition, packages);
++        assert!(
++            required.contains(&context),
++            "{INTEGRITY} does not require `{context}`, so main can merge with the `{partition}` \
++             partition red"
++        );
++    }
++}
++
++/// The crates that hold the four fuzz tests of `fuzz_gate.rs`, and the
++/// partition each runs in, read from the matrix: `-p` crates of a named
++/// partition, and every crate the one `--workspace` partition does not
++/// exclude. Recorded in the row (R12-CICD-9101): qip-contracts, qip-kernel
++/// and qip-storage run in `runtime`, qip-peer in `core`.
++///
++/// The failure this prevents: the fuzz gate running, failing, and not
++/// blocking. `fuzz_gate.rs` proves the tests are live and CI runs their
++/// crates; it cannot see that the partition running them is optional.
++///
++/// Mutation: delete the `runtime` or the `core` context from
++/// main-integrity.json; this fails naming the fuzz crate that lost its gate.
++#[test]
++fn each_partition_that_runs_a_fuzz_test_is_a_required_check_of_main() {
++    let required = required_contexts();
++    let partitions = test_partitions();
++    for krate in ["qip-peer", "qip-contracts", "qip-kernel", "qip-storage"] {
++        let running: Vec<&(String, String)> = partitions
++            .iter()
++            .filter(|(_, packages)| {
++                let words: Vec<&str> = packages.split_whitespace().collect();
++                if words.first() == Some(&"--workspace") {
++                    !words
++                        .windows(2)
++                        .any(|pair| pair[0] == "--exclude" && pair[1] == krate)
++                } else {
++                    words
++                        .windows(2)
++                        .any(|pair| pair[0] == "-p" && pair[1] == krate)
++                }
++            })
++            .collect();
++        assert_eq!(
++            running.len(),
++            1,
++            "{krate} must run in exactly one partition, so one required check gates its fuzz \
++             test: {running:?}"
++        );
++        let (partition, packages) = running[0];
++        let context = partition_context(partition, packages);
++        assert!(
++            required.contains(&context),
++            "{krate} holds a fuzz test and runs in `{partition}`, but {INTEGRITY} does not \
++             require `{context}`: a crash there would not block main"
++        );
++    }
++}
++
++/// rules.yml reads the contexts out of the committed ruleset, so it holds
++/// main to ci.yml's own names only if the ruleset does. Drive the real
++/// checker with GitHub reporting main's rules with one partition's context
++/// removed, once per partition derived from ci.yml: each must fail, and the
++/// message must name the context.
++///
++/// Mutation: make rules.yml's loop skip a context (`continue` on the first);
++/// the partition it skips is reported as in force and this fails.
++#[test]
++fn the_checker_fails_main_when_any_ci_partition_context_is_not_in_force() {
++    let full = applied();
++    assert_eq!(
++        checker_exit(&full),
++        0,
++        "premise: the committed rulesets pass"
++    );
++    let partitions = test_partitions();
++    assert!(!partitions.is_empty(), "premise: partitions were read");
++    for (partition, packages) in partitions {
++        let context = partition_context(&partition, &packages);
++        let mut live = full.clone();
++        let mut removed = 0;
++        for rule in live.as_array_mut().unwrap() {
++            if rule["type"] == "required_status_checks" {
++                let checks = rule["parameters"]["required_status_checks"]
++                    .as_array_mut()
++                    .unwrap();
++                let before = checks.len();
++                checks.retain(|check| check["context"] != json!(context));
++                removed += before - checks.len();
++            }
++        }
++        assert_eq!(
++            removed, 1,
++            "premise: `{context}` is one required check of the applied rulesets"
++        );
++        assert_ne!(
++            checker_exit(&live),
++            0,
++            "main without `{context}` in force passed the checker"
++        );
++    }
++}
++
++/// The failure this prevents: a required context longer than GitHub stores.
++/// The check reports under its truncated name, a required context holding the
++/// full one never reports, and main blocks with every check green. Held on the
++/// committed ruleset itself, not on what this file computes.
++///
++/// Mutation: put one context back to its untruncated spelling; this fails
++/// naming it (and so does `every_partition_of_the_ci_test_job_is_a_required_check_of_main`).
++#[test]
++fn every_committed_required_context_is_at_most_the_length_github_stores() {
++    let contexts = required_contexts();
++    assert!(
++        contexts.iter().any(|context| context.ends_with("...")),
++        "premise: the ruleset holds at least one truncated context, found {contexts:?}"
++    );
++    for context in contexts {
++        let length = context.chars().count();
++        assert!(
++            length <= CHECK_NAME_LIMIT,
++            "{INTEGRITY} requires a {length}-character context, which GitHub cuts to \
++             {CHECK_NAME_LIMIT} with `...`, so it never reports: `{context}`"
++        );
++    }
++}

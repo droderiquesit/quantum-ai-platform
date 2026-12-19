@@ -55,6 +55,14 @@ Plus, from `provision.sh` and not from a package:
 - `/etc/qip/boot-image-manifest`, which records the commit, the run, the base
   image and every input digest, so an operator on a node can answer "which
   artefacts is this machine running" without the run that built it.
+- `/etc/qip/build-identity`, mode 0444 root:root: the SHA-256 of the installed
+  `qip-edge-node`, taken from the installed file and cross-checked against the
+  payload manifest's own line for it (the bake stops on a mismatch, a missing
+  line or two). It is the identity a produced `acceptable_builds` set names
+  (ADR 0155 section 14); the node's startup script stops a boot without it, and
+  the bake's own self-check compares it with the binary again before the image
+  is cut. Decision 33.416 accepts that the file is written before anything
+  produces a build set.
 
 ## No binary is compiled here, and the two files that are not binaries
 

@@ -261,6 +261,25 @@ variable "broker_port" {
   }
 }
 
+variable "health_port" {
+  type        = number
+  description = "Loopback port qip-fabricd serves health and /metrics on (QIP_EVENT_FABRIC_HEALTH_LISTEN, never the protocol's own). The Ops Agent's Prometheus receiver scrapes it (R12-OBS-9146: qip_event_fabric_quorum_ack_ms reaches Cloud Monitoring only through this scrape)."
+  default     = 9201
+  nullable    = false
+
+  validation {
+    condition     = var.health_port > 1024 && var.health_port < 65536
+    error_message = "health_port must be between 1025 and 65535."
+  }
+
+  # qip-fabricd refuses a health address equal to the protocol's, and a
+  # broker that refuses to start is found at boot rather than at plan.
+  validation {
+    condition     = var.health_port != var.broker_port
+    error_message = "health_port must differ from broker_port: health is served on a listener of its own so it still answers when the protocol's does not."
+  }
+}
+
 variable "qip_events_config" {
   type        = string
   description = "Base64-encoded qip-events configuration JSON"

@@ -80,11 +80,20 @@ and `stage` only freight that passed `paper`.
 
 What the person promoting checks, and what is not yet automated:
 
-- **replay** — the event log replayed under the candidate digests
-  reproduces the recorded decisions. No in-tree job runs that replay
-  against a digest today, so the check is the person's, and a Kargo
-  `verification` that runs it is open work (Kargo verifications need Argo
-  Rollouts' analysis templates, which are not installed).
+- **replay** — a stated manual gate (R12-CICD-10118), not a Kargo
+  `verification`: Kargo verifications need Argo Rollouts' analysis templates,
+  which are not installed, and no configuration supplies the input one would
+  read, so none is declared and the gate does not wait on one. What stands in
+  its place is two things the tree holds. First, freight exists only for a
+  commit whose replay suites passed: `deploy.yml`'s `images` job `needs`
+  `simulation-gate`, which runs `tick_replay` and `replay_queue_and_unwind`
+  (and the twin and engine suites) on that commit, so no digest reaches the
+  warehouse from a commit those suites refused. Second, the person promoting
+  out of `replay` checks that the `simulation-gate` run for the freight's
+  source commit (the `sourceCommit` the gate records) is green, and that the
+  event log replayed under the candidate digests reproduces the recorded
+  decisions, which no in-tree job does against a digest today. The first
+  half is structural and pinned; the second is the person's.
 - **paper** — the candidate digests ran a paper-trading soak without a
   reconciliation break or a halt nobody explained. Every environment is
   paper-only (ADR 0003); this gate is a soak, not a change of posture.
@@ -148,3 +157,27 @@ namespace as `qip-repository`.
 
 `argocdApplication` is set, in each overlay, only for the stage whose
 Application lives on that control plane; today only `dev`'s exists.
+
+## Release acts (owner decision 33.46)
+
+Two acts stand between the `paper` gate and its first promotion, and both
+are done by a person at release, never by an agent, because one reads a
+deployed address and the other mints a credential.
+
+1. **`releaseStandingURL`.** The `paper` Stage's `releaseStandingURL` var is
+   empty, and empty refuses (`releasetask.yaml`). At release it is set to the
+   deployed qip-api address the control plane can reach: the address
+   `infra.yml` prints under `urls`, which for dev is the one
+   `gitops/envs/dev/portal.yaml` already names for `QIP_API_BASE_URL`. The
+   edit is `docs/blueprint/lanes/wave1204-B131-R12-CICD-10118-standing-url.patch`.
+2. **The `qip-release-standing` Secret.** `verify-release-standing` sends
+   `Authorization: Bearer ${{ secret('qip-release-standing').token }}`. At
+   release, create a fresh random token in the owner's own Secret Manager,
+   put the same value in a Kargo credential Secret named
+   `qip-release-standing` (label `kargo.akuity.io/cred-type: generic`, key
+   `token`) in the project namespace `qip`, and configure qip-api to accept
+   it. No value is committed anywhere; the Secret is not in this tree and
+   must not be added to it.
+
+Until both are done every promotion out of `paper` is refused, which is the
+ruling: a standing that cannot be read refuses.
