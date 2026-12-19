@@ -507,5 +507,182 @@
     "result": "dependency policy: 42 third-party package(s), all permitted; secret scan: nothing found"
    }
   ]
+ },
+ "round_2026_12_19": {
+  "base": "63cefc9 (round 2); integration already contained (merge: Already up to date)",
+  "rows": [
+   {
+    "id": "R12-SEC-9064",
+    "claim": "STILL-PARTIAL",
+    "reason": "Reader r87 items 1-4 built: dev tfvars patch, release-step entry, a test that the patched dev tfvars set the flag, and the price re-read and ADR acceptance recorded as release acts. Nothing is applied. Still a release act: apply both patches, the root apply, the price re-read (33.412), ADR 0762's acceptance.",
+    "code": [
+     "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch (appends scout_vpc_enabled = true to dev tfvars)",
+     "docs/blueprint/lanes/wave1210-release-step.md: R12-SEC-9064 entry rewritten (tfvars patch is step 2; check runs only after both patches and the root apply, names algorik-qip-dev and qip-dev-scout)",
+     "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs: predecessor registered; the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_patch"
+    ],
+    "tests": [
+     "release_step_patches::the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_patch (patched dev tfvars set the flag exactly once; test, stage, prod do not; root patch declares the variable)"
+    ],
+    "mutations": [
+     {
+      "change": "tfvars patch line = false",
+      "failed": "patched dev tfvars do not set scout_vpc_enabled = true exactly once",
+      "restored": true
+     },
+     {
+      "change": "tfvars patch line commented out",
+      "failed": "same assertion",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "scratch copy of infrastructure/: git apply root patch, git apply --check then apply tfvars patch, terraform fmt -check -recursive environments and .",
+      "result": "both patches applied in order; fmt exit 0, exit 0"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --test release_step_patches",
+      "result": "test result: ok. 47 passed; 0 failed (before the final gates run, see gates)"
+     }
+    ],
+    "release_step_acts": [
+     "Apply the root patch, then the dev tfvars patch.",
+     "Re-read Google list prices for Cloud DNS private zones and Cloud Logging (decision 33.412, about USD 1 a month) before applying.",
+     "ADR 0762's acceptance."
+    ],
+    "post_deploy_check": "gcloud compute networks describe qip-dev-scout --project=algorik-qip-dev; gcloud compute networks peerings list --network=qip-dev-scout --project=algorik-qip-dev prints nothing. Runs only after both patches and the root apply.",
+    "remaining": "Release acts above. Dev declares no ingestion-discovery zone, so applying moves no subnet: the zone's placement on the scout network is proven by plan tests only until a zone is declared.",
+    "decisions_proposed": [
+     {
+      "decision": "The reader's item 3 asked egress.rs to hold the patched tfvars; the applying harness lives in release_step_patches.rs and is private to it, so the assertion is there, not in egress.rs. Propose accepting that placement.",
+      "derives_from": "harness location"
+     },
+     {
+      "decision": "Dev declares no ingestion-discovery zone, so the 9064 row's 'scouts have their own network' has no committed dev workload on it. Propose either declaring the zone in dev (a tfvars change, an owner act) or accepting plan-test evidence until then.",
+      "derives_from": "dev tfvars trust_zones"
+     }
+    ],
+    "waits_on": "Release step."
+   },
+   {
+    "id": "R12-SEC-9131",
+    "claim": "DEPLOY-READY",
+    "reason": "Reader r87 items 5-7 built: variable_cidrs scans for every cidr token, so one-line entries and two entries on a line are read; both new fixtures; a real-tree premise holds the scan equal to an independent token count.",
+    "code": [
+     "backend/crates/tests/qip-acceptance/tests/egress.rs: variable_body, scanned_cidrs, cidr_token_count"
+    ],
+    "tests": [
+     "egress::external_egress_one_line_entries_are_read_and_compared",
+     "egress::two_entries_on_one_line_and_a_subnet_cidr_are_read_by_token",
+     "egress::the_foundation_egress_floor_equals_the_platform_allowlist (premise added)"
+    ],
+    "mutations": [
+     {
+      "change": "line-start-only parser restored",
+      "failed": "both new tests (one-line entry unread; two-entry line)",
+      "restored": true
+     },
+     {
+      "change": "identifier boundary dropped (subnet_cidr read as a range)",
+      "failed": "two_entries_on_one_line_and_a_subnet_cidr_are_read_by_token",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test egress",
+      "result": "test result: ok. 36 passed; 0 failed"
+     }
+    ],
+    "release_step_acts": [
+     "Owner applies infrastructure/foundation (unchanged from round 2)."
+    ],
+    "post_deploy_check": "unchanged (round 2).",
+    "remaining": "Real-tree premise is vacuous today (every external_egress is {}); it bites when the first range is recorded.",
+    "waits_on": "Owner's apply of the foundation root."
+   },
+   {
+    "id": "R12-RISK-4095",
+    "claim": "COMPLETE",
+    "reason": "Reader r87 items 8-10 built. qip-kernel's market_exposure test (optional) skipped: another lane holds qip-kernel; it waits on that lane.",
+    "code": [
+     "backend/crates/libs/qip-risk/tests/market_risk_domain.rs: at-bound and just-over rows for MaxBookGamma {80.0, 79.999} and MaxBookVega {0.00016, 0.000159} behind an exact-double premise; gap/basis test: basis notional 1e8 and an absolute 0.01-under row; header list updated"
+    ],
+    "tests": [
+     "market_risk_domain::greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does",
+     "market_risk_domain::gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides"
+    ],
+    "mutations": [
+     {
+      "change": "MaxBookGamma arm bound + 0.05 / bound * 1.05",
+      "failed": "greeks test (gamma at-bound rows)",
+      "restored": true
+     },
+     {
+      "change": "MaxBookVega arm bound + 0.05 / bound * 1.05",
+      "failed": "greeks test (vega rows)",
+      "restored": true
+     },
+     {
+      "change": "assess: bound + 0.05 for Exposure::Basis only",
+      "failed": "gap_and_basis test, on the basis iteration alone (gap passes)",
+      "restored": true
+     },
+     {
+      "change": "assess: bound + 0.05 for all",
+      "failed": "gap_and_basis test",
+      "restored": true
+     }
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-risk --test market_risk_domain",
+      "result": "test result: ok. 8 passed; 0 failed"
+     }
+    ],
+    "decisions_proposed": [
+     {
+      "decision": "The reader asked the basis hair row to satisfy 1e-6*figure > 0.05. That makes a `bound + 0.05` mutation survive (a shift smaller than the row's slack), which the first attempt confirmed: two mutations passed. The row is therefore an absolute 0.01 under the figure, caught at any scale; the 1e8 notional is kept as asked. Propose accepting this.",
+      "derives_from": "mutation record: with the relative row alone, assess + 0.05 survived"
+     }
+    ],
+    "remaining": "Optional kernel-level Greeks test and the netting ruling (round 2) wait on the kernel lane.",
+    "waits_on": "Kernel lane (optional test); netting ruling (round 2)."
+   }
+  ],
+  "gates": [
+   {
+    "run": "cd backend && cargo fmt --all --check",
+    "result": "fmt exit 0"
+   },
+   {
+    "run": "cargo clippy --workspace --all-targets -- -D warnings",
+    "result": "Finished `dev` profile [unoptimized] target(s) in 2m 10s (no warnings)"
+   },
+   {
+    "run": "cargo test -p qip-risk --no-fail-fast",
+    "result": "11 binaries, 221 passed, 0 failed"
+   },
+   {
+    "run": "cargo test -p qip-acceptance --test egress --test release_step_patches --no-fail-fast",
+    "result": "test result: ok. 36 passed; 0 failed (egress); test result: ok. 47 passed; 0 failed (release_step_patches)"
+   },
+   {
+    "run": "terraform 1.9.8 (sha256-verified) fmt -check -recursive on a scratch copy with both scout patches applied in order",
+    "result": "environments: exit 0; infrastructure: exit 0"
+   },
+   {
+    "run": "terraform validate / test",
+    "result": "not re-run this round: no .tf file in the tree changed since round 2 (validate/test 32, 28, 37, 173 passed then); a plan against dev tfvars needs credentials and was not run"
+   },
+   {
+    "run": "./scripts/check-dependencies.sh; ./scripts/check-secrets.sh",
+    "result": "dependency policy: 42 third-party package(s), all permitted; secret scan: nothing found"
+   },
+   {
+    "run": "full cargo test -p qip-acceptance",
+    "result": "not re-run this round (manifest_wiring ~15 min); round 2's full run was 2030 passed, 2 failed, both fixed and re-run"
+   }
+  ]
  }
 }

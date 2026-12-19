@@ -1382,35 +1382,52 @@ and the Cell and `Determinism::Required` types are untouched.
 
 ## R12-SEC-9064: the scout zone's own VPC (decision 33.391, lane B134)
 
-Off until the owner turns it on; the patch alone changes no environment.
+Off in test, stage and prod. The two patches below turn it on in dev, the one
+environment applied.
 
 ### Order
 
 1. Apply `docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch`
    (`git apply --check` first). It declares the root variable `scout_vpc_enabled`
    (default false) and passes it to `modules/network`. The tree already hands
-   `module.network.scout_vpc_id` to `modules/trust-zones`. No ordering
-   constraint with the other patches; it touches the root `variables.tf` tail
-   and the `module "network"` block only.
-2. To turn it on in an environment, set `scout_vpc_enabled = true` in that
-   environment's tfvars (a protected path, a person's edit) and read the plan.
-   Expect one network, one deny-ingress firewall, one private DNS zone with two
-   records, one policy association, and, where `ingestion-discovery` declares
-   egress, a second Cloud Router; the zone's subnet moves to the scout network.
-   Moving an existing subnet replaces it: do this in an environment with no
-   scout workload running.
+   `module.network.scout_vpc_id` to `modules/trust-zones`. It touches the root
+   `variables.tf` tail and the `module "network"` block only.
+2. Apply `docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch`
+   **after step 1** (it sets the variable step 1 declares; the order is held by
+   `release_step_patches::the_dev_tfvars_patch_turns_the_scout_vpc_on_in_dev_alone_and_after_the_root_patch`).
+   It appends `scout_vpc_enabled = true` to dev's tfvars. This replaces the
+   earlier wording that a person edits the tfvars by hand.
+3. Read the plan. Expect, in dev: one network `qip-dev-scout`, one deny-ingress
+   firewall, one private DNS zone with two records and one policy association.
+   Dev declares no `ingestion-discovery` zone today, so no subnet moves and no
+   second Cloud Router appears; both follow when a later change declares the
+   zone, and moving an existing subnet replaces it.
+4. **Release act (decision 33.412): re-read Google's list prices** for Cloud DNS
+   private zones and Cloud Logging before applying. The ADR's figure of about
+   USD 1 a month is from memory; the apply waits on that re-read.
+5. **Release act: ADR 0762's acceptance.** The drafted ADR is numbered and
+   accepted at the release step, not by this lane.
 
 ### Cost
 
-See the drafted ADR's cost section: about USD 1 a month per environment, from
-list prices not re-read this lane.
+About USD 1 a month for dev once step 4's re-read confirms it. See the drafted
+ADR's cost section.
 
-### Post-deploy check (read-only; runs only against the applied project)
+### Post-deploy check (read-only; runs only after steps 1 and 2 are applied and
+the root apply has run, against project `algorik-qip-dev`)
 
-`gcloud compute networks peerings list --network=qip-<env>-scout --project=<project>`
-must print nothing, and `gcloud compute networks subnets list
---filter="name~tz-ingestion-discovery" --format="value(network)"` must end in
-`/networks/qip-<env>-scout`.
+```
+gcloud compute networks describe qip-dev-scout --project=algorik-qip-dev --format='value(name)'
+gcloud compute networks peerings list --network=qip-dev-scout --project=algorik-qip-dev
+```
+
+The first prints `qip-dev-scout` (the network does not exist before the
+patches and the root apply, which is why the check cannot run first; the root
+exports no output for it, so the name is the module's `qip-<env>-scout`). The
+second prints nothing. Once dev declares an
+`ingestion-discovery` zone, `gcloud compute networks subnets list
+--project=algorik-qip-dev --filter="name~tz-ingestion-discovery"
+--format="value(network)"` must end in `/networks/qip-dev-scout`.
 
 ### Paper boundary
 
