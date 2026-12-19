@@ -34,7 +34,11 @@
 # The qip-acceptance `post_deploy_scripts` suite reads this file and holds it to
 # the names and labels the Terraform declares.
 #
-# Exit status: 0 when every check passed, 1 on the first failure (named).
+# Exit status: 0 when every check passed, 1 on the first failure (named). With
+# no broker or ledger machine, check 4 says UNMEASURED and exits 0, as
+# ledger-slo.sh does for a source that has produced nothing; REQUIRE_FORBIDDEN=1
+# makes that absence a failure, and the release step sets it after the machines'
+# release acts (decisions 33.463, 33.467).
 set -euo pipefail
 
 : "${PROJECT:?set PROJECT to the project id}"
@@ -91,7 +95,9 @@ machines="$(gcloud compute instances list \
 if [ -n "$machines" ]; then
   [ "$governed_forbidden" -gt 0 ] || fail "a broker or ledger machine exists (${machines//$'\n'/ }) and no governed forbidden-path test was read as UNREACHABLE; the advisory probes claim none (decision 33.463)"
   pass "${governed_forbidden} governed forbidden-path test(s) read UNREACHABLE for the machines that exist"
+elif [ "${REQUIRE_FORBIDDEN:-0}" = "1" ]; then
+  fail "no broker or ledger machine exists, so no governed forbidden path could be read; REQUIRE_FORBIDDEN=1 turns that absence into a failure (decision 33.467). Run this after the broker and ledgerd release acts."
 else
-  echo "note: no broker or ledger machine exists, so no governed forbidden path is required here"
+  echo "UNMEASURED: no broker or ledger machine exists, so no governed forbidden path was read and none is claimed. Rerun with REQUIRE_FORBIDDEN=1 once the machines exist."
 fi
 echo "connectivity-probes: ${checked} labelled test(s) agree with their analysis"

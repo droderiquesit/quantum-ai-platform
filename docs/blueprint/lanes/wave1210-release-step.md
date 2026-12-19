@@ -2176,8 +2176,12 @@ applied, nothing here is deployed, and the order below is the safe one.
    The probe patch alone plans NO governed forbidden path (a plan test records
    it); the broker and ledger machines' `-to-internet` tests are what carry one,
    so a dev without both is one whose forbidden paths are unchecked.
-   Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
-   reads every labelled connectivity test back against its own analysis. The
+   Then `PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh`
+   reads every labelled connectivity test back against its own analysis. Run it
+   with `REQUIRE_FORBIDDEN=1` only after the broker and ledgerd release acts
+   above: before them it says UNMEASURED and exits 0, and with the switch set a
+   dev with no such machine is a failed release check, not a quiet pass
+   (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
 5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**

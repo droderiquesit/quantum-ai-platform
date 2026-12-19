@@ -969,6 +969,92 @@ fn the_machines_forbidden_path_tests_keep_their_destination_and_their_for_each()
     );
 }
 
+/// R12-GCP-10060 (decisions 33.463, 33.467). The reader runs here against a
+/// stub `gcloud`: with no broker or ledger machine it says UNMEASURED and
+/// exits 0, and `REQUIRE_FORBIDDEN=1` makes the same absence a failure; with a
+/// machine and a governed forbidden test read UNREACHABLE it passes, and with a
+/// machine and none it fails in both modes.
+///
+/// Mutation: drop the REQUIRE_FORBIDDEN branch (the strict no-machine case
+/// passes); turn the UNMEASURED line into a failure (the lax case fails).
+#[test]
+fn the_connectivity_reader_says_unmeasured_without_machines_and_fails_when_required() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-conn-probes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"compute instances list"*) printf '%s' "$MACHINES" ;;
+  *"connectivity-tests describe"*)
+    case "$*" in *to-internet*) echo UNREACHABLE ;; *) echo REACHABLE ;; esac ;;
+  *"connectivity-tests list"*"labels.expect"*) printf '%b' "$ROWS" ;;
+  *"connectivity-tests list"*) : ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |machines: &str, rows: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/connectivity-probes.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .env("MACHINES", machines)
+            .env("ROWS", rows)
+            .env("REQUIRE_FORBIDDEN", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let probe_only = "qip-dev-api-to-google-apis\treachable\tadvisory\n";
+    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\n";
+
+    let (code, text) = run("", probe_only, "0");
+    assert_eq!(code, Some(0), "no machine must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: no broker or ledger machine exists"),
+        "{text}"
+    );
+    let (code, text) = run("", probe_only, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_FORBIDDEN=1"), "{text}");
+
+    // A machine and no governed forbidden read fails in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run("qip-ledgerd-dev\n", probe_only, strict);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(
+            text.contains("no governed forbidden-path test was read"),
+            "{text}"
+        );
+    }
+    // A machine and a governed UNREACHABLE read passes in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run("qip-ledgerd-dev\n", with_forbidden, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("1 governed forbidden-path test(s) read UNREACHABLE"),
+            "{text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");
