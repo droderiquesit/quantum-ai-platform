@@ -1310,3 +1310,39 @@ until step 2 and an apply.
 
 Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
 --project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
+
+### Lane B135, round 2 (2026-12-19): the lineage producers, the desk-operations stream, the partition count
+
+Register of the three new patches, in the order they apply. None deploys or
+enables anything. `git apply --check` was run in a scratch worktree, each in
+order, after the lineage patch.
+
+1. `wave1204-B27-R12-LEDGER-8141-export-job.patch` (existing). **Its `lib.rs`
+   hunk declares `pub mod export;` and the patch carries no `export.rs`**, so
+   `qip-ledgerd` does not compile with it applied alone; lane B27 owns the
+   missing file. Step 3 below is cut to apply after it.
+2. `wave1204-B135-R12-LEDGER-5014-cli-lineage.patch` (round 1).
+3. `wave1204-B135-R12-LEDGER-5014-ledger-export.patch`: `qip-ledgerd
+   export-lineage-events --ledger-dir <archive> --out events.json`, over
+   `LedgerStore::fill_events`, on a copy of the archive. Files: `qip-ledgerd/src/
+   {lineage_export.rs (new), lib.rs, main.rs}`. Its `lib.rs` line sits after
+   B27's `pub mod export;`, so it applies only after step 1; without B27 the
+   same line goes after `pub mod cycles;`.
+4. `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`: `qip-edge-node
+   journal-export --spool <dir> --out entries.json` (spool opened on a copy,
+   refusing two different entries for one sequence), plus
+   `vertical_slice_cell_ledger.rs`'s new test that runs real cell -> spool and
+   ledger -> both exports -> `qip ledger-lineage` with no hand-built JSON. It
+   needs step 3 for the ledger export it calls.
+5. `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`
+   (`infrastructure/terraform/variables.tf` and `fabric.tf`): the flag
+   `desk_operations_stream`, false everywhere, which adds the stream in
+   `infrastructure/event-fabric/desk-operations.stream.json` and its one
+   produce grant for identity `desk-operations`. Applies to the branch head;
+   independent of the others. Setting the flag, minting the shipper's token and
+   pointing the shipper at the stream (its producer is still hard-wired to
+   `reflex-outcomes.local`, `qip-desk-ship`) are separate acts, not built here.
+
+Not a patch: the broker now writes `QIP_EVENT_FABRIC_PARTITIONS`, taken with the
+ledger's count from the catalogue's per-stream `partitions` (all four streams
+declare 1).

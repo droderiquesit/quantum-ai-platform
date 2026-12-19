@@ -1,0 +1,127 @@
+//! The desk-operations shipper's own stream and its one produce grant
+//! (R12-LEDGER-5018, decision 33.399).
+//!
+//! Decision 33.5 grants a produce right on the research stream only. The
+//! shipper that carries the desk's operations to the ledger gets a stream and
+//! a grant of its own, behind a flag that is off everywhere. Held here:
+//!
+//! * with the flag off the committed catalogue holds no such stream and no such
+//!   grant, so the broker is told nothing about it;
+//! * with the flag on (the fragment merged in, as `fabric.tf` merges it) the
+//!   catalogue parses, and the shipper's identity can produce to its own stream
+//!   and to nothing else — no consume, no admin, no other stream;
+//! * the flag is a variable that defaults to false and that no environment sets.
+
+use qip_events::event_fabric::catalogue::{Catalogue, KeyScope, Permission};
+
+const CATALOGUE: &str = "infrastructure/event-fabric/streams.local.json";
+const FRAGMENT: &str = "infrastructure/event-fabric/desk-operations.stream.json";
+const PATCH: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
+const STREAM: &str = "desk-operations.local";
+const IDENTITY: &str = "desk-operations";
+
+fn read(relative: &str) -> String {
+    std::fs::read_to_string(qip_acceptance::repository_root().join(relative))
+        .unwrap_or_else(|error| panic!("could not read {relative}: {error}"))
+}
+
+/// The catalogue `fabric.tf` hands the broker when the flag is on.
+fn merged() -> Catalogue {
+    let mut base: serde_json::Value = serde_json::from_str(&read(CATALOGUE)).expect("catalogue");
+    let fragment: serde_json::Value = serde_json::from_str(&read(FRAGMENT)).expect("fragment");
+    base["streams"]
+        .as_array_mut()
+        .expect("streams")
+        .push(fragment["stream"].clone());
+    base["grants"].as_array_mut().expect("grants").extend(
+        fragment["grants"]
+            .as_array()
+            .expect("fragment grants")
+            .clone(),
+    );
+    Catalogue::parse(base.to_string().as_bytes()).expect("the merged catalogue parses")
+}
+
+#[test]
+fn with_the_flag_off_the_committed_catalogue_holds_no_desk_operations_stream_or_grant() {
+    let committed = Catalogue::parse(read(CATALOGUE).as_bytes()).expect("the committed catalogue");
+    assert!(
+        !committed.streams().is_empty(),
+        "premise: the committed catalogue declares streams"
+    );
+    assert!(
+        committed.stream(STREAM).is_none(),
+        "the stream is in the committed catalogue, flag or no flag"
+    );
+    assert!(
+        committed
+            .grants()
+            .iter()
+            .all(|grant| grant.identity != IDENTITY && grant.stream != STREAM),
+        "a desk-operations grant is in the committed catalogue, flag or no flag"
+    );
+}
+
+#[test]
+fn with_the_flag_on_the_shipper_can_produce_to_its_own_stream_and_nothing_else() {
+    let catalogue = merged();
+    let stream = catalogue
+        .stream(STREAM)
+        .expect("premise: the merged catalogue declares the stream");
+    // Inside the fabric ceiling decision 33.5 states: no bigger a quota or
+    // peak rate than the P1 stream the shipper used to share.
+    assert!(stream.policy.byte_quota_per_producer() <= 262_144);
+    assert!(stream.policy.peak_bytes_per_second() <= 262_144);
+
+    let mine: Vec<_> = catalogue
+        .grants()
+        .iter()
+        .filter(|grant| grant.identity == IDENTITY)
+        .collect();
+    assert_eq!(
+        mine.len(),
+        1,
+        "the shipper holds more than the one grant: {mine:?}"
+    );
+    assert_eq!(mine[0].stream, STREAM);
+    assert_eq!(mine[0].permission, Permission::Produce);
+    assert_eq!(mine[0].key_scope, KeyScope::OwnKey);
+    // And nobody else was given the stream beyond the operator's own admin
+    // grants, which this fragment does not add.
+    assert!(
+        catalogue
+            .grants()
+            .iter()
+            .filter(|grant| grant.stream == STREAM)
+            .all(|grant| grant.identity == IDENTITY),
+        "an identity other than the shipper holds a grant on its stream"
+    );
+}
+
+#[test]
+fn the_flag_is_a_variable_defaulting_to_false_that_no_environment_sets() {
+    let patch = read(PATCH);
+    assert!(
+        patch.contains("+variable \"desk_operations_stream\" {"),
+        "the patch declares no flag"
+    );
+    assert!(
+        patch.contains("+  type        = bool\n+  default     = false\n"),
+        "the flag does not default to false"
+    );
+    assert!(
+        patch.contains("var.desk_operations_stream ? jsonencode({")
+            && patch.contains("}) : local.qip_events_config_base"),
+        "with the flag off the catalogue is not the committed one byte for byte"
+    );
+    for environment in ["dev", "test", "stage", "prod"] {
+        let tfvars = read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !tfvars.contains("desk_operations_stream"),
+            "{environment} sets the flag; it is off everywhere until the owner decides"
+        );
+    }
+}
