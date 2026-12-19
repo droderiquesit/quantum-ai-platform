@@ -28,17 +28,18 @@ fn variable_block(text: &str, name: &str) -> String {
     rest[..end].to_string()
 }
 
-/// `no_external_ip = true` is refused unless the remotes are named, the
-/// remotes must be this project's and this region's, and one repository
-/// cannot stand for both; and each of those has a harness run that expects
-/// the failure. A refusal nobody plans a failing value against is a refusal
-/// nobody has seen fire.
+/// `no_external_ip = true` is refused unless the Docker Hub remote is named
+/// and the egress rules are on, the remote must be this project's and this
+/// region's, and each of those has a harness run that expects the failure. A
+/// refusal nobody plans a failing value against is a refusal nobody has seen
+/// fire.
 ///
-/// Mutation: delete the `no_external_ip` validation, the same-repository
-/// validation or the project-and-region validation; or delete the run that
-/// expects each failure.
+/// Mutation: weaken the `no_external_ip` validation, drop the project-and-
+/// region validation, default the remote to a name, or delete a run that
+/// expects a failure.
 #[test]
-fn the_module_refuses_no_external_ip_without_both_remotes_and_each_refusal_has_a_failing_run() {
+fn the_module_refuses_no_external_ip_without_the_remote_and_the_egress_rules_and_each_refusal_has_a_failing_run()
+ {
     let module = read(VARIABLES);
     let flag = variable_block(&module, "no_external_ip");
     assert!(
@@ -46,26 +47,24 @@ fn the_module_refuses_no_external_ip_without_both_remotes_and_each_refusal_has_a
         "premise: the pool defaults to workers with addresses"
     );
     assert!(
-        flag.contains("condition     = !var.no_external_ip || var.pull_through_remotes != null"),
-        "no_external_ip is no longer refused when the remotes are not named"
+        flag.contains(
+            "condition     = !var.no_external_ip || (var.docker_hub_remote != null && var.restrict_egress)"
+        ),
+        "no_external_ip is no longer refused without the remote and the egress rules"
     );
-    let remotes = variable_block(&module, "pull_through_remotes");
+    let remote = variable_block(&module, "docker_hub_remote");
     assert!(
-        remotes.contains("default = null"),
-        "the remotes default to none, not to a name nobody created"
+        remote.contains("default     = null"),
+        "the remote defaults to none, not to a name nobody created"
     );
     for (needle, why) in [
         (
-            "var.pull_through_remotes.docker_hub != var.pull_through_remotes.crates_io",
-            "one repository named for both upstreams",
-        ),
-        (
-            "startswith(id, \"projects/${var.project_id}/locations/${var.region}/repositories/\")",
+            "startswith(var.docker_hub_remote, \"projects/${var.project_id}/locations/${var.region}/repositories/\")",
             "a remote outside this project or region",
         ),
         ("regex(\"^projects/", "a remote that is not a repository id"),
     ] {
-        assert!(remotes.contains(needle), "{why} is no longer refused");
+        assert!(remote.contains(needle), "{why} is no longer refused");
     }
 
     let harness = read(HARNESS);
@@ -77,22 +76,76 @@ fn the_module_refuses_no_external_ip_without_both_remotes_and_each_refusal_has_a
             .count()
     };
     assert!(
-        harness.contains("run \"no_external_ip_without_the_remotes_is_refused\"")
-            && runs("var.no_external_ip") >= 1,
-        "no run plans no_external_ip = true with no remotes and expects the failure"
+        runs("var.no_external_ip") >= 3,
+        "the harness lacks a failing run each for no remote, no egress rules and neither"
     );
     assert!(
-        runs("var.pull_through_remotes") >= 2,
-        "the harness lacks a failing run for each of the same-repository and foreign-project refusals"
+        runs("var.docker_hub_remote") >= 1,
+        "the harness has no failing run for a remote of another project"
     );
     assert!(
-        harness.contains("no_external_ip_with_both_remotes_is_admitted_and_reaches_the_pool"),
+        harness.contains(
+            "no_external_ip_with_the_remote_and_the_egress_rules_is_admitted_and_reaches_the_pool"
+        ),
         "no run shows the admitted half; a gate that refuses everything also passes the refusals"
     );
 }
 
+/// The egress rules name crates.io's two hosts and this region's Artifact
+/// Registry host, and nothing else, then deny the rest from the same range;
+/// the remote is the one Docker Hub preset. Held as text because the harness
+/// plans them and the failure this prevents is a quiet widening: one more
+/// host in the list, a wildcard, a port, a deny turned allow.
+///
+/// Mutation: add a host or a wildcard to `allowed_egress_hosts`, change the
+/// port, turn the deny into an allow, change the preset or the mode; each
+/// fails.
+#[test]
+fn the_egress_rules_name_three_hosts_and_the_remote_is_the_docker_hub_preset() {
+    let egress = read("infrastructure/terraform/modules/build-pool/egress.tf");
+    let hosts: Vec<&str> = egress
+        .split("allowed_egress_hosts = [")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .expect("the allowed hosts list")
+        .lines()
+        .map(|line| line.trim().trim_end_matches(',').trim_matches('"'))
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert_eq!(
+        hosts,
+        [
+            "index.crates.io",
+            "static.crates.io",
+            "${var.region}-docker.pkg.dev"
+        ],
+        "the allowed egress hosts are not exactly crates.io's two and the region's registry"
+    );
+    assert_eq!(
+        egress.matches("ports       = [\"443\"]").count(),
+        1,
+        "the allow rule does not name 443 alone"
+    );
+    assert!(
+        egress.contains("action          = \"allow\"")
+            && egress.contains("action          = \"deny\""),
+        "the allow and deny rules are not both there"
+    );
+    assert!(
+        egress.contains("priority        = var.egress_rule_priority + 1"),
+        "the deny rule is not evaluated right after the allow"
+    );
+    let remote = read("infrastructure/terraform/modules/build-pool/remote.tf");
+    assert!(
+        remote.contains("mode          = \"REMOTE_REPOSITORY\"")
+            && remote.contains("public_repository = \"DOCKER_HUB\"")
+            && remote.contains("\"qip-${var.environment}-docker-hub\""),
+        "the remote is not the Docker Hub preset under qip-<env>-docker-hub"
+    );
+}
+
 /// No Terraform file in the tree sets `no_external_ip` to true except through
-/// a call that also passes `pull_through_remotes`, and no tfvars sets it at
+/// a call that also passes `docker_hub_remote`, and no tfvars sets it at
 /// all: the value is chosen by the root from the one switch, not by an
 /// environment.
 ///
@@ -128,7 +181,7 @@ fn no_caller_sets_no_external_ip_true_without_naming_the_remotes() {
                         && line.starts_with("no_external_ip")
                         && line.contains("true")
                 }),
-                "{relative} sets no_external_ip = true outside a call that names the remotes"
+                "{relative} sets no_external_ip = true outside a call that names the remote"
             );
             continue;
         };
@@ -144,12 +197,12 @@ fn no_caller_sets_no_external_ip_true_without_naming_the_remotes() {
             // that merely begins with it names something else.
             let names_remotes = call.lines().any(|line| {
                 let line = line.trim();
-                line.strip_prefix("pull_through_remotes")
+                line.strip_prefix("docker_hub_remote")
                     .is_some_and(|rest| rest.trim_start().starts_with('='))
             });
             assert!(
                 names_remotes,
-                "{relative} passes no_external_ip to the pool without naming the remotes"
+                "{relative} passes no_external_ip to the pool without naming the remote"
             );
         }
     }

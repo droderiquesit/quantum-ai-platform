@@ -7921,13 +7921,79 @@ fn every_docker_repository_in_the_tree_makes_its_tags_immutable() {
                 .collect::<Vec<_>>()
         );
     }
+    // One kind of DOCKER repository is exempt, by name and by what it is: the
+    // Docker Hub pull-through remote (decision 33.466). Its tags are Docker
+    // Hub's, not ours to make immutable, and the control that stands in for
+    // immutability is checked below: every `FROM` in the tree's Dockerfiles
+    // names its image by digest (or `scratch`, or a build argument), so a tag
+    // moving upstream cannot change the bytes a build starts from. Any other
+    // remote, or a standard repository, is held to `immutable_tags` as before.
+    let remote_exempt = |name: &str, block: &str| {
+        name == "docker_hub"
+            && sets(block, "mode", "\"REMOTE_REPOSITORY\"")
+            && sets(block, "public_repository", "\"DOCKER_HUB\"")
+    };
     for (file, name, block) in &docker {
+        if remote_exempt(name, block) {
+            continue;
+        }
         assert!(
             block.contains("docker_config") && sets(block, "immutable_tags", "true"),
             "{file}: DOCKER repository `{name}` does not set `immutable_tags = true` in a \
              `docker_config` block, so one of its tags can be moved onto different bytes"
         );
     }
+}
+
+/// The compensating control for the Docker Hub remote's mutable tags: every
+/// `FROM` of every Dockerfile under `infrastructure/` names its
+/// image by digest, or is `scratch`, or takes a build argument (whose own
+/// default or value is checked where it is set). A `FROM` by tag alone would
+/// let a tag moved upstream change the bytes of a build.
+///
+/// Mutation: remove the digest from one `FROM`; each fails naming the file.
+#[test]
+fn every_dockerfile_from_names_its_image_by_digest_so_a_remote_with_mutable_tags_changes_nothing() {
+    let mut checked = 0;
+    let mut dockerfiles = Vec::new();
+    let mut pending = vec![repository_root().join("infrastructure")];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with("Dockerfile"))
+            {
+                dockerfiles.push(path);
+            }
+        }
+    }
+    dockerfiles.sort();
+    for path in dockerfiles {
+        let relative = path
+            .strip_prefix(repository_root())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for line in text.lines().filter(|l| l.starts_with("FROM ")) {
+            checked += 1;
+            let image = line.split_whitespace().nth(1).unwrap_or_default();
+            assert!(
+                image == "scratch" || image.starts_with("${") || image.contains("@sha256:"),
+                "{relative}: `{line}` names its image by tag alone"
+            );
+        }
+    }
+    assert!(
+        checked >= 6,
+        "premise: the walk read the tree's FROM lines, read {checked}"
+    );
 }
 
 #[test]
