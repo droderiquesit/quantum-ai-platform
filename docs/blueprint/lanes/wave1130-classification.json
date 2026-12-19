@@ -9986,11 +9986,11 @@
   {
    "id": "R12-RISK-4116",
    "class": "BUILD",
-   "reason": "The measured part holds and is tested: the generated joint world loses more of equity than the worst standard_library scenario on a single-position book and on a two-long book. The measurement also REFUTES the row's wider claim: the applied generated worlds synthetic-1 and synthetic-2 lose 0.089/0.075 (single) and 0.175/0.188 (two longs) of equity against the library's worst 0.121 and 0.241, so on these books they are inside the library's range, not outside it. Raising SYNTHETIC_AMPLIFICATION would raise the survival reserve; that is a capital-control change this lane did not make. The joint-tail reserve switch still has no composition-root caller (owner question).",
-   "work": "synthetic-1 and synthetic-2 are not outside the library on single and capped-long books (numbers above). The joint-tail reserve switch Platform::set_joint_tail_reserve_applied has no composition-root caller.",
+   "reason": "round 5 r98 additions: api_boundary failed 3 tests with patches 1-6 applied; new patch 7 reviews the funding route, four mutators and three mutable handoffs, and api_boundary passes 10 on the patched tree; joint_tail_reserve_roots holds the last binding and refuses an attribute above the call, 13 passed; seven mutations",
+   "work": "the 33.451 posture journal and its kernel replay test, the hedge-reads-applied-world test, the short and hedged book extension, and two stale kernel comments, held behind decision 33.457's door",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_19_r98 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-18, wave 1204 lane B27 (ad215052e)",
+   "waits_on": "lane B25 (kernel work after merging 2605dae58)",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (8aa17d8)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
     "tests": "not reached",

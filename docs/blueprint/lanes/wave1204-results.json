@@ -5577,6 +5577,35 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 134,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "8aa17d8"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4114",
+     "final_claim": "COMPLETE"
+    },
+    {
+     "id": "R12-RISK-4116",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 1
+   }
   }
  ]
 }
