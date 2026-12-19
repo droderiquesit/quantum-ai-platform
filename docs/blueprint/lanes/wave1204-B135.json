@@ -803,5 +803,18 @@
       "patch hunk altered so the attribute line is kept as context: the new release_step_patches test failed (patch no longer applies); restored, passes"
     ],
     "paper_trading": "untouched: no live path, no autonomy change"
+  },
+  "round8": {
+    "source": "reader r101 (callers) on R12-LEDGER-5018",
+    "done": {
+      "1_recut": "patch re-cut in round 7 (4dd962d9); git apply --check passes on the tree at that head",
+      "3_catalogue_guard": "desk_ship_catalogue now names the URL in whole, concatenated/joined and template-variable spellings, excludes modules/ledgerd, modules/event-fabric-broker, fabric.tf, modules/execution-node with reasons; spelling test + decoys; mutations fired: names() reduced (2 fail), '+' dropped from joined (1 fail)",
+      "6_mutations": "covered_stream.rs: blank catalogue path must not fall through to a read error; blank URL ships nowhere; mutations fired: whitespace filter removed, URL blank filter removed, Permission::Produce test removed (each fails a named test)"
+    },
+    "not_done": {
+      "2_manifest_patch": "needs a decision: Cloud Run to broker path and token secrets for deepbrain/fastbrain/api are not designed",
+      "4_rebind": "conflicts with 33.453/5014 as built: the shipper ships fill OutcomeRecords at P1; rebinding to a p2_market_journal operations stream changes class and needs a second ledgerd consumer; asked the orchestrator which is meant",
+      "5_post_deploy_check": "depends on a producer reaching the ledger on dev config (item 2)"
+    }
   }
 }

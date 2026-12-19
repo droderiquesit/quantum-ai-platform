@@ -10,7 +10,8 @@
 //! commit that adds `QIP_FABRIC_URL` to a service's environment without the
 //! catalogue beside it.
 //!
-//! Out of scope on purpose: `modules/execution-node`, whose `QIP_FABRIC_URL` is
+//! Out of scope on purpose: `modules/ledgerd`, `modules/event-fabric-broker` and
+//! the root `fabric.tf` (the fabric's consumer and server), `modules/execution-node`, whose `QIP_FABRIC_URL` is
 //! the node's own producer (a different consumer that never calls
 //! `qip_desk_ship::build`), and test fixtures.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
@@ -21,17 +22,46 @@ use std::path::{Path, PathBuf};
 const URL: &str = "QIP_FABRIC_URL";
 const CATALOGUE: &str = "QIP_DESK_SHIP_CATALOGUE";
 
+/// The text with the characters a name can be split by removed, so a name
+/// written as `"QIP_FABRIC_" + "URL"` or `"QIP_FABRIC_"~"URL"` (HCL, a
+/// templated spelling, a shell concatenation) reads as the name it builds.
+fn joined(text: &str) -> String {
+    text.chars()
+        .filter(|c| !matches!(c, '"' | '\'' | '`' | '+' | '~' | '.') && !c.is_whitespace())
+        .collect()
+}
+
+/// Whether `text` names `name`, spelled whole, joined, or as the lower-case
+/// template variable a `.tftpl` is rendered from (`fabric_url`, which is how
+/// the execution node's template receives it and how any module's would).
+fn names(text: &str, name: &str, template_variable: &str) -> bool {
+    text.contains(name)
+        || joined(text).contains(name)
+        || text.lines().any(|line| {
+            line.trim_start()
+                .starts_with(&format!("{template_variable} "))
+                || line.contains(&format!("${{{template_variable}}}"))
+        })
+}
+
 /// Files under `directory` that set the URL without the catalogue, read as
 /// `(path, text)` pairs by `read_all`. A file "sets" the URL when the name
-/// appears and is not the node's module.
+/// appears in any of those spellings and is not the node's module.
 fn offenders(files: &[(String, String)]) -> Vec<String> {
     files
         .iter()
         .filter(|(path, text)| {
             !path.contains("modules/execution-node")
+                // The ledger and the broker are the fabric's consumer and
+                // server, not desk shippers: their `fabric_url` template
+                // variable is the QIP_LEDGER_FABRIC_URL they read, and the
+                // root's `fabric.tf` is where that is wired to them.
+                && !path.contains("modules/ledgerd")
+                && !path.contains("modules/event-fabric-broker")
+                && !path.ends_with("infrastructure/terraform/fabric.tf")
                 && !path.contains("/tests/")
-                && text.contains(URL)
-                && !text.contains(CATALOGUE)
+                && names(text, URL, "fabric_url")
+                && !names(text, CATALOGUE, "desk_ship_catalogue")
         })
         .map(|(path, _)| path.clone())
         .collect()
@@ -113,5 +143,68 @@ fn the_check_names_a_manifest_that_sets_the_url_alone() {
     assert!(
         offenders(&node).is_empty(),
         "the node's own producer URL was named"
+    );
+}
+
+/// Item 3 of the r101 ruling: the spellings a naive `contains` misses. Each of
+/// these is a file that points a shipper at the fabric and says nothing of the
+/// catalogue, and the check must name it; the decoys beside them must not be.
+///
+/// Mutation: replace `names` with a bare `contains` and the concatenated and
+/// templated arms fail; drop `joined`'s `+` and the HCL concatenation arm does.
+#[test]
+fn the_check_names_the_url_in_its_split_aliased_and_templated_spellings() {
+    let file = |path: &str, text: &str| vec![(path.to_string(), text.to_string())];
+    let spellings = [
+        ("one line", "env = { QIP_FABRIC_URL = \"https://x:1\" }\n"),
+        ("hcl concatenation", "name = \"QIP_FABRIC_\" + \"URL\"\n"),
+        ("hcl tilde join", "name = \"QIP_FABRIC_\"~\"URL\"\n"),
+        (
+            "alias constant",
+            "locals { fabric_env = \"QIP_FABRIC_URL\" }\n",
+        ),
+        (
+            "module template variable",
+            "fabric_url = module.broker.url\n",
+        ),
+        ("tftpl substitution", "export FABRIC=${fabric_url}\n"),
+    ];
+    for (label, text) in spellings {
+        let path = "infrastructure/terraform/modules/cloudrun/main.tf";
+        assert_eq!(
+            offenders(&file(path, text)).len(),
+            1,
+            "the {label} spelling of the URL was not named"
+        );
+        // The same file beside a catalogue, in the same spelling family, passes.
+        let with_catalogue = format!("{text}QIP_DESK_SHIP_CATALOGUE = \"/etc/qip/streams.json\"\n");
+        assert!(
+            offenders(&file(path, &with_catalogue)).is_empty(),
+            "the {label} file with the catalogue beside it was named"
+        );
+    }
+    // Adjacent spellings that are not the URL: the token's and the partition's
+    // variables share the prefix and must not be read as it.
+    for decoy in [
+        "QIP_FABRIC_TOKEN_FILE = x\n",
+        "QIP_FABRIC_PARTITION = 1\n",
+        "fabric_urls_note = 1\n",
+    ] {
+        assert!(
+            offenders(&file(
+                "infrastructure/terraform/modules/cloudrun/main.tf",
+                decoy
+            ))
+            .is_empty(),
+            "{decoy:?} was read as the fabric URL"
+        );
+    }
+    // The catalogue named only in the tftpl spelling counts as named.
+    assert!(
+        offenders(&file(
+            "infrastructure/terraform/modules/cloudrun/templates/env.tftpl",
+            "QIP_FABRIC_URL=${fabric_url}\nQIP_DESK_SHIP_CATALOGUE=${desk_ship_catalogue}\n"
+        ))
+        .is_empty()
     );
 }
