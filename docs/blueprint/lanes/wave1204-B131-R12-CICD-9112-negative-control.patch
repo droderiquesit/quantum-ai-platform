@@ -1,0 +1,390 @@
+diff --git a/.github/reproducibility/image-ids-agree.sh b/.github/reproducibility/image-ids-agree.sh
+new file mode 100755
+index 0000000..f44f3e3
+--- /dev/null
++++ b/.github/reproducibility/image-ids-agree.sh
+@@ -0,0 +1,48 @@
++#!/usr/bin/env bash
++# image-ids-agree.sh FIRST SECOND LABEL
++#
++# Exits 0 only when two builds of one commit produced the same image id
++# (R12-CICD-9097, R12-CICD-9112). deploy.yml runs this on the id of the build
++# and the id of its uncached rebuild; negative-control.yml runs the same file
++# on two ids that differ and requires the refusal. One file serves both so
++# that the refusal a person watches fire is the refusal the deploy relies on,
++# and not a copy that could drift from it.
++#
++# An image id is `sha256:` and 64 lowercase hex digits, which is what
++# `docker image inspect --format '{{.Id}}'` prints. Anything else is refused
++# rather than compared: two empty strings are equal, and two builds that
++# both failed to report an id would then be "the same image".
++#
++# Exit codes:
++#   0  the ids are the same image
++#   1  the ids differ: two builds of one commit are two images
++#   2  usage, or an id that is not an image id
++set -euo pipefail
++export LC_ALL=C
++
++if [ "$#" -ne 3 ]; then
++  echo "usage: $0 FIRST SECOND LABEL" >&2
++  exit 2
++fi
++first=$1
++second=$2
++label=$3
++
++shape='^sha256:[0-9a-f]{64}$'
++for id in "$first" "$second"; do
++  if ! [[ "$id" =~ $shape ]]; then
++    echo "'${id}' is not an image id (sha256: and 64 hex digits); nothing was compared." >&2
++    exit 2
++  fi
++done
++if [ -z "$label" ]; then
++  echo "no label names what was built; refusing to compare ids for nothing." >&2
++  exit 2
++fi
++
++if [ "$first" != "$second" ]; then
++  echo "two builds of ${label} produced two images: ${first} and ${second}." >&2
++  echo "Nothing is pushed. An image nobody can rebuild from its commit cannot be verified against it." >&2
++  exit 1
++fi
++echo "two builds of ${label} are the same image: ${first}"
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efc..aba0e3f 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -1002,9 +1002,9 @@ jobs:
+           docker load --input "${RUNNER_TEMP}/${{ matrix.binary }}-rebuild.tar"
+           first="$(docker image inspect --format '{{.Id}}' "${prefix}/${{ matrix.binary }}:${DEPLOY_SHA}")"
+           second="$(docker image inspect --format '{{.Id}}' "qip-reproducibility/${{ matrix.binary }}:${DEPLOY_SHA}")"
+-          if [ "$first" != "$second" ]; then
+-            echo "two builds of ${DEPLOY_SHA} produced two images: ${first} and ${second}." >&2
+-            echo "Nothing is pushed. An image nobody can rebuild from its commit cannot be verified against it." >&2
++          # The comparison is a file, shared with negative-control.yml, so the
++          # refusal that workflow shows firing is this one.
++          if ! .github/reproducibility/image-ids-agree.sh "$first" "$second" "${DEPLOY_SHA}"; then
+             # Say what differed. deploy run 265 (2026-10-12), the first run
+             # to reach this step, failed it for all four binaries with the
+             # two image ids above and nothing else, and a local double
+@@ -1040,7 +1040,6 @@ jobs:
+             echo "::endgroup::"
+             exit 1
+           fi
+-          echo "two builds of ${DEPLOY_SHA} are the same image: ${first}"
+ 
+       # The portal's second build, compared file by file (R12-CICD-10117).
+       #
+diff --git a/.github/workflows/negative-control.yml b/.github/workflows/negative-control.yml
+new file mode 100644
+index 0000000..b2b9032
+--- /dev/null
++++ b/.github/workflows/negative-control.yml
+@@ -0,0 +1,49 @@
++# The refusal R12-CICD-9112 asks to see fire, run with no deploy identity.
++#
++# deploy.yml refuses to push an image when two builds of one commit differ.
++# That refusal was only ever reached by a real second build in a provisioned
++# environment, so nobody could watch it fire without spending a deployment.
++# This runs the very script deploy.yml calls on two ids that differ and
++# requires the refusal, then on two ids that agree and requires the pass.
++#
++# Dispatch only. It holds `contents: read` and nothing else: no id-token, no
++# registry, no cloud credential, no environment. It builds nothing and pushes
++# nothing, so it is not on the refused-to-agents list that guards workflows
++# which deploy.
++name: negative-control
++
++on:
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++jobs:
++  second-build-refused:
++    name: a second build that differs is refused
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    steps:
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          persist-credentials: false
++      - name: two different image ids are refused
++        run: |
++          set -uo pipefail
++          a="sha256:$(printf 'a%.0s' $(seq 64))"
++          b="sha256:$(printf 'b%.0s' $(seq 64))"
++          if out="$(.github/reproducibility/image-ids-agree.sh "$a" "$b" negative-control 2>&1)"; then
++            echo "::error::the comparison admitted two different images; the gate cannot fire." >&2
++            exit 1
++          else
++            status=$?
++          fi
++          [ "$status" -eq 1 ] || { echo "::error::expected refusal status 1, got ${status}: ${out}" >&2; exit 1; }
++          grep -qF "$a" <<<"$out" && grep -qF "$b" <<<"$out" \
++            || { echo "::error::the refusal does not name both ids: ${out}" >&2; exit 1; }
++          echo "refused as required: ${out}"
++      - name: two equal image ids are admitted
++        run: |
++          set -euo pipefail
++          a="sha256:$(printf 'a%.0s' $(seq 64))"
++          .github/reproducibility/image-ids-agree.sh "$a" "$a" negative-control
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index 502218f..3078d97 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -14966,7 +14966,9 @@ fn the_build_epoch_is_the_commit_time_and_never_the_clock() {
+     assert!(
+         deploy.contains("name: a second build of the commit is the same image")
+             && deploy.contains("--no-cache")
+-            && deploy.contains("if [ \"$first\" != \"$second\" ]; then"),
++            && deploy.contains(
++                "if ! .github/reproducibility/image-ids-agree.sh \"$first\" \"$second\" \"${DEPLOY_SHA}\"; then"
++            ),
+         "deploy.yml no longer builds twice and compares; reproducibility is then asserted, not \
+          measured"
+     );
+diff --git a/backend/crates/tests/qip-acceptance/tests/negative_control.rs b/backend/crates/tests/qip-acceptance/tests/negative_control.rs
+new file mode 100644
+index 0000000..45b7229
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/negative_control.rs
+@@ -0,0 +1,235 @@
++//! The second-build refusal, watched firing with no deploy identity
++//! (R12-CICD-9112: "a second build fails the check").
++//!
++//! deploy.yml compares the image id of a build with its uncached rebuild and
++//! pushes nothing when they differ. That branch was only reachable through a
++//! real second build in a provisioned environment, so no test and no person
++//! could see it fire. The comparison is now `.github/reproducibility/
++//! image-ids-agree.sh`, which deploy.yml calls and `negative-control.yml`
++//! calls on two ids that differ. These tests run that file, not a copy.
++
++use std::path::PathBuf;
++use std::process::{Command, Output};
++
++const SCRIPT: &str = ".github/reproducibility/image-ids-agree.sh";
++const WORKFLOW: &str = ".github/workflows/negative-control.yml";
++
++fn id(digit: char) -> String {
++    format!("sha256:{}", digit.to_string().repeat(64))
++}
++
++fn run_script(script: &str, args: &[&str]) -> Output {
++    Command::new("bash")
++        .arg(script)
++        .args(args)
++        .current_dir(qip_acceptance::repository_root())
++        .output()
++        .expect("bash runs the script")
++}
++
++fn stderr(output: &Output) -> String {
++    String::from_utf8_lossy(&output.stderr).into_owned()
++}
++
++/// The body of the `run: |` block of the step named `name` in `text`.
++fn step_run(text: &str, name: &str) -> String {
++    let lines: Vec<&str> = text.lines().collect();
++    let at = lines
++        .iter()
++        .position(|line| line.trim() == format!("- name: {name}"))
++        .unwrap_or_else(|| panic!("no step named `{name}`"));
++    let run = lines[at..]
++        .iter()
++        .position(|line| line.trim() == "run: |")
++        .unwrap_or_else(|| panic!("step `{name}` has no run block"))
++        + at;
++    let indent = |line: &str| line.len() - line.trim_start().len();
++    let base = indent(lines[run]) + 2;
++    lines[run + 1..]
++        .iter()
++        .take_while(|line| line.trim().is_empty() || indent(line) >= base)
++        .map(|line| line.get(base.min(line.len())..).unwrap_or(""))
++        .collect::<Vec<_>>()
++        .join("\n")
++}
++
++/// The script exits 1 naming both ids for two different images and 0 for the
++/// same one. Premise first: the two ids differ and each is well formed.
++///
++/// Mutation: `!=` turned into `==` in the script admits the differing pair
++/// and refuses the equal one; both assertions fail.
++#[test]
++fn two_different_image_ids_are_refused_and_the_same_id_is_admitted() {
++    let (a, b) = (id('a'), id('b'));
++    assert_ne!(a, b, "premise: the two ids differ");
++    let refused = run_script(SCRIPT, &[&a, &b, "negative-control"]);
++    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
++    let said = stderr(&refused);
++    assert!(
++        said.contains(&a) && said.contains(&b) && said.contains("negative-control"),
++        "the refusal names neither both ids nor what was built: {said}"
++    );
++    let admitted = run_script(SCRIPT, &[&a, &a, "negative-control"]);
++    assert_eq!(admitted.status.code(), Some(0), "{}", stderr(&admitted));
++}
++
++/// An id that is not an image id is refused with status 2 and never compared,
++/// so two builds that both reported nothing are not "the same image".
++///
++/// Mutation: drop the shape check; the two-empty-strings case then exits 0.
++#[test]
++fn an_id_that_is_not_an_image_id_is_refused_rather_than_compared() {
++    let good = id('c');
++    let upper = format!("sha256:{}", "A".repeat(64));
++    let short = format!("sha256:{}", "c".repeat(63));
++    let bare = "c".repeat(64);
++    let cases: [(&str, &str); 6] = [
++        ("", ""),
++        ("", good.as_str()),
++        (upper.as_str(), upper.as_str()),
++        (short.as_str(), short.as_str()),
++        (bare.as_str(), bare.as_str()),
++        ("sha256:", "sha256:"),
++    ];
++    for (first, second) in cases {
++        let output = run_script(SCRIPT, &[first, second, "x"]);
++        assert_eq!(
++            output.status.code(),
++            Some(2),
++            "`{first}` / `{second}` was not refused as malformed: {}",
++            stderr(&output)
++        );
++    }
++    let no_label = run_script(SCRIPT, &[&good, &good, ""]);
++    assert_eq!(no_label.status.code(), Some(2), "an empty label is refused");
++    let wrong_arity = run_script(SCRIPT, &[&good, &good]);
++    assert_eq!(
++        wrong_arity.status.code(),
++        Some(2),
++        "two arguments are refused"
++    );
++}
++
++/// deploy.yml's comparison step calls the shared script and holds no
++/// comparison of its own, so the refusal the negative control shows is the
++/// refusal a deploy meets.
++///
++/// Mutation: put `[ "$first" != "$second" ]` back inline; the second
++/// assertion fails.
++#[test]
++fn the_deploy_comparison_step_calls_the_shared_script_and_compares_nothing_itself() {
++    let deploy = qip_acceptance::read(".github/workflows/deploy.yml");
++    let body = step_run(&deploy, "a second build of the commit is the same image");
++    assert!(
++        body.contains("--no-cache"),
++        "premise: this is the second-build step"
++    );
++    assert!(
++        body.contains("if ! .github/reproducibility/image-ids-agree.sh \"$first\" \"$second\" \"${DEPLOY_SHA}\"; then"),
++        "the step does not call the shared comparison"
++    );
++    assert!(
++        !body.contains("\"$first\" != \"$second\"") && !body.contains("\"$first\" = \"$second\""),
++        "the step compares the ids itself as well"
++    );
++}
++
++/// The workflow starts only by dispatch and holds no identity: read-only
++/// contents, no id-token, no secret, no environment, no cloud tool.
++///
++/// Mutation: add `push:` to `on:`, `id-token: write`, an `environment:` or a
++/// `secrets.` reference; each fails its assertion.
++#[test]
++fn the_negative_control_is_dispatch_only_and_holds_no_deploy_identity() {
++    let text = qip_acceptance::read(WORKFLOW);
++    let code: Vec<&str> = text
++        .lines()
++        .map(str::trim)
++        .filter(|line| !line.starts_with('#') && !line.is_empty())
++        .collect();
++    assert!(
++        code.contains(&"workflow_dispatch:"),
++        "premise: the workflow is dispatchable"
++    );
++    for trigger in [
++        "push:",
++        "pull_request:",
++        "schedule:",
++        "workflow_run:",
++        "pull_request_target:",
++    ] {
++        assert!(
++            !code.contains(&trigger),
++            "the workflow also starts on {trigger}"
++        );
++    }
++    let permissions: Vec<&&str> = code
++        .iter()
++        .skip_while(|line| **line != "permissions:")
++        .skip(1)
++        .take_while(|line| line.contains(": ") && !line.starts_with("jobs"))
++        .collect();
++    assert_eq!(
++        permissions,
++        [&"contents: read"],
++        "the workflow's only permission is read access to contents"
++    );
++    for forbidden in [
++        "id-token",
++        "secrets.",
++        "environment:",
++        "gcloud",
++        "google-github-actions",
++        "workload_identity",
++        "docker push",
++        "vars.",
++    ] {
++        assert!(
++            !code.iter().any(|line| line.contains(forbidden)),
++            "the workflow names `{forbidden}`, which a no-identity control must not"
++        );
++    }
++}
++
++/// The workflow's own steps run green against the real script, and the same
++/// steps fail against a comparison that admits everything: the control can
++/// tell a working gate from one that refuses nothing.
++///
++/// Mutation: make the script's mismatch branch exit 0 (done here by running
++/// the steps against a stand-in); the refusal step must then fail.
++#[test]
++fn the_negative_control_steps_pass_on_the_real_comparison_and_fail_on_one_that_admits_all() {
++    let text = qip_acceptance::read(WORKFLOW);
++    let refusal = step_run(&text, "two different image ids are refused");
++    let admission = step_run(&text, "two equal image ids are admitted");
++    assert!(
++        refusal.contains("image-ids-agree.sh") && admission.contains("image-ids-agree.sh"),
++        "premise: both steps run the shared script"
++    );
++    let root = qip_acceptance::repository_root();
++    let run = |dir: &PathBuf, body: &str| {
++        Command::new("bash")
++            .arg("-c")
++            .arg(body)
++            .current_dir(dir)
++            .output()
++            .expect("bash runs the step")
++    };
++    for body in [&refusal, &admission] {
++        let output = run(&root, body);
++        assert!(output.status.success(), "{}", stderr(&output));
++    }
++
++    // A stand-in tree whose comparison admits everything.
++    let scratch = std::env::temp_dir().join(format!("negative-control-{}", std::process::id()));
++    let dir = scratch.join(".github/reproducibility");
++    std::fs::create_dir_all(&dir).expect("scratch directory");
++    let stand_in = dir.join("image-ids-agree.sh");
++    std::fs::write(&stand_in, "#!/usr/bin/env bash\nexit 0\n").expect("stand-in script");
++    let permissive = run(&scratch, &format!("chmod +x {SCRIPT}\n{refusal}"));
++    let _ = std::fs::remove_dir_all(&scratch);
++    assert!(
++        !permissive.status.success(),
++        "the refusal step passed against a comparison that admits two different images"
++    );
++}

@@ -718,6 +718,7 @@ docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protec
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
 docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1766,6 +1767,14 @@ fails if one is missing here.
       for each pushed digest, and the row's own close,
       `gcloud artifacts docker images describe <image>@<digest> --show-sbom-references`,
       whose output must list the SBOM reference the step attached.
+6. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch`
+   (decision 33.69; last on the workflow sequence): the dispatch-only
+   `negative-control.yml`, which holds `contents: read` and no deploy identity,
+   and `.github/reproducibility/image-ids-agree.sh`, the comparison deploy.yml's
+   second-build step now calls. The release act is one dispatch of
+   `negative-control`, whose first job step must go green by seeing the
+   refusal fire (R12-CICD-9112's "a second build fails the check", observed).
+   It builds and pushes nothing and spends build minutes only.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

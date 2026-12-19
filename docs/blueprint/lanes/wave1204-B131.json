@@ -259,6 +259,20 @@
    "paper_boundary": "Paper boundary untouched: Terraform variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are not edited; no order path, limit or autonomy setting is touched."
   },
   {
+   "id": "R12-CICD-9112",
+   "claim": "DEPLOY-READY",
+   "reason": "Gap (2) of the assessment: the refusal 'a second build fails the check' was reachable only through a real second build in a provisioned environment. The comparison is now .github/reproducibility/image-ids-agree.sh, which deploy.yml's second-build step calls and the dispatch-only negative-control.yml (contents: read, no deploy identity) calls on two ids that differ, requiring status 1, then on equal ids requiring 0. Round 5, details under round_2026_12_19g.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch"
+   ],
+   "caller": "deploy.yml images job step 'a second build of the commit is the same image'; negative-control.yml by dispatch",
+   "release_step_acts": [
+    "apply wave1204-B131-R12-CICD-9112-negative-control.patch (last on the workflow sequence), then dispatch negative-control once and read the refusal step green"
+   ],
+   "remaining": "Gaps (1) and (3) are unchanged and belong to R12-CICD-10118's release acts: the qip-release-standing Secret and one real promotion.",
+   "waits_on": "the owner's release step"
+  },
+  {
    "id": "R12-CICD-10118",
    "claim": "STILL-PARTIAL",
    "reason": "Done: replay gate stated as a manual step and pinned (deploy images needs simulation-gate; replay stage has no verification; README); Argo CD resume pin tested (digest form, derived vendor/argocd-patched path, v3.5.4 base); the two release acts of 33.46 named in the README and the Secret name tied to the task; patch sets paper's releaseStandingURL to the address envs/dev/portal.yaml names, with a test.",
