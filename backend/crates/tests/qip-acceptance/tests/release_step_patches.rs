@@ -111,8 +111,6 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             BROKER_REFLEX,
             "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
             B80_ENABLE_SPANNER,
-            B133_REGISTRY_CALLER,
-            B133_REGISTRY_ENV,
         ]),
         "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
@@ -6927,8 +6925,6 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
         BROKER_REFLEX,
         "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
         B80_ENABLE_SPANNER,
-        B133_REGISTRY_CALLER,
-        B133_REGISTRY_ENV,
         B133_FABRIC_LOG,
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -6936,8 +6932,23 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
     assert!(dev.contains("databases/fabric_log\""));
     let data = release.read("infrastructure/terraform/modules/data/main.tf");
     assert!(data.contains("resource \"google_spanner_database\" \"fabric_log\""));
-    assert!(
-        data.contains("CREATE TABLE source_manifest_kv"),
-        "both patches' hunks survive composition"
-    );
+}
+
+const B133_SPANNER_EGRESS: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch";
+
+/// The egress patch adds the Spanner route, its cluster and the allowlist entry
+/// together, and composes with the registry patches.
+///
+/// Mutation: drop the variables.tf hunk from the patch - the allowlist
+/// assertion fails.
+#[test]
+fn the_spanner_egress_patch_applies_and_leaves_the_route_the_cluster_and_the_allowlist_together() {
+    let release =
+        Scratch::applying(&[B133_SPANNER_EGRESS, B133_REGISTRY_CALLER, B133_REGISTRY_ENV]);
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    assert!(envoy.contains("host_rewrite_literal: spanner.googleapis.com"));
+    assert!(envoy.contains("- name: spanner_googleapis_com"));
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(variables.contains("\"spanner.googleapis.com\","));
 }
