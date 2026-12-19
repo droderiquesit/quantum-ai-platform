@@ -4512,3 +4512,46 @@ reviewer refused.
     down. Their queues stay in their lane files for the next slot.
 
   Review: none needed. Rows: none.
+
+- **33.497** The lineage check that 33.487 describes exits 3 only when the
+  node has raised at least one signal. It reads the node's own `/metrics`
+  over IAP SSH and sums `qip_edge_signals_raised_total` across its kinds.
+  - A node that raised no signal had nothing to trade on. Nothing it placed
+    has lineage to trace, so a missing lineage there is not a defect. The
+    check reports UNMEASURED and exits 0.
+  - A node that raised a signal and left no lineage is the failure the check
+    exists for. That case exits 3.
+  - Copying the node's environment is not the input. It shows the
+    configuration, not that a plan met a market.
+  - An unreadable `/metrics` is also UNMEASURED, never exit 3. A check that
+    fails on its own blindness reads as a finding about the node.
+
+  Review: none needed. Rows: R12-LEDGER-5014.
+
+- **33.498** The committed paper plan for R12-LEDGER-5014 is the slice
+  fixture `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`.
+  It has one strategy, the microprice rule and no inline model.
+  - The plan 33.191 describes, with an inline model, belongs to
+    R12-MODEL-9009 and is not written yet. When that row lands it, the
+    node-plan patch changes one path.
+  - 5014 asks for a committed plan that fills on the simulated venue under
+    marketable pricing. The fixture does that, and
+    `the_committed_plan_under_marketable_pricing_fills_on_the_simulated_feed`
+    proves it from disk.
+
+  Review: none needed. Rows: R12-LEDGER-5014, R12-MODEL-9009.
+
+- **33.499** The R12-FABRIC-8092 archive probe writes one record to
+  `telemetry.local` (P4, derived state). The producer id is `<cell>-probe`
+  and the payload is marked as a probe. This is lane B130's option 1.
+  - The first three streams feed the system of record, the point-in-time
+    journal and `reflex.fabric_gap`. A probe there would be a false fact in
+    the record. P4 holds derived state, which can be rebuilt.
+  - If P4 segments are not archived, the probe cannot find an object there.
+    The lane then drafts a dedicated probe stream with a short seal age, and
+    its topic, as an ADR draft. The orchestrator numbers the ADR. The lane
+    does not write the probe to P2.
+  - The check polls up to a bound it states, for the segment to seal. After
+    the bound it reports UNMEASURED. It never hangs.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
