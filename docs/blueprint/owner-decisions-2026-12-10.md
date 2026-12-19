@@ -4285,3 +4285,14 @@ reviewer refused.
   they exist; (4) a stub-gcloud case where a machine exists and its governed
   test reads UNREACHABLE passes, with the labels and name prefix the
   `connectivity-tests` module actually emits. Lane B130. Row: R12-GCP-10060.
+- **33.484** Published packages and bundles are kept for every deployed commit and deleted for the rest after 90 days. (2026-12-19)
+  Lane B131b's R12-CICD-9107 publishes each commit's crates and OCI bundle
+  by digest, and the registry's cleanup policies are dry-run, so the
+  repository only grows. Bounded retention is a standing product decision,
+  and a store that only grows is not bounded however cheap a month of it
+  is. The ruling: an active cleanup policy keeps every version a deployed
+  release names (the deploy record is the list), and deletes any other
+  version older than 90 days. A release stays reproducible from the log
+  because its own artifacts are never in the deleted set. The policy is
+  planned and tested like the module's other policies, and the deploy brief
+  states the bound. Lane B131b. Row: R12-CICD-9107.
