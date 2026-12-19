@@ -577,6 +577,9 @@ module "trust_zones" {
   reflex_network_id  = module.network.reflex_network_id
   fabric_network_id  = module.network.fabric_network_id
   service_network_id = module.network.service_network_id
+  # The scout zone's own network (R12-SEC-9064, decision 33.391): null until
+  # `scout_vpc_enabled` creates it, which keeps ingestion-discovery on Service.
+  scout_network_id = module.network.scout_vpc_id
 
   zones           = var.trust_zones
   permitted_paths = var.permitted_paths

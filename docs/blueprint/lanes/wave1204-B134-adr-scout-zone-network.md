@@ -40,8 +40,40 @@ Cost: one more VPC, router and reserved NAT address per region.
 A workload that must reach the scout zone by IP. None exists; if one appears it
 publishes instead.
 
-## Not built by lane B134
+## What it costs
 
-Items 1, 3 and 5: the VPC in `modules/network`, its NAT, and the peering checks
-(they need the VPC to exist to be non-vacuous). The root passes no scout network
-in any environment; wiring it is a root `variables.tf` change, which is protected.
+**No new spend beyond about USD 1 a month per environment that turns it on.**
+The basis, from Google's list prices as remembered and **not re-read this lane,
+so re-read before numbering**:
+
+- A VPC network, its firewall rules and a Cloud Router carry no charge.
+- The Cloud NAT gateway and the reserved external address for the scout zone
+  already exist today, one pair per egress zone (`trust-zones` keys both by
+  zone), so moving the zone to its own network adds a router and no billed
+  gateway or address.
+- One private DNS managed zone (the restricted-VIP `googleapis.com` zone, as the
+  Data and Engineering VPCs have) is billed at about USD 0.20 a month, plus
+  negligible query charges.
+- Cloud Logging for the VPC's deny-ingress log and the NAT log is bounded by the
+  same rate as today's, since the same zone's traffic is logged.
+
+Off in every committed environment: the flag `scout_vpc_enabled` defaults to
+false, so nothing is billed until an owner's tfvars set it.
+
+## Built by lane B134 (rounds 1 and 2)
+
+1. `modules/network`: the scout VPC, deny-all ingress, private Google APIs zone,
+   baseline firewall policy association; all on `scout_vpc_enabled`
+   (default false); the scout runs at the end of `three-networks.tftest.hcl`.
+2. `modules/trust-zones`: `scout_network_id`, and one Cloud Router per network
+   (scout and shared) so the scout's NAT is on its own network; tests in
+   `three-networks.tftest.hcl`.
+3. `qip-acceptance` `egress.rs`: no peering, tunnel, route or spoke names the
+   scout VPC, and the VPC's controls hang on the one default-off flag.
+4. Root wiring: the tree hands `module.network.scout_vpc_id` to trust-zones; the
+   root variable and the network module's input are the protected patch
+   `wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch`, tested by
+   `release_step_patches.rs`.
+
+Not built: a separate scout project (waits for the second region) and the
+Google API grant for the scout zone's identity, which has no workload to bind.

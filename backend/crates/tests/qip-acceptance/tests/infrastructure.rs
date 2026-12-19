@@ -15450,6 +15450,25 @@ fn every_network_is_associated_with_a_network_firewall_policy() {
         }
     }
     for (name, body) in &networks {
+        // A network created behind a flag (`count`, the scout VPC of
+        // R12-SEC-9064) is bound by an association of its own on the same
+        // flag, naming that network's one instance; the keyed map above
+        // cannot hold it because its keys are fixed at plan and the network
+        // may not exist.
+        if let Some(count) = hcl_field(body, "count") {
+            let target = format!("google_compute_network.{name}[0].id");
+            assert!(
+                associations.iter().any(|(_, association)| {
+                    hcl_field(association, "firewall_policy").as_deref()
+                        == Some(policy_ref.as_str())
+                        && hcl_field(association, "count").as_deref() == Some(count.as_str())
+                        && hcl_field(association, "attachment_target").as_deref()
+                            == Some(target.as_str())
+                }),
+                "{target} (created on `{count}`) has no association with {policy_ref} on the same count"
+            );
+            continue;
+        }
         let expected = if hcl_field(body, "for_each").is_some() {
             // One per key of the map the network iterates.
             let map = hcl_field(body, "for_each").unwrap_or_default();

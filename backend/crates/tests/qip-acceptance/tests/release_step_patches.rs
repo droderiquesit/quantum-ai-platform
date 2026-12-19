@@ -8160,3 +8160,54 @@ fn the_release_proof_names_what_the_committed_dev_configuration_has_after_the_fl
         );
     }
 }
+
+const SCOUT_VPC: &str = "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch";
+
+/// R12-SEC-9064 (decision 33.391): the root wiring of the scout VPC is a
+/// protected patch, because it adds a variable to the root `variables.tf`.
+/// Applied, the root declares `scout_vpc_enabled` defaulting to false (so no
+/// environment gains a network by the patch alone) and hands it to the network
+/// module; the tree already hands the module's `scout_vpc_id` to trust-zones.
+///
+/// Mutations, each failing here: the patch's variable defaulting to true; the
+/// patch dropping the `scout_vpc_enabled = var.scout_vpc_enabled` line.
+#[test]
+fn the_scout_vpc_patch_declares_one_default_off_variable_and_wires_it_to_the_network_module() {
+    let release = Scratch::applying(&[SCOUT_VPC]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    let declared = variables
+        .split("variable \"scout_vpc_enabled\"")
+        .nth(1)
+        .expect("the patched root declares scout_vpc_enabled");
+    assert_eq!(
+        variables.matches("variable \"scout_vpc_enabled\"").count(),
+        1,
+        "the variable is declared once"
+    );
+    assert!(
+        declared.contains("default     = false") && declared.contains("nullable    = false"),
+        "the patched variable is not default-off and non-null"
+    );
+    let main = release.read("infrastructure/terraform/main.tf");
+    assert!(
+        main.lines()
+            .any(|line| line.trim() == "scout_vpc_enabled = var.scout_vpc_enabled"),
+        "the patched root does not hand the flag to the network module"
+    );
+    assert!(
+        main.contains("scout_network_id = module.network.scout_vpc_id"),
+        "the root does not hand the scout network to trust-zones"
+    );
+    // The patch alone turns nothing on: no committed environment sets it.
+    for environment in ["dev", "test", "stage", "prod"] {
+        let tfvars = qip_acceptance::read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !tfvars
+                .lines()
+                .any(|line| line.trim_start().starts_with("scout_vpc_enabled")),
+            "{environment} sets scout_vpc_enabled before the owner decided to"
+        );
+    }
+}

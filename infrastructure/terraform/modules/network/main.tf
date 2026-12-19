@@ -501,3 +501,101 @@ resource "google_compute_network_firewall_policy_association" "baseline" {
   attachment_target = each.value
   firewall_policy   = google_compute_network_firewall_policy.baseline.name
 }
+
+# --- The scout VPC (R12-SEC-9064, decision 33.391) ---------------------------
+#
+# The crawler and scout zone's own network: `modules/trust-zones` places
+# `ingestion-discovery` on it when `scout_vpc_enabled` is true, so the only
+# workload that holds information-source egress shares a route table and a
+# future peering with nothing else. Off by default and in every committed
+# environment: a VPC created because a flag defaulted on is a network nobody
+# decided needed to exist, and the root's wiring is a protected patch.
+#
+# Isolation is the absence of joins, as for the Data and Engineering VPCs: no
+# peering, no VPN tunnel, no Network Connectivity Center spoke and no custom
+# route is declared anywhere to or from it, and `qip-acceptance`'s `egress`
+# suite holds that for the resource kinds that could create one. The zone
+# still reaches the rest of the platform the one way it did, by publishing to
+# Pub/Sub over Google APIs, which is not a network path.
+
+resource "google_compute_network" "scout_vpc" {
+  count = var.scout_vpc_enabled ? 1 : 0
+
+  project = var.project_id
+  name    = "qip-${var.environment}-scout"
+
+  auto_create_subnetworks = false
+  routing_mode            = "REGIONAL"
+}
+
+resource "google_compute_firewall" "scout_vpc_deny_ingress" {
+  count = var.scout_vpc_enabled ? 1 : 0
+
+  project = var.project_id
+  name    = "qip-${var.environment}-scout-deny-ingress"
+  network = google_compute_network.scout_vpc[0].id
+
+  direction = "INGRESS"
+  priority  = 65534
+
+  deny {
+    protocol = "all"
+  }
+
+  source_ranges = ["0.0.0.0/0"]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+resource "google_dns_managed_zone" "scout_googleapis" {
+  count = var.scout_vpc_enabled ? 1 : 0
+
+  project     = var.project_id
+  name        = "qip-${var.environment}-scout-googleapis"
+  dns_name    = "googleapis.com."
+  description = "Sends every Google API to the restricted VIP in the scout VPC."
+  visibility  = "private"
+
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.scout_vpc[0].id
+    }
+  }
+
+  labels = var.labels
+}
+
+resource "google_dns_record_set" "scout_restricted_vip" {
+  count = var.scout_vpc_enabled ? 1 : 0
+
+  project      = var.project_id
+  managed_zone = google_dns_managed_zone.scout_googleapis[0].name
+  name         = "restricted.googleapis.com."
+  type         = "A"
+  ttl          = 300
+  rrdatas      = ["199.36.153.4", "199.36.153.5", "199.36.153.6", "199.36.153.7"]
+}
+
+resource "google_dns_record_set" "scout_googleapis_wildcard" {
+  count = var.scout_vpc_enabled ? 1 : 0
+
+  project      = var.project_id
+  managed_zone = google_dns_managed_zone.scout_googleapis[0].name
+  name         = "*.googleapis.com."
+  type         = "CNAME"
+  ttl          = 300
+  rrdatas      = ["restricted.googleapis.com."]
+}
+
+# The project baseline policy covers the scout VPC like every other platform
+# network, so the catch-all ingress deny does not depend on the VPC's own rule.
+resource "google_compute_network_firewall_policy_association" "baseline_scout" {
+  count = var.scout_vpc_enabled ? 1 : 0
+
+  project           = var.project_id
+  name              = "qip-${var.environment}-baseline-scout"
+  attachment_target = google_compute_network.scout_vpc[0].id
+  firewall_policy   = google_compute_network_firewall_policy.baseline.name
+}
