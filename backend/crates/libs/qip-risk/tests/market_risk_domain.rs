@@ -34,7 +34,15 @@
 //!   `gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides` at its
 //!   at-the-bound row;
 //! - `LimitSet::evaluate`'s `MaxBookGamma` arm reading `book.vega` fails
-//!   `greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does`.
+//!   `greeks_are_bounded_when_an_owner_states_a_bound_and_recorded_when_none_does`;
+//! - the `MaxBookVega` arm reading `book.gamma` with no division by equity
+//!   fails the same test;
+//! - `+ 0.05` on the bound in the position-weight, leverage and volatility
+//!   arms, and `* 1.05` in the axis-weight arm (factor and causal driver),
+//!   each fails `each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step`;
+//! - `assess`: `figure > bound + 0.05` fails
+//!   `gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides` at its
+//!   hair-under row.
 
 use qip_core::Decimal;
 use qip_risk::limits::{Convexity, LimitKind, LimitSet, RiskState};
@@ -137,6 +145,42 @@ fn causal_driver_exposure_is_bounded_by_the_shipped_limit() {
     );
 }
 
+/// Each shipped limit at its bound exactly, and one step past it. A rule that
+/// is loosened or tightened by a few percent (`bound + 0.05`, `bound * 1.05`)
+/// still refuses the far-side state and admits the near one, so only a pair
+/// straddling the bound by a hair can tell the shipped figure from a nearby one.
+#[test]
+fn each_shipped_limit_admits_its_bound_exactly_and_refuses_the_next_step() {
+    let mut at = equity_book();
+    at.volatility = 0.25;
+    let mut past = equity_book();
+    past.volatility = 0.2501;
+    bounded_both_sides("volatility", &at, &past);
+
+    bounded_both_sides(
+        "factor-concentration",
+        &axis_book(FACTOR_AXIS, "market", 1_200_000),
+        &axis_book(FACTOR_AXIS, "market", 1_200_100),
+    );
+    bounded_both_sides(
+        "causal-driver-concentration",
+        &axis_book(CAUSAL_DRIVER_AXIS, "funding-stress", 500_000),
+        &axis_book(CAUSAL_DRIVER_AXIS, "funding-stress", 500_100),
+    );
+
+    let mut at = equity_book();
+    at.gross_exposure = Decimal::from_int(1_500_000);
+    let mut past = equity_book();
+    past.gross_exposure = Decimal::from_int(1_500_100);
+    bounded_both_sides("leverage", &at, &past);
+
+    let mut at = equity_book();
+    at.position_notionals = BTreeMap::from([("AAPL".to_string(), Decimal::from_int(100_000))]);
+    let mut past = equity_book();
+    past.position_notionals = BTreeMap::from([("AAPL".to_string(), Decimal::from_int(100_100))]);
+    bounded_both_sides("position-weight", &at, &past);
+}
+
 #[test]
 fn gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides() {
     let worlds = [GapWorld {
@@ -176,6 +220,18 @@ fn gap_and_basis_are_recorded_findings_with_a_bound_on_both_sides() {
             verdict(Some(figure * 0.99)),
             Verdict::Breach,
             "{exposure:?}"
+        );
+        // A hair either side of the figure: a bound shifted by a few percent
+        // still passes the 0.99 and 1.01 rows above, and these two do not.
+        assert_eq!(
+            verdict(Some(figure - 1e-6 * figure)),
+            Verdict::Breach,
+            "{exposure:?} a hair under the figure"
+        );
+        assert_eq!(
+            verdict(Some(figure + 1e-9)),
+            Verdict::Within,
+            "{exposure:?} a hair over the figure"
         );
         assert_eq!(
             verdict(None),
