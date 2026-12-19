@@ -2944,3 +2944,20 @@ reviewer refused.
     is unchecked at start-up.
 
   Review: none needed. Rows: R12-RISK-4103.
+
+- **33.407** A promotion run attaches no provenance and no SBOM. The
+  attach step runs only when `TARGET_ENVIRONMENT` equals
+  `BUILD_ENVIRONMENT`. A promotion pushes no bytes, and the target's CI
+  account holds no rights in the build project. The occurrences on the
+  build run's digest are the record for every environment that digest
+  later reaches.
+
+  Review: none needed. Rows: R12-CICD-10088.
+
+- **33.408** The SBOM file is kept as the build run's GitHub artifact
+  for 90 days. Its sha256 is recorded in the SBOM occurrence on the
+  digest, and that occurrence is the durable record. Keeping the file
+  itself longer would need a build-project bucket with its own IAM, and
+  that is a separate decision. No row needs it now.
+
+  Review: none needed. Rows: R12-CICD-10088.

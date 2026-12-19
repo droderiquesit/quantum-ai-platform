@@ -4382,6 +4382,39 @@
     "rows": 4,
     "complete": 1
    }
+  },
+  {
+   "round": 92,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "a2ffba4c6"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-9101",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-CICD-10088",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-CICD-10117",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }
