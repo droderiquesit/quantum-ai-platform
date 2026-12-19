@@ -2929,3 +2929,18 @@ reviewer refused.
   reading).
 
   Review: none needed. Rows: R12-RISK-4103.
+
+- **33.406** The overclaiming and externality checks get production
+  inputs on the ambient door. They do not stay operator-supplied only.
+  Reader round 83 found both pass as "unchecked" on every committed
+  configuration. A control with no input cannot fire, which is the
+  `MaxExpectedShortfall` failure the risk rules name.
+  - Overclaiming reads the recorded confidence of the opportunity the
+    draft cites. That is the operator record of 33.405, never the
+    requester's figure.
+  - Externality reads its findings from a committed manifest that
+    `IntakeConfig` loads.
+  - With either input absent, the composition root logs that the check
+    is unchecked at start-up.
+
+  Review: none needed. Rows: R12-RISK-4103.
