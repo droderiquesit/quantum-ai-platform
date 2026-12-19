@@ -124,8 +124,31 @@ fn committed_path() -> String {
 #[test]
 fn build_refuses_a_shipper_its_catalogue_does_not_cover_and_starts_one_it_does() {
     let path = committed_path();
-    // Premise: with no catalogue named the shipper starts as it always has.
-    assert!(build_with("desk-deep", None).expect("an unchecked shipper starts"));
+    // Decision 33.449: a fabric URL with no catalogue named is refused, naming
+    // the variable, whether it is unset or blank.
+    for unnamed in [None, Some(""), Some("   ")] {
+        let refusal = build_with("desk-deep", unnamed)
+            .expect_err("a shipper with a fabric URL and no catalogue started");
+        assert!(
+            refusal.message().contains("QIP_DESK_SHIP_CATALOGUE"),
+            "{}",
+            refusal.message()
+        );
+    }
+    // With no fabric URL nothing ships and no catalogue is needed.
+    let clock: std::sync::Arc<dyn qip_core::Clock> = std::sync::Arc::new(qip_core::SystemClock);
+    let (unshipped, _) = qip_desk_ship::build(
+        "qip-test",
+        "desk-deep",
+        qip_core::deployment::Deployment::Local,
+        &clock,
+        &|_: &str| None,
+    )
+    .expect("no fabric URL is not an error");
+    assert!(
+        !format!("{unshipped:?}").contains("Shipping"),
+        "a shipper with no fabric URL is shipping"
+    );
     // Covered: the committed catalogue grants reflex:desk-deep produce.
     assert!(build_with("desk-deep", Some(&path)).expect("a covered shipper starts"));
     // Not covered: a chain whose identity has no grant on the stream.

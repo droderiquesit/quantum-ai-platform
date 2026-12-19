@@ -96,9 +96,10 @@ pub const FABRIC_TOKEN_VARIABLE: &str = "QIP_FABRIC_TOKEN";
 /// The partition the desk's chain is produced to.
 pub const FABRIC_PARTITION_VARIABLE: &str = "QIP_FABRIC_PARTITION";
 /// The stream catalogue the broker serves, as a file the process can read
-/// (decision 33.438, R12-LEDGER-5018). Optional: unset, the shipper starts as
-/// it always has; set, it must be readable and valid, and the shipper does not
-/// start unless the desk's `reflex:<chain>` identity holds a produce grant on
+/// (decisions 33.438 and 33.449, R12-LEDGER-5018). Required wherever
+/// [`FABRIC_URL_VARIABLE`] is set: `build` refuses to start a shipper with a
+/// fabric URL and no catalogue, and with it set the file must be readable and
+/// valid, and the shipper does not start unless the desk's `reflex:<chain>` identity holds a produce grant on
 /// the stream it ships to ([`refuse_uncovered_stream`]). A shipper bound to a
 /// stream its grant does not cover is refused by the broker batch by batch
 /// while the link looks up, so the refusal belongs at start.
@@ -340,6 +341,17 @@ pub fn build(
     // Read before the link is built, so a catalogue that cannot be read stops
     // the start before a workload certificate is requested.
     let catalogue = read_catalogue(lookup)?;
+    // Decision 33.449: fail closed. A shipper pointed at a fabric with no
+    // catalogue to check its grant against is a shipper nobody can say is
+    // covered, and the broker's refusal would arrive batch by batch at the
+    // first fill. With no fabric URL nothing ships and nothing needs checking.
+    if catalogue.is_none() {
+        return Err(Error::invalid(format!(
+            "configuration: {FABRIC_URL_VARIABLE} is set and {CATALOGUE_VARIABLE} is not; the desk \
+             shipper does not start without the stream catalogue to check its produce grant \
+             against. Mount the catalogue and name its path in {CATALOGUE_VARIABLE}"
+        )));
+    }
     let source = qip_transport::tls::link_source(deployment, lookup)
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
     let mut issued = None;
