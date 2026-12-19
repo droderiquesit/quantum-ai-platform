@@ -1,0 +1,36 @@
+{
+  "lane": "O92",
+  "branch": "w1204-o92",
+  "rows": [
+    {
+      "id": "R12-RISK-4103",
+      "claim": "STILL-PARTIAL",
+      "reason": "Three test sets added in qip-agency. The gate-level release test, the check_externality_computed cell tests and the directly-pushed-clearance tests are in and mutation-verified. The requested door-level test (admit a draft whose disclosures carry an externality entry, assert Drafted) cannot be written: AmbientIntake builds its own CommunicationDraft with only the internal_draft disclosure, so no caller can supply an externality disclosure, and a computed finding naming the signal's subject is withheld at the door with no release path. The release property is proven at ConductGate instead and the door test pins the withheld behaviour. If the door is meant to release disclosed findings, it needs a code change (door-authored externality disclosure or a caller-supplied one), which was out of this builder's test-only scope.",
+      "code": [
+        "backend/crates/services/qip-agency/tests/ambient_intake.rs",
+        "backend/crates/services/qip-agency/tests/conduct_brain.rs"
+      ],
+      "tests": [
+        "ambient_intake::a_computed_finding_for_the_signals_subject_withholds_because_the_doors_own_draft_discloses_no_externality: a producer finding for the signal subject is withheld naming the externality disclosure; a finding for another subject drafts",
+        "ambient_intake::a_directly_pushed_clearance_is_refused_by_both_constructors_naming_the_first_subject: one or two hand-pushed clearances are refused by open and open_with_externality, naming the first subject",
+        "conduct_brain::the_externality_check_reads_an_absent_producer_restrictively_only_when_one_is_required: the four (required, source) cells of check_externality_computed",
+        "conduct_brain::a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it: gate refuses on externality alone without the disclosure and releases with it"
+      ],
+      "mutations": [
+        "conduct_brain.rs `let disclosed = draft` -> `false && draft`: conduct_brain::a_computed_externality_finding_is_released_by_the_gate... failed at the release assert_eq/can_release (reason: carries no 'externality' disclosure with text)",
+        "conduct_brain.rs `if required && source.is_none()` -> `if source.is_none()`: the_externality_check_reads... failed: 'not required and no source is the legacy unchecked pass: ... passed: false'",
+        "conduct_brain.rs drop `findings.extend(source.findings(draft))`: ambient_intake::a_computed_finding_for_the_signals... failed: 'expected the draft to be withheld, got Drafted'",
+        "ambient_intake.rs validate skips clearance check when len()>1: a_directly_pushed_clearance... failed: 'called Result::unwrap_err() on an Ok value' for the two-entry config"
+      ],
+      "commands": [
+        "cargo test -p qip-agency --no-fail-fast: test result: ok. 35 passed; ok. 67 passed; ok. 24 passed; ok. 15 passed; ok. 26 passed; ok. 7 passed; ok. 5 passed; ok. 0 passed (doc); 0 failed everywhere",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-agency --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "The door cannot release a computed finding even with disclosure, since the door authors its own draft with no externality disclosure. Decide whether that is intended; if not, a src change is needed.",
+      "waits_on": "a decision on door-side externality disclosure",
+      "release_step_acts": []
+    }
+  ]
+}
