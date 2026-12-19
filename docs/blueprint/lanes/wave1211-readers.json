@@ -11703,6 +11703,164 @@
      ]
     }
    ]
+  },
+  "callers:B135-r103": {
+   "tree": "4becd3df3",
+   "note": "Lane B83 and B135's rounds 136, 139 and 141 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/variables.tf:267-269: precondition needs length(addresses)>0, peak>0, and peak*2 <= journal_mibps*1048576*length(addresses); the per-broker division of 33.471.",
+      "variables.tf:149-150, 165-171: empty list refused, more than 3 refused, more than 1 needs managed_log.",
+      "infrastructure/terraform/fabric.tf:218 and :288-290: the root feeds the broker the sum of peak_bytes_per_second from infrastructure/event-fabric/streams.local.json. The sum is 1,638,400 B/s; the default journal is 140 MiB (fabric.tf:175, root variables.tf:1831), so the committed catalogue is admitted at one broker.",
+      "modules/event-fabric-broker/tests/machine.tftest.hcl:615-668: admit at 73400320, refuse at 73400321 (the boundary pins the factor 2), refuse zero, one_broker_cannot_carry_a_peak_three_brokers_share (refuse), the_same_peak_over_three_brokers_is_admitted (asserts 3 machines), empty addresses refused.",
+      "The mutations in the spec (delete the empty-list validation, drop the broker-count factor) fail their runs as the spec states. The adjacent mutations also have a test: the 50% factor, the zero peak and the boundary.",
+      "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs:120-141: pins the formula text, the root wiring, and the headroom_holds cases for 1, 3 and 0 brokers.",
+      "33.138 per-stream partitions: qip-fabricd/src/lib.rs:725 and :903-908 call Service::apply_catalogue with config.partitions as the default. The lane record wave1204-B135.json:778 says the per-stream count path is proved on the committed catalogue. fabric.tf:284-286 gives the ledger the P1 stream's count.",
+      "Release patches exist under docs/blueprint/lanes/. `git apply --check` of wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch passes on the tree. wave1204-B28-R12-FABRIC-8076-quorum-protected.patch fails alone at dev/terraform.tfvars:171. That is expected: wave1210-release-step.md:109 orders it after the node-enable, EXEC-5075 and B23 patches, and I did not run the chain."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the dev tfvars patch chain that declares event_fabric_broker (33.14/33.132/33.141, with the 3-broker quorum patch of 33.121). OWNER-FILLS managed_log.spanner_database is filled by the owner.",
+      "Dispatch infra.yml plan for dev (33.149) and read the plan with the 1.6 MB/s catalogue peak against the declared brokers.",
+      "Terraform apply for dev, then the post-deploy check scripts/post-deploy/fabric-quorum.sh."
+     ],
+     "note": "The tree has no recorded Terraform run; traceability-matrix.md:182 still says PARTIAL and wave1210-release-step.md:2382 says Terraform was not run. The matrix row and the lane record need a bookkeeping update with the orchestrator's 54 passed, 0 failed result. That is a doc update, not a build gap. I ran no Terraform; the 54/0 figure is the orchestrator's.",
+     "tests_to_run": [
+      "cd infrastructure/terraform/modules/event-fabric-broker && terraform init -backend=false && terraform test",
+      "cargo test -p qip-acceptance --test fabric_partitions"
+     ]
+    }
+   ]
+  },
+  "callers:B83-r103": {
+   "tree": "4becd3df3",
+   "note": "Lane B83 and B135's rounds 136, 139 and 141 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-GOV-6127",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/libs/qip-contracts/src/action.rs:773-782 check_justification refuses profit/price-only justification",
+      "backend/crates/edge/qip-edge/src/cell.rs:8442,8462-8493 Cell::send grounds resolution; cycle signal accepted as anchor; cell.rs:10589,10616 raise_cycle_signal called on the production cycle path",
+      "cell.rs:531,7911-7925 ReplacementAdmitted minted only by Cell::admit_replacement",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:29106,35932-35970 submit_reasoned + ThesisAnchor; tests/act_door.rs exists",
+      "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch: git apply --check clean on this tree; only caller of place_resting in apps is src/reprice.rs (patch updates it), gateway.rs test updated in patch",
+      "acceptance scans order_route_risk_gate.rs:628 and order_placement_paths.rs:988 key on the substring cell.admit_replacement(, which the patched call keeps",
+      "B21 proposed patch no longer applies (already in cell.rs), correctly superseded; wave1210-release-step.md:1768-1782 lists the B83 patch",
+      "B83.json round_2026_12_19i: only remaining is apply the apps patch"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch (protected apps/qip-edge-node change)"
+     ],
+     "note": "Round-10 build is in tree and reached by shipped callers; only the protected apps patch remains."
+    },
+    {
+     "id": "R12-RES-7113",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/apps/qip-edge-node/src/scheduler.rs:777-815 apply_mesh: frozen on PressureState::Exhausted holds capital/policy, applies halts at once, releases when not exhausted",
+      "scheduler.rs:851 apply_pressure feeds spool+memory pressure to cell.apply_journal_pressure every turn; main.rs:1230-1523 builds the real spool gauge, writer, drain and hands it to the loop; scheduler.rs:342 refuses a cell without the journal wire",
+      "qip-edge/tests/journal_pressure.rs:312 journal_pressure_narrows_sizing_before_it_halts_new_exposure matches the verification check text; :375 exhausted halts new exposure",
+      "qip-edge-node/tests/decision_loop.rs:2246 a_policy_held_while_the_spool_read_exhausted_is_applied_once_the_spool_reads_healthy_again and :2334 a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once exist with documented mutations; B83.json records if !frozen -> if frozen failing both",
+      "arrival-order test correctly not required: inbox re-serves every unacknowledged frame (B83.json round note, decision 33.477); requirement text asks only for reflex continuing, control stopping, bounded local queue, narrowing before halt"
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Met in tree today. Minor unguarded adjacency: the held-control room bound (MAX_INBOUND_CAPACITY minus held_control().len(), scheduler.rs:792) has no test, but it is an in-memory cap not asked for by the requirement text."
+    }
+   ]
+  },
+  "tests:B135-r103": {
+   "tree": "4becd3df3",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/variables.tf:267-269: headroom is peak*2 <= throughput*1048576*N, with N the full declared broker count. It is not N-1, so it does not prove survival of a zone loss.",
+      "variables.tf:260-261 comment claims survivors stay under capacity after zone loss during maintenance. The formula does not enforce that: three brokers at 50% each carry 75% each after one is lost, and 100% if a second is under maintenance. No test covers it.",
+      "machine.tftest.hcl:615-696 holds the per-broker runs: boundary 73400320 admitted, 73400321 refused, zero peak refused, 1 vs 3 brokers (100000000), empty list refused. These are adequate for the divide-by-count property. Each run sets its own premise by the good/bad pair. Recorded mutations (drop the count factor; delete the empty-list validation) are in the dispatch note only. None is in a lane file or doc comment.",
+      "event_fabric_scaling.rs:1677-1690 is a GAP PIN. It says nothing carries a headroom figure for zone loss and that whether two brokers carry the peak is a number nobody computed. It only pins spread and the 3-address ceiling. The pin predates 33.471 but still states the zone-loss half is open.",
+      "The test that chaos-checks the module string, fabric_partitions.rs::the_broker_module_refuses_an_under_provisioned_plan_and_the_root_feeds_it_the_catalogue_sum, matches one exact-text condition line. A reformatted or aliased condition evades it. fabric_partitions.rs:72 headroom_holds is a Rust re-implementation, so it tests itself and not the module.",
+      "R12-G2.json:4270 earlier reader build work (per-stream partition counts, fabricd takes one global count) is still recorded as not built. The requirement text is 'partitions increase by domain'. variable partitions (variables.tf:287) is a single global number.",
+      "Mutation gap: changing the *2 factor to *1 is caught by the 73400321 run. Changing N to N-1, or removing a zone-loss term, has no run because none exists. Mutating the root local fabric_sustained_peak_bytes_per_second (sum vs max) is held only by a string-contains check."
+     ],
+     "build_work": [
+      "Add a zone-loss term to the sustained_peak_bytes_per_second validation in variables.tf. Use (length(var.broker_internal_addresses) - 1) when N>1, or declare in an ADR/owner decision that 33.137's 50% single-broker figure is the whole requirement and the zone-loss clause is waived.",
+      "If zone loss stays in scope, add machine.tftest.hcl runs: three_brokers_with_one_lost_still_hold_the_peak_admitted, and a refusal at a peak that fits N but not N-1 (for example 100000000 B/s over 3 brokers at 140 MiB/s: 3-1 brokers is 50000000 each, refused only under the N-1 rule). Mutation-verify by changing N-1 back to N.",
+      "Retarget fabric_partitions.rs::the_broker_module_refuses_an_under_provisioned_plan_and_the_root_feeds_it_the_catalogue_sum to parse the condition structurally, or drop the exact-string pin and rely on the tftest. Remove headroom_holds as a stand-in or make it read BROKER_VARIABLES.",
+      "Record the mutation evidence (drop N, delete empty-list validation) in docs/blueprint/lanes/wave1204-B135.json or a doc comment above the runs in machine.tftest.hcl, naming the run that failed.",
+      "Per-stream partition counts: needs a qip-fabricd change (33.333). Add the case with a non-P1 stream declaring a different count to fabric_partitions.rs and qip-streaming/tests/event_fabric_partitions.rs, mutation-verified."
+     ],
+     "tests_to_run": [
+      "cd infrastructure/terraform/modules/event-fabric-broker && terraform init -backend=false && terraform test -filter=tests/machine.tftest.hcl",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-acceptance --test event_fabric_scaling fabric_101",
+      "terraform fmt -check -recursive infrastructure/terraform/modules/event-fabric-broker"
+     ],
+     "release_step_acts": [],
+     "note": "The per-broker division and zero-broker refusal are tested well. The row requires zone-loss headroom, and the formula divides by N, not N-1. The repo's own gap pin says it is unmodelled. The row is not ready to release. Tests would pass while zone loss still overloads survivors."
+    }
+   ]
+  },
+  "tests:B83-r103": {
+   "tree": "4becd3df3",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GOV-6127",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/libs/qip-contracts/tests/action.rs:169 a_justification_of_only_profit_or_price_impact_is_refused asserts evidence premise first, then profit-only, impact-only, both, empty, blank evidence refused",
+      "backend/crates/libs/qip-contracts/tests/action.rs:396 a_justification_exists_only_for_an_evidence_ground_built_or_decoded covers both Justification::of and serde decode; doc comment names the skip-check mutation",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:36381 a_thesis_with_no_supporting_evidence_is_refused_and_one_with_support_is_admitted asserts non-empty premise (len 2), Denied class, supported admitted",
+      "docs/blueprint/assessment/R12-M6.json:3116 notes: mutations fired (grounds from every item; check skipped in justify_thesis; Justification::of skips check; 12 send-seam mutations); wave1204-B83.json round_2026_12_19h/19i: signal dropped (64 fail), cycle signals not resolved (66 fail), stage calls submit_order/submit_released and anchor field pub each fail act_door tests",
+      "backend/crates/runtime/qip-kernel/tests/act_door.rs (two tests named in 19i) plus order_placement_paths.rs row for submit_reasoned",
+      "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch: git apply --check clean on this tree; its gateway.rs hunk drives place_resting with ReplacementAdmitted from a real cell after a premise assert (.expect premise: strategy fired); qip-edge cell.rs:15358 crossing_tests cover admit_replacement refusal on profit-only grounds",
+      "wave1210-release-step.md:1768 lists the patch; no post-deploy check claimed"
+     ],
+     "build_work": [],
+     "note": "Residual weakness, not blocking: the stage_reason arm 'approved but not justified' (platform.rs:21462) has no stage-level test (retriage-2026-10-18b.json:145 test name absent), but Hypothesis::validate already refuses unsupported hypotheses and thesis_from takes a Justification by value, so the arm is defence in depth and structural. The apps patch's gateway test is compile-level for the new argument (mutation recorded as E0061), which is the intended guarantee. Orchestrator must run the tests with the patch applied.",
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch (apply --check passes)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-contracts --test action",
+      "cargo test -p qip-kernel --lib a_thesis_with_no_supporting; cargo test -p qip-kernel --test act_door",
+      "cargo test -p qip-edge --lib crossing_tests; cargo test -p qip-edge --test arbitrage",
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch && cargo test -p qip-edge-node --test gateway"
+     ]
+    },
+    {
+     "id": "R12-RES-7113",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-edge-node/tests/decision_loop.rs:2082 (policy held while fenced), :2246 (held policy applied once spool reads healthy; asserts premise seq 1, held>0, then seq 2 and held 0; doc comment names if !frozen mutation), :2333 (centre halt applied under fence, with a policy beside it so the loop is holding; doc names apply_halts removal)",
+      "backend/crates/apps/qip-edge-node/tests/event_fabric_pressure.rs:65 spool pressure reads narrow before exhausted; :189 stale, :242 unwritable read exhausted",
+      "wave1204-B83.json: if !frozen to if frozen fails the release and fenced-held tests; owner decision 33.477 (owner-decisions-2026-12-10.md:4177) accepts no arrival-order test",
+      "scheduler.rs:765-815 apply_mesh: two behaviours beyond those tests are shipped and unasserted: the held_control bound (room = MAX_INBOUND_CAPACITY.saturating_sub(held.len()), line 793) and the counter control_refused(\"fabric_exhausted\") (line 802); grep of backend finds no test naming either (control_refused/MAX_INBOUND_CAPACITY only in src and mesh.rs bound validation)",
+      "traceability-matrix.md:1654 text claims 'bounded queue, nothing dropped' and the refused-counter, so those claims are unproven"
+     ],
+     "build_work": [
+      "In backend/crates/apps/qip-edge-node/tests/decision_loop.rs add held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted: freeze via spool.set_used_bytes(None), offer more than MAX_INBOUND_CAPACITY distinct policy frames across polls, assert decisions.held_control() <= MAX_INBOUND_CAPACITY on every turn and, after spool.set_used_bytes(Some(0)), that the latest sequence is applied; mutation: drop the saturating_sub room in scheduler.rs apply_mesh and confirm the bound assertion fails.",
+      "In the same file add a test asserting qip_edge_event_fabric_control_refused_total{reason=\"fabric_exhausted\"} is nonzero in cell.metrics_registry().snapshot() after a frozen turn that held a policy and zero before; mutation: delete self.telemetry.control_refused(\"fabric_exhausted\") in apply_mesh.",
+      "Add a mutation line in the doc comment of each new test naming the mutation and that it fired; also mutate the frozen test premise so halts-before-hold ordering (apply_halts before push_back) is asserted, not just that the policy source gauge reads 1."
+     ],
+     "note": "The two named tests exist and are adequately mutation-verified for the freeze inversion and halt path, and 33.477's refusal of an arrival-order test is sound. The requirement text asks for a bounded queue and degradation first; narrowing-before-exhausted is covered at gauge level, but the node-side bound and the refusal counter shipped in this row have no test, so adjacent mutations survive. No release-step act applies; this is test build work.",
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-edge-node --test decision_loop a_policy_held_while_the_spool_read_exhausted",
+      "cargo test -p qip-edge-node --test decision_loop a_halt_the_centre_publishes_while_the_fabric_is_fenced",
+      "cargo test -p qip-edge-node --test decision_loop a_policy_the_centre_publishes_while_the_fabric_is_fenced",
+      "cargo test -p qip-edge-node --test event_fabric_pressure"
+     ]
+    }
+   ]
   }
  }
 }

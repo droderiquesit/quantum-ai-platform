@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 611,
-  "DEPLOY-READY": 51,
+  "BUILD": 610,
+  "DEPLOY-READY": 52,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -4901,7 +4901,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "lane B135",
+   "waits_on": "build lane (the reader_2026_12_19_r103 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -4924,6 +4924,19 @@
      "Add a headroom check for 33.137 (a single broker at or below 50% of the region's sustained peak). Put it in infrastructure/terraform/modules/event-fabric-broker (a variable plus a precondition) or in a qip-acceptance test that reads the catalogue's peak_bytes_per_second values against the broker count and machine shape. Then add a Terraform run (or an acceptance test) that rejects an under-provisioned plan and admits a good one. Mutation-verify it both ways: change 50 to 100, and drop the broker count from 3 to 1.",
      "Rewrite qip-acceptance fabric_partitions.rs::the_p1_stream_declares_the_one_partition_count so it pins only the P1 stream's count to broker and ledger, and drops the 'every stream equal' loop and its stale 'nothing renders' comment. Add a case in which one non-P1 stream declares a different count. Assert that Service::apply_catalogue opens it with that count (extend qip-streaming/tests/event_fabric_partitions.rs to the committed catalogue), and that the ledger value is still the P1 count. Mutate by making apply_catalogue ignore declaration.partitions and by changing the P1 local.",
      "Update the traceability-matrix row evidence and lane record R12-FABRIC-9182 with the per-stream count path, the headroom check and its mutations."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_19_r103": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "4becd3df3",
+    "build_work": [
+     "Add a zone-loss term to the sustained_peak_bytes_per_second validation in variables.tf. Use (length(var.broker_internal_addresses) - 1) when N>1, or declare in an ADR/owner decision that 33.137's 50% single-broker figure is the whole requirement and the zone-loss clause is waived.",
+     "If zone loss stays in scope, add machine.tftest.hcl runs: three_brokers_with_one_lost_still_hold_the_peak_admitted, and a refusal at a peak that fits N but not N-1 (for example 100000000 B/s over 3 brokers at 140 MiB/s: 3-1 brokers is 50000000 each, refused only under the N-1 rule). Mutation-verify by changing N-1 back to N.",
+     "Retarget fabric_partitions.rs::the_broker_module_refuses_an_under_provisioned_plan_and_the_root_feeds_it_the_catalogue_sum to parse the condition structurally, or drop the exact-string pin and rely on the tftest. Remove headroom_holds as a stand-in or make it read BROKER_VARIABLES.",
+     "Record the mutation evidence (drop N, delete empty-list validation) in docs/blueprint/lanes/wave1204-B135.json or a doc comment above the runs in machine.tftest.hcl, naming the run that failed.",
+     "Per-stream partition counts: needs a qip-fabricd change (33.333). Add the case with a non-P1 stream declaring a different count to fabric_partitions.rs and qip-streaming/tests/event_fabric_partitions.rs, mutation-verified."
     ],
     "release_step_acts": []
    }
@@ -6029,13 +6042,18 @@
   },
   {
    "id": "R12-GOV-6127",
-   "class": "BUILD",
-   "reason": "Built under decision 33.401. The desk now journals a SignalRaised entry (strategy = the desk's, kind arbitrage_cycle, object = the cycle id, conviction 0, expected edge = the cycle's net edge in bp) for each book-found cycle it admits, remembers its sequence in a bounded table (256, oldest out first), and each opening leg cites it as journal:signal_raised:{sequence}, the existing anchor form, so no anchor beyond the ruled one was invented (the decision writes it signal:{sequence}; the cell's own form is the one the send seam already resolves). B21's patch is applied: the grant: ground now corroborates and no longer anchors. Because the cell supplies the signal itself, the 56 downstream tests needed no fixture: of the 56 only two were about the mandate and both are re-driven (the lib test drives from a journaled-signal fixture and gained the 'a mandate alone is refused' property; the arbitrage test asserts each leg cites exactly one desk cycle signal and that it exists in the journal). No cycle coverage was deleted. A new type, ReplacementAdmitted, is returned only by Cell::admit_replacement; the apps patch makes SimulatedGateway::place_resting require it, so a requote that skipped the gate no longer compiles. NOT done: moving hypothesis resolution into Platform::submit_order. Tried in qip-kernel and reverted: 243 qip-kernel tests in 33 targets fail, because they submit hand-built orders whose hypotheses name no DECIDE thesis, and qip-api's operator order path (apps/qip-api/src/main.rs, submit_order) would be refused for every order the operator names a hypothesis on. That is a ruling, not a patch: see decisions_proposed. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "work": "Move hypothesis resolution into submit_order, or the ruled alternative (qip-kernel, B25); apply the two apps patches at release.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B83 and B135's rounds 136, 139 and 141, callers and tests lenses both upheld). Gates: both lenses read tree 4becd3df3; the GOV-6127 apps patch passes git apply --check there.",
+   "work": "git apply docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch (apply --check passes)",
    "size": "M",
-   "waits_on": "A ruling on the submit_order door, then B25.",
-   "reclassified": "2026-12-19, wave 1204 lane B83 (38e9a42)",
-   "class_before_decision_33": "OWNER"
+   "waits_on": "deployment: git apply docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch (apply --check passes)",
+   "reclassified": "2026-12-19, reader pass on lane B83 and B135's rounds 136, 139 and 141 (callers and tests lenses upheld)",
+   "class_before_decision_33": "OWNER",
+   "reader_2026_12_19_r103": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "4becd3df3"
+   }
   },
   {
    "id": "R12-GOV-9067",
@@ -9537,7 +9555,19 @@
    "class": "BUILD",
    "reason": "The freeze is on the default loop (scheduler.rs apply_mesh 'frozen', held_control). The owner reading R12-COVERAGE-7193 (owner-decisions-2026-11-29, wave1129 ADR_READING KEEP) settles the quorum question: a quorum loss is the outbox gauge reading exhausted. Two things have no test: held control released once pressure clears, and a mesh halt applied under a fence. decision_loop.rs holds only a_policy_the_centre_publishes_while_the_fabric_is_fenced_is_held_and_not_applied.",
    "work": "Add a drain to the qip-edge-node test rig. Then test that held control is applied in arrival order once the gauge leaves exhausted, and that a mesh halt applies at once under a fence. Mutation-verify each, then regrade RES-7113 and R12-COVERAGE-7193.",
-   "size": "M"
+   "size": "M",
+   "reader_2026_12_19_r103": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "4becd3df3",
+    "build_work": [
+     "In backend/crates/apps/qip-edge-node/tests/decision_loop.rs add held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted: freeze via spool.set_used_bytes(None), offer more than MAX_INBOUND_CAPACITY distinct policy frames across polls, assert decisions.held_control() <= MAX_INBOUND_CAPACITY on every turn and, after spool.set_used_bytes(Some(0)), that the latest sequence is applied; mutation: drop the saturating_sub room in scheduler.rs apply_mesh and confirm the bound assertion fails.",
+     "In the same file add a test asserting qip_edge_event_fabric_control_refused_total{reason=\"fabric_exhausted\"} is nonzero in cell.metrics_registry().snapshot() after a frozen turn that held a policy and zero before; mutation: delete self.telemetry.control_refused(\"fabric_exhausted\") in apply_mesh.",
+     "Add a mutation line in the doc comment of each new test naming the mutation and that it fired; also mutate the frozen test premise so halts-before-hold ordering (apply_halts before push_back) is asserted, not just that the policy source gauge reads 1."
+    ],
+    "release_step_acts": []
+   },
+   "waits_on": "build lane (the reader_2026_12_19_r103 build_work), then reader lane; then deployment (ready to release)"
   },
   {
    "id": "R12-RES-7114",
