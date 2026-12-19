@@ -162,7 +162,30 @@ resource "google_artifact_registry_repository" "rust_packages" {
   # repository created before its agent can use the key is refused.
   kms_key_name = google_kms_crypto_key.registry.id
 
-  cleanup_policy_dry_run = true
+  # Active (decision 33.484): keep every version a deployed release names, and
+  # delete the rest once they are `cleanup_after_days` old. The keep policy
+  # outranks the delete policy for a version both match, so listing a version
+  # is what saves it; with nothing listed there is no keep policy at all.
+  cleanup_policy_dry_run = !var.cleanup_policies_active
+
+  dynamic "cleanup_policies" {
+    for_each = length(var.released_versions) > 0 ? [1] : []
+    content {
+      id     = "keep-released"
+      action = "KEEP"
+      condition {
+        version_name_prefixes = var.released_versions
+      }
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-unreleased"
+    action = "DELETE"
+    condition {
+      older_than = "${var.cleanup_after_days * 86400}s"
+    }
+  }
 
   labels = var.labels
 
@@ -213,7 +236,33 @@ resource "google_artifact_registry_repository" "deployment_bundles" {
   # The same key as the Rust packages, behind the same grant.
   kms_key_name = google_kms_crypto_key.registry.id
 
-  cleanup_policy_dry_run = true
+  # Active (decision 33.484): keep every version a deployed release names, and
+  # delete the rest once they are `cleanup_after_days` old. The keep policy
+  # outranks the delete policy for a version both match, so listing a version
+  # is what saves it; with nothing listed there is no keep policy at all.
+  cleanup_policy_dry_run = !var.cleanup_policies_active
+
+  dynamic "cleanup_policies" {
+    for_each = length(var.released_versions) > 0 ? [1] : []
+    content {
+      id     = "keep-released"
+      action = "KEEP"
+      condition {
+        version_name_prefixes = var.released_versions
+      }
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-unreleased"
+    action = "DELETE"
+    condition {
+      older_than = "${var.cleanup_after_days * 86400}s"
+      # A signed model pack lives in this repository under its own package
+      # (R12-MODEL-10084) and is never deleted by age; only the bundles are.
+      package_name_prefixes = ["deployment-bundle"]
+    }
+  }
 
   labels = var.labels
 

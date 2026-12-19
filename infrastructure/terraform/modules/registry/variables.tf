@@ -143,3 +143,49 @@ variable "pack_publisher_service_account" {
     error_message = "The pack publisher is a service-account email, or null."
   }
 }
+
+variable "cleanup_policies_active" {
+  description = <<-EOT
+    Whether the crate and deployment-bundle repositories' cleanup policies
+    delete (R12-CICD-9107, decision 33.484). True by default: a published
+    version is named for the sha256 of its bytes, so a version nobody
+    deployed is not a thing anybody needs after `cleanup_after_days`, and a
+    repository that only grows is a cost with no bound. The container images'
+    repository stays in dry-run; it is not this record's.
+  EOT
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "cleanup_after_days" {
+  description = "How many days a version nobody deployed is kept before the cleanup policy deletes it. 90 by decision 33.484; no shorter than 30."
+  type        = number
+  default     = 90
+  nullable    = false
+
+  validation {
+    condition     = var.cleanup_after_days >= 30 && var.cleanup_after_days <= 3650 && floor(var.cleanup_after_days) == var.cleanup_after_days
+    error_message = "cleanup_after_days is a whole number of days from 30 to 3650."
+  }
+}
+
+variable "released_versions" {
+  description = <<-EOT
+    Versions a deployed release names (`sha256-<64 hex>`, as
+    `scripts/publish-to-registry.sh` names them), which the cleanup policies
+    keep for ever. The policy deletes only what is older than
+    `cleanup_after_days` and is not on this list, so a version a release depends
+    on is listed here before it is that old, and a version left off the list is
+    gone at that age. Keeping is a decision a person records in tfvars, never
+    something the pipeline infers.
+  EOT
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for version in var.released_versions : can(regex("^sha256-[0-9a-f]{64}$", version))])
+    error_message = "A released version is named sha256-<64 lowercase hex>, exactly as the publish script names it; a prefix or a tag would keep more than the release named, or nothing."
+  }
+}

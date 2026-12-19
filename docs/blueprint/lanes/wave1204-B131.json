@@ -1291,12 +1291,17 @@
    "remaining": "The first publish run (deploy.yml on dev) is a deploy act; billing was off when this was written. Not verified: cargo package in the deploy job (the runner installs the pinned toolchain through rustup on first use), the generic repository's accepted version-name characters (sha256-<hex> assumed), gcloud artifacts generic download flags. A retention rule for the dry-run cleanup policies is not ruled.",
    "waits_on": "the release step and a dev deploy",
    "release_step_acts": [
-    "apply cicd-9107-protected.patch (last line of the workflow sequence); then deploy.yml on dev and read both repositories back"
+    "apply cicd-9107-protected.patch (last line of the workflow sequence); then deploy.yml on dev and read both repositories back",
+    "apply wave1204-B131-R12-CICD-9107-retention-protected.patch before the first publish; list the versions a release depends on in registry_released_versions before they are 90 days old (release step 16)"
    ],
    "post_deploy_check": "gcloud artifacts versions list on qip-deployments-dev and qip-rust-dev shows sha256-<hex> versions whose hex equals sha256sum of the published files",
    "decisions_proposed": [
     "Dev-dependency cycle fix: four edges in three manifests carry a path and no version. Alternative is to strip dev-dependencies from a scratch copy before packaging; rejected because it publishes crates that differ from the source of record."
-   ]
+   ],
+   "round9_followup": {
+    "retention_33_484": "modules/registry: active cleanup on the crate and bundle repositories, KEEP for released_versions, DELETE unlisted at 90 days, bundle delete scoped to the deployment-bundle package; module tftest 26 passed (8 new runs, 7 mutations failed and were restored); root pass-through and keep-list variable in a protected patch with registry_retention (3 mutations failed and were restored); root terraform test 189 passed with the patch; bound in the deploy brief: about $0.31 a month on what is deleted at 30 deploys, the kept set grows by about 1.2 GB a month if every deploy is listed",
+    "old_assertions": "repositories.tftest.hcl asserted dry-run for the two repositories; it now asserts active, by the ruling, and still asserts the images repository stays in dry-run"
+   }
   },
   {
    "id": "R12-CICD-9115",

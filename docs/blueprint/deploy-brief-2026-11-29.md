@@ -283,6 +283,26 @@ on time. There is no crates.io remote: Artifact Registry has no Cargo remote
 (ruling 33.466), so crates are fetched from crates.io's two hosts through the
 egress rule and cost nothing here.
 
+## Crate and bundle retention (decision 33.484; added 2026-12-19, lane B131)
+
+`modules/registry`'s crate and deployment-bundle repositories carry an active
+cleanup policy: every version listed in `registry_released_versions` is kept for
+ever, and a version nobody listed is deleted once it is 90 days old. In the
+deployment-bundle repository the delete reaches only the `deployment-bundle`
+package, so a signed model pack is never aged out.
+
+**Bound on what is not kept: about $0.31 a month at 30 deploys a month.** Each
+deploy publishes about 40 MB of crates (71 files) and a bundle of a few
+kilobytes. At 90 days the unlisted versions never exceed three months of
+deploys, 90 x 40 MB = 3.6 GB, which at Artifact Registry's
+`$0.000136986 / 1 gibibyte hour` (about $0.10 a GiB-month, first 0.5 GiB-month
+free; https://cloud.google.com/artifact-registry/pricing, read 2026-12-19) is
+(3.6 - 0.5) x $0.10 = $0.31. **What is kept grows**: listing every deploy adds
+40 MB each, 1.2 GB a month at 30 deploys, so the kept set costs about $0.12 more
+each month than the month before it, and it is as large as the list a person
+writes. The bound holds only for the part the policy deletes. The container
+images' repository is not covered and stays in dry-run.
+
 ## What would make these figures wrong
 
 - The node, broker and control-plane pod costs are estimates. Prices in

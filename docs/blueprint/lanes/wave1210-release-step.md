@@ -2014,6 +2014,20 @@ fails if one is missing here.
     and compare the version names with `sha256sum` of the files in the run's
     artifacts. Storage is about 40 MB a commit, about $0.004 a month for the
     crates; the cost and its source are in the step's comment.
+16. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9107-retention-protected.patch`
+    (R12-CICD-9107, decision 33.484): the root's `registry_released_versions`
+    (a list of `sha256-<64 hex>` names, empty by default, validated) passed to
+    `modules/registry`, whose crate and deployment-bundle repositories now have
+    an active cleanup policy in the tree: keep the listed versions, delete the
+    rest at 90 days (the bundle repository's delete reaches only the
+    `deployment-bundle` package). The module change and its tftest are already
+    in the tree and active by default; the patch is what lets a person list a
+    version. After a deploy publishes, read the versions with
+    `gcloud artifacts versions list --repository=qip-deployments-<env> --package=deployment-bundle --location=<region>`,
+    and add the names the release depends on to the environment's tfvars
+    (`registry_released_versions`) well before they are 90 days old; a version
+    left off the list is gone at that age. Apply it before the first publish.
+    The bound is the deploy brief's "Crate and bundle retention" section.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
