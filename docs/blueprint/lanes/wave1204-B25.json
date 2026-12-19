@@ -501,6 +501,17 @@
         "cargo test --workspace --no-fail-fast on the merged tree before the repairs: 12666 passed 5 failed (event_fabric_harness: my own future-dated mtime; order_placement_paths: stale row after B83's door; qip-api bin main.rs: needs patch 8; tick_desk: unseeded; breadth overfill test: made impossible by slice 2)",
         "after repairs: cargo test -p qip-kernel --no-fail-fast 1539 passed 0 failed; tick_desk, event_fabric_harness, order_placement_paths, terraform_contract, grant_distribution_posture pass"
       ]
+    },
+    "additions_r102": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY",
+        "evidence": "scanner now flags every call to anything named observe* under qip-api/src at any depth and on any receiver (alias, lock chain, UFCS, nested module, sub/mod.rs), with an explicit file/function/method allow-list (7 reviewed rows, each re-checked as still matched) and the feed route's feed.sense( required BEFORE the call in the same function. Mutations, each restored (cmp), each failing the named test: receiver-word restored (self-test + real test), fixed method list instead of prefix (both), :: calls skipped (both), feed guard seeing the whole function (self-test), non-recursive walk (the_scan_walks_every_directory...), deepbrain end marker -> text.len() (a_price_input_planted_in_a_locals_after_the_catalogue_is_found)."
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against 33.441",
+        "evidence": "assignment_of matches a name given as the value of a name: key (- name: X, name: X, \"name\": \"X\") and export X=, keeps the longer-identifier and comment exclusions; self-test cases and harmless name: QIP_API_TAPE_PATH_FALLBACK added. Mutation: the name: branch removed fails the_scan_recognises_every_way...; the deepbrain end marker as text.len() fails a_price_input_planted_in_a_locals_after_the_catalogue_is_found."
+      },
+      "patch_chain": "release_step_patches.rs the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_they_add applies patches 1 to 8 in order through the Scratch chain and reads api_boundary after it. Mutations: dropping patch 7 fails (reviews missing); the fixture before the reviews fails (order); swapping 7 with 6 survives and is stated: 6 adds nothing the boundary reviews."
     }
   }
 }

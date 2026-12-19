@@ -10537,3 +10537,113 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
         );
     }
 }
+
+// --- Lane B25's qip-api patches (R12-LEDGER-5010, R12-GOV-6125, R12-RISK-4116,
+// --- R12-CAPITAL-9047, R12-EXEC-1067, R12-RISK-4096): the order they apply in
+// --- and what the guard suite says after them.
+
+/// The patches in the order the release step applies them. The api_boundary
+/// reviews come after the patches that add what they review (1 to 5; the books
+/// producer, 6, adds nothing the boundary reviews), and the quote-gate fixture
+/// last, because it edits a test in the same `main.rs` the earlier patches add
+/// to.
+const B25_API_CHAIN: [&str; 8] = [
+    "docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch",
+];
+
+/// The eight chain, in order, and what each later one rests on. The
+/// api_boundary reviews name every route, mutator and `&mut Platform` handoff
+/// the earlier patches add, and the quote-gate fixture is the call the gate
+/// needs in the one test the catalogue admits an order in. A chain that
+/// applied and left api_boundary red, which this chain did until patch 7
+/// existed, is not a chain.
+///
+/// Mutations: drop patch 7 (the reviews the chain's own code needs are
+/// missing) and put the fixture patch before the reviews (the order assertion)
+/// each fail it; swapping 7 with 6 does not, because 6 adds nothing reviewed.
+#[test]
+fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_they_add() {
+    let release = Scratch::applying(&B25_API_CHAIN);
+    let boundary = release.read("backend/crates/tests/qip-acceptance/tests/api_boundary.rs");
+    let routes = release.read("backend/crates/apps/qip-api/src/routes.rs");
+    let main = release.read("backend/crates/apps/qip-api/src/main.rs");
+    // What the earlier patches add, read from the patched sources themselves...
+    for (source, name, what) in [
+        (&routes, "fund_user_as", "the funding mutator"),
+        (
+            &routes,
+            "record_operator_nonce_spent",
+            "the spent-nonce mutator",
+        ),
+        (&main, "declare_treasury", "the treasury mutator"),
+        (
+            &main,
+            "set_joint_tail_reserve_applied",
+            "the roots' reserve mutator",
+        ),
+        (
+            &main,
+            "fn apply_treasury_declaration(",
+            "the treasury start-up step",
+        ),
+        (&routes, "fn attest(", "the attested-presence check"),
+    ] {
+        assert!(
+            source.contains(name),
+            "premise: the chain no longer adds {what} ({name})"
+        );
+    }
+    // ...and each is reviewed in the guard suite the same chain leaves.
+    for reviewed in [
+        "\"/ledger/users/:user/funding\"",
+        "\"fund_user_as\"",
+        "\"record_operator_nonce_spent\"",
+        "\"declare_treasury\"",
+        "\"set_joint_tail_reserve_applied\"",
+        "\"apply_treasury_declaration\"",
+        "\"apply_treasury_declaration_from\"",
+        "\"attest\"",
+    ] {
+        assert!(
+            boundary.contains(reviewed),
+            "api_boundary after the chain does not review {reviewed}"
+        );
+    }
+    // The fixture patch is the last: it seeds the observed close the quote gate
+    // needs in the catalogued-universe test, in the file the earlier patches
+    // also edited.
+    assert!(
+        main.contains("platform.observe_close(first.object_id.as_str(), first.price, now);"),
+        "the chain's last patch did not seed the observed close"
+    );
+    // Order matters: the patches that add what api_boundary reviews come
+    // before the reviews, and the fixture is last.
+    let position = |needle: &str| {
+        B25_API_CHAIN
+            .iter()
+            .position(|patch| patch.contains(needle))
+            .expect("the patch is in the chain")
+    };
+    for earlier in [
+        "LEDGER-5010",
+        "GOV-6125-spent-nonce",
+        "RISK-4116-joint-tail",
+        "CAPITAL-9047",
+    ] {
+        assert!(
+            position(earlier) < position("api-boundary-reviews"),
+            "{earlier} must apply before the api_boundary reviews"
+        );
+    }
+    assert!(
+        position("api-boundary-reviews") < position("quote-gate-fixture"),
+        "the quote-gate fixture is the last patch of the chain"
+    );
+}
