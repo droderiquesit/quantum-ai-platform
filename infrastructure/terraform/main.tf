@@ -919,6 +919,11 @@ module "execution_node" {
   # until one names otherwise.
   default_pricing    = each.value.default_pricing
   strategy_plan_path = each.value.strategy_plan_path
+  # The plan's bytes, from a committed file the node's `strategy_plan_source`
+  # names (a path in this repository), written to `strategy_plan_path` at boot.
+  # `try` because the attribute arrives with a protected patch to variables.tf;
+  # until then it is absent and no file is written.
+  strategy_plan_content = try(each.value.strategy_plan_source, "") == "" ? "" : file("${path.module}/../../${each.value.strategy_plan_source}")
 
   # §31.1, per node for the same reason: which of a cell's venues are abroad is
   # a property of where that cell sits, not of the environment. Empty is every

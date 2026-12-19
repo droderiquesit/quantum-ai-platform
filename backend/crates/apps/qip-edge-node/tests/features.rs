@@ -16,7 +16,7 @@
 #![allow(clippy::panic_in_result_fn)]
 
 use qip_contracts::capital::CapitalEnvelope;
-use qip_contracts::policy::{PlanDigest, PolicyPayload, Slot};
+use qip_contracts::policy::{GrantManifest, PlanDigest, PolicyPayload, Slot};
 use qip_contracts::signal::StrategyId;
 use qip_contracts::venue::VenueId;
 use qip_core::error::Result;
@@ -219,6 +219,143 @@ fn a_strategy_reading_microprice_compiles_and_fires_in_the_assembled_node() -> R
          from: {:?}",
         signal.inputs
     );
+    Ok(())
+}
+
+/// [`grant`] bounded the way the centre's issuer bounds every grant
+/// (R12-CAPITAL-4088): exposure bounds and a drawdown stop, without which the
+/// cell refuses to size an order under it (`envelope_drawdown`).
+fn bounded_grant() -> Result<VerifiedEnvelope> {
+    let unsigned = CapitalEnvelope::new(
+        StrategyId::new(STRATEGY),
+        CELL,
+        dec!("1000000"),
+        dec!("100000"),
+        dec!("50000"),
+        vec![venue()],
+        t(0),
+        t(3600),
+        "alice@example.com",
+        "",
+    )?;
+    let capital = unsigned.gross_limit();
+    let unsigned = unsigned.with_exposure(qip_contracts::capital::ExposureBounds::bounded(
+        2_500,
+        dec!("1"),
+        capital,
+    )?)?;
+    let loss_limit = unsigned.loss_limit();
+    let unsigned = unsigned.with_drawdown(qip_contracts::DrawdownBounds::bounded(
+        loss_limit, None, None,
+    )?)?;
+    let signature = sign_payload(KEY, &unsigned.signing_payload());
+    VerifiedEnvelope::verify(unsigned.signed(signature), KEY, CELL, t(1))
+}
+
+/// [`policy`], also naming `grants`: what the centre ships once it has
+/// partitioned the region's grant, so the cell may size and send an order.
+fn policy_with_grants(
+    sequence: u64,
+    issued_at: Timestamp,
+    digest: &str,
+    strategies: u64,
+    grants: Vec<String>,
+) -> Result<VerifiedPolicy> {
+    let mut payload = PolicyPayload::unproduced(sequence, CELL, issued_at);
+    payload.compiled_plan = Slot::produced(
+        PlanDigest {
+            digest: digest.to_string(),
+            strategies,
+        },
+        issued_at,
+    );
+    payload.capital_grants = Slot::produced(
+        GrantManifest {
+            live_grants: grants,
+        },
+        issued_at,
+    );
+    VerifiedPolicy::verify(payload.signed(KEY)?, KEY, CELL, issued_at)
+}
+
+/// Decision 33.487 (R12-LEDGER-5014): the committed plan, read from disk, run
+/// through `run_pass` on the simulated feed under `marketable` pricing, ends
+/// in a fill the cell confirms. The ledger post-deploy check can only hold if a
+/// node with this plan and this pricing books one; a plan that fires and never
+/// fills (a resting order, nothing on the offer) leaves the check nothing to
+/// read, which is what reader r105 refuted.
+///
+/// Mutation: deploy with `PricingPolicy::RestAtMid`-style resting pricing, or
+/// seed no offer, and the fill assertions fail; alter the fixture's size to
+/// zero and no order is sent.
+#[test]
+fn the_committed_plan_under_marketable_pricing_fills_on_the_simulated_feed() -> Result<()> {
+    let bytes = fs::read(fixture_path())
+        .unwrap_or_else(|error| panic!("the committed fixture plan is unreadable: {error}"));
+    let plan = StrategyPlan::from_bytes(&bytes)?;
+    let spec = plan.strategies[0].clone();
+    let (mut node, mut gateway, mut feed) = node_with_feed(&spec.subject)?;
+    let digest = StrategyPlan::digest_of(&bytes);
+    let mut installer =
+        StrategyInstaller::new(Some(fixture_path()), Some(PricingPolicy::Marketable));
+    let envelope = bounded_grant()?;
+    let named = envelope.signature().to_string();
+    installer.offer(envelope)?;
+    node.cell.apply_policy(
+        policy_with_grants(1, t(10), &digest, plan.strategies.len() as u64, vec![named])?,
+        t(10),
+    )?;
+    let outcome = installer.install(&mut node.cell, t(10));
+    assert_eq!(
+        outcome.deployed,
+        vec![STRATEGY.to_string()],
+        "{}",
+        outcome.describe()
+    );
+
+    // Premise: with no book at all the plan raises nothing and nothing fills.
+    let mut stats = PassStats::default();
+    let PassOutcome::Ran { report: quiet, .. } = run_pass(
+        &mut node.cell,
+        &mut gateway,
+        &mut feed,
+        None,
+        &mut stats,
+        t(11),
+    )?
+    else {
+        panic!("a running node reported its pass as halted");
+    };
+    assert!(quiet.fills.is_empty() && quiet.orders.is_empty());
+    assert_eq!(stats.fills, 0);
+
+    gateway.seed_touch(&spec.subject, Side::Buy, dec!("99"), dec!("500"), t(12))?;
+    gateway.seed_touch(&spec.subject, Side::Sell, dec!("101"), dec!("400"), t(12))?;
+    let mut filled = 0usize;
+    let mut refusals = Vec::new();
+    for at in [13, 14, 15] {
+        let PassOutcome::Ran { report, .. } = run_pass(
+            &mut node.cell,
+            &mut gateway,
+            &mut feed,
+            None,
+            &mut stats,
+            t(at),
+        )?
+        else {
+            panic!("a running node reported its pass as halted");
+        };
+        filled += report.fills.len();
+        refusals.extend(report.refusals.iter().map(|r| format!("{r:?}")));
+        if filled > 0 {
+            break;
+        }
+    }
+    assert!(
+        filled >= 1,
+        "the committed plan under marketable pricing never filled; refusals: {refusals:?}"
+    );
+    assert!(stats.fills >= 1, "the pass loop did not count the fill");
     Ok(())
 }
 
