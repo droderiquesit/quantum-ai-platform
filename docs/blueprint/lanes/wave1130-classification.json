@@ -1648,8 +1648,21 @@
    "code": "scripts/agent-guard.mjs step 1a",
    "caller": ".github/workflows/agent-boundary.yml",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models",
-   "waits_on": "build",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (c088c3b)"
+   "waits_on": "build lane (the reader_2026_12_19_r108 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (c088c3b)",
+   "reader_2026_12_19_r108": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "0b818cff2",
+    "build_work": [
+     "Add a node test in scripts/agent-guard.test.mjs (in the 9072 patch) that calls judgeRange with entries carrying a coder and a reviewer role and a models Map: shared model refused, distinct admitted, models omitted refused; mutation: delete 'models,' in judgeRange.",
+     "Add a main() test in scripts/agent-guard.test.mjs for both change and range modes proving --agents <dir> is read (and default .claude/agents when absent): scratch dir with same-model coder/reviewer yields exit 1; mutation: drop the option(argv,'agents') argument in either call site.",
+     "Record mutation results for 9072 (each named mutation in the patch comments, plus the cicd_gates coder-without-pin and reviewer-on-coder-model mutations) in docs/blueprint/lanes/wave1204-B131.json, with the failing test name per mutation.",
+     "Add a 1d test case for an Agent-Role naming a role absent from policy.roles after the instant (existing line-283 unknown-role refusal) so the omit-or-misname evasion is shown closed, and a case where Agent-Role differs in case/duplicated trailer.",
+     "Confirm the release_workflow_sequence chain through ROLE_MODEL applies on the committed tree (release_step_patches 22 failing chain tests are stated unrelated; show the 9072 test itself passes)."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CICD-9076",

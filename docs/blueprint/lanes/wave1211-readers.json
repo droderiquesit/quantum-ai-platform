@@ -12606,6 +12606,68 @@
      ]
     }
    ]
+  },
+  "callers:B131-r108": {
+   "tree": "0b818cff2",
+   "note": "Lane B131b's round 158 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Patch alone fails apply --check (scripts/agent-guard.test.mjs:1530), as designed: it sits on 9083/9068 text. Replayed the 30-line workflow sequence from wave1210-release-step.md in a scratch git-archive copy: steps 1-13 (through l6-cicd-9072) all apply, 14-30 apply too.",
+      "Guard step 1d (scripts/agent-guard.mjs:~405-425) refuses agent commits at/after trailer_required_after with no Agent-Role. Agent-Model is deliberately not required: decision 33.480 (owner-decisions-2026-12-10.md:4213) supersedes the 11-29 ruling (owner-decisions-2026-11-29.md:662) because the working agreement forbids a model id in a commit.",
+      "Step 1a (agent-guard.mjs:~318-346) reads each role's model: from .claude/agents/<role>.md and refuses a reviewer role sharing a model with a coder role in the change; refuses when definitions are missing or unpinned. Applied tree: 8 coders claude-opus-5-5, code-reviewer and security-engineer claude-sonnet-5-5 (so code-reviewer shares security-engineer's model, per 33.480, not the 11-29 wording).",
+      "Caller: agent-boundary.yml (only `change` caller) gets sparse-checkout `.claude/agents` and `--agents .claude/agents` (patch lines 101-128, final chain agent-boundary.yml:64,96); guarded by agent_boundary_agents.rs with 3 mutations. deploy.yml calls `range`, where judgeRange passes commits:[entry] (one commit per entry), so 1a cannot fire there and no definitions are needed; 1d works without them.",
+      "Scratch-tree runs: node --test --test-name-pattern 'no role trailer|reviewing role must resolve' => # pass 2 # fail 0. Full agent-guard.test.mjs on the chain => 48 pass, 1 fail, the committed-policy test refusing the REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT placeholder, which is the 33.320/33.495 release act by design (the sequence test substitutes an instant).",
+      "Not re-run (no cargo): cicd_gates reviewer-model tests and release_step_patches::the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before; their asserts match the applied tree I inspected. The 22 failing integration chain tests were not examined (EXEC-5075, unrelated per the note)."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply l6-cicd-9072-role-model-trailers-protected.patch in workflow-sequence order (position 13, after l6-sec-9068 and l6-cicd-9083), including the nine .claude/agents model-pin hunks the owner must apply (decision 33.495 precondition 1) and the agent-boundary.yml checkout and --agents hunk (precondition 2, in the patch).",
+      "In the apply commit write lane_manifest.trailer_required_after (replacing the placeholder) and commit the generated round manifest via scripts/lanes/generate-round.mjs --apply (decisions 33.320, 33.328, 33.495).",
+      "Tell lanes to emit an Agent-Role trailer before the instant (33.320). Nothing in the tree writes it, so this is an instruction to agents and not code."
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-guard.test.mjs (after the instant is set)",
+      "cargo test -p qip-acceptance --test agent_boundary_agents --test cicd_gates --test release_step_patches the_role_and_model_patch",
+      "cargo test -p qip-acceptance --test release_step_patches every_workflow_patch_in_the_release_sequence_keeps_the_pins_true"
+     ],
+     "note": "Residual, not blocking: 33.480 departs from the 11-29 ruling in two ways (no Agent-Model trailer; code-reviewer shares security-engineer's model) and was recorded by the lane under delegation 33, so a reader who treats 11-29 as controlling would see a conflict. Independence is enforced on pull requests carrying both roles in one change. At deploy the range judges one commit per entry, so 1a never fires there; only 1d (Agent-Role presence) does."
+    }
+   ]
+  },
+  "tests:B131-r108": {
+   "tree": "0b818cff2",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch:548-675 guard tests exist (role/model resolution, 1d no-role refusal) with premises asserted first and mutation notes in comments; :129-267 agent_boundary_agents asserts premise and four synthetic evasions (no checkout, no flag, wrong dir, single-line); cicd_gates hunk (patch:300-366) asserts premise coders>=2 and reviewers non-empty",
+      "git apply --check of the patch on the bare tree fails (scripts/agent-guard.test.mjs:1530 hunk); it only applies after l6-cicd-9083-lane-manifest.patch, sequence listed at wave1210-release-step.md:699-730 and held by release_step_patches.rs:10741-10850 (not run by me)",
+      "patch adds 'models' to judgeRange (patch:523-530) and range-mode main wiring with --agents (patch:531-539), but no added test calls judgeRange with models or main() with --agents; existing judgeRange tests (agent-guard.test.mjs:243-271,1028-1045) pass no models",
+      "scripts/agent-policy.json:80 trailer_required_after is null (placeholder), so 1d is inert until the release act; no mutation record for 9072 found in wave1204-B131.json (grep for mutation near 9072 returned nothing); only doc-comment mutation notes",
+      "Agent-Model trailer no longer required (guard now reads pinned model from definitions, patch:232-258); row note's 'carry Agent-Role and Agent-Model' is only half true: Agent-Role required after instant, Agent-Model replaced by definition lookup",
+      "release_step_patches.rs 9072 test shells out to node on scratch tree with name-pattern 'no role trailer|reviewing role must resolve' and requires '# pass 2'; fragile but present"
+     ],
+     "build_work": [
+      "Add a node test in scripts/agent-guard.test.mjs (in the 9072 patch) that calls judgeRange with entries carrying a coder and a reviewer role and a models Map: shared model refused, distinct admitted, models omitted refused; mutation: delete 'models,' in judgeRange.",
+      "Add a main() test in scripts/agent-guard.test.mjs for both change and range modes proving --agents <dir> is read (and default .claude/agents when absent): scratch dir with same-model coder/reviewer yields exit 1; mutation: drop the option(argv,'agents') argument in either call site.",
+      "Record mutation results for 9072 (each named mutation in the patch comments, plus the cicd_gates coder-without-pin and reviewer-on-coder-model mutations) in docs/blueprint/lanes/wave1204-B131.json, with the failing test name per mutation.",
+      "Add a 1d test case for an Agent-Role naming a role absent from policy.roles after the instant (existing line-283 unknown-role refusal) so the omit-or-misname evasion is shown closed, and a case where Agent-Role differs in case/duplicated trailer.",
+      "Confirm the release_workflow_sequence chain through ROLE_MODEL applies on the committed tree (release_step_patches 22 failing chain tests are stated unrelated; show the 9072 test itself passes)."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before",
+      "cargo test -p qip-acceptance --test release_step_patches every_workflow_patch_in_the_release_sequence_keeps_the_pins_true",
+      "git apply --check docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch on a scratch tree after the workflow-sequence chain through it (then cargo test -p qip-acceptance --test agent_boundary_agents and --test cicd_gates; node --test scripts/agent-guard.test.mjs)",
+      "cargo test -p qip-acceptance --test cicd_gates"
+     ],
+     "note": "Core tests exist and assert premises, but range/main wiring of models/--agents is untested (mutations survive), no recorded mutation evidence in the lanes JSON, and trailer_required_after stays a null placeholder (release act 33.320). Not UNVERIFIED: patch fully read, nothing run."
+    }
+   ]
   }
  }
 }
