@@ -1298,6 +1298,7 @@ fails if one is missing here.
       (already on the workflow sequence above) and run `deploy.yml` on dev.
       The post-deploy check is `.github/provenance/verify-attached.sh`.
 
-Not in this list: `wave1204-A01-R12-CICD-9098-protected.patch`, removed;
-`l9-CICD-10117.patch`, every hunk of which is already in the tree;
-`l6-res-9177-secondary-registry.patch`, likewise.
+Not in this list, each named without its `.patch` suffix so that no test
+reading this file for release patches takes it for one:
+`wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
+of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
