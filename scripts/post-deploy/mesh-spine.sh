@@ -50,7 +50,10 @@
 # policy publisher (QIP_ARBITRAGE_POLICY_PATH is unset, so every cycle's
 # whitelist ships empty and the cell declines it) and no capital desk, so in
 # dev nothing is published to the cell and the downlink is reported SKIPPED
-# and not claimed. A halt is not exercised either: engaging one is mutating,
+# and not claimed. With CELL set (as in `node`), only that cell's series are
+# read, and only outcome "verified" counts: a frame the cell refused for a bad
+# signature or because it names another cell does not make the downlink PASS.
+# A halt is not exercised either: engaging one is mutating,
 # and its confirmation stays with the custody-halt drill. Where a publisher
 # does run, trigger one POST /cycle when the script prints TRIGGER NOW.
 #
@@ -134,10 +137,14 @@ case "$mode" in
     : "${CYCLE_SECONDS:?CYCLE_SECONDS is the cycle period in whole seconds}"
     : "${METRICS_URL:?METRICS_URL is the metrics URL of the node}"
     # The sum of one series' values whose labels carry `outcome="<outcome>"`.
+    # With CELL set, only that cell's series count: a frame verified under
+    # another cell's label is not this cell's downlink. The outcome match is
+    # exact, so a frame the cell refused (a bad signature, the wrong cell)
+    # never counts as verified.
     total() {
       curl -fsS --max-time 5 "$METRICS_URL" \
-        | awk -v name="$1" -v outcome="outcome=\"$2\"" \
-          'index($1, name "{") == 1 && index($1, outcome) { sum += $2 } END { print sum + 0 }'
+        | awk -v name="$1" -v outcome="outcome=\"$2\"" -v cell="${CELL:+cell=\"$CELL\"}" \
+          'index($1, name "{") == 1 && index($1, outcome) && (cell == "" || index($1, cell)) { sum += $2 } END { print sum + 0 }'
     }
     closed() {
       curl -fsS --max-time 5 "$METRICS_URL" \

@@ -202,17 +202,30 @@ impl Scratch {
         // names (the apps patches and the release patch over the dev chain), so
         // the unwind covers the whole chain and not only the test's own part;
         // each is reversed only if the tree holds it.
-        let mut unwind: Vec<&str> = LANE_RELEASE_ORDER.to_vec();
+        // The whole release can sit on top of the chain a test names: this
+        // lane's patches and every patch of the workflow sequence. They are
+        // unwound together, until none more reverses, which is how
+        // `unwind_held` reaches the committed state of a tree the release
+        // has landed in.
+        let held = sequence_and_lane(&release_workflow_sequence());
+        let mut unwind: Vec<&str> = held.iter().map(String::as_str).collect();
         unwind.extend(
             patches
                 .iter()
-                .filter(|patch| !LANE_RELEASE_ORDER.contains(patch)),
+                .filter(|patch| !held.iter().any(|h| h == *patch)),
         );
         copy_files(&dir, &unwind);
-        for patch in unwind.iter().rev() {
-            let patch_arg = root.join(patch).display().to_string();
-            if git(&dir, &["apply", "--check", "-R", &patch_arg]) {
-                assert!(git(&dir, &["apply", "-R", &patch_arg]), "reversing {patch}");
+        restore_trailer_placeholder(&dir);
+        for _ in 0..unwind.len() {
+            let mut progress = false;
+            for patch in unwind.iter().rev() {
+                let patch_arg = root.join(patch).display().to_string();
+                if git(&dir, &["apply", "-R", &patch_arg]) {
+                    progress = true;
+                }
+            }
+            if !progress {
+                break;
             }
         }
         for patch in patches {
@@ -1391,16 +1404,54 @@ fn sequence_and_lane(sequence: &[String]) -> Vec<String> {
 /// chain sits under the sequence's broker patch without being on it, so one
 /// pass in either order does not reach the committed state. On a tree the
 /// release has not reached nothing reverses and nothing changes.
-fn unwind_held(dir: &Path, sequence: &[String]) {
+fn unwind_held(dir: &Path, sequence: &[String]) -> std::collections::BTreeSet<String> {
     let root = repository_root();
     let all = sequence_and_lane(sequence);
+    restore_trailer_placeholder(dir);
+    let mut reversed = std::collections::BTreeSet::new();
     for _ in 0..all.len() {
         let mut progress = false;
         for patch in all.iter().rev() {
-            if git(
-                dir,
-                &["apply", "-R", &root.join(patch).display().to_string()],
-            ) {
+            if !reversed.contains(patch)
+                && git(
+                    dir,
+                    &["apply", "-R", &root.join(patch).display().to_string()],
+                )
+            {
+                reversed.insert(patch.clone());
+                progress = true;
+            }
+        }
+        if !progress {
+            break;
+        }
+    }
+    reversed
+}
+
+/// As [`unwind_held`], for a scratch that holds only some directories of the
+/// tree: each patch is reversed for the paths under `scopes` alone, so a patch
+/// that also edits files the scratch does not carry still unwinds here.
+fn unwind_held_in(dir: &Path, scopes: &[&str]) {
+    let root = repository_root();
+    let all = sequence_and_lane(&release_workflow_sequence());
+    restore_trailer_placeholder(dir);
+    let mut reversed = std::collections::BTreeSet::new();
+    for _ in 0..all.len() {
+        let mut progress = false;
+        for patch in all.iter().rev() {
+            if reversed.contains(patch) {
+                continue;
+            }
+            let patch_arg = root.join(patch).display().to_string();
+            let mut args: Vec<String> = vec!["apply".into(), "-R".into()];
+            for scope in scopes {
+                args.push(format!("--include={scope}/*"));
+            }
+            args.push(patch_arg);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            if git(dir, &args) {
+                reversed.insert(patch.clone());
                 progress = true;
             }
         }
@@ -1567,7 +1618,7 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
     // first, and a patch that does not reverse is one it does not hold. On a
     // prefix landing this is the same unwinding as before.
     let dir = copy("unwind");
-    unwind_held(&dir, &sequence);
+    let _ = unwind_held(&dir, &sequence);
     for patch in &sequence {
         assert!(
             git(&dir, &["apply", &patch_path(patch)]),
@@ -3400,6 +3451,16 @@ fn sequence_scratch(tag: &str) -> PathBuf {
 /// last first, once a filled trailer instant is put back to the placeholder
 /// the lane-manifest patch wrote.
 fn sequence_landed_at(dir: &Path) -> bool {
+    restore_trailer_placeholder(dir);
+    let sequence = release_workflow_sequence();
+    let reversed = unwind_held(dir, &sequence);
+    sequence.iter().all(|patch| reversed.contains(patch))
+}
+
+/// Put the lane-manifest patch's placeholder back where a landed tree holds
+/// the instant the owner wrote in the apply commit (decision 33.320), so the
+/// patch, and every patch that sits on it, reverses.
+fn restore_trailer_placeholder(dir: &Path) {
     let policy_path = dir.join("scripts/agent-policy.json");
     if let Ok(policy) = std::fs::read_to_string(&policy_path) {
         let filled = policy.lines().find_map(|line| {
@@ -3417,13 +3478,6 @@ fn sequence_landed_at(dir: &Path) -> bool {
             );
         }
     }
-    let root = repository_root();
-    release_workflow_sequence().iter().rev().all(|patch| {
-        git(
-            dir,
-            &["apply", "-R", &root.join(patch).display().to_string()],
-        )
-    })
 }
 
 /// Whether this tree already holds the release's workflow sequence. The
@@ -3482,7 +3536,7 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
     // list forward: a patch that a later one edits the lines of does not
     // reverse alone, so asking each in turn whether it reverses called a
     // landed list stale.
-    unwind_held(&landed, &sequence);
+    let _ = unwind_held(&landed, &sequence);
     for patch in &sequence {
         assert!(
             git(&landed, &["apply", &root.join(patch).display().to_string()]),
@@ -3586,15 +3640,18 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
     let patch = root.join("docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch");
     let scratch = Scratch::applying(&[]);
     let dir = &scratch.dir;
-    fill_from_tree(
-        dir,
-        &[
-            "scripts",
-            ".github",
-            ".claude/agents",
-            "docs/blueprint/lanes",
-        ],
-    );
+    let scopes = [
+        "scripts",
+        ".github",
+        ".claude/agents",
+        "docs/blueprint/lanes",
+    ];
+    fill_from_tree(dir, &scopes);
+    // On a tree the release has landed in, the scripts and workflows the node
+    // suites read hold every sequence patch already, so the lane-manifest
+    // patch below would apply to a tree it is in. Unwind them, for the files
+    // this scratch carries, to the committed state it is applied to.
+    unwind_held_in(dir, &scopes);
     let run = |program: &str, args: &[&str]| {
         let out = Command::new(program)
             .args(args)
@@ -7072,6 +7129,12 @@ fn a_committed_configuration_arms_the_spine_sender() {
     assert!(
         api.contains("          external: qip-mesh-token-hashes-dev\n"),
         "the hash file's secret is not mounted"
+    );
+    // The file the variable names is in the directory the volume is mounted at.
+    assert!(
+        api.contains("        mountPath: /var/run/secrets/qip/mesh-token-hashes\n")
+            && api.contains("      - name: mesh-token-hashes\n        mountPath:"),
+        "the hash file's volume is not mounted where QIP_MESH_TOKEN_HASHES_FILE points"
     );
     assert!(
         api.contains("      minInstanceCount: 1\n      maxInstanceCount: 1\n"),

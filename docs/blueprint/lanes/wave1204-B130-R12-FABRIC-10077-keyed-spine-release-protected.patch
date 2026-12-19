@@ -1,8 +1,41 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/console_route.rs b/backend/crates/tests/qip-acceptance/tests/console_route.rs
-index 45cf5a8..83fd587 100644
+index 45cf5a8..4f5afad 100644
 --- a/backend/crates/tests/qip-acceptance/tests/console_route.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/console_route.rs
-@@ -469,6 +469,34 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
+@@ -353,6 +353,32 @@ fn the_subnet_terraform_creates_for_the_console_is_the_one_the_script_attaches_t
+     );
+ }
+ 
++/// Decision 33.343: an execution node's account is an invoker of the API only
++/// where the environment enables nodes. A node that is not provisioned needs
++/// no route in, and a grant to an account that does not exist is a route
++/// nothing reviewed.
++fn node_grants_are_admitted(nodes_enabled: bool, node_grants: usize) -> bool {
++    nodes_enabled || node_grants == 0
++}
++
++/// The rule above is only as good as the cases that meet it, and every
++/// environment committed today either has no node grant or enables nodes, so
++/// none of them could ever refuse one. The truth table is held here.
++#[test]
++fn a_node_grant_is_admitted_only_where_nodes_are_enabled() {
++    assert!(
++        !node_grants_are_admitted(false, 1),
++        "a node grant with no node"
++    );
++    assert!(
++        !node_grants_are_admitted(false, 3),
++        "three node grants with no node"
++    );
++    assert!(node_grants_are_admitted(true, 1));
++    assert!(node_grants_are_admitted(true, 0));
++    assert!(node_grants_are_admitted(false, 0));
++}
++
+ #[test]
+ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
+     // The whole access decision on this route. A Cloud Run service with
+@@ -469,6 +495,39 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
                  );
              }
          }
@@ -15,17 +48,22 @@ index 45cf5a8..83fd587 100644
 +        let node_member_prefix = "serviceAccount:qip-exec-";
 +        let node_member_suffix = format!("-{environment}@{project}.iam.gserviceaccount.com");
 +        let (node_grants, on_api): (Vec<_>, Vec<_>) = on_api.into_iter().partition(|grant| {
-+            grant
-+                .field(2, "member")
-+                .is_some_and(|member| {
-+                    member.starts_with(node_member_prefix) && member.ends_with(&node_member_suffix)
-+                })
++            grant.field(2, "member").is_some_and(|member| {
++                member.starts_with(node_member_prefix) && member.ends_with(&node_member_suffix)
++            })
 +        });
 +        assert!(
-+            nodes_enabled || node_grants.is_empty(),
++            node_grants_are_admitted(nodes_enabled, node_grants.len()),
 +            "{environment}'s invokers.yaml grants an execution node's account on {api} while \
 +             execution_nodes_enabled is not true; a node that does not exist needs no route in"
 +        );
++        if environment == "dev" {
++            assert!(
++                nodes_enabled && !node_grants.is_empty(),
++                "premise: dev enables its node and so carries its account as an invoker, or the \
++                 rule above is judged on an environment it never meets"
++            );
++        }
 +        for grant in &node_grants {
 +            assert_eq!(
 +                grant.field(2, "role").as_deref(),
@@ -38,7 +76,7 @@ index 45cf5a8..83fd587 100644
              assert_eq!(
                  on_api.len(),
 diff --git a/backend/crates/tests/qip-acceptance/tests/gitops.rs b/backend/crates/tests/qip-acceptance/tests/gitops.rs
-index eba58f5..4252bc5 100644
+index eba58f5..3440e8e 100644
 --- a/backend/crates/tests/qip-acceptance/tests/gitops.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/gitops.rs
 @@ -1347,9 +1347,15 @@ fn catalogue_secret_mounts(body: &str) -> Vec<(String, String, String)> {
@@ -67,7 +105,7 @@ index eba58f5..4252bc5 100644
              if let Some((key, file, variable)) = current.take() {
                  mounts.push((
                      key.clone(),
-@@ -3240,11 +3246,25 @@ fn every_run_service_holds_the_invariants_its_catalogue_entry_and_the_cloud_run_
+@@ -3240,11 +3246,24 @@ fn every_run_service_holds_the_invariants_its_catalogue_entry_and_the_cloud_run_
              // Instance bounds, from the entry.
              let scaling = at(&service.value, &["spec", "template", "scaling"])
                  .unwrap_or_else(|| panic!("{describe} declares no scaling"));
@@ -79,8 +117,7 @@ index eba58f5..4252bc5 100644
 +            // `api_mesh_env`), so that is where the manifest differs from the
 +            // entry's base bounds, and the difference is exactly this one.
 +            let serves_the_spine = binary == "qip-api"
-+                && tfvars_value(&environment, "execution_nodes_enabled").as_deref()
-+                    == Some("true");
++                && tfvars_value(&environment, "execution_nodes_enabled").as_deref() == Some("true");
              for (field, manifest_key) in [
                  ("min_instances", "minInstanceCount"),
                  ("max_instances", "maxInstanceCount"),
@@ -95,7 +132,7 @@ index eba58f5..4252bc5 100644
                  assert_eq!(
                      actual, expected,
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index 53ad3c3..4e13ed5 100644
+index 53ad3c3..91b0572 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 @@ -1414,33 +1414,24 @@ const A_SEED_IS_DERIVED_NOT_DEPLOYED: &str = "The seed is derived from the \
@@ -234,9 +271,26 @@ index 53ad3c3..4e13ed5 100644
          assert_eq!(
              manifest_secrets, entry_secrets,
              "envs/{env}/{name}.yaml and the catalogue disagree about which secrets `{name}` is \
-@@ -3548,40 +3522,101 @@ fn the_bearer_tokens_a_deployment_mounts_are_exactly_the_roles_the_route_table_r
+@@ -3547,41 +3521,139 @@ fn the_bearer_tokens_a_deployment_mounts_are_exactly_the_roles_the_route_table_r
+     );
  }
  
++/// A workload that sets any of the keyed spine's variables sets all three: the
++/// cells, the mode and the hash file. A cell list with no keyed mode binds a
++/// listener per cell on a port Cloud Run never publishes, and keyed serving
++/// with no hash file is refused at start.
++fn keyed_spine_is_complete(set: &BTreeSet<String>) -> bool {
++    [
++        "QIP_MESH_CELLS",
++        "QIP_MESH_SERVE",
++        "QIP_MESH_TOKEN_HASHES_FILE",
++    ]
++    .iter()
++    .all(|variable| set.contains(*variable))
++}
++
++/// No committed workload sets a partial spine today, so the guard above has
++/// never refused one; this holds that it would.
  #[test]
 -fn the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port() {
 -    // The mesh was the general property's first violation: complete, tested,
@@ -245,6 +299,40 @@ index 53ad3c3..4e13ed5 100644
 -    // where the variable would be set — a reader who finds QIP_MESH_CELLS
 -    // absent from the catalogue and no explanation will add it, and a
 -    // listener nothing can reach is the failure this suite was born from.
+-    for (name, body) in catalogue_workloads() {
+-        let set = variables_an_entry_sets(&body);
++fn a_partial_keyed_spine_is_refused() {
++    let set = |names: &[&str]| -> BTreeSet<String> {
++        names.iter().map(|name| name.to_string()).collect()
++    };
++    assert!(keyed_spine_is_complete(&set(&[
++        "QIP_MESH_CELLS",
++        "QIP_MESH_SERVE",
++        "QIP_MESH_TOKEN_HASHES_FILE"
++    ])));
++    for partial in [
++        &["QIP_MESH_CELLS"][..],
++        &["QIP_MESH_CELLS", "QIP_MESH_SERVE"],
++        &["QIP_MESH_CELLS", "QIP_MESH_TOKEN_HASHES_FILE"],
++        &["QIP_MESH_SERVE", "QIP_MESH_TOKEN_HASHES_FILE"],
++    ] {
+         assert!(
+-            !set.contains("QIP_MESH_CELLS"),
+-            "{name} sets QIP_MESH_CELLS. The API binds one listener per cell \
+-             on its own port and a Cloud Run service publishes exactly one, so \
+-             this is a listener no node can reach that reads as a mesh."
++            !keyed_spine_is_complete(&set(partial)),
++            "{partial:?} was accepted"
+         );
+     }
+-    let node = variables_the_node_sets();
+-    assert!(
+-        !node.contains("QIP_MESH_PEER"),
+-        "node.env sets QIP_MESH_PEER, so a node would publish every delta into \
+-         a port nothing binds"
++}
++
++#[test]
 +fn the_centre_serves_a_mesh_only_keyed_on_its_one_port_and_the_node_reaches_it_over_tls() {
 +    // This was `the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port`,
 +    // which refused QIP_MESH_CELLS in any catalogue entry because the in-tree
@@ -257,14 +345,7 @@ index 53ad3c3..4e13ed5 100644
 +    // peer is only ever an https run.app centre with its token as a file, never
 +    // an addressed or plaintext peer a Cloud Run service cannot publish.
 +    let mut named_a_cell_list = Vec::new();
-     for (name, body) in catalogue_workloads() {
--        let set = variables_an_entry_sets(&body);
--        assert!(
--            !set.contains("QIP_MESH_CELLS"),
--            "{name} sets QIP_MESH_CELLS. The API binds one listener per cell \
--             on its own port and a Cloud Run service publishes exactly one, so \
--             this is a listener no node can reach that reads as a mesh."
--        );
++    for (name, body) in catalogue_workloads() {
 +        let set = variables_an_entry_sets(&body)
 +            .union(&variables_merged_from_catalogue_locals(&body))
 +            .cloned()
@@ -275,21 +356,14 @@ index 53ad3c3..4e13ed5 100644
 +                "{name} sets the mesh variables; only the API serves a mesh"
 +            );
 +            assert!(
-+                set.contains("QIP_MESH_CELLS")
-+                    && set.contains("QIP_MESH_SERVE")
-+                    && set.contains("QIP_MESH_TOKEN_HASHES_FILE"),
++                keyed_spine_is_complete(&set),
 +                "{name} sets only part of the keyed spine: {set:?}. A cell list with no keyed \
 +                 mode binds one listener per cell on a port Cloud Run never publishes, and \
 +                 keyed serving with no token hashes is refused at start"
 +            );
 +            named_a_cell_list.push(name);
 +        }
-     }
--    let node = variables_the_node_sets();
--    assert!(
--        !node.contains("QIP_MESH_PEER"),
--        "node.env sets QIP_MESH_PEER, so a node would publish every delta into \
--         a port nothing binds"
++    }
 +    assert_eq!(
 +        named_a_cell_list,
 +        ["api".to_string()],
@@ -363,7 +437,7 @@ index 53ad3c3..4e13ed5 100644
  }
  
  #[test]
-@@ -4284,7 +4319,16 @@ fn every_workload_the_infrastructure_declares_has_a_complete_entry_in_the_worklo
+@@ -4284,7 +4356,16 @@ fn every_workload_the_infrastructure_declares_has_a_complete_entry_in_the_worklo
                      .unwrap_or_else(|| panic!("{file} carries no numeric `{key}`"))
              };
              let (floor, ceiling) = (bound("minInstanceCount:"), bound("maxInstanceCount:"));
