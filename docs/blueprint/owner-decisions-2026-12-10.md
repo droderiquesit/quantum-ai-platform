@@ -3280,3 +3280,68 @@ reviewer refused.
 
   Review: none needed. It tightens a check. Rows: R12-LEDGER-8141,
   R12-LEDGER-5014.
+- **33.432** Lane B83's deep-brain patch for R12-RISK-4103 is applied at
+  the release step even though no externality producer exists yet.
+  - With the patch applied, `AmbientAgency::over_with` opens the ambient door
+    held shut: every draft is withheld until an `ExternalitySource` computes
+    externality. The production door therefore writes no draft.
+  - That is the restrictive side, and it is the side decision 33.425 chose:
+    externality reads restrictive until computed, and an operator may only
+    narrow. Holding the patch back would leave the deployed door open on an
+    input nobody computes, which is a guarantee weakened for convenience.
+  - Building a producer is new work on its own row. It is not a condition of
+    R12-RISK-4103.
+
+  Review: none needed. It keeps a default restrictive. Rows: R12-RISK-4103.
+- **33.433** A desk order that has not filled is cancelled through
+  `OrderManager::cancel` once 60 seconds have passed since it was accepted.
+  - No committed figure existed. The edge cell's `RestAtMid` takes its time
+    to live from its caller and no environment sets one.
+  - 60 seconds is a named constant that cites this decision. A shorter time
+    is the restrictive side: a stale resting order is exposure nobody is
+    watching. Configuration may shorten it and may not lengthen it. A longer
+    figure needs a measured fill-time distribution and an ADR.
+
+  Review: none needed. Rows: R12-GOV-6126.
+- **33.434** The ambient door does not author an externality disclosure. When a
+  producer computes externality for the subject of the door's own draft, the
+  door withholds that draft.
+  - The door builds its own `CommunicationDraft`, and that draft carries only
+    the `internal_draft` disclosure. So a draft whose subject has a computed
+    finding never leaves the door. Reader round r92 asked for a test that
+    such a draft is released once it discloses the finding. The door has no
+    path for that, and this decision keeps it so.
+  - The release path for a disclosed finding belongs to `ConductGate`, and it
+    is proven there. The door's behaviour is pinned the other way: a finding
+    for another subject still drafts, and a finding for the draft's own
+    subject withholds it.
+  - Letting the door write an externality disclosure would make the door
+    describe a risk to a third party in its own words, with nobody
+    reviewing them. That is new behaviour. It goes on its own row with an
+    ADR, not into R12-RISK-4103.
+
+  Review: none needed. It keeps the restrictive default. Rows: R12-RISK-4103.
+- **33.435** The execution node's static brain-endpoint scan has a fixed bound.
+  Past that bound, the running half is the check.
+  - Reader rounds r88, r92 and r93 each found a new way to spell a brain
+    endpoint that the scan missed: an attribute-led line, a `concat!` or
+    line-continuation split, then `format!`, `+` on owned strings and
+    `\x`/`\u` escapes. A scan that decodes Rust string building case by
+    case only ever catches the case the last reader named.
+  - The scan therefore refuses whole shapes in `qip-edge-node/src` instead
+    of decoding them:
+    (a) a brain token anywhere in the joined-literal view (already built);
+    (b) any `std::env::var`, `var_os` or `vars` read whose name is not a
+        string literal on a committed list of names the node may read;
+    (c) `format!`, `concat!` or `stringify!` with a string-literal argument
+        that starts `QIP_`, in any letter case;
+    (d) a `\x` or `\u` escape inside any string literal.
+    Each shape is a named refusal with its own test and mutation.
+  - What the bound leaves out is a node that builds an endpoint at runtime
+    from pieces no literal reveals. That is caught where it would matter: the
+    running half (`node-independence.mjs --node`, 33.192) observes what the
+    deployed node reports and connects to. Readers grade the static half
+    against (a)-(d), not against every way Rust can build a string.
+
+  Review: none needed. It tightens a check and states its limit.
+  Rows: R12-COVERAGE-7149.

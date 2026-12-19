@@ -162,12 +162,44 @@ export function brainReferences(text, mode = "rust") {
   return codeLines(text, mode).filter(({ text: t }) => BRAIN.test(t) || ALIAS.test(t));
 }
 
+/**
+ * The joined view of a Rust file (reader r92), mirroring `joined_view` in
+ * independent_lane_deploy.rs: comment-free code with string backslash
+ * continuations joined (the backslash and the next line's leading whitespace
+ * dropped), then double quotes, commas, whitespace and `concat!(` stripped, so
+ * a name split as `concat!("QIP_DEEP", "BRAIN_URL")` or across a line
+ * continuation meets itself. The per-line scan cannot see such a name.
+ * Chosen over refusing concat!/stringify!/format! because it needs no
+ * judgement about which macros build a name and flags nothing in the current
+ * node sources. Whole-token `brain` stays per-line only: no boundary survives
+ * the stripping.
+ */
+export function joinedView(text) {
+  const code = codeLines(text, "rust").map((l) => l.text).join("\n");
+  return code
+    .replace(/\\\n\s*/g, "")
+    .replaceAll("concat!(", "")
+    .replace(/[\s",]/g, "")
+    .toLowerCase();
+}
+
+const JOINED = [...TOKENS.brain_names, ...TOKENS.alias_substrings, ...TOKENS.alias_left_bounded_prefixes]
+  .map((t) => t.toLowerCase());
+
+/** Token-list entries found in the joined view of a Rust file. */
+export function joinedReferences(text) {
+  const view = joinedView(text);
+  return JOINED.filter((t) => view.includes(t));
+}
+
 export function judgeStatic(files) {
   return Object.entries(files).map(([path, text]) => {
     const hits = brainReferences(text, modeFor(path));
-    return hits.length === 0
-      ? { name: `${path} names no fast or deep brain endpoint`, ok: true, detail: "no non-comment line mentions one" }
-      : { name: `${path} names no fast or deep brain endpoint`, ok: false, detail: `line ${hits.map((h) => h.line).join(", ")}: ${hits[0].text.trim()}` };
+    const name = `${path} names no fast or deep brain endpoint`;
+    if (hits.length > 0) return { name, ok: false, detail: `line ${hits.map((h) => h.line).join(", ")}: ${hits[0].text.trim()}` };
+    const joined = modeFor(path) === "rust" ? joinedReferences(text) : [];
+    if (joined.length > 0) return { name, ok: false, detail: `a name split by concat! or a line continuation joins to: ${joined.join(", ")}` };
+    return { name, ok: true, detail: "no non-comment line mentions one" };
   });
 }
 

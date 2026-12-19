@@ -257,6 +257,57 @@ fn alias_lines_in(text: &str, mode: Mode) -> Vec<String> {
         .collect()
 }
 
+/// The second, joined view of a Rust file (R12-COVERAGE-7149, reader r92).
+/// The per-line scan reads one physical line at a time, so a brain name split
+/// across two literals (`concat!("QIP_DEEP", "BRAIN_URL")`) or across a string
+/// line continuation (`"QIP_DEEP\` newline `BRAIN_URL"`) never appears whole on
+/// any line and passed unseen. This view takes the comment-free code, joins
+/// backslash continuations (the backslash and the next line's leading
+/// whitespace are dropped, as the compiler drops them inside a string), then
+/// strips double quotes, commas, whitespace and `concat!(` so the pieces meet,
+/// and matches the token list as plain substrings of the result.
+///
+/// Chosen over refusing `concat!`/`stringify!`/`format!` outright because the
+/// stripped view needs no judgement about which macros build a `QIP_` name and
+/// it measured no false positive on the current node sources (the deployed-node
+/// test runs it over every module). Whole-token `brain` is left to the per-line
+/// scan: with the whitespace gone a word boundary no longer exists, and a bare
+/// substring `brain` would be noise.
+fn joined_view(text: &str) -> String {
+    let code = code_lines(text, Mode::Rust).join("\n");
+    let mut joined = String::with_capacity(code.len());
+    let mut chars = code.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.peek() == Some(&'\n') {
+            chars.next();
+            while chars.peek().is_some_and(|n| n.is_whitespace()) {
+                chars.next();
+            }
+        } else {
+            joined.push(c);
+        }
+    }
+    joined
+        .replace("concat!(", "")
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '"' && *c != ',')
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+/// Token-list entries found in the joined view of a Rust file.
+fn joined_hits(text: &str) -> Vec<String> {
+    let t = tokens();
+    let view = joined_view(text);
+    t.brain_names
+        .iter()
+        .chain(&t.alias_substrings)
+        .chain(&t.alias_left_bounded_prefixes)
+        .filter(|n| view.contains(n.as_str()))
+        .cloned()
+        .collect()
+}
+
 #[test]
 fn the_detector_sees_a_brain_address_and_ignores_a_comment_about_one() {
     assert_eq!(brain_lines("QIP_DEEPBRAIN_URL=http://x").len(), 1);
@@ -337,7 +388,48 @@ fn the_deployed_node_is_told_no_fast_or_deep_brain_endpoint() {
             aliases.is_empty(),
             "{file} names the cognitive lane by an alias: {aliases:?}"
         );
+        if mode_for(file) == Mode::Rust {
+            let joined = joined_hits(&text);
+            assert!(
+                joined.is_empty(),
+                "{file} names the cognitive lane in a name split by concat! or a line continuation: {joined:?}"
+            );
+        }
     }
+}
+
+#[test]
+fn the_scan_sees_a_brain_name_split_by_concat_or_a_line_continuation() {
+    // Each shape is a name no single physical line holds whole. The per-line
+    // brain-name scan alone passed all of them (reader r92), so a node could
+    // have been told where a brain is with the check green.
+    let shapes = [
+        "const X: &str = concat!(\"QIP_DEEP\", \"BRAIN_URL\");",
+        "const X: &str = concat!(\"QIP_FAST\", \"BRAIN_URL\");",
+        "const X: &str = \"QIP_DEEP\\\n    BRAIN_URL\";",
+        "const X: &str = \"QIP_FAST\\\n    BRAIN_URL\";",
+        "const X: &str = concat!(\n    \"QIP_DEE\",\n    \"PBRAIN_URL\",\n);",
+    ];
+    for shape in shapes {
+        assert!(
+            brain_lines(shape).is_empty(),
+            "premise: the per-line brain scan alone sees nothing in {shape:?}"
+        );
+        assert!(
+            !joined_hits(shape).is_empty(),
+            "the joined view must see a split brain name in {shape:?}"
+        );
+    }
+    // A split that also dodges the per-line alias scan (`BRAIN_URL` is a whole
+    // `brain` token there), so the joined view is the only thing that can fire.
+    let hidden = "const X: &str = concat!(\"QIP_DEEPBR\", \"AIN_URL\");";
+    assert!(brain_lines(hidden).is_empty() && alias_lines(hidden).is_empty());
+    assert!(!joined_hits(hidden).is_empty());
+    // Ordinary code and a comment about a brain stay clean.
+    assert!(
+        joined_hits("let a = concat!(\"qip\", \"_edge\");\n// qip-deepbrain is not used")
+            .is_empty()
+    );
 }
 
 #[test]
