@@ -1575,6 +1575,32 @@
     ],
     "remaining": "",
     "post_deploy_check": "scripts/post-deploy/model-gateway.sh"
+   },
+   "round_2026_12_19d": {
+    "claim": "POST-DEPLOY-CHECK",
+    "reason": "r91 callers lens: the stub gcloud now appends its full argv per call to ARGV_LOG, and the good-world case asserts what the script asked, not only what it did with the answers. logging read carries resource.type=cloud_run_revision, --project p and a `timestamp>=` clause whose instant parses as RFC3339 and lies 24h (+-120s) back; connectivity-tests describe (both probes) carry --project p; get-iam-policy is asked of project p (positional, directly after the verb). A FRESHNESS_HOURS=1 case asserts the instant is about an hour back, so a hard-coded or dropped window fails.",
+    "tests": [
+     "post_deploy_scripts.rs: the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold (argv assertions + FRESHNESS_HOURS=1 case); helper rfc3339_epoch_secs"
+    ],
+    "mutations": [
+     "delete the AND timestamp>= clause -> 'the logging read carries no `timestamp>=` clause' (good-world argv assertion)",
+     "delete resource.type=cloud_run_revision AND -> the default call's resource.type assertion",
+     "delete --project \"$PROJECT\" from the logging read -> the default call's `--project p` assertion",
+     "-${FRESHNESS_HOURS} hours -> -24 hours -> the FRESHNESS_HOURS=1 case ('must ask for an hour back, not 86400s')",
+     "extra: delete --project from a connectivity test -> its --project p assertion; get-iam-policy asked of another project -> the project-p assertion. All restored with cmp."
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-acceptance --test post_deploy_scripts",
+      "result": "test result: ok. 13 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy -p qip-acceptance --all-targets -- -D warnings; check-secrets",
+      "result": "clean; clean; nothing found"
+     }
+    ],
+    "remaining": "",
+    "post_deploy_check": "scripts/post-deploy/model-gateway.sh"
    }
   },
   {
