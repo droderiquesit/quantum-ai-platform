@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 622,
-  "DEPLOY-READY": 42,
+  "BUILD": 621,
+  "DEPLOY-READY": 43,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -535,12 +535,12 @@
   },
   {
    "id": "R12-ARCH-9071",
-   "class": "BUILD",
-   "reason": "Decision 33 (row ruling), 2026-12-10: Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
-   "waits_on": "build lane (the reader_2026_12_19_r85 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B136's round 97 work, callers and tests lenses both upheld). cargo test -p qip-acceptance --test release_step_patches --test independent_lane_deploy; node --test scripts/game-day/node-independence.spec.mjs scripts/agent-boundary-selfcheck.spec.mjs",
+   "waits_on": "deployment: git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for run evidence",
    "class_before_decision_33": "EXTERNAL",
    "candidate": "release",
-   "work": "Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
+   "work": "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for run evidence",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -607,6 +607,12 @@
      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
      "dispatch agent-boundary.yml once and quote the run URL and the two job conclusions"
     ]
+   },
+   "reclassified": "2026-12-19, reader pass on lane B136's round 97 work (callers and tests lenses upheld)",
+   "reader_2026_12_19_r88": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "edff81c0f84e25d461a5242279623baac1093455"
    }
   },
   {
@@ -2259,7 +2265,7 @@
    "reason": "Decision 33 (33.192), 2026-12-10: Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "work": "Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r85 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r88 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -2325,6 +2331,19 @@
      "terraform apply of newyork-1 under decision 33.192",
      "node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP ssh forward"
     ]
+   },
+   "reader_2026_12_19_r88": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "edff81c0f84e25d461a5242279623baac1093455",
+    "build_work": [
+     "independent_lane_deploy.rs code_lines: apply the `starts_with('#')` drop only when mode == Mode::Hash; in Mode::Rust keep the line (the end-of-loop check at :182 must not drop attribute-led code)",
+     "scripts/game-day/node-independence.mjs codeLines: same, drop the `#` line only for mode \"hash\"",
+     "add test attribute_led_code_line_is_scanned in independent_lane_deploy.rs feeding `#[allow(dead_code)] const X: &str = \"QIP_BRAIN_URL\";` in Rust mode expecting 1 hit, and a matching case in scripts/game-day/node-independence.spec.mjs",
+     "mutation-verify: restore the unconditional `#` drop and confirm both new tests fail; also append that attribute-led line to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails; restore byte-for-byte",
+     "record mutations in docs/blueprint/lanes/wave1204-B136.json"
+    ],
+    "release_step_acts": []
    }
   },
   {

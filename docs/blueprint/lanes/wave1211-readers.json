@@ -9620,6 +9620,84 @@
      ]
     }
    ]
+  },
+  "callers:B136-r97": {
+   "tree": "edff81c0f84e25d461a5242279623baac1093455",
+   "note": "Lane B136's round 97 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch exists; git apply --check on edff81c0 passes (APPLY_OK)",
+      "patch adds workflow_dispatch, `if: github.event_name != 'workflow_dispatch'` on boundary job, job guard-suite-refusal running `node scripts/agent-boundary-selfcheck.mjs`, checkout of default_branch with sparse scripts + CODEOWNERS",
+      "scripts/agent-boundary-selfcheck.mjs:27-29,79-80 imports only ./agent-guard.mjs, reads scripts/agent-policy.json and .github/CODEOWNERS; all inside the sparse checkout, no network",
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7261,7477,7523 tests exist; yaml_key_values :7349-7380 steps over closing quote",
+      "patch listed in workflow-sequence docs/blueprint/lanes/wave1210-release-step.md:717; no earlier sequence patch touches agent-boundary.yml",
+      "docs/blueprint/lanes/wave1210-release-step.md:1248-1274 names the release acts and run evidence; scan scans a fixed committed patch file so no alternative shape evades it"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch (protected, workflow sequence position already set)",
+      "workflow_dispatch of agent-boundary.yml once; quote run URL and conclusions of both jobs"
+     ],
+     "tests_to_run": [],
+     "note": "Patch exists, applies cleanly, test coverage in place."
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs:182 and scripts/game-day/node-independence.mjs codeLines final `t.startsWith('#')` drop a line when it starts with `#`, applied in Rust mode too (only the Hash-mode branch should do that); so `#[allow(dead_code)] const X: &str = \"QIP_BRAIN_URL\";` on one line is never scanned",
+      "no test uses an attribute-prefixed code line: grep '#\\[' in independent_lane_deploy.rs and node-independence.spec.mjs finds only Rust test attributes/derive, none as scan input",
+      "other pieces present: scripts/game-day/node-independence.mjs, node-independence-tokens.json read by both scans, tests a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line (:364) and a_multi_line_string_literal_is_not_cut... (:380); mode_for :199",
+      "running half is plausible on committed config: startup.sh.tftpl:263 QIP_VENUE_FEED=simulated, PASS_INTERVAL 1s (outbox.rs:52), policy_halted starts false (qip-edge cell.rs:2265), halt dir created :189; node-enable-newyork-1-protected.patch and B82 patch pass git apply --check"
+     ],
+     "build_work": [
+      "independent_lane_deploy.rs code_lines: apply the `starts_with('#')` drop only when mode == Mode::Hash; in Mode::Rust keep the line (the end-of-loop check at :182 must not drop attribute-led code)",
+      "scripts/game-day/node-independence.mjs codeLines: same, drop the `#` line only for mode \"hash\"",
+      "add test attribute_led_code_line_is_scanned in independent_lane_deploy.rs feeding `#[allow(dead_code)] const X: &str = \"QIP_BRAIN_URL\";` in Rust mode expecting 1 hit, and a matching case in scripts/game-day/node-independence.spec.mjs",
+      "mutation-verify: restore the unconditional `#` drop and confirm both new tests fail; also append that attribute-led line to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails; restore byte-for-byte",
+      "record mutations in docs/blueprint/lanes/wave1204-B136.json"
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/node-independence.spec.mjs"
+     ],
+     "note": "Static scan evaded by one-line attribute-prefixed code in Rust files; after the fix, remaining acts are apply newyork-1 under 33.192 and run node-independence.mjs through the IAP forward."
+    }
+   ]
+  },
+  "tests:B136-r97": {
+   "tree": "edff81c0f84e25d461a5242279623baac1093455",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-ARCH-9071",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:7261 the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open: applies B132 patch to scratch tree, asserts workflow_dispatch under on:, name 'agent boundary' kept, run line == 'run: node scripts/agent-boundary-selfcheck.mjs', selfcheck_job_findings empty",
+      "release_step_patches.rs:7523 a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check: asserts premise clean + run anchor present first, then 6 selfcheck-job mutations (flow if:false, needs, flow needs, flow continue-on-error, quoted needs, ${{ 1 == 2 }}) and 4 boundary-job mutations (if:false, quoted if, exemption removed, second if), each must be named",
+      "release_step_patches.rs:7349-7380 yaml_key_values steps over closing quote; :7477 the_fail_open_scan_flags_each_spelling_and_ignores_a_comment has quoted \"if\", 'if', flow-quoted, \"needs\", 'needs' cases plus negatives (comment, xif, name: needs)",
+      "docs/blueprint/lanes/wave1204-B136.json R12-ARCH-9071 mutations: quote step disabled -> fail_open_scan fails 'not flagged: \"if\": false' and patched-tree test fails 'a quoted needs was not refused'; line-start revert, if:false on both jobs, run line altered, held forced true, reader question stubbed all recorded with cmp restore",
+      "scripts/agent-boundary-selfcheck.spec.mjs:98,106 reader-approval-admitted judge -> held false, problem names approval; main returns 1; spec imported by scripts/game-day/harness.test.mjs:30 (scripts job)",
+      "Patch docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch exists; shape matches asserts (dispatch, if exemption at job level, default_branch checkout, no needs/if/continue-on-error)",
+      "Residual gaps, non-blocking: boundary-job exemption moved to step level still passes (indent not checked) but that only makes dispatch run red, not fail-open; constant_falsy misses quoted-expression value \"${{ false }}\" in fail_open_findings but per-job check flags any if in self-check job and exact-equals in boundary job so no evasion"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once for run evidence"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches selfcheck",
+      "cargo test -p qip-acceptance --test release_step_patches the_fail_open_scan_flags_each_spelling_and_ignores_a_comment",
+      "node --test scripts/agent-boundary-selfcheck.spec.mjs",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "note": "Tests present, assert premise first, mutation evidence recorded for round-4 quote step and adjacent shapes. Only release acts remain."
+    }
+   ]
   }
  }
 }
