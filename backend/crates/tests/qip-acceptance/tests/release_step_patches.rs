@@ -10962,10 +10962,12 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
 
 /// The patches in the order the release step applies them. The api_boundary
 /// reviews come after the patches that add what they review (1 to 5; the books
-/// producer, 6, adds nothing the boundary reviews), and the quote-gate fixture
-/// last, because it edits a test in the same `main.rs` the earlier patches add
-/// to.
-const B25_API_CHAIN: [&str; 8] = [
+/// producer, 6, adds nothing the boundary reviews), then the quote gate's kernel
+/// call site (decision 33.489), then the quote-gate fixture last: the fixture
+/// edits a test in the same `main.rs` the earlier patches add to, and it must
+/// follow the call site, because the call site is what makes qip-api's
+/// unfed platform need it.
+const B25_API_CHAIN: [&str; 9] = [
     "docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
@@ -10973,10 +10975,11 @@ const B25_API_CHAIN: [&str; 8] = [
     "docs/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch",
 ];
 
-/// The eight chain, in order, and what each later one rests on. The
+/// The nine-patch chain, in order, and what each later one rests on. The
 /// api_boundary reviews name every route, mutator and `&mut Platform` handoff
 /// the earlier patches add, and the quote-gate fixture is the call the gate
 /// needs in the one test the catalogue admits an order in. A chain that
@@ -11061,8 +11064,70 @@ fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_
         );
     }
     assert!(
-        position("api-boundary-reviews") < position("quote-gate-fixture"),
-        "the quote-gate fixture is the last patch of the chain"
+        position("api-boundary-reviews") < position("quote-gate-call-site"),
+        "the call site follows the reviews"
+    );
+    assert!(
+        position("quote-gate-call-site") < position("quote-gate-fixture"),
+        "the quote-gate fixture is the last patch of the chain and follows the call site"
+    );
+}
+
+/// What the quote gate's two release patches leave, and what each leaves
+/// alone (decision 33.489). The tree holds the predicates and no call site, so
+/// qip-api's own test passes with nothing applied. The kernel patch adds the
+/// call site and its refusal tests; applied without the fixture it leaves
+/// qip-api's catalogue-admission test placing an order on a platform with no
+/// feed, which the gate refuses (integration gate g93). Only both leave it
+/// green. The dynamic half (kernel `quote_gate` and `quote_gate_refusal`
+/// green, `cargo test -p qip-api` green with both, and red with the kernel
+/// patch alone) is recorded in the lane file; a nested cargo build is not
+/// something this suite runs.
+///
+/// Mutations: drop the kernel patch from the chain (the call-site assertion
+/// fails); drop the fixture (the seeded-close assertion fails); apply the
+/// fixture without the kernel patch is not a state the order assertions
+/// above admit.
+#[test]
+fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_beside_it() {
+    const CALL_SITE: &str = "self.order_without_quote(&order)";
+    const FIXTURE: &str = "platform.observe_close(first.object_id.as_str(), first.price, now);";
+    let tree = std::fs::read_to_string(
+        repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("read platform.rs");
+    assert!(
+        !tree.contains(CALL_SITE),
+        "the tree holds the call site: qip-api's own test would fail without the fixture patch"
+    );
+    assert!(
+        tree.contains("pub fn order_without_quote"),
+        "premise: the predicate stays in the tree"
+    );
+    let kernel_only = Scratch::applying(&B25_API_CHAIN[..8]);
+    let platform = kernel_only.read("backend/crates/runtime/qip-kernel/src/platform.rs");
+    let main = kernel_only.read("backend/crates/apps/qip-api/src/main.rs");
+    assert!(
+        platform.contains(CALL_SITE),
+        "the kernel patch adds the call site"
+    );
+    assert!(
+        !platform.contains("#[allow(\n        dead_code,"),
+        "the kernel patch removes the allow that excused an uncalled refusal"
+    );
+    assert!(
+        !main.contains(FIXTURE),
+        "premise: the kernel patch alone leaves qip-api's test unseeded, the state that fails"
+    );
+    kernel_only.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
+    let both = Scratch::applying(&B25_API_CHAIN);
+    assert!(
+        both.read("backend/crates/apps/qip-api/src/main.rs")
+            .contains(FIXTURE)
+    );
+    assert!(
+        both.read("backend/crates/runtime/qip-kernel/src/platform.rs")
+            .contains(CALL_SITE)
     );
 }
 
