@@ -3321,3 +3321,27 @@ reviewer refused.
     ADR, not into R12-RISK-4103.
 
   Review: none needed. It keeps the restrictive default. Rows: R12-RISK-4103.
+- **33.435** The execution node's static brain-endpoint scan has a fixed bound.
+  Past that bound, the running half is the check.
+  - Reader rounds r88, r92 and r93 each found a new way to spell a brain
+    endpoint that the scan missed: an attribute-led line, a `concat!` or
+    line-continuation split, then `format!`, `+` on owned strings and
+    `\x`/`\u` escapes. A scan that decodes Rust string building case by
+    case only ever catches the case the last reader named.
+  - The scan therefore refuses whole shapes in `qip-edge-node/src` instead
+    of decoding them:
+    (a) a brain token anywhere in the joined-literal view (already built);
+    (b) any `std::env::var`, `var_os` or `vars` read whose name is not a
+        string literal on a committed list of names the node may read;
+    (c) `format!`, `concat!` or `stringify!` with a string-literal argument
+        that starts `QIP_`, in any letter case;
+    (d) a `\x` or `\u` escape inside any string literal.
+    Each shape is a named refusal with its own test and mutation.
+  - What the bound leaves out is a node that builds an endpoint at runtime
+    from pieces no literal reveals. That is caught where it would matter: the
+    running half (`node-independence.mjs --node`, 33.192) observes what the
+    deployed node reports and connects to. Readers grade the static half
+    against (a)-(d), not against every way Rust can build a string.
+
+  Review: none needed. It tightens a check and states its limit.
+  Rows: R12-COVERAGE-7149.

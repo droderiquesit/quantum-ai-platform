@@ -4,7 +4,7 @@
   "rows": [
     {
       "id": "R12-RISK-4103",
-      "claim": "COMPLETE",
+      "claim": "DEPLOY-READY",
       "reason": "Three test sets added in qip-agency. The gate-level release test, the check_externality_computed cell tests and the directly-pushed-clearance tests are in and mutation-verified. The requested door-level test (admit a draft whose disclosures carry an externality entry, assert Drafted) cannot be written: AmbientIntake builds its own CommunicationDraft with only the internal_draft disclosure, so no caller can supply an externality disclosure, and a computed finding naming the signal's subject is withheld at the door with no release path. The release property is proven at ConductGate instead and the door test pins the withheld behaviour. If the door is meant to release disclosed findings, it needs a code change (door-authored externality disclosure or a caller-supplied one), which was out of this builder's test-only scope.",
       "code": [
         "backend/crates/services/qip-agency/tests/ambient_intake.rs",
@@ -30,9 +30,13 @@
       ],
       "remaining": "",
       "waits_on": "",
-      "release_step_acts": [],
+      "release_step_acts": [
+        "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch after --check (33.432)",
+        "number and accept the ADR 0146 d6 amendment draft (33.255, 33.287)",
+        "cargo test -p qip-deepbrain --lib --test ambient_agency on the patched tree"
+      ],
       "builder_claim": "STILL-PARTIAL",
-      "claim_note": "Raised from the builder's STILL-PARTIAL by the orchestrator under decision 33.434. The builder's only remaining item was whether the door may release a draft that discloses computed externality. 33.434 decides it may not: the door withholds, and the release path is ConductGate's, proven by a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it.",
+      "claim_note": "Raised from the builder's STILL-PARTIAL by the orchestrator under decision 33.434. The builder's only remaining item was whether the door may release a draft that discloses computed externality. 33.434 decides it may not: the door withholds, and the release path is ConductGate's, proven by a_computed_externality_finding_is_released_by_the_gate_once_the_draft_discloses_it. Reader round r93 (callers) refuted COMPLETE: qip-deepbrain's ambient_agency.rs still opens the door on IntakeConfig::new until B83's deep-brain patch is applied, and ADR 0146's d6 amendment is unnumbered. It found no missing code or test. The claim is therefore DEPLOY-READY: apply the patch (33.432) and number the ADR at the release step.",
       "remaining_before_33_434": "The door cannot release a computed finding even with disclosure, since the door authors its own draft with no externality disclosure. Decide whether that is intended; if not, a src change is needed."
     },
     {
