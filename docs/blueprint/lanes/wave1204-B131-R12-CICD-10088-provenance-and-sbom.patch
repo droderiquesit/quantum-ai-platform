@@ -1,26 +1,31 @@
 diff --git a/.github/provenance/attach.sh b/.github/provenance/attach.sh
 new file mode 100755
-index 000000000..b4b704813
+index 000000000..5e93529b1
 --- /dev/null
 +++ b/.github/provenance/attach.sh
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,144 @@
 +#!/usr/bin/env bash
-+# attach.sh IMAGE@DIGEST PROJECT SBOM_FILE
++# attach.sh IMAGE@DIGEST PROJECT SBOM_FILE SCAN_FILE
 +#
-+# Attaches build provenance and the SBOM to one pushed digest in Artifact
-+# Analysis, then reads both back with verify-attached.sh (R12-CICD-10088).
++# Attaches build provenance, the SBOM reference and the Trivy scan result to one
++# pushed digest in Artifact Analysis, then reads all three back with
++# verify-attached.sh (R12-CICD-10088, R12-CICD-9108).
 +# Every failure is the step's failure: nothing here is best-effort, because a
 +# deploy that signs a digest and attaches nothing has produced an artifact
 +# whose provenance nobody can ask for.
 +#
 +# Request bodies carry no `kind`: it is output only, set by which detail
 +# (`build` or `sbomReference`) the occurrence carries (grafeas.v1.Occurrence).
-+# Both notes (qip-build-provenance, kind BUILD, and qip-build-sbom, kind
-+# SBOM_REFERENCE) are created once by a person (owner decisions 33.372 and
-+# 33.384); this script never creates one, so the pipeline's identity holds no
-+# note-creation right and a missing note stops the run naming itself. The SBOM
-+# goes up as an occurrence on its note through the same documented call as the
-+# provenance, never `gcloud artifacts sbom load`, which creates notes.
++# The three notes (qip-build-provenance, kind BUILD, qip-build-sbom, kind
++# SBOM_REFERENCE, and qip-build-scan, kind DSSE_ATTESTATION) are created once by
++# a person (owner decisions 33.372 and 33.384); this script never creates one,
++# so the pipeline's identity holds no note-creation right and a missing note
++# stops the run naming itself. The SBOM and the scan result go up as
++# occurrences on their notes through the same documented call as the
++# provenance, never `gcloud artifacts sbom load`, which creates notes. The scan
++# result is an in-toto vulnerability statement in a DSSE envelope with no
++# signatures: Binary Authorization's signature (the deploy's signing step) is
++# what vouches for the digest, and this attests what Trivy found in it.
 +#
 +# The calls, and the permission each needs (held by the CI account in
 +# Terraform, modules/binaryauthorization; deploy_provenance.rs pins the map):
@@ -31,13 +36,14 @@ index 000000000..b4b704813
 +#                                the note the occurrence names
 +set -euo pipefail
 +
-+if [ "$#" -ne 3 ]; then
-+  echo "usage: $0 IMAGE@DIGEST PROJECT SBOM_FILE" >&2
++if [ "$#" -ne 4 ]; then
++  echo "usage: $0 IMAGE@DIGEST PROJECT SBOM_FILE SCAN_FILE" >&2
 +  exit 2
 +fi
 +image=$1
 +project=$2
 +sbom_file=$3
++scan_file=$4
 +case "$image" in
 +  *@sha256:*) ;;
 +  *)
@@ -46,6 +52,7 @@ index 000000000..b4b704813
 +    ;;
 +esac
 +[ -s "$sbom_file" ] || { echo "the SBOM file $sbom_file is missing or empty." >&2; exit 2; }
++[ -s "$scan_file" ] || { echo "the scan result $scan_file is missing or empty." >&2; exit 2; }
 +here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 +repository=${image%@*}
 +digest=sha256:${image##*@sha256:}
@@ -53,9 +60,9 @@ index 000000000..b4b704813
 +base="https://containeranalysis.googleapis.com/v1/projects/${project}"
 +note="projects/${project}/notes/qip-build-provenance"
 +
-+for id in qip-build-provenance qip-build-sbom; do
++for id in qip-build-provenance qip-build-sbom qip-build-scan; do
 +  if ! curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" "${base}/notes/${id}" >/dev/null; then
-+    echo "the Container Analysis note projects/${project}/notes/${id} is not readable; a person creates it once (kind BUILD for qip-build-provenance, SBOM_REFERENCE for qip-build-sbom) before the first deploy, and this script creates no note." >&2
++    echo "the Container Analysis note projects/${project}/notes/${id} is not readable; a person creates it once (scripts/create-provenance-notes.sh) before the first deploy, and this script creates no note." >&2
 +    exit 1
 +  fi
 +done
@@ -110,7 +117,111 @@ index 000000000..b4b704813
 +  echo "SBOM reference attached to ${image}."
 +fi
 +
++scan_existing="$(curl -fsS --max-time 60 -H "Authorization: Bearer ${token}" \
++  -G "${base}/occurrences" \
++  --data-urlencode "filter=resourceUrl=\"https://${image}\" AND kind=\"DSSE_ATTESTATION\"")"
++if jq -e 'any(.occurrences[]?; .kind == "DSSE_ATTESTATION")' <<<"$scan_existing" >/dev/null; then
++  echo "${image} already has a scan result attached."
++else
++  work="$(mktemp -d)"
++  trap 'rm -rf "$work"' EXIT
++  bash "$here/scan-statement.sh" "$repository" "$digest" "$scan_file" > "$work/scan-statement.json"
++  # A digest with findings at the severity bar is not attached as scanned: the
++  # deploy's scan gate stops it first, and this says the same thing again so an
++  # attachment is never the thing that turns a failed scan into a record.
++  if ! jq -e '. as $s | ($s.predicate.scanner.result.critical + $s.predicate.scanner.result.high) == 0' "$work/scan-statement.json" >/dev/null; then
++    echo "the scan of ${image} found vulnerabilities at the severity bar; nothing is attached as a clean scan." >&2
++    exit 1
++  fi
++  jq -n --arg uri "https://${image}" --arg note "projects/${project}/notes/qip-build-scan" \
++    --rawfile statement "$work/scan-statement.json" \
++    '{ resourceUri: $uri, noteName: $note,
++       dsseAttestation: {
++         envelope: {
++           payloadType: "application/vnd.in-toto+json",
++           payload: ($statement | @base64) } } }' \
++    > "$work/scan-occurrence.json"
++  curl -fsS --max-time 60 -X POST -H "Authorization: Bearer ${token}" \
++    -H "Content-Type: application/json" --data "@${work}/scan-occurrence.json" \
++    "${base}/occurrences" >/dev/null
++  echo "scan result attached to ${image}."
++fi
++
 +bash "$here/verify-attached.sh" "$image" "$project"
+diff --git a/.github/provenance/scan-statement.sh b/.github/provenance/scan-statement.sh
+new file mode 100755
+index 000000000..7c77aa431
+--- /dev/null
++++ b/.github/provenance/scan-statement.sh
+@@ -0,0 +1,68 @@
++#!/usr/bin/env bash
++# scan-statement.sh IMAGE DIGEST TRIVY_JSON
++#
++# Prints the in-toto statement (a vulnerability attestation) for one pushed
++# image digest on stdout (R12-CICD-9108): the Trivy scan of exactly these bytes,
++# as counts at the severity bar the deploy gate uses, plus the sha256 of the
++# full result file and where it is kept. attach.sh puts it in a DSSE envelope
++# on the person-created note qip-build-scan.
++#
++# Nothing is defaulted. A statement with no scanner version, no result digest
++# or no location says nothing, and an attached empty statement reads as a scan.
++# The counts are read from the result file itself: a file that is not a Trivy
++# result (no SchemaVersion) is refused rather than counted as clean.
++set -euo pipefail
++
++if [ "$#" -ne 3 ]; then
++  echo "usage: $0 IMAGE DIGEST TRIVY_JSON" >&2
++  exit 2
++fi
++image=$1
++digest=$2
++result_file=$3
++if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
++  echo "'$digest' is not sha256: followed by 64 lowercase hex digits." >&2
++  exit 2
++fi
++if [ -z "$image" ] || [[ "$image" == *@* ]]; then
++  echo "IMAGE must be a repository path with no digest; got '$image'." >&2
++  exit 2
++fi
++[ -s "$result_file" ] || { echo "the scan result $result_file is missing or empty." >&2; exit 2; }
++if ! jq -e '.SchemaVersion != null' "$result_file" >/dev/null 2>&1; then
++  echo "$result_file is not a Trivy result (no SchemaVersion); it is not counted as a clean scan." >&2
++  exit 2
++fi
++for name in TRIVY_VERSION GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_RUN_ID; do
++  if [ -z "${!name:-}" ]; then
++    echo "$name is not set; the statement would carry no $name." >&2
++    exit 2
++  fi
++done
++result_sha="$(sha256sum "$result_file" | cut -d' ' -f1)"
++
++jq -n \
++  --arg image "$image" --arg hex "${digest#sha256:}" \
++  --arg version "$TRIVY_VERSION" --arg sha "$result_sha" \
++  --arg location "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
++  --slurpfile result "$result_file" \
++  '($result[0] | [.Results[]?.Vulnerabilities[]?]) as $found
++   | {
++    "_type": "https://in-toto.io/Statement/v1",
++    "subject": [ { "name": $image, "digest": { "sha256": $hex } } ],
++    "predicateType": "https://cosign.sigstore.dev/attestation/vuln/v1",
++    "predicate": {
++      "scanner": {
++        "uri": "https://github.com/aquasecurity/trivy",
++        "version": $version,
++        "result": {
++          "severityBar": "CRITICAL,HIGH",
++          "ignoreUnfixed": true,
++          "critical": ($found | map(select(.Severity == "CRITICAL")) | length),
++          "high": ($found | map(select(.Severity == "HIGH")) | length),
++          "sha256": $sha,
++          "location": $location
++        }
++      }
++    }
++  }'
 diff --git a/.github/provenance/statement.sh b/.github/provenance/statement.sh
 new file mode 100755
 index 000000000..d46630724
@@ -181,14 +292,14 @@ index 000000000..d46630724
 +  }'
 diff --git a/.github/provenance/verify-attached.sh b/.github/provenance/verify-attached.sh
 new file mode 100755
-index 000000000..1a3709881
+index 000000000..ee78afcfa
 --- /dev/null
 +++ b/.github/provenance/verify-attached.sh
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,77 @@
 +#!/usr/bin/env bash
 +# verify-attached.sh IMAGE@DIGEST PROJECT
 +#
-+# Read-only (R12-CICD-10088). Exits 0 only when Artifact Analysis holds, for
++# Read-only (R12-CICD-10088, R12-CICD-9108). Exits 0 only when Artifact Analysis holds, for
 +# exactly this digest, a BUILD occurrence carrying an in-toto SLSA provenance
 +# statement whose subject is this digest and which names a builder and an
 +# invocation, and an SBOM_REFERENCE occurrence (payloadType the in-toto JSON
@@ -239,13 +350,31 @@ index 000000000..1a3709881
 +      and ((.sbomReference.payload.predicate.location // "") != ""))' <<<"$sbom" >/dev/null; then
 +  problems+=("no SBOM reference for this digest, naming the SBOM's own digest and where it is kept, is attached to ${image}")
 +fi
++scan="$(occurrences DSSE_ATTESTATION)" || { echo "listing DSSE_ATTESTATION occurrences for ${image} failed." >&2; exit 1; }
++# The scan result (R12-CICD-9108): a DSSE envelope whose payload, decoded, is an
++# in-toto vulnerability statement about this digest, from Trivy, with no
++# finding at the severity bar and the result file's own sha256 and location.
++if ! jq -e --arg hex "$hex" '
++    any(.occurrences[]?;
++      .dsseAttestation.envelope.payloadType == "application/vnd.in-toto+json"
++      and ((.dsseAttestation.envelope.payload // "" | @base64d | fromjson) as $s
++        | $s.subject[0].digest.sha256 == $hex
++        and $s.predicateType == "https://cosign.sigstore.dev/attestation/vuln/v1"
++        and $s.predicate.scanner.uri == "https://github.com/aquasecurity/trivy"
++        and ($s.predicate.scanner.version // "") != ""
++        and ($s.predicate.scanner.result.critical == 0)
++        and ($s.predicate.scanner.result.high == 0)
++        and (($s.predicate.scanner.result.sha256 // "") | test("^[0-9a-f]{64}$"))
++        and (($s.predicate.scanner.result.location // "") != "")))' <<<"$scan" >/dev/null 2>&1; then
++  problems+=("no scan result for this digest, from Trivy with no finding at the severity bar, naming the result's own digest and where it is kept, is attached to ${image}")
++fi
 +if [ "${#problems[@]}" -ne 0 ]; then
 +  printf '%s\n' "${problems[@]}" >&2
 +  exit 1
 +fi
-+echo "${image} carries SLSA provenance and an SBOM reference."
++echo "${image} carries SLSA provenance, an SBOM reference and a scan result."
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efcc9..368be3505 100644
+index 4fa8efcc9..b123d2693 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
 @@ -712,6 +712,7 @@ jobs:
@@ -256,19 +385,21 @@ index 4fa8efcc9..368be3505 100644
              echo "region=$region"
              echo "provider=projects/$number/locations/global/workloadIdentityPools/qip-github-${TARGET_ENVIRONMENT}/providers/github"
              echo "account=qip-ci-${TARGET_ENVIRONMENT}@$project.iam.gserviceaccount.com"
-@@ -1292,6 +1293,64 @@ jobs:
+@@ -1292,6 +1293,77 @@ jobs:
            fi
            echo "${BINARY}@${digest} is in ${SECONDARY_REGISTRY} as well as ${BUILD_REGISTRY}."
  
-+      # Attach the build's provenance and its SBOM to the signed digest, and
-+      # read both back (R12-CICD-10088).
++      # Attach the build's provenance, its SBOM and its scan result to the
++      # signed digest, and read all three back (R12-CICD-10088, R12-CICD-9108).
 +      #
 +      # The signature says the pipeline pushed these bytes; it carries no
-+      # statement of what built them. This attaches an in-toto SLSA
-+      # provenance statement (.github/provenance/statement.sh, generated here
-+      # from the run's own identity and nothing defaulted) and an SBOM
-+      # reference for a trivy SPDX SBOM to the digest in Artifact Analysis,
-+      # then asks Artifact Analysis for both again
++      # statement of what built them or what is in them. This attaches an
++      # in-toto SLSA provenance statement (.github/provenance/statement.sh,
++      # generated here from the run's own identity and nothing defaulted), an
++      # SBOM reference for a trivy SPDX SBOM, and an in-toto vulnerability
++      # statement of a trivy scan of these exact bytes
++      # (.github/provenance/scan-statement.sh), to the digest in Artifact
++      # Analysis, then asks Artifact Analysis for all three again
 +      # (.github/provenance/verify-attached.sh) and fails the job unless they
 +      # are there. No key that tolerates a failed step, no `|| true`.
 +      #
@@ -282,7 +413,7 @@ index 4fa8efcc9..368be3505 100644
 +      #
 +      # Both notes are created once by a person; CI holds attach rights on
 +      # them and no right to create a note (decisions 33.372, 33.384).
-+      - name: attach build provenance and SBOM to the pushed digest and read them back
++      - name: attach build provenance, SBOM and scan result to the pushed digest and read them back
 +        if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT
 +        env:
 +          GCP_PROJECT: ${{ steps.identity.outputs.build_project }}
@@ -303,18 +434,29 @@ index 4fa8efcc9..368be3505 100644
 +          image="${BUILD_REGISTRY}/${BINARY}@${digest}"
 +          trivy image --no-progress --format spdx-json \
 +            --output "${RUNNER_TEMP}/${BINARY}.spdx.json" "${image}"
-+          export GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_WORKFLOW_REF
-+          bash .github/provenance/attach.sh "${image}" "${GCP_PROJECT}" "${RUNNER_TEMP}/${BINARY}.spdx.json"
++          # The same bar as the scan gate before the push (`scan image`): a
++          # finding there already stopped the job, and this records what the
++          # scan of the pushed bytes found, which is nothing at that bar.
++          trivy image --no-progress --format json \
++            --severity CRITICAL,HIGH --ignore-unfixed \
++            --output "${RUNNER_TEMP}/${BINARY}.trivy.json" "${image}"
++          TRIVY_VERSION="$(trivy --version | sed -n 's/^Version: *//p' | head -1)"
++          export TRIVY_VERSION GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_WORKFLOW_REF
++          bash .github/provenance/attach.sh "${image}" "${GCP_PROJECT}" \
++            "${RUNNER_TEMP}/${BINARY}.spdx.json" "${RUNNER_TEMP}/${BINARY}.trivy.json"
 +
-+      # The SBOM the reference above points at: the run's own artifact, named
-+      # by binary and commit, kept 90 days. The reference records the SBOM's
-+      # sha256, so the file is checkable against it for as long as it is kept.
-+      - name: keep the SBOM the attached reference points at
++      # The SBOM and the scan result the references above point at: the run's
++      # own artifact, named by binary and commit, kept 90 days. Each reference
++      # records its file's sha256, so the files are checkable against them for
++      # as long as they are kept.
++      - name: keep the SBOM and the scan result the attached references point at
 +        if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT
 +        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
 +        with:
 +          name: sbom-${{ matrix.binary }}-${{ env.DEPLOY_SHA }}
-+          path: ${{ runner.temp }}/${{ matrix.binary }}.spdx.json
++          path: |
++            ${{ runner.temp }}/${{ matrix.binary }}.spdx.json
++            ${{ runner.temp }}/${{ matrix.binary }}.trivy.json
 +          retention-days: 90
 +          if-no-files-found: error
 +
@@ -322,7 +464,7 @@ index 4fa8efcc9..368be3505 100644
    #
    # What this job did until ADR 0036 — `gcloud run services update`, the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index d8b1d118a..2789aedfa 100644
+index d8b1d118a..f3c16b2e0 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 @@ -12,6 +12,8 @@
@@ -334,7 +476,7 @@ index d8b1d118a..2789aedfa 100644
  use std::process::Command;
  
  use qip_acceptance::read;
-@@ -4493,3 +4495,977 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
+@@ -4493,3 +4495,1288 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
      );
      let _ = std::fs::remove_dir_all(&scratch);
  }
@@ -352,7 +494,8 @@ index d8b1d118a..2789aedfa 100644
 +// the real registry.
 +
 +const ATTACH_STEP: &str =
-+    "attach build provenance and SBOM to the pushed digest and read them back";
++    "attach build provenance, SBOM and scan result to the pushed digest and read them back";
++const SCAN_STATEMENT_SCRIPT: &str = ".github/provenance/scan-statement.sh";
 +const ATTACH_SCRIPT: &str = ".github/provenance/attach.sh";
 +const VERIFY_SCRIPT: &str = ".github/provenance/verify-attached.sh";
 +const STATEMENT_SCRIPT: &str = ".github/provenance/statement.sh";
@@ -479,14 +622,18 @@ index d8b1d118a..2789aedfa 100644
 +        "the identity step no longer outputs build_project"
 +    );
 +    // The SBOM the reference points at is kept, after the reference exists.
-+    let keep = step_text(&workflow, "keep the SBOM the attached reference points at");
++    let keep = step_text(
++        &workflow,
++        "keep the SBOM and the scan result the attached references point at",
++    );
 +    assert!(
 +        keep.contains("if: env.TARGET_ENVIRONMENT == env.BUILD_ENVIRONMENT")
 +            && keep.contains(
 +                "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4"
 +            )
 +            && keep.contains("if-no-files-found: error")
-+            && keep.contains("path: ${{ runner.temp }}/${{ matrix.binary }}.spdx.json"),
++            && keep.contains("${{ runner.temp }}/${{ matrix.binary }}.spdx.json")
++            && keep.contains("${{ runner.temp }}/${{ matrix.binary }}.trivy.json"),
 +        "the SBOM upload step lost its condition, its pin, its failure on a missing file or its path"
 +    );
 +    // One call, inside the images job, which runs once per matrix binary.
@@ -553,11 +700,12 @@ index d8b1d118a..2789aedfa 100644
 +case "$url" in
 +  */notes/qip-build-provenance) [ "${FAKE_NOTE:-1}" = 1 ] && echo '{}' || exit 22 ;;
 +  */notes/qip-build-sbom) [ "${FAKE_NOTE_SBOM:-1}" = 1 ] && echo '{}' || exit 22 ;;
++  */notes/qip-build-scan) [ "${FAKE_NOTE_SCAN:-1}" = 1 ] && echo '{}' || exit 22 ;;
 +  */occurrences)
 +    if [ "$method" = POST ]; then
 +      jq -c . "$data" >> "$FAKE_STATE/bodies.jsonl"
 +      # `kind` is output only: the service derives it from the detail carried.
-+      kind=$(jq -r 'if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" else "UNKNOWN" end' "$data")
++      kind=$(jq -r 'if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" elif .dsseAttestation then "DSSE_ATTESTATION" else "UNKNOWN" end' "$data")
 +      [ "${FAKE_DROP_POST:-0}" = 1 ] || { [ "$kind" = SBOM_REFERENCE ] && [ "${FAKE_SBOM_DROP:-0}" = 1 ]; } || jq -c --arg k "$kind" '. + {kind: $k}' "$data" >> "$FAKE_STATE/occ.jsonl"
 +      echo '{}'
 +    else
@@ -589,10 +737,21 @@ index d8b1d118a..2789aedfa 100644
 +    extra: &[(&str, &str)],
 +) -> (i32, String, String) {
 +    let root = qip_acceptance::repository_root();
++    let mut args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
++    // An attach is given three arguments by the older cases; the fourth, the
++    // scan result, is a clean Trivy result unless a case names its own.
++    if script == ATTACH_SCRIPT && args.len() == 3 {
++        let scan = dir.join("trivy.json");
++        if !scan.exists() {
++            std::fs::write(&scan, trivy_result(0, 0))
++                .unwrap_or_else(|error| panic!("scan result: {error}"));
++        }
++        args.push(scan.to_string_lossy().into_owned());
++    }
 +    let mut command = Command::new("bash");
 +    command
 +        .arg(root.join(script))
-+        .args(args)
++        .args(&args)
 +        .env_clear()
 +        .env(
 +            "PATH",
@@ -604,6 +763,7 @@ index d8b1d118a..2789aedfa 100644
 +        .env("DEPLOY_SHA", "0123456789abcdef0123456789abcdef01234567")
 +        .env("GITHUB_RUN_ID", "42")
 +        .env("GITHUB_RUN_ATTEMPT", "1")
++        .env("TRIVY_VERSION", "0.58.1")
 +        .env(
 +            "GITHUB_WORKFLOW_REF",
 +            "o/r/.github/workflows/deploy.yml@refs/heads/main",
@@ -622,6 +782,25 @@ index d8b1d118a..2789aedfa 100644
 +}
 +
 +const HEX: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
++
++/// A Trivy JSON result with the given counts of fixed CRITICAL and HIGH
++/// findings, plus one LOW the severity bar must not count.
++fn trivy_result(critical: usize, high: usize) -> String {
++    let mut found = Vec::new();
++    for (severity, count) in [("CRITICAL", critical), ("HIGH", high), ("LOW", 1)] {
++        for index in 0..count {
++            found.push(serde_json::json!({
++                "VulnerabilityID": format!("TEST-{severity}-{index}"),
++                "Severity": severity,
++            }));
++        }
++    }
++    serde_json::json!({
++        "SchemaVersion": 2,
++        "Results": [{"Target": "image", "Vulnerabilities": found}],
++    })
++    .to_string()
++}
 +
 +fn attach_args(dir: &std::path::Path) -> (String, String) {
 +    let sbom = dir.join("sbom.spdx.json");
@@ -699,7 +878,35 @@ index d8b1d118a..2789aedfa 100644
 +    );
 +    // `kind` is output only (grafeas.v1.Occurrence): no request body names it.
 +    let bodies = std::fs::read_to_string(dir.join("bodies.jsonl")).expect("request bodies");
-+    assert_eq!(bodies.lines().count(), 2, "one body per occurrence written");
++    assert_eq!(bodies.lines().count(), 3, "one body per occurrence written");
++    // The scan result: a DSSE envelope on its own note whose payload is the
++    // in-toto vulnerability statement for this digest, at zero findings.
++    assert_eq!(stored(&dir, "DSSE_ATTESTATION"), 1);
++    let scan_line = text
++        .lines()
++        .find(|line| line.contains("\"kind\":\"DSSE_ATTESTATION\""))
++        .expect("a DSSE_ATTESTATION occurrence");
++    let scan_value: serde_json::Value = serde_json::from_str(scan_line).expect("json");
++    assert_eq!(scan_value["noteName"], "projects/p/notes/qip-build-scan");
++    let envelope = &scan_value["dsseAttestation"]["envelope"];
++    assert_eq!(envelope["payloadType"], "application/vnd.in-toto+json");
++    let decoded = Command::new("bash")
++        .args(["-c", "base64 -d <<<\"$1\"", "_"])
++        .arg(envelope["payload"].as_str().expect("a payload"))
++        .output()
++        .unwrap_or_else(|error| panic!("base64 runs: {error}"));
++    let statement: serde_json::Value =
++        serde_json::from_slice(&decoded.stdout).expect("the payload is a statement");
++    assert_eq!(statement["subject"][0]["digest"]["sha256"], HEX);
++    assert_eq!(
++        statement["predicateType"],
++        "https://cosign.sigstore.dev/attestation/vuln/v1"
++    );
++    let result = &statement["predicate"]["scanner"]["result"];
++    assert_eq!(
++        (&result["critical"], &result["high"]),
++        (&0.into(), &0.into())
++    );
 +    let schema = container_analysis_schema::Schema::load();
 +    for body in bodies.lines() {
 +        let value: serde_json::Value = serde_json::from_str(body).expect("json");
@@ -728,6 +935,11 @@ index d8b1d118a..2789aedfa 100644
 +        stored(&dir, "SBOM_REFERENCE"),
 +        1,
 +        "a re-run attached an SBOM twice"
++    );
++    assert_eq!(
++        stored(&dir, "DSSE_ATTESTATION"),
++        1,
++        "a re-run attached a scan result twice"
 +    );
 +    let (code, _, stderr) = provenance_run(&dir, VERIFY_SCRIPT, &[&image, "p"], &[]);
 +    assert_eq!(
@@ -867,6 +1079,202 @@ index d8b1d118a..2789aedfa 100644
 +    );
 +    assert_eq!(code, 2, "a statement with no run id was produced: {stderr}");
 +    for d in [dir, dir2, dir3, dir4, dir5, dir6] {
++        let _ = std::fs::remove_dir_all(&d);
++    }
++}
++
++fn base64_of(text: &str) -> String {
++    let output = Command::new("bash")
++        .args(["-c", "printf %s \"$1\" | base64 -w0", "_", text])
++        .output()
++        .unwrap_or_else(|error| panic!("base64 runs: {error}"));
++    String::from_utf8_lossy(&output.stdout).into_owned()
++}
++
++/// Rewrites the stored scan occurrence of an attached digest with `statement`
++/// (and `payload_type`), so the read-back sees a scan result that is wrong.
++fn replace_scan(
++    dir: &std::path::Path,
++    image: &str,
++    payload_type: &str,
++    statement: &serde_json::Value,
++) {
++    let text = std::fs::read_to_string(dir.join("occ.jsonl")).expect("state");
++    let mut out = String::new();
++    for line in text.lines() {
++        if line.contains("\"kind\":\"DSSE_ATTESTATION\"") {
++            let occurrence = serde_json::json!({
++                "resourceUri": format!("https://{image}"),
++                "kind": "DSSE_ATTESTATION",
++                "noteName": "projects/p/notes/qip-build-scan",
++                "dsseAttestation": {"envelope": {
++                    "payloadType": payload_type,
++                    "payload": base64_of(&statement.to_string()),
++                }},
++            });
++            out.push_str(&format!("{occurrence}\n"));
++        } else {
++            out.push_str(&format!("{line}\n"));
++        }
++    }
++    std::fs::write(dir.join("occ.jsonl"), out).expect("rewrite");
++}
++
++/// The scan result, end to end: counts come from the Trivy file at the severity
++/// bar, a non-Trivy file, findings or a missing note stop the attach, and the
++/// read-back refuses a scan result that names another digest, reports
++/// findings, carries the wrong statement type or hash, or has the wrong
++/// envelope type.
++///
++/// Mutations: make `scan-statement.sh` count LOW findings; delete the
++/// `SchemaVersion` check; delete the findings refusal in `attach.sh`; delete
++/// the subject-digest comparison, the `critical`/`high` comparison or the
++/// predicate-type comparison in `verify-attached.sh`. Each fails here.
++#[test]
++fn a_scan_result_is_attached_only_when_clean_and_read_back_only_when_it_names_the_digest() {
++    let (image, digest) = (
++        format!("europe-docker.pkg.dev/p/r/qip-api@sha256:{HEX}"),
++        format!("sha256:{HEX}"),
++    );
++    let repository = "europe-docker.pkg.dev/p/r/qip-api";
++    let dir = fake_registry("scan-statement");
++    let (_, sbom) = attach_args(&dir);
++
++    // The statement counts what Trivy found at the bar and ignores the LOW.
++    let findings = dir.join("findings.json");
++    std::fs::write(&findings, trivy_result(2, 3)).expect("findings");
++    let (code, stdout, stderr) = provenance_run(
++        &dir,
++        SCAN_STATEMENT_SCRIPT,
++        &[repository, &digest, &findings.to_string_lossy()],
++        &[],
++    );
++    assert_eq!(code, 0, "a Trivy result was refused: {stderr}");
++    let value: serde_json::Value = serde_json::from_str(&stdout).expect("a statement");
++    let result = &value["predicate"]["scanner"]["result"];
++    assert_eq!(
++        (&result["critical"], &result["high"]),
++        (&2.into(), &3.into()),
++        "the counts are not the CRITICAL and HIGH findings of the file"
++    );
++    assert_eq!(value["subject"][0]["digest"]["sha256"], HEX);
++    assert_eq!(value["predicate"]["scanner"]["version"], "0.58.1");
++
++    // A file that is not a Trivy result is refused, not counted as clean.
++    let other = dir.join("other.json");
++    std::fs::write(&other, "{\"Results\":[]}").expect("other");
++    let (code, _, stderr) = provenance_run(
++        &dir,
++        SCAN_STATEMENT_SCRIPT,
++        &[repository, &digest, &other.to_string_lossy()],
++        &[],
++    );
++    assert_eq!(code, 2, "a non-Trivy file produced a statement: {stderr}");
++    let (code, _, _) = provenance_run(
++        &dir,
++        SCAN_STATEMENT_SCRIPT,
++        &[repository, &digest, &findings.to_string_lossy()],
++        &[("TRIVY_VERSION", "")],
++    );
++    assert_eq!(code, 2, "a statement with no scanner version was produced");
++    let (code, _, _) = provenance_run(
++        &dir,
++        SCAN_STATEMENT_SCRIPT,
++        &[repository, "sha256:abc", &findings.to_string_lossy()],
++        &[],
++    );
++    assert_eq!(code, 2, "a short digest produced a statement");
++
++    // Findings at the bar are not attached, and nothing is half attached.
++    let (code, _, stderr) = provenance_run(
++        &dir,
++        ATTACH_SCRIPT,
++        &[&image, "p", &sbom, &findings.to_string_lossy()],
++        &[],
++    );
++    assert_eq!(code, 1, "a scan with findings was attached: {stderr}");
++    assert!(stderr.contains("severity bar"), "{stderr}");
++    assert_eq!(stored(&dir, "DSSE_ATTESTATION"), 0);
++
++    // Only the scan note missing: nothing is written.
++    let no_note = fake_registry("no-scan-note");
++    let (code, _, stderr) = provenance_run(
++        &no_note,
++        ATTACH_SCRIPT,
++        &[&image, "p", &sbom],
++        &[("FAKE_NOTE_SCAN", "0")],
++    );
++    assert_eq!(code, 1, "a missing scan note was admitted: {stderr}");
++    assert!(stderr.contains("qip-build-scan"), "{stderr}");
++    assert_eq!(stored(&no_note, "BUILD"), 0);
++
++    // Read-back of a wrong scan result, each one way.
++    let good = serde_json::json!({
++        "_type": "https://in-toto.io/Statement/v1",
++        "subject": [{"name": repository, "digest": {"sha256": HEX}}],
++        "predicateType": "https://cosign.sigstore.dev/attestation/vuln/v1",
++        "predicate": {"scanner": {
++            "uri": "https://github.com/aquasecurity/trivy",
++            "version": "0.58.1",
++            "result": {"severityBar": "CRITICAL,HIGH", "ignoreUnfixed": true,
++                       "critical": 0, "high": 0,
++                       "sha256": "d".repeat(64),
++                       "location": "https://github.com/o/r/actions/runs/42"}}},
++    });
++    let with = |pointer: &str, value: serde_json::Value| {
++        let mut changed = good.clone();
++        *changed.pointer_mut(pointer).expect("a field") = value;
++        changed
++    };
++    let cases = [
++        (
++            "another digest",
++            "application/vnd.in-toto+json",
++            with("/subject/0/digest/sha256", "b".repeat(64).into()),
++        ),
++        (
++            "findings",
++            "application/vnd.in-toto+json",
++            with("/predicate/scanner/result/high", 1.into()),
++        ),
++        (
++            "another predicate type",
++            "application/vnd.in-toto+json",
++            with("/predicateType", "https://example.invalid/other".into()),
++        ),
++        (
++            "no result hash",
++            "application/vnd.in-toto+json",
++            with("/predicate/scanner/result/sha256", "".into()),
++        ),
++        (
++            "no scanner version",
++            "application/vnd.in-toto+json",
++            with("/predicate/scanner/version", "".into()),
++        ),
++        ("another envelope type", "text/plain", good.clone()),
++    ];
++    for (name, payload_type, statement) in cases {
++        let d = fake_registry("scan-readback");
++        let (code, _, stderr) = provenance_run(&d, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
++        assert_eq!(code, 0, "{name}: the clean attach was refused: {stderr}");
++        replace_scan(&d, &image, payload_type, &statement);
++        let (code, _, stderr) = provenance_run(&d, VERIFY_SCRIPT, &[&image, "p"], &[]);
++        assert_eq!(
++            code, 1,
++            "{name}: a wrong scan result was read back as good: {stderr}"
++        );
++        assert!(stderr.contains("scan result"), "{name}: {stderr}");
++        let _ = std::fs::remove_dir_all(&d);
++    }
++    // The control: the same rewrite with the good statement still passes.
++    let d = fake_registry("scan-control");
++    let (code, _, _) = provenance_run(&d, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
++    assert_eq!(code, 0);
++    replace_scan(&d, &image, "application/vnd.in-toto+json", &good);
++    let (code, _, stderr) = provenance_run(&d, VERIFY_SCRIPT, &[&image, "p"], &[]);
++    assert_eq!(code, 0, "the control scan result was refused: {stderr}");
++    for d in [dir, no_note, d] {
 +        let _ = std::fs::remove_dir_all(&d);
 +    }
 +}
@@ -1163,7 +1571,50 @@ index d8b1d118a..2789aedfa 100644
 +        change(&mut value);
 +        value
 +    };
++    // The scan result, built from the schema's own Occurrence fields: a DSSE
++    // envelope whose payload is the base64 of the in-toto vulnerability statement.
++    let statement = serde_json::json!({
++        "_type": "https://in-toto.io/Statement/v1",
++        "subject": [{"name": "europe-docker.pkg.dev/p/r/qip-api", "digest": {"sha256": HEX}}],
++        "predicateType": "https://cosign.sigstore.dev/attestation/vuln/v1",
++        "predicate": {"scanner": {
++            "uri": "https://github.com/aquasecurity/trivy", "version": "0.58.1",
++            "result": {"severityBar": "CRITICAL,HIGH", "ignoreUnfixed": true,
++                       "critical": 0, "high": 0, "sha256": "d".repeat(64),
++                       "location": "https://github.com/o/r/actions/runs/42"}}},
++    });
++    let scan = schema.build(
++        "ListOccurrencesResponse",
++        &[
++            ("occurrences[0].name", "projects/p/occurrences/3333".into()),
++            ("occurrences[0].resourceUri", resource.clone().into()),
++            (
++                "occurrences[0].noteName",
++                "projects/p/notes/qip-build-scan".into(),
++            ),
++            ("occurrences[0].kind", "DSSE_ATTESTATION".into()),
++            (
++                "occurrences[0].createTime",
++                "2026-12-19T00:00:00.000000Z".into(),
++            ),
++            (
++                "occurrences[0].dsseAttestation.envelope.payloadType",
++                "application/vnd.in-toto+json".into(),
++            ),
++            (
++                "occurrences[0].dsseAttestation.envelope.payload",
++                base64_of(&statement.to_string()).into(),
++            ),
++        ],
++    );
++    assert!(
++        schema
++            .undeclared("ListOccurrencesResponse", &scan)
++            .is_empty(),
++        "the scan fixture names a field the schema does not declare"
++    );
 +    let verify = |dir: &std::path::Path, build: &serde_json::Value, sbom: &serde_json::Value| {
++        std::fs::write(dir.join("list-DSSE_ATTESTATION.json"), scan.to_string()).expect("fixture");
 +        std::fs::write(dir.join("list-BUILD.json"), build.to_string()).expect("fixture");
 +        std::fs::write(dir.join("list-SBOM_REFERENCE.json"), sbom.to_string()).expect("fixture");
 +        provenance_run(dir, VERIFY_SCRIPT, &[&image, "p"], &[])
@@ -1292,6 +1743,8 @@ index d8b1d118a..2789aedfa 100644
 +        ".build.inTotoSlsaProvenanceV1.subject[0].digest.sha256",
 +        ".sbomReference.payloadType",
 +        ".sbomReference.payload.predicate.location",
++        ".dsseAttestation.envelope.payloadType",
++        ".dsseAttestation.envelope.payload",
 +        ".kind",
 +    ] {
 +        assert!(
