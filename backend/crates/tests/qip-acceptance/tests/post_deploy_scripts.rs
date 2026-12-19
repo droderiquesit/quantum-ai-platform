@@ -1055,6 +1055,82 @@ esac
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// R12-GCP-8036 (decisions 33.456, 33.467). `node-metrics-arrive.sh` reads the
+/// node's pass counter back from the collector. Run here against stub `gcloud`
+/// and `curl`: points present pass in both modes; none is UNMEASURED and exits 0,
+/// and `REQUIRE_METRIC=1` makes the same absence a failure; a reply with no count
+/// and a collector that does not answer both fail; a host that is not a run.app
+/// address is refused before any request.
+///
+/// Mutation: drop the REQUIRE_METRIC branch (the strict zero case passes); read
+/// the count as always positive (the lax zero case reports a pass).
+#[test]
+fn the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-node-metrics-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    stub(
+        "curl",
+        "[ \"$REPLY\" = FAIL ] && exit 22\nprintf '%s' \"$REPLY\"",
+    );
+    let run = |url: &str, reply: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("OPENOBSERVE_URL", url)
+            .env("REPLY", reply)
+            .env("REQUIRE_METRIC", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let host = "https://qip-dev-openobserve-123456789012.us-east4.run.app";
+    let some = "{\"hits\":[{\"points\":42}],\"total\":1}";
+    let none = "{\"hits\":[{\"points\":0}],\"total\":1}";
+    for strict in ["0", "1"] {
+        let (code, text) = run(host, some, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("42 point(s) of qip_edge_work_passes_total reached the collector"),
+            "{text}"
+        );
+    }
+    let (code, text) = run(host, none, "0");
+    assert_eq!(code, Some(0), "an empty collector must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: no point of qip_edge_work_passes_total"),
+        "{text}"
+    );
+    let (code, text) = run(host, none, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_METRIC=1"), "{text}");
+    let (code, text) = run(host, "{}", "0");
+    assert_eq!(code, Some(1), "a reply with no count must fail: {text}");
+    let (code, text) = run(host, "FAIL", "0");
+    assert_eq!(code, Some(1), "an unanswering collector must fail: {text}");
+    let (code, text) = run("https://example.com", some, "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not an https run.app address"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");

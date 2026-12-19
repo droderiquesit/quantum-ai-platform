@@ -2241,8 +2241,16 @@ The other round-4 patches, applied with the rest of the B133 chain:
    section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
    from the collector's own output). The ADR amendment is
    `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). The node exports nothing until the owner sets
-   `QIP_OPENOBSERVE_URL` on it.
+   release step (33.287). The node exports nothing until
+   `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch` is applied,
+   after the node-enable patch and after the OpenObserve service exists: it
+   writes `QIP_OPENOBSERVE_URL` and `QIP_OPENOBSERVE_ORG` into the node's
+   `node.env` behind `metrics_push != null` (the root sets it only where the
+   service exists) and amends the ADR 0156 5.4 guard in that one place, which a
+   person reads first. Then
+   `OPENOBSERVE_URL=<collector run.app host> scripts/post-deploy/node-metrics-arrive.sh`
+   (UNMEASURED until a point arrives; `REQUIRE_METRIC=1` once the node has run
+   longer than one push interval, decision 33.467).
 
 ## Lane B133, round 4 addendum (reader round r97)
 

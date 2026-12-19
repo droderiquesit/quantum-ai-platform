@@ -3003,6 +3003,64 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     }
 }
 
+/// R12-GCP-8036 (decisions 33.456, 33.468). The patch that sets the node's
+/// collector URL applies after the node-enable patch, writes the two lines only
+/// behind `metrics_push != null`, amends the one guard in the one place, and
+/// ships its own module test.
+///
+/// Mutation: make the template line unconditional in the patch; widen the
+/// guard hunk to admit another file.
+#[test]
+fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignment() {
+    if skipped_on_a_landed_release(
+        "the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignment",
+    ) {
+        return;
+    }
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, patch]);
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    let at = template
+        .find("QIP_OPENOBSERVE_URL=${metrics_push.endpoint}")
+        .expect("the patch does not write the collector URL into the node's template");
+    let before = &template[..at];
+    let guard = before
+        .lines()
+        .rev()
+        .find(|l| l.starts_with("%{ if "))
+        .expect("a condition above the line");
+    assert_eq!(guard.trim(), "%{ if metrics_push != null ~}");
+    let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
+    assert!(
+        wiring.contains("modules/execution-node/templates/startup.sh.tftpl")
+            && wiring.contains("\"%{ if metrics_push != null ~}\""),
+        "the guard amendment does not name the node template and the condition it holds"
+    );
+    // One admitted file: the patch's guard hunk names only the node template.
+    let text = qip_acceptance::read(patch);
+    assert_eq!(
+        text.matches("ends_with(\"modules/execution-node/templates/startup.sh.tftpl\")")
+            .count(),
+        1,
+        "the guard admits more than the node's own template"
+    );
+    assert!(
+        text.contains("metrics-push.tftest.hcl"),
+        "the patch does not carry the module's test"
+    );
+    // The release step lists it after the node-enable patch.
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let entry = step
+        .find("wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch")
+        .expect("the release step names the patch");
+    assert!(
+        step.find("node-enable-newyork-1-protected.patch")
+            .is_some_and(|n| n < entry),
+        "the release step lists the collector URL patch before the node-enable patch"
+    );
+}
+
 /// R12-GCP-8036 (decisions 33.456 and 33.462). The node's own push to the one
 /// collector is an apps patch (decision 33.333), and it reaches ONLY the
 /// metrics-only entry point of the shared drain: a function that takes a
