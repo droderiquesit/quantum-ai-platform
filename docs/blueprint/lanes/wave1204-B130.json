@@ -75,6 +75,28 @@
     },
     "unchanged_on_request": "health port variable is health_port (B133's name); broker fabric_broker_environment test asserts ${health_port}; mutation (health line deleted) -> 2 tests FAILED, restored.",
     "note_to_orchestrator": "origin integration branch is still d425467 (my merge is not pushed there), so there was no regenerated copy of the release patch to start from. This branch's release patch is regenerated from the chain with terraform fmt applied and its infra.yml hunks moved to the seed-list patch; B135's ledger token line beside the mesh token list will need the main.tf hunk context regenerated on merge, as you said."
+   },
+   "round_4": {
+    "view_not_a_grade": "No grade edited. Items 1-5 built and mutation-verified; the row's limit is unchanged (downlink needs a publisher dev does not run).",
+    "head_note": "origin integration is still d425467; merging it was a no-op. The ADR acceptance patches and tests (33.410) are the orchestrator's and were not touched.",
+    "item_1_mutations_on_the_release_patch_tests": {
+     "method": "scratch L2 (lane chain landed), one mutation at a time, restored by cmp; two rules had no case that could refuse, so cases were added to the patch and re-mutated in scratch Y2",
+     "console_route node-invoker rule (nodes_enabled || grants==0 -> true ||)": "SURVIVED (no committed environment carries a node grant it should not). Fixed: rule is node_grants_are_admitted(), a_node_grant_is_admitted_only_where_nodes_are_enabled holds its truth table, and dev must carry a node grant. Re-mutated: always admits -> that test FAILED; always refuses (grants==0) -> that test and the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may FAILED.",
+     "console_route any account counts as a node": "the_console_reaches_the_api_as_a_named_invoker... FAILED",
+     "gitops.rs scaling rule never differs (false &&)": "every_run_service_holds_the_invariants... FAILED",
+     "gitops.rs scaling rule differs in every environment": "every_run_service_holds_the_invariants... FAILED",
+     "manifest_wiring register model ignores the spine singleton": "every_workload_the_infrastructure_declares_has_a_complete_entry_in_the_workload_register FAILED",
+     "manifest_wiring hash-file mount excused in every environment": "a_workloads_rendered_manifest_mounts_exactly_the_secrets_its_catalogue_entry_declares FAILED",
+     "keyed-only guard, data mutations (dev api.yaml loses QIP_MESH_SERVE; catalogue api_mesh_env gate made true; test api.yaml sets QIP_MESH_SERVE)": "the_centre_serves_a_mesh_only_keyed_on_its_one_port... FAILED each",
+     "keyed-only guard, assertion replaced by a tautology (mesh_set, mesh_set)": "survives by construction; it is the assertion itself, covered by the data mutations above",
+     "keyed-only guard completeness (partial spine)": "SURVIVED (no committed workload sets a partial spine). Fixed: keyed_spine_is_complete() and a_partial_keyed_spine_is_refused. Re-mutated: needs only the cell list, and needs no hash file -> that test FAILED each."
+    },
+    "item_2_mesh_centre_tftest": "execution-node terraform test with the startup template mutated (each restored by cmp, baseline Success! 87 passed, 0 failed): QIP_MESH_PEER line deleted -> Failure! 86 passed, 1 failed (a_node_with_a_centre_fetches_its_token...); QIP_MESH_TOKEN_FILE line deleted -> same; token fetch deleted -> same; peer written with no centre (if true) -> Failure! 86 passed, 1 failed (a_node_with_no_centre_starts_detached...).",
+    "item_3_arms_the_spine_sender": "patch text mutated, each a_committed_configuration_arms_the_spine_sender FAILED then restored by cmp: hash-file path, qip-mesh-token-hashes-dev secret mount, mesh_centre_url line in main.tf. A fourth, the volume mountPath, SURVIVED; added an assertion that the volume is mounted where the variable points; re-mutated -> FAILED.",
+    "item_4_nine_tests_on_a_fully_landed_tree": "Scratch::applying's fallback unwinds the workflow sequence together with the lane chain, to a fixpoint, after putting the lane-manifest trailer placeholder back; the landed-release detector and unwind_held share the fixpoint; the lane-manifest node-suite test unwinds the directories it copies (unwind_held_in); the credential node-suite test stops skipping because the detector is now truthful. Proven in both states: branch tree release_step_patches 47 passed 0 failed; scratch F2 with every sequence patch plus the lane chain landed (land-full.sh): release_step_patches 47, release_step_series 4, ledger_reads_flip 3, console_route 6, gitops 55, mesh_spine_scripts 9, spine_keyed_infrastructure 2, fabric_broker_environment 2, all 0 failed. Staleness still fails: t5-04-R12-REASON-7203.patch given a stale context line -> 11 release_step_patches tests FAILED on the branch tree and 11 on the landed tree; restored by cmp.",
+    "item_5_downlink": "mesh-spine.sh watch counts only the CELL's series and only outcome verified. New: the_watch_passes_the_downlink_when_the_cell_verified_a_policy_frame_or_a_grant (PASS for each); the_watch_does_not_pass_the_downlink_on_a_refused_frame_or_another_cells_frame (refused policy frames, bad signature or wrong cell, and a verified frame under another cell's label: SKIPPED, never PASS). Mutations: cell filter dropped -> the second FAILED; outcome ignored -> the second FAILED; earlier: downlink never passes -> the first FAILED.",
+    "terraform_final": "scratch L4 (lane chain landed, from commit 3e1fe5d): root fmt exit 0, validate valid, Success! 174 passed, 0 failed; modules/execution-node fmt exit 0, valid, Success! 87 passed, 0 failed. On the tree with every sequence patch landed the root configuration does not validate (module \"scc\" reads var.kms_protection_level, which nothing declares there); the same error appears with this lane's patches absent (L3b), so it is another patch's.",
+    "incidents": "Container restarted mid-run; scratch trees survived; one scratch's test file was found mutated, restored from backup and cmp'd. A cp of the whole tests directory into a landed scratch clobbered its landed manifest_wiring/gitops/console_route; that scratch was rebuilt from the landing script."
    }
   }
  ],
@@ -124,10 +146,6 @@
    "result": "secret scan: nothing found"
   },
   {
-   "run": "cargo test -p qip-acceptance --no-fail-fast on the branch",
-   "result": "289 test binaries, 2035 passed, 0 failed (release_step_patches 47, release_step_series 4, ledger_reads_flip 3, mesh_spine_scripts 7, fabric_broker_environment 2)"
-  },
-  {
    "run": "same three release suites on the lane's chain landed (scratch L2)",
    "result": "release_step_patches 47 passed 0 failed; release_step_series 4 passed 0 failed; ledger_reads_flip 3 passed 0 failed"
   },
@@ -138,6 +156,26 @@
   {
    "run": "terraform 1.9.8 fmt -check / validate / test on root, modules/execution-node, modules/event-fabric-broker (lane chain landed)",
    "result": "fmt exit 0 x3; valid x3; 174 passed / 87 passed / 41 passed, 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast on the branch (commit 3e1fe5d)",
+   "result": "289 test binaries, 2037 passed, 0 failed"
+  },
+  {
+   "run": "cd backend && cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings",
+   "result": "fmt exit 0; clippy Finished, no warnings (round 4)"
+  },
+  {
+   "run": "./scripts/check-dependencies.sh; ./scripts/check-secrets.sh",
+   "result": "dependency policy: 42 third-party package(s), all permitted; secret scan: nothing found"
+  },
+  {
+   "run": "terraform 1.9.8 on the lane chain landed from 3e1fe5d (L4)",
+   "result": "root fmt exit 0, valid, Success! 174 passed, 0 failed; modules/execution-node fmt exit 0, valid, Success! 87 passed, 0 failed"
+  },
+  {
+   "run": "full landing (every sequence patch + lane chain) from 3e1fe5d (F2)",
+   "result": "release_step_patches 47, release_step_series 4, ledger_reads_flip 3, console_route 6, gitops 55, mesh_spine_scripts 9, infrastructure 197, manifest_wiring 29, spine_release 1, all 0 failed"
   }
  ]
 }
