@@ -9705,3 +9705,317 @@ fn the_release_standing_url_and_secret_are_named_release_acts_and_the_task_reads
         "a credential value is committed in releasetask.yaml"
     );
 }
+
+// ---- R12-DATA-8014 / R12-DATA-8127: the deep brain's manifest carries what its live catalogue arms render ----
+
+/// The environment variables the catalogue's deep-brain entry renders under a
+/// `local.<arm> == null ? {} : {` conditional, keyed by variable name, for the
+/// arms that are live in `world`. The arms are read out of `catalogue`, so a
+/// variable added to an arm is expected in the manifest without this test
+/// being told, and an arm the catalogue does not hold yet contributes nothing.
+///
+/// The failure this prevents: the catalogue computes `QIP_MANIFEST_SPANNER_*`
+/// and `QIP_BIGQUERY_*` for the deep brain and the manifest Argo CD applies
+/// does not carry them, so the deployed process reads the registry and the
+/// warehouse as unset — which both document as "off" — while every plan and
+/// every catalogue test says the wiring is done (reader round 87).
+struct ArmWorld {
+    project: String,
+    region: String,
+    environment: String,
+    enable_spanner: bool,
+    enable_bigquery: bool,
+    enable_cloud_storage: bool,
+}
+
+fn arm_world(environment: &str, patched_flags: &[(&str, bool)]) -> ArmWorld {
+    let flag = |key: &str| {
+        patched_flags
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| *value)
+            .unwrap_or_else(|| tfvars_value(environment, key).as_deref() == Some("true"))
+    };
+    ArmWorld {
+        project: tfvars_value(environment, "project_id").expect("project_id"),
+        region: tfvars_value(environment, "region").expect("region"),
+        environment: environment.to_string(),
+        enable_spanner: flag("enable_spanner"),
+        enable_bigquery: flag("enable_bigquery"),
+        enable_cloud_storage: flag("enable_cloud_storage"),
+    }
+}
+
+/// `(variable, value)` for every variable of every live arm, and the names of
+/// every variable of every arm live or not.
+fn arm_variables(
+    catalogue: &str,
+    world: &ArmWorld,
+) -> (BTreeMap<String, String>, BTreeSet<String>) {
+    let gcp_endpoint = {
+        let envoy = read("infrastructure/egress/envoy.yaml");
+        let at = envoy
+            .find("    - name: gcp\n")
+            .expect("the bootstrap's gcp listener");
+        let port = envoy[at..]
+            .lines()
+            .find_map(|line| line.split("port_value: ").nth(1))
+            .expect("the gcp listener's port")
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .expect("a port")
+            .to_string();
+        format!("http://127.0.0.1:{port}")
+    };
+    let arms: [(&str, bool, Vec<(&str, String)>); 2] = [
+        (
+            "manifest_registry",
+            world.enable_spanner,
+            vec![
+                ("project", world.project.clone()),
+                ("instance", format!("qip-{}-global", world.environment)),
+                ("database", "positions".to_string()),
+            ],
+        ),
+        (
+            "deepbrain_warehouse",
+            world.enable_bigquery && world.enable_cloud_storage,
+            vec![
+                ("project", world.project.clone()),
+                (
+                    "dataset",
+                    format!("qip-{}_research", world.environment).replace('-', "_"),
+                ),
+                (
+                    "staging_bucket",
+                    format!("qip-{}-segments-{}", world.environment, world.region),
+                ),
+                ("location", world.region.clone()),
+            ],
+        ),
+    ];
+    let mut live = BTreeMap::new();
+    let mut all = BTreeSet::new();
+    for (arm, is_live, fields) in &arms {
+        let opening = format!("local.{arm} == null ? {{}} : {{");
+        let Some(at) = catalogue.find(&opening) else {
+            continue;
+        };
+        let body = &catalogue[at + opening.len()..];
+        let body = &body[..body.find("\n        },").expect("the arm closes")];
+        for line in body.lines() {
+            let Some((name, expression)) = line.split_once('=') else {
+                continue;
+            };
+            let (name, expression) = (name.trim(), expression.trim());
+            if !name.starts_with("QIP_") {
+                continue;
+            }
+            all.insert(name.to_string());
+            let value = if expression == "local.gcp_endpoint" {
+                gcp_endpoint.clone()
+            } else if let Some(field) = expression.strip_prefix(&format!("local.{arm}.")) {
+                fields
+                    .iter()
+                    .find(|(key, _)| *key == field)
+                    .unwrap_or_else(|| panic!("{arm} has no field {field}"))
+                    .1
+                    .clone()
+            } else {
+                expression.trim_matches('"').to_string()
+            };
+            if *is_live {
+                live.insert(name.to_string(), value);
+            }
+        }
+    }
+    (live, all)
+}
+
+/// A manifest's `- name: X` / `value: Y` pairs for the deep brain's container,
+/// quotes stripped.
+fn env_pairs(text: &str) -> BTreeMap<String, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = BTreeMap::new();
+    for (at, line) in lines.iter().enumerate() {
+        let Some(name) = line.trim().strip_prefix("- name: ") else {
+            continue;
+        };
+        let Some(value) = lines
+            .get(at + 1)
+            .and_then(|next| next.trim().strip_prefix("value: "))
+        else {
+            continue;
+        };
+        out.insert(
+            name.to_string(),
+            value
+                .trim()
+                .trim_matches(|c| c == '\'' || c == '"')
+                .to_string(),
+        );
+    }
+    out
+}
+
+/// The `+` lines of one file's hunks in a patch, `+` removed.
+fn added_lines(patch: &str, file: &str) -> String {
+    let mut inside = false;
+    let mut out = String::new();
+    for line in patch.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git a/") {
+            inside = rest.starts_with(&format!("{file} "));
+        } else if inside && line.starts_with('+') && !line.starts_with("+++") {
+            out.push_str(&line[1..]);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Every variable of the live arms is in the manifest with the catalogue's
+/// value, and no variable of an arm that is not live is.
+fn arm_findings(
+    live: &BTreeMap<String, String>,
+    all: &BTreeSet<String>,
+    manifest: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut findings = Vec::new();
+    for (name, value) in live {
+        match manifest.get(name) {
+            None => findings.push(format!(
+                "{name} is rendered by the catalogue and absent from the manifest"
+            )),
+            Some(held) if held != value => findings.push(format!(
+                "{name} is `{held}` in the manifest and `{value}` in the catalogue"
+            )),
+            Some(_) => {}
+        }
+    }
+    for name in all.difference(&live.keys().cloned().collect()) {
+        // The shared pair is live whenever either arm is.
+        if manifest.contains_key(name) {
+            findings.push(format!(
+                "{name} is in the manifest and no live arm of the catalogue renders it"
+            ));
+        }
+    }
+    findings
+}
+
+/// On the tree as it stands, dev's manifest carries every variable the live
+/// arms render and none an arm that is off would.
+///
+/// Mutation: add `QIP_BIGQUERY_PROJECT` to the manifest while Cloud Storage is
+/// off (the not-rendered assertion fails).
+#[test]
+fn the_deep_brains_dev_manifest_carries_exactly_the_variables_its_live_catalogue_arms_render() {
+    let catalogue = read("infrastructure/terraform/catalogue.tf");
+    let world = arm_world("dev", &[]);
+    let (live, all) = arm_variables(&catalogue, &world);
+    assert!(
+        all.contains("QIP_BIGQUERY_PROJECT"),
+        "premise: the walk read the warehouse arm out of the catalogue, got {all:?}"
+    );
+    let manifest = env_pairs(&read(&format!("{GITOPS}/envs/dev/deepbrain.yaml")));
+    assert!(
+        manifest.contains_key("QIP_DEEPBRAIN_CELL"),
+        "premise: the manifest's environment was read"
+    );
+    let findings = arm_findings(&live, &all, &manifest);
+    assert!(findings.is_empty(), "{findings:#?}");
+}
+
+/// With the release step's patches applied in memory (B80 turns on Spanner and
+/// Cloud Storage, the registry's environment patch adds its catalogue arm, and
+/// this lane's two manifest patches add the variables), dev's deep brain carries
+/// every variable of both arms with the catalogue's value.
+///
+/// Mutations: delete the `QIP_BIGQUERY_STAGING_BUCKET` entry from the warehouse
+/// manifest patch, or `QIP_MANIFEST_SPANNER_DATABASE` from the registry one (the
+/// absent-variable finding names it); change the instance's spelling in either
+/// (the value finding names it). Premise first: the same walk finds nothing
+/// wrong, and finds the variables expected, so an empty result is not a walk
+/// that read nothing.
+#[test]
+fn the_deep_brains_manifest_patches_carry_what_the_catalogue_renders_once_spanner_and_the_warehouse_are_on()
+ {
+    let lanes = "docs/blueprint/lanes";
+    let registry_env = read(&format!(
+        "{lanes}/wave1204-B133-R12-DATA-8014-registry-env-protected.patch"
+    ));
+    let catalogue = format!(
+        "{}\n{}",
+        read("infrastructure/terraform/catalogue.tf"),
+        added_lines(&registry_env, "infrastructure/terraform/catalogue.tf")
+    );
+    let spanner = read(&format!(
+        "{lanes}/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch"
+    ));
+    let storage = read(&format!(
+        "{lanes}/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch"
+    ));
+    assert!(
+        spanner.contains("+enable_spanner       = true")
+            && storage.contains("+enable_cloud_storage = true"),
+        "premise: B80's patches turn the two switches on"
+    );
+    let world = arm_world(
+        "dev",
+        &[("enable_spanner", true), ("enable_cloud_storage", true)],
+    );
+    let (live, all) = arm_variables(&catalogue, &world);
+    for expected in [
+        "QIP_MANIFEST_SPANNER_PROJECT",
+        "QIP_MANIFEST_SPANNER_INSTANCE",
+        "QIP_MANIFEST_SPANNER_DATABASE",
+        "QIP_BIGQUERY_PROJECT",
+        "QIP_BIGQUERY_DATASET",
+        "QIP_BIGQUERY_STAGING_BUCKET",
+        "QIP_BIGQUERY_LOCATION",
+        "QIP_GCP_ENDPOINT",
+        "QIP_GCP_METADATA_SERVER",
+    ] {
+        assert!(
+            live.contains_key(expected),
+            "premise: {expected} is rendered by a live arm: {live:?}"
+        );
+    }
+    let mut manifest = env_pairs(&read(&format!("{GITOPS}/envs/dev/deepbrain.yaml")));
+    for patch in [
+        "wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch",
+        "wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch",
+    ] {
+        let added = added_lines(
+            &read(&format!("{lanes}/{patch}")),
+            &format!("{GITOPS}/envs/dev/deepbrain.yaml"),
+        );
+        let pairs = env_pairs(&added);
+        assert!(!pairs.is_empty(), "premise: {patch} adds variables");
+        manifest.extend(pairs);
+    }
+    let findings = arm_findings(&live, &all, &manifest);
+    assert!(findings.is_empty(), "{findings:#?}");
+
+    // The comparison can fail: a manifest missing one variable, and one
+    // carrying a wrong value, are each named.
+    let mut missing = manifest.clone();
+    missing.remove("QIP_BIGQUERY_STAGING_BUCKET");
+    assert!(
+        arm_findings(&live, &all, &missing)
+            .iter()
+            .any(|f| f.starts_with("QIP_BIGQUERY_STAGING_BUCKET is rendered")),
+        "a missing variable is not reported"
+    );
+    let mut wrong = manifest;
+    wrong.insert(
+        "QIP_MANIFEST_SPANNER_INSTANCE".to_string(),
+        "qip-dev-ledger".to_string(),
+    );
+    assert!(
+        arm_findings(&live, &all, &wrong)
+            .iter()
+            .any(|f| f.starts_with("QIP_MANIFEST_SPANNER_INSTANCE is `qip-dev-ledger`")),
+        "a wrong value is not reported"
+    );
+}

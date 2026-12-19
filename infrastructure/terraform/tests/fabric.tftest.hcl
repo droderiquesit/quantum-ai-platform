@@ -452,9 +452,12 @@ run "the_ledger_writer_alone_holds_a_role_on_the_ledger_database" {
     error_message = "Premise: the ledger was not planned, so the grants below say nothing."
   }
 
+  # Exactly two members: the ledger's own writer, and the deep brain's account
+  # for its Source Manifest Registry table (R12-DATA-8014, decision 33.169's
+  # database). Nothing else, and no reader.
   assert {
-    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-ledgerd"])
-    error_message = "The ledger's writer does not hold databaseUser on the ledger database, or something else does."
+    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-deepbrain", "writer-ledgerd"])
+    error_message = "The ledger's writer and the deep brain's registry account are not exactly the members that hold databaseUser on the ledger database."
   }
 
   assert {
@@ -556,5 +559,33 @@ run "no_broker_means_no_spanner_grant" {
   assert {
     condition     = length(google_spanner_database_iam_member.fabricd_fabric_log) == 0
     error_message = "A Spanner grant exists with no broker declared."
+  }
+}
+
+# The deep brain's registry grant exists only where Spanner does, and a ledger
+# is not what it hangs on: Spanner on with no ledger declared grants the deep
+# brain alone; Spanner off grants nobody. Mutation: key the entry on
+# `var.ledgerd == null` instead of an unconditional entry (the first run's
+# member disappears), or make `ledger_database` non-null with Spanner off (the
+# second run's `append` still holds the deep brain).
+run "the_deep_brain_holds_the_registry_grant_with_spanner_on_and_no_ledger" {
+  command = plan
+
+  assert {
+    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-deepbrain"])
+    error_message = "With Spanner on and no ledger declared, the deep brain's registry account is not the one member holding databaseUser on the database."
+  }
+}
+
+run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exist" {
+  command = plan
+
+  variables {
+    enable_spanner = false
+  }
+
+  assert {
+    condition     = length(module.trust_zones.ledger_grants.append) == 0 && length(module.trust_zones.ledger_grants.read) == 0
+    error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
   }
 }

@@ -73,7 +73,9 @@ fn the_api_has_exactly_two_invokers_the_console_and_the_release_verify_account_a
     let catalogue = read("infrastructure/terraform/catalogue.tf");
     assert!(catalogue.contains("module.secrets.console_service_account_email"));
     assert!(
-        catalogue.contains("\"serviceAccount:${google_service_account.release_verify.email}\"")
+        catalogue.contains(
+            "release_verify_invoker = \"serviceAccount:${google_service_account.release_verify.email}\""
+        )
     );
 }
 

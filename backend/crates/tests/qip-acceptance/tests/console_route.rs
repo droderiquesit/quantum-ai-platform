@@ -424,6 +424,9 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
             format!("serviceAccount:service-{number}@gcp-sa-iap.iam.gserviceaccount.com")
         });
         let documents = documents_under(&format!("{ENVS}/{environment}"));
+        let release_verify_member = format!(
+            "serviceAccount:qip-{environment}-release-verify@{project}.iam.gserviceaccount.com"
+        );
         let mut on_api = Vec::new();
         let mut on_portal = Vec::new();
         for document in &documents {
@@ -444,6 +447,15 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
                 panic!("{} names no spec.resourceRef.name", document.describe())
             });
             if target == api {
+                // The release-standing check's own account (decision 33.413,
+                // `release-verify.tf`) is the one other caller, named exactly;
+                // its role and its sole presence are held by
+                // `release_verify_identity`. It is kept out of `on_api` here so
+                // the console's "exactly one" below stays an equality about the
+                // console and does not become "any two".
+                if document.field(2, "member").as_deref() == Some(release_verify_member.as_str()) {
+                    continue;
+                }
                 on_api.push(document);
             } else if target == portal {
                 on_portal.push(document);
@@ -469,17 +481,6 @@ fn the_console_reaches_the_api_as_a_named_invoker_and_nothing_else_may() {
                 );
             }
         }
-        // The release-standing check's own account (decision 33.413,
-        // `release-verify.tf`) is the one other caller, named exactly; its
-        // role and its sole presence are held by `release_verify_identity`.
-        // It is split out here so the console's "exactly one" below stays an
-        // equality about the console and does not become "any two".
-        let release_verify_member = format!(
-            "serviceAccount:qip-{environment}-release-verify@{project}.iam.gserviceaccount.com"
-        );
-        on_api.retain(|grant| {
-            grant.field(2, "member").as_deref() != Some(release_verify_member.as_str())
-        });
         if console_enabled {
             assert_eq!(
                 on_api.len(),

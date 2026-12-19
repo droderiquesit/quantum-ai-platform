@@ -1707,3 +1707,53 @@ Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
 `wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
 of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
+
+## Lane B133, round 3 addendum: the deep brain's manifest, the registry grant and the ledger chain
+
+Applied in this order on the tree the dev chain leaves, each after the patch
+above it; `git apply --check` passes on the whole chain and
+`release_step_patches` holds the order.
+
+1. `docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch`
+   and `docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch`
+   (B80's switches, which make `local.manifest_registry` and
+   `local.deepbrain_warehouse` live in dev).
+2. `docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch`,
+   then `docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch`
+   (the registry's caller and the catalogue arm).
+3. `docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch`
+   (the Spanner route in the egress bootstrap, its allowlist entry, and the new
+   bootstrap hash in the eight RunService manifests that mount it), then
+   `docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch`.
+4. `docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch`
+   (R12-DATA-8014: `QIP_MANIFEST_SPANNER_PROJECT`, `_INSTANCE`, `_DATABASE`,
+   and `QIP_GCP_ENDPOINT` and `QIP_GCP_METADATA_SERVER` in dev's deep brain),
+   then `docs/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch`
+   (R12-DATA-8127: `QIP_BIGQUERY_PROJECT`, `_DATASET`, `_STAGING_BUCKET`,
+   `_LOCATION`; the endpoint pair comes from the patch above, which is why it
+   follows it and follows B80's cloud-storage patch).
+5. The ledger chain, on the workflow-sequence tree: B23's
+   `wave1204-B23-R12-SEC-9128-broker-bake-protected.patch`, then
+   `node-enable-newyork-1-protected.patch`,
+   `wave1204-B82-R12-EXEC-5075-protected.patch` and
+   `wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch`, then B28's
+   `wave1204-B28-ledgerd-deploy-image-protected.patch` (decision 33.415), then
+   B135's `wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch`.
+
+The deep brain's Spanner `databaseUser` grant on the `positions` database is
+in the tree (`main.tf`'s `ledger_writers`, keyed `deepbrain`), not in a patch:
+it creates a binding only where `enable_spanner` is true, which step 1 does.
+`scripts/game-day/ledger-spanner-check.mjs` admits that one member and no other.
+
+What the producer of the ledger's commit series is, on dev after the chain: the
+execution node's `qip-edge-node` (`QIP_VENUE_FEED=simulated`, `QIP_FABRIC_URL`
+from the node's `fabric` input) drains P1 batches to `reflex-outcomes.local`
+through its outbox; `qip-ledgerd` consumes that stream
+(`QIP_LEDGER_FABRIC_STREAM`, the one `p1_outcomes` stream of
+`event-fabric/streams.local.json`) and every applied record is a
+`LedgerStore::apply`, which records `qip_ledger_commits_total` and the commit
+latency. Whether the simulated node produces an outcome in a given window is
+not something the tree can say, so `scripts/post-deploy/ledger-slo.sh` reports
+the two commit series UNMEASURED, and not failed, on a ledger whose lag checks
+reached Monitoring; `REQUIRE_COMMITS=1` fails on the same absence once a
+delivery should have been committed.

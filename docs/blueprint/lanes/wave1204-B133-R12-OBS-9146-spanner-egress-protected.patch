@@ -221,3 +221,243 @@ index 5e7389b..747dc87 100644
      "europe-west2-aiplatform.googleapis.com",
      "quantum.cloud.ibm.com",
      "api.quantum.ibm.com",
+diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
+--- a/infrastructure/gitops/envs/dev/api.yaml
++++ b/infrastructure/gitops/envs/dev/api.yaml
+@@ -122,7 +122,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -216,7 +216,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -225,7 +225,7 @@
+           external: qip-egress-bootstrap-dev
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/dev/deepbrain.yaml b/infrastructure/gitops/envs/dev/deepbrain.yaml
+--- a/infrastructure/gitops/envs/dev/deepbrain.yaml
++++ b/infrastructure/gitops/envs/dev/deepbrain.yaml
+@@ -115,7 +115,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -149,7 +149,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -158,7 +158,7 @@
+           external: qip-egress-bootstrap-dev
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/test/api.yaml b/infrastructure/gitops/envs/test/api.yaml
+--- a/infrastructure/gitops/envs/test/api.yaml
++++ b/infrastructure/gitops/envs/test/api.yaml
+@@ -119,7 +119,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -213,7 +213,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -222,7 +222,7 @@
+           external: qip-egress-bootstrap-test
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/test/deepbrain.yaml b/infrastructure/gitops/envs/test/deepbrain.yaml
+--- a/infrastructure/gitops/envs/test/deepbrain.yaml
++++ b/infrastructure/gitops/envs/test/deepbrain.yaml
+@@ -105,7 +105,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -139,7 +139,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -148,7 +148,7 @@
+           external: qip-egress-bootstrap-test
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/stage/api.yaml b/infrastructure/gitops/envs/stage/api.yaml
+--- a/infrastructure/gitops/envs/stage/api.yaml
++++ b/infrastructure/gitops/envs/stage/api.yaml
+@@ -119,7 +119,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -213,7 +213,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -222,7 +222,7 @@
+           external: qip-egress-bootstrap-stage
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/stage/deepbrain.yaml b/infrastructure/gitops/envs/stage/deepbrain.yaml
+--- a/infrastructure/gitops/envs/stage/deepbrain.yaml
++++ b/infrastructure/gitops/envs/stage/deepbrain.yaml
+@@ -101,7 +101,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -135,7 +135,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -144,7 +144,7 @@
+           external: qip-egress-bootstrap-stage
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/prod/api.yaml b/infrastructure/gitops/envs/prod/api.yaml
+--- a/infrastructure/gitops/envs/prod/api.yaml
++++ b/infrastructure/gitops/envs/prod/api.yaml
+@@ -119,7 +119,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -213,7 +213,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -222,7 +222,7 @@
+           external: qip-egress-bootstrap-prod
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/prod/deepbrain.yaml b/infrastructure/gitops/envs/prod/deepbrain.yaml
+--- a/infrastructure/gitops/envs/prod/deepbrain.yaml
++++ b/infrastructure/gitops/envs/prod/deepbrain.yaml
+@@ -101,7 +101,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -135,7 +135,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -144,7 +144,7 @@
+           external: qip-egress-bootstrap-prod
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
