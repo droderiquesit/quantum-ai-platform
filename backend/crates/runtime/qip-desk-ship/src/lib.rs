@@ -68,6 +68,7 @@ use qip_core::Clock;
 use qip_core::error::{Error, Result};
 use qip_core::sha256_hex;
 use qip_events::event_fabric::bindings;
+use qip_events::event_fabric::catalogue::{Catalogue, Permission};
 use qip_events::event_fabric::codec::{Batch, Record};
 use qip_events::event_fabric::envelope::{FabricContext, FabricEnvelope};
 use qip_events::event_fabric::policy::QosClass;
@@ -490,6 +491,37 @@ pub struct DeskShipper {
     described: bool,
 }
 
+/// Refuse a stream `identity` holds no produce grant on in `catalogue`.
+///
+/// A shipper whose binding names a stream its grant does not cover is
+/// acknowledged by nobody: the broker refuses every batch, the desk's
+/// records queue behind a link that looks up, and the failure is found at the
+/// first fill instead of at start. The check is the start's, and both of its
+/// outcomes are tested: the grant present, and absent (decision 33.430,
+/// R12-LEDGER-5018). Only a `produce` grant counts; consuming or administering
+/// a stream does not let a shipper write to it.
+pub fn refuse_uncovered_stream(catalogue: &Catalogue, identity: &str, stream: &str) -> Result<()> {
+    if catalogue.stream(stream).is_none() {
+        return Err(Error::denied(format!(
+            "the desk shipper is bound to stream '{stream}' and the catalogue it was handed \
+             declares no such stream; it does not start rather than ship to one the broker \
+             will refuse"
+        )));
+    }
+    let covered = catalogue.grants().iter().any(|grant| {
+        grant.identity == identity
+            && grant.stream == stream
+            && grant.permission == Permission::Produce
+    });
+    if !covered {
+        return Err(Error::denied(format!(
+            "identity '{identity}' holds no produce grant on stream '{stream}'; the desk \
+             shipper does not start bound to a stream its grant does not cover"
+        )));
+    }
+    Ok(())
+}
+
 impl DeskShipper {
     /// A shipper with no fabric: records queue, and every report and the
     /// metrics say so.
@@ -499,6 +531,19 @@ impl DeskShipper {
             destination: String::new(),
             described: false,
         }
+    }
+
+    /// [`Self::shipping`], after refusing a producer whose stream `identity`
+    /// holds no produce grant on in `catalogue` ([`refuse_uncovered_stream`]).
+    pub fn shipping_covered(
+        producer: Producer,
+        region: impl Into<String>,
+        destination: impl Into<String>,
+        catalogue: &Catalogue,
+        identity: &str,
+    ) -> Result<Self> {
+        refuse_uncovered_stream(catalogue, identity, producer.stream())?;
+        Self::shipping(producer, region, destination)
     }
 
     /// A shipper delivering through `producer`, which must be the P1 outcomes

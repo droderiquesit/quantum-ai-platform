@@ -113,9 +113,21 @@ fn the_flag_is_a_variable_defaulting_to_false_that_no_environment_sets() {
         "the flag does not default to false"
     );
     assert!(
-        patch.contains("var.desk_operations_stream ? jsonencode({")
+        patch.contains("qip_events_config = var.desk_operations_stream ? jsonencode({")
             && patch.contains("}) : local.qip_events_config_base"),
         "with the flag off the catalogue is not the committed one byte for byte"
+    );
+    // The broker module's argument reads a local of the same name. It was
+    // once renamed inside the module block, which Terraform refuses as an
+    // unsupported argument, and the local was never declared: the patch must
+    // declare `qip_events_config_base` in a `locals` block and leave the
+    // module argument as an argument.
+    assert!(
+        patch.contains("+locals {\n")
+            && patch.contains("+  qip_events_config_base")
+            && patch.contains("-  qip_events_config  = file(")
+            && patch.contains("+  qip_events_config  = local.qip_events_config\n"),
+        "the patch does not declare the locals and point the module argument at them"
     );
     for environment in ["dev", "test", "stage", "prod"] {
         let tfvars = read(&format!(
