@@ -7,7 +7,7 @@
     {
       "id": "R12-COVERAGE-7149",
       "claim": "DEPLOY-READY",
-      "reason": "Both scans (scripts/game-day/node-independence.mjs, independent_lane_deploy.rs) now walk every src/**/*.rs of qip-edge-node plus Cargo.toml and the startup unit, and refuse cognition/slow-lane aliases (QIP_COGNITION_URL) as well as fastbrain/deepbrain names. The release step names `gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>`, and a test pins that text against the iap_ssh rule (tcp:22 only). The running half still needs a deployed node. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change. Round 2: one committed list, scripts/game-day/node-independence-tokens.json, is read by node-independence.mjs and by independent_lane_deploy.rs (brain_names, alias_substrings, alias_whole_tokens brain/brains, alias_left_bounded_prefixes qip_brain). New test the_rust_scan_and_the_node_script_refuse_the_same_aliases feeds QIP_BRAIN_URL and \"brain-host:8080\". Round 3: both scans strip comments with a lexer instead of a line-start test: code_lines (Rust, independent_lane_deploy.rs) and codeLines (JS, node-independence.mjs) cut // tails (not the // of http:// or one inside a string), nest /* */ spans, keep code after a closing */, treat a leading * as a comment only inside an open block, and tell char literals from lifetimes. Tests: the_scan_sees_code_after_a_block_comment_and_a_leading_deref (Rust) and a matching case in node-independence.spec.mjs.",
+      "reason": "Both scans (scripts/game-day/node-independence.mjs, independent_lane_deploy.rs) now walk every src/**/*.rs of qip-edge-node plus Cargo.toml and the startup unit, and refuse cognition/slow-lane aliases (QIP_COGNITION_URL) as well as fastbrain/deepbrain names. The release step names `gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>`, and a test pins that text against the iap_ssh rule (tcp:22 only). The running half still needs a deployed node. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change. Round 2: one committed list, scripts/game-day/node-independence-tokens.json, is read by node-independence.mjs and by independent_lane_deploy.rs (brain_names, alias_substrings, alias_whole_tokens brain/brains, alias_left_bounded_prefixes qip_brain). New test the_rust_scan_and_the_node_script_refuse_the_same_aliases feeds QIP_BRAIN_URL and \"brain-host:8080\". Round 3: both scans strip comments with a lexer instead of a line-start test: code_lines (Rust, independent_lane_deploy.rs) and codeLines (JS, node-independence.mjs) cut // tails (not the // of http:// or one inside a string), nest /* */ spans, keep code after a closing */, treat a leading * as a comment only inside an open block, and tell char literals from lifetimes. Tests: the_scan_sees_code_after_a_block_comment_and_a_leading_deref (Rust) and a matching case in node-independence.spec.mjs. Round 4: per-file mode in both scans: .rs gets the block-comment lexer, startup.sh.tftpl and Cargo.toml strip only # lines and never open a block comment; string and raw-string state carries across lines so a continuation line holding `// QIP_BRAIN_URL` is scanned. Tests: a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line and a_multi_line_string_literal_is_not_cut_at_a_slash_slash_on_its_continuation_line, with matching cases in node-independence.spec.mjs.",
       "code": [
         "scripts/game-day/node-independence.mjs",
         "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs",
@@ -27,7 +27,9 @@
         "`const X: &str = \"QIP_BRAIN_URL\";` appended to qip-edge-node/src/mesh.rs: the_deployed_node_is_told_no_fast_or_deep_brain_endpoint failed naming mesh.rs and the alias; restored byte-for-byte (cmp) and re-run ok",
         "JS brainReferences back to the line-start filter: the new spec case failed; restored (cmp)",
         "Rust code_lines back to the line-start filter: the_scan_sees_code_after_a_block_comment_and_a_leading_deref failed; restored (cmp)",
-        "`/* c */ const X: &str = \"QIP_BRAIN_URL\";` appended to qip-edge-node/src/mesh.rs: the_deployed_node_is_told_no_fast_or_deep_brain_endpoint failed naming mesh.rs and the alias; restored byte-for-byte (cmp mesh.rs), not committed"
+        "`/* c */ const X: &str = \"QIP_BRAIN_URL\";` appended to qip-edge-node/src/mesh.rs: the_deployed_node_is_told_no_fast_or_deep_brain_endpoint failed naming mesh.rs and the alias; restored byte-for-byte (cmp mesh.rs), not committed",
+        "one (Rust) lexer for every file (mode_for/modeFor forced to rust): the glob test failed in Rust (independent_lane_deploy 9 passed, 1 failed) and in the spec (not ok 12); restored (cmp)",
+        "string state reset at each line end: the multi-line test failed in Rust (9 passed, 1 failed) and in the spec (not ok 13); restored (cmp)"
       ],
       "commands": [
         "node --test scripts/game-day/node-independence.spec.mjs: # pass 9 # fail 0",
@@ -107,7 +109,7 @@
     {
       "id": "R12-ARCH-9071",
       "claim": "DEPLOY-READY",
-      "reason": "A qip-acceptance test applies wave1204-B132-...-agent-boundary-selfcheck-protected.patch to a scratch tree and asserts workflow_dispatch under on:, a job named `guard-suite refusal self-check` whose run step is `node scripts/agent-boundary-selfcheck.mjs`, no continue-on-error anywhere, and the job named `agent boundary` kept. selfcheck()/main() take an injectable judge; a spec admits a reader's approval for one suite and shows held false with the problem naming that approval, and main returns 1. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change. Round 2: the patch test now parses the patched agent-boundary.yml per job: the `agent boundary` job's only `if:` equals `github.event_name != 'workflow_dispatch'`; guard-suite-refusal has no `if:` at job or step level, no `needs:`, and checks out ref ${{ github.event.repository.default_branch }}; fail_open_findings flags continue-on-error in any spelling (list item, flow mapping, block) and constant-false `if:`, with a unit test over `- continue-on-error: true`, `{ run: x, continue-on-error: true }`, `if: false`. The B132 patch file itself was not changed, so the workflow-sequence order is unchanged. Round 3: selfcheck_job_findings judges the patched workflow per job on the code part of every line. yaml_key_values finds `if`/`needs` anywhere (line start, after `- `, inside a flow {..} or [..]); the boundary job's if occurrences must be exactly [github.event_name != 'workflow_dispatch']; guard-suite-refusal may carry no if or needs key at all and must check out default_branch; fail_open_findings flags continue-on-error anywhere and constant-falsy if values (false, 0, '', ${{ false }}, ${{ 1 == 2 }}). The scan test covers `- { run: x, if: false }`, `- { if: false, run: x }`, flow `needs: [boundary]`, `if: ${{ 1 == 2 }}`. New test a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check applies 5 mutations to the self-check job and 3 to the boundary job in the scratch patched tree and requires each to be named. The B132 patch file is unchanged.",
+      "reason": "A qip-acceptance test applies wave1204-B132-...-agent-boundary-selfcheck-protected.patch to a scratch tree and asserts workflow_dispatch under on:, a job named `guard-suite refusal self-check` whose run step is `node scripts/agent-boundary-selfcheck.mjs`, no continue-on-error anywhere, and the job named `agent boundary` kept. selfcheck()/main() take an injectable judge; a spec admits a reader's approval for one suite and shows held false with the problem naming that approval, and main returns 1. Paper boundary intact: the three layers are untouched - Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer. No order path, control or autonomy change. Round 2: the patch test now parses the patched agent-boundary.yml per job: the `agent boundary` job's only `if:` equals `github.event_name != 'workflow_dispatch'`; guard-suite-refusal has no `if:` at job or step level, no `needs:`, and checks out ref ${{ github.event.repository.default_branch }}; fail_open_findings flags continue-on-error in any spelling (list item, flow mapping, block) and constant-false `if:`, with a unit test over `- continue-on-error: true`, `{ run: x, continue-on-error: true }`, `if: false`. The B132 patch file itself was not changed, so the workflow-sequence order is unchanged. Round 3: selfcheck_job_findings judges the patched workflow per job on the code part of every line. yaml_key_values finds `if`/`needs` anywhere (line start, after `- `, inside a flow {..} or [..]); the boundary job's if occurrences must be exactly [github.event_name != 'workflow_dispatch']; guard-suite-refusal may carry no if or needs key at all and must check out default_branch; fail_open_findings flags continue-on-error anywhere and constant-falsy if values (false, 0, '', ${{ false }}, ${{ 1 == 2 }}). The scan test covers `- { run: x, if: false }`, `- { if: false, run: x }`, flow `needs: [boundary]`, `if: ${{ 1 == 2 }}`. New test a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check applies 5 mutations to the self-check job and 3 to the boundary job in the scratch patched tree and requires each to be named. The B132 patch file is unchanged. Round 4: yaml_key_values steps over a closing quote, so \"if\", 'if', \"needs\" and 'needs' keys are found; the scan test gained `\"if\": false`, `'if': false`, `- { run: x, \"if\": false }` and quoted-needs key cases; the patched-tree test gained a quoted if on the boundary job and a quoted needs on guard-suite-refusal.",
       "code": [
         "scripts/agent-boundary-selfcheck.mjs",
         "scripts/agent-boundary-selfcheck.spec.mjs",
@@ -127,7 +129,8 @@
         "fail_open_findings narrowed to line starts: unit test failed `not flagged: - continue-on-error: true`; restored",
         "yaml_key_values reverted to a line-start scan: the_fail_open_scan..., a_mutated_selfcheck_job... and the patch test all failed (`not flagged:     if: false`); restored (cmp)",
         "`if: false` on the agent boundary job in the patch: failed `the agent boundary job's if: occurrences are [\"false\"], not exactly the dispatch exemption`; restored (cmp)",
-        "`if: false` on the guard-suite-refusal job in the patch: failed `the self-check job can be skipped or reordered by if:`; restored (cmp)"
+        "`if: false` on the guard-suite-refusal job in the patch: failed `the self-check job can be skipped or reordered by if:`; restored (cmp)",
+        "quote step in yaml_key_values disabled (unquoted-only form): the_fail_open_scan test failed `not flagged:     \"if\": false` and the patched-tree test failed `a quoted needs was not refused: []`; restored (cmp), pass again"
       ],
       "commands": [
         "node --test scripts/agent-boundary-selfcheck.spec.mjs: # pass 8 # fail 0"
@@ -221,7 +224,8 @@
     "Round 2: the two release_step_patches failures and the documentation failure noted in round 1 no longer occur on the merged tree (full run 2038 passed, 0 failed).",
     "No grade or assessment file was edited.",
     "No model identifier, token, key, account id or email in any file.",
-    "Round 3 (2026-12-19): no protected path or grade file edited; the B132 selfcheck patch and the B29 GOV patch are unchanged, so the workflow-sequence order is unchanged. Whole qip-acceptance suite 2041 passed, 0 failed."
+    "Round 3 (2026-12-19): no protected path or grade file edited; the B132 selfcheck patch and the B29 GOV patch are unchanged, so the workflow-sequence order is unchanged. Whole qip-acceptance suite 2041 passed, 0 failed.",
+    "Round 4 (2026-12-19): no row graded here; no protected path touched; paper-trading layers untouched (variables.tf live-ceiling refusal, AutonomyLevel::deployable in the three roots, qip-edge Cell / qip-cost-router Determinism types)."
   ],
   "round": 2,
   "round_2026_12_19_gates": [
@@ -256,6 +260,40 @@
     {
       "run": "cargo clean at start; merge of origin/claude/wave1204-integration-1796940926",
       "result": "Removed 19287 files, 41.0GiB total; merge: Already up to date"
+    }
+  ],
+  "round_4_gates": [
+    {
+      "run": "git merge origin/claude/wave1204-integration-1796940926",
+      "result": "Already up to date"
+    },
+    {
+      "run": "cd backend && cargo fmt --all --check",
+      "result": "FMT_OK, exit 0"
+    },
+    {
+      "run": "cd backend && cargo clippy -j 4 --workspace --all-targets -- -D warnings",
+      "result": "Finished `dev` profile [unoptimized] target(s) in 1m 39s; no warnings"
+    },
+    {
+      "run": "cargo test -j 4 -p qip-acceptance --no-fail-fast --test release_step_patches --test independent_lane_deploy",
+      "result": "test result: ok. 10 passed; 0 failed (independent_lane_deploy); test result: ok. 54 passed; 0 failed (release_step_patches)"
+    },
+    {
+      "run": "node --test scripts/game-day/node-independence.spec.mjs",
+      "result": "# pass 13 # fail 0"
+    },
+    {
+      "run": "./scripts/check-dependencies.sh",
+      "result": "dependency policy: 42 third-party package(s), all permitted"
+    },
+    {
+      "run": "./scripts/check-secrets.sh",
+      "result": "secret scan: nothing found"
+    },
+    {
+      "run": "full qip-acceptance run",
+      "result": "not re-run this round (round 3's whole-suite run was 2041 passed, 0 failed; this round touched only the two test files and the script)"
     }
   ]
 }

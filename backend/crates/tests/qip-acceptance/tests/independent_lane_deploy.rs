@@ -65,13 +65,32 @@ fn tokens() -> Tokens {
 /// The old test (`starts_with('*')`, `/*`, `//`) hid every line that merely
 /// began like a comment, so `/* c */ let u = "QIP_BRAIN_URL";` and a
 /// dereference passed unseen.
-fn code_lines(text: &str) -> Vec<String> {
+fn code_lines(text: &str, mode: Mode) -> Vec<String> {
+    /// What the lexer is inside when a line ends: strings and raw strings
+    /// continue onto the next line, so a continuation line holding `// QIP_...`
+    /// is string content, not a comment.
+    #[derive(Clone, Copy, PartialEq)]
+    enum In {
+        Code,
+        Str,
+        Raw(usize),
+    }
     let mut depth = 0usize;
+    let mut state = In::Code;
     let mut out = Vec::new();
     for line in text.lines() {
+        let t = line.trim();
+        if mode == Mode::Hash {
+            // Shell, TOML and tftpl: only a `#` line is a comment, and nothing
+            // opens a block comment. A glob like `chmod 0444 /etc/qip/*` holds a
+            // slash-star that must not hide the lines after it.
+            if !t.is_empty() && !t.starts_with('#') {
+                out.push(line.to_string());
+            }
+            continue;
+        }
         let c: Vec<char> = line.chars().collect();
         let mut res = String::new();
-        let mut in_str = false;
         let mut i = 0;
         while i < c.len() {
             let next = c.get(i + 1).copied();
@@ -87,22 +106,49 @@ fn code_lines(text: &str) -> Vec<String> {
                 }
                 continue;
             }
-            if in_str {
-                res.push(c[i]);
-                if c[i] == '\\' && i + 1 < c.len() {
-                    res.push(c[i + 1]);
-                    i += 2;
+            match state {
+                In::Str => {
+                    res.push(c[i]);
+                    if c[i] == '\\' && i + 1 < c.len() {
+                        res.push(c[i + 1]);
+                        i += 2;
+                        continue;
+                    }
+                    if c[i] == '"' {
+                        state = In::Code;
+                    }
+                    i += 1;
                     continue;
                 }
-                if c[i] == '"' {
-                    in_str = false;
+                In::Raw(hashes) => {
+                    res.push(c[i]);
+                    if c[i] == '"' && (0..hashes).all(|k| c.get(i + 1 + k) == Some(&'#')) {
+                        res.extend(std::iter::repeat_n('#', hashes));
+                        i += 1 + hashes;
+                        state = In::Code;
+                    } else {
+                        i += 1;
+                    }
+                    continue;
                 }
-                i += 1;
-                continue;
+                In::Code => {}
+            }
+            // A raw string opens at an `r` that is not the tail of a word.
+            if c[i] == 'r' && (i == 0 || !(c[i - 1].is_ascii_alphanumeric() || c[i - 1] == '_')) {
+                let mut j = i + 1;
+                while c.get(j) == Some(&'#') {
+                    j += 1;
+                }
+                if c.get(j) == Some(&'"') {
+                    res.extend(&c[i..=j]);
+                    state = In::Raw(j - i - 1);
+                    i = j + 1;
+                    continue;
+                }
             }
             match c[i] {
                 '"' => {
-                    in_str = true;
+                    state = In::Str;
                     res.push('"');
                     i += 1;
                 }
@@ -117,7 +163,7 @@ fn code_lines(text: &str) -> Vec<String> {
                 {
                     let end = (i + 3..(i + 8).min(c.len()))
                         .find(|&k| c[k] == '\'')
-                        .unwrap();
+                        .unwrap_or(i);
                     res.extend(&c[i..=end]);
                     i = end + 1;
                 }
@@ -140,6 +186,24 @@ fn code_lines(text: &str) -> Vec<String> {
     out
 }
 
+/// How a file's comments are read. Only Rust has block comments and `//`;
+/// the startup unit and `Cargo.toml` have `#` comments and nothing else, and
+/// reading them with the Rust lexer let `chmod 0444 /etc/qip/*` open a block
+/// comment that hid every later line, `QIP_BRAIN_URL=x` included.
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Rust,
+    Hash,
+}
+
+fn mode_for(path: &str) -> Mode {
+    if path.ends_with(".rs") {
+        Mode::Rust
+    } else {
+        Mode::Hash
+    }
+}
+
 /// Whether `needle` occurs in `lower` with no alphanumeric on the left (and,
 /// when `bound_right`, none on the right): `QIP_DEEPBRAIN_URL` and
 /// `qip-deepbrain` count; `a_deepbrainish_word` does not.
@@ -154,8 +218,12 @@ fn has_token(lower: &str, needle: &str, bound_right: bool) -> bool {
 
 /// Non-comment lines of `text` naming a fast or deep brain, by whole token.
 fn brain_lines(text: &str) -> Vec<String> {
+    brain_lines_in(text, Mode::Rust)
+}
+
+fn brain_lines_in(text: &str, mode: Mode) -> Vec<String> {
     let t = tokens();
-    code_lines(text)
+    code_lines(text, mode)
         .into_iter()
         .filter(|line| {
             let lower = line.to_ascii_lowercase();
@@ -169,8 +237,12 @@ fn brain_lines(text: &str) -> Vec<String> {
 /// `brain-host:8080`. A node that is told where the cognitive lane is can wait
 /// for it however the key is spelled.
 fn alias_lines(text: &str) -> Vec<String> {
+    alias_lines_in(text, Mode::Rust)
+}
+
+fn alias_lines_in(text: &str, mode: Mode) -> Vec<String> {
     let t = tokens();
-    code_lines(text)
+    code_lines(text, mode)
         .into_iter()
         .filter(|line| {
             let l = line.to_ascii_lowercase();
@@ -251,12 +323,12 @@ fn the_deployed_node_is_told_no_fast_or_deep_brain_endpoint() {
             !text.is_empty(),
             "premise: {file} was read and is not empty"
         );
-        let hits = brain_lines(&text);
+        let hits = brain_lines_in(&text, mode_for(file));
         assert!(
             hits.is_empty(),
             "{file} names a cognitive-lane endpoint: {hits:?}"
         );
-        let aliases = alias_lines(&text);
+        let aliases = alias_lines_in(&text, mode_for(file));
         assert!(
             aliases.is_empty(),
             "{file} names the cognitive lane by an alias: {aliases:?}"
@@ -286,6 +358,35 @@ fn the_scan_sees_a_brain_read_in_any_module_a_one_line_env_read_a_dependency_and
 /// R12-COVERAGE-7149: the Rust suite and `node-independence.mjs` refuse the
 /// same aliases. They read one committed list, and this feeds the two
 /// spellings the script's ALIAS caught and the Rust copy once did not.
+/// The unit and `Cargo.toml` are read with `#` comments only. This is the text
+/// shape of `startup.sh.tftpl`: a shell glob, then a line naming a brain.
+#[test]
+fn a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line() {
+    let unit = "chmod 0444 /etc/qip/*\nQIP_BRAIN_URL=x\n";
+    let path = "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl";
+    assert_eq!(alias_lines_in(unit, mode_for(path)).len(), 1);
+    let unit_brain = "ls /opt/qip/*\nqip-deepbrain:8080\n";
+    assert_eq!(brain_lines_in(unit_brain, mode_for(path)).len(), 1);
+    let toml =
+        "[dependencies]\n# a comment about qip-deepbrain\nqip-fastbrain = { path = \"x\" }\n";
+    assert_eq!(brain_lines_in(toml, mode_for("Cargo.toml")).len(), 1);
+    // The Rust lexer on the same text is the mistake: it opens a block comment.
+    assert!(alias_lines_in(unit, Mode::Rust).is_empty());
+}
+
+/// A string literal continues across lines. The lexer once reset at each line
+/// end, so a continuation line holding `// QIP_BRAIN_URL` was cut as a comment.
+#[test]
+fn a_multi_line_string_literal_is_not_cut_at_a_slash_slash_on_its_continuation_line() {
+    let text = "let s = \"first line\n// QIP_BRAIN_URL\n\";\nlet x = 1;";
+    assert_eq!(alias_lines(text).len(), 1, "{text}");
+    let raw = "let s = r#\"first \" line\n// QIP_BRAIN_URL\n\"#;\nlet x = 1;";
+    assert_eq!(alias_lines(raw).len(), 1, "{raw}");
+    // After the string closes, comments are comments again.
+    let after = "let s = \"a\nb\";\n// QIP_BRAIN_URL";
+    assert!(alias_lines(after).is_empty(), "{after}");
+}
+
 #[test]
 fn the_scan_sees_code_after_a_block_comment_and_a_leading_deref() {
     assert_eq!(

@@ -7355,6 +7355,13 @@ fn yaml_key_values(code: &str, key: &str) -> Vec<String> {
                 || bytes[at - 1] == b'_'
                 || bytes[at - 1] == b'-');
         let rest = &code[at + key.len()..];
+        // A YAML key may be quoted: `"if": false`, `'needs': [boundary]`. The
+        // opening quote is a non-word byte, so `before_ok` already admits it;
+        // one closing quote is stepped over before the colon.
+        let rest = rest
+            .strip_prefix('"')
+            .or_else(|| rest.strip_prefix('\''))
+            .unwrap_or(rest);
         let Some(value) = rest.trim_start().strip_prefix(':') else {
             continue;
         };
@@ -7479,6 +7486,9 @@ fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
         "    if: ${{ 1 == 2 }}",
         "    if: ''",
         "    if: 0",
+        "    \"if\": false",
+        "    'if': false",
+        "      - { run: x, \"if\": false }",
     ] {
         assert_eq!(fail_open_findings(bad).len(), 1, "not flagged: {bad}");
     }
@@ -7493,6 +7503,14 @@ fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
     assert_eq!(
         yaml_key_values("    needs: boundary", "needs"),
         vec!["boundary".to_string()]
+    );
+    assert_eq!(
+        yaml_key_values("    \"needs\": boundary", "needs"),
+        vec!["boundary".to_string()]
+    );
+    assert_eq!(
+        yaml_key_values("    'needs': [boundary]", "needs"),
+        vec!["[boundary]".to_string()]
     );
     assert!(yaml_key_values("    name: needs", "needs").is_empty());
     assert!(yaml_key_values("    xif: false", "if").is_empty());
@@ -7537,6 +7555,11 @@ fn a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check() {
             "continue-on-error",
         ),
         (
+            "a quoted needs",
+            format!("    \"needs\": boundary\n{run}"),
+            "needs",
+        ),
+        (
             "a falsy expression",
             format!("      - {{ if: ${{{{ 1 == 2 }}}}, run: x }}\n{run}"),
             "if",
@@ -7559,6 +7582,10 @@ fn a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check() {
     );
     for (name, mutated) in [
         ("if: false", text.replace(boundary_if, "    if: false")),
+        (
+            "a quoted if",
+            text.replace(boundary_if, &format!("{boundary_if}\n    \"if\": false")),
+        ),
         (
             "the exemption removed",
             text.replace(&format!("{boundary_if}\n"), ""),
