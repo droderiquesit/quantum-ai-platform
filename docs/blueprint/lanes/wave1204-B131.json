@@ -1320,6 +1320,58 @@
    "decisions_proposed": [
     "Dev-dependency cycle fix: four edges in three manifests carry a path and no version. Alternative is to strip dev-dependencies from a scratch copy before packaging; rejected because it publishes crates that differ from the source of record."
    ]
+  },
+  {
+   "id": "R12-CICD-9115",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "New Proposed ADR 0763 (number claimed alone in commit 2b8c19bc8 after re-reading every remote index) builds on ADR 0452 decision 4 and ADR 0121. promotiontask.yaml gains seven failure()-only steps after the sync: on a failed sync of a written and pushed canary it routes 100% to stable (two percentages, no revision chosen), copies an incident record from incidents/_template.yaml, commits and pushes both with [skip ci], has Argo CD sync the revert, and ends failed. Every refusal the gate already makes (no series, no request, availability, API error, unreadable answer) and a soak that does not finish fail the sync and so trigger it. releasetask.yaml's spent-budget block is unchanged and pinned.",
+   "code": [
+    "docs/adr/0763-a-kargo-promotion-reverts-a-refused-canary-...md and its README row",
+    "infrastructure/gitops/kargo/base/promotiontask.yaml",
+    "infrastructure/gitops/incidents/_template.yaml and README.md",
+    "backend/crates/tests/qip-acceptance/tests/canary_revert.rs (3 tests)",
+    "backend/crates/tests/qip-acceptance/tests/gitops.rs (the reviewed-steps list and commit test extended, incident_fill constrained)"
+   ],
+   "tests": [
+    "canary_revert: 3 passed",
+    "gitops: 65 passed",
+    "cloud_run_canary: 5 passed",
+    "documentation: 29 passed"
+   ],
+   "mutations": [
+    {
+     "change": "failure() dropped from api_revert",
+     "failed": "every_step_after_the_sync_runs_only_on_failure...",
+     "restored": true
+    },
+    {
+     "change": "stable percent 100 -> 90",
+     "failed": "the_revert_routes_everything_to_stable_and_never_chooses_a_revision",
+     "restored": true
+    },
+    {
+     "change": "final fail step deleted",
+     "failed": "every_step_after_the_sync...",
+     "restored": true
+    },
+    {
+     "change": "releasetask failureExpression != 200 -> == 409",
+     "failed": "the_release_standing_check_still_refuses_anything_but_an_explicit_200",
+     "restored": true
+    },
+    {
+     "change": "incident_fill gated on failure() alone",
+     "failed": "every_step_after_the_sync... (the chain assertion)",
+     "restored": true
+    }
+   ],
+   "remaining": "Never evaluated by a Kargo controller: failure(), status(alias) and the copy step are read from docs.kargo.io (expressions, copy, yaml-update pages, read 2026-12-19) and pinned by text. continueOnError was not checked and is not used. The ADR is Proposed for the owner. A real gate refusal on a deployed dev is the test.",
+   "waits_on": "the owner's acceptance of ADR 0763 and a dev control plane",
+   "release_step_acts": [],
+   "post_deploy_check": "a dev promotion whose canary the gate refuses ends failed, with a revert commit on the default branch, traffic 100% on stable, and an incidents/dev-<promotion>.yaml with state open",
+   "decisions_proposed": [
+    "ADR 0763 is Proposed for the owner."
+   ]
   }
  ],
  "gates": [
