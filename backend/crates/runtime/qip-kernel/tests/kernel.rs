@@ -92,8 +92,7 @@ fn limits() -> LimitSet {
 
 fn platform(config: PlatformConfig) -> Result<Platform> {
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
-    Ok(platform)
+    Platform::new(config, context, Telemetry::silent(), universe(), limits())
 }
 
 /// The platform of [`platform`] with every listed instrument's catalogue price

@@ -1861,3 +1861,29 @@ with a floor equal to the plan's liquidity the treasury refuses the move and
 the plane is told that move's amount. The release acts for the floor are
 unchanged and are not written here: the root variable and the tfvars line that
 carry `QIP_TREASURY_RESERVE_FLOOR` are a person's.
+
+## wave1204-B25 round 5: R12-RISK-4096 quote gate, R12-EXEC-1169 slice 3
+
+R12-RISK-4096 (decision 33.360): the platform refuses an order on an instrument
+whose market snapshot holds no price, journaled under the quote-availability
+control; a trade, a quote or a bar close admits it, and an order admitted on a
+bar close alone is a finding in the log. The library change and its 114
+fixtures are in the tree. One fixture sits in apps source, which no agent edits:
+`wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch` seeds the observed
+close in the qip-api main.rs test that admits the first order into the committed
+catalogue. It applies as patch 7, after the six listed under R12-RISK-4112
+(order 1 to 7, `git apply --check` clean on a worktree carrying 1 to 6). A deployed qip-api that
+holds no price input refuses every order it is asked to place, which is the
+posture decision 33.441 already accepts for grants.
+
+R12-EXEC-1169, slice 3 of R12-EXEC-5080: the kernel routes each fill of an
+accepted buy on a product the Market Factory created to
+`MarketFactory::settle_fill`, which debits the market's inventory and journals
+the step; a fill past the inventory is a journaled break and is said on the
+cycle. Proven in tests (`breadth.rs`). It fires in no deployment until a person
+does two things the owner has kept off: commit a breadth plan whose factory
+section creates a market (dev's `market_factory` stays null), and list the
+created product in the catalogue universe, because an order on an instrument
+outside the universe is refused as malformed before any fill exists. Slice 2
+(the broker consuming a created product's resting depth) is still unbuilt, so a
+fill's quantity is the simulated venue's own, not the book's.

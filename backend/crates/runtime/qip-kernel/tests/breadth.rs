@@ -2329,3 +2329,199 @@ fn warm_up(platform: &mut Platform) {
         platform.run_cycle(start());
     }
 }
+
+/// A platform whose universe lists the created product and one ordinary
+/// instrument, each with an observed close: an order on an instrument nothing
+/// has priced is refused (R12-RISK-4096), and one on an instrument outside the
+/// universe is malformed, so a created product has to be both listed and priced
+/// for the desk to trade it.
+fn platform_listing_the_created_product() -> Result<Platform> {
+    use qip_financial::asset_class::{InstrumentType, Sector};
+    use qip_financial::object::FinancialObject;
+    use qip_financial::quality::Provenance;
+    let mut universe = Universe::new();
+    for id in [PRODUCT, "obj-OTHER"] {
+        universe.insert(
+            FinancialObject::builder(
+                qip_core::ObjectId::from_string(id),
+                id,
+                InstrumentType::CommonStock,
+                qip_financial::costs::LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+            )
+            .venue(VENUE)
+            .sector(Sector::InformationTechnology)
+            .price(dec!("100"))
+            .provenance(Provenance::synthetic("breadth", start()))
+            .build(start())?,
+        )?;
+    }
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        universe,
+        LimitSet::conservative_default(),
+    )?;
+    warm_up(&mut platform);
+    platform.observe_listed_closes(start());
+    Ok(platform)
+}
+
+fn factory_buy(platform: &mut Platform, id: &str, shares: Decimal, tag: &str) -> Result<()> {
+    use qip_execution_engine::order::Side;
+    let order = platform.order_from(
+        qip_core::ObjectId::from_string(id),
+        Side::Buy,
+        shares,
+        dec!("100"),
+        &format!("prop-{tag}"),
+        vec![format!("hyp-{tag}")],
+        start(),
+    );
+    platform.submit_order(order, start())
+}
+
+fn filled_in(platform: &Platform, id: &str) -> Decimal {
+    platform
+        .orders()
+        .fills()
+        .iter()
+        .filter(|fill| {
+            platform
+                .orders()
+                .order(&fill.order_id)
+                .is_some_and(|order| order.object_id.as_str() == id)
+        })
+        .fold(Decimal::ZERO, |sum, fill| sum + fill.quantity)
+}
+
+/// R12-EXEC-5080 slice 3 (R12-EXEC-1169): a fill the desk's venue reports on a
+/// product the Market Factory created debits that market's inventory by the
+/// quantity filled, and the log says so. A buy lifts the ask side, so it is the
+/// only side that debits; a product no factory created is not routed at all,
+/// and an ordinary buy on it says nothing about a factory.
+///
+/// Mutations: drop the `route_created_product_fills` call in `submit_released`
+/// (the inventory stays at thirty and no Debited record exists); route a sell
+/// too (the sell's fill debits a second time); drop the `market(object_id)`
+/// guard (the ordinary instrument's fill is reported as an unsettled fill on a
+/// created product).
+#[test]
+fn a_buy_filled_on_a_created_product_debits_its_inventory_and_nothing_else_does() -> Result<()> {
+    use qip_execution_engine::order::Side;
+    let mut platform = platform_listing_the_created_product()?;
+    platform.install_breadth(
+        &BreadthPlan {
+            market_factory: Some(factory_plan("obj-NEVER-OBSERVED")),
+            ..BreadthPlan::default()
+        },
+        start(),
+    )?;
+    let inventory = |platform: &Platform| {
+        platform
+            .market_factory()
+            .and_then(|stage| stage.factory().market(PRODUCT))
+            .map(|market| market.inventory)
+    };
+    assert_eq!(inventory(&platform), Some(dec!("30")), "premise: seeded");
+
+    factory_buy(&mut platform, PRODUCT, dec!("10"), "created")?;
+    let bought = filled_in(&platform, PRODUCT);
+    assert!(
+        bought.is_positive() && bought <= dec!("10"),
+        "premise: the desk's venue filled the buy ({bought})"
+    );
+    assert_eq!(
+        inventory(&platform),
+        Some(dec!("30") - bought),
+        "the fill did not debit the created product's inventory"
+    );
+    let debits = factory_records(&platform)?
+        .into_iter()
+        .filter(|record| record.record.action == FactoryAction::Debited)
+        .count();
+    assert_eq!(debits, 1, "one fill is one Debited record in the log");
+
+    // A sell hits the bids: nothing is debited.
+    let sell = platform.order_from(
+        qip_core::ObjectId::from_string(PRODUCT),
+        Side::Sell,
+        dec!("2"),
+        dec!("100"),
+        "prop-sell",
+        vec!["hyp-sell".to_string()],
+        start(),
+    );
+    platform.submit_order(sell, start())?;
+    assert_eq!(
+        inventory(&platform),
+        Some(dec!("30") - bought),
+        "a sell debited the market's inventory"
+    );
+
+    // An ordinary instrument no factory created is not routed.
+    factory_buy(&mut platform, "obj-OTHER", dec!("10"), "other")?;
+    let report = platform.run_cycle(start());
+    let unsettled: Vec<String> = report
+        .problems()
+        .into_iter()
+        .map(|(_, problem)| problem.to_string())
+        .filter(|problem| problem.contains("created product"))
+        .collect();
+    assert!(
+        unsettled.is_empty(),
+        "an ordinary instrument was routed to the factory: {unsettled:?}"
+    );
+    Ok(())
+}
+
+/// A fill past the inventory is a break: the factory journals it, debits
+/// nothing, and the cycle names it, because the fill happened at the venue and
+/// stays booked.
+///
+/// Mutation: drop the `unsettled` problems loop in `route_created_product_fills`
+/// and the cycle says nothing.
+#[test]
+fn a_fill_past_a_created_products_inventory_is_a_journaled_break_and_is_said_on_the_cycle()
+-> Result<()> {
+    let mut platform = platform_listing_the_created_product()?;
+    platform.install_breadth(
+        &BreadthPlan {
+            market_factory: Some(factory_plan("obj-NEVER-OBSERVED")),
+            ..BreadthPlan::default()
+        },
+        start(),
+    )?;
+    // Fifty shares fill thirty or more, which is past the thirty held.
+    factory_buy(&mut platform, PRODUCT, dec!("100"), "overfill")?;
+    let bought = filled_in(&platform, PRODUCT);
+    assert!(
+        bought > dec!("30"),
+        "premise: the fill ({bought}) is past the inventory held"
+    );
+    assert_eq!(
+        platform
+            .market_factory()
+            .and_then(|stage| stage.factory().market(PRODUCT))
+            .map(|market| market.inventory),
+        Some(dec!("30")),
+        "an overfill debited the inventory"
+    );
+    assert!(
+        factory_records(&platform)?
+            .iter()
+            .any(|record| record.record.action == FactoryAction::Broken),
+        "the break is not in the log"
+    );
+    let report = platform.run_cycle(start());
+    assert!(
+        report
+            .problems()
+            .into_iter()
+            .any(|(_, problem)| problem.contains("was not settled against its inventory")),
+        "the cycle does not name the unsettled fill"
+    );
+    Ok(())
+}

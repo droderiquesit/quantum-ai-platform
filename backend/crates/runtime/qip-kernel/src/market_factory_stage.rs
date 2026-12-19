@@ -574,6 +574,21 @@ impl FactoryStage {
         self.factory.review(&self.permissions, marks, venue, now)
     }
 
+    /// Settle a fill on a created product against its inventory
+    /// (R12-EXEC-5080, slice 3): the kernel's routing of a fill the desk's
+    /// venue reported on a product this factory created. Answers the
+    /// inventory left. The factory refuses what it did not create, a market
+    /// not seeded, and a fill past the inventory, which it journals as a break.
+    pub fn settle_fill(
+        &mut self,
+        product: &str,
+        quantity: Decimal,
+        venue: &mut dyn ListingVenue,
+        now: Timestamp,
+    ) -> Result<Decimal> {
+        self.factory.settle_fill(product, quantity, venue, now)
+    }
+
     /// Every step taken since the last drain.
     pub fn drain(&mut self) -> Vec<MarketFactoryRecorded> {
         self.factory

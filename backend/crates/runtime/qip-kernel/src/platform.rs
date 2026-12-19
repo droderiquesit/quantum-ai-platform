@@ -28750,9 +28750,7 @@ impl Platform {
         // An instrument the platform was not assembled over is the universe
         // gate's refusal, and it names the cause that matters: nobody could
         // have priced what was never listed.
-        if market.universe.get(&object_id).is_none() {
-            return None;
-        }
+        market.universe.get(&object_id)?;
         let priced = market
             .snapshot
             .get(&object_id)
@@ -29367,6 +29365,7 @@ impl Platform {
                     error.message()
                 ));
             }
+            self.route_created_product_fills(&result.fills, object_id.as_str(), side, now);
             Ok(())
         } else {
             Err(Error::denied(
@@ -29375,6 +29374,15 @@ impl Platform {
                     .map(|reason| reason.describe())
                     .unwrap_or_else(|| "refused with no reason recorded".to_string()),
             ))
+        }
+    }
+
+    /// Say `problem` on the cycle that reads the capture problems, bounded like
+    /// every other history here, for a sibling module that cannot reach the
+    /// field.
+    pub(crate) fn note_capture_problem(&mut self, problem: String) {
+        if self.capture_problems.len() < DECLINED_HISTORY {
+            self.capture_problems.push(problem);
         }
     }
 
