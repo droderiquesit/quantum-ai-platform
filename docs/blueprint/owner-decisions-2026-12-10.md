@@ -3087,3 +3087,26 @@ reviewer refused.
     `image.yml`'s build-set output stays the protected patch under 33.254.
 
   Review: none needed. Rows: R12-RISK-4101.
+- **33.417** The ambient door's two checks take computed inputs. An empty
+  manifest does not count as one.
+  - Reader round r89 refuted R12-RISK-4103 on callers. The committed
+    `ambient-intake.manifest.json` holds no recorded confidence and no
+    externality finding, so on every committed configuration the
+    overclaiming check reports unchecked and the externality check never
+    finds anything. A check that cannot fire on the shipped configuration is
+    the `MaxExpectedShortfall` failure the risk rules name.
+  - The recorded confidence is derived from a figure the platform already
+    records for the signal a draft cites. Externality findings come from a
+    source in the tree that computes them. The lane names both sources by
+    symbol. If the tree has no computing source for findings, the lane says
+    so, and the externality clause stays open rather than being filled from
+    a hand-written list.
+  - The committed manifest stays only as an operator override that narrows:
+    it can lower a recorded confidence or add a finding, and never relax
+    one. A test proves the committed configuration alone withholds an
+    overclaiming draft.
+  - Lane B83 round 4 builds this. It also builds the behavioural test reader
+    round r89 asked for R12-SEC-9078, which runs
+    `scripts/post-deploy/model-gateway.sh` against a fake `gcloud`.
+
+  Review: none needed. Rows: R12-RISK-4103, R12-SEC-9078.

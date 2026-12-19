@@ -9425,17 +9425,17 @@
   {
    "id": "R12-RISK-4101",
    "class": "BUILD",
-   "reason": "Closed in the tree: the node's startup script now requires /etc/qip/build-identity and sets QIP_BUILD_IDENTITY_FILE (qip-edge-node already reads it and stops if unreadable); and the credential-expiry design is recorded as an unnumbered ADR draft. The credential gauge/halt, the centre's acceptable_builds producer and the image.yml patch are not built. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "waits_on": "A build lane for (1) and (2); the 33.254 reader for (3).",
+   "reason": "Round-1 defect fixed: provision.sh now writes /etc/qip/build-identity (SHA-256 of the installed qip-edge-node, 0444 root:root), cross-checks it against MANIFEST.sha256's single line for the binary (mismatch, absence or two lines stop the bake), and the post-install self-check compares it with the binary again. Without it every node baked from this tree failed at boot. The row's other clauses are open.",
+   "waits_on": "A build lane for (1),(2); the 33.254 reader for (3); a real bake for the image path.",
    "class_before_decision_33": "OWNER",
-   "work": "(1) qip_edge_halted{source=credential} gauge and halt need a new signed policy item (wire and signing-string change) per the ADR draft; (2) the centre producing PolicyPayload::acceptable_builds; (3) image.yml baking /etc/qip/build-identity: protected patch l1-risk-4101-build-set-protected.patch and its independent reader (33.254), not written.",
-   "reclassified": "2026-12-18, wave 1204 lane B83 (23469e182)"
+   "work": "(1) qip_edge_halted{source=credential} gauge and halt (new signed policy item); (2) the centre producing PolicyPayload::acceptable_builds; (3) the image.yml build-set protected patch and its independent reader (33.254); the bake has not been run, so the image path is proven by the test and a sandbox snippet only.",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (33975e5)"
   },
   {
    "id": "R12-RISK-4103",
    "class": "BUILD",
    "reason": "Wrote the ADR amending ADR 0146 decision 6 (33.255) as a draft naming each check's input: recorded confidence for overclaiming, a release fingerprint compared at authorise for channel compromise, and an operator externality finding. The three ConductGate checks, their tests and mutations are not built in this lane. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "waits_on": "build lane (the reader_2026_12_19_r83 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r89 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Build the three refuse-only checks in qip-agency conduct_brain.rs (EvidenceDecl/ResolvedEvidence confidence_bps, release fingerprint in ActionGuard::preflight_observed and authorise, ConductPolicy::externality_findings), evaluate them in ConductGate::evaluate, test each with mutation runs. Overclaiming and externality still get no input on committed configuration until an operator manifest states confidence and findings (decision 23).",
    "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)",
@@ -9451,6 +9451,20 @@
      "Fix stale doc strings 'Run all seven checks' / 'passes all seven checks' at conduct_brain.rs ~:1062 and :1079 (now nine)."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r89": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "1d0a6d5d833c7efad7e5b508c171fae2750986cb",
+    "build_work": [
+     "Give the ambient door a computed input: derive ConfidenceRecord from a figure the platform already records (the opportunity's recorded priority/confidence) in qip-agency/src/ambient_intake.rs AmbientIntake::open, or commit a non-empty ambient-intake.manifest.json; add a test where the committed config alone withholds an overclaiming draft.",
+     "Commit at least one real externality finding, or a computing source for findings, so ConductGate::evaluate's externality arm can fire on committed config; test with IntakeConfig::committed and no hand-built finding.",
+     "Add a qip-deepbrain test (backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs) driving AmbientAgency::over_with and asserting the start-up line is emitted, so the app's own log call is covered; mutate by removing log_startup and confirm it fails.",
+     "Fix stale 'seven' wording in conduct_brain.rs evaluate doc and the tests/conduct_brain.rs header and test name compliant_draft_passes_all_seven_checks."
+    ],
+    "release_step_acts": [
+     "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.333), once the build work above is done"
+    ]
    }
   },
   {
@@ -10238,9 +10252,25 @@
    "reason": "Not started in this lane. 33.270 asks for a gateway Cloud Run service with its own service account holding aiplatform.user, the worker losing its model-call right, refusal of unlisted provider-model pairs through the gateway, and a new ADR whose number is claimed in the shared index. That is a new service plus infrastructure, beyond this lane's remaining budget; ADR numbering is a release-step act under 33.287. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
    "work": "Gateway service (scripts/model-gateway.mjs served from a Cloud Run service behind the fleet's enable flag, min instances 0), its service account with aiplatform.user, the worker's aiplatform.user removed, tests that an unlisted provider-model pair and a custom base URL are refused through the gateway and that a direct worker call fails, ADR draft.",
    "size": "M",
-   "waits_on": "A build lane.",
+   "waits_on": "build lane (the reader_2026_12_19_r89 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)",
-   "class_before_decision_33": "OWNER"
+   "class_before_decision_33": "OWNER",
+   "reader_2026_12_19_r89": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "1d0a6d5d833c7efad7e5b508c171fae2750986cb",
+    "build_work": [
+     "In post_deploy_scripts.rs add a behavioural test that runs scripts/post-deploy/model-gateway.sh under bash with a fake gcloud on PATH, copying the pattern at :363 and :548. Name it the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold.",
+     "Cases for that test: all good exits 0; empty logging read output exits 1 naming no forwarded request; google-apis probe UNREACHABLE fails; internet probe REACHABLE fails; IAM holders lacking fleet-gateway fails; IAM holders including fleet-worker fails. Assert the exit code and the FAIL text for each, plus the good-case premise first.",
+     "Mutation-verify it by breaking each of model-gateway.sh lines 41, 53, 65 and 67-68 in turn (invert the test, drop || fail, drop && fail) and confirm one named case fails per mutation.",
+     "Make gcloud_verbs join backslash-continued lines before scanning, and add a test with a script body that has gcloud on one line and add-iam-policy-binding on the next, asserting the scan flags it. Also forbid variable or alias invocation of gcloud in the model-gateway.sh body.",
+     "Add a test in scripts/model-gateway.test.mjs that captures the audit sink output and asserts a forwarded request emits a parseable JSON object with event, decision and upstream_status equal to 200, and that the default audit writes it to stdout."
+    ],
+    "release_step_acts": [
+     "Number the ADR (33.287)",
+     "Build and push the gateway image by digest, apply the fleet root with the plan shown, run one packet, then run scripts/post-deploy/model-gateway.sh"
+    ]
+   }
   },
   {
    "id": "R12-SEC-9109",

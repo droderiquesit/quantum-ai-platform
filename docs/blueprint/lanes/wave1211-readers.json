@@ -9926,6 +9926,87 @@
      ]
     }
    ]
+  },
+  "callers:B83-r98": {
+   "tree": "1d0a6d5d833c7efad7e5b508c171fae2750986cb",
+   "note": "Lane B83's round 98 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch exists and 'git apply --check' passes on 1d0a6d5d8, but the tree's backend/crates/apps/qip-deepbrain/src/ambient_agency.rs:329 still calls IntakeConfig::new, so the deployed door has no manifest path today",
+      "backend/crates/services/qip-agency/config/ambient-intake.manifest.json is {\"recorded_confidence\": {}, \"externality_findings\": []}; on every committed configuration, with or without the patch, overclaiming reports unchecked and externality has no finding, so neither can refuse (recurring refutation 3)",
+      "Nothing in the tree computes or records confidence_bps or externality findings; they are an operator act (decision 23), which is not a listed release-step act",
+      "backend/crates/services/qip-agency/tests/conduct_brain.rs:3-4 still says 'seven checks'; the doc comment and the test name compliant_draft_passes_all_seven_checks are stale (nine checks now)",
+      "Patch adds eprintln! start-up log inside qip-deepbrain; the lane concedes no test drives the app's own log line"
+     ],
+     "build_work": [
+      "Give the ambient door a computed input: derive ConfidenceRecord from a figure the platform already records (the opportunity's recorded priority/confidence) in qip-agency/src/ambient_intake.rs AmbientIntake::open, or commit a non-empty ambient-intake.manifest.json; add a test where the committed config alone withholds an overclaiming draft.",
+      "Commit at least one real externality finding, or a computing source for findings, so ConductGate::evaluate's externality arm can fire on committed config; test with IntakeConfig::committed and no hand-built finding.",
+      "Add a qip-deepbrain test (backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs) driving AmbientAgency::over_with and asserting the start-up line is emitted, so the app's own log call is covered; mutate by removing log_startup and confirm it fails.",
+      "Fix stale 'seven' wording in conduct_brain.rs evaluate doc and the tests/conduct_brain.rs header and test name compliant_draft_passes_all_seven_checks."
+     ],
+     "release_step_acts": [
+      "git apply docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (33.333), once the build work above is done"
+     ]
+    },
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/model-gateway.sh exists and is read-only: gcloud logging read, network-management connectivity-tests describe, projects get-iam-policy",
+      "Names match the tree: service fleet-gateway (infrastructure/fleet/main.tf:147-150), probes fleet-egress-to-google-apis and fleet-egress-to-internet (main.tf:355-363), accounts fleet-gateway and fleet-worker (main.tf:107,131), audit record event/decision/upstream_status/id on stdout (scripts/model-gateway-service.mjs:80-97,118)",
+      "IAM check holds under the committed variable defaults: worker_may_call_models defaults true (variables.tf:150-153), gateway_project_roles gives the gateway aiplatform.user and the worker loses it when gateway_enabled (main.tf:60-65)",
+      "Worker reaches the gateway through FLEET_MODEL_GATEWAY_URL, set from the service uri (main.tf:537-540); the URL pattern GATEWAY_URL in scripts/model-gateway.mjs:199 accepts a *.a.run.app host",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md; Dockerfile at infrastructure/fleet/gateway/Dockerfile; section in docs/blueprint/lanes/wave1210-release-step.md:1578-1609 lists the five steps and the 33.270 ceiling",
+      "Gateway resources are count-gated on gateway_enabled and gateway_image (main.tf:148), both off by default, so the check can only run after the named release acts"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Number and accept the ADR draft (33.287)",
+      "Build and push the gateway image from infrastructure/fleet/gateway/Dockerfile and pin it by digest",
+      "Set gateway_image and gateway_enabled=true and terraform apply the fleet root with the plan shown (the plan must remove the worker's aiplatform.user)",
+      "Run one packet with the gateway enabled",
+      "Run PROJECT=<p> REGION=<r> scripts/post-deploy/model-gateway.sh"
+     ]
+    }
+   ]
+  },
+  "tests:B83-r98": {
+   "tree": "1d0a6d5d833c7efad7e5b508c171fae2750986cb",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs:620-674 and :676-740 are the only two tests for scripts/post-deploy/model-gateway.sh. Both only scan the script text.",
+      "post_deploy_scripts.rs:125,164,363,548 run other scripts under bash with a fake gcloud on PATH (peer-mesh, quorum, ledger-slo). Nothing runs model-gateway.sh, and no bash -n is done on it.",
+      "scripts/post-deploy/model-gateway.sh:41 ([ -n forwarded ] || fail), :53 ([ got = expected ] || fail), :65-68 (grep fleet-gateway || fail; grep fleet-worker && fail) are the pass/fail logic. No test fails if any is inverted, deleted or made a no-op, because the substring checks still pass.",
+      "Lane-recorded mutations (verb swaps, impersonation flag, flipped expectation, name typos, renamed audit event) all change text the scan reads. None mutates decision logic, so that the script fails on a bad deployment is unproven (recurring refutation 4).",
+      "gcloud_verbs (post_deploy_scripts.rs:595-617) takes verbs only from words after 'gcloud ' on the same line. A 'gcloud' followed by a line continuation, an alias or a variable hides a write verb from the verb scan (recurring refutation 2). The forbidden list uses bare substrings such as ' create'.",
+      "Audit-line names are checked by contains on service source (post_deploy_scripts.rs:684-700), e.g. 'id,' and 'record.upstream_status = upstream.status', not against what audit() emits. I did not confirm audit writes JSON to stdout, so the log fields the filter relies on are unproven.",
+      "Positive: both tests assert premise first (verbs.len() >= 3, each of three read commands present). Lane records a substring draft replaced by delimited matching after two mutants survived."
+     ],
+     "build_work": [
+      "In post_deploy_scripts.rs add a behavioural test that runs scripts/post-deploy/model-gateway.sh under bash with a fake gcloud on PATH, copying the pattern at :363 and :548. Name it the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold.",
+      "Cases for that test: all good exits 0; empty logging read output exits 1 naming no forwarded request; google-apis probe UNREACHABLE fails; internet probe REACHABLE fails; IAM holders lacking fleet-gateway fails; IAM holders including fleet-worker fails. Assert the exit code and the FAIL text for each, plus the good-case premise first.",
+      "Mutation-verify it by breaking each of model-gateway.sh lines 41, 53, 65 and 67-68 in turn (invert the test, drop || fail, drop && fail) and confirm one named case fails per mutation.",
+      "Make gcloud_verbs join backslash-continued lines before scanning, and add a test with a script body that has gcloud on one line and add-iam-policy-binding on the next, asserting the scan flags it. Also forbid variable or alias invocation of gcloud in the model-gateway.sh body.",
+      "Add a test in scripts/model-gateway.test.mjs that captures the audit sink output and asserts a forwarded request emits a parseable JSON object with event, decision and upstream_status equal to 200, and that the default audit writes it to stdout."
+     ],
+     "release_step_acts": [
+      "Number the ADR (33.287)",
+      "Build and push the gateway image by digest, apply the fleet root with the plan shown, run one packet, then run scripts/post-deploy/model-gateway.sh"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts model_gateway",
+      "node --test scripts/model-gateway.test.mjs scripts/fleet/worker.test.mjs",
+      "terraform test in infrastructure/fleet"
+     ]
+    }
+   ]
   }
  }
 }
