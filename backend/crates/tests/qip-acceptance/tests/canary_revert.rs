@@ -387,8 +387,7 @@ fn the_revert_runs_in_exactly_the_combinations_a_pushed_failed_canary_calls_for(
                             let canary_written = canary == Status::Succeeded;
                             let pushed = canary_written && push == Status::Succeeded;
                             let sync_ran = pushed && app_set;
-                            let broke =
-                                (sync_ran && sync == Status::Failed && !external) || external;
+                            let broke = (sync_ran && sync == Status::Failed) || external;
                             // The independent rule.
                             let revert_expected = pushed && broke;
                             let context = format!(
