@@ -9559,6 +9559,7 @@ fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_regi
 fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing() {
     let release = Scratch::applying(&[
         NODE_ENABLE,
+        EXEC_5075,
         "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
