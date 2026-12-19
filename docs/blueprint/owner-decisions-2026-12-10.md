@@ -3620,3 +3620,72 @@ reviewer refused.
   through a patch file where the path is protected (decision 33.333). Until both
   halves land, R12-LEDGER-5018's ceiling is DEPLOY-READY: the check exists and
   is tested, and no deployed shipper is held by it. Lane B135, round 5.
+
+- **33.450** 33.444's cycle-driven split-panel test is replaced by the lone-dissenter pin. (2026-12-19)
+
+  Decision 33.444 asked for a cycle-driven test that a split panel narrows the
+  attested grant. Lane B25 found the stock panel cannot produce one: across
+  about thirty runs over `vertical_slice_decide`'s records one analyst dissents,
+  below the disagreement schedule's one-third threshold, so no Disagreement
+  contraction reaches `sizing_budget`. Changing the panel is `qip-agency`'s
+  work and would be changing the system to suit a test. Reader r98 named the
+  substitution and asked for it in writing.
+
+  Ruling: 33.444 is amended. The cycle-driven half is
+  `a_cycle_that_approves_a_thesis_over_a_lone_dissenter_issues_the_grant_with_no_disagreement_contraction`
+  (qip-api `tests/mesh.rs`), which holds its premise and fails the day the
+  stock panel splits past a third, naming what the next agent must assert. The
+  narrowing itself is carried at the route by
+  `a_split_panel_narrows_the_grant_the_attested_route_issues`. Nothing else in
+  33.444 changes, and reader r98's other build work on R12-RISK-4112 — a scanner
+  that sees every `observe*` call and price inputs reached through `locals` —
+  stands.
+
+- **33.451** The deployed roots may set the joint tail reserve, and the platform journals that it did. (2026-12-19)
+
+  R12-RISK-4116's patch 4 has the three deployed roots call
+  `platform.set_joint_tail_reserve_applied(true)`. Reader r98 found that
+  `api_boundary`'s mutator allow-list does not name it, so the patched tree
+  fails that suite, and that nothing journals the posture, so a replay cannot
+  tell whether the joint world was in the reserve.
+
+  Ruling: the roots keep the setter. It only tightens — it adds the joint world
+  to the tail worlds a reserve is sized against — and an operator identity on
+  a start-up act that can only make the book safer adds ceremony and no
+  control. Two conditions. First, `api_boundary` names the setter as allowed,
+  with a comment citing this decision; where the suite is protected the entry
+  goes through the release-step patch chain beside patch 4. Second, the
+  platform journals the applied posture the first time a cycle reads it, and a
+  kernel test proves a replay of that journal reproduces the reserve. Lane B25.
+
+- **33.452** A forbidden path is claimed only from the source the egress rules govern. (2026-12-19)
+
+  R12-GCP-10060's connectivity probe asserts `api-to-internet` UNREACHABLE from
+  a probe source the zone's egress rules do not govern. Reader r98 refuted the
+  row on that ground: the test would pass whatever the API's own egress allows.
+
+  Ruling: a forbidden-path test counts as evidence only when its source is
+  what the rules govern — the Cloud Run revision itself or its Direct VPC
+  egress, or a tagged instance standing in for a tagged workload. If provider
+  `~> 6.12` cannot source a test from the revision, the module states that the
+  api probe is advisory and the row drops `api-to-internet` as a forbidden-path
+  claim; it does not keep a figure no one can read. Either way a committed
+  post-deploy script reads each test's result and fails on a mismatch, and a
+  qip-acceptance test holds every `expect` label to a reader. The patch header
+  cites this decision rather than 33.148. Lane B130.
+
+- **33.453** R12-LEDGER-5014's post-deploy check needs a fill producer, and says so. (2026-12-19)
+
+  Reader r98 found that the ledger-lineage check, run on the node-less dev
+  configuration, walks a ledger that nothing books fills into, so it can pass
+  on an empty ledger.
+
+  Ruling: option (a). The row's release acts include the execution-node enable
+  patch and a node deploy, and the claim no longer says the check proves
+  lineage on a node-less configuration; the release step's round 4 text and
+  the check's header drop that wording. The check gives "the ledger booked no
+  fills: no producer on this configuration" its own record and exit code,
+  distinct from a malformed event. Given `--journal`, it runs the full walk
+  through `qip ledger-lineage` and takes its exit code. A test proves that a
+  route answering operations rather than fill events fails the check. Lane
+  B135.
