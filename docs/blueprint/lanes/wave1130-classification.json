@@ -1377,8 +1377,8 @@
   {
    "id": "R12-CICD-7116",
    "class": "BUILD",
-   "reason": "round 6 (r99): sast_mesh_source scans every crate; three more names renamed (BundleKey, re_derived, sources_in_good_standing); deploy_gate_needs named test",
-   "work": "decision 33.459 baseline lowering needs a CodeQL run; see decision 33.465",
+   "reason": "round 7: held per decision 33.465; nothing lowered",
+   "work": "the integration PR's CodeQL run, then the baseline lowering (33.459, 33.465)",
    "code": ".github/workflows/ci.yml:277 job 'simulation gate'; .github/workflows/deploy.yml:346 step 'the simulation and performance gates passed in that ci run'",
    "caller": "deploy.yml (the dev deploy pipeline the brief dispatches)",
    "tests": "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs::a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused",
@@ -1401,7 +1401,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B131 (ae3b379)"
+   "reclassified": "2026-12-19, wave 1204 lane B131 (9a7509e)"
   },
   {
    "id": "R12-CICD-7119",
