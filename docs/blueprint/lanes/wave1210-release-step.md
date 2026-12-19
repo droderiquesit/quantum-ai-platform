@@ -1776,13 +1776,27 @@ a tfvars file or a deployed setting.
    `Cell::admit_replacement` returns, and the repricer passes it. A
    replacement that skipped the cell's grounds, conduct, fence and Risk Gate no
    longer compiles, where before it was a call site a reviewer had to read.
-2. `docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch`: the
-   `ledger_lag` module reads `qip_ledger_lag_records` (worst partition) from the
-   ledger's exposition text and feeds the cell. **Not wired into `main.rs`**: how
-   the node obtains that text (a loopback scrape of the ledger's health port with
-   an explicit timeout, or a file a sidecar writes) is a transport decision this
-   patch does not make. Until it is made no deployed node is fed, the gauge is
-   absent, and nothing halts.
+2. `docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch`
+   (decision 33.458): the `ledger_lag` module and its poller, wired into the
+   decision turn and `main.rs`. The poller scrapes the ledger's own metrics
+   listener over `qip-transport` (plaintext HTTP/1.1, 2 s timeout) on a thread
+   of its own every 5 s, and hands the cell the worst partition's
+   `qip_ledger_lag_records`. A reading older than 15 s (three intervals), a
+   failed scrape, an error status, and a text with no lag series each hold the
+   cell as over the ceiling, under their own cause (`Stale` or `ScrapeFailed`),
+   so an operator can tell a ledger that is behind from a node that cannot read
+   it. The node reads the address from `QIP_LEDGER_METRICS_URL`. **No
+   environment sets it**: no ledger is deployed and no node exists, so the
+   variable is argued unset in `manifest_wiring`'s `READ_BUT_NOT_SET`, to be
+   deleted with the change that deploys both. Unset, a node reads no ledger lag
+   and halts on none.
+
+The ledger-lag patch also carries the `READ_BUT_NOT_SET` entry for
+`QIP_LEDGER_METRICS_URL` in `manifest_wiring.rs`, because that suite fails an
+entry for a variable the committed binary does not read. Neither patch touches a workflow, a tfvars file or a deployed setting. Both
+apply cleanly before and after the other patches that edit
+`qip-edge-node/src/main.rs`, which is why the variable is read at the wiring
+site and not in `Config::from_env`.
 
 ## Lane B131: the CICD patches, and the provenance-notes act (decisions 33.372, 33.384, 33.409)
 
