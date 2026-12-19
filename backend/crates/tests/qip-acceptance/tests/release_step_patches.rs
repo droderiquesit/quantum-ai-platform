@@ -10259,7 +10259,28 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
     const ROLE_MODEL: &str =
         "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
-    let release = Scratch::applying(&[LANE_MANIFEST, ROLE_MODEL]);
+    // The release lands the workflow sequence and then this patch, which is not
+    // on it (it changes no workflow). It sits after the credential-workflows
+    // patch, the last listed one that edits the guard's test file, so that is
+    // the chain: the sequence through that patch, then this one.
+    const CREDENTIAL_WORKFLOWS: &str =
+        "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+    let sequence = release_workflow_sequence();
+    let at = sequence
+        .iter()
+        .position(|patch| patch == CREDENTIAL_WORKFLOWS)
+        .expect("the credential-workflows patch is on the workflow sequence");
+    assert!(
+        sequence
+            .iter()
+            .position(|patch| patch == LANE_MANIFEST)
+            .unwrap()
+            < at,
+        "the lane-manifest patch is listed after the credential-workflows patch"
+    );
+    let mut chain: Vec<&str> = sequence[..=at].iter().map(String::as_str).collect();
+    chain.push(ROLE_MODEL);
+    let release = Scratch::applying(&chain);
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
         guard.contains("carry no Agent-Role trailer")
