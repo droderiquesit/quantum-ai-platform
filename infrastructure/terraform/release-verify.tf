@@ -12,25 +12,18 @@
 # The Google account holds `roles/run.invoker` on qip-api (the catalogue's
 # `invokers`, mirrored in gitops/envs/<env>/invokers.yaml) and nothing else: no
 # project role, no other service, no secret, never an anonymous principal.
-# `qip-acceptance`'s `release_verify_identity` suite holds each of those. It
-# exists only where the control plane that runs Kargo does (`gitops_enabled`).
+# `qip-acceptance`'s `release_verify_identity` suite holds each of those.
+#
+# The account itself is unconditional: the catalogue names it as an invoker, and
+# a Cloud Run module's inputs may not depend on whether the control plane exists
+# (`gitops_independence`). Its Workload Identity binding to the Kubernetes
+# service account is made in `modules/gitops-control-plane`, the one module that
+# names the cluster's identity pool (`release_verify_service_account_id`).
 resource "google_service_account" "release_verify" {
-  count = var.gitops_enabled ? 1 : 0
-
   project      = var.project_id
   account_id   = "qip-${var.environment}-release-verify"
   display_name = "qip ${var.environment} release-standing verification"
   description  = "The Kargo release-standing Job's identity: may invoke qip-api and nothing else (decision 33.413)."
 
   depends_on = [module.services]
-}
-
-# Workload Identity: the Kubernetes service account `qip-release-verify` in the
-# Kargo namespace `qip` may act as the account above. One member, one role.
-resource "google_service_account_iam_member" "release_verify_workload_identity" {
-  count = var.gitops_enabled ? 1 : 0
-
-  service_account_id = google_service_account.release_verify[0].name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "serviceAccount:${var.project_id}.svc.id.goog[qip/qip-release-verify]"
 }

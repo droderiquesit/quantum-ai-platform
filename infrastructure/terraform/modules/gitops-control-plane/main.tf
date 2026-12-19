@@ -583,6 +583,21 @@ resource "google_service_account_iam_member" "workload_identity" {
   depends_on = [google_container_cluster.control_plane]
 }
 
+# The release-standing Job's identity (decision 33.413): the Kubernetes service
+# account `qip/qip-release-verify` the Kargo overlay creates may act as the
+# Google account the root declares in `release-verify.tf`. One member, one role,
+# the same shape as the controller bindings above, and it waits for the cluster
+# for the same reason: the pool does not exist before it.
+resource "google_service_account_iam_member" "release_verify_workload_identity" {
+  count = var.release_verify_service_account_id == null ? 0 : 1
+
+  service_account_id = var.release_verify_service_account_id
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[qip/qip-release-verify]"
+
+  depends_on = [google_container_cluster.control_plane]
+}
+
 # Config Connector: create and update Cloud Run services and their invoker
 # bindings. `run.admin` rather than `run.developer` because the invoker
 # bindings — the console on the API, `allUsers` on OpenObserve (ADR 0030) —

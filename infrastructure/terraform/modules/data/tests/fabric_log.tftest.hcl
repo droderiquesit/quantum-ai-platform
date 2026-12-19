@@ -55,3 +55,16 @@ run "with_spanner_off_there_is_no_fabric_log_database" {
     error_message = "a fabric log exists with Spanner off."
   }
 }
+
+# The gate this database sits behind: a backup schedule with no database is
+# refused, so the harness proves a refusal as well as the admissions above.
+run "a_backup_schedule_without_spanner_is_refused" {
+  command = plan
+
+  variables {
+    enable_spanner          = false
+    spanner_backup_schedule = true
+  }
+
+  expect_failures = [var.spanner_backup_schedule]
+}

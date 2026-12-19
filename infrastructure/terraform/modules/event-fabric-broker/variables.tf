@@ -442,7 +442,7 @@ variable "egress_bootstrap" {
   EOT
 
   validation {
-    condition     = var.egress_bootstrap == null ? true : (length(var.egress_bootstrap) > 1000 && strcontains(var.egress_bootstrap, "static_resources:") && !strcontains(var.egress_bootstrap, "QIP_EGRESS_BOOTSTRAP_EOF"))
+    condition     = var.egress_bootstrap == null ? true : try(length(var.egress_bootstrap) > 1000 && strcontains(var.egress_bootstrap, "static_resources:") && !strcontains(var.egress_bootstrap, "QIP_EGRESS_BOOTSTRAP_EOF"), false)
     error_message = "egress_bootstrap is the committed envoy.yaml: a static_resources bootstrap that does not contain its own heredoc terminator."
   }
 }

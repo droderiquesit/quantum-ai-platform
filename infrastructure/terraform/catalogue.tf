@@ -374,7 +374,7 @@ locals {
         module.secrets.console_service_account_email == null ? "" : "serviceAccount:${module.secrets.console_service_account_email}",
         # The release-standing check's own account (decision 33.413,
         # release-verify.tf): the one other caller of the API's release routes.
-        var.gitops_enabled ? "serviceAccount:${google_service_account.release_verify[0].email}" : "",
+        "serviceAccount:${google_service_account.release_verify.email}",
       ])
       env = merge(
         # ADR 0405: the desk mandate's risk tolerance, when the environment

@@ -72,9 +72,9 @@ fn the_api_has_exactly_two_invokers_the_console_and_the_release_verify_account_a
     // The catalogue (the source of truth) names the same two, by reference.
     let catalogue = read("infrastructure/terraform/catalogue.tf");
     assert!(catalogue.contains("module.secrets.console_service_account_email"));
-    assert!(catalogue.contains(
-        "var.gitops_enabled ? \"serviceAccount:${google_service_account.release_verify[0].email}\" : \"\""
-    ));
+    assert!(
+        catalogue.contains("\"serviceAccount:${google_service_account.release_verify.email}\"")
+    );
 }
 
 /// The account holds no role anywhere but through that invoker list, and its
@@ -88,8 +88,26 @@ fn the_account_is_bound_to_one_kubernetes_service_account_and_holds_no_other_rol
     let tf = read("infrastructure/terraform/release-verify.tf");
     let overlay = read("infrastructure/gitops/kargo/overlays/dev/release-verify.yaml");
     assert!(tf.contains("account_id   = \"qip-${var.environment}-release-verify\""));
-    assert!(tf.contains("role               = \"roles/iam.workloadIdentityUser\""));
-    assert!(tf.contains("member             = \"serviceAccount:${var.project_id}.svc.id.goog[qip/qip-release-verify]\""));
+    // The binding lives in the control-plane module, the one place that names
+    // the cluster's identity pool; the root only hands it the account.
+    let module = read("infrastructure/terraform/modules/gitops-control-plane/main.tf");
+    let binding = module
+        .split(
+            "resource \"google_service_account_iam_member\" \"release_verify_workload_identity\"",
+        )
+        .nth(1)
+        .expect("the module declares the release-verify binding")
+        .split("\n}\n")
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(binding.contains("role               = \"roles/iam.workloadIdentityUser\""));
+    assert!(binding.contains(
+        "member             = \"serviceAccount:${var.project_id}.svc.id.goog[qip/qip-release-verify]\""
+    ));
+    assert!(read("infrastructure/terraform/main.tf").contains(
+        "release_verify_service_account_id = google_service_account.release_verify.name"
+    ));
     for other in [
         "google_project_iam_member",
         "google_project_iam_binding",
@@ -115,7 +133,8 @@ fn the_account_is_bound_to_one_kubernetes_service_account_and_holds_no_other_rol
                     && !line.trim_start().starts_with('#')
                 {
                     assert!(
-                        line.contains("invokers") || line.contains("release_verify[0].email"),
+                        line.contains("release_verify.email")
+                            || line.contains("release_verify.name"),
                         "{}:{} uses the account beyond naming it as an invoker: {line}",
                         path.display(),
                         n + 1

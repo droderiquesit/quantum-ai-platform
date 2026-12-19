@@ -1300,6 +1300,10 @@ module "gitops_control_plane" {
 
   key_ring_id = module.secrets.key_ring_id
 
+  # The release-standing Job's account (release-verify.tf); the binding to its
+  # Kubernetes service account is made in the module, which names the pool.
+  release_verify_service_account_id = google_service_account.release_verify.name
+
   # The bootstrap applies as the account infra.yml already authenticates as.
   infra_service_account = module.cicd.infra_service_account
 

@@ -10573,6 +10573,9 @@ fn permitted_kinds(relative: &str) -> &'static [&'static str] {
             "RoleBinding",
             "Secret",
             "Kustomization",
+            // The release-standing check's template (decision 33.413); the
+            // namespace and kind are pinned by gitops.rs's `kargo_admits`.
+            "AnalysisTemplate",
         ]
     } else if relative.starts_with("infrastructure/gitops/envs") {
         // Config Connector resources for the runtime, the namespace they go
