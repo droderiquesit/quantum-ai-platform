@@ -9746,6 +9746,9 @@ fn arm_world(environment: &str, patched_flags: &[(&str, bool)]) -> ArmWorld {
     }
 }
 
+/// An arm's catalogue local, whether it is live, and the value of each field.
+type ArmFields<'a> = (&'a str, bool, Vec<(&'a str, String)>);
+
 /// `(variable, value)` for every variable of every live arm, and the names of
 /// every variable of every arm live or not.
 fn arm_variables(
@@ -9767,7 +9770,7 @@ fn arm_variables(
             .to_string();
         format!("http://127.0.0.1:{port}")
     };
-    let arms: [(&str, bool, Vec<(&str, String)>); 2] = [
+    let arms: [ArmFields; 2] = [
         (
             "manifest_registry",
             world.enable_spanner,

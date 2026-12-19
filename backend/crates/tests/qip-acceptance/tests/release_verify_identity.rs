@@ -72,11 +72,9 @@ fn the_api_has_exactly_two_invokers_the_console_and_the_release_verify_account_a
     // The catalogue (the source of truth) names the same two, by reference.
     let catalogue = read("infrastructure/terraform/catalogue.tf");
     assert!(catalogue.contains("module.secrets.console_service_account_email"));
-    assert!(
-        catalogue.contains(
-            "release_verify_invoker = \"serviceAccount:${google_service_account.release_verify.email}\""
-        )
-    );
+    assert!(catalogue.contains(
+        "release_verify_invoker = \"serviceAccount:${google_service_account.release_verify.email}\""
+    ));
 }
 
 /// The account holds no role anywhere but through that invoker list, and its
