@@ -2149,3 +2149,109 @@ fn the_release_step_names_the_pool_fetch_check_beside_the_egress_patch() {
         "the release step does not name the patch that turns private egress on"
     );
 }
+
+// --- R12-CICD-9115, decision 33.486: the canary-revert drill ------------------
+
+/// A scratch checkout with an api manifest holding `traffic` percentages and,
+/// when `record` is given, the incident record for promotion `p1`.
+fn drill_checkout(tag: &str, percents: (u32, u32), record: Option<&str>) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("qip-drill-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let env = dir.join("infrastructure/gitops/envs/dev");
+    std::fs::create_dir_all(&env).unwrap();
+    std::fs::write(
+        env.join("api.yaml"),
+        format!(
+            "spec:\n  location: us-east4\n  traffic:\n  - type: T\n    revision: r\n    percent: {}\n    tag: stable\n  - type: T\n    revision: r2\n    percent: {}\n    tag: standby\n  template:\n    revision: r2\n",
+            percents.0, percents.1
+        ),
+    )
+    .unwrap();
+    if let Some(text) = record {
+        let incidents = dir.join("infrastructure/gitops/incidents");
+        std::fs::create_dir_all(&incidents).unwrap();
+        std::fs::write(incidents.join("dev-p1.yaml"), text).unwrap();
+    }
+    dir
+}
+
+fn drill(dir: &PathBuf, promotion: Option<&str>, require: bool) -> (Option<i32>, String) {
+    let mut command = std::process::Command::new("bash");
+    command
+        .arg(root().join("scripts/post-deploy/canary-revert-drill.sh"))
+        .current_dir(dir)
+        .env_remove("PROMOTION")
+        .env_remove("REQUIRE")
+        .env("ENVIRONMENT", "dev");
+    if let Some(name) = promotion {
+        command.env("PROMOTION", name);
+    }
+    if require {
+        command.env("REQUIRE", "1");
+    }
+    let out = command.output().unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// The drill's post-deploy read: UNMEASURED with exit 0 before any drill (and
+/// exit 1 under `REQUIRE=1`), ok only when the record is open and traffic is
+/// 100/0, and a failure when a record exists beside traffic left on the canary
+/// or a closed record.
+///
+/// Mutation: accept any percentages (the 90/10 assertion fails); drop the
+/// `state: open` check (the closed-record assertion fails); make the missing-
+/// record branch `exit 0` under REQUIRE (the required assertion fails).
+#[test]
+fn the_canary_revert_drill_reads_unmeasured_ok_and_fail_apart() {
+    let open = "record: canary-revert\nstate: open\n";
+    let (code, out) = drill(&drill_checkout("none", (100, 0), None), None, false);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = drill(&drill_checkout("none-r", (100, 0), None), None, true);
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with no promotion named");
+    let (code, out) = drill(
+        &drill_checkout("norecord", (100, 0), None),
+        Some("p1"),
+        false,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = drill(
+        &drill_checkout("norecord-r", (100, 0), None),
+        Some("p1"),
+        true,
+    );
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with no record");
+
+    let (code, out) = drill(
+        &drill_checkout("ok", (100, 0), Some(open)),
+        Some("p1"),
+        true,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("ok:"), "{out}");
+
+    let (code, out) = drill(
+        &drill_checkout("left", (90, 10), Some(open)),
+        Some("p1"),
+        false,
+    );
+    assert_eq!(code, Some(1), "a canary left at 10% passed: {out}");
+    let (code, _) = drill(
+        &drill_checkout(
+            "closed",
+            (100, 0),
+            Some("record: canary-revert\nstate: closed\n"),
+        ),
+        Some("p1"),
+        false,
+    );
+    assert_eq!(code, Some(1), "a closed record passed");
+}

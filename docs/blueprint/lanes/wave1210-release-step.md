@@ -2026,6 +2026,16 @@ fails if one is missing here.
     `gcloud artifacts versions list --repository=qip-deployments-<env> --package=released-deployment-bundle --location=<region>`
     (and the same for `qip-rust-<env>`, packages `released-qip-*`). The bound is
     the deploy brief's "Crate and bundle retention" section.
+17. The canary-revert drill (R12-CICD-9115, decision 33.486, ADR 0763), a
+    release act on dev once the control plane is resumed and a promotion of new
+    freight into dev has a canary to refuse: add
+    `- path: drills/refuse-canary.yaml` under `patches:` in
+    `infrastructure/gitops/envs/dev/kustomization.yaml`, commit, promote new
+    freight into dev, and read the result from a checkout of the default branch
+    with `REQUIRE=1 ENVIRONMENT=dev PROMOTION=<the promotion's name> scripts/post-deploy/canary-revert-drill.sh`
+    (it prints `UNMEASURED` and exits 0 before any drill). Then remove the patch
+    line, or every canary in dev is refused. It needs no patch of this lane's:
+    the gate's branch, the input and the script are in the tree.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

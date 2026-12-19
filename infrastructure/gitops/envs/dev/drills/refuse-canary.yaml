@@ -1,0 +1,26 @@
+# The dev fault-injection drill for the canary revert (R12-CICD-9115, decision
+# 33.486, ADR 0763). Not listed in kustomization.yaml, so it does nothing until
+# a person adds it under `patches:` there:
+#
+#   patches:
+#   - path: drills/refuse-canary.yaml
+#
+# While it is listed, the SLO gate refuses any canary it finds before the soak,
+# so a promotion of new freight into dev exercises the whole revert: the canary
+# is written, pushed and synced, the gate fails, traffic goes back to stable and
+# an incident record is committed. `scripts/post-deploy/canary-revert-drill.sh`
+# reads the result. Remove the patch afterwards; left in, every canary in dev is
+# refused. Dev only: the other environments carry no such branch and no such
+# input.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qip-slo-gate
+spec:
+  template:
+    spec:
+      containers:
+      - name: gate
+        env:
+        - name: QIP_SLO_GATE_DRILL
+          value: refuse

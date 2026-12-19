@@ -61,7 +61,7 @@ spec:
         - |
           set -euo pipefail
           python3 - <<'PY'
-          import json, subprocess, sys, time, urllib.parse, urllib.request
+          import json, os, subprocess, sys, time, urllib.parse, urllib.request
 
           PROJECT = "algorik-qip-dev"
           REGION = "us-east4"
@@ -83,6 +83,16 @@ spec:
           if not revision:
               sys.exit("{}: the standby share names no revision; a canary that cannot be "
                        "named cannot be judged, and is refused".format(SERVICE))
+          # The dev fault-injection drill (R12-CICD-9115, decision 33.486): a
+          # committed input, envs/dev/drills/refuse-canary.yaml, sets this
+          # variable on the gate, and the gate then refuses the canary it found
+          # before it soaks. It exists so the revert is exercised on purpose, in
+          # dev, without waiting for a canary to be bad by accident. It refuses
+          # only a canary that exists; with none, the branch above has already
+          # exited. Absent, it changes nothing.
+          if os.environ.get("QIP_SLO_GATE_DRILL", "") == "refuse":
+              sys.exit("{}: drill: a refusal of canary {} is injected before the soak, "
+                       "so the promotion's revert runs. Remove the drill input afterwards.".format(SERVICE, revision))
           print("{}: soaking canary {} for {}s".format(SERVICE, revision, SOAK_SECONDS))
           sys.stdout.flush()
           time.sleep(SOAK_SECONDS)

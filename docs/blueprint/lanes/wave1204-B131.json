@@ -1357,7 +1357,12 @@
    "post_deploy_check": "a dev promotion whose canary the gate refuses ends failed, with a revert commit on the default branch, traffic 100% on stable, and an incidents/dev-<promotion>.yaml with state open",
    "decisions_proposed": [
     "ADR 0763 is Proposed for the owner."
-   ]
+   ],
+   "round9_followup": {
+    "decision_33_486": "canary_revert.rs gains a simulation of the promotion's tail over 288 combinations (canary skipped/succeeded/failed, push, sync, Argo CD configured or not, a failure added between push and sync, each revert step failing in turn) that evaluates the exact failure()/status()/vars expressions from promotiontask.yaml against an independent rule; mutations dropping the push status guard, the Argo CD guard on the revert's own notice, failure() from a tail step, and the canary guard each failed it and were restored. A committed dev drill: the dev gate refuses a canary before the soak when QIP_SLO_GATE_DRILL=refuse, set by envs/dev/drills/refuse-canary.yaml (not wired by default; no other environment has the branch or an input); tested by running the gate's own Python against a stub gcloud with a 20 s bound; scripts/post-deploy/canary-revert-drill.sh reads the incident record and the traffic (UNMEASURED exit 0 before a drill, exit 1 under REQUIRE=1, fails on traffic left on the canary or a closed record). 6 more mutations failed and were restored.",
+    "assumption": "a step `if` with no status function is read as success() && it, as Kargo's expression documentation is taken to say; no Kargo has confirmed it here",
+    "status_line": "ADR 0763 stays Proposed in the tree; its Accepted line is the orchestrator's release patch (decision 33.486)"
+   }
   }
  ],
  "gates": [
