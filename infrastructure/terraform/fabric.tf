@@ -207,6 +207,18 @@ module "event_fabric_broker" {
   google_tls_roots_path = local.google_roots_image_path
   admitted_peers        = local.fabric_admitted_peers
   managed_log           = var.event_fabric_broker.managed_log
+
+  # Sealed segments land in the platform's segment bucket (the grant above,
+  # `fabricd_segment_writer`) and are also written to the retention-locked
+  # archive and read back there before they count as archived, because the
+  # segment bucket expires its objects: it is never the only copy. Both exist
+  # only behind `enable_cloud_storage`. Without them there is no archive target
+  # and qip-fabricd refuses to start rather than archive to the machine's own
+  # disk (R12-FABRIC-1027, R12-FABRIC-8092, decisions 33.273 and 33.447).
+  archive = var.enable_cloud_storage ? {
+    bucket        = module.data.segment_bucket
+    locked_bucket = module.data.archive_bucket
+  } : null
   # One port, named once: the broker listens on it and every node's fabric
   # URL is built from it (decision 33.331), so the two cannot drift.
   broker_port = local.fabric_broker_port

@@ -242,7 +242,7 @@ case "$instance_name" in
   ''|*[!a-z0-9-]*) echo "refusing to start: no usable instance name from the metadata server" >&2; exit 1 ;;
 esac
 
-%{ if managed_log_database != "" ~}
+%{ if uses_proxy ~}
 # The egress proxy, a static Envoy under systemd beside the binary: the binary
 # has no TLS stack and refuses https by name, so without this the managed log
 # has no way to reach Spanner. The bootstrap is the one committed file, run as
@@ -304,12 +304,27 @@ QIP_EVENT_FABRIC_ADMITTED_PEERS=${admitted_peers}
 QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
 %{ endif ~}
 QIP_EVENT_FABRIC_REGION=${region}
-%{ if managed_log_database != "" ~}
-# The Spanner path (R12-OBS-9146): plaintext to the loopback proxy, which
-# originates TLS to spanner.googleapis.com and nothing else, and the machine's
-# own account through the metadata server: no key, no token file.
+%{ if uses_proxy ~}
+# Every Google call the broker makes (R12-OBS-9146 for Spanner, R12-FABRIC-1027
+# for the archive): plaintext to the loopback proxy, which originates TLS to the
+# Google host and nothing else, and the machine's own account through the
+# metadata server: no key, no token file.
 QIP_GCP_ENDPOINT=${egress_endpoint}
 QIP_GCP_METADATA_SERVER=1
+%{ endif ~}
+%{ if archive_bucket != "" ~}
+# Where sealed segments go (R12-FABRIC-1027, decision 33.273): the landing
+# bucket, exactly one archive target. With neither this nor a directory the
+# broker refuses to start, which is the restrictive outcome.
+QIP_EVENT_FABRIC_ARCHIVE_BUCKET=${archive_bucket}
+%{ if archive_prefix != "" ~}
+QIP_EVENT_FABRIC_ARCHIVE_PREFIX=${archive_prefix}
+%{ endif ~}
+# The retention-locked copy, written and read back before a segment counts as
+# archived (R12-DATA-8125). Always a different bucket from the landing one.
+QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET=${archive_locked_bucket}
+%{ endif ~}
+%{ if managed_log_database != "" ~}
 QIP_EVENT_FABRIC_INSTANCE=$instance_name
 QIP_EVENT_FABRIC_MANAGED_LOG=spanner
 QIP_EVENT_FABRIC_SPANNER_DATABASE=${managed_log_database}

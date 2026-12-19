@@ -3003,6 +3003,68 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     }
 }
 
+/// R12-FABRIC-10016 (decision 33.125, ADR 0613). The patch that writes the four
+/// SRV settings applies after the node-enable patch and beside the collector-URL
+/// patch, writes all four behind one condition with the decided figures, ends the
+/// four `read but not set` entries in the guard in the same change, and flips the
+/// ADR.
+///
+/// Mutation: change the timeout in the patch; leave one guard entry in place;
+/// write one setting outside the condition.
+#[test]
+fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_entries() {
+    if skipped_on_a_landed_release(
+        "the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_entries",
+    ) {
+        return;
+    }
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch";
+    let collector =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
+    let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, collector, patch]);
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    let at = template
+        .find("QIP_FABRIC_SRV_RESOLVER=")
+        .expect("the patch does not write the resolver");
+    let block_start = template[..at]
+        .rfind("%{ if ")
+        .expect("a condition above the settings");
+    let block_end = at
+        + template[at..]
+            .find("%{ endif ~}")
+            .expect("the condition closes");
+    let block = &template[block_start..block_end];
+    assert!(
+        block.starts_with("%{ if fabric_srv_zone != \"\" ~}"),
+        "the four settings are not behind the zone condition: {block}"
+    );
+    for line in [
+        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254",
+        "QIP_FABRIC_SRV_ZONE=${fabric_srv_zone}",
+        "QIP_FABRIC_SRV_TIMEOUT_MS=1000",
+        "QIP_FABRIC_SRV_ATTEMPTS=3",
+    ] {
+        assert_eq!(
+            block.lines().filter(|l| *l == line).count(),
+            1,
+            "{line} is not written exactly once inside the one condition"
+        );
+    }
+    let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
+    assert!(
+        !wiring.contains("\"QIP_FABRIC_SRV_"),
+        "a QIP_FABRIC_SRV_* guard entry survives the patch that sets the name"
+    );
+    let adr = release.read(
+        "docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md",
+    );
+    assert!(
+        adr.contains("- **Status**: Accepted, 2026-12-19, under owner decision 33.125"),
+        "ADR 0613 is not flipped to Accepted"
+    );
+}
+
 /// R12-GCP-8036 (decisions 33.456, 33.468). The patch that sets the node's
 /// collector URL applies after the node-enable patch, writes the two lines only
 /// behind `metrics_push != null`, amends the one guard in the one place, and

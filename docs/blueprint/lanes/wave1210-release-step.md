@@ -2252,6 +2252,33 @@ The other round-4 patches, applied with the rest of the B133 chain:
    (UNMEASURED until a point arrives; `REQUIRE_METRIC=1` once the node has run
    longer than one push interval, decision 33.467).
 
+7. **R12-FABRIC-10016, decision 33.125 (the edge node's SRV discovery).**
+   `wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch`, after the
+   node-enable patch (and beside the collector-URL patch above, which it was
+   applied after in the chain test). It writes the four `QIP_FABRIC_SRV_*`
+   settings into the node's `node.env` together or not at all, behind the
+   broker's zone: resolver 169.254.169.254, the broker module's private zone
+   domain, 1000 ms, 3 attempts. It ends the four `read but not set` entries in
+   `manifest_wiring.rs` and flips ADR 0613 to Accepted, so a person reads the
+   guard hunk first. It also makes the fabric private zone visible on the Reflex
+   network so the node can resolve the record: names only, no firewall rule and
+   no route. Nothing renders until `event_fabric_broker` is declared and a node
+   is provisioned.
+8. **R12-FABRIC-1027, R12-FABRIC-8092 (the broker's archive).** The broker
+   module, the data module and `fabric.tf` already carry the build (no patch):
+   the landing bucket and the retention-locked archive are rendered into the
+   broker's environment file together with the loopback proxy, and the broker's
+   account holds object creator and viewer on the archive (the Cloud Storage
+   service agent holds the key), only where `enable_cloud_storage` is on. The release
+   act is `wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch`
+   (`enable_cloud_storage = true` in dev), which creates a bucket whose
+   seven-year retention lock cannot be undone, then
+   `LANDING_BUCKET=... ARCHIVE_BUCKET=... scripts/post-deploy/fabric-archive-objects.sh`
+   (UNMEASURED until the broker has sealed a segment; `REQUIRE_ARCHIVED=1` after).
+   `storage_target` is not changed by that patch: `cloud_storage` is a managed
+   port that refuses construction, and naming it would stop every central
+   service. That is the owner's call.
+
 ## Lane B133, round 4 addendum (reader round r97)
 
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch`

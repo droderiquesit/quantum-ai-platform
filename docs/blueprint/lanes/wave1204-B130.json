@@ -613,7 +613,105 @@
       "result": "nothing found"
      }
     ],
-    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. Nothing enabled, applied or deployed."
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. Nothing enabled, applied or deployed.",
+    "NCC_8056_8057_8058": {
+     "claim": "Built in round 9 inside the held NCC patch; re-verified this round in a clean worktree with the patch applied. No new code.",
+     "evidence": "modules/ncc suite 11 passed; gcp_placement 9 and infrastructure 203 passed in the patched tree",
+     "mutations": [
+      "filterless-star check replaced by true: a_star_spoke_with_no_filter_is_refused fails",
+      "latency prefix floor lowered to /0: a_latency_spoke_exporting_a_wide_prefix_is_refused fails",
+      "star include floor lowered to /0: a_star_spoke_including_a_wide_prefix_is_refused fails; all restored by cmp"
+     ],
+     "deploy_brief": "Network Connectivity Center section: hub no charge, VPC spoke $0.10/hour ($73/month at 730 h), ADN $0.02/GiB, Google pricing page read 2026-12-19; the brief states the page shows no date and was partly unread",
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "apply after the second-region ADR is numbered and the owner names the combined NCC ceiling; naming a spoke starts the charge"
+     ],
+     "weak_spots": [
+      "price page undated and partly unread; no live plan"
+     ]
+    },
+    "FABRIC-10016": {
+     "claim": "STILL-PARTIAL. Build done as a held patch: the node's startup template writes the four QIP_FABRIC_SRV_* settings together (resolver 169.254.169.254, the broker's zone, 1000 ms, 3 attempts per decision 33.125) behind the zone; the four manifest_wiring 'read but not set' entries end in the same patch; ADR 0613 and its index row flip to Accepted; the fabric private zone is also visible on the Reflex network so the node can resolve it.",
+     "tests": [
+      "modules/execution-node tests/srv-discovery.tftest.hcl (4 runs: all four written, none without a zone, standby the same, a zone that could write a second line refused); suite 88 passed in a tree with the patch",
+      "release_step_patches::the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_entries (applies after node enable and the collector-URL patch)",
+      "manifest_wiring 29 passed in a tree with the patch applied; event_fabric_scaling 17 passed (fabric_087's expected list already names the discovery module, so no edit); root terraform test 189 passed in that tree"
+     ],
+     "mutations": [
+      "timeout changed; condition made unconditional; zone validation widened: each fails the module test",
+      "patch timeout changed; patch condition changed; ADR flip reverted: each fails the release_step_patches test; all restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "owner declares event_fabric_broker (the dev patches already ordered) and provisions the node; apply the patch reading the guard hunk first"
+     ],
+     "weak_spots": [
+      "the zone's visibility on the Reflex network is a plan-only change; whether the metadata server answers the private zone for a Reflex-network node is Google's behaviour and unobserved here",
+      "only the edge node resolves; the other roots stay on a literal address (ADR 0613)"
+     ]
+    },
+    "FABRIC-1027_8092": {
+     "claim": "STILL-PARTIAL. Build done for the broker's archive: the broker module takes archive {bucket, locked_bucket, prefix} and renders QIP_EVENT_FABRIC_ARCHIVE_BUCKET, the optional prefix and QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET plus the loopback proxy lines it needs (QIP_GCP_ENDPOINT, QIP_GCP_METADATA_SERVER), refusing an archive with no egress path, the same bucket twice, or a name that could write a second line. fabric.tf supplies the segment bucket and the retention-locked archive only behind enable_cloud_storage. The data module grants the broker's own account object creator and object viewer on the archive and nothing on the warehouse or the key (the Cloud Storage service agent holds the key; a workload holding a key role is refused by the infrastructure suite, which caught my first design).",
+     "reasoning": "The landing bucket expires its objects and the data module's own output note says never to give it to fabricd until a copy lands in the archive, so the locked archive is wired with it: fabricd writes the locked copy itself and reads it back before a segment counts as archived (qip-fabricd config).",
+     "built": [
+      "modules/event-fabric-broker: archive variable, template lines, uses_proxy, precondition widened to archive",
+      "modules/data: archive_replicators, creator and viewer grants",
+      "fabric.tf and main.tf wiring",
+      "held patch wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch (dev enable_cloud_storage = true; storage_target deliberately not changed)",
+      "scripts/post-deploy/fabric-archive-objects.sh: same key in both buckets, UNMEASURED before a segment is sealed, REQUIRE_ARCHIVED=1 strict"
+     ],
+     "tests": [
+      "event-fabric-broker tests/archive.tftest.hcl (5 runs); suite 53 passed",
+      "modules/data tests/archive_replicator.tftest.hcl (4 runs); suite 54 passed",
+      "infrastructure::the_brokers_archive_is_both_buckets_behind_storage_and_its_own_account_alone",
+      "post_deploy_scripts::the_archive_check_wants_the_same_key_in_the_landing_bucket_and_the_locked_archive (stub gcloud)",
+      "root tests/fabric.tftest.hcl override given the archive_bucket output; the root suite reran"
+     ],
+     "mutations": [
+      "template locked line dropped; proxy lines only for the managed log; precondition ignoring the archive; same-bucket allowed: each fails archive.tftest.hcl",
+      "creator widened to objectAdmin; viewer widened to objectAdmin; grant made when storage is off: each fails archive_replicator.tftest.hcl",
+      "fabric.tf drops locked_bucket; replicators widened to the deep brain; storage gate removed: each fails the infrastructure test",
+      "archive checker: strict branch removed; intersection ignores the archive; one-bucket refusal removed: each fails its test; all restored by cmp"
+     ],
+     "not_done_and_why": [
+      "QIP_FABRIC_URL for api and deepbrain: the broker listens on the Fabric network, no committed path joins it to the service network the Cloud Run services use, and decision 33.338 solved that for the node with the Reflex interface only; a URL named here would be a link that cannot connect, so it is not written. QIP_LEDGER_FABRIC_URL is already wired (fabric.tf ledger_fabric_url)",
+      "storage_target to the bucket target (decision 33.273): cloud_storage is a managed port that refuses construction, so naming it would stop every central service; left for the owner",
+      "the retry of one batch finding one archived object needs a client identity admitted by the broker (mutual TLS and the token); the read-back script is read-only and holds none; idempotence is held by qip-fabricd's own tests",
+      "the 'deleting the fabric path breaks the replay test' mutation: qip-fabricd tests/broker.rs::a_restarted_broker_replays_every_durable_class_byte_for_byte_and_a_restarted_producer_continues is the cited replay test; I did not run a mutation against it this round"
+     ],
+     "remaining_build_items": [
+      "a central-client route to the broker and QIP_FABRIC_URL for api and deepbrain (needs a ruling on the path)",
+      "the post-deploy retry exercise (needs an admitted client identity)"
+     ],
+     "remaining_release_acts": [
+      "apply the dev archive-storage patch (irreversible seven-year lock) and the broker dev patches; run fabric-archive-objects.sh with REQUIRE_ARCHIVED=1 after a segment is sealed",
+      "owner rules on storage_target"
+     ],
+     "weak_spots": [
+      "nothing has run qip-fabricd against a real bucket through the proxy",
+      "the broker's proxy renders the one shared bootstrap's gcp listener, whose storage route is /storage/v1/ and /upload/storage/v1/; no test here drives a real upload through it"
+     ]
+    },
+    "gates_fabric_rows": [
+     {
+      "run": "fmt; clippy -p qip-acceptance -D warnings; terraform fmt -check -recursive; terraform validate",
+      "result": "clean; Finished dev profile no warnings; clean; valid"
+     },
+     {
+      "run": "main tree: infrastructure 204, post_deploy_scripts 22, release_step_patches 91, event_fabric_scaling 17, gitops 65, gcp_placement 9, terraform_plan 14, manifest_wiring 29 (574s)",
+      "result": "all passed, 0 failed"
+     },
+     {
+      "run": "root terraform test; modules data 54, event-fabric-broker 53",
+      "result": "Success! 189 passed, 0 failed; passed"
+     },
+     {
+      "run": "tree with the 10016 patch applied: manifest_wiring, execution-node suite, root terraform test",
+      "result": "29 passed; 88 passed; 189 passed"
+     }
+    ],
+    "status": "FABRIC-10016/1027/8092 paused at the orchestrator's request after reader r104 refuted 8056-8058, 10060 and 8036; their work is committed and unclaimed"
    }
   }
  ],

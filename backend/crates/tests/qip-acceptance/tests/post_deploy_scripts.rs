@@ -1131,6 +1131,87 @@ fn the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// R12-FABRIC-8092 (decisions 33.273, 33.467). `fabric-archive-objects.sh` reads
+/// the landing bucket and the locked archive back through a stub `gcloud`: a key
+/// in both passes; both empty is UNMEASURED and exits 0 and fails under
+/// `REQUIRE_ARCHIVED=1`; objects on one side only is UNMEASURED and fails
+/// strict; one bucket named twice is refused.
+///
+/// Mutation: drop the strict branch of the both-empty case; make the
+/// intersection count ignore the archive side.
+#[test]
+fn the_archive_check_wants_the_same_key_in_the_landing_bucket_and_the_locked_archive() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-archive-objects-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        "#!/usr/bin/env bash\ncase \"$*\" in\n  *gs://land/*) printf '%b' \"$LAND\" ;;\n  *gs://lock/*) printf '%b' \"$LOCK\" ;;\nesac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |land: &str, lock: &str, archive: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/fabric-archive-objects.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("LANDING_BUCKET", "land")
+            .env("ARCHIVE_BUCKET", archive)
+            .env("LAND", land)
+            .env("LOCK", lock)
+            .env("REQUIRE_ARCHIVED", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let seg = "gs://land/seg/abc\\ngs://land/seg/def\\n";
+    let locked = "gs://lock/seg/abc\\n";
+    // Premise: bucket names in the stub are `land` and `lock`.
+    for strict in ["0", "1"] {
+        let (code, text) = run(seg, locked, "lock", strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("1 segment key(s) are in both"), "{text}");
+    }
+    let (code, text) = run("", "", "lock", "0");
+    assert_eq!(code, Some(0), "empty buckets must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: neither the landing bucket"),
+        "{text}"
+    );
+    let (code, text) = run("", "", "lock", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_ARCHIVED=1"), "{text}");
+    // Landing only: a locked copy that never arrived is not an archive.
+    let (code, text) = run(seg, "", "lock", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED: objects exist but no key is in both"),
+        "{text}"
+    );
+    let (code, text) = run(seg, "", "lock", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no key is in both buckets"), "{text}");
+    // Different keys on each side do not count.
+    let (code, _) = run(seg, "gs://lock/seg/zzz\\n", "lock", "1");
+    assert_eq!(code, Some(1));
+    // The landing copy expires, so it is never the whole archive.
+    let (code, text) = run(seg, locked, "land", "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("one bucket"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");
