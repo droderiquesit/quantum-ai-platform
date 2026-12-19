@@ -2348,26 +2348,42 @@ The other round-4 patches, applied with the rest of the B133 chain:
 - **Root `ledgerd.account_id` removed (33.448 leftover):** protected patch `wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch` drops the attribute and rewrites the one sentence that named it. It touches only `infrastructure/terraform/variables.tf`, applies after B80's enable-spanner patch and the 5018 desk-operations patch (the 5018 hunk is at the end of the file), and no environment tfvars sets the attribute. Register it after the 5018 patch. Proof: `release_step_patches::the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_only_that_attribute`.
 - **R12-LEDGER-5014, the fill producer.** Committed producers of ledger fill events: (1) the execution node's cell, `qip-edge-node` `FabricSink` (`src/event_fabric/drain.rs`), configured by `modules/execution-node/templates/startup.sh.tftpl`; (2) the desk's shipper, `qip-desk-ship` `DeskShipper` (`src/lib.rs`), driven from the fast brain's cycle loop in `qip-fastbrain/src/node.rs`, proved end to end in-process by `vertical_slice_ship.rs` (desk fill, broker on the committed catalogue, ledger partition worker, ledger store). Neither reaches the ledger **on dev's committed configuration**: (1) needs `execution_nodes_enabled` and a deployed node (none is), and (2) needs `QIP_FABRIC_URL` and a token in a central manifest, which no manifest sets, and a Cloud Run to broker path that no module designs (the broker sits on the Fabric network; the designed producer path is the node's Reflex interface). Nothing was built for (2): wiring it is a networking decision, not the smallest paper-path step, so the claim stays as ruled in 33.453 (option a): it needs the node-enable patch and a node deploy.
 
-6. **R12-GCP-8036, decisions 33.456, 33.462, 33.468 (the node's push to
-   OpenObserve).** `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`,
-   an apps patch (33.333) that changes no guard: the node calls only
-   `spawn_metrics`, the metrics-only entry point of `qip-telemetry-drain`, which
-   takes a registry and no tracer, and names no OBS-025 string. The entry point
-   and the egress listener are already in the tree (the listener is the `collector`
-   section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
-   from the collector's own output). The ADR amendment is
-   `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). The node exports nothing until
-   `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch` is applied,
-   after the node-enable patch and after the OpenObserve service exists: it
-   writes `QIP_OPENOBSERVE_URL` and `QIP_OPENOBSERVE_ORG` into the node's
-   `node.env` behind `metrics_push != null` (the root sets it only where the
-   service exists) and amends the ADR 0156 5.4 guard in that one place, which a
-   person reads first. Then
-   `OPENOBSERVE_URL=<collector run.app host> scripts/post-deploy/node-metrics-arrive.sh`
-   (UNMEASURED until a point arrives; `REQUIRE_METRIC=1` once the node has run
-   longer than one push interval, decision 33.467).
-
+6. **R12-GCP-8036, decisions 33.456, 33.462, 33.468, 33.481 (the node's push to
+   OpenObserve).** Four things, in this order, after the node-enable patch and
+   once the OpenObserve service exists:
+   1. `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`, an apps
+      patch (33.333) that changes no guard: the node calls only `spawn_metrics`,
+      the metrics-only entry point of `qip-telemetry-drain`, which takes a
+      registry and no tracer and names no OBS-025 string. The entry point, the
+      identity-token support and the egress `collector` listener are already in
+      the tree. The ADR amendment is
+      `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at
+      the release step (33.287).
+   2. `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch`: the node's
+      account becomes the sole `run.invoker` of the OpenObserve service
+      (`catalogue.tf` and `gitops/envs/dev/invokers.yaml`, held equal by the
+      infrastructure suite), and the node's startup writes `QIP_OPENOBSERVE_URL`,
+      `_ORG`, `_AUDIENCE` and `_AUTHORIZATION_FILE` behind `metrics_push != null`,
+      and only when the ingest credential's file arrived. It amends the ADR
+      0156 5.4 guard in that one place, which a person reads first.
+   3. `PROJECT=<id> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
+      (once; the operator must be an invoker of the service for the length of
+      the call): creates one ingest-only user with the root user's credentials,
+      refuses to store it unless the collector refuses it a read, and stores its
+      Authorization value as a version of `qip-openobserve-node-ingest`. The
+      root user is never used for ingest. The node fetches it into tmpfs at its
+      next boot (or restart), so the push starts then.
+   4. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=... scripts/post-deploy/node-metrics-arrive.sh`,
+      which runs on the node over IAP SSH and decides from the node's own count
+      of pushes the collector accepted (UNMEASURED until it has counted one;
+      `REQUIRE_METRIC=1` once the node has run longer than a push interval,
+      decision 33.467). The collector's search is printed beside it and decides
+      nothing, because an ingest-only user may not search.
+   Unobserved, and stated on the patch: whether a request from the node's
+   Private Google Access subnet counts as internal ingress (Google's two pages
+   give both halves and not the sentence joining them), and whether OpenObserve's
+   `user` role is ingest-only in the version deployed (step 3 checks it at run
+   time).
 7. **R12-FABRIC-10016, decision 33.125 (the edge node's SRV discovery).**
    `wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch`, after the
    node-enable patch (and beside the collector-URL patch above, which it was

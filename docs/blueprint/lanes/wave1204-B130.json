@@ -712,6 +712,117 @@
      }
     ],
     "status": "FABRIC-10016/1027/8092 paused at the orchestrator's request after reader r104 refuted 8056-8058, 10060 and 8036; their work is committed and unclaimed"
+   },
+   "round_14": {
+    "rulings_received": "r104 refuted 8056/8057/8058, 10060 and 8036; decisions 33.481 (8036), 33.482 (NCC), 33.483 (10060), and 33.478's $386 ceiling. Integration afbbc58af merged.",
+    "NCC_8056_8057_8058": {
+     "claim": "STILL-PARTIAL. Build done under 33.482.",
+     "built": [
+      "modules/ncc: a per-spoke project, and a refusal of two spokes on one network (latency and star)",
+      "root ncc.tf: latency spokes keyed by REGION, each network derived (this root's own region takes its Fabric network; any other takes qip-<env>-fabric in <project>-<region>)",
+      "root tests/ncc.tftest.hcl: a wide star include (0.0.0.0/0 and a /8) refused through the root; two regions resolve to two distinct projects; the dev spoke set plans with its filters",
+      "wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch: five spokes (latency us-east4 and us-central1; star engineering centre, service and data edges)",
+      "scripts/post-deploy/ncc-hubs.sh: STAR with a centre and an edge, MESH of two spokes; UNMEASURED before the apply, REQUIRE_NCC=1 after",
+      "release step item 5 states the five-spoke cost against 33.478's $386 and that a subset is $73 a spoke"
+     ],
+     "tests": [
+      "modules/ncc 14 passed; root tests/ncc.tftest.hcl 10 passed",
+      "release_step_patches::the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling",
+      "post_deploy_scripts::the_ncc_check_reads_the_star_and_the_mesh_back_and_says_unmeasured_before_the_apply"
+     ],
+     "mutations": [
+      "both regions one project; star include floor to /0; region-key check removed; module distinct-network check removed; reader strict branch, centre check and mesh count removed; patch filter dropped; a /8 include: each fails its test, restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "apply the NCC patch after the second-region ADR is numbered, then the spokes patch; the owner's infra.yml plan/apply; then ncc-hubs.sh with REQUIRE_NCC=1"
+     ],
+     "weak_spots": [
+      "10.1.36.0/24 for us-central1's control-fabric subnet is MY allocation: no other record names it, and the patch says so",
+      "the data and engineering VPCs hold no subnet, so those two spokes carry an exclusion of 0.0.0.0/0; whether Google accepts that at apply is unobserved",
+      "the per-region project name <project>-<region> is a rule I chose from ADR 0113's one-execution-project-per-region; ADR 0118 only names <prefix>-<env>, so the second region's project naming is not committed anywhere else",
+      "no live plan has been run"
+     ]
+    },
+    "GCP-10060": {
+     "claim": "STILL-PARTIAL. The row now states that the forbidden-path read is a post-deploy check that needs the broker and ledger machines, so it is not deploy-ready on the probe patch alone.",
+     "built": [
+      "wave1204-B28-ledgerd-deploy-image-protected.patch re-cut: its tfvars hunk no longer anchors on a line only the node-enable patch writes",
+      "release_step_patches::the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch: the release sequence in its own order with the chain's members at their places, B80 and B28 before the ledger bake, the probe patch last, with and without node enable",
+      "scripts/release-step/write-boot-image.sh <block> <self_link>: writes a bake's printed image into one boot_image line (event_fabric_broker, ledgerd or execution_nodes.<id>); refuses a family, a bad shape, a bad block, a block with no such line",
+      "connectivity reader stub: a broker and a ledger test both UNREACHABLE pass, with the names and labels the connectivity-tests module and the root really emit (held by premise asserts)"
+     ],
+     "mutations": [
+      "the old B28 hunk fails the chain test; script rewriting every boot_image line fails; script accepting a family fails; all restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "bake the broker and ledger images and run write-boot-image.sh for each; apply the chain in order; infra.yml plan/apply dev; connectivity-probes.sh with REQUIRE_FORBIDDEN=1"
+     ],
+     "weak_spots": [
+      "the broker-dev patch's placeholder text still reads OWNER-FILLS (tests read that name); the script rewrites any value, so the placeholder is only a marker",
+      "the documented bake-then-dev order and the register's dev-then-bake order both apply; the chain test uses the register's"
+     ]
+    },
+    "GCP-8036": {
+     "claim": "STILL-PARTIAL. Build done under 33.481, with one citation gap stated.",
+     "built": [
+      "qip-telemetry-drain: QIP_OPENOBSERVE_AUDIENCE (https://<name>.run.app only), IdentityTokens (the node's token from the metadata server, cached ten minutes, never printed), export_metrics_once_with_identity; the metrics-only thread sends the token in X-Serverless-Authorization and keeps Authorization for the ingest user; a failed token fetch counts as a failed push",
+      "the node apps patch updated for five variables",
+      "collector-url patch extended: the node's account is the sole run.invoker of OpenObserve (catalogue.tf access_principals and gitops invokers.yaml, held equal by the infrastructure suite); the node fetches qip-openobserve-node-ingest to tmpfs and writes URL, ORG, AUDIENCE and AUTHORIZATION_FILE only when the file arrived, so a push the node cannot configure never stops it; accessor grant on that one secret; the pinned-secret-grants list and the environment-variables page updated",
+      "scripts/post-deploy/openobserve-ingest-user.sh: creates one ingest-only user with the root credentials, stores `Basic base64(user:password)` in Secret Manager only if the collector refuses that user a read; never prints or stores a root value",
+      "scripts/post-deploy/node-metrics-arrive.sh now runs on the node over IAP SSH and decides from the node's own count of accepted pushes (attempts minus failures on the metrics signal), printing the collector's search (200 with a count, 401 from OpenObserve, 403 from Cloud Run) and never deciding on it",
+      "release_step_patches::every_variable_the_node_push_reads_has_a_writer_in_the_node_template"
+     ],
+     "tests": [
+      "qip-telemetry-drain metrics_only 7 passed",
+      "execution-node suite 93 passed with the patch applied; infrastructure 204 and gitops 65 passed in that tree",
+      "post_deploy_scripts ingest user (stub gcloud and curl) and node metrics (stub ssh with OpenObserve's real response shape and 401 and 403)",
+      "release_step_patches 100 passed"
+     ],
+     "mutations": [
+      "drain: header renamed, token not cached, any audience accepted, no metadata-flavor",
+      "module: credential value in node.env, push lines ungated, audience check removed, grant removed",
+      "ingest script: read check dropped, value printed, root credential stored",
+      "arrive check: strict branch removed, trace counter counted, accepted pushes ignored",
+      "writer test: audience line dropped, a new drain variable: each fails its test, restored by cmp"
+     ],
+     "item_4_citation": "NOT SATISFIED, and said so as the ruling asks. Google's ingress page (docs.cloud.google.com/run/docs/securing/ingress, no date shown) says requests from VPC networks in the same project are internal, and its private-networking page says a Private Google Access subnet reaches the default run.app URL. Neither states that a Private Google Access request counts as internal ingress, and the second page does not mention internal-and-cloud-load-balancing for a VM. The first push to the deployed collector is the observation. I built on the reading that they join, and stopped nothing; the owner may want to stop here.",
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "enable the OpenObserve service and the node; apply the node drain apps patch and the collector-url patch (reading its guard hunk first)",
+      "make the operator an invoker of the service for the length of openobserve-ingest-user.sh, run it once, restart the node",
+      "node-metrics-arrive.sh (REQUIRE_METRIC=1 after one push interval)"
+     ],
+     "weak_spots": [
+      "whether OpenObserve's `user` role is ingest-only in the deployed version is checked at run time by the ingest script (it refuses to store a user that can read), not assumed; if it is not, INGEST_ROLE must change",
+      "the internal-ingress citation above",
+      "everything here was tested against stubs; no collector exists"
+     ]
+    },
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. Nothing enabled, applied or deployed.",
+    "gates": [
+     {
+      "run": "cargo fmt --all --check; clippy -p qip-acceptance -p qip-telemetry-drain --all-targets -D warnings",
+      "result": "clean; Finished dev profile, no warnings"
+     },
+     {
+      "run": "main tree: release_step_patches 100, post_deploy_scripts 24, infrastructure 204 (earlier in the round), gitops 65, gcp_placement 9, terraform_plan 14, manifest_wiring 29 (540s); qip-telemetry-drain suites",
+      "result": "all passed, 0 failed"
+     },
+     {
+      "run": "tree with the NCC patch applied: modules/ncc 14, root ncc.tftest 10, gcp_placement 9, infrastructure 204",
+      "result": "passed"
+     },
+     {
+      "run": "tree with the collector-url patch applied: execution-node suite 93, infrastructure 204, gitops 65, terraform_contract 18, manifest_wiring 29 (566s), root terraform test",
+      "result": "Success! 93 passed; 204; 65; 18; 29 passed; Success! 189 passed, 0 failed"
+     },
+     {
+      "run": "./scripts/check-secrets.sh; ./scripts/check-dependencies.sh",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ]
    }
   }
  ],

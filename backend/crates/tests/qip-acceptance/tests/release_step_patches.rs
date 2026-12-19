@@ -3362,6 +3362,69 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
     );
 }
 
+/// R12-GCP-8036 (decision 33.481). Every variable the node's push reads has a
+/// writer in the node's startup template once the collector patch is applied: the
+/// drain's own variable list is read from its source, and each name that is not
+/// documented as optional appears, in its plain or `_FILE` spelling, as a line the
+/// template writes. A variable the push reads and nothing writes is a push that
+/// silently stays off (the `read but not set` shape), and one added to the drain
+/// later fails here by name.
+///
+/// Mutation: drop the audience line from the patch's template; add a variable to
+/// the drain's list.
+#[test]
+fn every_variable_the_node_push_reads_has_a_writer_in_the_node_template() {
+    if skipped_on_a_landed_release(
+        "every_variable_the_node_push_reads_has_a_writer_in_the_node_template",
+    ) {
+        return;
+    }
+    let drain = qip_acceptance::read("backend/crates/services/qip-telemetry-drain/src/lib.rs");
+    let mut read_by_the_push: Vec<String> = drain
+        .lines()
+        .filter(|l| {
+            l.starts_with("pub const ") && l.contains("_VARIABLE: &str = \"QIP_OPENOBSERVE_")
+        })
+        .filter_map(|l| l.split('"').nth(1).map(str::to_string))
+        .collect();
+    read_by_the_push.sort();
+    // Documented optional, with its default: the interval is 15 seconds when unset.
+    let optional = ["QIP_OPENOBSERVE_INTERVAL_SECS"];
+    assert!(
+        drain.contains("DEFAULT_INTERVAL"),
+        "premise: the optional interval has a default"
+    );
+    assert!(
+        read_by_the_push.len() >= 5,
+        "premise: the drain's variables were read: {read_by_the_push:?}"
+    );
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch",
+    ]);
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    for name in &read_by_the_push {
+        if optional.contains(&name.as_str()) {
+            continue;
+        }
+        let writes = |n: &str| template.lines().any(|l| l.starts_with(&format!("{n}=")));
+        // A credential is read as a value or as a file; the template writes the file.
+        assert!(
+            writes(name) || writes(&format!("{name}_FILE")),
+            "the node's push reads {name} and the node's startup template writes neither it nor {name}_FILE"
+        );
+    }
+    // And the credential is never written as a value.
+    assert!(
+        !template
+            .lines()
+            .any(|l| l.starts_with("QIP_OPENOBSERVE_AUTHORIZATION=")),
+        "the ingest credential's value is written into node.env"
+    );
+}
+
 /// R12-GCP-8036 (decisions 33.456, 33.468). The patch that sets the node's
 /// collector URL applies after the node-enable patch, writes the two lines only
 /// behind `metrics_push != null`, amends the one guard in the one place, and
