@@ -138,7 +138,6 @@ resource "google_compute_instance" "ledgerd" {
 
   metadata = {
     startup-script = templatefile("${path.module}/startup.sh.tftpl", {
-      account_id               = var.account_id
       fabric_consumer_group    = var.fabric_consumer_group
       settlement_cycle_venues  = join(",", var.settlement_cycle_venues)
       listen_port              = var.listen_port

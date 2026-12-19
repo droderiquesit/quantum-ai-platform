@@ -69,15 +69,11 @@ const UNARMED_AFTER_PATCHES: [(&str, &str); 3] = [
     ),
 ];
 
-/// Variables the script writes that no Rust source names, each with why. The
-/// list is a finding as much as an allowance: each entry is a setting that
-/// does nothing today.
-const WRITTEN_BUT_UNREAD: [(&str, &str); 1] = [(
-    "QIP_LEDGER_ACCOUNT_ID",
-    "found by this test: the module writes the ledger's book name, and no qip-ledgerd source reads \
-     it. It is validated at plan time and then ignored; the book name a posting carries comes from \
-     elsewhere. Either the binary should read it or the module should stop writing it; unresolved",
-)];
+/// Variables the script writes that no Rust source names, each with why. Empty
+/// since decision 33.448 removed `QIP_LEDGER_ACCOUNT_ID`, which this test
+/// found: written, validated at plan time, and read by nothing. The module may
+/// now write only what the binary reads.
+const WRITTEN_BUT_UNREAD: [(&str, &str); 0] = [];
 
 /// Variables the module writes that a pending patch makes the binary read:
 /// tolerated unread until it lands, and then they need no entry (the test

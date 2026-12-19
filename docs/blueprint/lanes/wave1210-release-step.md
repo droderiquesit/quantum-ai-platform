@@ -2152,3 +2152,9 @@ The other round-4 patches, applied with the rest of the B133 chain:
   eight manifest hash hunks for the new content).
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch`
   (decision 33.333: an apps file ships as a patch), standalone.
+
+## Lane B135 round 5 (decisions 33.448, 33.449)
+
+- 33.448: the ledgerd module no longer writes `QIP_LEDGER_ACCOUNT_ID`; the startup line, the module `account_id` variable and the root pass-through are gone, and `ledger_arms` `WRITTEN_BUT_UNREAD` is empty. Root `variables.tf` `ledgerd.account_id` (protected) is now unused; dropping it is an optional protected-path follow-up, no patch registered.
+- 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
+- No new apps patch and no register-order change in this round.
