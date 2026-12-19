@@ -8157,7 +8157,14 @@ fn decayed_calibration_and_a_distribution_shift_narrow_the_next_capital_grant() 
     use qip_kernel::confidence::{CALIBRATION_FLOOR, OOD_FLOOR};
     let id = strategy();
 
+    // A measured, calm distribution on every platform here (decision 33.385):
+    // a grant from a platform that holds no reading narrows at the floor and
+    // says the shift is unmeasured, which would be the contraction this test
+    // is isolating from the others.
+    let measured_calm = qip_kernel::confidence::DistributionReading::measured_calm();
     let mut calm = platform_at_pilot(&id)?;
+    calm.confidence_signals_mut()
+        .observe_distribution(&measured_calm);
     let (full, calm_entry) = issue_through_the_platform(&mut calm, &id)?;
     assert_eq!(calm_entry.outcome, "issued");
     // A platform that has measured nothing about itself still reads its
@@ -8174,6 +8181,9 @@ fn decayed_calibration_and_a_distribution_shift_narrow_the_next_capital_grant() 
     );
 
     let mut decayed = platform_at_pilot(&id)?;
+    decayed
+        .confidence_signals_mut()
+        .observe_distribution(&measured_calm);
     decayed
         .confidence_signals_mut()
         .observe_calibration(0.45, 60, [MarketRegime::Trending]);
