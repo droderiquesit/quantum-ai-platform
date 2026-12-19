@@ -692,6 +692,9 @@ fn platform() -> Platform {
         LimitSet::conservative_default(),
     )
     .expect("the platform assembles");
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(t(0));
     // The book trades below, so it first holds the two returns the shipped
     // tail limits need: three real cycles, each recording the book's own
     // equity (R12-RISK-4095, owner decision 33.286).

@@ -149,7 +149,11 @@ fn enrolment(user: &str, capital: Decimal) -> Result<UserMandate> {
 
 fn platform(config: PlatformConfig) -> Result<Platform> {
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe()?, limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe()?, limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// The operator every committed eligibility in this suite is attributed to.
@@ -3270,7 +3274,11 @@ fn platform_over(path: &std::path::Path, at: Timestamp) -> Result<Platform> {
         .with_user_mandates(vec![enrolment("alice", dec!("1000"))?])
         .with_user_eligibilities(vec![cleared_for_a_year("alice")?]);
     let (context, _clock) = Context::deterministic(at, config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe()?, limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe()?, limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(at);
+    Ok(platform)
 }
 
 #[test]

@@ -95,6 +95,9 @@ fn assemble(universe: Universe) -> Result<Platform> {
         universe,
         LimitSet::conservative_default(),
     )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     warm_up(&mut platform);
     Ok(platform)
 }
@@ -737,6 +740,7 @@ fn a_private_fund_and_a_real_asset_assemble_and_trade_on_paper_and_withdrawing_e
         ])?,
         mandate,
     )?;
+    platform.observe_listed_closes(start());
     assert!(
         platform
             .asset_class_registry()
@@ -1650,6 +1654,7 @@ fn an_event_contract_is_priced_only_from_the_simulated_print_and_its_settlement_
             universe()?,
             LimitSet::conservative_default(),
         )?;
+        platform.observe_listed_closes(start());
         warm_up(&mut platform);
         Ok(platform)
     };

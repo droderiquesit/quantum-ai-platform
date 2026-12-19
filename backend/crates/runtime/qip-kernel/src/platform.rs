@@ -2017,6 +2017,10 @@ pub struct CentralTreasuryReading {
 /// The control name a short refused for want of a borrow is journaled under.
 const BORROW_CONTROL: &str = "borrow-availability";
 
+/// The control name an order on an instrument the market snapshot holds no
+/// price for is journaled under (R12-RISK-4096).
+const QUOTE_CONTROL: &str = "quote-availability";
+
 /// How old a borrow reading may be when a short is judged against it.
 /// Locate availability moves intraday; a day-old reading is the oldest one
 /// that is not a guess, so an older one is treated as no reading at all.
@@ -2301,6 +2305,10 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// The producer on every redemption-notice record (ADR 0159 decision 9), told
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
+
+/// The producer on every record of an order admitted on a bar close alone
+/// (decision 33.360).
+const QUOTE_FINDING_ORIGIN: &str = "kernel/quote-finding";
 
 /// The producer on every operator-nonce record (ADR 0120 decision 6).
 const OPERATOR_NONCE_ORIGIN: &str = "kernel/operator-nonce";
@@ -5809,6 +5817,26 @@ impl EventBody for RedemptionNoticeEntry {
     /// A decision about what the book is told it owes, in the Decide group the
     /// log never evicts; told apart from its neighbours by
     /// [`REDEMPTION_NOTICE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// A finding: an order was admitted with a bar's close as the only price the
+/// market snapshot held for its instrument, no quote and no trade (R12-RISK-4096,
+/// decision 33.360). A bar close admits an order; it is not a quote, and this
+/// record is what says which orders rested on one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderPricedOnBarEntry {
+    pub order_id: String,
+    pub object_id: String,
+    /// The close of the last bar the snapshot held.
+    pub close: Decimal,
+}
+
+impl EventBody for OrderPricedOnBarEntry {
+    /// A decision about what a number was admitted on, in the Decide group the
+    /// log never evicts; told apart from its neighbours by
+    /// [`QUOTE_FINDING_ORIGIN`].
     const TOPIC: Topic = Topic::ComplianceEvaluated;
     const SCHEMA_VERSION: u32 = 1;
 }
@@ -28709,6 +28737,94 @@ impl Platform {
         }
     }
 
+    /// Why this order's instrument has no observed price in the market
+    /// snapshot, or `None` when it has one (R12-RISK-4096, owner ruling
+    /// 2026-10-31). **Presence only**: a freshness bound would be a new
+    /// threshold needing its own argued record. A price is a quote, a trade
+    /// or a bar: the snapshot's own `reference_price`, or the close of the
+    /// last bar a bar-fed tape holds. Nothing is defaulted: an instrument
+    /// with none is refused rather than priced at its arrival price.
+    pub fn order_without_quote(&self, order: &Order) -> Option<String> {
+        let object_id = ObjectId::from_string(order.object_id.as_str());
+        let market = self.market.read();
+        // An instrument the platform was not assembled over is the universe
+        // gate's refusal, and it names the cause that matters: nobody could
+        // have priced what was never listed.
+        if market.universe.get(&object_id).is_none() {
+            return None;
+        }
+        let priced = market
+            .snapshot
+            .get(&object_id)
+            .is_some_and(|state| state.reference_price().is_some() || !state.bars.is_empty());
+        if priced {
+            return None;
+        }
+        Some(format!(
+            "no quote, trade or bar for {} is in the market snapshot; an order on an \
+             instrument nobody has priced is sized and limited against a number nobody \
+             observed",
+            order.object_id.as_str()
+        ))
+    }
+
+    /// The close of the last bar when that is the only price the snapshot
+    /// holds for this order's instrument: no trade and no quote (decision
+    /// 33.360). `None` when a trade or a quote prices it, or when nothing does.
+    fn order_priced_on_a_bar_only(&self, order: &Order) -> Option<Decimal> {
+        let market = self.market.read();
+        let state = market
+            .snapshot
+            .get(&ObjectId::from_string(order.object_id.as_str()))?;
+        if state.reference_price().is_some() {
+            return None;
+        }
+        state.bars.last().map(|bar| bar.close)
+    }
+
+    /// [`Self::observe_close`] for every listed instrument, at the price its
+    /// own catalogue record carries (R12-RISK-4096). A fixture helper: a
+    /// listed instrument with a zero catalogue price is left unobserved,
+    /// because a close of zero is not a price.
+    #[doc(hidden)]
+    pub fn observe_listed_closes(&mut self, at: Timestamp) {
+        let listed: Vec<(String, Decimal)> = self
+            .market
+            .read()
+            .universe
+            .iter()
+            .map(|object| (object.object_id.as_str().to_string(), object.price))
+            .filter(|(_, price): &(String, Decimal)| price.is_positive())
+            .collect();
+        for (object_id, price) in listed {
+            self.observe_close(&object_id, price, at);
+        }
+    }
+
+    /// Observe one daily bar of `object_id` closing at `price`, through
+    /// [`Self::observe`] like every feed, so the market snapshot holds an
+    /// observed price for it (R12-RISK-4096). For fixtures that trade an
+    /// instrument without running a feed: the price is the caller's, the bar
+    /// is stamped `at`, and nothing is defaulted on the platform's behalf.
+    #[doc(hidden)]
+    pub fn observe_close(&mut self, object_id: &str, price: Decimal, at: Timestamp) {
+        let bar = qip_market::bar::Bar {
+            object_id: ObjectId::from_string(object_id),
+            venue: "XNYS".to_string(),
+            interval: qip_market::bar::Interval::Day,
+            open_time: at,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: Decimal::ONE,
+            trade_count: 1,
+            vwap: Some(price),
+            quality: qip_financial::quality::DataQuality::default(),
+        };
+        self.observe(vec![SensedRecord::Bar(Box::new(bar))]);
+    }
+
     /// Whether the twin's fills at `venue` have been persistently wrong
     /// (R12-RES-7104): at least [`TWIN_MISFIT_MIN_OBSERVATIONS`] observed and
     /// a calibrated bias of [`TWIN_MISFIT_BIAS_BPS`] or more either way. A
@@ -29121,6 +29237,31 @@ impl Platform {
         if let Some(reason) = self.short_without_borrow(&order, now) {
             return self.refuse_for_borrow(&order, reason, now);
         }
+        // R12-RISK-4096: an order on an instrument nothing has priced is
+        // sized, limited and filled against a number nobody observed.
+        if let Some(reason) = self.order_without_quote(&order) {
+            return self.refuse_for_quote(&order, reason, now);
+        }
+        // Decision 33.360: a bar close admits the order but is not a quote.
+        // Journaled as a finding, so an order priced on a bar is never
+        // mistaken for one priced on the market's own quote, and the record is
+        // what a reader asks for after the fact.
+        if let Some(close) = self.order_priced_on_a_bar_only(&order) {
+            let finding = OrderPricedOnBarEntry {
+                order_id: order.order_id.to_string(),
+                object_id: order.object_id.as_str().to_string(),
+                close,
+            };
+            if let Err(error) = self.journal_record(finding, QUOTE_FINDING_ORIGIN, now) {
+                self.capture_problems.push(format!(
+                    "order {} on {} was admitted on a bar close and the finding was not \
+                     journalled: {}",
+                    order.order_id.as_str(),
+                    order.object_id.as_str(),
+                    error.message()
+                ));
+            }
+        }
         // R12-RISK-3022: the pre-trade check is routed through the cost router
         // as a decision that must be deterministic, and the order does not go
         // further without that routing. `Router::determine` returns a type that
@@ -29350,6 +29491,28 @@ impl Platform {
             Action::Rejected {
                 order_id: order.order_id.clone(),
                 gate: BORROW_CONTROL.to_string(),
+                reason: reason.clone(),
+            },
+            RealisedOutcome::nothing_happened(now),
+            reason.clone(),
+        );
+        Err(Error::denied(reason))
+    }
+
+    /// Refuse an order for want of any observed price, counted and journaled
+    /// under [`QUOTE_CONTROL`] exactly as the borrow refusal is.
+    fn refuse_for_quote(&mut self, order: &Order, reason: String, now: Timestamp) -> Result<()> {
+        let correlation = self.correlation_for(now);
+        self.telemetry
+            .metrics
+            .count(names::ORDERS_REFUSED, labels([("control", QUOTE_CONTROL)]));
+        let _ = self.capture(
+            now,
+            &correlation,
+            order.object_id.clone(),
+            Action::Rejected {
+                order_id: order.order_id.clone(),
+                gate: QUOTE_CONTROL.to_string(),
                 reason: reason.clone(),
             },
             RealisedOutcome::nothing_happened(now),
@@ -36380,14 +36543,24 @@ mod decide_tests {
         let config = PlatformConfig::default();
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so the instrument these fixtures trade has observed its catalogue
+        // price as a close. MSFT is left unpriced: the tax-aware test's premise
+        // is that it has no close.
+        platform.observe_close(
+            "AAPL",
+            Decimal::from_int(100),
+            Timestamp::from_secs(1_760_000_000),
+        );
+        platform
     }
 
     /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote
@@ -36623,14 +36796,18 @@ mod decide_tests {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// A platform whose book is large enough that one sized leg exceeds the
@@ -36654,14 +36831,18 @@ mod decide_tests {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(40_000_000));
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn thesis(object: &str, conviction: f64) -> ApprovedThesis {
@@ -36726,14 +36907,18 @@ mod decide_tests {
         }
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) = qip_core::Context::deterministic(now, config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// R12-WORLD-3078: the NOW Brain is told each priced instrument's causal
@@ -39150,14 +39335,18 @@ mod decide_tests {
         for fund in funds {
             universe.insert(fund).expect("insertable");
         }
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Charge a fill in `instrument` to the aggregate through the axes the
@@ -39336,14 +39525,18 @@ mod decide_tests {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(10_000_000));
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Charge `count` equal positions to the book and answer their names.
@@ -41894,14 +42087,18 @@ mod simulate_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Alternating closes, so returns have real variance: a flat series has
@@ -42729,14 +42926,18 @@ mod retention_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Bars whose closes count upward, so a test can tell exactly which
@@ -43702,14 +43903,18 @@ mod central_sizing_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn thesis(object: &str, conviction: f64) -> ApprovedThesis {
@@ -44421,14 +44626,18 @@ mod self_model_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn objects() -> Universe {
@@ -44550,14 +44759,18 @@ mod self_model_tests {
             ..PlatformConfig::default()
         };
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             objects(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// R12-CAPITAL-3020: the desk's survival ceiling is marked derived — and
@@ -45327,6 +45540,9 @@ mod liquidity_ladder_tests {
             universe,
             LimitSet::conservative_default(),
         )?;
+        // R12-RISK-4096: an order on an instrument nothing has priced is
+        // refused, so each listed instrument has observed its catalogue price.
+        platform.observe_listed_closes(start());
         for (id, notional) in [(FAST, fast_notional), (SLOW, slow_notional)] {
             platform
                 .aggregates
@@ -45953,6 +46169,7 @@ mod liquidity_ladder_tests {
             limits.clone(),
         )
         .expect("the platform assembles");
+        platform.observe_listed_closes(start());
         platform
             .aggregates
             .apply_fill("alpha", SLOG, &BTreeMap::new(), dec!("500000"))
@@ -46525,14 +46742,18 @@ mod counterfactual_sizing_tests {
         universe.insert(listed(OTHER, "BBB")).expect("insertable");
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// One synthetic, already-scored declined path on [`OBJECT`]. `regret`
@@ -46662,14 +46883,18 @@ mod rule_attribution_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["obj-AAA"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Three thousand shares at a hundred: 300,000 of notional against the
@@ -46801,14 +47026,18 @@ mod rule_review_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["obj-AAA"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// One synthetic scored path charged to [`RULE`], with a distinct order
@@ -47809,14 +48038,18 @@ mod counterfactual_trial_seam_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn score(index: usize, regret: bool) -> DeclinedScore {
@@ -48137,14 +48370,18 @@ mod episodic_slot_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// A resolved episode, as `remember_resolved` puts one into memory:
@@ -48584,14 +48821,18 @@ mod backwards_cycle_tests {
         universe.insert(fund).expect("insertable");
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) = qip_core::Context::deterministic(assembled_at(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     #[test]
@@ -49057,14 +49298,18 @@ mod corporate_action_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             qip_financial::universe::Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// A daily bar closing at `close` on the day `day` days after [`start`].
@@ -49486,14 +49731,18 @@ mod second_order_exposure_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             qip_financial::universe::Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// The book: a hundred shares each of NWD and AAA, written straight into

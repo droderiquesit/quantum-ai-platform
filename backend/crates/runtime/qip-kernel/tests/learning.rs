@@ -159,7 +159,11 @@ fn a_cluster_of_failed_theses_raises_one_research_prompt_that_closes_onto_a_name
 fn platform() -> Result<Platform> {
     let config = PlatformConfig::default();
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits())
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 /// A day bar opening at `at`.
@@ -3555,13 +3559,17 @@ fn platform_under_the_misfit_cap() -> Result<Platform> {
         .expect("the shipped set carries the misfit-venue cap");
     let config = PlatformConfig::default().with_initial_equity(dec!("1000000"));
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(
+    let mut platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe(),
         LimitSet::new("misfit-only").with(shipped),
-    )
+    )?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 const MISFIT_VENUE: &str = "simulated-venue";

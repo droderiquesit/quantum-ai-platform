@@ -90,7 +90,11 @@ fn wide() -> LimitSet {
 fn platform(universe: Universe, equity: Decimal, limits: LimitSet) -> Result<Platform> {
     let config = PlatformConfig::default().with_initial_equity(equity);
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe, limits)
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
+    Ok(platform)
 }
 
 fn order(platform: &mut Platform, side: Side, quantity: Decimal) -> Result<()> {
