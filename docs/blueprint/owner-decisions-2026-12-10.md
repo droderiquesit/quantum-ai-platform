@@ -4105,3 +4105,27 @@ reviewer refused.
   assumes this. The commerce-receipt post-deploy check follows once both
   halves exist, and reports UNMEASURED before the first receipt (33.467).
   Lane B135. Row: R12-LEDGER-5018.
+- **33.474** The node reads the ledger's lag over the ledger's mutual-TLS
+  read API, not over its loopback listener. (2026-12-19)
+  Lane B83 found 33.470's address cannot be honoured as written. The
+  ledger's plaintext metrics listener is loopback-only by refusal (33.378:
+  it exists for the Ops Agent on the same machine). A node on another
+  machine pointed at it would read ScrapeFailed and halt on every pass.
+  The ledger's mutual-TLS read API already serves `/metrics`
+  (`qip-ledgerd` read_api.rs). The ruling takes lane B83's option (b):
+  - The node's `LedgerLagPoller` moves to `qip-tls`'s workload TLS client,
+    with the node's existing CA Service certificate and an explicit
+    timeout. It scrapes the read API's `/metrics`.
+  - `QIP_LEDGER_METRICS_URL` names that `https://` address. The poller
+    refuses an `http://` URL whose host is not loopback, and stops the
+    node at start-up when its certificate is missing.
+  - The ledger's admitted-peers / SAN table (33.268) admits the node's SAN
+    for reads, and the 33.470 address patch writes the read API's internal
+    address.
+  - Option (a), a second plaintext listener off loopback, is refused. It
+    would undo the refusal 33.378 kept, and a plaintext door beside an mTLS
+    one makes the mTLS one decorative (33.315).
+  Tests: refusal of a plaintext non-loopback URL, refusal of a missing
+  certificate, and a round trip over the in-tree TLS fixture. Each is
+  mutation-verified. The post-deploy script `ledger-lag-halt.sh` is
+  unchanged. Lane B83. Row: R12-RES-10127.
