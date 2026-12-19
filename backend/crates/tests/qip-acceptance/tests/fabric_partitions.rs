@@ -68,11 +68,13 @@ fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
 
 /// Decision 33.137 as the broker module states it: any single broker carries
 /// the region's full sustained peak at or below 50% utilisation, the ceiling
-/// being the journal's provisioned throughput.
+/// being the journal's provisioned throughput. The broker count only refuses
+/// zero; it does not raise the ceiling, because a zone loss during
+/// maintenance leaves one broker carrying everything (decision 33.479).
 fn headroom_holds(peak_bytes_per_second: u64, throughput_mibps: u64, brokers: u64) -> bool {
     brokers > 0
         && peak_bytes_per_second > 0
-        && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576 * brokers
+        && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576
 }
 
 fn catalogue_peak() -> u64 {
@@ -119,11 +121,13 @@ fn the_committed_catalogue_leaves_a_single_broker_under_half_the_default_journal
     assert!(headroom_holds(73_400_320, 140, 1));
     assert!(!headroom_holds(73_400_321, 140, 1));
     assert!(!headroom_holds(0, 140, 1));
-    // Decision 33.471: per broker. One broker cannot carry what three share,
-    // and no broker is refused.
+    // Decision 33.479, withdrawing 33.471's division: three brokers admit
+    // exactly what one does, because one survivor carries the peak. No broker
+    // is refused.
     assert!(!headroom_holds(100_000_000, 140, 1));
-    assert!(headroom_holds(100_000_000, 140, 3));
-    assert!(!headroom_holds(100_000_000, 140, 0));
+    assert!(!headroom_holds(100_000_000, 140, 3));
+    assert!(headroom_holds(73_400_320, 140, 3));
+    assert!(!headroom_holds(73_400_320, 140, 0));
 }
 
 #[test]
@@ -131,9 +135,13 @@ fn the_broker_module_refuses_an_under_provisioned_plan_and_the_root_feeds_it_the
     let variables = read(BROKER_VARIABLES);
     assert!(
         variables.contains(
-            "var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576 * length(var.broker_internal_addresses)"
+            "&& var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576\n"
         ),
         "the module no longer holds a single broker to 50% of the journal throughput (decision 33.137)"
+    );
+    assert!(
+        !variables.contains("1048576 * length(var.broker_internal_addresses)"),
+        "the headroom check divides by the broker count again, which admits a peak one surviving broker cannot carry (decision 33.479)"
     );
     let root = code(&read(ROOT));
     assert!(

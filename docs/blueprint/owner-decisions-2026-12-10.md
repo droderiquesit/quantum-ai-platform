@@ -4194,3 +4194,19 @@ reviewer refused.
   ceiling. A measured month above 1 TiB of transfer reopens the figure in a
   new decision; nothing raises it silently. Lane B130. Rows: R12-GCP-8056,
   R12-GCP-8057, R12-GCP-8058.
+- **33.479** Broker headroom is one survivor's again: 33.471's division by the broker count is withdrawn. (2026-12-19)
+  Reader r103's tests lens refuted R12-FABRIC-9182 on the requirement's
+  zone-loss clause, and it was right. 33.137 sized the case where a zone is
+  lost while a second broker is under maintenance: with at most three
+  brokers, one per zone, one broker then carries the whole peak, so 33.137
+  held any single broker to 50% of its journal. 33.471 divided the peak by
+  the declared broker count, which admitted a peak three brokers share and a
+  lone survivor cannot carry. That division is withdrawn. The module compares
+  the region's peak with half of one journal's throughput, whatever the
+  broker count. It still refuses zero brokers and a zero peak. Adding brokers
+  buys availability and leaders, not throughput headroom; journal
+  throughput buys that. Three brokers are still not required. The reader's
+  second point, partitions by domain, is not taken: the catalogue's
+  per-stream counts reach the fabric through `Service::apply_catalogue`, and
+  `event_fabric_partitions.rs` tests them. Built by the orchestrator. Row:
+  R12-FABRIC-9182.
