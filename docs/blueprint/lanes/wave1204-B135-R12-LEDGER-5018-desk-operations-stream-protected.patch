@@ -60,15 +60,16 @@ index 5e7389b7..6976db1f 100644
 +variable "desk_operations_stream" {
 +  description = <<-EOT
 +    Whether the event-fabric catalogue carries the desk-operations shipper's
-+    own stream, `desk-operations.local`, and its one produce grant for the
-+    `desk-operations` identity (decision 33.399, R12-LEDGER-5018). False in
++    own stream, `desk-operations.local`, with one produce grant for each
++    shipping service's identity and the ledger's one consume grant (decisions
++    33.399, 33.473 and 33.476, R12-LEDGER-5018). False in
 +    every environment: with it false the broker's catalogue is
 +    `infrastructure/event-fabric/streams.local.json` byte for byte. Turning it
-+    on adds one stream and one grant, no consume or admin permission, and no
-+    grant on any other stream; the cost is inside the fabric ceiling decision
++    on adds one stream and three grants, no admin permission, and no grant on
++    any other stream; the cost is inside the fabric ceiling decision
 +    33.5 states (USD 190 per month), and nothing is spent until the owner
-+    deploys. It does not give the shipper a token or an endpoint: those are
-+    separate release acts.
++    deploys. It gives the shippers no token; their endpoint and certificate
++    are `desk_ships_to_fabric`.
 +  EOT
 +  type        = bool
 +  default     = false

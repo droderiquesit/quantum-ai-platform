@@ -9084,6 +9084,43 @@ fn the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applie
     );
 }
 
+/// R12-LEDGER-5018 (decision 33.473): the ledger's second-stream consumer
+/// applies after the six ledger apps patches, in the register order, and
+/// leaves a config that reads the operations stream as a pair, a worker set
+/// opened as the P2 class, and the chain test that follows a funding from the
+/// shipper to the ledger's books.
+///
+/// Mutation: drop B27 from the sequence and the patch no longer applies (its
+/// hunks are written on the tree B27 leaves); remove the test file from the
+/// patch and the last assertion fails.
+#[test]
+fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_register_order() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+        "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
+    ]);
+    let config = release.read("backend/crates/apps/qip-ledgerd/src/config.rs");
+    assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_STREAM"));
+    assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS"));
+    let consumer = release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs");
+    assert!(consumer.contains("OPERATIONS_BINDINGS") && consumer.contains("fn with_class"));
+    let lib = release.read("backend/crates/apps/qip-ledgerd/src/lib.rs");
+    assert!(
+        lib.contains(".with_class(qip_events::event_fabric::policy::QosClass::P2MarketJournal)")
+    );
+    assert!(
+        release
+            .read("backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs")
+            .contains("fn the_desks_funding_rides_the_operations_stream_and_the_ledger_books_it_from_there"),
+        "the patch lost the chain test that follows a funding to the ledger's books"
+    );
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,
