@@ -12506,6 +12506,106 @@
      "note": "Tests exist and cover the chain, boot-image writer and reader stub happy/UNMEASURED/strict paths. Reader checks 2, 3 and the advisory refusal are string-asserted only (evadable shape), filters are unrun, and no plan covers the chain-applied tfvars. Not adequate yet."
     }
    ]
+  },
+  "callers:B25-r107": {
+   "tree": "4dbc62188",
+   "note": "Lane B25's round 156 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4116",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Posture journal built: backend/crates/runtime/qip-kernel/src/platform.rs:5811 JointTailReservePostureEntry, :14559 journal_joint_tail_posture (called from stage_simulate at :24921), :14580 replay_joint_tail_reserve_posture; test stress.rs:1410 the_joint_tail_posture_a_cycle_read_is_journaled_and_a_replay_reproduces_the_reserve.",
+      "Patch chain applies: patches 1-6 then wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch (7/8) passed git apply --check in order on a scratch copy; ADR 0685 draft exists. 33.451 conditions are met.",
+      "r98 build_work not built: no test that hedge selection reads the applied joint world. grep hedge in qip-kernel/tests/stress.rs finds only the survival hedge-capacity test (:1238-1267), none toggling set_joint_tail_reserve_applied. platform.rs:1625 and :25452 still state the world is read by hedge selection.",
+      "r98 build_work not built: every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books (stress.rs:1934) still covers only two long books. The row text does not state the two-book scope as the alternative r98 allowed; stress.rs:1858-1870 still says the row stays partial on the two synthetic worlds.",
+      "B25 lane file (wave1204-B25.json) and the spec note both state these two items are not built."
+     ],
+     "build_work": [
+      "backend/crates/runtime/qip-kernel/tests/stress.rs: add a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world. Run one book with set_joint_tail_reserve_applied(true) and a control at the default. Assert the hedge selection or hedge capacity differs, and that the control equals the advisory reserve. Mutation: remove the tail_worlds.push(joint) arm at platform.rs:~25458 and confirm the test fails.",
+      "Extend every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books to a short book and a hedged book, or edit the row text in docs/blueprint/traceability-matrix.md to state the two-long-book scope.",
+      "Mutation-verify the new test and record it in wave1204-B25.json."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Release patch exists and applies: docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch passes git apply --check. It carries the NNNN ADR placeholder (33.287). The plan data/breadth/dev-commerce-and-factory-paper.json is in the tree, unmounted until the patch.",
+      "Kernel call exists: backend/crates/runtime/qip-kernel/src/breadth.rs:719 route_created_product_fills, reached from platform.rs:29477 (submission path).",
+      "Test release_step_patches.rs:11291 a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills applies the mount patch and checks the universe gate. But trade_the_factory_product (~:11200-11260) hand-builds a Platform and hand-installs the plan with install_breadth_deferring_factory. It then places the buy by direct platform.submit_order(order_from(...)) after a manual observe_close. No deep-brain cycle or run loop produces the order.",
+      "Nothing in the tree shows the deployed dev deep brain's ACT stage ever submits an order on OBJ00000000000000000NWSC. The only buy is an operator-style direct order, so the Debited arm is exercised in test only. This is the 'production arm with no input on any committed configuration' shape. The mutation covers only the kernel call and the instrument name."
+     ],
+     "build_work": [
+      "backend/crates/apps/qip-deepbrain/tests/breadth.rs: add a test that loads the committed plan data/breadth/dev-commerce-and-factory-paper.json and runs the node's own run loop and cycles on the committed synthetic feed until the factory is installed. Assert that a cycle-originated order (not submit_order called directly) is placed and filled on NWSC and a Debited MarketFactoryRecorded record is journaled.",
+      "If no cycle ever trades NWSC on the committed feed, either state that in the row and the release doc (the debit fires only on an operator order), or build the input. Mutation: drop the route_created_product_fills call at platform.rs:29477 and confirm the new test fails.",
+      "Add a post-deploy check that reads the deep brain health body for market_factory installed, and note that a Debited record needs a filled buy."
+     ],
+     "release_step_acts": [
+      "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch",
+      "number the ADR NNNN (33.287)",
+      "infra.yml dev apply and deep brain deploy"
+     ]
+    },
+    {
+     "id": "R12-RISK-4112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch chain applies: LEDGER-5010, GOV-6125 nonce journal, GOV-6125 presence wiring, RISK-4116 roots, CAPITAL-9047, EXEC-1067, RISK-4096 fixture, then the api_boundary reviews patch all passed git apply --check in order on a scratch copy.",
+      "The scanner is recursive and prefix-based (qip-acceptance/src/price_inputs.rs observing_calls). But the allow-list match ignores the receiver. terraform_contract.rs:1650-1660 allowed_observation matches only file, function and method. Rows (\"main.rs\",\"run\",\"observe\") at :1623-1627 and (\"stream.rs\",\"since\",\"observe\") at :1629-1633 therefore admit platform.observe(records) planted in main.rs fn run or stream.rs fn since. The observe_into rows likewise admit any receiver.",
+      "Self-test the_observation_scan_sees_every_way... (:1660+) plants only calls that must be seen. It never plants platform.observe in an allowed file and function and expects refusal. The receiver field is computed but never compared. Mutating only the written code (the scan) would not surface this."
+     ],
+     "build_work": [
+      "terraform_contract.rs: add a receiver column to ALLOWED_OBSERVATIONS. Use the receiver text DeploymentMarkers::observe / markers for main.rs run, and the pulse monitor receiver for stream.rs since. Make allowed_observation compare call.receiver, and the observe_into rows their receivers.",
+      "Add self-test an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused. Plant fn run() { platform.observe(r); } as main.rs and fn since() { platform.observe(r); } as stream.rs, and assert allowed_observation returns None. Mutation: drop the receiver comparison and confirm the test fails.",
+      "Also consider non-observe* feeds (ingest*, observe-free price setters) by enumerating Platform pub &mut methods that write price_history, as api_boundary does for mutators."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Complete against 33.441. price_inputs.rs assignment_of (:57-100) reads name: X (also - name:, \"name\":, 'name':) and bare X= / X: / quoted X, with the longer-identifier exclusion. export X= falls to the generic = branch.",
+      "grant_distribution_posture.rs:122 scans every file under infrastructure/ and .github/. catalogue.tf is read through outside_the_brains (:139-142), no longer skipped. Self-tests at :161-200 cover each form, and :217 and :247 cover a locals plant and a post-catalogue plant.",
+      "Behaviour: qip-api tests/mesh.rs:4420 a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured; qip-survival confidence.rs:964 a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured; mesh.rs:3845 and :4379 the OOD route tests.",
+      "The observe-call dormancy gap found in 4112 is that row's guard. This row's tests concern settings, and the deployed grant is narrowed to the floor whatever the code path."
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Met in the tree today. The observe-receiver evasion is carried by R12-RISK-4112."
+    }
+   ]
+  },
+  "tests:B25-r107": {
+   "tree": "4dbc62188",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/src/price_inputs.rs:78-89 name: branch compares the whole trimmed value to the name, so a trailing comment (`- name: QIP_API_TAPE_PATH # x`) gives value `QIP_API_TAPE_PATH # x`, no match; fallthrough loop at :90-111 needs `:`/`=` or quotes after the name, so it evades",
+      "price_inputs.rs:78 strips only a leading `- `; flow-style `{ name: QIP_CONNECTOR_SOURCE, value: x }` or `[{name: X}]` evades both branches (after-char is `,`)",
+      "grant_distribution_posture.rs:160-214 self-test covers `- name: X`, `name: X`, `\"name\": \"X\"`, `export X=`, harmless `_FALLBACK`; no case for trailing comment, flow form, or tab/extra-space variants",
+      "Tests present and premise-asserting: price_inputs() asserts 3 names (:32-41), files scan asserts scanned>=50 (:150), planted-locals tests at :216 and :246",
+      "Mutation evidence recorded: wave1204-B25.json:512 (name: branch removed fails the_scan_recognises...; deepbrain end marker as text.len() fails a_price_input_planted_in_a_locals_after_the_catalogue_is_found); adjacent mutations (comment-tail, flow form) not recorded and would survive",
+      "Sizing half of the row has only unit test confidence.rs::tests::an_out_of_distribution_instrument_shrinks_the_size; assessment R12-M4.json notes grant half never runs in a shipped binary (accepted by 33.441), so COMPLETE is only for the scan posture"
+     ],
+     "build_work": [
+      "Edit price_inputs.rs assignment_of: strip a trailing `#`/`//` comment and trailing `,`/`}`/`]` from the name: value before comparing, and also match `{ name: X, ...}` flow form (search each `name:` occurrence in the line, not only the line prefix).",
+      "Add assigned cases to grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: `      - name: QIP_API_TAPE_PATH # tape`, `  - { name: QIP_CONNECTOR_SOURCE, value: x }`, `env: [{name: QIP_API_TAPE_PATH, value: x}]`; keep `name: QIP_API_TAPE_PATH_FALLBACK # x` as harmless.",
+      "Record the two new mutations (comment-tail strip removed, flow-form branch removed) with failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test grant_distribution_posture",
+      "cargo test -p qip-acceptance --test grant_distribution_posture the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not",
+      "cargo test -p qip-kernel --test mesh a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured",
+      "cargo test -p qip-survival a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured"
+     ]
+    }
+   ]
   }
  }
 }

@@ -3955,10 +3955,25 @@
    "id": "R12-EXEC-1169",
    "class": "BUILD",
    "reason": "Slice 3: submit_released now calls MarketFactory::route_fills, so a buy filled on a created product debits its inventory once and a sale debits nothing (breadth.rs test; two mutations fired).",
-   "waits_on": "B25",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Per 33.112: the market_factory release patch writing at most one market, one simulated venue and one product from listed instruments into data/breadth/dev-commerce-paper.json, with the created product in the catalogue, and a chain test that applies it; until then the arm receives no input on any committed configuration.",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (eab82ab)"
+   "reclassified": "2026-12-19, wave 1204 lane B25 (eab82ab)",
+   "reader_2026_12_19_r107": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4dbc62188",
+    "build_work": [
+     "backend/crates/apps/qip-deepbrain/tests/breadth.rs: add a test that loads the committed plan data/breadth/dev-commerce-and-factory-paper.json and runs the node's own run loop and cycles on the committed synthetic feed until the factory is installed. Assert that a cycle-originated order (not submit_order called directly) is placed and filled on NWSC and a Debited MarketFactoryRecorded record is journaled.",
+     "If no cycle ever trades NWSC on the committed feed, either state that in the row and the release doc (the debit fires only on an operator order), or build the input. Mutation: drop the route_created_product_fills call at platform.rs:29477 and confirm the new test fails.",
+     "Add a post-deploy check that reads the deep brain health body for market_factory installed, and note that a Debited record needs a filled buy."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch",
+     "number the ADR NNNN (33.287)",
+     "infra.yml dev apply and deep brain deploy"
+    ]
+   }
   },
   {
    "id": "R12-EXEC-5045",
@@ -10228,7 +10243,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
@@ -10279,6 +10294,17 @@
      "After build work: apply patches 1-7 in register order",
      "decision 33.288 operator key enrolment"
     ]
+   },
+   "reader_2026_12_19_r107": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4dbc62188",
+    "build_work": [
+     "terraform_contract.rs: add a receiver column to ALLOWED_OBSERVATIONS. Use the receiver text DeploymentMarkers::observe / markers for main.rs run, and the pulse monitor receiver for stream.rs since. Make allowed_observation compare call.receiver, and the observe_into rows their receivers.",
+     "Add self-test an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused. Plant fn run() { platform.observe(r); } as main.rs and fn since() { platform.observe(r); } as stream.rs, and assert allowed_observation returns None. Mutation: drop the receiver comparison and confirm the test fails.",
+     "Also consider non-observe* feeds (ingest*, observe-free price setters) by enumerating Platform pub &mut methods that write price_history, as api_boundary does for mutators."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10299,7 +10325,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10366,6 +10392,17 @@
      "Record the two new mutations (unquoted YAML name evading, end-marker widening) in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114 with output."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r107": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "4dbc62188",
+    "build_work": [
+     "Edit price_inputs.rs assignment_of: strip a trailing `#`/`//` comment and trailing `,`/`}`/`]` from the name: value before comparing, and also match `{ name: X, ...}` flow form (search each `name:` occurrence in the line, not only the line prefix).",
+     "Add assigned cases to grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: `      - name: QIP_API_TAPE_PATH # tape`, `  - { name: QIP_CONNECTOR_SOURCE, value: x }`, `env: [{name: QIP_API_TAPE_PATH, value: x}]`; keep `name: QIP_API_TAPE_PATH_FALLBACK # x` as harmless.",
+     "Record the two new mutations (comment-tail strip removed, flow-form branch removed) with failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10395,7 +10432,7 @@
    "reason": "round 5 r98 additions: api_boundary failed 3 tests with patches 1-6 applied; new patch 7 reviews the funding route, four mutators and three mutable handoffs, and api_boundary passes 10 on the patched tree; joint_tail_reserve_roots holds the last binding and refuses an attribute above the call, 13 passed; seven mutations",
    "work": "the 33.451 posture journal and its kernel replay test, the hedge-reads-applied-world test, the short and hedged book extension, and two stale kernel comments, held behind decision 33.457's door",
    "size": "M",
-   "waits_on": "lane B25 (kernel work after merging 2605dae58)",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (8aa17d8)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
@@ -10441,6 +10478,17 @@
     "release_step_acts": [
      "Apply patches 1-6 in order (only after the api_boundary conflict above is resolved)"
     ]
+   },
+   "reader_2026_12_19_r107": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4dbc62188",
+    "build_work": [
+     "backend/crates/runtime/qip-kernel/tests/stress.rs: add a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world. Run one book with set_joint_tail_reserve_applied(true) and a control at the default. Assert the hedge selection or hedge capacity differs, and that the control equals the advisory reserve. Mutation: remove the tail_worlds.push(joint) arm at platform.rs:~25458 and confirm the test fails.",
+     "Extend every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books to a short book and a hedged book, or edit the row text in docs/blueprint/traceability-matrix.md to state the two-long-book scope.",
+     "Mutation-verify the new test and record it in wave1204-B25.json."
+    ],
+    "release_step_acts": []
    }
   },
   {
