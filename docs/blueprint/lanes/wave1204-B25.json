@@ -300,6 +300,14 @@
         "reason": "The qip-api pending_policy producer is not built. Finding for the next lane: decision 33.365 assigns a book to the cell of the region that hosts its venue, but the centre holds no venue-to-region map (CellConfig::venue_regions is the cell's own, and RegionMembership files cells under regions, not venues). The producer needs that declaration as a new setting or a committed file before it can build a BookAssignment; that is the missing input, not code."
       }
     ],
-    "scratch": "Scratch worktrees wt, wt2, wt3, wt4 and the shared target stay under /tmp/claude-0/s/617742574736/scratchpad as instructed."
+    "scratch": "Scratch worktrees wt, wt2, wt3, wt4 and the shared target stay under /tmp/claude-0/s/617742574736/scratchpad as instructed.",
+    "gates": [
+      "cargo fmt --all --check: FMT=0",
+      "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-survival -p qip-compliance -p qip-api --no-fail-fast (tree, no patches): KERNEL=0, 1991 passed, 0 failed",
+      "cargo test -p qip-acceptance --no-fail-fast (tree, no patches): ACC=0, 2024 passed, 0 failed",
+      "scratch tree with all five patches applied in order (git apply --check clean): qip-api API=0, 328 passed; qip-acceptance operator_presence 3, joint_tail_reserve_roots 2, manifest_wiring 28 passed; qip-fastbrain and qip-deepbrain FD=0, 663 passed; 0 failed in each",
+      "./scripts/check-dependencies.sh and ./scripts/check-secrets.sh: see the final lines in the report message"
+    ]
   }
 }
