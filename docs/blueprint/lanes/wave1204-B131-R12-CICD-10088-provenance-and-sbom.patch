@@ -1,9 +1,9 @@
 diff --git a/.github/provenance/attach.sh b/.github/provenance/attach.sh
 new file mode 100755
-index 0000000..4b1c364
+index 000000000..b4b704813
 --- /dev/null
 +++ b/.github/provenance/attach.sh
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,107 @@
 +#!/usr/bin/env bash
 +# attach.sh IMAGE@DIGEST PROJECT SBOM_FILE
 +#
@@ -13,6 +13,8 @@ index 0000000..4b1c364
 +# deploy that signs a digest and attaches nothing has produced an artifact
 +# whose provenance nobody can ask for.
 +#
++# Request bodies carry no `kind`: it is output only, set by which detail
++# (`build` or `sbomReference`) the occurrence carries (grafeas.v1.Occurrence).
 +# Both notes (qip-build-provenance, kind BUILD, and qip-build-sbom, kind
 +# SBOM_REFERENCE) are created once by a person (owner decisions 33.372 and
 +# 33.384); this script never creates one, so the pipeline's identity holds no
@@ -68,7 +70,7 @@ index 0000000..4b1c364
 +  trap 'rm -rf "$work"' EXIT
 +  bash "$here/statement.sh" "$repository" "$digest" > "$work/statement.json"
 +  jq -n --arg uri "https://${image}" --arg note "$note" --slurpfile s "$work/statement.json" \
-+    '{ resourceUri: $uri, noteName: $note, kind: "BUILD", build: { inTotoSlsaProvenanceV1: $s[0] } }' \
++    '{ resourceUri: $uri, noteName: $note, build: { inTotoSlsaProvenanceV1: $s[0] } }' \
 +    > "$work/occurrence.json"
 +  curl -fsS --max-time 60 -X POST -H "Authorization: Bearer ${token}" \
 +    -H "Content-Type: application/json" --data "@${work}/occurrence.json" \
@@ -92,7 +94,7 @@ index 0000000..4b1c364
 +    --arg hex "${digest#sha256:}" --arg sha "$sbom_sha" \
 +    --arg referrer "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
 +    --arg location "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-+    '{ resourceUri: $uri, noteName: $note, kind: "SBOM_REFERENCE",
++    '{ resourceUri: $uri, noteName: $note,
 +       sbomReference: {
 +         payloadType: "application/vnd.in-toto+json",
 +         payload: {
@@ -111,7 +113,7 @@ index 0000000..4b1c364
 +bash "$here/verify-attached.sh" "$image" "$project"
 diff --git a/.github/provenance/statement.sh b/.github/provenance/statement.sh
 new file mode 100755
-index 0000000..d466307
+index 000000000..d46630724
 --- /dev/null
 +++ b/.github/provenance/statement.sh
 @@ -0,0 +1,62 @@
@@ -179,17 +181,18 @@ index 0000000..d466307
 +  }'
 diff --git a/.github/provenance/verify-attached.sh b/.github/provenance/verify-attached.sh
 new file mode 100755
-index 0000000..2ef91b0
+index 000000000..1a3709881
 --- /dev/null
 +++ b/.github/provenance/verify-attached.sh
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,59 @@
 +#!/usr/bin/env bash
 +# verify-attached.sh IMAGE@DIGEST PROJECT
 +#
 +# Read-only (R12-CICD-10088). Exits 0 only when Artifact Analysis holds, for
 +# exactly this digest, a BUILD occurrence carrying an in-toto SLSA provenance
 +# statement whose subject is this digest and which names a builder and an
-+# invocation, and an SBOM_REFERENCE occurrence whose subject is this digest
++# invocation, and an SBOM_REFERENCE occurrence (payloadType the in-toto JSON
++# type, as grafeas.v1.SBOMReferenceOccurrence says it is expected to be) whose subject is this digest
 +# and which records the SBOM's own sha256 and where it is kept. deploy.yml runs it right after
 +# attaching, and an operator can run it against the registry at any time: it
 +# is the post-deploy check, and it writes nothing.
@@ -230,7 +233,8 @@ index 0000000..2ef91b0
 +sbom="$(occurrences SBOM_REFERENCE)" || { echo "listing SBOM_REFERENCE occurrences for ${image} failed." >&2; exit 1; }
 +if ! jq -e --arg hex "$hex" '
 +    any(.occurrences[]?;
-+      .sbomReference.payload.subject[0].digest.sha256 == $hex
++      .sbomReference.payloadType == "application/vnd.in-toto+json"
++      and .sbomReference.payload.subject[0].digest.sha256 == $hex
 +      and ((.sbomReference.payload.predicate.digest.sha256 // "") | test("^[0-9a-f]{64}$"))
 +      and ((.sbomReference.payload.predicate.location // "") != ""))' <<<"$sbom" >/dev/null; then
 +  problems+=("no SBOM reference for this digest, naming the SBOM's own digest and where it is kept, is attached to ${image}")
@@ -241,7 +245,7 @@ index 0000000..2ef91b0
 +fi
 +echo "${image} carries SLSA provenance and an SBOM reference."
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efc..368be35 100644
+index 4fa8efcc9..368be3505 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
 @@ -712,6 +712,7 @@ jobs:
@@ -318,10 +322,10 @@ index 4fa8efc..368be35 100644
    #
    # What this job did until ADR 0036 — `gcloud run services update`, the
 diff --git a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-index d8b1d11..b004c85 100644
+index d8b1d118a..6c56a0cfc 100644
 --- a/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs
-@@ -4493,3 +4493,593 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
+@@ -4493,3 +4493,721 @@ fn an_exceptions_list_with_a_glob_is_refused_and_one_with_crlf_endings_reads_as_
      );
      let _ = std::fs::remove_dir_all(&scratch);
  }
@@ -542,12 +546,15 @@ index d8b1d11..b004c85 100644
 +  */notes/qip-build-sbom) [ "${FAKE_NOTE_SBOM:-1}" = 1 ] && echo '{}' || exit 22 ;;
 +  */occurrences)
 +    if [ "$method" = POST ]; then
-+      kind=$(jq -r .kind "$data")
-+      [ "${FAKE_DROP_POST:-0}" = 1 ] || { [ "$kind" = SBOM_REFERENCE ] && [ "${FAKE_SBOM_DROP:-0}" = 1 ]; } || jq -c . "$data" >> "$FAKE_STATE/occ.jsonl"
++      jq -c . "$data" >> "$FAKE_STATE/bodies.jsonl"
++      # `kind` is output only: the service derives it from the detail carried.
++      kind=$(jq -r 'if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" else "UNKNOWN" end' "$data")
++      [ "${FAKE_DROP_POST:-0}" = 1 ] || { [ "$kind" = SBOM_REFERENCE ] && [ "${FAKE_SBOM_DROP:-0}" = 1 ]; } || jq -c --arg k "$kind" '. + {kind: $k}' "$data" >> "$FAKE_STATE/occ.jsonl"
 +      echo '{}'
 +    else
 +      kind=$(sed -n 's/.*kind="\([A-Z_]*\)".*/\1/p' <<<"$filter")
 +      uri=$(sed -n 's/^resourceUrl="\([^"]*\)".*/\1/p' <<<"$filter")
++      if [ -f "$FAKE_STATE/list-$kind.json" ]; then cat "$FAKE_STATE/list-$kind.json"; exit 0; fi
 +      touch "$FAKE_STATE/occ.jsonl"
 +      jq -sc --arg k "$kind" --arg u "$uri" '{occurrences: map(select(.kind==$k and .resourceUri==$u))}' "$FAKE_STATE/occ.jsonl"
 +    fi ;;
@@ -681,6 +688,16 @@ index d8b1d11..b004c85 100644
 +            .is_some_and(|location| location.ends_with("/actions/runs/42")),
 +        "the reference does not say where the SBOM is kept"
 +    );
++    // `kind` is output only (grafeas.v1.Occurrence): no request body names it.
++    let bodies = std::fs::read_to_string(dir.join("bodies.jsonl")).expect("request bodies");
++    assert_eq!(bodies.lines().count(), 2, "one body per occurrence written");
++    for body in bodies.lines() {
++        let value: serde_json::Value = serde_json::from_str(body).expect("json");
++        assert!(
++            value.get("kind").is_none(),
++            "a request body names `kind`, an output-only field: {body}"
++        );
++    }
 +    let (code, _, stderr) = provenance_run(&dir, ATTACH_SCRIPT, &[&image, "p", &sbom], &[]);
 +    assert_eq!(code, 0, "a re-run was refused: {stderr}");
 +    assert_eq!(
@@ -914,4 +931,119 @@ index d8b1d11..b004c85 100644
 +            "the scripts need {permission}, held in Terraform as {role} by {resource}, and it is not"
 +        );
 +    }
++}
++
++/// Cited shape, and what was and was not read. The occurrence shapes below
++/// follow the Grafeas protos the Artifact Analysis API serves, read on
++/// 2026-12-19 from raw.githubusercontent.com/grafeas/grafeas/master/proto/v1/:
++/// `sbom.proto` (SBOMReferenceOccurrence: `payload`, `payload_type`,
++/// `signatures`; SbomReferenceIntotoPayload: `_type`, `predicate_type`,
++/// `subject`, `predicate`; SbomReferenceIntotoPredicate: `referrer_id`,
++/// `location`, `mime_type`, `digest`), `grafeas.proto` (Occurrence:
++/// `resource_uri`, `note_name`, output-only `kind`, the `build` and
++/// `sbom_reference` details), `build.proto` (`in_toto_slsa_provenance_v1`) and
++/// `intoto_statement.proto` (Subject: `name`, `digest`). Not read: the
++/// cloud.google.com Artifact Analysis REST reference, whose Occurrence page
++/// answered 404 at the addresses tried, so the Google-rendered documentation
++/// and a real response were not seen; the JSON field names are the protos'
++/// canonical lowerCamelCase forms.
++///
++/// The fixtures are lists as the service would return them, with its output-only
++/// fields (`name`, `kind`, `createTime`), fed to the real verify script. Each
++/// refusal below is one field the check relies on.
++///
++/// Mutation: drop the `payloadType` comparison, the SBOM subject comparison,
++/// the predicate digest test or the location test from verify-attached.sh; the
++/// matching case fails.
++#[test]
++fn verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong() {
++    let dir = fake_registry("fixture");
++    let image = format!("europe-docker.pkg.dev/p/r/qip-api@sha256:{HEX}");
++    let build = serde_json::json!({"occurrences": [{
++        "name": "projects/p/occurrences/1111",
++        "resourceUri": format!("https://{image}"),
++        "noteName": "projects/p/notes/qip-build-provenance",
++        "kind": "BUILD",
++        "createTime": "2026-12-19T00:00:00.000000Z",
++        "build": {"inTotoSlsaProvenanceV1": {
++            "_type": "https://in-toto.io/Statement/v1",
++            "subject": [{"name": "europe-docker.pkg.dev/p/r/qip-api", "digest": {"sha256": HEX}}],
++            "predicateType": "https://slsa.dev/provenance/v1",
++            "predicate": {"runDetails": {
++                "builder": {"id": "https://github.com/o/r/.github/workflows/deploy.yml"},
++                "metadata": {"invocationId": "https://github.com/o/r/actions/runs/42/attempts/1"}}}}}
++    }]});
++    let sbom = |change: &dyn Fn(&mut serde_json::Value)| {
++        let mut value = serde_json::json!({"occurrences": [{
++            "name": "projects/p/occurrences/2222",
++            "resourceUri": format!("https://{image}"),
++            "noteName": "projects/p/notes/qip-build-sbom",
++            "kind": "SBOM_REFERENCE",
++            "createTime": "2026-12-19T00:00:00.000000Z",
++            "sbomReference": {
++                "payloadType": "application/vnd.in-toto+json",
++                "payload": {
++                    "_type": "https://in-toto.io/Statement/v1",
++                    "predicateType": "https://spdx.dev/Document",
++                    "subject": [{"digest": {"sha256": HEX}}],
++                    "predicate": {
++                        "referrerId": "https://github.com/o/r",
++                        "location": "https://github.com/o/r/actions/runs/42",
++                        "mimeType": "application/spdx+json",
++                        "digest": {"sha256": "d".repeat(64)}}}}
++        }]});
++        change(&mut value);
++        value
++    };
++    let verify = |dir: &std::path::Path, build: &serde_json::Value, sbom: &serde_json::Value| {
++        std::fs::write(dir.join("list-BUILD.json"), build.to_string()).expect("fixture");
++        std::fs::write(dir.join("list-SBOM_REFERENCE.json"), sbom.to_string()).expect("fixture");
++        provenance_run(dir, VERIFY_SCRIPT, &[&image, "p"], &[])
++    };
++    let (code, _, stderr) = verify(&dir, &build, &sbom(&|_| {}));
++    assert_eq!(
++        code, 0,
++        "a recorded, well-formed list was refused: {stderr}"
++    );
++    type Change = Box<dyn Fn(&mut serde_json::Value)>;
++    let cases: Vec<(&str, Change)> = vec![
++        (
++            "a payloadType that is not the in-toto JSON type",
++            Box::new(|v| v["occurrences"][0]["sbomReference"]["payloadType"] = "text/plain".into()),
++        ),
++        (
++            "no payloadType",
++            Box::new(|v| {
++                v["occurrences"][0]["sbomReference"]
++                    .as_object_mut()
++                    .map(|o| o.remove("payloadType"));
++            }),
++        ),
++        (
++            "a subject digest of another image",
++            Box::new(|v| {
++                v["occurrences"][0]["sbomReference"]["payload"]["subject"][0]["digest"]["sha256"] =
++                    "b".repeat(64).into()
++            }),
++        ),
++        (
++            "an SBOM digest that is not 64 hex digits",
++            Box::new(|v| {
++                v["occurrences"][0]["sbomReference"]["payload"]["predicate"]["digest"]["sha256"] =
++                    "xyz".into()
++            }),
++        ),
++        (
++            "no location for the SBOM",
++            Box::new(|v| {
++                v["occurrences"][0]["sbomReference"]["payload"]["predicate"]["location"] = "".into()
++            }),
++        ),
++    ];
++    for (what, change) in cases {
++        let (code, _, stderr) = verify(&dir, &build, &sbom(&*change));
++        assert_eq!(code, 1, "{what} was admitted: {stderr}");
++        assert!(stderr.contains("no SBOM reference"), "{what}: {stderr}");
++    }
++    let _ = std::fs::remove_dir_all(&dir);
 +}

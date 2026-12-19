@@ -81,3 +81,14 @@ nothing and is the post-deploy check.
 The SBOM file itself is kept as the deploy run's artifact for 90 days; the
 reference records its sha256 and the run's address. Keeping it longer is a
 separate decision with its own storage and its own grant.
+
+## Where the shapes come from
+
+The note and occurrence bodies follow the Grafeas protos the Artifact Analysis
+API serves (`proto/v1/sbom.proto`, `grafeas.proto`, `build.proto` and
+`intoto_statement.proto` in `github.com/grafeas/grafeas`, read from
+`raw.githubusercontent.com` on 2026-12-19). The Google-rendered REST reference
+on cloud.google.com was not readable when this was written (the Occurrence
+page answered 404 at the addresses tried) and no real response has been seen,
+so the first deploy's `verify-attached.sh` is the proof, and a difference
+between a real response and these shapes is fixed in the scripts, not here.
