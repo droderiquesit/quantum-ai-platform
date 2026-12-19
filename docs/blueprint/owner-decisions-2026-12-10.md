@@ -3707,3 +3707,81 @@ reviewer refused.
   itself protected, and a runner that silently rewrites a command is the
   clamping principle 2 forbids; a test that refuses the manifest says what is
   wrong and where. Lane B131b, round 6.
+
+- **33.455** Bigtable keeps two clusters, each pinned to one node. (2026-12-19)
+
+  Decision 33.139 says Bigtable is "a single cluster with the autoscaler's max
+  pinned to its floor of 1 node", and in the same entry sets a $1,300/month
+  ceiling if enabled, which is two clusters at its own $650 figure. The module
+  declares two clusters in different zones, and R12-DATA-8126, R12-DATA-9184
+  and an existing test require that. Lane B130 pinned both clusters'
+  `max_nodes` to 1 and asked for a ruling on the count.
+
+  Ruling: two clusters, one per zone, each with min and max at 1 node. That is
+  what the requirement rows ask for and what the ceiling already prices. The
+  words "a single cluster" in 33.139 are superseded. Its ceiling, design-only
+  posture and off-by-default switch stand. No further module change is
+  needed; B130's round 9 pin is the implementation.
+
+- **33.456** Node metrics reach OpenObserve by an in-process push, not a second collector image. (2026-12-19)
+
+  Decision 33.154 named "ADR 0121's push to the one OpenObserve" as the
+  regional collector for R12-GCP-8036. ADR 0121 pushes the central binaries'
+  registries to Cloud Monitoring and leaves the OpenObserve drain pointed at
+  nothing. Lane B130 reports that the Ops Agent's metrics pipelines export to
+  Google only (it did not re-read the documentation this round), so a second
+  exporter is not a configuration line. Two routes remain: an in-process push
+  from `qip-edge-node`, or a second collector image.
+
+  Ruling: the in-process push. A second image is a new supply-chain admission,
+  and the last third-party collector image this platform tried, the managed
+  Prometheus sidecar, is still refused by the Trivy gate. The push follows ADR
+  0121's rules:
+  - its own thread, never `Cell::work`'s;
+  - an explicit timeout, through the egress proxy;
+  - a bounded buffer that drops the oldest snapshot and counts each drop;
+  - a failed push counted, never retried inline.
+  It is off while the OpenObserve endpoint is unset. A credential, once there
+  is one, arrives as a Secret Manager file. The `qip-edge-node` change goes in
+  an apps patch (decision 33.333). The lane drafts, unnumbered, an amendment to
+  ADR 0121 that adds the node and the OpenObserve target. Setting the endpoint
+  is a release act. Lane B130.
+
+- **33.457** Orders that must stand on a DECIDE thesis go through their own typed door. (2026-12-19)
+
+  R12-GOV-6127 wants an order to resolve to the hypothesis it acts on. Lane B83
+  tried the check inside `Platform::submit_order`. 243 tests in 33 targets
+  failed, because hand-built orders name no thesis, and `qip-api`'s operator
+  `submit_order` path would have been refused as well. B83 reverted the change.
+
+  Ruling: B83's proposal, made structural (principle 4). The ACT stage submits
+  through a separate door that takes a type only a DECIDE thesis can construct,
+  and hypothesis resolution is checked there. `Platform::submit_order` stays
+  for operator and hand-built orders, which are attributed to the operator
+  identity that placed them, not to a thesis. A test proves that the ACT stage
+  cannot reach the untyped door. Lane B83 builds it in `qip-kernel`. Lane B25
+  holds its own `qip-kernel` edits, the 33.451 posture journal, until B83's
+  door is merged, so two lanes never edit the kernel at once.
+
+- **33.458** The node reads ledger lag by scraping the ledger, and a stale reading halts. (2026-12-19)
+
+  R12-RES-10127's cell halts when ledger lag passes `LEDGER_LAG_CEILING_RECORDS`.
+  The node-side reader exists as an apps patch but is not wired. Lane B83 left
+  open how the node gets the ledger's exposition and what a stale reading
+  means.
+
+  Ruling:
+  - **Transport.** The node scrapes the ledger's own metrics listener over
+    `qip-transport`, plaintext HTTP/1.1 with an explicit timeout. It does this
+    on its own thread, never on the pass. The listener's address is read in
+    `main.rs` like every other setting. A sidecar file is not chosen, because
+    it would be a second writer of a fact the ledger already publishes.
+  - **Staleness.** A reading older than three scrape intervals, or a scrape
+    that fails, is treated as over the ceiling. The halt carries a reason that
+    tells stale apart from over (principle 3).
+  - **Why this fits ADR 0008.** The cell keeps deciding alone, within an
+    envelope that includes a ledger able to record what it does.
+
+  The interval and the horizon are named constants whose comments say why.
+  The wiring goes in the existing apps patch. Both of B83's apps patches are
+  release acts. Lane B83.

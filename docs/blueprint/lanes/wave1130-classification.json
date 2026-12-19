@@ -4898,11 +4898,11 @@
   {
    "id": "R12-FINOPS-8041",
    "class": "BUILD",
-   "reason": "round 8: Bigtable scaling mutations recorded; dev plan needs credentials; decision 33.139 pins the autoscaler max to 1",
-   "waits_on": "lane B130 round 9; credentials",
+   "reason": "round 9: both Bigtable clusters pinned max_nodes 10 to 1 (33.139, 33.455); scaling.tftest.hcl asserts max == min == 1, mutations fire",
+   "waits_on": "credentials; ADR",
    "class_before_decision_33": "OWNER",
-   "work": "autoscaler max pinned to 1 (round 9) and a dev plan",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
+   "work": "a dev plan; 33.144 keeps the data-store clause open until an ADR funds a bounded range",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (7aeafc1)"
   },
   {
    "id": "R12-FINOPS-9186",
@@ -5102,13 +5102,13 @@
   {
    "id": "R12-GCP-8036",
    "class": "BUILD",
-   "reason": "round 8: collector acceptance test built; landing bucket writer under 33.447 in progress",
-   "waits_on": "lane B130 round 9",
+   "reason": "round 9: fabric.tf objectCreator for the broker identity on module.data.segment_bucket only, gated on a broker and enable_cloud_storage (33.447); 2 tftest runs, fabric_segment_writer.rs, seven mutations",
+   "waits_on": "lane B130 round 10",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "fabricd runtime SA objectCreator grant (33.447) and the OpenObserve push (33.154)",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
+   "work": "the OpenObserve push under 33.456 (apps patch, ADR 0121 amendment draft)",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (7aeafc1)"
   },
   {
    "id": "R12-GCP-8037",
@@ -5232,13 +5232,14 @@
   {
    "id": "R12-GCP-8053",
    "class": "BUILD",
-   "reason": "Decision 33 (33.174), 2026-12-10: Declare NCC hub and spokes (connected through NCC) from the regenerated patch; plan evidence at release.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "round 9: held patch wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch supersedes l6-ncc-hubs-parked.patch: modules/ncc, root ncc.tf off by default, replacement guard in gcp_placement.rs, residency entries; root 187/0, ncc module 11/0 on a patched clean worktree",
+   "waits_on": "release step",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs no_shared_vpc_is_declared_so_no_host_project_lends_a_subnet_across_a_folder, no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "mutation_evidence": "R12-G1.json notes, lane W8-156: a google_network_connectivity_hub added to the network module fired the scan",
    "class_before_decision_33": "OWNER",
-   "work": "Declare NCC hub and spokes (connected through NCC) from the regenerated patch; plan evidence at release."
+   "work": "apply the held patch at release; a plan against a project; NCC on the EU-only org policy supported-services page unverified",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (7aeafc1)"
   },
   {
    "id": "R12-GCP-8056",
@@ -5880,11 +5881,11 @@
   {
    "id": "R12-GOV-6127",
    "class": "BUILD",
-   "reason": "Unchanged. waits_on: an orchestrator ruling on the non-price anchor for a book-found arbitrage cycle. The B21 proposed patch fails 56 qip-edge tests in 10 targets and no anchor exists for it.",
-   "work": "Decide the anchor for a book-found cycle (proposed above); apply B21's patch; re-point or re-drive 56 tests in 10 targets with mutations; build the reprice token (minted only by reprice.rs admit_replacement) and move hypothesis resolution into Platform::submit_order.",
+   "reason": "Built under decision 33.401. The desk now journals a SignalRaised entry (strategy = the desk's, kind arbitrage_cycle, object = the cycle id, conviction 0, expected edge = the cycle's net edge in bp) for each book-found cycle it admits, remembers its sequence in a bounded table (256, oldest out first), and each opening leg cites it as journal:signal_raised:{sequence}, the existing anchor form, so no anchor beyond the ruled one was invented (the decision writes it signal:{sequence}; the cell's own form is the one the send seam already resolves). B21's patch is applied: the grant: ground now corroborates and no longer anchors. Because the cell supplies the signal itself, the 56 downstream tests needed no fixture: of the 56 only two were about the mandate and both are re-driven (the lib test drives from a journaled-signal fixture and gained the 'a mandate alone is refused' property; the arbitrage test asserts each leg cites exactly one desk cycle signal and that it exists in the journal). No cycle coverage was deleted. A new type, ReplacementAdmitted, is returned only by Cell::admit_replacement; the apps patch makes SimulatedGateway::place_resting require it, so a requote that skipped the gate no longer compiles. NOT done: moving hypothesis resolution into Platform::submit_order. Tried in qip-kernel and reverted: 243 qip-kernel tests in 33 targets fail, because they submit hand-built orders whose hypotheses name no DECIDE thesis, and qip-api's operator order path (apps/qip-api/src/main.rs, submit_order) would be refused for every order the operator names a hypothesis on. That is a ruling, not a patch: see decisions_proposed. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+   "work": "Move hypothesis resolution into submit_order, or the ruled alternative (qip-kernel, B25); apply the two apps patches at release.",
    "size": "M",
-   "waits_on": "ruling on the book-found cycle anchor",
-   "reclassified": "2026-12-19, wave 1204 lane B83 (1f72a0a)",
+   "waits_on": "A ruling on the submit_order door, then B25.",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (38e9a42)",
    "class_before_decision_33": "OWNER"
   },
   {
