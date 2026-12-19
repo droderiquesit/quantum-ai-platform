@@ -12,6 +12,8 @@
 //!   and to nothing else — no consume, no admin, no other stream;
 //! * the flag is a variable that defaults to false and that no environment sets.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
 use qip_events::event_fabric::catalogue::{Catalogue, KeyScope, Permission};
 
 const CATALOGUE: &str = "infrastructure/event-fabric/streams.local.json";
