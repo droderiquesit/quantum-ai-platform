@@ -166,6 +166,9 @@ module "event_fabric_broker" {
   # One port, named once: the broker listens on it and every node's fabric
   # URL is built from it (decision 33.331), so the two cannot drift.
   broker_port = local.fabric_broker_port
+  # The one count, read from the catalogue's P1 outcomes entry, that the
+  # ledger reads too (`local.fabric_partitions`).
+  partitions = local.fabric_partitions
   # The sha256 of each producer's token, by identity (decision 33.331). The
   # hash lines are written at release; absent, the broker admits no token.
   identities = try(var.event_fabric_broker.identities, {})
@@ -227,12 +230,15 @@ locals {
     for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.name
     if stream.qos_class == "p1_outcomes"
   ])
-  # Proposed ruling (R12-FABRIC-9182, decision 33.138 leaves the figure
-  # unstated): one partition. The broker and the ledger must agree, a ledger
-  # reading fewer than the broker writes never books the rest, and one is the
-  # count with no such mismatch to make. The broker's own
-  # QIP_EVENT_FABRIC_PARTITIONS is the fabric rows' to state.
-  ledger_fabric_partitions        = 1
+  # The partition count the broker and the ledger share (R12-FABRIC-9182,
+  # decisions 33.394/33.395): the catalogue's own entry for the P1 outcomes
+  # stream, so the two cannot be told different numbers. A ledger reading
+  # fewer partitions than the broker writes never books the rest.
+  fabric_partitions = one([
+    for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.partitions
+    if stream.qos_class == "p1_outcomes"
+  ])
+  ledger_fabric_partitions        = local.fabric_partitions
   ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
 }
 

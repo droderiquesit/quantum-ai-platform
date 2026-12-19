@@ -3844,7 +3844,14 @@ mod attested {
     #[test]
     fn an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues() -> Result<()> {
         use qip_kernel::confidence::OOD_FLOOR;
-        let (calm, calm_record) = attested_grant_after("ood-calm", |_| {})?;
+        // A measured, calm distribution (decision 33.385): a platform that
+        // holds no reading narrows at the floor and says so, which would be
+        // the contraction the shifted grant is compared against.
+        let (calm, calm_record) = attested_grant_after("ood-calm", |platform| {
+            platform
+                .confidence_signals_mut()
+                .observe_distribution(&qip_kernel::confidence::DistributionReading::measured_calm());
+        })?;
         let calm_detail = text(&calm_record, "detail");
         assert!(
             calm > Decimal::from_int(0) && !calm_detail.contains("recent returns"),
@@ -4133,6 +4140,53 @@ mod attested {
             text(&record, "detail").contains("obj-AAA")
                 && text(&record, "detail").contains("recent returns"),
             "the issued record does not name the shift the cycle measured: {record}"
+        );
+        Ok(())
+    }
+
+    /// Decision 33.385 (R12-RISK-4114): a grant never takes an unmeasured
+    /// distribution as calm. A platform that has run a cycle over no price
+    /// history, as qip-api's committed configuration does today (it names no
+    /// tape or connector for its own cycle), holds no distribution reading,
+    /// and the grant two attested signatures issue is the grant of a platform
+    /// that measured a calm book times `OOD_FLOOR`, and the record says the
+    /// shift is unmeasured. Without it the empty history read as calm and the
+    /// grant went out at the full figure on a book nobody had looked at.
+    ///
+    /// Mutation: delete the `!self.distribution_measured` contraction in
+    /// `ConfidenceSignals::decide_for_grant`; the two grants are equal.
+    #[test]
+    fn a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured()
+    -> Result<()> {
+        use qip_kernel::confidence::OOD_FLOOR;
+        let calm = noise(5, 300, 0.01);
+        let (measured, measured_record) = attested_grant_on(
+            "unmeasured-calm",
+            rig_after_a_cycle_over(&calm, true)?,
+            |_| {},
+        )?;
+        assert!(
+            !text(&measured_record, "detail").contains("unmeasured"),
+            "premise: a cycle over price history measured the distribution: {measured_record}"
+        );
+        // A cycle over no history at all.
+        let empty = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
+        run_cycle(&empty)?;
+        empty
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .central_mut()
+            .set_forecast_spread(None)?;
+        let (unmeasured, record) = attested_grant_on("unmeasured-empty", empty, |_| {})?;
+        assert_eq!(
+            unmeasured,
+            measured * OOD_FLOOR,
+            "a grant from an empty price history was issued at the calm figure: {record}"
+        );
+        assert!(
+            text(&record, "detail").contains("unmeasured"),
+            "the issued record does not say the shift is unmeasured: {record}"
         );
         Ok(())
     }

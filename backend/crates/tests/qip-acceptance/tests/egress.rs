@@ -2722,37 +2722,75 @@ fn foundation_egress_cidrs(text: &str) -> Option<Vec<String>> {
     variable_cidrs(text, "hierarchical_firewall_egress_allowed_cidrs")
 }
 
-/// The `cidr = "..."` values of the map `name` assigns in `text` (a tfvars
-/// file), by brace depth, and `None` when the variable is not assigned.
-fn variable_cidrs(text: &str, name: &str) -> Option<Vec<String>> {
+/// The brace body of the map `name` assigns in `text` (a tfvars file), comments
+/// stripped, and `None` when the variable is not assigned.
+fn variable_body(text: &str, name: &str) -> Option<String> {
     let text = without_comments(text);
     let from = text.find(name)?;
     let open = from + text[from..].find('{')?;
     let mut depth = 0usize;
-    let mut close = None;
     for (offset, byte) in text[open..].bytes().enumerate() {
         match byte {
             b'{' => depth += 1,
             b'}' => {
                 depth -= 1;
                 if depth == 0 {
-                    close = Some(open + offset);
-                    break;
+                    return Some(text[open..=open + offset].to_string());
                 }
             }
             _ => {}
         }
     }
-    let body = &text[open..=close?];
-    Some(
-        body.lines()
-            .filter_map(|line| {
-                let line = line.trim_start();
-                let rest = line.strip_prefix("cidr")?.trim_start().strip_prefix('=')?;
-                Some(rest.trim().trim_matches('"').to_string())
-            })
-            .collect(),
-    )
+    None
+}
+
+/// Every `cidr = "..."` in `body`, found by scanning for the token, not by
+/// reading line starts: `{ zone = "x", cidr = "203.0.113.0/24", port = 443 }`
+/// on one line, or two entries on one line, carry the same ranges as the
+/// block form, and a line-start reader dropped them (reader round 87). A
+/// `subnet_cidr` is not the token: what precedes `cidr` must not be part of
+/// an identifier.
+fn scanned_cidrs(body: &str) -> Vec<String> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(at) = body[from..].find("cidr") {
+        let start = from + at;
+        from = start + "cidr".len();
+        if body[..start].chars().next_back().is_some_and(ident)
+            || body[from..].chars().next().is_some_and(ident)
+        {
+            continue;
+        }
+        let Some(rest) = body[from..].trim_start().strip_prefix('=') else {
+            continue;
+        };
+        if rest.starts_with('=') {
+            continue;
+        }
+        let Some(value) = rest.trim_start().strip_prefix('"') else {
+            continue;
+        };
+        if let Some((cidr, _)) = value.split_once('"') {
+            found.push(cidr.to_string());
+        }
+    }
+    found
+}
+
+/// How many `cidr` tokens `body` holds, counted by splitting on everything
+/// that is not part of an identifier: a second method, so a premise comparing
+/// it with [`scanned_cidrs`] catches a form the scan does not read.
+fn cidr_token_count(body: &str) -> usize {
+    body.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|token| *token == "cidr")
+        .count()
+}
+
+/// The `cidr = "..."` values of the map `name` assigns in `text`, and `None`
+/// when the variable is not assigned.
+fn variable_cidrs(text: &str, name: &str) -> Option<Vec<String>> {
+    variable_body(text, name).map(|body| scanned_cidrs(&body))
 }
 
 /// The platform destinations in `platform` that the foundation floor does not
@@ -2874,9 +2912,18 @@ fn the_foundation_egress_floor_equals_the_platform_allowlist() {
     let mut platform = Vec::new();
     for environment in ["dev", "test", "stage", "prod"] {
         let path = format!("infrastructure/environments/{environment}/terraform.tfvars");
-        let Some(cidrs) = external_egress_cidrs(&read(&path)) else {
+        let text = read(&path);
+        let Some(cidrs) = external_egress_cidrs(&text) else {
             panic!("premise: {path} does not assign external_egress");
         };
+        // Premise: every `cidr` token in the map was read as a range, so a
+        // form the scan does not understand cannot be silently dropped.
+        let body = variable_body(&text, "external_egress").unwrap_or_default();
+        assert_eq!(
+            cidr_token_count(&body),
+            cidrs.len(),
+            "{path}: a `cidr` token in external_egress was not read as a range"
+        );
         platform.push((path, cidrs));
     }
     assert_eq!(
@@ -3089,5 +3136,44 @@ fn the_scout_vpc_and_each_of_its_controls_hang_on_one_default_off_flag() {
     assert!(
         root.contains("scout_network_id = module.network.scout_vpc_id"),
         "the root does not hand the scout network to trust-zones"
+    );
+}
+
+#[test]
+fn external_egress_one_line_entries_are_read_and_compared() {
+    let one_line = "external_egress = {\n  \"venue-feed\" = { zone = \"x\", cidr = \"203.0.113.16/28\", port = 443 }\n}\n";
+    let cidrs = external_egress_cidrs(one_line).unwrap_or_default();
+    assert_eq!(
+        cidrs,
+        vec!["203.0.113.16/28".to_string()],
+        "premise: the one-line entry was read as one range"
+    );
+    assert_eq!(
+        cidr_token_count(&variable_body(one_line, "external_egress").unwrap_or_default()),
+        1,
+        "premise: the token count agrees"
+    );
+    let platform = vec![("dev".to_string(), cidrs)];
+    let gaps = egress_range_gaps(&platform, &[], &["10.0.0.0/8".to_string()]);
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(
+        gaps[0].contains("does not record"),
+        "the unrecorded one-line range was not reported: {gaps:?}"
+    );
+}
+
+#[test]
+fn two_entries_on_one_line_and_a_subnet_cidr_are_read_by_token() {
+    let text = "external_egress = {\n  \"a\" = { cidr = \"203.0.113.0/28\" }, \"b\" = { zone = \"y\", cidr=\"198.51.100.0/28\" }\n  subnet_cidr = \"10.1.0.0/24\"\n}\n";
+    let cidrs = external_egress_cidrs(text).unwrap_or_default();
+    assert_eq!(
+        cidrs,
+        vec!["203.0.113.0/28".to_string(), "198.51.100.0/28".to_string()],
+        "two entries on one line, one without spaces around `=`, are two ranges and a subnet_cidr is none"
+    );
+    assert_eq!(
+        cidr_token_count(&variable_body(text, "external_egress").unwrap_or_default()),
+        cidrs.len(),
+        "the token count and the scan disagree on the two-entry line"
     );
 }

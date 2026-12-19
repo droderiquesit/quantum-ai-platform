@@ -1,0 +1,132 @@
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+index 6871051..7a26fc4 100644
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -303,6 +303,12 @@ fn run() -> Result<()> {
+         limits,
+         Box::new(qip_training::serve::InTreeProvider),
+     )?;
++    // R12-RISK-4116 (decision 33.361): the generated joint tail world raises
++    // the survival reserve and steers hedge selection here, as it does in
++    // every deployed root. Off, it was advisory only and the reserve was held
++    // at the library's worst: a world the platform computed and then ignored.
++    // It only ever withholds more capital.
++    platform.set_joint_tail_reserve_applied(true);
+ 
+     // The trust root, before anything is served: install the operator's
+     // envelope key when the deployment provides one, and refuse to run
+diff --git a/backend/crates/apps/qip-deepbrain/src/main.rs b/backend/crates/apps/qip-deepbrain/src/main.rs
+index 7bdeeb8..0970896 100644
+--- a/backend/crates/apps/qip-deepbrain/src/main.rs
++++ b/backend/crates/apps/qip-deepbrain/src/main.rs
+@@ -352,6 +352,12 @@ fn run() -> Result<()> {
+         brains.len(),
+         brains.scopes().len()
+     );
++    // R12-RISK-4116 (decision 33.361): the generated joint tail world raises
++    // the survival reserve and steers hedge selection here, as it does in
++    // every deployed root. Off, it was advisory only and the reserve was held
++    // at the library's worst: a world the platform computed and then ignored.
++    // It only ever withholds more capital.
++    platform.set_joint_tail_reserve_applied(true);
+     let survival_banner = apply_survival_policy(&mut platform)?;
+     println!("  survival:         {survival_banner}");
+     // Where a promoted model's artifact goes (ADR 0083 §5): the registry is
+diff --git a/backend/crates/apps/qip-fastbrain/src/main.rs b/backend/crates/apps/qip-fastbrain/src/main.rs
+index 8736812..7bc337d 100644
+--- a/backend/crates/apps/qip-fastbrain/src/main.rs
++++ b/backend/crates/apps/qip-fastbrain/src/main.rs
+@@ -245,6 +245,12 @@ fn run() -> Result<()> {
+     )?;
+     // The deep brain serves the strategic rows (ADR 0714 d3, R12-WORLD-9025).
+     qip_fastbrain::node::assemble_lattice(&mut platform);
++    // R12-RISK-4116 (decision 33.361): the generated joint tail world raises
++    // the survival reserve and steers hedge selection here, as it does in
++    // every deployed root. Off, it was advisory only and the reserve was held
++    // at the library's worst: a world the platform computed and then ignored.
++    // It only ever withholds more capital.
++    platform.set_joint_tail_reserve_applied(true);
+ 
+     // The byte ceiling on the in-memory log, before the first cycle (owner
+     // decision 3 of 2026-11-28, ADR 0748). On the committed `memory` store
+diff --git a/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs b/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs
+new file mode 100644
+index 0000000..f4e5d5d
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs
+@@ -0,0 +1,75 @@
++//! Does every deployed composition root apply the generated joint tail world?
++//!
++//! R12-RISK-4116 (decision 33.361): `Platform::set_joint_tail_reserve_applied`
++//! defaults to advisory, and until the roots called it the joint world was
++//! computed every cycle and withheld nothing. The setter is on the platform,
++//! not in its constructor, so a root that forgets it ships the advisory
++//! posture silently. This reads each deployed root's `main.rs` above its test
++//! module and refuses one that builds a platform without the call, and
++//! refuses a new root that builds one without being named here.
++
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_acceptance::{read, repository_root};
++
++/// The deployed binaries that build a platform and serve it.
++const DEPLOYED_ROOTS: [&str; 3] = [
++    "backend/crates/apps/qip-api/src/main.rs",
++    "backend/crates/apps/qip-fastbrain/src/main.rs",
++    "backend/crates/apps/qip-deepbrain/src/main.rs",
++];
++
++/// Local tools that assemble a throwaway platform and are not deployed:
++/// the CLI's storage and replay commands and its demo.
++const LOCAL_TOOLS: [&str; 1] = ["qip-cli"];
++
++fn above_the_tests(source: &str) -> &str {
++    source
++        .find("#[cfg(test)]")
++        .map_or(source, |end| &source[..end])
++}
++
++#[test]
++fn every_deployed_root_applies_the_joint_tail_reserve() {
++    for root in DEPLOYED_ROOTS {
++        let source = read(root);
++        let production = above_the_tests(&source);
++        assert!(
++            production.contains("platform.set_joint_tail_reserve_applied(true);"),
++            "{root} builds a platform and never applies the joint tail reserve"
++        );
++    }
++}
++
++#[test]
++fn no_other_app_builds_a_platform_without_being_named_here() {
++    let apps = repository_root().join("backend/crates/apps");
++    let mut seen = 0;
++    for entry in std::fs::read_dir(&apps).unwrap() {
++        let dir = entry.unwrap().path();
++        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
++        let main = dir.join("src/main.rs");
++        if !main.is_file() {
++            continue;
++        }
++        let relative = format!("backend/crates/apps/{name}/src/main.rs");
++        let source = std::fs::read_to_string(&main).unwrap();
++        let production = above_the_tests(&source);
++        let builds = production.contains("Platform::new(")
++            || production.contains("Platform::new_serving(")
++            || production.contains("assembly::assemble(")
++            || production.contains("platform_from(");
++        if builds {
++            seen += 1;
++            assert!(
++                DEPLOYED_ROOTS.contains(&relative.as_str()) || LOCAL_TOOLS.contains(&name.as_str()),
++                "{relative} builds a platform and is neither a named deployed root nor a named \
++                 local tool"
++            );
++        }
++    }
++    assert!(
++        seen >= 3,
++        "premise: the scan found the deployed roots ({seen})"
++    );
++}

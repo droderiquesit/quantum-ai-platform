@@ -77,8 +77,9 @@ const CELL: &str = "reflex:cell-local";
 
 /// Every key a stream declaration carries, in `RawStream`'s own terms.
 /// Fifteen policy fields, plus the stream's name and its admitted topics.
-const STREAM_KEYS: [&str; 17] = [
+const STREAM_KEYS: [&str; 18] = [
     "name",
+    "partitions",
     "qos_class",
     "partition_key",
     "ordering",

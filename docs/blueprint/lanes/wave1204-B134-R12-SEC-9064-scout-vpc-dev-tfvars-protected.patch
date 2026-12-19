@@ -1,0 +1,12 @@
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -843,3 +843,9 @@
+ # they turned main's ci red on ec1c81ce. The guard is the restrictive half
+ # and stays; turning the cadence on is a reviewed change that either sets it
+ # in the later environments too or narrows the guard with an argument.
++
++# The scout zone's own VPC (R12-SEC-9064, decision 33.391). dev is the one
++# environment applied. With this set, `ingestion-discovery` moves to
++# qip-dev-scout, which has no peering, VPN or route to any other network, and
++# gets its own Cloud Router; test, stage and prod keep the default of false.
++scout_vpc_enabled = true

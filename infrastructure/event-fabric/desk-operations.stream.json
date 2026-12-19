@@ -1,0 +1,30 @@
+{
+  "stream": {
+    "name": "desk-operations.local",
+    "partitions": 1,
+    "qos_class": "p2_market_journal",
+    "partition_key": "cell",
+    "ordering": "per_partition",
+    "retention": "event_anchored",
+    "replication_factor": 1,
+    "mirroring": "none",
+    "overload_policy": "throttle_with_gap",
+    "ack_profile": "leader_only",
+    "byte_quota_per_producer": 262144,
+    "message_quota_per_producer": 1024,
+    "lag_limit": 4096,
+    "entitlement_dataset": "qip-desk-operations",
+    "entitlement_usage": "research",
+    "seal_age_ms": 1000,
+    "peak_bytes_per_second": 262144,
+    "topics": []
+  },
+  "grants": [
+    {
+      "identity": "desk-operations",
+      "stream": "desk-operations.local",
+      "permission": "produce",
+      "key_scope": "own_key"
+    }
+  ]
+}
