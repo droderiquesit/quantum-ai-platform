@@ -701,6 +701,7 @@ docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch
 docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch
 docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch
 docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch
@@ -1829,6 +1830,21 @@ fails if one is missing here.
    private pool, before the rebuild, push, scan, signature and attestation, and
    the `build_pool_runner_refusal` suite. Apply it with step 8.3's flip, so
    the refusal and the flag that makes it bite arrive together.
+10. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch`
+    (workflow sequence, right after the 9098 patch): `agent-sandbox.yml` takes
+    its manifest only as `scripts/lanes/<name>.json`, the one directory the
+    locked-cargo scan reads, and the example in its input says so.
+11. A person-run post-deploy step for R12-CICD-9112, after the first dev
+    promotion (no lane runs it): write the built digests, read the Stages and
+    compare, with
+    `scripts/post-deploy/built-digests.sh <dev project id> <commit> > built.txt`,
+    `kubectl get stages.kargo.akuity.io -n qip -o json > stages.json` and
+    `scripts/post-deploy/promoted-digest-equals-built.sh stages.json built.txt`.
+    The first lists one `<image> <digest>` line per image the Kargo warehouse
+    subscribes to; the second exits 1 on any Stage whose current freight holds
+    another digest, or an image nobody built. Its input shape is the Kargo
+    CRD's (`.status.freightHistory[0].items[].images[]`), read from the
+    committed install manifest and not from a real cluster.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
