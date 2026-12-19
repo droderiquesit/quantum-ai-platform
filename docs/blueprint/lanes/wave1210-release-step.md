@@ -1840,3 +1840,24 @@ that observes records into the platform is added to qip-api's sources, and it
 names this row. Until a price input exists a deployed grant is also narrowed
 to the floor and says the shift is unmeasured (decision 33.441), which is
 separate from this row's per-instrument arm.
+
+## wave1204-B25 round 5: R12-RISK-4115 cycle-driven grading, R12-CAPITAL-9047 funding stage test
+
+R12-RISK-4115: the regime a claim is graded in is now read by a cycle, not
+stated. Two cycles (the first approves a thesis and opens its claim, the second
+at the claim's horizon has LEARN grade it) leave the confidence governor's
+graded set at the regime `market_regime` read off the tape, and an attested
+grant for a thesis in any other regime is narrowed by the regime-mismatch
+factor. The thesis's own regime is still stated at the construction, because
+the second cycle's panel does not approve a second thesis; the claim is
+DEPLOY-READY on the same release acts as R12-RISK-4112 (the funding-route,
+spent-nonce-journal and operator-presence-wiring patches in order, then the
+decision 33.288 key enrolment), since the grant arm is dormant until operator
+presence exists.
+
+R12-CAPITAL-9047: the funding figure now has a stage test. A weekday cycle
+before the cut-off plans a move; with no floor the plane is told zero unfunded,
+with a floor equal to the plan's liquidity the treasury refuses the move and
+the plane is told that move's amount. The release acts for the floor are
+unchanged and are not written here: the root variable and the tfvars line that
+carry `QIP_TREASURY_RESERVE_FLOOR` are a person's.

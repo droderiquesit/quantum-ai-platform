@@ -383,17 +383,22 @@
       },
       {
         "id": "R12-RISK-4115",
-        "claim": "STILL-PARTIAL",
-        "reason": "New a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch pins tapes and asserts which thesis takes RegimeMismatch; market_regime fixed to Trending fails it and fixed to MeanReverting fails it, each restored byte-for-byte (cmp). Graded regimes are stated through observe_calibration, not produced by run_cycle, so the cycle-driven half is not built.",
-        "remaining": "a run_cycle-driven fixture whose LEARN stage grades claims in a regime",
-        "waits_on": "nothing external"
+        "claim": "DEPLOY-READY",
+        "reason": "a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant: two cycles through the vertical-slice records grade a claim in the quiet regime (graded set read off the tape by market_regime), an attested grant for a thesis in Trending is narrowed by REGIME_MISMATCH and one in Quiet is not. Mutations: market_regime fixed Trending and fixed MeanReverting each fail the graded-set assertion; the RegimeMismatch arm dropped from decide_for_grant fails the narrowing assertion; all restored. The thesis's own regime is stated at the construction (the second cycle approves no thesis). Release acts as 4112.",
+        "release_step_acts": [
+          "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+          "decision 33.288 operator key enrolment"
+        ]
       },
       {
         "id": "R12-CAPITAL-9047",
-        "claim": "STILL-PARTIAL",
-        "reason": "Funding figure stage test not built: the stock funding-lane fixture plans no move, so the treasury refuses nothing and unfunded_requirement stays zero; a fixture with a real refused move is needed. The root variable and tfvars carrying the floor are a release act and are not written.",
-        "remaining": "stage test with a refused pre-positioning move; release act: root variable plus tfvars for QIP_TREASURY_RESERVE_FLOOR",
-        "waits_on": "forecast fixture; release step"
+        "claim": "DEPLOY-READY",
+        "reason": "the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane: a weekday cycle plans a move; no floor -> the plane is told Some(0), a floor equal to the plan's liquidity -> told exactly the refused move's amount. Mutations: drop the unfunded_requirement write, drop the set_funding_requirement hand-over, and count sourced instead of refused each fail it; restored.",
+        "release_step_acts": [
+          "root Terraform variable and per-environment tfvars carrying QIP_TREASURY_RESERVE_FLOOR (a person's act), after patch 5 declare-treasury"
+        ]
       },
       {
         "id": "R12-RISK-4096",
@@ -445,6 +450,11 @@
           "check-dependencies 42 permitted; check-secrets nothing found"
         ]
       }
-    }
+    },
+    "gates_after_4115_9047": [
+      "fmt FMT=0",
+      "clippy -D warnings CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-api --no-fail-fast EXIT=0"
+    ]
   }
 }
