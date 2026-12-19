@@ -442,3 +442,102 @@ fn the_watch_fails_when_the_cells_deltas_do_not_reach_the_centre() {
         text(&output.stderr)
     );
 }
+
+/// One scrape with the uplink moving and chosen downlink series: verified
+/// and refused policy-frame counts for `verified_cell`, and a verified grant
+/// count for it.
+fn downlink_series(
+    deltas: u64,
+    verified_cell: &str,
+    verified_frames: u64,
+    refused_frames: u64,
+    verified_grants: u64,
+) -> String {
+    format!(
+        "qip_edge_mesh_deltas_total{{cell=\"newyork-1\",outcome=\"delivered\"}} {deltas}\n\
+         qip_edge_mesh_policy_frames_total{{cell=\"{verified_cell}\",outcome=\"verified\"}} {verified_frames}\n\
+         qip_edge_mesh_policy_frames_total{{cell=\"{verified_cell}\",outcome=\"refused\"}} {refused_frames}\n\
+         qip_edge_mesh_grants_total{{cell=\"{verified_cell}\",outcome=\"verified\"}} {verified_grants}\n\
+         qip_edge_mesh_circuit{{cell=\"newyork-1\",state=\"closed\"}} 1\n"
+    )
+}
+
+fn watch_for_cell(dir: &Dir) -> Output {
+    run(
+        PROOF,
+        &["watch"],
+        &dir.0,
+        &[
+            ("CYCLE_SECONDS", "1"),
+            ("METRICS_URL", "http://127.0.0.1:9/metrics"),
+            ("CELL", "newyork-1"),
+        ],
+    )
+}
+
+#[test]
+fn the_watch_passes_the_downlink_when_the_cell_verified_a_policy_frame_or_a_grant() {
+    // Decision 33.410: where a publisher runs, a policy frame or a grant the
+    // cell verified in the window is the downlink PASS.
+    for (before, after, what) in [
+        (
+            downlink_series(10, "newyork-1", 4, 0, 0),
+            downlink_series(12, "newyork-1", 5, 0, 0),
+            "a verified policy frame",
+        ),
+        (
+            downlink_series(10, "newyork-1", 0, 0, 2),
+            downlink_series(12, "newyork-1", 0, 0, 3),
+            "a verified grant",
+        ),
+    ] {
+        let dir = Dir::new();
+        stub_metrics(&dir, &before, &after);
+        let output = watch_for_cell(&dir);
+        let stdout = text(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{what}: {stdout}{}",
+            text(&output.stderr)
+        );
+        assert!(stdout.contains("PASS: downlink:"), "{what}: {stdout}");
+        assert!(!stdout.contains("SKIPPED: downlink:"), "{what}: {stdout}");
+    }
+}
+
+#[test]
+fn the_watch_does_not_pass_the_downlink_on_a_refused_frame_or_another_cells_frame() {
+    // A frame with a bad signature, or one that names another cell, is
+    // refused by the cell: the refused counter moves and the verified one
+    // does not. It must not read as the downlink working.
+    let dir = Dir::new();
+    stub_metrics(
+        &dir,
+        &downlink_series(10, "newyork-1", 4, 1, 0),
+        &downlink_series(12, "newyork-1", 4, 3, 0),
+    );
+    let output = watch_for_cell(&dir);
+    let stdout = text(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    assert!(
+        !stdout.contains("PASS: downlink:"),
+        "refused frames passed: {stdout}"
+    );
+    assert!(stdout.contains("SKIPPED: downlink:"), "{stdout}");
+
+    // A frame verified under another cell's label is not this cell's.
+    let dir = Dir::new();
+    stub_metrics(
+        &dir,
+        &downlink_series(10, "other-1", 4, 0, 0),
+        &downlink_series(12, "other-1", 5, 0, 1),
+    );
+    let output = watch_for_cell(&dir);
+    let stdout = text(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    assert!(
+        !stdout.contains("PASS: downlink:"),
+        "another cell's frame passed: {stdout}"
+    );
+    assert!(stdout.contains("SKIPPED: downlink:"), "{stdout}");
+}
