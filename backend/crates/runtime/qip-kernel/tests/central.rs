@@ -11754,3 +11754,117 @@ fn every_grant_the_platform_issues_states_the_authority_block_of_its_universe() 
     assert!(Platform::authority_bounds_for(&Universe::new())?.is_none());
     Ok(())
 }
+
+// --- R12-CAPITAL-1098: a grant names its source from a read treasury balance --
+
+/// A platform with the centre's strategy registered at pilot and its cell
+/// heard, ready for the two signatures a grant takes.
+fn platform_ready_for_a_grant(id: &StrategyId) -> Result<Platform> {
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+    register(platform.central_mut(), id, CELL)?;
+    walk_to(platform.central_mut(), id, GateStage::Pilot)?;
+    platform.ingest_cell_report(
+        CellReport::new(CELL, start()).with_region("europe-west2"),
+        start(),
+    )?;
+    Ok(platform)
+}
+
+/// Both signatures; the first never funds, so the result is the second's.
+fn sign_the_grant(
+    platform: &mut Platform,
+    id: &StrategyId,
+) -> Result<qip_kernel::platform::CapitalGrantEntry> {
+    let second_at = start().saturating_add(Duration::from_mins(2));
+    platform.issue_capital(
+        id,
+        &operator("alice.chen", start()),
+        start(),
+        "the pilot gate passed and the allocator sized it inside the budget",
+        start(),
+    )?;
+    platform.issue_capital(
+        id,
+        &operator("bram.oduya", second_at),
+        second_at,
+        "reviewed the allocation and the pilot evidence independently",
+        second_at,
+    )
+}
+
+/// R12-CAPITAL-1098, decision 33.33. Once funded grants are required, a grant
+/// with no central-treasury balance read from the ledger is refused as unfunded
+/// financing and queues no funding for the ledger; the unread ledger counts as
+/// zero. A grant is spoken for by one balance reading: the first draws it down
+/// and a second that no longer fits is refused.
+///
+/// Mutation: make `name_grant_source` return `Ok(())` when `central_treasury_reading`
+/// is `None` — the first assertion's `expect_err` fails; delete the
+/// `central_treasury_reading = Some(..remaining..)` write — the balance
+/// assertion fails.
+#[test]
+fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_balance_down()
+-> Result<()> {
+    let id = strategy();
+    let mut platform = platform_ready_for_a_grant(&id)?;
+    platform.require_funded_grants();
+    let before = platform.pending_desk_operations().len();
+    let refused = sign_the_grant(&mut platform, &id)
+        .expect_err("a grant was issued with no central treasury balance read");
+    assert!(
+        refused.message().contains("NOT READ") && refused.message().contains("unfunded"),
+        "{}",
+        refused.message()
+    );
+    assert_eq!(
+        platform.pending_desk_operations().len(),
+        before,
+        "a refused grant queued a funding for the ledger"
+    );
+
+    // A balance too small for the envelope is refused by the treasury.
+    let mut small = platform_ready_for_a_grant(&id)?;
+    small.require_funded_grants();
+    small.observe_central_treasury_balance(Decimal::from_int(1), start(), None)?;
+    let short = sign_the_grant(&mut small, &id).expect_err("a grant larger than the balance");
+    assert!(short.message().contains("unfunded"), "{}", short.message());
+    assert_eq!(small.pending_desk_operations().len(), before);
+
+    // A balance that covers it funds it and is drawn down by exactly it.
+    let mut funded = platform_ready_for_a_grant(&id)?;
+    funded.require_funded_grants();
+    let held = Decimal::from_int(1_000_000_000_000);
+    funded.observe_central_treasury_balance(held, start(), None)?;
+    let issued = sign_the_grant(&mut funded, &id)?;
+    assert_eq!(issued.outcome, "issued", "{issued:?}");
+    let envelope = funded
+        .central()
+        .envelope(CELL, &id)
+        .cloned()
+        .ok_or_else(|| qip_core::Error::not_found("the envelope the pair issued"))?;
+    assert_eq!(funded.pending_desk_operations().len(), before + 1);
+    assert_eq!(
+        funded
+            .central_treasury_balance()
+            .map(|reading| reading.available),
+        Some(held - envelope.gross_limit()),
+        "the grant did not draw the balance down by its amount"
+    );
+    Ok(())
+}
+
+/// A grant on a platform that never armed funded grants is unchanged: the
+/// existing path funds it with no balance read, so arming is the only change.
+#[test]
+fn a_grant_on_a_platform_that_never_required_funded_grants_is_funded_as_before() -> Result<()> {
+    let id = strategy();
+    let mut platform = platform_ready_for_a_grant(&id)?;
+    let before = platform.pending_desk_operations().len();
+    let issued = sign_the_grant(&mut platform, &id)?;
+    assert_eq!(issued.outcome, "issued", "{issued:?}");
+    assert_eq!(platform.pending_desk_operations().len(), before + 1);
+    assert!(platform.central_treasury_balance().is_none());
+    Ok(())
+}

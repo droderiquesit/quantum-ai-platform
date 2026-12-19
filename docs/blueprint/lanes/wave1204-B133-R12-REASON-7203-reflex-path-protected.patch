@@ -1,0 +1,56 @@
+diff --git a/.github/workflows/model-pack-publish.yml b/.github/workflows/model-pack-publish.yml
+index 61e926f..fbdbe0d 100644
+--- a/.github/workflows/model-pack-publish.yml
++++ b/.github/workflows/model-pack-publish.yml
+@@ -108,6 +108,7 @@ jobs:
+           TARGET_ENVIRONMENT: ${{ inputs.environment }}
+           PACK: ${{ inputs.pack }}
+           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++          KIND: ${{ inputs.kind }}
+         run: |
+           set -euo pipefail
+           if [ "$TARGET_ENVIRONMENT" = "prod" ]; then
+@@ -119,8 +120,13 @@ jobs:
+             echo "dispatched on ${GITHUB_REF}; a pack is published from the reviewed default branch only" >&2
+             exit 1
+           fi
+-          if ! printf '%s' "$PACK" | grep -Eqx 'data/model-packs/[a-z0-9-]+\.json'; then
+-            echo "pack must be data/model-packs/<name>.json" >&2
++          if [ "$KIND" = "reflex-package" ]; then
++            reviewed='data/reflex-packages/[a-z0-9-]+\.json'
++          else
++            reviewed='data/model-packs/[a-z0-9-]+\.json'
++          fi
++          if ! printf '%s' "$PACK" | grep -Eqx "$reviewed"; then
++            echo "a ${KIND} is published from its reviewed path: ${reviewed}" >&2
+             exit 1
+           fi
+ 
+diff --git a/scripts/agent-guard-pins/model-pack-publish.yml.txt b/scripts/agent-guard-pins/model-pack-publish.yml.txt
+index 04a0024..ffddf91 100644
+--- a/scripts/agent-guard-pins/model-pack-publish.yml.txt
++++ b/scripts/agent-guard-pins/model-pack-publish.yml.txt
+@@ -15,6 +15,7 @@
+           TARGET_ENVIRONMENT: ${{ inputs.environment }}
+           PACK: ${{ inputs.pack }}
+           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++          KIND: ${{ inputs.kind }}
+         run: |
+           set -euo pipefail
+           if [ "$TARGET_ENVIRONMENT" = "prod" ]; then
+@@ -26,8 +27,13 @@
+             echo "dispatched on ${GITHUB_REF}; a pack is published from the reviewed default branch only" >&2
+             exit 1
+           fi
+-          if ! printf '%s' "$PACK" | grep -Eqx 'data/model-packs/[a-z0-9-]+\.json'; then
+-            echo "pack must be data/model-packs/<name>.json" >&2
++          if [ "$KIND" = "reflex-package" ]; then
++            reviewed='data/reflex-packages/[a-z0-9-]+\.json'
++          else
++            reviewed='data/model-packs/[a-z0-9-]+\.json'
++          fi
++          if ! printf '%s' "$PACK" | grep -Eqx "$reviewed"; then
++            echo "a ${KIND} is published from its reviewed path: ${reviewed}" >&2
+             exit 1
+           fi
+ 

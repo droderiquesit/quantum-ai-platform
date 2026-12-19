@@ -278,5 +278,155 @@
     "A first commit (71f7dce) pushed a corrupted infrastructure/terraform/fabric.tf (a slice duplicated part of the file); the service-account pin in qip-acceptance caught it and b876d05 re-cut it from base. Read the later commit.",
     "A stale qip-acceptance lib artefact built in a deleted scratch worktree made ledger_start read a missing path until the lib was touched; not a repository defect.",
     "The patches' order in docs/blueprint/lanes/wave1210-release-step.md (section 'Lane B135'): files touched by the image-ledger patch: .github/workflows/image-ledger.yml, scripts/agent-guard-pins/image-ledger.yml.txt, scripts/agent-guard-pins/image-ledger.yml.env.txt, scripts/agent-policy.json (one line). It does not touch image.yml or deploy.yml, so B131's patches to those do not collide; scripts/agent-policy.json is the shared line."
-  ]
+  ],
+  "round_2026_12_19": {
+    "head_before_record": "bf69f2673a39be802197e84add26168375ecf7f8",
+    "rows": [
+      {
+        "id": "R12-LEDGER-5014",
+        "claim": "DEPLOY-READY",
+        "reason": "Both producers the reader found missing are written as patches and run end to end: `qip-ledgerd export-lineage-events --ledger-dir --out` (LedgerStore::fill_events, on a copy of the archive) and `qip-edge-node journal-export --spool --out` (the spool's journal records through the writer's reader, on a copy; two different entries for one sequence refused). The new vertical_slice_cell_ledger test drives a real cell through the spool and the store, both exports and `qip ledger-lineage`'s run() with no hand-built JSON, asserting the export equals what the ledger booked. `--forward` on a sequence that is not a chain's signal exits 1, tested.",
+        "code": [
+          "wave1204-B135-R12-LEDGER-5014-ledger-export.patch: qip-ledgerd/src/{lineage_export.rs,lib.rs,main.rs}",
+          "wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch: qip-edge-node/src/{journal_export.rs,lib.rs,main.rs} and the acceptance test"
+        ],
+        "caller": "qip-ledgerd main.rs 'export-lineage-events' and qip-edge-node main.rs 'journal-export' arms -> `qip ledger-lineage` (round 1)",
+        "tests": [
+          "vertical_slice_cell_ledger.rs::the_lineage_walk_runs_over_what_the_two_exports_produce_from_a_real_cell"
+        ],
+        "mutations": [
+          "events export: order_id blanked -> test failed (the ledger's wire type refuses a blank order_id when the file is read back); restored, passed",
+          "journal export: ChainOpened dropped -> test failed ('journal sequence N is in the cell but not in its export'); restored, passed",
+          "ledger_lineage.rs: --forward exit arm `let code = OK` -> failed (expected 1, got 0 for a non-signal sequence); restored, passed"
+        ],
+        "commands": [
+          "scratch worktree, B27 + cli-lineage + ledger-export + journal-export-walk: git apply --check and git apply each exit 0 in that order",
+          "scratch worktree (lineage, ledger-export with its lib.rs line after `cycles`, journal): cargo test -p qip-ledgerd -p qip-edge-node -p qip-cli --no-fail-fast: 96 binaries, 632 passed, 0 failed; vertical_slice_cell_ledger: 10 passed; clippy on the four crates -D warnings clean; cargo fmt --check clean"
+        ],
+        "remaining": "Release acts only. One defect in another lane's patch: B27's export-job patch declares `pub mod export;` and carries no export.rs, so qip-ledgerd does not compile with it applied; my ledger-export patch is cut to apply after it (its lib.rs line follows `pub mod export;`), and without B27 the same line goes after `pub mod cycles;` (rustfmt orders modules).",
+        "waits_on": "",
+        "release_step_acts": [
+          "apply in order: wave1204-B27-R12-LEDGER-8141-export-job.patch (once B27 supplies export.rs), wave1204-B135-R12-LEDGER-5014-cli-lineage.patch, ...-ledger-export.patch, ...-journal-export-walk.patch"
+        ],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "The ledger export reads the local archive directory only; a ledger on Spanner has no directory and is read through its read API (not built here)."
+        ]
+      },
+      {
+        "id": "R12-LEDGER-5018",
+        "claim": "STILL-PARTIAL",
+        "reason": "Decision 33.399 read as: the desk-operations shipper's own stream `desk-operations.local` and one produce grant for identity `desk-operations`, off by default. Built: infrastructure/event-fabric/desk-operations.stream.json (stream and grant), a protected patch adding the variable `desk_operations_stream` (default false) and the fabric.tf merge, and qip-acceptance desk_operations_stream (3 tests, 3 mutations): the committed catalogue holds neither stream nor grant, the merged catalogue parses and the identity can produce only to its own stream (no consume, no admin, no other stream), and no environment sets the flag.",
+        "code": [
+          "infrastructure/event-fabric/desk-operations.stream.json",
+          "wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch (variables.tf, fabric.tf)"
+        ],
+        "caller": "infrastructure/terraform/fabric.tf's catalogue local, once the patch is applied and the flag set",
+        "tests": [
+          "backend/crates/tests/qip-acceptance/tests/desk_operations_stream.rs (3 tests)"
+        ],
+        "mutations": [
+          "fragment given a second grant (consume on reflex-outcomes.local) -> 'holds more than the one grant' failed; restored, passed",
+          "patch default false -> true -> 'the flag does not default to false' failed; restored, passed",
+          "stream added to the committed catalogue -> 'the stream is in the committed catalogue' failed; restored, passed"
+        ],
+        "commands": [
+          "git apply --check of the patch on this branch's head: exit 0",
+          "desk_operations_stream: 3 passed, 0 failed",
+          "Terraform NOT RUN (no binary here)"
+        ],
+        "remaining": "The stream carries no topics: every topic belongs to one stream in qip-events' bindings, and `ledger.operation_recorded` is bound to reflex-outcomes.local, so moving the shipper's records needs a bindings change and an ADR. qip-desk-ship's producer is also hard-wired to refuse any stream but reflex-outcomes.local. Neither is changed here (the grant exists, the shipper cannot yet use it). The shipper's token and endpoint, and the flag, are release acts.",
+        "waits_on": "an ADR moving the shipper's topic to its own stream; owner setting the flag",
+        "release_step_acts": [
+          "apply wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
+          "set desk_operations_stream only when the owner decides"
+        ],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "The desk-operations stream is class p2_market_journal, not P1, because fabric.tf reads exactly one P1 stream (`one()`), and a second would break the count shared by broker and ledger.",
+          "Grant identity `desk-operations`, key scope own_key, permission produce; none else."
+        ]
+      },
+      {
+        "id": "R12-FABRIC-9182",
+        "claim": "STILL-PARTIAL",
+        "reason": "Broker and ledger now read one partition count from one source. The broker template writes QIP_EVENT_FABRIC_PARTITIONS (qip-fabricd requires it and the template wrote none); the catalogue declares `partitions` on every stream (Catalogue::parse now reads it, refuses 0 and >1024); fabric.tf reads the P1 entry once into local.fabric_partitions and hands it to both. The constant `ledger_fabric_partitions = 1` is gone. qip-acceptance fabric_partitions (2 tests, 4 mutations) and qip-events a_stated_partition_count... (2 mutations) hold it.",
+        "code": [
+          "infrastructure/event-fabric/streams.local.json (partitions on 4 streams)",
+          "backend/crates/libs/qip-events/src/event_fabric/catalogue.rs (StreamDeclaration.partitions)",
+          "infrastructure/terraform/{fabric.tf,modules/event-fabric-broker/{variables.tf,main.tf,startup.sh.tftpl,tests/*}}"
+        ],
+        "caller": "the broker's startup script (a deployed broker) and fabric.tf's two module calls",
+        "tests": [
+          "qip-acceptance fabric_partitions.rs (2)",
+          "qip-events tests/event_fabric_policy.rs::a_stated_partition_count_is_read_and_an_impossible_one_is_refused",
+          "event_fabric_catalogue.rs STREAM_KEYS now lists partitions",
+          "modules/event-fabric-broker/tests/machine.tftest.hcl (+2 runs, NOT RUN)"
+        ],
+        "mutations": [
+          "fabric.tf ledger local back to a literal 1 -> failed; restored",
+          "broker template line deleted -> failed; restored",
+          "`partitions` removed from the P1 stream -> failed; restored",
+          "a second stream declaring 4 -> failed; restored",
+          "catalogue range check removed -> failed; restored",
+          "partitions not carried onto the declaration -> failed; restored"
+        ],
+        "commands": [
+          "qip-events + qip-streaming: 34 binaries, 282 passed, 0 failed",
+          "event_fabric_catalogue: 16 passed (after the catalogue change)",
+          "Terraform NOT RUN"
+        ],
+        "remaining": "fabricd still takes one global count, so every stream must state the same one (the suite holds that); per-stream rendering by the broker (decision 33.138's full form) needs a qip-fabricd change under 33.333 and is not built. Terraform harnesses written, not run.",
+        "waits_on": "orchestrator's Terraform run; a qip-fabricd patch for per-stream counts",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "Until fabricd renders per-stream counts, the broker's global QIP_EVENT_FABRIC_PARTITIONS is the P1 stream's declared count and every stream declares the same."
+        ]
+      }
+    ],
+    "gates": [
+      {
+        "run": "cd backend && cargo fmt --all --check",
+        "result": "exit 0, no output"
+      },
+      {
+        "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+        "result": "Finished `dev` profile, no warnings (after the desk_operations_stream suite's allow header)"
+      },
+      {
+        "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
+        "result": "250 test binaries, 1722 passed, 0 failed (this includes desk_operations_stream, fabric_partitions, ledger_start; the three failures that reproduced at base last round no longer occur on this head)"
+      },
+      {
+        "run": "cargo test -p qip-events -p qip-streaming --no-fail-fast",
+        "result": "34 binaries, 282 passed, 0 failed"
+      },
+      {
+        "run": "scratch worktree with the four 5014 patches: cargo test -p qip-ledgerd -p qip-edge-node -p qip-cli --no-fail-fast; vertical_slice_cell_ledger",
+        "result": "96 binaries, 632 passed, 0 failed; vertical_slice_cell_ledger 10 passed (B27's patch cannot be compiled with: it ships no export.rs)"
+      },
+      {
+        "run": "./scripts/check-dependencies.sh",
+        "result": "dependency policy: 42 third-party package(s), all permitted"
+      },
+      {
+        "run": "./scripts/check-secrets.sh",
+        "result": "secret scan: nothing found"
+      },
+      {
+        "run": "terraform fmt -check -recursive / terraform test / validate",
+        "result": "NOT RUN: there is no terraform binary in this environment (not in /usr/bin or on PATH); the orchestrator runs them."
+      },
+      {
+        "run": "git merge origin/claude/wave1204-integration-1796940926 (twice: at the start and again before reporting)",
+        "result": "first: merge commit c8ee65a; second: 'Already up to date.' The orchestrator's d502827d9 and f2b467e9b were not on the branch at either fetch, so ledger_start.rs has no metrics_port and fabric.tf still reads local.qip_events_config; merge again when they land."
+      }
+    ],
+    "notes": [
+      "Disk filled once during the full acceptance run; only my own .cargo-target was deleted, then rebuilt with CARGO_PROFILE_DEV_DEBUG=0.",
+      "Decisions 33.394, 33.395 and 33.399 are not in this branch's owner-decisions file; they were applied as the orchestrator's message described them.",
+      "Paper trading: the three layers are untouched. No protected path was edited; protected changes are patch files. No dependency added, no ADR number allocated."
+    ]
+  }
 }

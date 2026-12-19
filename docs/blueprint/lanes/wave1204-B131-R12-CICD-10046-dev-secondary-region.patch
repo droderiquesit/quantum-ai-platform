@@ -1,0 +1,91 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index 305550f..4606b7a 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -16816,7 +16816,7 @@ fn the_catalogue_names_the_warehouse_dataset_bucket_and_location_as_the_data_mod
+ }
+ 
+ /// R12-RES-9177: the secondary image repository is wired from the root and
+-/// off in every committed environment.
++/// named in dev only.
+ ///
+ /// `modules/registry/secondary.tf` declares the replica; it reaches an
+ /// environment only through the root's `secondary_region`, and deploy.yml
+@@ -16824,16 +16824,18 @@ fn the_catalogue_names_the_warehouse_dataset_bucket_and_location_as_the_data_mod
+ /// name one. Two failures read alike and are both refused here. A root that
+ /// declares the variable and stops passing it to `module.registry` plans no
+ /// replica anywhere while every tfvars still looks configured; and a tfvars
+-/// that drops the line, or names a region, turns on billed storage that
+-/// owner decision 5 of 2026-10-25 holds off until a region is named with the
+-/// deploy. Every environment states `null` explicitly so turning it on is a
+-/// one-line diff a reviewer sees, not a default somebody forgot.
++/// that drops the line, or names a region, turns on billed storage. Decision
++/// 33.42 of 2026-12-10 turned it on in dev alone, in `us-central1`, with a
++/// USD 10 per month ceiling that dev's tfvars states beside the line; every
++/// other environment states `null` explicitly so turning it on is a one-line
++/// diff a reviewer sees, not a default somebody forgot.
+ ///
+ /// Mutation: remove `secondary_region = var.secondary_region` from the
+-/// registry block, or set one tfvars to `"us-west1"`. Each fails here.
++/// registry block, set test's tfvars to `"us-west1"`, set dev's to another
++/// region or to `null`, or delete the ceiling from dev's comment. Each fails
++/// here.
+ #[test]
+-fn every_environment_states_no_secondary_registry_and_the_root_passes_the_setting_to_the_registry()
+-{
++fn only_dev_names_a_secondary_registry_region_and_the_root_passes_the_setting_to_the_registry() {
+     let block = root_module_block("registry");
+     assert!(
+         block
+@@ -16883,13 +16885,27 @@ fn every_environment_states_no_secondary_registry_and_the_root_passes_the_settin
+             })
+             .map(collapsed)
+             .collect();
++        let is_dev = path.components().any(|part| part.as_os_str() == "dev");
++        let expected = if is_dev {
++            "secondary_region = \"us-central1\""
++        } else {
++            "secondary_region = null"
++        };
+         assert_eq!(
+             settings,
+-            vec!["secondary_region = null".to_string()],
+-            "{} must state `secondary_region = null` exactly once: a replica bills, and \
+-             owner decision 5 of 2026-10-25 holds it until a region is named with the deploy",
++            vec![expected.to_string()],
++            "{} must state `{expected}` exactly once: a replica bills, and decision 33.42 \
++             names us-central1 for dev alone",
+             path.display()
+         );
++        if is_dev {
++            assert!(
++                text.contains("USD 10 per month"),
++                "{} names a replica region without stating the USD 10 per month ceiling that \
++                 decision 33.47 requires beside it",
++                path.display()
++            );
++        }
+     }
+ }
+ 
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de95..8655d92 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -73,9 +73,13 @@ autonomy_ceiling = "paper_trading"
+ owner = "platform"
+ 
+ # A copy of each signed release digest in a second region (R12-RES-9177):
+-# storage, not a second execution region, and billed, so owner decision 5
+-# of 2026-10-25 holds it off. Named with the deploy; deploy.yml reads it.
+-secondary_region = null
++# storage, not a second execution region, and billed. Owner decision 5 of
++# 2026-10-25 held it off until a region was named with the deploy; decision
++# 33.42 of 2026-12-10 names us-central1, funded as the replica only, with a
++# ceiling of USD 10 per month stated in the accepted ADR on the secondary
++# registry (33.47). deploy.yml reads this line and copies each signed digest
++# there; test, stage and prod stay null.
++secondary_region = "us-central1"
+ 
+ venue_adapter_type = "simulated"
+ 

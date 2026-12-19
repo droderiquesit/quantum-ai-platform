@@ -225,9 +225,9 @@ locals {
   # reports not-ready, which is the restrictive outcome and not a guessed
   # address. The plan is not refused because the harnesses plan a ledger
   # beside no broker on purpose; declaring the broker is a release-step act.
-  ledger_fabric_url    = var.event_fabric_broker == null ? "https://event-fabric-broker-not-declared.invalid:${local.fabric_broker_port}" : "https://${var.event_fabric_broker.internal_address}:${local.fabric_broker_port}"
+  ledger_fabric_url = var.event_fabric_broker == null ? "https://event-fabric-broker-not-declared.invalid:${local.fabric_broker_port}" : "https://${var.event_fabric_broker.internal_address}:${local.fabric_broker_port}"
   ledger_fabric_stream = one([
-    for stream in jsondecode(local.qip_events_config).streams : stream.name
+    for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.name
     if stream.qos_class == "p1_outcomes"
   ])
   # The partition count the broker and the ledger share (R12-FABRIC-9182,

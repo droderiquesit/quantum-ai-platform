@@ -268,6 +268,113 @@ resource "google_compute_firewall_policy_rule" "deny_internet_ingress_ipv6" {
   }
 }
 
+# --- Egress segmentation (R12-SEC-9131, Cloud NGFW) -------------------------------
+#
+# The ingress rules above close the door; this closes the other one. A
+# project's own egress rules (`modules/trust-zones`: deny-all, then Google's
+# APIs, GitHub, and whatever `external_egress` names) are as strong as whoever
+# holds `compute.securityAdmin` in it, so the folder repeats the same
+# allowlist as a floor no project role can edit: a destination outside it is
+# denied and logged before any project rule is read, and a project that
+# opens a path to the internet by hand opens nothing.
+#
+# The folder allowlist is a superset of every project's, never a subset: a
+# range a project permits and the folder denies is a path the platform uses
+# and no longer has. `egress.rs::the_foundation_egress_floor_equals_the_platform_allowlist`
+# holds the two equal, so a range added to one root and not the other fails
+# the gate instead of the first deploy that needed it.
+#
+#   * Private and shared address space: the project's VPC rules decide.
+#   * Google's APIs: the restricted VIP `modules/trust-zones` defaults
+#     `google_apis_range` to, the one range its Google-API rule admits.
+#   * GitHub's published blocks: a copy of the platform root's
+#     `local.github_ranges`, whole rather than split into /24s, because the
+#     /24 split exists only to satisfy the trust-zones allowlist rule.
+#   * `var.hierarchical_firewall_egress_allowed_cidrs`: the platform's
+#     `external_egress` (venue and peer ranges, a vendor) once the owner
+#     records one. Empty today, because no destination's range is recorded
+#     anywhere in this repository; empty is the restrictive state.
+#
+# Everything else, IPv4 and IPv6, is denied. Nothing here allows: the project
+# rules still decide every delegated flow, so the folder can only narrow what
+# the platform could already reach.
+
+locals {
+  firewall_egress_delegated_ranges = concat(
+    [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16",
+      "100.64.0.0/10",
+      "199.36.153.4/30", # the restricted Google API VIP (trust-zones google_apis_range)
+    ],
+    local.firewall_github_ranges,
+    [for entry in values(var.hierarchical_firewall_egress_allowed_cidrs) : entry.cidr],
+  )
+
+  # Copy of `local.github_ranges` in infrastructure/terraform/main.tf; the
+  # acceptance test above holds the two equal.
+  firewall_github_ranges = [
+    "140.82.112.0/20",
+    "143.55.64.0/20",
+    "185.199.108.0/22",
+    "192.30.252.0/22",
+  ]
+}
+
+resource "google_compute_firewall_policy_rule" "delegate_egress_to_the_platform_allowlist" {
+  count = local.firewall_applied ? 1 : 0
+
+  firewall_policy = google_compute_firewall_policy.platform[0].name
+  description     = "Private space, Google APIs, GitHub and the recorded external destinations: the project's VPC rules decide."
+  priority        = 1100
+  direction       = "EGRESS"
+  action          = "goto_next"
+
+  match {
+    dest_ip_ranges = local.firewall_egress_delegated_ranges
+    layer4_configs {
+      ip_protocol = "all"
+    }
+  }
+}
+
+resource "google_compute_firewall_policy_rule" "deny_other_egress_ipv4" {
+  count = local.firewall_applied ? 1 : 0
+
+  firewall_policy = google_compute_firewall_policy.platform[0].name
+  description     = "Every other IPv4 destination: denied and logged before any VPC rule can admit it."
+  priority        = 2100
+  direction       = "EGRESS"
+  action          = "deny"
+  enable_logging  = true
+
+  match {
+    dest_ip_ranges = ["0.0.0.0/0"]
+    layer4_configs {
+      ip_protocol = "all"
+    }
+  }
+}
+
+resource "google_compute_firewall_policy_rule" "deny_other_egress_ipv6" {
+  count = local.firewall_applied ? 1 : 0
+
+  firewall_policy = google_compute_firewall_policy.platform[0].name
+  description     = "Every IPv6 destination: denied and logged before any VPC rule can admit it."
+  priority        = 2101
+  direction       = "EGRESS"
+  action          = "deny"
+  enable_logging  = true
+
+  match {
+    dest_ip_ranges = ["::/0"]
+    layer4_configs {
+      ip_protocol = "all"
+    }
+  }
+}
+
 resource "google_compute_firewall_policy_association" "platform" {
   count = local.firewall_applied ? 1 : 0
 

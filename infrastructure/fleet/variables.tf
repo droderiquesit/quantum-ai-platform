@@ -65,6 +65,33 @@ variable "image" {
   }
 }
 
+variable "gateway_enabled" {
+  description = <<-EOT
+    Whether model calls go through the gateway service (R12-SEC-9078, decision
+    33.270). False everywhere by default: nothing here is created and the
+    worker keeps `roles/aiplatform.user` as before. True: a separate identity,
+    `fleet-gateway`, holds `roles/aiplatform.user` and runs the one service
+    that calls Vertex AI; the worker keeps no model-call right and may only
+    invoke that service. Spend inside the gateway counts inside ADR 0102's USD
+    5/day non-model reserve, so the ceiling is the stated one and nothing
+    extra. `worker_may_call_models = false` is still the harder stop: it
+    removes the gateway's binding as it removes the worker's.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "gateway_image" {
+  description = "The gateway service image, pinned by digest. Null until one has been pushed; the service is not created without it, and while gateway_enabled is true and this is null the worker has no model-call right at all, which fails closed."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.gateway_image == null || can(regex("@sha256:[0-9a-f]{64}$", var.gateway_image))
+    error_message = "gateway_image must be pinned by digest (name@sha256:<64 hex>), never by tag."
+  }
+}
+
 variable "parallelism" {
   description = "Tasks run at once: the ladder's current rung (ADR 0102 decision 1). Starts at 8; 40 is the owner's ceiling."
   type        = number

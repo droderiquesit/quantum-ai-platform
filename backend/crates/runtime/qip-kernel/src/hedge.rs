@@ -654,7 +654,7 @@ pub fn market_exposure_findings(
             Ok(book) => Ok((
                 book.gamma.abs(),
                 format!(
-                    "absolute book gamma from the catalogue's per-unit Greeks, signed {}",
+                    "absolute book gamma from the catalogue's per-unit Greeks, summed over the gross notionals held so a short leg adds ({})",
                     book.gamma
                 ),
             )),
@@ -667,7 +667,7 @@ pub fn market_exposure_findings(
             Ok(book) if equity > 0.0 => Ok((
                 book.vega.abs() / equity,
                 format!(
-                    "absolute book vega per volatility point, signed {}, over {equity} equity",
+                    "absolute book vega per volatility point, summed over the gross notionals held so a short leg adds ({}), over {equity} equity",
                     book.vega
                 ),
             )),

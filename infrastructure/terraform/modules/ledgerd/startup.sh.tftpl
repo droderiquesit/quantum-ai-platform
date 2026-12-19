@@ -116,11 +116,18 @@ id -u qip-ledger >/dev/null 2>&1 || { echo "refusing to start: the image has no 
 chown qip-ledger:qip-ledger /etc/qip/fabric-token
 chmod 0400 /etc/qip/fabric-token
 
+# QIP_LEDGER_METRICS_LISTEN (R12-OBS-9162): /metrics alone, plaintext, on
+# loopback. The read API's own /metrics is mutual TLS with a key held in
+# memory only, which no agent on this machine can present; this is the route
+# the Ops Agent below scrapes. The note sits above the heredoc rather than in
+# it: the file below is KEY=value lines only, which is what the binary and
+# ledger_start.rs's parser read.
 cat > /etc/qip/ledgerd.env <<EOF
 QIP_LEDGER_ACCOUNT_ID=${account_id}
 QIP_LEDGER_ARCHIVE_PATH=$archive_path
 QIP_LEDGER_LISTEN_ADDR=$internal_ip:${listen_port}
 QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}
+QIP_LEDGER_METRICS_LISTEN=127.0.0.1:${metrics_port}
 QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
 QIP_LEDGER_FABRIC_URL=${fabric_url}
 QIP_LEDGER_FABRIC_STREAM=${fabric_stream}
@@ -143,6 +150,35 @@ QIP_GCP_ENDPOINT=http://127.0.0.1:${egress_port}
 QIP_GCP_METADATA_SERVER=1
 EOF
 chmod 0600 /etc/qip/ledgerd.env
+
+# What the Ops Agent scrapes: the ledger's metrics-only loopback listener,
+# every thirty seconds. The receiver writes `prometheus.googleapis.com/qip_*`
+# descriptors, among them `qip_ledger_lag_checks_total` and the other three
+# ledger objectives' series (R12-OBS-9162). The boot image must carry the
+# agent; one that does not is refused here rather than booted unscraped.
+systemctl cat google-cloud-ops-agent.service >/dev/null 2>&1 \
+  || { echo "refusing to start: google-cloud-ops-agent.service is not on this image; without its Prometheus receiver qip_ledger_* reaches nobody" >&2; exit 1; }
+install -d -m 0755 /etc/google-cloud-ops-agent
+cat > /etc/google-cloud-ops-agent/config.yaml <<OPS_AGENT_EOF
+metrics:
+  receivers:
+    qip_ledgerd:
+      type: prometheus
+      config:
+        scrape_configs:
+          - job_name: qip-ledgerd
+            scrape_interval: 30s
+            scrape_timeout: 10s
+            metrics_path: /metrics
+            static_configs:
+              - targets: ["127.0.0.1:${metrics_port}"]
+  service:
+    pipelines:
+      qip_ledgerd:
+        receivers: [qip_ledgerd]
+OPS_AGENT_EOF
+chmod 0644 /etc/google-cloud-ops-agent/config.yaml
+systemctl restart google-cloud-ops-agent.service
 
 if ! systemctl cat qip-ledgerd.service >/dev/null 2>&1; then
   echo "refusing to start: the boot image carries no qip-ledgerd.service" >&2

@@ -237,6 +237,36 @@ fn a_stale_challenge_and_a_replayed_nonce_are_both_refused() -> Result<()> {
     Ok(())
 }
 
+/// A restarted verifier is handed the nonces the event log says were spent
+/// (ADR 0120 decision 6) and refuses the same assertion it would otherwise
+/// have accepted a second time.
+///
+/// Mutation: make `mark_spent` insert nothing; the restarted verifier admits
+/// the replay.
+#[test]
+fn a_nonce_marked_spent_after_a_restart_refuses_the_assertion_that_spent_it() -> Result<()> {
+    let key = Authenticator::new();
+    let i = intent(ActionClass::Capital);
+    let c = challenge(8);
+    let assertion = key.assert("k.almeida", challenge_digest(&i, &c), UP_UV);
+
+    let mut before = verifier(&key, AuthorityLevel::Capital)?;
+    before.verify(&i, &c, &assertion, now())?;
+
+    let mut restarted = verifier(&key, AuthorityLevel::Capital)?;
+    let mut unseeded = verifier(&key, AuthorityLevel::Capital)?;
+    unseeded.verify(&i, &c, &assertion, now())?;
+    restarted.mark_spent(c.nonce);
+    assert!(
+        restarted
+            .verify(&i, &c, &assertion, now())
+            .unwrap_err()
+            .message()
+            .contains("already used")
+    );
+    Ok(())
+}
+
 #[test]
 fn an_unenrolled_subject_is_refused_and_a_duplicate_enrolment_is_refused() -> Result<()> {
     let key = Authenticator::new();

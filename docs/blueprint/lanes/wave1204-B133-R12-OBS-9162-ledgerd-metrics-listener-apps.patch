@@ -1,0 +1,363 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/config.rs b/backend/crates/apps/qip-ledgerd/src/config.rs
+index b46f621..84e4ae4 100644
+--- a/backend/crates/apps/qip-ledgerd/src/config.rs
++++ b/backend/crates/apps/qip-ledgerd/src/config.rs
+@@ -99,6 +99,12 @@ pub enum LedgerStorage {
+ }
+ /// The address the read API and health are served on.
+ pub const LISTEN: &str = "QIP_LEDGER_LISTEN_ADDR";
++/// Optional: a loopback socket address serving `/metrics` and nothing else, in
++/// plaintext, for the Ops Agent on the same machine (R12-OBS-9162). The read
++/// API's own `/metrics` is behind mutual TLS whose key lives in memory only,
++/// so no agent can present it; this is the one route that leaves the process
++/// without a handshake, and a non-loopback address is refused, not served.
++pub const METRICS_LISTEN: &str = "QIP_LEDGER_METRICS_LISTEN";
+ /// The consumer group the ledger joins on the outcomes stream.
+ pub const CONSUMER_GROUP: &str = "QIP_LEDGER_FABRIC_CONSUMER_GROUP";
+ /// Which deployment the ledger runs in (ADR 0110 decision 5, ADR 0112).
+@@ -150,6 +156,10 @@ pub struct LedgerConfig {
+     /// Socket address the read API and health listen on — mutual TLS
+     /// whenever [`Self::workload_tls`] is `Some`.
+     pub listen_addr: SocketAddr,
++    /// [`METRICS_LISTEN`]: the loopback socket a metrics-only plaintext
++    /// listener binds, or `None` when the ledger serves metrics only behind
++    /// its mutual-TLS read API.
++    pub metrics_listen: Option<SocketAddr>,
+     /// Consumer group ID for reading P1 outcomes from the event fabric.
+     pub fabric_consumer_group: String,
+     /// The fabric broker's scheme and authority. The scheme agrees with
+@@ -252,6 +262,30 @@ impl LedgerConfig {
+                 "{LISTEN} '{listen_text}' is not a socket address: {e}"
+             ))
+         })?;
++        let metrics_listen = match variables.get(METRICS_LISTEN).map(|v| v.trim()) {
++            None | Some("") => None,
++            Some(text) => {
++                let address = SocketAddr::from_str(text).map_err(|e| {
++                    Error::invalid(format!(
++                        "{METRICS_LISTEN} '{text}' is not a socket address: {e}"
++                    ))
++                })?;
++                if !address.ip().is_loopback() {
++                    return Err(Error::invalid(format!(
++                        "{METRICS_LISTEN} '{text}' is not a loopback address; this listener has no \
++                         handshake, so it may only be reachable from the machine's own Ops Agent. \
++                         Use 127.0.0.1 or unset it"
++                    )));
++                }
++                if address == listen_addr && address.port() != 0 {
++                    return Err(Error::invalid(format!(
++                        "{METRICS_LISTEN} and {LISTEN} are both '{text}'; the plaintext metrics \
++                         listener must not share the read API's port"
++                    )));
++                }
++                Some(address)
++            }
++        };
+         let fabric_consumer_group = required(
+             variables,
+             CONSUMER_GROUP,
+@@ -391,6 +425,7 @@ impl LedgerConfig {
+             deployment,
+             storage,
+             listen_addr,
++            metrics_listen,
+             fabric_consumer_group,
+             fabric_url,
+             workload_tls,
+@@ -620,6 +655,49 @@ mod tests {
+         );
+     }
+ 
++    /// R12-OBS-9162: the plaintext metrics listener is loopback or nothing.
++    /// The premise half: a loopback address and an unset variable both load,
++    /// so the refusals are about the address and not a broken fixture.
++    ///
++    /// Mutation: delete the `is_loopback` refusal in `parse_with` — the
++    /// `0.0.0.0` case loads and the first refusal assertion fails. Mutation:
++    /// delete the `address == listen_addr` refusal — the shared-port case
++    /// loads and the last assertion fails.
++    #[test]
++    fn the_metrics_listener_is_refused_unless_it_is_loopback_and_its_own_port() {
++        let unset = LedgerConfig::parse(&complete()).expect("premise: unset loads");
++        assert_eq!(unset.metrics_listen, None);
++        let mut variables = complete();
++        variables.insert(METRICS_LISTEN.to_string(), "127.0.0.1:9101".to_string());
++        let loopback = LedgerConfig::parse(&variables).expect("premise: loopback loads");
++        assert_eq!(
++            loopback.metrics_listen,
++            Some("127.0.0.1:9101".parse().expect("an address"))
++        );
++        for wrong in ["0.0.0.0:9101", "10.0.38.10:9101"] {
++            variables.insert(METRICS_LISTEN.to_string(), wrong.to_string());
++            let error = LedgerConfig::parse(&variables).expect_err("a routable address is refused");
++            assert!(
++                error.to_string().contains("not a loopback address"),
++                "{wrong}: refused for the wrong reason: {error}"
++            );
++        }
++        variables.insert(METRICS_LISTEN.to_string(), "not an address".to_string());
++        assert!(LedgerConfig::parse(&variables).is_err());
++        let listen = complete()
++            .get(LISTEN)
++            .expect("premise: complete() names the read API")
++            .clone();
++        let port = listen.rsplit(':').next().expect("a port").to_string();
++        variables.insert(LISTEN.to_string(), format!("127.0.0.1:{port}"));
++        variables.insert(METRICS_LISTEN.to_string(), format!("127.0.0.1:{port}"));
++        let error = LedgerConfig::parse(&variables).expect_err("one port for both is refused");
++        assert!(
++            error.to_string().contains("must not share"),
++            "refused for the wrong reason: {error}"
++        );
++    }
++
+     /// R12-LEDGER-8007's check: a deployed ledger pointed at a non-Spanner
+     /// store is refused, whether `local` is stated or merely defaulted to.
+     /// The premise half: a workstation defaults to local, and every deployed
+diff --git a/backend/crates/apps/qip-ledgerd/src/lib.rs b/backend/crates/apps/qip-ledgerd/src/lib.rs
+index 57e3ac0..1601a14 100644
+--- a/backend/crates/apps/qip-ledgerd/src/lib.rs
++++ b/backend/crates/apps/qip-ledgerd/src/lib.rs
+@@ -51,6 +51,7 @@ pub mod backend;
+ pub mod config;
+ pub mod consumer;
+ pub mod cycles;
++pub mod metrics_listener;
+ pub mod openobserve;
+ pub mod read_api;
+ pub mod spanner;
+@@ -122,6 +123,9 @@ pub struct Running {
+     stop_server: Arc<AtomicBool>,
+     stop_workers: Arc<AtomicBool>,
+     server_thread: Option<JoinHandle<()>>,
++    /// The metrics-only loopback listener, when [`config::METRICS_LISTEN`]
++    /// named one: its bound address, stop flag and thread.
++    metrics_listener: Option<(String, Arc<AtomicBool>, JoinHandle<()>)>,
+     workers: Vec<JoinHandle<()>>,
+     /// The fabric link's issued certificate and its renewal loop, under
+     /// `cas`; held so the loop lives as long as the ledger does.
+@@ -142,6 +146,14 @@ impl Running {
+         &self.address
+     }
+ 
++    /// The metrics-only listener's address, as bound; `None` when the ledger
++    /// serves metrics only behind its mutual-TLS read API.
++    pub fn metrics_address(&self) -> Option<&str> {
++        self.metrics_listener
++            .as_ref()
++            .map(|(address, _, _)| address.as_str())
++    }
++
+     pub fn store(&self) -> &Arc<LedgerStore> {
+         &self.store
+     }
+@@ -174,6 +186,11 @@ impl Running {
+         if let Some(thread) = self.server_thread.take() {
+             let _ = thread.join();
+         }
++        if let Some((address, stop, thread)) = self.metrics_listener.take() {
++            stop.store(true, Ordering::SeqCst);
++            let _ = TcpStream::connect(&address);
++            let _ = thread.join();
++        }
+         if let Some(issued) = self.issued.take() {
+             issued.stop();
+         }
+@@ -303,7 +320,11 @@ pub fn start_with_link(
+     // port is admissible only if it carries nothing but readiness, and this
+     // one would not: `/health` names every stream and partition with its
+     // offset and last error, and nothing probes this process yet that a
+-    // separate listener would serve.
++    // separate listener would serve. The one exception is `/metrics`, on a
++    // loopback socket and only when `QIP_LEDGER_METRICS_LISTEN` names it
++    // (R12-OBS-9162): the key of this identity is in memory only, so without
++    // it the Ops Agent on the machine could not scrape the ledger's
++    // objectives. That listener serves no other path; see `metrics_listener`.
+     //
+     // Under `cas` the listener serves the issued identity — the same slot
+     // the renewal loop replaces — so a renewed certificate reaches the next
+@@ -371,6 +392,26 @@ pub fn start_with_link(
+         )?);
+     }
+ 
++    // After the read API is bound, so a ledger whose read API cannot bind
++    // never opens the second port; before the workers, so the first reading
++    // they record is already scrapable.
++    let metrics_listener = match config.metrics_listen {
++        Some(wanted) => {
++            let listener = Server::bind(
++                &wanted.to_string(),
++                Arc::new(metrics_listener::MetricsOnly::new(metrics.clone())),
++                ServerLimits::default(),
++            )?;
++            let bound = listener.local_address()?;
++            let stop = listener.shutdown_handle();
++            let thread = std::thread::spawn(move || {
++                let _ = listener.serve();
++            });
++            Some((bound, stop, thread))
++        }
++        None => None,
++    };
++
+     readiness.set_serving(true);
+     let server_thread = std::thread::spawn(move || {
+         let _ = server.serve();
+@@ -389,6 +430,7 @@ pub fn start_with_link(
+         stop_server,
+         stop_workers,
+         server_thread: Some(server_thread),
++        metrics_listener,
+         workers,
+         issued,
+     })
+diff --git a/backend/crates/apps/qip-ledgerd/src/metrics_listener.rs b/backend/crates/apps/qip-ledgerd/src/metrics_listener.rs
+new file mode 100644
+index 0000000..60c9954
+--- /dev/null
++++ b/backend/crates/apps/qip-ledgerd/src/metrics_listener.rs
+@@ -0,0 +1,47 @@
++//! The ledger's metrics-only loopback listener (R12-OBS-9162).
++//!
++//! The read API serves `/metrics` behind mutual TLS, and the key of the
++//! certificate it presents lives in memory only (ADR 0112), so the machine's
++//! Ops Agent cannot scrape it: the ledger's objectives (`qip_ledger_lag_*`,
++//! `qip_ledger_mismatch_age_*`, commit and abort series) were recorded and
++//! reached nothing. This listener answers one route, `/metrics`, over
++//! plaintext on a loopback address the configuration names, and refuses every
++//! other path with 404. `/health` is deliberately not served: it names every
++//! stream and partition with its offset and last error, and the reason
++//! `start` gives for having no probe port holds for it still. A series name
++//! and its outcome label carry no balance.
++
++use qip_observability::metrics::Metrics;
++use qip_transport::server::{Handler, Method, Request, Response};
++use std::sync::Arc;
++
++/// Serves the registry's Prometheus exposition at `/metrics`, and nothing else.
++#[derive(Debug)]
++pub struct MetricsOnly {
++    metrics: Arc<Metrics>,
++}
++
++impl MetricsOnly {
++    pub fn new(metrics: Arc<Metrics>) -> Self {
++        Self { metrics }
++    }
++}
++
++impl Handler for MetricsOnly {
++    fn handle(&self, request: &Request) -> Response {
++        if !matches!(request.method, Method::Get | Method::Head) {
++            return Response::json(405, r#"{"error":"the metrics listener is read-only"}"#);
++        }
++        if request.path != "/metrics" {
++            return Response::json(
++                404,
++                r#"{"error":"this listener serves /metrics and nothing else"}"#,
++            );
++        }
++        Response::new(
++            200,
++            "text/plain; version=0.0.4",
++            self.metrics.snapshot().to_prometheus().into_bytes(),
++        )
++    }
++}
+diff --git a/backend/crates/apps/qip-ledgerd/tests/fabric.rs b/backend/crates/apps/qip-ledgerd/tests/fabric.rs
+index f8e3141..ec7726d 100644
+--- a/backend/crates/apps/qip-ledgerd/tests/fabric.rs
++++ b/backend/crates/apps/qip-ledgerd/tests/fabric.rs
+@@ -1421,3 +1421,91 @@ fn a_ledger_with_a_booked_fill_and_a_parked_cell_measures_lag_mismatch_age_and_a
+     ledger.stop();
+     let _ = std::fs::remove_dir_all(&dir);
+ }
++
++/// R12-OBS-9162: the ledger's objectives reach a scrape. A ledger started
++/// with `QIP_LEDGER_METRICS_LISTEN` serves its registry at `/metrics` in
++/// plaintext on that loopback socket, so the machine's Ops Agent — which
++/// cannot present the read API's in-memory client certificate — can carry
++/// `qip_ledger_lag_checks_total` to Cloud Monitoring. The test reads the
++/// series off the socket, not off `Running::metrics`, because the failure
++/// this prevents is a series that is recorded and reaches nothing.
++///
++/// It also pins what the listener refuses: `/health` (which names every
++/// stream and partition) and `/api/v1/ledger/balance` answer 404, and a POST
++/// is 405. The premise half: the read API's own address answers `/health`,
++/// so the 404 is the listener's choice and not a dead socket.
++///
++/// Mutation: in `MetricsOnly::handle`, drop the `request.path != "/metrics"`
++/// refusal — the `/health` assertion fails. Mutation: in `start`, bind the
++/// listener but pass an empty `Metrics::new("x")` to `MetricsOnly` — the wait
++/// for the lag series times out. Mutation: in `LedgerTelemetry::lag`, delete
++/// the `self.check(names::LEDGER_LAG_CHECKS, ..)` call — the wait times out.
++#[test]
++fn a_ledger_with_a_metrics_listener_serves_its_lag_checks_to_a_loopback_scrape() {
++    let mut fabric = Fabric::start();
++    let mut cell = Journal::new("cell-a");
++    let fill = cell.fill("o-1", 3, "100", true);
++    fabric.produce(0, vec![fill]);
++
++    let dir = temp_dir("metrics-listener");
++    let ledger = start(
++        &ledger_config_with(
++            &dir,
++            &fabric,
++            &[(qip_ledgerd::config::METRICS_LISTEN, "127.0.0.1:0")],
++        ),
++        Arc::new(SystemClock),
++        Arc::new(ThreadSleeper),
++        fabric.connect(),
++    )
++    .expect("the ledger starts with a metrics listener");
++    let metrics_address = ledger
++        .metrics_address()
++        .expect("a configured listener has a bound address")
++        .to_string();
++    assert_ne!(
++        metrics_address,
++        ledger.address(),
++        "premise: the metrics listener is a socket of its own"
++    );
++    let (status, _) = http_get(ledger.address(), "/health");
++    assert_eq!(status, 200, "premise: the read API answers /health");
++
++    wait_until("the lag series is served on the metrics socket", || {
++        let (status, body) = http_get(&metrics_address, "/metrics");
++        status == 200 && body.contains("qip_ledger_lag_checks_total{")
++    });
++    let (status, body) = http_get(&metrics_address, "/metrics");
++    assert_eq!(status, 200);
++    assert!(
++        body.lines().any(|line| {
++            line.starts_with("qip_ledger_lag_checks_total{") && line.contains("outcome=")
++        }),
++        "the exposition names the lag checks by outcome:\n{body}"
++    );
++    for path in ["/health", "/", "/api/v1/ledger/balance?account=x&unit=y"] {
++        let (status, _) = http_get(&metrics_address, path);
++        assert_eq!(
++            status, 404,
++            "{path} must not be served on the plaintext listener"
++        );
++    }
++    ledger.stop();
++    let _ = std::fs::remove_dir_all(&dir);
++}
++
++/// The other half: a ledger started without the variable opens no second
++/// port, so a deployment that never names one serves metrics only behind
++/// mutual TLS, as before.
++///
++/// Mutation: make `start` bind a listener on `127.0.0.1:0` when
++/// `metrics_listen` is `None` — `metrics_address()` is `Some` and this fails.
++#[test]
++fn a_ledger_without_a_metrics_listener_opens_no_second_port() {
++    let fabric = Fabric::start();
++    let dir = temp_dir("no-metrics-listener");
++    let ledger = start_ledger(&dir, &fabric);
++    assert!(ledger.metrics_address().is_none());
++    ledger.stop();
++    let _ = std::fs::remove_dir_all(&dir);
++}

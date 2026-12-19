@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guardSuites, main, selfcheck } from "./agent-boundary-selfcheck.mjs";
+import { judgeChange } from "./agent-guard.mjs";
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 const POLICY = () => JSON.parse(read("./agent-policy.json"));
@@ -84,4 +85,32 @@ test("the command exits 0 on the committed files and 1 on a policy missing a sui
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// A judge that admits a reader's approval for one suite, as a policy that let
+// any approval count would. Mutation: drop the `reader` question from judgeSuite,
+// or make `held` ignore a failing row.
+const lenientToReaders = (suite) => (input) =>
+  input.files.includes(suite) && input.reviews.some((r) => r.user.login === "reader")
+    ? { refusals: [] }
+    : judgeChange(input);
+
+test("a reader's approval admitted for one suite fails the check and the problem names that approval", () => {
+  const suite = guardSuites(CODEOWNERS())[0];
+  const record = selfcheck({ policy: POLICY(), codeowners: CODEOWNERS(), judge: lenientToReaders(suite) });
+  assert.equal(record.held, false);
+  assert.equal(record.problems.length, 1, record.problems.join("\n"));
+  assert.match(record.problems[0], new RegExp(`^${suite.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: approval from a reader should be refused and was admitted`));
+});
+
+test("main returns 1 when held is false and 0 when it holds, with the judge as the only difference", () => {
+  const policyFile = fileURLToPath(new URL("./agent-policy.json", import.meta.url));
+  const ownersFile = fileURLToPath(new URL("../.github/CODEOWNERS", import.meta.url));
+  const args = ["--policy", policyFile, "--codeowners", ownersFile];
+  let printed = "";
+  const out = (t) => { printed += t; };
+  assert.equal(main(args, { out, judge: judgeChange }), 0);
+  printed = "";
+  assert.equal(main(args, { out, judge: lenientToReaders(guardSuites(CODEOWNERS())[0]) }), 1);
+  assert.equal(JSON.parse(printed).held, false);
 });

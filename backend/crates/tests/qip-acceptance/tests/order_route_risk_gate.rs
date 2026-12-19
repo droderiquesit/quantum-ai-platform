@@ -3531,6 +3531,77 @@ fn destructured_self_fields(body: &str) -> Vec<(String, String)> {
     found
 }
 
+/// The methods that hand out a mutable view of the value they are called on
+/// (reader r73): a local bound from `self.f` through only these is an
+/// alias of `f`, and a store through the alias is a store in `f`.
+const MUTABLE_VIEWS: &[&str] = &[
+    "as_deref_mut",
+    "as_mut",
+    "as_mut_slice",
+    "borrow_mut",
+    "entry",
+    "expect",
+    "first_mut",
+    "get_mut",
+    "iter_mut",
+    "last_mut",
+    "lock",
+    "or_default",
+    "unwrap",
+    "values_mut",
+];
+
+/// Locals that alias a field of `self` (reader r73): `let f = &mut self.f;`,
+/// `let f = self.f.as_mut();`, `let f = self.f.iter_mut();`, as
+/// `(field, local)`. A binding from `&self.f` is listed too; it can only be
+/// read, and the same closed rule over [`FIELD_READERS`] then finds nothing
+/// stored through it. The binding must name one identifier, not a pattern.
+fn aliased_self_fields(body: &str) -> Vec<(String, String)> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    for (pattern, source) in local_bindings(body) {
+        let local = pattern.trim().trim_start_matches("mut ").trim();
+        if local.is_empty() || !local.chars().all(ident) {
+            continue;
+        }
+        let source = source.trim();
+        let source = source
+            .strip_prefix("&mut ")
+            .or_else(|| source.strip_prefix('&'))
+            .unwrap_or(source)
+            .trim_start();
+        let Some(rest) = source.strip_prefix("self.") else {
+            continue;
+        };
+        let field: String = rest.chars().take_while(|c| ident(*c)).collect();
+        if field.is_empty() {
+            continue;
+        }
+        let mut tail = rest[field.len()..].trim_start().trim_start_matches('?');
+        let mut views = true;
+        while let Some(chained) = tail.strip_prefix('.') {
+            let named: String = chained.chars().take_while(|c| ident(*c)).collect();
+            let call = chained[named.len()..].trim_start();
+            if !call.starts_with('(') || !MUTABLE_VIEWS.contains(&named.as_str()) {
+                views = false;
+                break;
+            }
+            let Some(close) = closing_bracket(call, 0) else {
+                views = false;
+                break;
+            };
+            tail = call[close + 1..]
+                .trim_start()
+                .trim_start_matches('?')
+                .trim_start();
+        }
+        if views && tail.is_empty() {
+            found.push((field, local.to_string()));
+        }
+    }
+    found
+}
+
 /// The platform's two logs: the hash-chained event log and the durable
 /// journal transport the cycle publishes every envelope to. A log holds
 /// every record by design, the advice among them, and a write to it is not
@@ -3550,6 +3621,12 @@ const JOURNAL_FIELDS: &[&str] = &["event_log", "journal"];
 /// `extend_one`, `push_within_capacity`, `store` and `write_str` do. A store
 /// taints `f` only when an argument names the advice, so a reader below
 /// called with an advice key (`self.f.get(&d.key)`) holds nothing.
+///
+/// `read` and `write` are not here (reader r73): `Write::write(&mut self,
+/// buf)` and `io::Read::read` take the buffer they store into, so
+/// `self.buf.write(&advice)` is a store. An `RwLock`'s `read()` and
+/// `write()` take no arguments, so they carry nothing either way and the
+/// closed rule is no looser for their absence.
 const FIELD_READERS: &[&str] = &[
     "as_deref",
     "as_mut",
@@ -3581,14 +3658,12 @@ const FIELD_READERS: &[&str] = &[
     "lock",
     "partial_cmp",
     "range",
-    "read",
     "starts_with",
     "to_owned",
     "to_string",
     "unwrap",
     "values",
     "values_mut",
-    "write",
 ];
 
 /// Every offset in `text` (a [`joined_chains`] text) where the field
@@ -3645,11 +3720,18 @@ fn names_held_advice(text: &str, locals: &BTreeSet<String>, fields: &BTreeSet<St
 /// [`local_bindings`] pattern whose source names it, a local already bound
 /// from it, or `self.` one of `fields` — to a fixed point.
 fn advice_locals(body: &str, fields: &BTreeSet<String>) -> BTreeSet<String> {
+    advice_locals_fed(body, fields, &[])
+}
+
+/// [`advice_locals`] for a helper some caller hands advice (reader r73): the
+/// parameters named in `fed` are advice too, whatever their declared type.
+fn advice_locals_fed(body: &str, fields: &BTreeSet<String>, fed: &[String]) -> BTreeSet<String> {
     let mut locals: BTreeSet<String> = parameters(signature_of(body))
         .into_iter()
         .filter(|(_, ty)| !advice_named(ty).is_empty())
         .flat_map(|(pattern, _)| pattern_bindings(&pattern))
         .collect();
+    locals.extend(fed.iter().cloned());
     let bindings = local_bindings(body);
     loop {
         let before = locals.len();
@@ -3887,7 +3969,11 @@ fn field_assignments(body: &str) -> Vec<(String, String)> {
     // `let Self { f, .. } = self;` then `*f = x` or `f.push(x)`: the
     // destructured field is written through its local (R12-RISK-3022, the
     // destructured-self arm).
-    for (field, local) in destructured_self_fields(body) {
+    // `let f = &mut self.f;` then `*f = x` or `f.push(x)` is the same write
+    // through an alias (reader r73, the alias arm).
+    let mut through_locals = destructured_self_fields(body);
+    through_locals.extend(aliased_self_fields(body));
+    for (field, local) in through_locals {
         for at in token_offsets(body, &local) {
             let tail = body[at + local.len()..].trim_start();
             if body[..at].ends_with('*') {
@@ -3994,6 +4080,36 @@ fn advice_fields(fields: &[(String, String)], functions: &[KernelFn]) -> BTreeMa
                     held.insert(field, format!("assigned in `{method}` from `{source}`"));
                 }
             }
+            // `self.helper(<advice>)`: a helper whose parameter receives the
+            // advice and stores it into a field holds it there (reader r73,
+            // the helper-parameter arm).
+            for (callee, fed) in helper_calls_fed(body, &locals, &names) {
+                for (helper, helper_body) in &methods {
+                    if *helper != callee {
+                        continue;
+                    }
+                    let declared_parameters = parameters(signature_of(helper_body));
+                    let fed_names: Vec<String> = fed
+                        .iter()
+                        .filter_map(|index| declared_parameters.get(*index))
+                        .flat_map(|(pattern, _)| pattern_bindings(pattern))
+                        .collect();
+                    let inside = advice_locals_fed(helper_body, &names, &fed_names);
+                    for (field, source) in field_assignments(helper_body) {
+                        if declared.contains(field.as_str())
+                            && !held.contains_key(&field)
+                            && names_held_advice(&source, &inside, &names)
+                        {
+                            held.insert(
+                                field,
+                                format!(
+                                    "assigned in `{helper}` from `{source}`, a parameter `{method}` feeds the advice"
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
             // A closure handed something that names the advice: its own
             // parameters are advice inside it, and only there.
             for (parameters, source, closure) in closure_bindings(body) {
@@ -4019,6 +4135,45 @@ fn advice_fields(fields: &[(String, String)], functions: &[KernelFn]) -> BTreeMa
             return held;
         }
     }
+}
+
+/// Each `self.helper(a, b, ..)` call in `body` (a [`joined_chains`] text)
+/// with an argument that names advice, as the helper's name and the indices
+/// of those arguments (reader r73).
+fn helper_calls_fed(
+    body: &str,
+    locals: &BTreeSet<String>,
+    fields: &BTreeSet<String>,
+) -> Vec<(String, Vec<usize>)> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    for at in token_offsets(body, "self") {
+        if body[..at].ends_with('.') {
+            continue;
+        }
+        let Some(rest) = body[at + "self".len()..].strip_prefix('.') else {
+            continue;
+        };
+        let name: String = rest.chars().take_while(|c| ident(*c)).collect();
+        let call = rest[name.len()..].trim_start();
+        if name.is_empty() || !call.starts_with('(') {
+            continue;
+        }
+        let open = body.len() - call.len();
+        let Some(close) = closing_bracket(body, open) else {
+            continue;
+        };
+        let fed: Vec<usize> = outermost_parts(&body[open + 1..close], false)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, argument)| names_held_advice(argument, locals, fields))
+            .map(|(index, _)| index)
+            .collect();
+        if !fed.is_empty() {
+            found.push((name, fed));
+        }
+    }
+    found
 }
 
 /// Every chain from a gated kernel function to a `Platform` method in its
@@ -4603,6 +4758,116 @@ impl Platform {
         held, expected,
         "the held fields are not exactly the eleven stores and the declared field; a lookup \
          with an advice key must stay admitted"
+    );
+}
+
+/// R12-RISK-3022, reader r73's three evasions, on a fixture. `run_cycle`
+/// holds the discovery and stores it by routes the closed rule still missed:
+/// - `self.buffered.write(&discovery.bytes)`: `write` was on
+///   [`FIELD_READERS`] because an `RwLock`'s `write()` reads nothing, and
+///   that admitted the `Write::write` that stores its argument;
+/// - an alias of the field, `let slot = &mut self.aliased; *slot = ..`,
+///   and the views `self.viewed.as_mut()`, `self.iterated.last_mut()`
+///   (a local bound to the field through [`MUTABLE_VIEWS`], then written);
+/// - a helper that stores its parameter, `self.record(discovery.total)`
+///   with `fn record(&mut self, amount) { self.via_helper = amount; }`, and
+///   the same through a local derived from the parameter.
+///
+/// Three things stay admitted: an alias bound from `&self.read_alias` and
+/// only read; a helper given the book's equity, not advice; and
+/// `self.honest_fill.fill(book)`. A widening that taints those taints the
+/// capital the gate sizes against.
+///
+/// Mutations (recorded in the lane report), each failing on its field:
+/// `read` and `write` re-added to [`FIELD_READERS`]: `buffered` is lost;
+/// [`aliased_self_fields`] returning nothing: `aliased`, `viewed` and
+/// `iterated` are lost; the helper-parameter arm of [`advice_fields`]
+/// removed: `via_helper` and `via_local` are lost; `entry` and `last_mut`
+/// excluded from [`MUTABLE_VIEWS`]: `iterated` is lost.
+#[test]
+fn the_field_scan_follows_write_aliases_and_helpers_that_store_a_parameter() {
+    let fixture = r#"pub struct Platform {
+    pub(crate) last_risk_discovery: Option<RiskDiscovery>,
+    buffered: Vec<u8>,
+    aliased: Decimal,
+    viewed: Vec<Decimal>,
+    iterated: Vec<Decimal>,
+    via_helper: Decimal,
+    via_local: Decimal,
+    helper_honest: Decimal,
+    honest_fill: Vec<Decimal>,
+    read_alias: BTreeMap<u32, Decimal>,
+    capital: Capital,
+}
+impl Platform {
+    fn run_cycle(&mut self, now: Timestamp) {
+        let discovery = self.discover_risk();
+        self.buffered.write(&discovery.bytes);
+        let slot = &mut self.aliased;
+        *slot = discovery.total;
+        let view = self.viewed.as_mut();
+        view.push(discovery.total);
+        let tail = self.iterated.last_mut();
+        tail.insert(discovery.total);
+        self.record(discovery.total);
+        self.record_scaled(discovery.total);
+        self.note(self.capital.equity());
+        let book = self.capital.equity();
+        self.honest_fill.fill(book);
+        let peek = &self.read_alias;
+        let seen = peek.get(&discovery.key);
+    }
+    fn record(&mut self, amount: Decimal) {
+        self.via_helper = amount;
+    }
+    fn record_scaled(&mut self, amount: Decimal) {
+        let scaled = amount * Decimal::TWO;
+        self.via_local = scaled;
+    }
+    fn note(&mut self, value: Decimal) {
+        self.helper_honest = value;
+    }
+    fn size_survival(&mut self, gate: &DeterministicGate, now: Timestamp) {
+        let reads = (self.buffered, self.aliased, self.viewed, self.iterated, self.via_helper,
+            self.via_local, self.helper_honest, self.honest_fill, self.read_alias);
+    }
+}
+"#;
+    let code = code_only(fixture);
+    let sources = vec![("fixture.rs".to_string(), code.clone())];
+    let functions = kernel_functions(&sources);
+    let closure = kernel_closure(&functions, &gated_kernel_functions(&functions));
+    assert!(
+        !closure.is_empty()
+            && closure
+                .iter()
+                .all(|(_, function)| advice_named(&function.body).is_empty()),
+        "premise: a gated closure exists and names no advice"
+    );
+    let fields = struct_fields(&code, "pub struct Platform {");
+    assert_eq!(
+        fields.len(),
+        11,
+        "premise: every field was read: {fields:?}"
+    );
+    let held: BTreeSet<String> = advice_fields(&fields, &functions).into_keys().collect();
+    let expected: BTreeSet<String> = [
+        "last_risk_discovery",
+        "buffered",
+        "aliased",
+        "viewed",
+        "iterated",
+        "via_helper",
+        "via_local",
+    ]
+    .iter()
+    .map(|field| field.to_string())
+    .collect();
+    assert_eq!(
+        held, expected,
+        "the held fields are not exactly the write, the three aliases, the two helper stores and \
+         the declared field; the read-only alias, the honest helper and the honest fill must \
+         stay admitted"
     );
 }
 

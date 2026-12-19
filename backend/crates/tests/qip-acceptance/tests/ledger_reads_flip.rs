@@ -33,6 +33,11 @@ const LEDGERD: &str = "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledger
 const FLIP: &str =
     "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch";
 const SCRIPT: &str = "scripts/ledger-trust-roots-dir.sh";
+/// R12-FABRIC-10077's seed-list patch, which extends the `owner_supplied` line
+/// the seed-list patch below writes. On a tree where the release has landed it
+/// sits on top of that one.
+const KEYED_SEED_LIST: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
 const PLACEHOLDER: &str = "OWNER-FILLS-ledger-trust-roots-dir";
 const ROOTS: &str = "-----BEGIN CERTIFICATE-----\nMIIBfixture\n-----END CERTIFICATE-----\n";
 
@@ -270,6 +275,24 @@ fn apply_in_order(label: &str, steps: &[&[&str]]) -> Vec<(bool, Vec<String>)> {
             }
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
             std::fs::copy(root().join(file), &target).unwrap();
+        }
+    }
+    // The files above are the tree's. Where the release has landed they hold
+    // the patches this test applies, and the one that extends the seed list on
+    // top of them, so the seed-list patch applied in order below would find its
+    // line already written by a later patch and not apply. Unwind what the
+    // tree holds, last first, so every step below is applied forward in the
+    // order the release step gives. On a tree the release has not reached
+    // none of these reverses and nothing changes.
+    for patch in std::iter::once(&KEYED_SEED_LIST).chain(
+        RELEASE_ORDER
+            .iter()
+            .rev()
+            .flat_map(|step| step.iter().rev()),
+    ) {
+        let path = root().join(patch).display().to_string();
+        if git(&dir, &["apply", "--check", "-R", &path]) {
+            assert!(git(&dir, &["apply", "-R", &path]), "reversing {patch}");
         }
     }
     let roots = dir.join("roots.pem");

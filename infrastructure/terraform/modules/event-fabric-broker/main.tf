@@ -130,6 +130,7 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       qip_storage_journal_device = var.qip_storage_journal_device
       broker_port                = var.broker_port
       partitions                 = var.partitions
+      health_port                = var.health_port
       deployment                 = var.deployment
       region                     = var.region
       cas_ca_pool                = var.workload_certificates.ca_pool

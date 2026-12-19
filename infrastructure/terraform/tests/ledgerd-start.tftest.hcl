@@ -91,6 +91,15 @@ run "a_ledger_is_planned_with_every_setting_the_binary_requires" {
     condition     = contains(keys(module.secrets.secret_ids), "qip-fabric-token-ledgerd")
     error_message = "The ledger's own broker-token secret is not created, so its startup fetch has nothing to read."
   }
+
+  # The stream is chosen from the committed catalogue by its QoS class, so a
+  # catalogue edit cannot point the ledger at a stream it does not book. Until
+  # this assertion the run passed with the filter changed to the control
+  # stream's class: nothing pinned which stream the ledger was handed.
+  assert {
+    condition     = local.ledger_fabric_stream == "reflex-outcomes.local"
+    error_message = "The ledger is handed a stream other than the catalogue's one P1 outcomes stream, reflex-outcomes.local."
+  }
 }
 
 run "no_ledger_token_secret_exists_without_a_ledger" {
@@ -100,4 +109,27 @@ run "no_ledger_token_secret_exists_without_a_ledger" {
     condition     = !contains(keys(module.secrets.secret_ids), "qip-fabric-token-ledgerd")
     error_message = "A ledger token secret exists in an environment that declares no ledger."
   }
+}
+
+# The refusal half (terraform_plan.rs: every plan harness proves a refusal
+# and an admission). The start-up settings above include a fabric URL the
+# ledger dials over mutual TLS (ADR 0112); a ledger declared where the
+# environment holds no pinned Google roots file could only refuse to start,
+# so the root refuses the plan instead. Every other input is the admitted
+# run's, so this fails on that one check alone.
+run "a_ledger_without_the_pinned_roots_its_fabric_client_needs_is_refused" {
+  command = plan
+
+  variables {
+    enable_spanner        = true
+    google_tls_roots_file = null
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/ledger-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  expect_failures = [terraform_data.ledgerd_is_placed]
 }

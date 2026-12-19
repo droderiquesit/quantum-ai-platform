@@ -1,0 +1,21 @@
+diff --git a/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs b/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs
+index ce3ead8..a3b2787 100644
+--- a/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs
++++ b/backend/crates/apps/qip-deepbrain/src/ambient_agency.rs
+@@ -325,8 +325,14 @@ impl AmbientAgency {
+ 
+     /// Open the door on an outbox and a learning journal the caller built.
+     pub fn over_with(outbox: EventLog, learning: EventLog) -> Result<Self> {
+-        let intake =
+-            AmbientIntake::open(IntakeConfig::new(ACTING_IDENTITY, PLAN_APPROVER), outbox)?;
++        // R12-RISK-4103 (decision 33.406): the door stands on the committed
++        // intake manifest, and a check with no recorded input says so at
++        // start-up instead of passing as unchecked in silence.
++        let intake = AmbientIntake::open(
++            IntakeConfig::committed(ACTING_IDENTITY, PLAN_APPROVER)?,
++            outbox,
++        )?;
++        intake.log_startup(&mut |line| eprintln!("qip-deepbrain: {line}"));
+         learning.verify_retained_chain().map_err(|sequence| {
+             Error::denied(format!(
+                 "the learning journal's hash chain breaks at sequence {sequence}; move the file \

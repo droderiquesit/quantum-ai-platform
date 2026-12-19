@@ -184,6 +184,27 @@ install -D -m 0755 -o root -g root qip-edge-node /usr/local/bin/qip-edge-node
 install -D -m 0755 -o root -g root envoy /usr/local/bin/envoy
 install -D -m 0755 -o root -g root qip-fetch-secret /usr/local/bin/qip-fetch-secret
 
+# The build's own identity (ADR 0155 section 14): the SHA-256 of the installed
+# qip-edge-node, which is what a produced `acceptable_builds` set names. The
+# startup script stops a node whose image lacks this file, so a bake that did
+# not write it would build an image that fails at every boot. Taken from the
+# installed binary and cross-checked against the payload manifest's own line
+# for it: a constant, a digest of some other file, or an install that changed
+# the bytes would each be a build that names itself as something it is not.
+say "writing the build identity"
+manifest_digest="$(awk '{ n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n); if (n == "qip-edge-node") print $1 }' MANIFEST.sha256)"
+[ "$(printf '%s\n' "$manifest_digest" | grep -c .)" -eq 1 ] \
+  || fail "MANIFEST.sha256 does not carry exactly one line for qip-edge-node"
+installed_digest="$(sha256sum /usr/local/bin/qip-edge-node | awk '{ print $1 }')"
+printf '%s' "$installed_digest" | grep -Eq '^[0-9a-f]{64}$' \
+  || fail "the installed qip-edge-node has no SHA-256 digest"
+[ "$installed_digest" = "$manifest_digest" ] \
+  || fail "the installed qip-edge-node (${installed_digest}) is not the manifest's (${manifest_digest}); the build identity would name a binary this image does not hold"
+install -d -m 0755 -o root -g root /etc/qip
+printf '%s\n' "$installed_digest" >/etc/qip/build-identity
+chown root:root /etc/qip/build-identity
+chmod 0444 /etc/qip/build-identity
+
 # The committed trust files — ADR 0110's bundle and ADR 0112's pinned Google
 # roots — carried out of the attested qip-edge-node image by the runner and
 # checked against the manifest above. Root-owned and world-readable: public
@@ -278,6 +299,9 @@ for runtime in docker containerd podman crio runc; do
   command -v "$runtime" >/dev/null 2>&1 && fail "${runtime} appeared during provisioning."
 done
 [ -x /usr/local/bin/qip-edge-node ] || fail "/usr/local/bin/qip-edge-node is not executable"
+[ -r /etc/qip/build-identity ] || fail "/etc/qip/build-identity is not on the image"
+[ "$(cat /etc/qip/build-identity)" = "$(sha256sum /usr/local/bin/qip-edge-node | awk '{ print $1 }')" ] \
+  || fail "/etc/qip/build-identity is not the digest of the installed qip-edge-node"
 [ -x /usr/local/bin/qip-fetch-secret ] || fail "/usr/local/bin/qip-fetch-secret is not executable"
 [ -x /usr/local/bin/envoy ] || fail "/usr/local/bin/envoy is not executable"
 systemctl cat google-cloud-ops-agent.service >/dev/null 2>&1 \

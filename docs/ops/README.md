@@ -22,8 +22,10 @@ exist at the moment it is needed.
 * [The owner's switches](runbooks/owner-switches.md) — each setting committed off, and who turns it on
 * [Dev redeploy readiness](runbooks/dev-redeploy-readiness.md) — the free agent work, the protected patches and the owner's ordered steps to bring dev back to serving, with the image and CVE status and a cost estimate (2026-10-24 draft)
 * [Proving ingestion before flipping `workload_metrics_exist`](runbooks/workload-metrics-ingestion-proof.md)
+* [Creating the `qip-release-standing` Secret for the release-standing check](runbooks/release-standing-secret.md)
 * [Operator runbook](RUNBOOK.md)
 * [M5 deployment guide](M5_DEPLOYMENT.md) and [M5 operational runbook](M5_RUNBOOK.md) — the first vertical slice
+* [Provenance notes](provenance-notes.md) — creating the two Container Analysis notes the deploy attaches build provenance and an SBOM reference to (R12-CICD-10088), once, by a person
 * [Execution region selection](execution-region-selection.md) — measured findings
 * [Execution measurements](execution-measurements.md)
 * [The ECB reference rates through the loop, live (2026-09-06)](live-source-frankfurter-2026-09-06.md)
