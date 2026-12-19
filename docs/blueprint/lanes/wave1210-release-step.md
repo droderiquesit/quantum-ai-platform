@@ -1833,11 +1833,16 @@ of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
   (with `.spec.mjs`, imported by `harness.test.mjs`, listed in
   `blueprint_rules.rs`). Fetch the route's body from the ledger over its
   workload certificate and run `node scripts/game-day/ledger-lineage-check.mjs
-  --events fill-events.json`. On a node-less dev config it runs the
-  **ledger-only walk**: every event's lineage keys present and well-formed, the
-  postings balanced per unit, the settlement state one the ledger writes; the
-  record says `walk: "ledger-only"` and that the full walk was not run. With a
-  node, `qip ledger-lineage --journal` completes it.
+  --events fill-events.json`. It runs the **ledger-only walk**: every event's
+  lineage keys present and well-formed, the postings balanced per unit, the
+  settlement state one the ledger writes; the record says `walk: "ledger-only"`
+  and that the full walk was not run. With `--journal entries.json` (and
+  `--qip <binary>`) it spawns `qip ledger-lineage` and takes that exit code
+  (decision 33.453). Exit codes: 0 held; 1 malformed or full walk failed; 3
+  "ledger booked no fills: no producer on this configuration", a record of its
+  own. **The claim needs fills, and only an execution node produces them**, so
+  the release acts are the execution-node enable patch and a node deploy; there
+  is no node-less dev route to this claim.
 - **The signed export loop (B27, R12-LEDGER-8141) is unarmed on the committed
   configuration**: the module sets no `QIP_LEDGER_EXPORT_*`. `qip-acceptance`
   `ledger_arms` holds that by name, and fails on any constant the binary reads
@@ -1848,3 +1853,10 @@ of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
 - 33.448: the ledgerd module no longer writes `QIP_LEDGER_ACCOUNT_ID`; the startup line, the module `account_id` variable and the root pass-through are gone, and `ledger_arms` `WRITTEN_BUT_UNREAD` is empty. Root `variables.tf` `ledgerd.account_id` (protected) is now unused; dropping it is an optional protected-path follow-up, no patch registered.
 - 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
 - No new apps patch and no register-order change in this round.
+
+## Lane B135 round 6 (decisions 33.453, 33.137; reader r98/r99)
+
+- LEDGER-5014 (33.453, option a): `ledger-lineage-check.mjs` now records "ledger booked no fills: no producer on this configuration" as its own kind (`no-fills-booked`) with exit 3, distinct from a malformed event or a body that is not fill events (exit 1). With `--journal` it spawns `qip ledger-lineage --journal .. --events ..` (`--qip` names the binary) and takes its exit code. A route answering operations instead of fill events fails as malformed. The claim needs the execution-node enable patch and a node deploy; the "node-less dev" wording is removed from this file and from the check header.
+- LEDGER-5018: the desk-operations patch still `git apply --check`s clean against the integration head and against this branch's HEAD (checked after this round's `fabric.tf` edit). No central manifest sets `QIP_FABRIC_URL` yet, so the 33.449 refusal reaches no deployed process until one does; there is no manifest to patch, and `desk_ship_catalogue` fails the day one sets the URL without the catalogue.
+- FABRIC-9182 (33.137, 33.429): the broker module takes `sustained_peak_bytes_per_second` (the root passes the sum of the catalogue's `peak_bytes_per_second`) and refuses a plan where it exceeds 50% of `journal_provisioned_throughput_mibps`; tftest runs reject over and zero and admit a good plan. `fabric_partitions.rs` pins only the P1 count; per-stream counts are by design.
+- Not built: a check on the broker count (3 versus 1 for zone loss during maintenance). The headroom figure in 33.137 is per single broker, so the count does not enter the 50% arithmetic, and no environment declares `event_fabric_broker`, so a count check would be vacuous. Proposed for the owner: say whether 33.137 also requires three brokers.

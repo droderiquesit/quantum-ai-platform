@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * The deployed ledger's lineage post-deploy check (R12-LEDGER-5014, decision
- * 33.442): run after a person has applied the ledger patches and the ledger
- * machine has booked at least one fill.
+ * The deployed ledger's lineage post-deploy check (R12-LEDGER-5014, decisions
+ * 33.442 and 33.453): run after a person has applied the ledger patches, the
+ * execution-node enable patch and a node deploy, and the ledger has booked at
+ * least one fill.
  *
- *   node scripts/game-day/ledger-lineage-check.mjs --events fill-events.json [--journal entries.json]
+ *   node scripts/game-day/ledger-lineage-check.mjs --events fill-events.json [--journal entries.json [--qip <path to qip>]]
  *
  * `fill-events.json` is the body of the ledger's read API route
  * `GET /api/v1/ledger/fill-events` (qip-ledgerd, patch
@@ -16,22 +17,24 @@
  *
  * It reads; it changes nothing, and it writes the record to stdout.
  *
- * **The ledger-only walk.** A dev configuration with no execution node has no
- * spooled journal, so the full walk (`qip ledger-lineage`, which joins the
- * ledger event to the cell's journal and recovers the originating intent)
- * cannot run there. The ledger-only walk is what can be proved from the
- * ledger's own record: for every event, the lineage keys the full walk will
- * join on are present and well-formed (the cell, the session, the journal
- * sequence and digest, a non-empty order id), the postings balance in every
- * unit, and the settlement state is stated. It is stated as such in the
- * record: `walk: "ledger-only"`, and `full_walk` is `not run` unless
- * `--journal` is given, in which case this script prints the `qip
- * ledger-lineage` command that completes the walk and does not run it.
+ * **Where fills come from.** Only an execution node produces a fill the
+ * ledger can book, so this claim needs `execution_nodes_enabled`: the release
+ * acts are the execution-node enable patch and a node deploy. A configuration
+ * with no node has no producer, and the check says so in a record of its own
+ * rather than passing or reporting a malformed event.
  *
- * Exit 0 only when the export is non-empty and every event passes. An empty
- * export fails: a ledger that booked nothing has nothing to explain, and
- * "no event failed" over zero events would be a pass for the wrong reason.
+ * **Two walks.** Without `--journal` only the ledger-only walk runs: for every
+ * event the lineage keys the full walk joins on are present and well-formed,
+ * the postings balance in every unit, and the settlement state is stated; the
+ * record says `walk: "ledger-only"` and `full_walk: "not run"`. With
+ * `--journal`, the full walk runs: this script spawns `qip ledger-lineage
+ * --journal <entries.json> --events <events.json>` and takes its exit code.
+ *
+ * Exit codes: 0 held; 1 an event is malformed, the body is not fill events, or
+ * the full walk failed; 2 usage; 3 the ledger booked no fills (no producer on
+ * this configuration), distinct from every malformed case.
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -83,34 +86,60 @@ export function judgeEvent(event, index) {
   return problems;
 }
 
+const SCHEMA = "qip.post-deploy.ledger-lineage/v1";
+export const EXIT_NO_FILLS = 3;
+
 /** The record for an exported array. */
-export function check(events, { journalGiven = false } = {}) {
-  if (!Array.isArray(events)) return { schema: "qip.post-deploy.ledger-lineage/v1", held: false, walk: "ledger-only", events: 0, problems: ["the export is not a JSON array of events"] };
-  const problems = events.length === 0 ? ["the export holds no events: a ledger that booked nothing has nothing to explain"] : events.flatMap(judgeEvent);
+export function check(events) {
+  if (!Array.isArray(events)) return { schema: SCHEMA, kind: "malformed", held: false, walk: "ledger-only", events: 0, problems: ["the export is not a JSON array of events"] };
+  if (events.length === 0) {
+    return { schema: SCHEMA, kind: "no-fills-booked", held: false, walk: "ledger-only", events: 0, problems: ["ledger booked no fills: no producer on this configuration (a fill needs an execution node: enable execution nodes and deploy one)"] };
+  }
+  const problems = events.flatMap(judgeEvent);
   return {
-    schema: "qip.post-deploy.ledger-lineage/v1",
+    schema: SCHEMA,
+    kind: problems.length === 0 ? "held" : "malformed",
     held: problems.length === 0,
     walk: "ledger-only",
-    full_walk: journalGiven ? "run `qip ledger-lineage --journal <entries.json> --events <events.json>`; it is the exit code that decides" : "not run (no journal: a node-less dev config has no spool)",
+    full_walk: "not run",
     events: events.length,
     orders: [...new Set(events.map((e) => e?.source?.order_id).filter(Boolean))].length,
     problems,
   };
 }
 
-export function main(argv, read = (path) => readFileSync(path, "utf8")) {
-  const args = {};
+/** Run the full walk through `qip ledger-lineage`; its exit code decides. */
+export function fullWalk(qip, journal, events, spawn = spawnSync) {
+  const result = spawn(qip, ["ledger-lineage", "--journal", journal, "--events", events], { encoding: "utf8" });
+  return { status: result.status ?? 1, error: result.error ? String(result.error.message ?? result.error) : null, output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim() };
+}
+
+export function main(argv, read = (path) => readFileSync(path, "utf8"), spawn = spawnSync) {
+  const args = { qip: "qip" };
   for (let i = 0; i < argv.length; i += 1) {
     const [key, inline] = argv[i].split("=", 2);
     const value = inline ?? argv[(i += 1)];
     if (key === "--events") args.events = value;
     else if (key === "--journal") args.journal = value;
+    else if (key === "--qip") args.qip = value;
     else throw new Error(`unknown argument ${key}`);
   }
   if (!args.events) throw new Error("--events <fill-events.json> is required");
-  const record = check(JSON.parse(read(args.events)), { journalGiven: Boolean(args.journal) });
+  const record = check(JSON.parse(read(args.events)));
+  let code = record.held ? 0 : record.kind === "no-fills-booked" ? EXIT_NO_FILLS : 1;
+  if (record.held && args.journal) {
+    const walk = fullWalk(args.qip, args.journal, args.events, spawn);
+    record.walk = "full";
+    record.full_walk = { exit: walk.status, output: walk.output, ...(walk.error ? { error: walk.error } : {}) };
+    if (walk.status !== 0) {
+      record.held = false;
+      record.kind = "full-walk-failed";
+      record.problems.push(`qip ledger-lineage exited ${walk.status}`);
+      code = 1;
+    }
+  }
   process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
-  return record.held ? 0 : 1;
+  return code;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

@@ -9,6 +9,8 @@
 //! `partitions` for the P1 outcomes stream, through one root local. This
 //! holds that, on the text, since Terraform is not run by this suite.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+
 use std::fs;
 
 const CATALOGUE: &str = "infrastructure/event-fabric/streams.local.json";
