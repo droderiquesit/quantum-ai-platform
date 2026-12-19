@@ -1,5 +1,5 @@
 diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
-index 6871051..7a26fc4 100644
+index 6871051af..7a26fc4bb 100644
 --- a/backend/crates/apps/qip-api/src/main.rs
 +++ b/backend/crates/apps/qip-api/src/main.rs
 @@ -303,6 +303,12 @@ fn run() -> Result<()> {
@@ -16,7 +16,7 @@ index 6871051..7a26fc4 100644
      // The trust root, before anything is served: install the operator's
      // envelope key when the deployment provides one, and refuse to run
 diff --git a/backend/crates/apps/qip-deepbrain/src/main.rs b/backend/crates/apps/qip-deepbrain/src/main.rs
-index 7bdeeb8..0970896 100644
+index 7bdeeb819..09708969e 100644
 --- a/backend/crates/apps/qip-deepbrain/src/main.rs
 +++ b/backend/crates/apps/qip-deepbrain/src/main.rs
 @@ -352,6 +352,12 @@ fn run() -> Result<()> {
@@ -33,7 +33,7 @@ index 7bdeeb8..0970896 100644
      println!("  survival:         {survival_banner}");
      // Where a promoted model's artifact goes (ADR 0083 §5): the registry is
 diff --git a/backend/crates/apps/qip-fastbrain/src/main.rs b/backend/crates/apps/qip-fastbrain/src/main.rs
-index 8736812..7bc337d 100644
+index 873681227..7bc337dff 100644
 --- a/backend/crates/apps/qip-fastbrain/src/main.rs
 +++ b/backend/crates/apps/qip-fastbrain/src/main.rs
 @@ -245,6 +245,12 @@ fn run() -> Result<()> {
@@ -51,19 +51,31 @@ index 8736812..7bc337d 100644
      // decision 3 of 2026-11-28, ADR 0748). On the committed `memory` store
 diff --git a/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs b/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs
 new file mode 100644
-index 0000000..f4e5d5d
+index 000000000..e8241e989
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/joint_tail_reserve_roots.rs
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,427 @@
 +//! Does every deployed composition root apply the generated joint tail world?
 +//!
 +//! R12-RISK-4116 (decision 33.361): `Platform::set_joint_tail_reserve_applied`
 +//! defaults to advisory, and until the roots called it the joint world was
 +//! computed every cycle and withheld nothing. The setter is on the platform,
 +//! not in its constructor, so a root that forgets it ships the advisory
-+//! posture silently. This reads each deployed root's `main.rs` above its test
-+//! module and refuses one that builds a platform without the call, and
-+//! refuses a new root that builds one without being named here.
++//! posture silently.
++//!
++//! This reads each deployed root's `main.rs` above its test module, with
++//! comments and string literals removed, and refuses a root that does not
++//! call the setter with `true` as a whole statement on the platform it serves.
++//! Reader round r91 refuted the first version: it asked only whether the text
++//! contained the call, so the call inside a comment, or a `false`, or a call
++//! on some other platform, satisfied it.
++//!
++//! **The alias form is refused.** `let p = &mut platform; p.set_...(true);`
++//! calls the setter on a receiver the test cannot prove is the platform the
++//! root serves: it may be a throwaway, and a text check cannot tell. The
++//! deployed roots call it on `platform` itself, so refusing the alias costs
++//! them nothing and keeps the check a statement about the one value that is
++//! served.
 +
 +#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 +
@@ -76,9 +88,11 @@ index 0000000..f4e5d5d
 +    "backend/crates/apps/qip-deepbrain/src/main.rs",
 +];
 +
-+/// Local tools that assemble a throwaway platform and are not deployed:
-+/// the CLI's storage and replay commands and its demo.
++/// Local tools that assemble a throwaway platform and are not deployed: the
++/// CLI's storage and replay commands and its demo (decision 33.423).
 +const LOCAL_TOOLS: [&str; 1] = ["qip-cli"];
++
++const SETTER: &str = "set_joint_tail_reserve_applied";
 +
 +fn above_the_tests(source: &str) -> &str {
 +    source
@@ -86,20 +100,246 @@ index 0000000..f4e5d5d
 +        .map_or(source, |end| &source[..end])
 +}
 +
++/// `source` with line comments, block comments (nested), string literals
++/// (plain and raw) and character literals replaced by spaces, newlines kept.
++fn code_only(source: &str) -> String {
++    let bytes: Vec<char> = source.chars().collect();
++    let mut out = String::with_capacity(source.len());
++    let mut i = 0;
++    let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
++    while i < bytes.len() {
++        let c = bytes[i];
++        let next = bytes.get(i + 1).copied();
++        if c == '/' && next == Some('/') {
++            while i < bytes.len() && bytes[i] != '\n' {
++                out.push(' ');
++                i += 1;
++            }
++        } else if c == '/' && next == Some('*') {
++            let mut depth = 0;
++            while i < bytes.len() {
++                if bytes[i] == '/' && bytes.get(i + 1) == Some(&'*') {
++                    depth += 1;
++                    out.push_str("  ");
++                    i += 2;
++                } else if bytes[i] == '*' && bytes.get(i + 1) == Some(&'/') {
++                    depth -= 1;
++                    out.push_str("  ");
++                    i += 2;
++                    if depth == 0 {
++                        break;
++                    }
++                } else {
++                    out.push(blank(bytes[i]));
++                    i += 1;
++                }
++            }
++        } else if c == 'r' && matches!(next, Some('"' | '#')) && {
++            let mut j = i + 1;
++            while bytes.get(j) == Some(&'#') {
++                j += 1;
++            }
++            bytes.get(j) == Some(&'"')
++        } {
++            let mut hashes = 0;
++            let mut j = i + 1;
++            while bytes.get(j) == Some(&'#') {
++                hashes += 1;
++                j += 1;
++            }
++            j += 1;
++            let closing: Vec<char> = std::iter::once('"')
++                .chain(std::iter::repeat_n('#', hashes))
++                .collect();
++            while j < bytes.len() && bytes[j..].iter().take(closing.len()).ne(closing.iter()) {
++                j += 1;
++            }
++            let end = (j + closing.len()).min(bytes.len());
++            for &c in &bytes[i..end] {
++                out.push(blank(c));
++            }
++            i = end;
++        } else if c == '"' {
++            out.push(' ');
++            i += 1;
++            while i < bytes.len() && bytes[i] != '"' {
++                if bytes[i] == '\\' {
++                    out.push(' ');
++                    i += 1;
++                }
++                if i < bytes.len() {
++                    out.push(blank(bytes[i]));
++                    i += 1;
++                }
++            }
++            out.push(' ');
++            i += 1;
++        } else if c == '\'' && bytes.get(i + 2) == Some(&'\'') {
++            out.push_str("   ");
++            i += 3;
++        } else if c == '\'' && next == Some('\\') {
++            // An escaped character literal: '\n', '\'' and the like.
++            let mut j = i + 2;
++            while j < bytes.len() && bytes[j] != '\'' {
++                j += 1;
++            }
++            for &c in &bytes[i..(j + 1).min(bytes.len())] {
++                out.push(blank(c));
++            }
++            i = (j + 1).min(bytes.len());
++        } else {
++            out.push(c);
++            i += 1;
++        }
++    }
++    out
++}
++
++/// The span of `fn run`'s body in `code`, brace-matched on code-only text, so
++/// a brace in a string or a comment cannot move its end.
++fn run_body(code: &str) -> Option<&str> {
++    let start = code.find("fn run(")?;
++    let open = start + code[start..].find('{')?;
++    let mut depth = 0_i32;
++    for (offset, c) in code[open..].char_indices() {
++        match c {
++            '{' => depth += 1,
++            '}' => {
++                depth -= 1;
++                if depth == 0 {
++                    return Some(&code[open + 1..open + offset]);
++                }
++            }
++            _ => {}
++        }
++    }
++    None
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_alphanumeric() || c == '_'
++}
++
++/// Where `body` first binds the value named `platform`: `let platform`,
++/// `let mut platform` or a destructuring that names `mut platform`, and never
++/// `&mut platform`, which borrows one that already exists. The offset is the
++/// end of the name, so a call has to start after it.
++fn platform_bound_at(body: &str) -> Option<usize> {
++    body.match_indices("platform").find_map(|(at, _)| {
++        let end = at + "platform".len();
++        if body[end..].chars().next().is_some_and(is_word_char)
++            || body[..at].chars().next_back().is_some_and(is_word_char)
++        {
++            return None;
++        }
++        let before = body[..at].trim_end();
++        let keyword = before
++            .strip_suffix("mut")
++            .or_else(|| before.strip_suffix("let"))?;
++        let leading = keyword.chars().next_back();
++        if leading.is_some_and(is_word_char) {
++            return None; // `permut platform`, not a binding keyword
++        }
++        (leading != Some('&')).then_some(end)
++    })
++}
++
++/// What is wrong with how `source`'s root applies the joint tail reserve, or
++/// `None` when it applies it as a whole statement on `platform`, at the top
++/// level of `fn run()` and after the line that binds `platform`.
++fn refusal(source: &str) -> Option<String> {
++    let code = code_only(above_the_tests(source));
++    let mut applied = false;
++    for line in code.lines() {
++        let statement = line.trim();
++        let Some(at) = statement.find(SETTER) else {
++            continue;
++        };
++        let receiver = statement[..at].trim_end_matches('.').trim();
++        let argument = statement[at + SETTER.len()..].trim();
++        if receiver != "platform" {
++            return Some(format!(
++                "`{statement}` calls the setter on `{receiver}`, not on `platform`; the check \
++                 cannot tell that receiver is the platform the root serves"
++            ));
++        }
++        match argument {
++            "(true);" => applied = true,
++            "(false);" => return Some("the root turns the joint tail reserve off".to_string()),
++            other => {
++                return Some(format!(
++                    "`{statement}` is not the whole statement `platform.{SETTER}(true);` \
++                     ({other})"
++                ));
++            }
++        }
++    }
++    if !applied {
++        return Some(
++            "the root builds a platform and never applies the joint tail reserve in code"
++                .to_string(),
++        );
++    }
++    // The call has to be in the function the process runs. A call in a helper
++    // `run` never calls, or in a closure it never invokes, satisfies a text
++    // search and applies nothing.
++    let Some(body) = run_body(&code) else {
++        return Some("the root has no `fn run()` for the call to be in".to_string());
++    };
++    if body.matches(SETTER).count() != code.matches(SETTER).count() {
++        return Some(
++            "the call is outside `fn run()`, the function the process runs, so nothing \
++             obliges it to execute"
++                .to_string(),
++        );
++    }
++    let Some(bound) = platform_bound_at(body) else {
++        return Some("`fn run()` never binds the platform the call is made on".to_string());
++    };
++    for (at, _) in body.match_indices(SETTER) {
++        let depth = body[..at].chars().fold(0_i32, |depth, c| match c {
++            '{' => depth + 1,
++            '}' => depth - 1,
++            _ => depth,
++        });
++        if depth != 0 {
++            return Some(format!(
++                "the call is nested {depth} block(s) deep in `fn run()`, where a branch or a \
++                 loop can skip it"
++            ));
++        }
++        if at < bound {
++            return Some(
++                "the call comes before the line that binds `platform`, so it is made on a \
++                 platform other than the one served"
++                    .to_string(),
++            );
++        }
++    }
++    None
++}
++
++/// Whether the root's code names the kernel `Platform` at all: any word
++/// `Platform`, which covers `Platform::new`, `qip_kernel::Platform::`,
++/// `use qip_kernel::Platform as P` and a signature that takes one.
++fn uses_a_platform(source: &str) -> bool {
++    let code = code_only(above_the_tests(source));
++    code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
++        .any(|word| word == "Platform")
++}
++
 +#[test]
-+fn every_deployed_root_applies_the_joint_tail_reserve() {
++fn every_deployed_root_applies_the_joint_tail_reserve_in_code() {
 +    for root in DEPLOYED_ROOTS {
 +        let source = read(root);
-+        let production = above_the_tests(&source);
-+        assert!(
-+            production.contains("platform.set_joint_tail_reserve_applied(true);"),
-+            "{root} builds a platform and never applies the joint tail reserve"
-+        );
++        if let Some(why) = refusal(&source) {
++            panic!("{root}: {why}");
++        }
 +    }
 +}
 +
 +#[test]
-+fn no_other_app_builds_a_platform_without_being_named_here() {
++fn no_other_app_uses_a_platform_without_being_named_here() {
 +    let apps = repository_root().join("backend/crates/apps");
 +    let mut seen = 0;
 +    for entry in std::fs::read_dir(&apps).unwrap() {
@@ -111,16 +351,11 @@ index 0000000..f4e5d5d
 +        }
 +        let relative = format!("backend/crates/apps/{name}/src/main.rs");
 +        let source = std::fs::read_to_string(&main).unwrap();
-+        let production = above_the_tests(&source);
-+        let builds = production.contains("Platform::new(")
-+            || production.contains("Platform::new_serving(")
-+            || production.contains("assembly::assemble(")
-+            || production.contains("platform_from(");
-+        if builds {
++        if uses_a_platform(&source) {
 +            seen += 1;
 +            assert!(
 +                DEPLOYED_ROOTS.contains(&relative.as_str()) || LOCAL_TOOLS.contains(&name.as_str()),
-+                "{relative} builds a platform and is neither a named deployed root nor a named \
++                "{relative} uses a platform and is neither a named deployed root nor a named \
 +                 local tool"
 +            );
 +        }
@@ -129,4 +364,121 @@ index 0000000..f4e5d5d
 +        seen >= 3,
 +        "premise: the scan found the deployed roots ({seen})"
 +    );
++}
++
++// The checker's own tests: each refusal fires on a source built to deserve it,
++// and the accepted form is accepted, so the refusals are not a check that
++// refuses everything.
++
++const GOOD: &str = "fn run() {\n    let mut platform = build();\n    platform.set_joint_tail_reserve_applied(true);\n}\n";
++
++#[test]
++fn the_checker_accepts_the_whole_statement_on_platform() {
++    assert_eq!(refusal(GOOD), None);
++}
++
++#[test]
++fn a_call_that_exists_only_in_a_comment_is_refused() {
++    let line = "// platform.set_joint_tail_reserve_applied(true);\n";
++    let block = "/* platform.set_joint_tail_reserve_applied(true); */\n";
++    let doc = "/// platform.set_joint_tail_reserve_applied(true);\n";
++    for source in [line, block, doc] {
++        assert!(
++            refusal(source).is_some_and(|why| why.contains("never applies")),
++            "a commented call was not refused as absent from the code: {source}"
++        );
++    }
++}
++
++#[test]
++fn a_call_that_exists_only_in_a_string_is_refused() {
++    let plain = "let note = \"platform.set_joint_tail_reserve_applied(true);\";\n";
++    let raw = "let note = r#\"platform.set_joint_tail_reserve_applied(true);\"#;\n";
++    for source in [plain, raw] {
++        assert!(
++            refusal(source).is_some_and(|why| why.contains("never applies")),
++            "a quoted call was not refused as absent from the code: {source}"
++        );
++    }
++}
++
++#[test]
++fn turning_the_reserve_off_is_refused_even_beside_turning_it_on() {
++    let source = format!("{GOOD}fn later(platform: &mut P) {{\n platform.{SETTER}(false);\n}}\n");
++    assert!(refusal(&source).is_some_and(|why| why.contains("turns the joint tail reserve off")));
++}
++
++#[test]
++fn a_call_on_another_receiver_or_through_an_alias_is_refused() {
++    let alias = "let mut platform = build();\nlet p = &mut platform;\np.set_joint_tail_reserve_applied(true);\n";
++    let other = "let mut scratch = build();\nscratch.set_joint_tail_reserve_applied(true);\n";
++    for source in [alias, other] {
++        assert!(
++            refusal(source).is_some_and(|why| why.contains("not on `platform`")),
++            "a call off the served platform satisfied the check: {source}"
++        );
++    }
++}
++
++#[test]
++fn a_call_that_is_not_the_whole_statement_is_refused() {
++    let conditional = "if ready { platform.set_joint_tail_reserve_applied(true); }\n";
++    assert!(
++        refusal(conditional).is_some(),
++        "a conditional call satisfied the check"
++    );
++}
++
++#[test]
++fn a_call_in_a_function_run_never_calls_is_refused() {
++    // R12-RISK-4116, reader r96: the text search accepted the call anywhere
++    // in `main.rs`, so a helper nothing invokes, or a closure nobody calls,
++    // passed while the root served the advisory posture.
++    let helper = "fn run() {\n    let mut platform = build();\n}\nfn unused(platform: &mut P) {\n    platform.set_joint_tail_reserve_applied(true);\n}\n";
++    let nested = "fn run() {\n    let mut platform = build();\n    if never() {\n        platform.set_joint_tail_reserve_applied(true);\n    }\n}\n";
++    for source in [helper, nested] {
++        assert!(
++            refusal(source)
++                .is_some_and(|why| why.contains("outside `fn run()`") || why.contains("nested")),
++            "a call `fn run()` never makes satisfied the check: {source}"
++        );
++    }
++    assert_eq!(
++        refusal(GOOD),
++        None,
++        "premise: the accepted form is accepted"
++    );
++}
++
++#[test]
++fn a_call_before_the_platform_is_bound_is_refused() {
++    let before = "fn run() {\n    platform.set_joint_tail_reserve_applied(true);\n    let mut platform = build();\n}\n";
++    assert!(
++        refusal(before).is_some_and(|why| why.contains("before the line that binds")),
++        "a call ahead of the binding satisfied the check"
++    );
++    // The destructuring the deep brain uses binds it too, and a borrow of a
++    // platform is not a binding.
++    let destructured = "fn run() {\n    let Parts { mut platform, .. } = build();\n    platform.set_joint_tail_reserve_applied(true);\n}\n";
++    assert_eq!(refusal(destructured), None, "destructured binding refused");
++    let borrow_only = "fn run() {\n    apply(&mut platform);\n    platform.set_joint_tail_reserve_applied(true);\n}\n";
++    assert!(
++        refusal(borrow_only).is_some_and(|why| why.contains("never binds")),
++        "a borrow was read as a binding"
++    );
++}
++
++#[test]
++fn any_use_of_the_platform_type_is_detected() {
++    for source in [
++        "let p = Platform::new();\n",
++        "let p = qip_kernel::Platform::new_serving();\n",
++        "use qip_kernel::Platform as Core;\nfn go(p: &Core) {}\n",
++        "fn go(p: &mut Platform) {}\n",
++    ] {
++        assert!(uses_a_platform(source), "not detected: {source}");
++    }
++    assert!(!uses_a_platform(
++        "// Platform in a comment\nlet s = \"Platform\";\n"
++    ));
 +}

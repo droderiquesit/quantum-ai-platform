@@ -20,6 +20,13 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
 - ../../base
+# `release-verify.yaml` (the release-standing Job's service account and its
+# Argo Rollouts AnalysisTemplate) is deliberately not listed: an
+# AnalysisTemplate for a CRD the control plane does not run fails the sync, and
+# the CRD arrives with the ADR 0093 resume. The release step's
+# `wave1204-B133-R12-OBS-9156-stage-verification-release.patch` lists it and
+# wires the `paper` Stage to it in the same change, after the CRD is installed
+# (docs/blueprint/lanes/wave1210-release-step.md).
 patches:
 - target:
     kind: Stage

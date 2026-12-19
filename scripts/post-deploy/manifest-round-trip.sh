@@ -7,9 +7,16 @@
 # instance, the table and an identity that may write it.
 #
 # Where it runs, and as whom. Spanner is reached through the TLS-terminating
-# egress proxy (QIP_GCP_ENDPOINT, a plaintext loopback or in-VPC address), so
-# it runs inside the VPC: on the bastion or an IAP-reachable machine in the
-# environment's network, with the `qip` binary from the release build. The
+# egress proxy (QIP_GCP_ENDPOINT, a plaintext address). The only committed
+# hosts that serve one are the execution node and the ledger VM, each running
+# the committed Envoy bootstrap whose `gcp` listener is 127.0.0.1:9101, and
+# that is their loopback, so the proxy is reached through an SSH forward over
+# IAP: run scripts/post-deploy/manifest-round-trip-via-node.sh, which opens the
+# forward and calls this script with QIP_GCP_ENDPOINT set to its local end
+# (http://127.0.0.1:19101 by default, forwarded to 127.0.0.1:9101 on the VM).
+# Run directly, QIP_GCP_ENDPOINT must be an address that answers as that
+# listener does; there is no other committed one. It runs with the `qip` binary
+# from the release build, on the machine that holds `gcloud`. The
 # identity is the deep brain's service account, impersonated for one access
 # token (the person running it needs roles/iam.serviceAccountTokenCreator on
 # that one account, granted for the check and removed after), so a pass shows
@@ -22,7 +29,7 @@
 #
 # Usage:
 #   QIP_BIN=./qip PROJECT=<project> INSTANCE=qip-dev-global DATABASE=positions \
-#   QIP_GCP_ENDPOINT=http://<egress proxy> \
+#   QIP_GCP_ENDPOINT=http://127.0.0.1:9101 \
 #   DEEPBRAIN_SA=<deep brain service account email> \
 #   scripts/post-deploy/manifest-round-trip.sh
 #

@@ -100,6 +100,13 @@ pub enum PolicyItem {
     /// payload signed before it existed keeps its digest (consumer first,
     /// producer after).
     Books,
+    /// ADR 0155 section 15 as decision 33.253 completes it: the instant each
+    /// venue's credential expires, in the centre's own record. Off the wire
+    /// and out of the signing string while unproduced, like the two slots
+    /// above, so every payload signed before it existed keeps its digest. No
+    /// producer exists: a paper platform holds no venue credential, so the
+    /// slot is unproduced everywhere and a cell reports no credential series.
+    VenueCredentials,
 }
 
 impl PolicyItem {
@@ -121,10 +128,11 @@ impl PolicyItem {
             Self::OpportunityDefinitions => "opportunity_definitions",
             Self::AcceptableBuilds => "acceptable_builds",
             Self::Books => "books",
+            Self::VenueCredentials => "venue_credentials",
         }
     }
 
-    pub const fn all() -> [Self; 16] {
+    pub const fn all() -> [Self; 17] {
         [
             Self::TrainedModels,
             Self::CompiledPlan,
@@ -142,6 +150,7 @@ impl PolicyItem {
             Self::OpportunityDefinitions,
             Self::AcceptableBuilds,
             Self::Books,
+            Self::VenueCredentials,
         ]
     }
 
@@ -167,7 +176,8 @@ impl PolicyItem {
             | Self::FeasibilityConstraints
             | Self::Dispositions
             | Self::OpportunityDefinitions
-            | Self::AcceptableBuilds => Duration::from_secs(86_400),
+            | Self::AcceptableBuilds
+            | Self::VenueCredentials => Duration::from_secs(86_400),
             // ADR 0136: the slot's TTL bounds a handover's gap, so it is
             // minutes, not a day: a book whose owner has gone silent returns
             // to nobody in the time the centre needs to reassign it.
@@ -217,7 +227,8 @@ impl PolicyItem {
             | Self::Dispositions
             | Self::OpportunityDefinitions
             | Self::AcceptableBuilds
-            | Self::Books => None,
+            | Self::Books
+            | Self::VenueCredentials => None,
         }
     }
 }
@@ -733,6 +744,62 @@ pub struct BeliefPriors {
 #[serde(deny_unknown_fields)]
 pub struct BuildSet {
     pub builds: BTreeSet<String>,
+}
+
+/// When each venue's credential expires, and how long before that a cell
+/// stops taking new exposure there (ADR 0155 section 15, decision 33.253).
+/// A produced schedule is the centre's statement of an instant it holds; a
+/// cell never reads one from the venue or from a secret. No credential
+/// exists on a paper platform, so nothing produces this, and an unproduced
+/// schedule changes nothing.
+///
+/// The lead is refused at zero: a lead of nothing halts a cell at the instant
+/// the credential stops working, which is the failure the lead exists to
+/// precede.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CredentialSchedule {
+    /// Seconds before `not_after` from which a venue takes no new exposure.
+    pub lead_secs: u64,
+    /// Venue name (as the cell's venue list spells it) to the instant its
+    /// credential expires.
+    pub not_after: BTreeMap<String, Timestamp>,
+}
+
+impl CredentialSchedule {
+    /// Refuses a zero lead and a blank venue name.
+    pub fn new(lead_secs: u64, not_after: BTreeMap<String, Timestamp>) -> Result<Self> {
+        if lead_secs == 0 {
+            return Err(Error::invalid(
+                "a credential lead of zero halts a venue at the instant its credential stops \
+                 working; state how long before expiry a cell stops taking exposure",
+            ));
+        }
+        if not_after.keys().any(|venue| venue.trim().is_empty()) {
+            return Err(Error::invalid(
+                "a credential expiry names no venue; a schedule that names nothing guards nothing",
+            ));
+        }
+        Ok(Self {
+            lead_secs,
+            not_after,
+        })
+    }
+
+    /// Seconds from `now` to this venue's expiry: negative once it has
+    /// passed, `None` for a venue the schedule does not name.
+    pub fn seconds_to_not_after(&self, venue: &str, now: Timestamp) -> Option<i64> {
+        self.not_after
+            .get(venue)
+            .map(|at| at.as_secs().saturating_sub(now.as_secs()))
+    }
+
+    /// Whether `venue` is inside its lead window: at or past `not_after`
+    /// less the lead. A venue the schedule does not name is not.
+    pub fn in_lead(&self, venue: &str, now: Timestamp) -> bool {
+        self.seconds_to_not_after(venue, now)
+            .is_some_and(|left| left <= i64::try_from(self.lead_secs).unwrap_or(i64::MAX))
+    }
 }
 
 /// One venue-instrument book: the unit ownership is assigned in (ADR 0136
@@ -1283,6 +1350,11 @@ pub struct PolicyPayload {
     /// ownership places nothing new on any book without a fresh slot.
     #[serde(default, skip_serializing_if = "is_unproduced_slot")]
     pub books: Slot<BookOwnership>,
+    /// ADR 0155 section 15 (decision 33.253): when each venue's credential
+    /// expires. Off the wire and out of the signing string while unproduced,
+    /// by the same predicate as [`Self::acceptable_builds`].
+    #[serde(default, skip_serializing_if = "is_unproduced_slot")]
+    pub venue_credentials: Slot<CredentialSchedule>,
     /// The central cycle this payload was issued from (ADR 0129 decision 5,
     /// R12-OBS-7018 and R12-OBS-9154).
     ///
@@ -1333,6 +1405,7 @@ impl PolicyPayload {
             opportunity_definitions: Slot::unproduced(),
             acceptable_builds: Slot::unproduced(),
             books: Slot::unproduced(),
+            venue_credentials: Slot::unproduced(),
             decision: None,
             signature: String::new(),
         }
@@ -1361,6 +1434,7 @@ impl PolicyPayload {
             PolicyItem::OpportunityDefinitions => self.opportunity_definitions.freshness(item, now),
             PolicyItem::AcceptableBuilds => self.acceptable_builds.freshness(item, now),
             PolicyItem::Books => self.books.freshness(item, now),
+            PolicyItem::VenueCredentials => self.venue_credentials.freshness(item, now),
         };
         let expired = now > self.issued_at.saturating_add(self.valid_for) || now < self.issued_at;
         if expired && own == Freshness::Fresh {
@@ -1430,7 +1504,8 @@ impl PolicyPayload {
                 | PolicyItem::Dispositions
                 | PolicyItem::OpportunityDefinitions
                 | PolicyItem::AcceptableBuilds
-                | PolicyItem::Books => false,
+                | PolicyItem::Books
+                | PolicyItem::VenueCredentials => false,
             })
             .collect()
     }
@@ -1528,6 +1603,12 @@ impl PolicyPayload {
         }
         if !is_unproduced_slot(&self.books) {
             digests.push(digest(PolicyItem::Books, &self.books)?);
+        }
+        if !is_unproduced_slot(&self.venue_credentials) {
+            digests.push(digest(
+                PolicyItem::VenueCredentials,
+                &self.venue_credentials,
+            )?);
         }
         Ok(digests)
     }

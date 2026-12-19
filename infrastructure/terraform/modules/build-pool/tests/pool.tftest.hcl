@@ -149,3 +149,95 @@ run "a_service_network_given_as_a_name_is_refused" {
 
   expect_failures = [var.peered_network_id]
 }
+
+# Decision 33.40: a pool whose workers have no public address needs a route
+# to its base image and its crates, and the only route this design admits is
+# a pull-through remote for each, in this project. `no_external_ip = true`
+# with nothing named is refused at plan time, not discovered as a build that
+# fails at its first fetch. Mutation: delete the validation on
+# `no_external_ip`; this run then plans and fails.
+run "no_external_ip_without_the_remotes_is_refused" {
+  command = plan
+
+  variables {
+    no_external_ip = true
+  }
+
+  expect_failures = [var.no_external_ip]
+}
+
+# The same setting with both remotes named is admitted, and the pool is built
+# with no public address. Mutation: make the validation refuse unconditionally,
+# or drop `no_external_ip` from `worker_config`; this run then fails.
+run "no_external_ip_with_both_remotes_is_admitted_and_reaches_the_pool" {
+  command = plan
+
+  variables {
+    no_external_ip = true
+    pull_through_remotes = {
+      docker_hub = "projects/pool-plan-harness/locations/us-east4/repositories/qip-dev-docker-hub"
+      crates_io  = "projects/pool-plan-harness/locations/us-east4/repositories/qip-dev-crates-io"
+    }
+  }
+
+  assert {
+    condition     = google_cloudbuild_worker_pool.pool.worker_config[0].no_external_ip == true
+    error_message = "The pool was planned with a public address although no_external_ip was true."
+  }
+
+  assert {
+    condition     = output.pull_through_remotes.crates_io == "projects/pool-plan-harness/locations/us-east4/repositories/qip-dev-crates-io"
+    error_message = "The module does not report the remotes it was given."
+  }
+}
+
+# The default is the pool that exists today: workers with addresses, no
+# remotes. Nothing in an environment that sets neither changes. Mutation:
+# default `no_external_ip` to true; this run then fails (and the first run's
+# refusal is what stops any caller that relied on the default).
+run "the_default_pool_has_public_addresses_and_names_no_remotes" {
+  command = plan
+
+  assert {
+    condition     = google_cloudbuild_worker_pool.pool.worker_config[0].no_external_ip == false
+    error_message = "The default pool has no public address; every existing caller would stop building."
+  }
+
+  assert {
+    condition     = output.pull_through_remotes == null
+    error_message = "The default pool names pull-through remotes nobody gave it."
+  }
+}
+
+# One remote repository mirrors one upstream. Naming the same one for both
+# leaves one upstream with no source and satisfies a check that only counts
+# names. Mutation: delete the `docker_hub != crates_io` validation.
+run "one_repository_named_for_both_remotes_is_refused" {
+  command = plan
+
+  variables {
+    no_external_ip = true
+    pull_through_remotes = {
+      docker_hub = "projects/pool-plan-harness/locations/us-east4/repositories/qip-dev-mirror"
+      crates_io  = "projects/pool-plan-harness/locations/us-east4/repositories/qip-dev-mirror"
+    }
+  }
+
+  expect_failures = [var.pull_through_remotes]
+}
+
+# The remotes sit inside the build plane's project and region. A repository
+# of another project is a route out of it. Mutation: delete the `startswith`
+# validation.
+run "a_remote_in_another_project_is_refused" {
+  command = plan
+
+  variables {
+    pull_through_remotes = {
+      docker_hub = "projects/another-project/locations/us-east4/repositories/qip-dev-docker-hub"
+      crates_io  = "projects/pool-plan-harness/locations/us-east4/repositories/qip-dev-crates-io"
+    }
+  }
+
+  expect_failures = [var.pull_through_remotes]
+}

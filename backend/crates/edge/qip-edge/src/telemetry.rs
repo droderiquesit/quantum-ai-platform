@@ -193,6 +193,15 @@ impl RegionShareOutcome {
 /// able to tell apart, and only one of them is a problem.
 pub const EDGE_QUOTE_BUDGET_TOKENS: &str = "qip_edge_quote_budget_tokens";
 
+/// Seconds from now to the instant a venue's credential expires, by venue
+/// (ADR 0155 section 15, decision 33.253): negative once it has passed.
+/// Written on every pass, halted passes included, for each venue the applied
+/// credential schedule names and the cell trades; absent, not zero, on a cell
+/// whose applied policy carries no schedule, because a zero there would be a
+/// credential that expires this second. `venue` is bounded by
+/// `CellConfig::venues`.
+pub const EDGE_CREDENTIAL_SECONDS_TO_NOT_AFTER: &str = "qip_edge_credential_seconds_to_not_after";
+
 /// Whether the message-to-trade monitor has narrowed quoting at a venue:
 /// `1` or `0`, by venue (§29.2). Written on every pass, so a recovery is a
 /// series falling to zero rather than one that stops being updated.
@@ -545,6 +554,10 @@ impl CellMetrics {
             "messages the per-venue quote budget has left, by venue",
         );
         m.describe(
+            EDGE_CREDENTIAL_SECONDS_TO_NOT_AFTER,
+            "seconds until a venue's credential expires, by venue; negative once it has",
+        );
+        m.describe(
             EDGE_QUOTE_NARROWED,
             "whether the message-to-trade monitor has narrowed quoting at a venue",
         );
@@ -743,6 +756,40 @@ impl CellMetrics {
                 f64::from(u8::from(journal)),
             );
         }
+    }
+
+    /// The credential-expiry halt (ADR 0155 section 15), charted under its
+    /// own `source`: written only on a cell whose applied policy carries a
+    /// credential schedule, and absent on every other.
+    pub fn credential_halt(&self, halted: bool) {
+        self.metrics.gauge(
+            names::EDGE_HALTED,
+            self.with("source", "credential"),
+            f64::from(u8::from(halted)),
+        );
+    }
+
+    /// The ledger-lag halt (R12-RES-10127), charted under its own `source`:
+    /// written only once the node has fed the cell a reading, and absent on a
+    /// cell that reads no ledger.
+    pub fn ledger_lag_halt(&self, halted: bool) {
+        self.metrics.gauge(
+            names::EDGE_HALTED,
+            self.with("source", "ledger_lag"),
+            f64::from(u8::from(halted)),
+        );
+    }
+
+    /// One venue's seconds to credential expiry, as the pass found it.
+    pub fn credential_seconds_to_not_after(&self, venue: &str, seconds: i64) {
+        // An `f64` gauge: seconds in a day are far inside its exact range.
+        #[allow(clippy::cast_precision_loss)]
+        let value = seconds as f64;
+        self.metrics.gauge(
+            EDGE_CREDENTIAL_SECONDS_TO_NOT_AFTER,
+            self.with("venue", venue),
+            value,
+        );
     }
 
     /// The deployment-identity halt (ADR 0155 section 14), charted under its

@@ -121,6 +121,15 @@ pub trait Broker: Send + Sync + fmt::Debug {
         None
     }
 
+    /// The close this venue declares, if it declares one (R12-GOV-6126,
+    /// marking the close). `None` is a venue with no close: a continuous or
+    /// simulated venue, which declares none, and for which the check is not
+    /// applicable rather than passed. No committed feed emits an auction or a
+    /// close today, so every venue in the tree answers `None`.
+    fn close_window(&self) -> Option<CloseWindow> {
+        None
+    }
+
     /// The venue's listing surface, where a market can be listed, seeded and
     /// withdrawn (the Market Factory, R12-EXEC-5080).
     ///
@@ -459,6 +468,50 @@ impl<'de> Deserialize<'de> for SimulationSettings {
     }
 }
 
+/// The window before a venue's daily close in which an order is judged to be
+/// marking the close (R12-GOV-6126): from `margin` before the close up to and
+/// including the close, in UTC seconds of the day, wrapping at midnight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CloseWindow {
+    close_second_of_day: u32,
+    margin_secs: u32,
+}
+
+const SECONDS_PER_DAY: i64 = 86_400;
+
+impl CloseWindow {
+    /// Refused, not clamped: a close outside the day, or a margin that is
+    /// zero or covers the whole day, is a window that never fires or always
+    /// does.
+    pub fn new(close_second_of_day: u32, margin: qip_core::Duration) -> Result<Self> {
+        if i64::from(close_second_of_day) >= SECONDS_PER_DAY {
+            return Err(Error::invalid(format!(
+                "a close at second {close_second_of_day} of the day is past the day's {SECONDS_PER_DAY}"
+            )));
+        }
+        let margin_secs = margin.as_millis() / 1_000;
+        if margin_secs <= 0 || margin_secs >= SECONDS_PER_DAY {
+            return Err(Error::invalid(
+                "a close margin must be positive and shorter than a day; a zero margin marks \
+                 nothing and a whole day marks everything",
+            ));
+        }
+        Ok(Self {
+            close_second_of_day,
+            margin_secs: u32::try_from(margin_secs)
+                .map_err(|_| Error::invalid("a close margin does not fit a day"))?,
+        })
+    }
+
+    /// Whether `at` falls from `margin` before the close up to the close.
+    pub fn contains(&self, at: Timestamp) -> bool {
+        let second = at.as_secs().rem_euclid(SECONDS_PER_DAY);
+        let until_close =
+            (i64::from(self.close_second_of_day) - second).rem_euclid(SECONDS_PER_DAY);
+        until_close <= i64::from(self.margin_secs)
+    }
+}
+
 /// A venue that fills orders without touching a market.
 #[derive(Debug)]
 pub struct SimulatedBroker {
@@ -601,6 +654,17 @@ impl SimulatedBroker {
     /// remainder so the two cannot price, charge or stamp a fill
     /// differently.
     fn fill_now(&mut self, order: &Order, quantity: Decimal, at: Timestamp) -> Result<Vec<Fill>> {
+        // R12-EXEC-5080, slice 2 (owner decision 13 of 2026-11-29): a listed
+        // book is a created product's resting inventory, and a fill on it can
+        // be no larger than the depth on the side it hits. Without this a
+        // created market sold the same ten lots to every order that came,
+        // and the factory's inventory (debited by `MarketFactory::settle_fill`)
+        // and the venue's book could never agree. A product with no listed
+        // book is not created here and its fill path is exactly as it was.
+        let quantity = match self.books.get(order.object_id.as_str()) {
+            Some(book) => quantity.min(Self::depth_hit(book, order.side)),
+            None => quantity,
+        };
         if quantity <= Decimal::ZERO {
             return Ok(Vec::new());
         }
@@ -628,6 +692,9 @@ impl SimulatedBroker {
         // never refuses the fill: a diagnostic must not decide whether an
         // order trades.
         let notional = quantity.checked_mul(price);
+        // The price and the commission are both computed: only now, with
+        // nothing left that can refuse the fill, is the depth it takes spent.
+        self.consume_depth(order, quantity);
         self.fees_charged = self.fees_charged.and_then(|total| total.checked_add(costs));
         self.notional_filled = self
             .notional_filled
@@ -646,6 +713,39 @@ impl SimulatedBroker {
             // real one.
             simulated: true,
         }])
+    }
+
+    /// The size resting on the side of `book` an order of `side` hits: a buy
+    /// lifts the asks and a sale hits the bids.
+    fn depth_hit(book: &OrderBook, side: Side) -> Decimal {
+        let levels = match side {
+            Side::Buy => &book.asks,
+            Side::Sell => &book.bids,
+        };
+        levels.iter().map(|level| level.size).sum()
+    }
+
+    /// Take `quantity` off the levels `order` hits, best price first, and
+    /// drop a level that reaches zero. Only a listed (created) product has a
+    /// book here; for any other this does nothing.
+    fn consume_depth(&mut self, order: &Order, quantity: Decimal) {
+        let Some(book) = self.books.get_mut(order.object_id.as_str()) else {
+            return;
+        };
+        let levels = match order.side {
+            Side::Buy => &mut book.asks,
+            Side::Sell => &mut book.bids,
+        };
+        let mut remaining = quantity;
+        for level in levels.iter_mut() {
+            if !remaining.is_positive() {
+                break;
+            }
+            let take = level.size.min(remaining);
+            level.size -= take;
+            remaining -= take;
+        }
+        levels.retain(|level| level.size.is_positive());
     }
 
     /// The price this order would fill at.
@@ -1454,6 +1554,161 @@ mod listing_tests {
             "OTHER/USD",
         )?;
         assert_refused(answer, rests, "an admission for TEST/USD rested OTHER/USD");
+        Ok(())
+    }
+
+    fn market(side: Side, quantity: i64, id: &str, product: &str) -> Order {
+        Order::new(
+            qip_core::ids::OrderId::from_string(id),
+            ObjectId::from_string(product),
+            side,
+            Decimal::from_int(quantity),
+            OrderType::Market,
+            Decimal::from_int(100),
+            "prop-depth",
+            vec!["hyp-depth".to_string()],
+            "depth",
+            at(),
+        )
+    }
+
+    /// A listed book with ten lots offered at 100 and ten bid at 99.
+    fn two_sided_book(product: &str) -> OrderBook {
+        let mut book = seeded_book(product);
+        book.bids.push(qip_market::book::BookLevel {
+            price: Decimal::from_int(99),
+            size: Decimal::from_int(10),
+            order_count: 1,
+        });
+        book
+    }
+
+    fn filled(fills: &[Fill]) -> Decimal {
+        fills.iter().map(|f| f.quantity).sum()
+    }
+
+    /// R12-EXEC-5080 slice 2: a created product's fill consumes the depth it
+    /// takes, and only that. Premise first: an instrument with no listed book
+    /// fills the same quantity every time, however often it is asked, and no
+    /// book appears for it.
+    ///
+    /// Mutations: delete the `consume_depth` call - the second buy fills as
+    /// much as the first and the depth assertion fails; delete the
+    /// `quantity.min(depth_hit)` cap - the over-sized buy is filled whole.
+    #[test]
+    fn a_created_products_fill_consumes_its_resting_depth_and_an_uncreated_products_does_not()
+    -> Result<()> {
+        // The uncreated product: unchanged, tested first so a venue that
+        // consumed nothing anywhere cannot pass the second half.
+        let mut plain = SimulatedBroker::new(SimulationSettings::frictionless(), 3);
+        let first = plain.fill_now(
+            &market(Side::Buy, 4, "o-1", "PLAIN/USD"),
+            Decimal::from_int(4),
+            at(),
+        )?;
+        let second = plain.fill_now(
+            &market(Side::Buy, 4, "o-2", "PLAIN/USD"),
+            Decimal::from_int(4),
+            at(),
+        )?;
+        let huge = plain.fill_now(
+            &market(Side::Buy, 400, "o-3", "PLAIN/USD"),
+            Decimal::from_int(400),
+            at(),
+        )?;
+        assert_eq!(
+            (filled(&first), filled(&second), filled(&huge)),
+            (
+                Decimal::from_int(4),
+                Decimal::from_int(4),
+                Decimal::from_int(400)
+            ),
+            "an uncreated product is filled whole, every time"
+        );
+        assert!(
+            plain
+                .listing_venue()
+                .is_some_and(|v| v.listed_book("PLAIN/USD").is_none())
+        );
+
+        // The created product: ten lots offered, each buy takes its own off.
+        let mut broker = SimulatedBroker::new(SimulationSettings::frictionless(), 3);
+        {
+            let venue = broker.listing_venue().expect("a listing surface");
+            venue.list_book(
+                empty_book(PRODUCT),
+                &admitted(CreationAction::List, VENUE, PRODUCT)?,
+            )?;
+            venue.list_book(
+                two_sided_book(PRODUCT),
+                &admitted(CreationAction::Seed, VENUE, PRODUCT)?,
+            )?;
+        }
+        let depth = |broker: &mut SimulatedBroker, side: Side| -> Decimal {
+            let venue = broker.listing_venue().expect("a listing surface");
+            let book = venue.listed_book(PRODUCT).expect("the book rests");
+            SimulatedBroker::depth_hit(book, side)
+        };
+        assert_eq!(
+            depth(&mut broker, Side::Buy),
+            Decimal::from_int(10),
+            "premise: ten lots offered"
+        );
+
+        let a = broker.fill_now(
+            &market(Side::Buy, 4, "c-1", PRODUCT),
+            Decimal::from_int(4),
+            at(),
+        )?;
+        assert_eq!(filled(&a), Decimal::from_int(4));
+        assert_eq!(
+            depth(&mut broker, Side::Buy),
+            Decimal::from_int(6),
+            "the buy took four off the ask"
+        );
+        assert_eq!(
+            depth(&mut broker, Side::Sell),
+            Decimal::from_int(10),
+            "and left the bid alone"
+        );
+
+        // A buy larger than what remains fills what remains, no more.
+        let b = broker.fill_now(
+            &market(Side::Buy, 9, "c-2", PRODUCT),
+            Decimal::from_int(9),
+            at(),
+        )?;
+        assert_eq!(filled(&b), Decimal::from_int(6), "capped at the depth left");
+        assert_eq!(depth(&mut broker, Side::Buy), Decimal::ZERO);
+        let c = broker.fill_now(
+            &market(Side::Buy, 1, "c-3", PRODUCT),
+            Decimal::from_int(1),
+            at(),
+        )?;
+        assert!(c.is_empty(), "an exhausted ask side fills nothing: {c:?}");
+
+        // A sale consumes the bid side in the same way.
+        let d = broker.fill_now(
+            &market(Side::Sell, 3, "c-4", PRODUCT),
+            Decimal::from_int(3),
+            at(),
+        )?;
+        assert_eq!(filled(&d), Decimal::from_int(3));
+        assert_eq!(depth(&mut broker, Side::Sell), Decimal::from_int(7));
+
+        // An uncreated product on the same venue is filled whole and touches
+        // no created product's book.
+        let other = broker.fill_now(
+            &market(Side::Sell, 5, "c-5", "OTHER/USD"),
+            Decimal::from_int(5),
+            at(),
+        )?;
+        assert_eq!(filled(&other), Decimal::from_int(5));
+        assert_eq!(
+            depth(&mut broker, Side::Sell),
+            Decimal::from_int(7),
+            "another product's fill left this book alone"
+        );
         Ok(())
     }
 }

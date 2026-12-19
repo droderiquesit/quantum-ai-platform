@@ -870,6 +870,10 @@ pub struct Platform {
     /// wholesale each UNDERSTAND, so it is bounded by the instruments one
     /// pass arbitrates and a contradiction that resolved stops capping.
     federation_contradicted: BTreeMap<String, crate::federation_stage::ViewContradiction>,
+    /// The venue each universe instrument is listed at, kept so the cells'
+    /// tradable instruments can be derived from the strategies' venues
+    /// (decision 33.424).
+    instrument_venues: BTreeMap<String, String>,
     /// Signed aggressor flow per (instrument, venue) since the last
     /// UNDERSTAND (ADR 0255), taken by it. Bounded by the instruments and
     /// venues one cycle's trades name.
@@ -7261,6 +7265,10 @@ impl Platform {
         for object in universe.iter() {
             universe_history.list(object.object_id.clone(), object.symbol.clone(), now)?;
         }
+        let instrument_venues: BTreeMap<String, String> = universe
+            .iter()
+            .map(|object| (object.object_id.as_str().to_string(), object.venue.clone()))
+            .collect();
         let universe_assembled = UniverseAssembled {
             catalogue: universe.origin().cloned(),
             instruments: universe.len(),
@@ -7735,6 +7743,7 @@ impl Platform {
             drifted_models: BTreeSet::new(),
             federation_narrowing: BTreeMap::new(),
             federation_contradicted: BTreeMap::new(),
+            instrument_venues,
             cycle_order_flow: BTreeMap::new(),
             lattice_flow_imbalance: BTreeMap::new(),
             federation_requests: Vec::new(),
@@ -8752,6 +8761,18 @@ impl Platform {
         }
         self.central
             .grant_manifests(cells, membership, drawdown, now)
+    }
+
+    /// The books each served cell owns (ADR 0136, decisions 33.365 and 33.426):
+    /// every universe instrument at its venue, assigned to the cell of the
+    /// region that hosts the venue. Reads; the API supplies the cells and the
+    /// membership with its declared venues, and nothing a caller sent.
+    pub fn issue_book_assignment<'a>(
+        &self,
+        cells: impl IntoIterator<Item = &'a str>,
+        membership: &RegionMembership,
+    ) -> Result<crate::central::BookIssue> {
+        membership.assign_books(cells, &self.instrument_venues)
     }
 
     pub fn issue_cycle_whitelist(&mut self, cell: &str, now: Timestamp) -> Result<WhitelistIssue> {
@@ -14406,8 +14427,11 @@ impl Platform {
 
     /// Apply the generated joint tail world to the survival reserve and hedge
     /// selection, or report it as advisory only (the default). See the field
-    /// of the same purpose: turning this on needs the owner's authorisation,
-    /// and no composition root does.
+    /// of the same purpose: turning this on needs the owner's authorisation
+    /// (decision 33.361 gave it). The three deployed roots (`qip-api`,
+    /// `qip-fastbrain`, `qip-deepbrain`) call it with `true` through the
+    /// R12-RISK-4116 roots patch, held by `joint_tail_reserve_roots`; the CLI's
+    /// local tools and every test build stay advisory.
     pub fn set_joint_tail_reserve_applied(&mut self, applied: bool) {
         self.apply_joint_tail_reserve = applied;
     }
@@ -19255,6 +19279,61 @@ impl Platform {
                 .err()
                 .map(|e| e.message().to_string()),
         };
+        // Decision 33.424: the same arbitrations, by instrument, so a grant is
+        // narrowed by the disagreement on the instruments its own cell may
+        // trade and not by the widest over every proposition. A spread the
+        // arithmetic cannot carry is withdrawn, which falls back to the
+        // platform-wide figure rather than to calm.
+        let mut spreads: BTreeMap<String, qip_core::Decimal> = BTreeMap::new();
+        let mut spread_problem = None;
+        for arbitration in &review.arbitrations {
+            if let Some(instrument) =
+                crate::federation_stage::instrument_of(&arbitration.proposition, review.cycle)
+            {
+                match qip_core::Decimal::from_f64(arbitration.disagreement.spread) {
+                    Some(spread) => {
+                        let held = spreads
+                            .entry(instrument.to_string())
+                            .or_insert(qip_core::Decimal::ZERO);
+                        *held = (*held).max(spread);
+                    }
+                    None => {
+                        spread_problem = Some(format!(
+                            "the forecast spread on {instrument} is not a finite figure"
+                        ));
+                    }
+                }
+            }
+        }
+        let mut cell_instruments: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for candidate in self.central.factory().candidates() {
+            let venue = candidate.venue().as_str();
+            let instruments = cell_instruments
+                .entry(candidate.cell().to_string())
+                .or_default();
+            instruments.extend(
+                self.instrument_venues
+                    .iter()
+                    .filter(|(_, listed)| listed.as_str() == venue)
+                    // Every listed instrument counts, priced or not (decision
+                    // 33.439): one nobody has priced has no proposition, which
+                    // makes it unmeasured, and unmeasured is never calm.
+                    .map(|(instrument, _)| instrument.clone()),
+            );
+        }
+        self.central.set_cell_instruments(cell_instruments);
+        let spread_problem = match spread_problem {
+            Some(problem) => {
+                let _ = self.central.set_instrument_spreads(None);
+                Some(problem)
+            }
+            None => self
+                .central
+                .set_instrument_spreads(Some(spreads))
+                .err()
+                .map(|error| error.message().to_string()),
+        };
+        let forecast_problem = forecast_problem.or(spread_problem);
         let detail = review.detail();
         let mut problems: Vec<String> = review
             .refused
@@ -44161,6 +44240,77 @@ mod central_sizing_tests {
         assert!(
             split_grant.multiplier <= Decimal::ONE && calm_grant.multiplier <= Decimal::ONE,
             "a grant multiplier exceeded one"
+        );
+    }
+
+    /// R12-RISK-4115 with the regime pinned from the tape, not read back from
+    /// the function under test. The sibling test below computes the present
+    /// regimes with `market_regime` itself, so a `market_regime` that returned
+    /// one fixed regime would still pass it. Here AAPL's closes alternate (sign
+    /// persistence below a half: `MeanReverting`) and MSFT's rise steadily
+    /// (above a half: `Trending`), and DECIDE's own sizing is read for which
+    /// regime-mismatch contraction it took: graded only in `Trending`, AAPL's
+    /// thesis is the mismatched one; graded only in `MeanReverting`, MSFT's.
+    ///
+    /// Not driven through `run_cycle`: a graded regime is LEARN's output of a
+    /// resolved claim, which needs a claim that has resolved. The regimes are
+    /// stated to the governor as LEARN states them (`observe_calibration`),
+    /// and DECIDE's regime reading and sizing are the production ones.
+    ///
+    /// Mutations: `market_regime` returning `Trending` always (the first case
+    /// finds no mismatch on AAPL); returning `MeanReverting` always (the second
+    /// finds none on MSFT).
+    #[test]
+    fn a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch() {
+        use qip_cost_router::context::MarketRegime;
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mismatched = |graded: MarketRegime| -> Vec<String> {
+            let mut platform = platform();
+            platform
+                .governor
+                .signals_mut()
+                .observe_calibration(0.0, 60, [graded]);
+            feed_history(&mut platform, "AAPL", 30);
+            feed_history(&mut platform, "MSFT", 30);
+            // The regime is read from the observation history, not the price
+            // history sizing reads: AAPL's closes alternate, MSFT's climb.
+            for index in 0..30 {
+                let wiggle = if index % 2 == 0 { 0.7 } else { -0.5 };
+                platform
+                    .observation_history
+                    .entry("AAPL".to_string())
+                    .or_default()
+                    .push(100.0 + wiggle);
+                platform
+                    .observation_history
+                    .entry("MSFT".to_string())
+                    .or_default()
+                    .push(100.0 + index as f64 * 0.5);
+            }
+            platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
+            platform
+                .pending_theses
+                .push(justified(thesis("MSFT", -0.4)));
+            platform.stage_decide(now);
+            platform
+                .sizing_budget()
+                .expect("DECIDE constructed")
+                .confidence
+                .contractions
+                .iter()
+                .filter(|c| c.trigger == crate::confidence::Trigger::RegimeMismatch)
+                .filter_map(|c| c.subject.clone())
+                .collect()
+        };
+        assert_eq!(
+            mismatched(MarketRegime::Trending),
+            vec!["AAPL".to_string()],
+            "graded only in Trending, the mean-reverting AAPL is the mismatch"
+        );
+        assert_eq!(
+            mismatched(MarketRegime::MeanReverting),
+            vec!["MSFT".to_string()],
+            "graded only in MeanReverting, the trending MSFT is the mismatch"
         );
     }
 

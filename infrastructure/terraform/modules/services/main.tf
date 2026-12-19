@@ -94,6 +94,7 @@ locals {
   # a quota surface and an audit-log stream nobody reads.
   optional = merge(
     var.enable_bigquery ? { "bigquery.googleapis.com" = "the research dataset in modules/data" } : {},
+    var.enable_bigquery && var.enable_bigquery_reservations ? { "bigqueryreservation.googleapis.com" = "the Standard-edition reservations in modules/data" } : {},
     var.enable_alloydb ? { "alloydb.googleapis.com" = "the AlloyDB cluster in modules/data" } : {},
     var.enable_bigtable ? { "bigtableadmin.googleapis.com" = "the Bigtable instance in modules/data" } : {},
     var.enable_memorystore ? { "redis.googleapis.com" = "the Memorystore instance in modules/data" } : {},

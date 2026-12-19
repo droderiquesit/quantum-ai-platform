@@ -93,3 +93,20 @@ variable "kargo_app_secret_id" {
   description = "The Secret Manager secret holding the write-scoped GitHub App's installation. Created empty by `modules/secrets`; seeded out of band; readable by the Kargo identity alone."
   type        = string
 }
+
+variable "release_verify_service_account_id" {
+  description = <<-EOT
+    The fully qualified id (`projects/<p>/serviceAccounts/<email>`) of the
+    Google service account the Kargo release-standing Job acts as (decision
+    33.413, `release-verify.tf` in the root), or null. When set, the Kubernetes
+    service account `qip/qip-release-verify` may act as it through Workload
+    Identity: one member, one role, and the binding is made here because this
+    module is the only place that names the cluster's identity pool.
+  EOT
+  type        = string
+  default     = null
+  validation {
+    condition     = var.release_verify_service_account_id == null ? true : can(regex("^projects/[^/]+/serviceAccounts/[^/]+$", var.release_verify_service_account_id))
+    error_message = "release_verify_service_account_id must be a service account's full resource name (projects/<project>/serviceAccounts/<email>), or null."
+  }
+}

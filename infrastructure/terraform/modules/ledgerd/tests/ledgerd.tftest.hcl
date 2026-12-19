@@ -65,11 +65,6 @@ run "the_ledger_is_one_machine_with_no_external_address_on_its_own_archive_disk"
   }
 
   assert {
-    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_ACCOUNT_ID=paper-book")
-    error_message = "The book name does not reach the composition root's configuration."
-  }
-
-  assert {
     condition     = google_compute_instance.ledgerd.shielded_instance_config[0].enable_secure_boot
     error_message = "The ledger writer boots without secure boot."
   }

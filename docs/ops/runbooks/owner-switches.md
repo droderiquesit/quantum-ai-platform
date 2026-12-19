@@ -75,7 +75,13 @@ What is open, said rather than hidden: the workers have public addresses
 (`no_external_ip = false`) because the build fetches its base image from
 Docker Hub and its crates from crates.io, and Cloud NAT does not translate a
 peered producer network; `true` needs both served from inside the project
-first. **Not run**: no build has run in the pool.
+first. The module now refuses `no_external_ip = true` unless
+`pull_through_remotes` names both remote repositories, in this project and
+region and as two different repositories, and `modules/build-pool/tests`
+plans each refusal. The root's `cloud_build_private_pool_private_egress`
+(release patch `wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch`)
+is the one switch that passes both; nothing sets it. **Not run**: no build has
+run in the pool, and the two remotes do not exist.
 
 ## The SAST blocking threshold (R2.8, CICD-9105)
 

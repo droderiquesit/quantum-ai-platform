@@ -17,3 +17,8 @@ output "peered_network" {
   description = "The network the pool's workers are peered into, as planned."
   value       = google_cloudbuild_worker_pool.pool.network_config[0].peered_network
 }
+
+output "pull_through_remotes" {
+  description = "The remote repositories a worker with no public address pulls through, as stated; null while the workers have addresses."
+  value       = var.pull_through_remotes
+}

@@ -1,0 +1,139 @@
+diff --git a/backend/crates/apps/qip-fabricd/src/telemetry.rs b/backend/crates/apps/qip-fabricd/src/telemetry.rs
+--- a/backend/crates/apps/qip-fabricd/src/telemetry.rs
++++ b/backend/crates/apps/qip-fabricd/src/telemetry.rs
+@@ -404,6 +404,24 @@
+         );
+         self.metrics
+             .gauge(names::FABRIC_MIRROR_LAG_SECONDS, label.labels(), seconds);
++        // R12-OBS-9160 (decisions 33.174, 33.208): the two objectives the
++        // mirror feeds, one reading each per measured stream per pass, judged
++        // against the ceilings `fabric_objectives` declares. Under-replication
++        // is the records the mirror has not acknowledged, so its ceiling is
++        // none and any outstanding record is the miss; a pass that reads lag
++        // zero is the good reading. Recorded here, where the lag is measured,
++        // and nowhere a broker that runs no mirror reaches, so such a broker
++        // publishes both objectives unmeasured.
++        self.check(
++            names::FABRIC_MIRROR_LAG_CHECKS,
++            critical_paths::FABRIC_MIRROR_LAG_OBJECTIVE,
++            records as f64,
++        );
++        self.check(
++            names::FABRIC_UNDER_REPLICATION_CHECKS,
++            critical_paths::FABRIC_UNDER_REPLICATION_OBJECTIVE,
++            records as f64,
++        );
+     }
+ }
+ 
+diff --git a/backend/crates/apps/qip-fabricd/tests/mirror.rs b/backend/crates/apps/qip-fabricd/tests/mirror.rs
+--- a/backend/crates/apps/qip-fabricd/tests/mirror.rs
++++ b/backend/crates/apps/qip-fabricd/tests/mirror.rs
+@@ -252,6 +252,107 @@
+     assert_eq!(gauge(&metrics, names::FABRIC_MIRROR_LAG_SECONDS), Some(0.0));
+ }
+ 
++/// R12-OBS-9160: the two mirror-fed fabric objectives. A broker that has run no
++/// mirror pass publishes both unmeasured (zero observations, no budget); a
++/// pass over a healthy link is one good reading of each; a pass over a cut
++/// link is a miss for under-replication, because two committed records are
++/// held in one region only, and not for mirror lag, whose declared ceiling
++/// is far above two records.
++///
++/// Mutation: delete either `self.check(..)` in `FabricdTelemetry::mirror_lag`
++/// - that objective publishes no observation after the pass and the
++/// matching assertion fails; point the under-replication check at the
++/// mirror-lag objective's name - its ceiling is large, the cut pass reads
++/// within, and the budget assertion fails.
++#[test]
++fn a_mirror_pass_feeds_the_under_replication_and_mirror_lag_objectives_and_no_pass_leaves_them_unmeasured()
++ {
++    use qip_observability::critical_paths::{
++        FABRIC_MIRROR_LAG_OBJECTIVE, FABRIC_UNDER_REPLICATION_OBJECTIVE,
++    };
++    let clock = Arc::new(ManualClock::new(Timestamp::from_civil(2026, 10, 31)));
++    let shared: Arc<dyn Clock> = clock.clone();
++    let source = broker("source", shared.clone(), STREAM);
++    let target = broker("target", shared.clone(), TARGET_STREAM);
++    let link = Link {
++        target: &target,
++        cut: AtomicBool::new(false),
++    };
++    let metrics = Arc::new(Metrics::new("qip-fabricd"));
++    let telemetry = FabricdTelemetry::new(metrics.clone());
++    let config = MirrorConfig::new([REGION.to_string()], [STREAM.to_string()]).unwrap();
++    let mut mirror = Mirror::new(
++        &config,
++        REGION,
++        &BTreeMap::from([(STREAM.to_string(), 1)]),
++        shared,
++    )
++    .unwrap();
++    let published = |objective: &str| {
++        let snapshot = metrics.snapshot();
++        let labelled = labels([("objective", objective)]);
++        (
++            snapshot.gauge(names::SLO_OBSERVATIONS, &labelled),
++            snapshot.gauge(names::SLO_BUDGET_CONSUMED, &labelled),
++        )
++    };
++
++    // No pass yet: both are unmeasured, whatever else the process records.
++    telemetry.evaluate_objectives();
++    for objective in [
++        FABRIC_UNDER_REPLICATION_OBJECTIVE,
++        FABRIC_MIRROR_LAG_OBJECTIVE,
++    ] {
++        assert_eq!(
++            published(objective),
++            (Some(0.0), None),
++            "{objective} publishes a budget before any mirror pass"
++        );
++    }
++
++    // A healthy pass: one good reading of each.
++    for sequence in 0..3 {
++        produce(&source, sequence);
++    }
++    clock.advance(Duration::from_secs(1));
++    let up = mirror.pass(&source, &link, &telemetry);
++    assert_eq!(up.copied, 3, "premise: the mirror copied with the link up");
++    telemetry.evaluate_objectives();
++    for objective in [
++        FABRIC_UNDER_REPLICATION_OBJECTIVE,
++        FABRIC_MIRROR_LAG_OBJECTIVE,
++    ] {
++        let (observations, budget) = published(objective);
++        assert_eq!(observations, Some(1.0), "{objective} has no reading");
++        assert!(
++            budget.is_some_and(|b| b <= 1.0),
++            "{objective} burns budget on a caught-up mirror: {budget:?}"
++        );
++    }
++
++    // Cut the link and keep writing: two records now held in one region.
++    link.cut.store(true, Ordering::SeqCst);
++    for sequence in 3..5 {
++        produce(&source, sequence);
++    }
++    clock.advance(Duration::from_secs(5));
++    mirror.pass(&source, &link, &telemetry);
++    assert_eq!(gauge(&metrics, names::FABRIC_MIRROR_LAG_RECORDS), Some(2.0));
++    telemetry.evaluate_objectives();
++    let (observations, budget) = published(FABRIC_UNDER_REPLICATION_OBJECTIVE);
++    assert_eq!(observations, Some(2.0));
++    assert!(
++        budget.is_some_and(|b| b > 1.0),
++        "one of two readings found records unacknowledged against a 99.9% target: {budget:?}"
++    );
++    let (observations, budget) = published(FABRIC_MIRROR_LAG_OBJECTIVE);
++    assert_eq!(observations, Some(2.0));
++    assert!(
++        budget.is_some_and(|b| b <= 1.0),
++        "two records behind is inside the declared mirror-lag ceiling: {budget:?}"
++    );
++}
++
+ /// A label value outside the configured region list or the committed
+ /// stream set is refused when the mirror is built, so neither lag series can
+ /// ever carry one.

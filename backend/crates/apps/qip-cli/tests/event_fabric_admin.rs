@@ -68,14 +68,7 @@ impl Fabric {
         ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let mut committed: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(
-                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../../../infrastructure/event-fabric/streams.local.json"),
-            )
-            .expect("the committed local catalogue is readable"),
-        )
-        .expect("the committed local catalogue is JSON");
+        let mut committed = committed_catalogue();
         if operator_may_consume {
             committed["grants"]
                 .as_array_mut()
@@ -215,32 +208,34 @@ impl Drop for Fabric {
     }
 }
 
-/// How many partitions the journal stream is declared with. The committed
-/// catalogue states it for the stream (decision 33.429), and a stated count
-/// wins over the process-wide `PARTITIONS` this fixture hands the service; the
-/// cell's own-key grant is scoped to the partition that count routes it to, so
-/// the producer must be pointed at it. `PARTITIONS` remains the default for a
-/// stream that states none.
-fn declared_partitions() -> u32 {
-    let committed: serde_json::Value = serde_json::from_slice(
+/// The committed local catalogue the broker in these tests serves.
+fn committed_catalogue() -> serde_json::Value {
+    serde_json::from_slice(
         &std::fs::read(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("../../../../infrastructure/event-fabric/streams.local.json"),
         )
         .expect("the committed local catalogue is readable"),
     )
-    .expect("the committed local catalogue is JSON");
-    committed["streams"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|stream| stream["name"] == JOURNAL)
-        .and_then(|stream| stream["partitions"].as_u64())
-        .map_or(PARTITIONS, |count| count as u32)
+    .expect("the committed local catalogue is JSON")
 }
 
+/// The partition the cell's key routes to on the journal stream. The broker
+/// declares a stream with the count its catalogue entry states and uses
+/// `PARTITIONS` only for a stream that states none (decision 33.429), so the
+/// count is read from the same committed catalogue the broker serves. A count
+/// assumed here sends the cell's producer to a partition its grant does not
+/// cover, which is how these tests broke when the broker began honouring the
+/// catalogue's count.
 fn own_partition() -> u32 {
-    partition_for("cell-local", declared_partitions()).unwrap()
+    let catalogue = Catalogue::parse(&serde_json::to_vec(&committed_catalogue()).unwrap())
+        .expect("the committed local catalogue parses");
+    let partitions = catalogue
+        .stream(JOURNAL)
+        .expect("the committed catalogue declares the journal stream")
+        .partitions
+        .unwrap_or(PARTITIONS);
+    partition_for("cell-local", partitions).unwrap()
 }
 
 /// A batch of one real event of a topic the committed journal stream admits:

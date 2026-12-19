@@ -1773,6 +1773,45 @@ fn the_app_project_admits_this_repository_and_the_controllers_namespaces_and_no_
 
 // --- Kargo ------------------------------------------------------------------------------
 
+/// What a Kargo overlay may render. Kargo's own group, RBAC and core `v1`
+/// objects have always been admitted; decision 33.413 (R12-OBS-9156) widens
+/// that by exactly two kinds for the release-standing verification Job, each in
+/// the Kargo namespace `qip` and nowhere else: a core `ServiceAccount` (the
+/// Workload Identity subject) and an Argo Rollouts `AnalysisTemplate` (the Job's
+/// provider). A third kind of that group, or either of the two in another
+/// namespace, is refused, because a widening that names no kind is how a
+/// Deployment ends up beside the promotion chain.
+fn kargo_admits(api_version: &str, kind: &str, namespace: Option<&str>) -> Result<(), String> {
+    if api_version == "argoproj.io/v1alpha1" {
+        if kind != "AnalysisTemplate" {
+            return Err(format!(
+                "{kind} of argoproj.io/v1alpha1 is not the one admitted kind, AnalysisTemplate"
+            ));
+        }
+        return match namespace {
+            Some("qip") => Ok(()),
+            other => Err(format!(
+                "an AnalysisTemplate is admitted in namespace qip only, found {other:?}"
+            )),
+        };
+    }
+    if api_version == "v1" && kind == "ServiceAccount" {
+        return match namespace {
+            Some("qip") => Ok(()),
+            other => Err(format!(
+                "a ServiceAccount is admitted in namespace qip only, found {other:?}"
+            )),
+        };
+    }
+    if api_version.starts_with("kargo.akuity.io/")
+        || api_version == "v1"
+        || api_version.starts_with("rbac.authorization.k8s.io/")
+    {
+        return Ok(());
+    }
+    Err(format!("{kind} of {api_version} is not a Kargo resource"))
+}
+
 /// One environment's Kargo control plane, as its overlay renders the base:
 /// the project, the promotion task, the warehouse pointed at the
 /// environment's registry, and the four stages.
@@ -1788,18 +1827,20 @@ fn kargo_rendered(environment: &str) -> Vec<Manifest> {
     );
     let rendered = kustomize(&overlay);
     for manifest in &rendered {
-        assert!(
-            manifest.api_version().starts_with("kargo.akuity.io/")
-                || manifest.api_version() == "v1"
-                || manifest
-                    .api_version()
-                    .starts_with("rbac.authorization.k8s.io/"),
-            "{} is a {} of {}; {KARGO} holds Kargo's resources and the namespace and bindings \
-             they need, nothing else",
-            manifest.describe(),
-            manifest.kind(),
-            manifest.api_version()
-        );
+        if let Err(why) = kargo_admits(
+            &manifest.api_version(),
+            &manifest.kind(),
+            manifest.namespace().as_deref(),
+        ) {
+            panic!(
+                "{} is a {} of {}; {KARGO} holds Kargo's resources and the namespace and bindings \
+                 they need, plus the verification Job's ServiceAccount and AnalysisTemplate in \
+                 namespace qip and nothing else: {why}",
+                manifest.describe(),
+                manifest.kind(),
+                manifest.api_version()
+            );
+        }
     }
     assert!(
         rendered.len() >= 7,
@@ -2457,6 +2498,14 @@ fn every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one() {
                 .collect();
             let expected_calls: &[&str] = match link {
                 "replay" => &["record-gate"],
+                // A `paper` Stage that carries a `verification` (the release
+                // step's stage-verification patch, R12-OBS-9156) has the
+                // standing read by the verification Job, so its promotion
+                // runs no bare http step; one without keeps the placeholder
+                // pair, which refuses.
+                "paper" if !verification_templates(stage).is_empty() => {
+                    &["verify-paper-ceiling", "record-gate"]
+                }
                 "paper" => &[
                     "verify-paper-ceiling",
                     "verify-release-standing",
@@ -7896,6 +7945,20 @@ fn the_paper_stage_refuses_a_spent_or_unreadable_release_standing_for_its_own_pl
             &paper.value,
             &["spec", "promotionTemplate", "spec", "steps"],
         );
+        // Where the standing is read by a verification Job instead, the
+        // bare-step properties below do not apply and the Job's own are held
+        // by `a_stage_that_verifies_names_a_template_its_overlay_renders`.
+        if !verification_templates(paper).is_empty() {
+            assert!(
+                steps
+                    .iter()
+                    .all(|step| text_at(step, &["task", "name"]).as_deref()
+                        != Some("verify-release-standing")),
+                "{environment}: {} is verified by a Job and still runs the bare standing step",
+                paper.describe()
+            );
+            continue;
+        }
         let record = steps
             .iter()
             .position(|step| text_at(step, &["task", "name"]).as_deref() == Some("record-gate"))
@@ -9476,6 +9539,36 @@ fn the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_
     );
 }
 
+/// The widened Kargo allowance is exactly two kinds in one namespace (decision
+/// 33.413): the two admitted kinds pass in `qip`, and a third kind of the
+/// Rollouts group, either of the two in another namespace or with none, and a
+/// foreign group all fail.
+///
+/// Mutations: admit any `argoproj.io` kind (the Rollout case passes and fails
+/// its assertion); admit the two kinds in any namespace (the namespace cases
+/// pass and fail); drop the AnalysisTemplate arm (the admitted case fails).
+#[test]
+fn the_kargo_allowance_is_exactly_a_service_account_and_an_analysis_template_in_namespace_qip() {
+    assert!(kargo_admits("argoproj.io/v1alpha1", "AnalysisTemplate", Some("qip")).is_ok());
+    assert!(kargo_admits("v1", "ServiceAccount", Some("qip")).is_ok());
+    // Premise: what was admitted before still is.
+    assert!(kargo_admits("kargo.akuity.io/v1alpha1", "Stage", Some("qip")).is_ok());
+    assert!(kargo_admits("v1", "Namespace", None).is_ok());
+    for refused in [
+        ("argoproj.io/v1alpha1", "Rollout", Some("qip")),
+        ("argoproj.io/v1alpha1", "AnalysisRun", Some("qip")),
+        ("argoproj.io/v1alpha1", "AnalysisTemplate", Some("default")),
+        ("argoproj.io/v1alpha1", "AnalysisTemplate", None),
+        ("v1", "ServiceAccount", Some("kube-system")),
+        ("v1", "ServiceAccount", None),
+        ("apps/v1", "Deployment", Some("qip")),
+    ] {
+        assert!(
+            kargo_admits(refused.0, refused.1, refused.2).is_err(),
+            "{refused:?} must be refused"
+        );
+    }
+}
 // ---- R12-CICD-10118: the gates' stated steps, the Argo CD pin, the release acts ----
 
 /// The failure this prevents: `replay` reading as a verified gate when it is a
@@ -9633,4 +9726,449 @@ fn the_release_standing_url_and_secret_are_named_release_acts_and_the_task_reads
         !task.contains("Bearer ey") && !task.contains("token: "),
         "a credential value is committed in releasetask.yaml"
     );
+}
+
+// ---- R12-DATA-8014 / R12-DATA-8127: the deep brain's manifest carries what its live catalogue arms render ----
+
+/// The environment variables the catalogue's deep-brain entry renders under a
+/// `local.<arm> == null ? {} : {` conditional, keyed by variable name, for the
+/// arms that are live in `world`. The arms are read out of `catalogue`, so a
+/// variable added to an arm is expected in the manifest without this test
+/// being told, and an arm the catalogue does not hold yet contributes nothing.
+///
+/// The failure this prevents: the catalogue computes `QIP_MANIFEST_SPANNER_*`
+/// and `QIP_BIGQUERY_*` for the deep brain and the manifest Argo CD applies
+/// does not carry them, so the deployed process reads the registry and the
+/// warehouse as unset — which both document as "off" — while every plan and
+/// every catalogue test says the wiring is done (reader round 87).
+struct ArmWorld {
+    project: String,
+    region: String,
+    environment: String,
+    enable_spanner: bool,
+    enable_bigquery: bool,
+    enable_cloud_storage: bool,
+}
+
+fn arm_world(environment: &str, patched_flags: &[(&str, bool)]) -> ArmWorld {
+    let flag = |key: &str| {
+        patched_flags
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| *value)
+            .unwrap_or_else(|| tfvars_value(environment, key).as_deref() == Some("true"))
+    };
+    ArmWorld {
+        project: tfvars_value(environment, "project_id").expect("project_id"),
+        region: tfvars_value(environment, "region").expect("region"),
+        environment: environment.to_string(),
+        enable_spanner: flag("enable_spanner"),
+        enable_bigquery: flag("enable_bigquery"),
+        enable_cloud_storage: flag("enable_cloud_storage"),
+    }
+}
+
+/// An arm's catalogue local, whether it is live, and the value of each field.
+type ArmFields<'a> = (&'a str, bool, Vec<(&'a str, String)>);
+
+/// `(variable, value)` for every variable of every live arm, and the names of
+/// every variable of every arm live or not.
+fn arm_variables(
+    catalogue: &str,
+    world: &ArmWorld,
+) -> (BTreeMap<String, String>, BTreeSet<String>) {
+    let gcp_endpoint = {
+        let envoy = read("infrastructure/egress/envoy.yaml");
+        let at = envoy
+            .find("    - name: gcp\n")
+            .expect("the bootstrap's gcp listener");
+        let port = envoy[at..]
+            .lines()
+            .find_map(|line| line.split("port_value: ").nth(1))
+            .expect("the gcp listener's port")
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .expect("a port")
+            .to_string();
+        format!("http://127.0.0.1:{port}")
+    };
+    let arms: [ArmFields; 2] = [
+        (
+            "manifest_registry",
+            world.enable_spanner,
+            vec![
+                ("project", world.project.clone()),
+                ("instance", format!("qip-{}-global", world.environment)),
+                ("database", "positions".to_string()),
+            ],
+        ),
+        (
+            "deepbrain_warehouse",
+            world.enable_bigquery && world.enable_cloud_storage,
+            vec![
+                ("project", world.project.clone()),
+                (
+                    "dataset",
+                    format!("qip-{}_research", world.environment).replace('-', "_"),
+                ),
+                (
+                    "staging_bucket",
+                    format!("qip-{}-segments-{}", world.environment, world.region),
+                ),
+                ("location", world.region.clone()),
+            ],
+        ),
+    ];
+    let mut live = BTreeMap::new();
+    let mut all = BTreeSet::new();
+    for (arm, is_live, fields) in &arms {
+        let opening = format!("local.{arm} == null ? {{}} : {{");
+        let Some(at) = catalogue.find(&opening) else {
+            continue;
+        };
+        let body = &catalogue[at + opening.len()..];
+        let body = &body[..body.find("\n        },").expect("the arm closes")];
+        for line in body.lines() {
+            let Some((name, expression)) = line.split_once('=') else {
+                continue;
+            };
+            let (name, expression) = (name.trim(), expression.trim());
+            if !name.starts_with("QIP_") {
+                continue;
+            }
+            all.insert(name.to_string());
+            let value = if expression == "local.gcp_endpoint" {
+                gcp_endpoint.clone()
+            } else if let Some(field) = expression.strip_prefix(&format!("local.{arm}.")) {
+                fields
+                    .iter()
+                    .find(|(key, _)| *key == field)
+                    .unwrap_or_else(|| panic!("{arm} has no field {field}"))
+                    .1
+                    .clone()
+            } else {
+                expression.trim_matches('"').to_string()
+            };
+            if *is_live {
+                live.insert(name.to_string(), value);
+            }
+        }
+    }
+    (live, all)
+}
+
+/// A manifest's `- name: X` / `value: Y` pairs for the deep brain's container,
+/// quotes stripped.
+fn env_pairs(text: &str) -> BTreeMap<String, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = BTreeMap::new();
+    for (at, line) in lines.iter().enumerate() {
+        let Some(name) = line.trim().strip_prefix("- name: ") else {
+            continue;
+        };
+        let Some(value) = lines
+            .get(at + 1)
+            .and_then(|next| next.trim().strip_prefix("value: "))
+        else {
+            continue;
+        };
+        out.insert(
+            name.to_string(),
+            value
+                .trim()
+                .trim_matches(|c| c == '\'' || c == '"')
+                .to_string(),
+        );
+    }
+    out
+}
+
+/// The `+` lines of one file's hunks in a patch, `+` removed.
+fn added_lines(patch: &str, file: &str) -> String {
+    let mut inside = false;
+    let mut out = String::new();
+    for line in patch.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git a/") {
+            inside = rest.starts_with(&format!("{file} "));
+        } else if inside && line.starts_with('+') && !line.starts_with("+++") {
+            out.push_str(&line[1..]);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Every variable of the live arms is in the manifest with the catalogue's
+/// value, and no variable of an arm that is not live is.
+fn arm_findings(
+    live: &BTreeMap<String, String>,
+    all: &BTreeSet<String>,
+    manifest: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut findings = Vec::new();
+    for (name, value) in live {
+        match manifest.get(name) {
+            None => findings.push(format!(
+                "{name} is rendered by the catalogue and absent from the manifest"
+            )),
+            Some(held) if held != value => findings.push(format!(
+                "{name} is `{held}` in the manifest and `{value}` in the catalogue"
+            )),
+            Some(_) => {}
+        }
+    }
+    for name in all.difference(&live.keys().cloned().collect()) {
+        // The shared pair is live whenever either arm is.
+        if manifest.contains_key(name) {
+            findings.push(format!(
+                "{name} is in the manifest and no live arm of the catalogue renders it"
+            ));
+        }
+    }
+    findings
+}
+
+/// On the tree as it stands, dev's manifest carries every variable the live
+/// arms render and none an arm that is off would.
+///
+/// Mutation: add `QIP_BIGQUERY_PROJECT` to the manifest while Cloud Storage is
+/// off (the not-rendered assertion fails).
+#[test]
+fn the_deep_brains_dev_manifest_carries_exactly_the_variables_its_live_catalogue_arms_render() {
+    let catalogue = read("infrastructure/terraform/catalogue.tf");
+    let world = arm_world("dev", &[]);
+    let (live, all) = arm_variables(&catalogue, &world);
+    assert!(
+        all.contains("QIP_BIGQUERY_PROJECT"),
+        "premise: the walk read the warehouse arm out of the catalogue, got {all:?}"
+    );
+    let manifest = env_pairs(&read(&format!("{GITOPS}/envs/dev/deepbrain.yaml")));
+    assert!(
+        manifest.contains_key("QIP_DEEPBRAIN_CELL"),
+        "premise: the manifest's environment was read"
+    );
+    let findings = arm_findings(&live, &all, &manifest);
+    assert!(findings.is_empty(), "{findings:#?}");
+}
+
+/// With the release step's patches applied in memory (B80 turns on Spanner and
+/// Cloud Storage, the registry's environment patch adds its catalogue arm, and
+/// this lane's two manifest patches add the variables), dev's deep brain carries
+/// every variable of both arms with the catalogue's value.
+///
+/// Mutations: delete the `QIP_BIGQUERY_STAGING_BUCKET` entry from the warehouse
+/// manifest patch, or `QIP_MANIFEST_SPANNER_DATABASE` from the registry one (the
+/// absent-variable finding names it); change the instance's spelling in either
+/// (the value finding names it). Premise first: the same walk finds nothing
+/// wrong, and finds the variables expected, so an empty result is not a walk
+/// that read nothing.
+#[test]
+fn the_deep_brains_manifest_patches_carry_what_the_catalogue_renders_once_spanner_and_the_warehouse_are_on()
+ {
+    let lanes = "docs/blueprint/lanes";
+    let registry_env = read(&format!(
+        "{lanes}/wave1204-B133-R12-DATA-8014-registry-env-protected.patch"
+    ));
+    let catalogue = format!(
+        "{}\n{}",
+        read("infrastructure/terraform/catalogue.tf"),
+        added_lines(&registry_env, "infrastructure/terraform/catalogue.tf")
+    );
+    let spanner = read(&format!(
+        "{lanes}/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch"
+    ));
+    let storage = read(&format!(
+        "{lanes}/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch"
+    ));
+    assert!(
+        spanner.contains("+enable_spanner       = true")
+            && storage.contains("+enable_cloud_storage = true"),
+        "premise: B80's patches turn the two switches on"
+    );
+    let world = arm_world(
+        "dev",
+        &[("enable_spanner", true), ("enable_cloud_storage", true)],
+    );
+    let (live, all) = arm_variables(&catalogue, &world);
+    for expected in [
+        "QIP_MANIFEST_SPANNER_PROJECT",
+        "QIP_MANIFEST_SPANNER_INSTANCE",
+        "QIP_MANIFEST_SPANNER_DATABASE",
+        "QIP_BIGQUERY_PROJECT",
+        "QIP_BIGQUERY_DATASET",
+        "QIP_BIGQUERY_STAGING_BUCKET",
+        "QIP_BIGQUERY_LOCATION",
+        "QIP_GCP_ENDPOINT",
+        "QIP_GCP_METADATA_SERVER",
+    ] {
+        assert!(
+            live.contains_key(expected),
+            "premise: {expected} is rendered by a live arm: {live:?}"
+        );
+    }
+    let mut manifest = env_pairs(&read(&format!("{GITOPS}/envs/dev/deepbrain.yaml")));
+    for patch in [
+        "wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch",
+        "wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch",
+    ] {
+        let added = added_lines(
+            &read(&format!("{lanes}/{patch}")),
+            &format!("{GITOPS}/envs/dev/deepbrain.yaml"),
+        );
+        let pairs = env_pairs(&added);
+        assert!(!pairs.is_empty(), "premise: {patch} adds variables");
+        manifest.extend(pairs);
+    }
+    let findings = arm_findings(&live, &all, &manifest);
+    assert!(findings.is_empty(), "{findings:#?}");
+
+    // The comparison can fail: a manifest missing one variable, and one
+    // carrying a wrong value, are each named.
+    let mut missing = manifest.clone();
+    missing.remove("QIP_BIGQUERY_STAGING_BUCKET");
+    assert!(
+        arm_findings(&live, &all, &missing)
+            .iter()
+            .any(|f| f.starts_with("QIP_BIGQUERY_STAGING_BUCKET is rendered")),
+        "a missing variable is not reported"
+    );
+    let mut wrong = manifest;
+    wrong.insert(
+        "QIP_MANIFEST_SPANNER_INSTANCE".to_string(),
+        "qip-dev-ledger".to_string(),
+    );
+    assert!(
+        arm_findings(&live, &all, &wrong)
+            .iter()
+            .any(|f| f.starts_with("QIP_MANIFEST_SPANNER_INSTANCE is `qip-dev-ledger`")),
+        "a wrong value is not reported"
+    );
+}
+
+/// R12-OBS-9156: the release-standing AnalysisTemplate is not applied by any
+/// Kargo overlay while nothing under the bootstrap installs the Argo Rollouts
+/// CRD it is an instance of. A manifest for a CRD the cluster does not run
+/// fails the sync, and `apps` applies these overlays, so listing it early
+/// would make a cluster that works today stop reaching Synced. The release
+/// step's `wave1204-B133-R12-OBS-9156-stage-verification-release.patch` lists
+/// it and wires the Stage in one change, after the CRD is installed.
+///
+/// Mutation: list `release-verify.yaml` under the dev overlay's `resources`
+/// (the render holds an AnalysisTemplate and no bootstrap installs its CRD).
+#[test]
+fn no_kargo_overlay_renders_an_analysis_template_while_no_bootstrap_installs_its_crd() {
+    let installed = files_with_extension(BOOTSTRAP, "yaml").iter().any(|path| {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .contains("analysistemplates.argoproj.io")
+    });
+    assert!(
+        repository_root()
+            .join(KARGO)
+            .join("overlays/dev/release-verify.yaml")
+            .is_file(),
+        "premise: the template is committed, so its absence from the render is a decision"
+    );
+    for environment in ENVIRONMENTS {
+        let templates = of_kind(&kargo_rendered(environment), "AnalysisTemplate");
+        assert!(
+            installed || templates.is_empty(),
+            "{environment}'s Kargo overlay renders an AnalysisTemplate and nothing under \
+             {BOOTSTRAP} installs the CRD, so the `apps` sync would fail on it"
+        );
+    }
+}
+
+/// Whether the release step names the person's act that installs the Argo
+/// Rollouts CRDs on the control plane. The CRDs are upstream's bytes and this
+/// tree holds none (no network reaches them from a lane), so for the stage-
+/// verification patch the proof that someone is told to install them first is
+/// the release step's own heading, not a vendored manifest.
+fn release_step_names_the_crd_install() -> bool {
+    read("docs/blueprint/lanes/wave1210-release-step.md")
+        .contains("Install the Argo Rollouts CRDs on the dev control plane")
+}
+
+/// The AnalysisTemplates a Stage's `verification` names, with the arguments
+/// it hands each, as (template, [(arg, value)]).
+fn verification_templates(stage: &Manifest) -> Vec<(String, Vec<(String, String)>)> {
+    let args: Vec<(String, String)> = list_at(&stage.value, &["spec", "verification", "args"])
+        .into_iter()
+        .filter_map(|arg| Some((text_at(arg, &["name"])?, text_at(arg, &["value"])?)))
+        .collect();
+    list_at(&stage.value, &["spec", "verification", "analysisTemplates"])
+        .into_iter()
+        .filter_map(|template| text_at(template, &["name"]))
+        .map(|name| (name, args.clone()))
+        .collect()
+}
+
+/// R12-OBS-9156: a Stage that verifies names only templates its own overlay
+/// renders, in the Stage's namespace; the template is the one the release-
+/// standing identity is built for; the address it is given is the address the
+/// Stage's own `releaseStandingURL` carries (so the console, the Stage and the
+/// Job all ask one place); and the CRD it is an instance of is installed by a
+/// bootstrap. None of this binds on the tree as it stands, where no Stage
+/// verifies; it binds on the tree the stage-verification patch leaves.
+///
+/// Mutations on the patched tree: name a template the overlay does not render
+/// (the first assertion fails); change the arg's address (the address
+/// assertion fails); drop the template from the overlay (the first fails).
+#[test]
+fn a_stage_that_verifies_names_a_template_its_overlay_renders() {
+    let installed = files_with_extension(BOOTSTRAP, "yaml").iter().any(|path| {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .contains("analysistemplates.argoproj.io")
+    }) || release_step_names_the_crd_install();
+    let mut verified = 0usize;
+    for environment in ENVIRONMENTS {
+        let rendered = kargo_rendered(environment);
+        let templates: BTreeSet<String> = of_kind(&rendered, "AnalysisTemplate")
+            .iter()
+            .map(Manifest::name)
+            .collect();
+        for (name, stage) in stages_by_name(&rendered) {
+            for (template, args) in verification_templates(&stage) {
+                verified += 1;
+                assert!(
+                    templates.contains(&template),
+                    "{environment}'s Stage `{name}` verifies with `{template}`, which its overlay                      does not render (renders {templates:?})"
+                );
+                assert!(
+                    installed,
+                    "{environment}'s Stage `{name}` verifies and no bootstrap installs the Argo                      Rollouts CRD its template is an instance of"
+                );
+                assert_eq!(
+                    template, "release-standing",
+                    "the one template this identity is built for"
+                );
+                assert_eq!(name, "paper", "only the paper gate verifies the standing");
+                let address = args
+                    .iter()
+                    .find(|(arg, _)| arg == "apiURL")
+                    .map(|(_, value)| value.clone())
+                    .unwrap_or_default();
+                assert_eq!(
+                    address,
+                    paper_release_standing_url(environment),
+                    "{environment}: the Job is asked a different address from the one the Stage and the console carry"
+                );
+                assert!(
+                    address.starts_with("https://") && !address.ends_with('/'),
+                    "`{address}` is not an https base address"
+                );
+            }
+        }
+    }
+    // Where no Stage verifies, the bare-step placeholder stays and refuses.
+    if verified == 0 {
+        for environment in ENVIRONMENTS {
+            let rendered = kargo_rendered(environment);
+            assert!(
+                of_kind(&rendered, "AnalysisTemplate").is_empty(),
+                "{environment} renders a template no Stage uses"
+            );
+        }
+    }
 }

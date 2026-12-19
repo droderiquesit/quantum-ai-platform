@@ -51,6 +51,17 @@ run "bigtable_has_two_clusters_in_different_zones_and_a_profile_per_workload" {
     error_message = "Every Bigtable cluster must carry exactly one autoscaling_config with min_nodes >= 1 and max_nodes >= min_nodes (R12-FINOPS-8041)."
   }
 
+  # Decision 33.139: the autoscaler's max is pinned to its floor of one node,
+  # so the ceiling is the funded one. A wider range is a measured-need ADR's to
+  # fund (33.144). Mutation: restore max_nodes = 10 on either cluster.
+  assert {
+    condition = alltrue([
+      for c in google_bigtable_instance.timeseries[0].cluster :
+      c.autoscaling_config[0].min_nodes == 1 && c.autoscaling_config[0].max_nodes == 1
+    ])
+    error_message = "A Bigtable cluster's autoscaler is not pinned to one node (max_nodes == min_nodes == 1, decision 33.139)."
+  }
+
   assert {
     condition     = toset(keys(google_bigtable_app_profile.timeseries)) == toset(["ingest", "serve", "batch"])
     error_message = "The Bigtable instance must carry exactly the ingest, serve and batch app profiles (R12-DATA-9184)."

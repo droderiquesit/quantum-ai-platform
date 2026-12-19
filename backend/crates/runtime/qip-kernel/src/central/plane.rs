@@ -854,6 +854,11 @@ pub struct CentralPlane {
     /// (R12-CAPITAL-9047, decisions 33.363). `None` is "not read", which
     /// claims nothing and is not zero.
     funding_requirement: Option<Decimal>,
+    /// The widest forecast spread per instrument this cycle (decision 33.424);
+    /// `None` until the platform states one.
+    instrument_spreads: Option<BTreeMap<String, Decimal>>,
+    /// The instruments each cell may trade.
+    cell_instruments: BTreeMap<String, BTreeSet<String>>,
     collateral_shortfall: Option<Decimal>,
     /// Every cell's settlement from the last manifest decision, in cell
     /// order, or why that cell's claims could not be settled.
@@ -1117,6 +1122,8 @@ impl CentralPlane {
             coordinator_claims: BTreeMap::new(),
             reserve_floor: None,
             funding_requirement: None,
+            instrument_spreads: None,
+            cell_instruments: BTreeMap::new(),
             collateral_shortfall: None,
             coordination: BTreeMap::new(),
             issuer: EnvelopeIssuer::new(signing_secret.to_vec(), CENTRAL_KEY_ID)?,
@@ -2090,10 +2097,39 @@ impl CentralPlane {
     ) -> Result<(Vec<qip_capital::society::CapitalPlan>, AllocationPlan)> {
         let plans = qip_capital::society::propose_all(plan, &self.society_inputs)?;
         let settled = qip_capital::society::settle(plan, &plans);
-        let settled = qip_capital::society::narrow_for_disagreement(
-            &settled,
-            self.society_inputs.forecast_spread,
-        )?;
+        // Decision 33.424: once the platform has stated per-instrument
+        // spreads, a grant's disagreement is the widest spread over the
+        // propositions about the instruments *its cell* may trade, not over
+        // every proposition. An instrument the cell may trade with no
+        // proposition is unmeasured, and unmeasured is never calm (33.385), so
+        // it counts as total disagreement and the line is withheld. A cell
+        // that may trade nothing has nothing to measure. Until the platform
+        // states them the platform-wide figure stands (the plane's own tests).
+        let settled = match &self.instrument_spreads {
+            Some(spreads) => {
+                let by_cell: BTreeMap<String, Decimal> = self
+                    .cell_instruments
+                    .iter()
+                    .filter(|(_, instruments)| !instruments.is_empty())
+                    .map(|(cell, instruments)| {
+                        let widest =
+                            instruments
+                                .iter()
+                                .fold(Decimal::ZERO, |widest, instrument| {
+                                    let spread =
+                                        spreads.get(instrument).copied().unwrap_or(Decimal::ONE);
+                                    widest.max(spread)
+                                });
+                        (cell.clone(), widest)
+                    })
+                    .collect();
+                qip_capital::society::narrow_for_disagreement_by_cell(&settled, &by_cell)?
+            }
+            None => qip_capital::society::narrow_for_disagreement(
+                &settled,
+                self.society_inputs.forecast_spread,
+            )?,
+        };
         Ok((plans, settled))
     }
 
@@ -2220,6 +2256,39 @@ impl CentralPlane {
         }
         self.reserve_floor = floor;
         Ok(())
+    }
+
+    /// State the widest forecast spread per instrument this cycle, or withdraw
+    /// it with `None` (decision 33.424). A spread outside `[0, 1]` is refused.
+    pub fn set_instrument_spreads(
+        &mut self,
+        spreads: Option<BTreeMap<String, Decimal>>,
+    ) -> Result<()> {
+        if let Some(spreads) = &spreads {
+            for (instrument, spread) in spreads {
+                qip_capital::society::check_spread(Some(*spread)).map_err(|error| {
+                    Error::invalid(format!("{instrument}: {}", error.message()))
+                })?;
+            }
+        }
+        self.instrument_spreads = spreads;
+        Ok(())
+    }
+
+    /// The per-instrument spreads the plane was last told of, if any.
+    pub fn instrument_spreads(&self) -> Option<&BTreeMap<String, Decimal>> {
+        self.instrument_spreads.as_ref()
+    }
+
+    /// The instruments the plane holds each cell may trade.
+    pub fn cell_instruments(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.cell_instruments
+    }
+
+    /// State which instruments each cell may trade (decision 33.424): those
+    /// listed at the venue of a strategy the cell runs.
+    pub fn set_cell_instruments(&mut self, cells: BTreeMap<String, BTreeSet<String>>) {
+        self.cell_instruments = cells;
     }
 
     /// State the treasury's unfunded requirement (`Treasury::fund_plan`'s
