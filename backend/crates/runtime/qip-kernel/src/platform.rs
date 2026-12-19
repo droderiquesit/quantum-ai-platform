@@ -29350,11 +29350,6 @@ impl Platform {
         if let Some(reason) = self.short_without_borrow(&order, now) {
             return self.refuse_for_borrow(&order, reason, now);
         }
-        // R12-RISK-4096: an order on an instrument nothing has priced is
-        // sized, limited and filled against a number nobody observed.
-        if let Some(reason) = self.order_without_quote(&order) {
-            return self.refuse_for_quote(&order, reason, now);
-        }
         // Decision 33.360: a bar close admits the order but is not a quote.
         // Journaled as a finding, so an order priced on a bar is never
         // mistaken for one priced on the market's own quote, and the record is
@@ -29624,6 +29619,14 @@ impl Platform {
 
     /// Refuse an order for want of any observed price, counted and journaled
     /// under [`QUOTE_CONTROL`] exactly as the borrow refusal is.
+    ///
+    /// Its call site in `submit_released` ships in the kernel patch
+    /// `wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch` (decision
+    /// 33.489), so until that patch is applied nothing calls it.
+    #[allow(
+        dead_code,
+        reason = "the call site is a release-step patch (decision 33.489); the patch removes this allow"
+    )]
     fn refuse_for_quote(&mut self, order: &Order, reason: String, now: Timestamp) -> Result<()> {
         let correlation = self.correlation_for(now);
         self.telemetry
