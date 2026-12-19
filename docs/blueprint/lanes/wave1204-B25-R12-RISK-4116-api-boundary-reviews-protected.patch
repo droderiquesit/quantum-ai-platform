@@ -1,0 +1,83 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
+index 924b51308..0baa1d608 100644
+--- a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
++++ b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
+@@ -1099,6 +1099,15 @@ fn every_mutating_route_is_reviewed_here_and_each_raises_a_typed_intent() {
+         // *refuse* an idle-cash placement, so the most a caller can do with
+         // it is make the platform hold more back.
+         ("Post", "/capital/redemption-notices/:notice"),
++        // The funding route (R12-LEDGER-5010): an operator authorises that a
++        // user's mandate capital goes to work at a strategy. It raises
++        // `Platform::fund_user_as` with the authenticated operator identity
++        // (credential age checked as an autonomy change's is), the body
++        // carries a user, a strategy and an amount as decimal text and
++        // nothing that names who authorised, the authorisation is journalled
++        // before the funding runs, and the funding itself is `fund_user`'s own
++        // gated path: refused until a standing eligibility grant exists.
++        ("Post", "/ledger/users/:user/funding"),
+     ]
+     .into_iter()
+     .map(|(method, pattern)| (method.to_string(), pattern.to_string()))
+@@ -1548,6 +1557,34 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
+         // a cycle-record line saying the reading was not taken. It changes
+         // nothing the cycle decides on.
+         "note_ledger_obligations_problem",
++        // `fund_user_as` — R12-LEDGER-5010, reached from `POST
++        // /ledger/users/:user/funding` on an operator's authority: the
++        // operator is built from the authenticated session, never the body;
++        // the authorisation is journalled before the funding runs; and the
++        // funding is `fund_user`'s own gated path, refused without a standing
++        // eligibility grant. It is the platform's typed funding intent.
++        "fund_user_as",
++        // `record_operator_nonce_spent` — ADR 0120 decision 6, reached from the
++        // attested-presence verifier's own spend: journals that an assertion
++        // spent its challenge nonce before the act it authorises runs, so a
++        // restart cannot replay it. It records a fact the verifier already
++        // decided and moves nothing.
++        "record_operator_nonce_spent",
++        // `declare_treasury` — R12-CAPITAL-9047, reached from the root's own
++        // start-up step `apply_treasury_declaration`: the treasury's reserve
++        // floor, read from `QIP_TREASURY_RESERVE_FLOOR` and refused when
++        // negative. A floor is a liquidity claim on the shipped shares, so it
++        // can only withhold capital, never release it. A mount value, never a
++        // request body.
++        "declare_treasury",
++        // `set_joint_tail_reserve_applied` — R12-RISK-4116, decisions 33.361
++        // and 33.451, called with `true` by the three deployed roots at
++        // start-up (`joint_tail_reserve_roots.rs` holds the call to the
++        // whole statement at the top level of `fn run`, after the line that
++        // binds the platform). Applying the generated joint tail world raises
++        // the survival reserve and steers hedge selection; it only ever
++        // withholds more capital. Not a route.
++        "set_joint_tail_reserve_applied",
+     ]
+     .into_iter()
+     .collect();
+@@ -1670,6 +1707,17 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
+     //   environment. One function split in two, not a second door: it reaches
+     //   only `Platform::set_survival_policy`, with what
+     //   `SurvivalPolicy::from_settings` admitted, and nothing a request sends.
++    // * `apply_treasury_declaration`, `apply_treasury_declaration_from` — the
++    //   root's own start-up step (R12-CAPITAL-9047), the second over an
++    //   injected lookup for the root's tests. It reaches only
++    //   `Platform::declare_treasury`, reviewed above, with a floor the plane
++    //   refuses when negative; one function split in two, not a second door.
++    // * `attest` — `Api::attest`, the one place an operator's attested
++    //   presence assertion is checked (ADR 0120) and its spent nonce
++    //   journalled through `Platform::record_operator_nonce_spent`, reviewed
++    //   above, before the act the assertion authorises runs. Nothing a body
++    //   carries names the subject: the verifier derives it from the enrolled
++    //   key.
+     //
+     // A new entry is a reviewed change: name it with its reason, and say
+     // which platform mutator it reaches.
+@@ -1685,6 +1733,9 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
+         "hold_models_to_release",
+         "apply_survival_policy",
+         "apply_survival_policy_from",
++        "apply_treasury_declaration",
++        "apply_treasury_declaration_from",
++        "attest",
+     ]
+     .into_iter()
+     .collect();

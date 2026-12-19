@@ -3979,3 +3979,91 @@ reviewer refused.
     module test mutates the substitution and the strip.
   Lane B130 owns `modules/egress-proxy` and `infrastructure/egress/` for this
   change. Rows: R12-GCP-8036, R12-OBS-025.
+- **33.469** The build pool's private egress is part of R12-CICD-10045, and
+  is switched on by a reviewed patch with a check that can read its result.
+  (2026-12-19)
+  Reader r102 refuted R12-CICD-10045 on two counts.
+  - The refuse-runner step fires when the build step was skipped, so once
+    the pool flip lands, every promotion to test or stage and every dev
+    rerun of an already-built commit would fail. That is a defect, and it
+    is fixed before anything else in the row.
+  - Release step 8.7 called switching private egress on "a later reviewed
+    patch", and no such patch exists.
+  Decision 33.466 put the private egress inside this row, and it stays
+  there; narrowing the row to drop it would leave the pool's crates path
+  unproven. The ruling:
+  - The lane writes the protected dev tfvars patch that sets the
+    private-egress switch, ordered after the pool flip in the release
+    sequence.
+  - The lane writes a post-deploy script that reads the first pool build's
+    log for a crates index fetch through the allow rule. It reports
+    UNMEASURED with exit 0 before any pool build exists, and a REQUIRE
+    switch turns that into a failure (the shape 33.467 set).
+  - The pool's monthly ceiling, and the Docker Hub remote's storage, are
+    stated in the deploy brief from a cited published price, and the ADR
+    draft cites that line, so release step 8.1 is "number and accept" only
+    (33.287).
+  Lane B131b. Row: R12-CICD-10045.
+- **33.470** A ledger scrape that answers without a lag series halts the cell
+  as a failed scrape, and the node learns the ledger's address from the
+  deploying change. (2026-12-19)
+  Lane B83 proposed holding a scrape that succeeds but carries no lag series
+  as ScrapeFailed, not as a ledger keeping up. Accepted, and stricter than
+  33.458's text on purpose: the ledger records the series only once it has
+  measured a lag, so a node cannot tell an idle ledger from one that has not
+  looked. Reading silence as zero lag would let the cell re-base capital on
+  a ledger nobody has checked.
+  The poller reads `QIP_LEDGER_METRICS_URL`, and nothing sets it, because no
+  ledger and node are deployed together. The ruling:
+  - The lane writes the address patch: the execution node's startup
+    template sets the variable from the ledgerd module's metrics listener
+    address, as a patch ordered after the ledgerd deploy patch and the
+    node-enable patch.
+  - Its manifest_wiring entry lives in the same patch, because the
+    committed binary does not read the variable until the apps patch lands.
+  - The post-deploy check reads `qip_edge_halted{source="ledger_lag"}` on
+    the node's metrics port. It reports UNMEASURED before the cell's first
+    pass and fails under REQUIRE=1 when the gauge reads halted (33.467).
+  Lane B83. Row: R12-RES-10127.
+- **33.471** The broker headroom check of 33.137 is per broker, and it does
+  not require three brokers. (2026-12-19)
+  Lane B135 built the check: the root sums the catalogue's peaks into
+  `sustained_peak_bytes_per_second`, and the broker module refuses a sum
+  above half a journal's throughput. The lane asked whether 33.137 also
+  requires three brokers. It does not. 33.137's figure is a single broker's
+  headroom, and the broker count is a cost and availability question that
+  R12-FABRIC-8004's ruling owns. The ruling:
+  - The module divides the sustained peak by the declared broker count, and
+    refuses when one broker's share exceeds half its journal throughput.
+  - It refuses a broker count of zero while the catalogue declares any
+    stream.
+  - A tftest proves the check refuses at one broker and admits the same
+    catalogue at three, so the division is seen working and not only
+    written.
+  Lane B135. Row: R12-FABRIC-9182.
+- **33.472** Ledger fills reach the broker from the execution node, and desk
+  operations reach it from Cloud Run over the trust zones' sanctioned
+  publish paths. (2026-12-19)
+  Lane B135 found that both committed producers exist. The node's
+  `FabricSink` produces fills, and `qip-desk-ship`'s `DeskShipper` produces
+  desk operations. Neither reaches a broker on committed configuration: no
+  manifest sets `QIP_FABRIC_URL`, and no path from Cloud Run to the broker
+  exists. The trust-zones module already sanctions
+  `cognition->control-fabric` and `intelligence->control-fabric` as
+  `publish`; what is missing is the network hop. The ruling:
+  - R12-LEDGER-5014 uses the node. The execution node's startup template
+    sets `QIP_FABRIC_URL` to the broker's internal address when a node and a
+    broker both exist, as a patch ordered after the node-enable patch and
+    the broker patch.
+  - `ledger-lineage-check.mjs` exits 0 only after the node's first
+    simulated fill is booked. Its `no-fills-booked` exit 3 is a failed
+    release check once the node runs, and is not a pass.
+  - R12-LEDGER-5018 uses Cloud Run. `modules/cloudrun` gains an optional
+    Direct VPC egress block, off by default, for private ranges only, so
+    public egress still goes through the Envoy sidecar. A tftest refuses
+    `ALL_TRAFFIC`.
+  - The manifest patch (reader r101's item) sets `QIP_FABRIC_URL` and
+    `QIP_DESK_SHIP_CATALOGUE` only on a service whose trust zone holds a
+    sanctioned publish path to `control-fabric`. An acceptance test refuses
+    the URL on any other service.
+  Lane B135. Rows: R12-LEDGER-5014, R12-LEDGER-5018.

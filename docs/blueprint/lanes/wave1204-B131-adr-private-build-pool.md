@@ -34,19 +34,23 @@ therefore makes a pool that cannot build.
    stay unset: only the build environment builds (`BUILD_ENVIRONMENT: dev`)
    and every later environment is promoted that digest.
 2. The pool's workers keep their public addresses at first. Dropping them is
-   a second switch, `cloud_build_private_pool_private_egress`, false everywhere,
-   and the module refuses `no_external_ip = true` unless
-   `pull_through_remotes` names a Docker Hub remote and a crates.io remote, in
-   this project and region, as two different repositories.
-3. Before that second switch is turned on, three things must be true, and
-   nothing in this repository makes any of them so: (a) an Artifact Registry
-   remote repository for Docker Hub exists as `qip-dev-docker-hub`; (b) a
-   remote for crates.io exists as `qip-dev-crates-io`, which assumes Artifact
-   Registry can mirror crates.io at all — **not verified by this lane, and
-   the first thing to read before accepting this record**; if it cannot, the
-   alternative is a design with the crates vendored into the build's source
-   and is a different decision; (c) the Dockerfile's base-image reference and
-   cargo's source configuration read from the two remotes in the pool build.
+   a second switch, `cloud_build_private_pool_private_egress`, false everywhere.
+   On, it creates the one Artifact Registry remote repository for Docker Hub
+   (`qip-<env>-docker-hub`, the DOCKER_HUB preset), writes two egress rules in
+   the Engineering network's firewall policy from the pool's reserved range
+   (allow `index.crates.io`, `static.crates.io` and this region's
+   `-docker.pkg.dev` on 443; deny everything else), and sets `no_external_ip`.
+   The module refuses `no_external_ip = true` without the remote and the rules.
+3. **There is no crates.io remote.** Artifact Registry offers remote
+   repositories for Docker, Go, Maven, npm, Python and Apt/Yum, and none for
+   Cargo (decision 33.466). Crates are fetched from crates.io's two hosts
+   directly, under `cargo build --locked`, through the egress rule, and
+   `build_pool_sources` refuses any crate source in the lockfile or the
+   manifests other than crates.io. Two things stay unshown and are the first
+   things the first pool build with the switch on must show: that a Cloud
+   Build private pool's internet-bound traffic traverses the Engineering VPC
+   (so that a rule in its firewall policy governs it at all), and that the
+   build reaches crates.io through it.
 4. A pool that is unavailable stops the deployment and changes nothing at
    runtime: `deploy.yml` fails naming the pool and builds nothing on a runner.
 5. **The monthly ceiling** is the one decision 33.147 states: it is priced in
@@ -69,8 +73,8 @@ No figure is asserted; the ceiling is the deploy brief's 33.147 line.
 
 ## What would make it wrong
 
-A crates.io mirror that Artifact Registry does not offer, which would leave
-private egress unreachable by this design; a measured build time long enough
+A Cloud Build private pool whose internet traffic does not traverse the
+Engineering VPC, which would leave the egress rule governing nothing; a measured build time long enough
 that the rebuild-and-compare doubles the pool's cost past what the owner will
 state; or a decision that GitHub-hosted runners are acceptable for images of
 record, which the 2026-10-31 ruling refused to reword into the requirement.

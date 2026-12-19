@@ -11406,6 +11406,79 @@
      ]
     }
    ]
+  },
+  "callers:B25-r102": {
+   "tree": "ce3a06305",
+   "note": "Lane B25's round 5 r98 additions DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/src/price_inputs.rs platform_observations doc: 'An alias (`let p = &mut platform; p.observe(`) is not seen, which is stated here rather than discovered' (lens 2). Decision 33.450 (owner-decisions-2026-12-10.md:3640) says the scanner must see every observe* call.",
+      "price_inputs.rs platform_observations: receiver word must equal literal `platform`; `self.platform.lock().ok()?.observe_fresh(` or `.lock().unwrap().observe(` ends in `)` so word is empty and the call is skipped; `Platform::observe(&mut platform, ..)` has no `.observe` and is skipped.",
+      "terraform_contract.rs:1546 scans only std::fs::read_dir of apps/qip-api/src, non-recursive: a call in a src/ subdirectory module is never read. The tests planted-shape list (terraform_contract.rs ~1580) has no alias, lock-chain or UFCS case, and the nearby method list OBSERVING_METHODS (5 names) omits other Platform feeders (observe_chain, observe_statement, observe_borrow).",
+      "terraform_contract.rs is_the_feed_route: `call.before.contains(\"feed.sense(\")` is a substring test over the whole fn text above the call, not ordered or dominating; routes.rs:2525 feed.sense / :2560 platform.observe_fresh is the only allowed site and is a whole-fn match.",
+      "Patches 1-7 under docs/blueprint/lanes/wave1204-B25-* all pass apply --cached --check in order on a temp index at HEAD ce3a06305 (funding, nonce journal, presence wiring, joint-tail roots, treasury 9047, EXEC-1067, api_boundary 4116). Patch 7 is in the register at wave1210-release-step.md:2265, so the patch sequence is not the blocker.",
+      "Dormancy itself holds: catalogue.tf api entry (line 325) names no QIP_API_TAPE_PATH / QIP_CONNECTOR_*; the scanner hole is a guard evasion, not a live input."
+     ],
+     "build_work": [
+      "backend/crates/tests/qip-acceptance/src/price_inputs.rs platform_observations: stop keying on the receiver word. Flag every `.observe*(` and `observe*(` UFCS call in qip-api code, whatever the receiver. Drop the 'alias not seen' carve-out.",
+      "price_inputs.rs: derive OBSERVING_METHODS from `pub fn observe*` in qip-kernel/src/platform.rs, or match the prefix `observe`, so observe_chain, observe_statement and observe_borrow are covered. Allow-list main.rs load_wallet_statement (observe_into) and the statement feed explicitly by file and function.",
+      "terraform_contract.rs the_per_instrument_disagreement_grant_arm_is_dormant...: walk apps/qip-api/src recursively, including subdirectories.",
+      "terraform_contract.rs is_the_feed_route: require `feed.sense(` to precede the call in the same function. Add a self-test case where `feed.sense(` appears only after the call.",
+      "terraform_contract.rs the_observation_scan_sees_every_way_a_platform_is_fed...: add planted cases `let p = &mut platform; p.observe(r);`, `self.platform.lock().unwrap().observe(r);`, `Platform::observe(&mut platform, r);`, a one-line `platform.observe(r);` in a nested module, and a call in src/sub/mod.rs. Mutation-verify each: remove the matching logic and confirm the case fails."
+     ],
+     "release_step_acts": [
+      "After build work: apply patches 1-7 in register order",
+      "decision 33.288 operator key enrolment"
+     ]
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/grant_distribution_posture.rs: file scan runs outside_the_brains() on infrastructure/terraform/catalogue.tf (not skipped) over every file under infrastructure/ and .github/; first test reads the api entry; second reads every environments tfvars.",
+      "price_inputs.rs outside_the_brains blanks only the fastbrain and deepbrain entries by marker, so `locals` and the api entry are read. The self-test a_price_input_defined_in_locals_and_merged_into_the_api_entry_is_found_and_the_brains_are_not plants a locals input.",
+      "Names come from qip-api feed.rs:75 and :81 (QIP_API_TAPE_PATH, QIP_CONNECTOR_SOURCE, BASE_URL). A grep across infrastructure/, scripts/ and Makefile finds them only in catalogue.tf brain entries, variables.tf prose and tfvars comments, so none is assigned for qip-api.",
+      "Behaviour half exists at HEAD: qip-survival/src/confidence.rs:964 a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured. Decision 33.441 (owner-decisions-2026-12-10.md:3435) accepts the floor in writing.",
+      "The claim needs no protected patch and no release step: it is a test and a recorded posture already in the tree. Patch 3 adds no price-input names. Patches 1-7 apply cleanly in order, so the register order is not what this row depends on."
+     ],
+     "build_work": [],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "tests:B25-r102": {
+   "tree": "ce3a06305",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Present: backend/crates/tests/qip-acceptance/tests/grant_distribution_posture.rs: 4 tests (api entry :40-58, tfvars :60-90 with premise seen>=3, files_under scan of infrastructure/ and .github/ :~92-150 with premise scanned>=50, assignment_of self-test :~152-185) plus catalogue-locals self-test :~205-227 using price_inputs::outside_the_brains/assignment_of (src/price_inputs.rs).",
+      "Present: qip-survival confidence.rs:964 a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured, premise-first (floor, one contraction, reason text, empty reading stays floor, measured_calm lifts to ONE); doc comment names 3 mutations (confidence.rs:955-962). Satisfies 33.441 items 2 and 1.",
+      "Mutation evidence: wave1204-B25.json additions_r98 R12-RISK-4114: locals price input merged into api failed with new scan and PASSED with old catalogue skip; blanking nothing fails two tests; round-earlier json records three survival mutations and observe_distribution->empty reading failing a_cycle_observed_shift_narrows_the_attested_grant while the route-injection test stays green (33.441 adjacent mutation).",
+      "No patch dependence: claim needs only the in-tree test file; release patches 1-7 touch presence wiring and api_boundary, none sets a price input.",
+      "GAP 1 (evasion): price_inputs.rs assignment_of treats a name as assigned only if quoted (before==after quote) or followed by ':' or '='. Unquoted k8s/GitHub YAML list form `- name: QIP_API_TAPE_PATH` then `value: x` on the next line has neither, so it is not detected by the .github/infrastructure scan; the self-test list (:~158-165) covers only the quoted `- name: 'QIP_CONNECTOR_SOURCE'` variant. Also `/* */` and trailing-comment forms are not modelled.",
+      "GAP 2 (adjacent mutation survives): outside_the_brains deepbrain end marker is '\\n  }\\n' (price_inputs.rs ~line 50); catalogue.tf has live locals after the catalogue (zone_identities, ~:761-823). Changing that end to text.len() blanks everything after the deepbrain entry; the only self-test plants locals BEFORE the catalogue locals, so the mutation passes. No test asserts a price input planted in a locals map after the catalogue (or a fastbrain-end mutation) is found."
+     ],
+     "build_work": [
+      "Edit backend/crates/tests/qip-acceptance/src/price_inputs.rs assignment_of: also return a match when the name is the value of a `name:` key (YAML env list `- name: QIP_API_TAPE_PATH`, `name: QIP_API_TAPE_PATH`) and when the identifier stands alone on a line before `=`/`:` on the next; keep the longer-identifier and comment exclusions.",
+      "In grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: add assigned cases `- name: QIP_CONNECTOR_SOURCE`, `        - name: QIP_API_TAPE_PATH` followed by `value: x` (two-line text), and `export QIP_API_TAPE_PATH=x`; add harmless `name: QIP_API_TAPE_PATH_FALLBACK`.",
+      "Add a test to grant_distribution_posture.rs (e.g. a_price_input_planted_in_a_locals_after_the_catalogue_is_found) that builds the fixture catalogue with the planted locals block AFTER the deepbrain entry's closing and asserts assignment_of(outside_the_brains(..)) finds it; then mutate the deepbrain end marker to text.len() and record that it fails.",
+      "Record the two new mutations (unquoted YAML name evading, end-marker widening) in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114 with output."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test grant_distribution_posture",
+      "cargo test -p qip-survival a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured",
+      "cargo test -p qip-api --test mesh a_cycle_observed_shift_narrows_the_attested_grant",
+      "cargo test -p qip-api --test mesh a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured"
+     ],
+     "note": "Tests exist and assert premises; two evasion/adjacent-mutation gaps in the posture scan, so not adequate to hold 33.441. Row 4114 does not depend on patch 7."
+    }
+   ]
   }
  }
 }

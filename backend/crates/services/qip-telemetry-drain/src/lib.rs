@@ -80,6 +80,7 @@ use qip_core::error::{Error, Result};
 use qip_core::{Clock, Timestamp};
 use qip_observability::Telemetry;
 use qip_observability::deployment::DeploymentKey;
+use qip_observability::metrics::Metrics;
 use qip_observability::metrics::{labels, names};
 use qip_transport::{ClientLimits, HttpClient, HttpRequest, Method, Url};
 use std::sync::Arc;
@@ -639,6 +640,102 @@ pub fn spawn(
                 "cannot start the OpenObserve drain thread: {error}"
             ))
         })?;
+    Ok(DrainHandle { shutdown })
+}
+
+/// The metrics-only half of the drain (decision 33.462, R12-GCP-8036).
+///
+/// The reflex node must be able to push its series to the one OpenObserve
+/// without the means to drain a span, because OBS-025 holds that a cell never
+/// makes a distributed-trace network call and a guard on spellings is only as
+/// good as what the node can reach. So this entry point takes the REGISTRY and
+/// nothing else: no `Telemetry`, hence no tracer, and no trace endpoint is
+/// built, so a caller of it cannot drain a trace however it is edited.
+/// One metrics POST per pass; the trace and log signals are not in this
+/// function's reach.
+///
+/// Takes `now` rather than reading a clock, as [`export_once`] does.
+pub fn export_metrics_once(
+    metrics: &Metrics,
+    client: &HttpClient,
+    config: &OpenObserveConfig,
+    now: Timestamp,
+) -> Result<SignalOutcome> {
+    let metrics_url = config.metrics_url()?;
+    let snapshot = metrics.snapshot();
+    let body = match config.deployment() {
+        Some(key) => snapshot.to_otlp_metrics_keyed(now.as_nanos(), key),
+        None => snapshot.to_otlp_metrics(now.as_nanos()),
+    };
+    Ok(post(
+        client,
+        &metrics_url,
+        config.credential.as_deref(),
+        &body,
+    ))
+}
+
+/// Count one metrics-only pass on the registry it came from: an attempt, and a
+/// failure when the collector did not accept it. There is no logger here, so a
+/// failed push is visible as the series
+/// `qip_telemetry_export_failures_total{signal="metrics"}` and nowhere else.
+pub fn record_metrics(metrics: &Metrics, outcome: &SignalOutcome) {
+    metrics.count(
+        names::TELEMETRY_EXPORT_ATTEMPTS,
+        labels([("signal", "metrics")]),
+    );
+    if !outcome.is_ok() {
+        metrics.count(
+            names::TELEMETRY_EXPORT_FAILURES,
+            labels([("signal", "metrics")]),
+        );
+    }
+}
+
+/// Start the metrics-only drain thread: [`spawn`]'s shape, over a registry. One
+/// thread for the life of the process, the same explicit timeouts, the same
+/// backoff on a collector that accepts nothing, and no queue: each pass reads
+/// the registry afresh, so a failed pass leaves nothing to grow or to retry
+/// inline.
+pub fn spawn_metrics(
+    metrics: Arc<Metrics>,
+    config: OpenObserveConfig,
+    clock: Arc<dyn Clock>,
+) -> Result<DrainHandle> {
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let thread_shutdown = shutdown.clone();
+    std::thread::Builder::new()
+        .name("qip-metrics-drain".to_string())
+        .spawn(move || {
+            let client = HttpClient::new(drain_limits());
+            let mut consecutive_failures = 0u32;
+            while !thread_shutdown.load(Ordering::Relaxed) {
+                match export_metrics_once(&metrics, &client, &config, clock.now()) {
+                    Ok(outcome) => {
+                        record_metrics(&metrics, &outcome);
+                        consecutive_failures = if outcome.is_ok() {
+                            0
+                        } else {
+                            consecutive_failures.saturating_add(1)
+                        };
+                    }
+                    // Cannot happen from a configuration that parsed; counted
+                    // against the backoff and skipped, as a failed POST is.
+                    Err(_) => {
+                        metrics.count(
+                            names::TELEMETRY_EXPORT_FAILURES,
+                            labels([("signal", "metrics")]),
+                        );
+                        consecutive_failures = consecutive_failures.saturating_add(1);
+                    }
+                }
+                sleep_until(
+                    &thread_shutdown,
+                    next_delay(config.interval, consecutive_failures),
+                );
+            }
+        })
+        .map_err(|error| Error::io(format!("cannot start the metrics drain thread: {error}")))?;
     Ok(DrainHandle { shutdown })
 }
 

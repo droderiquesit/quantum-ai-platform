@@ -2027,3 +2027,69 @@ fn a_region_share_is_not_rebased_while_the_ledger_lags_and_is_taken_once_it_catc
     assert_eq!(shares(&metrics, "applied"), 1);
     Ok(())
 }
+
+/// A reading the node cannot supply halts the cell like one over the ceiling,
+/// and says which it is.
+///
+/// The failure this prevents: a node whose scrape has died keeps the last good
+/// reading in force, and a cell that was keeping up an hour ago trades on a
+/// ledger nobody has looked at since. Stale and failed are told apart in the
+/// refusal because they are repaired differently (the ledger catching up is not
+/// the node's scrape recovering).
+///
+/// Mutations: make `observe_ledger_unreadable` leave `ledger_lag_halted` false
+/// (the cell trades); give both causes one description (the reason assertions
+/// fail); let a measured lag through the unreadable door (the refusal assertion
+/// fails).
+#[test]
+fn a_ledger_lag_the_node_cannot_read_halts_the_cell_and_names_whether_stale_or_failed() -> Result<()>
+{
+    use qip_edge::cell::LedgerLagCause;
+    let (mut cell, metrics) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
+    cell.observe_ledger_lag(0.0, t(10))?;
+    assert!(!cell.ledger_lagging(), "premise: a ledger at zero lag");
+
+    let mut reasons = Vec::new();
+    for (cause, at) in [
+        (LedgerLagCause::Stale, 20),
+        (LedgerLagCause::ScrapeFailed, 30),
+    ] {
+        cell.observe_ledger_unreadable(cause)?;
+        assert!(cell.ledger_lagging(), "{cause:?} left the cell trading");
+        assert_eq!(cell.ledger_lag_cause(), Some(cause));
+        assert_eq!(ledger_lag_gauge(&metrics), Some(1.0));
+        let report = work(&mut cell, t(at))?;
+        assert!(
+            report.halted && report.orders.is_empty(),
+            "{cause:?}: {:?}",
+            report.orders
+        );
+        let reason = report
+            .refusals
+            .iter()
+            .find(|(gate, _)| gate == "ledger_lag")
+            .map(|(_, reason)| reason.clone())
+            .expect("the pass was refused under the ledger_lag gate");
+        reasons.push(reason);
+    }
+    assert!(reasons[0].contains("older than"), "{}", reasons[0]);
+    assert!(reasons[1].contains("scrape"), "{}", reasons[1]);
+    assert_ne!(reasons[0], reasons[1], "stale and failed read alike");
+
+    assert!(
+        cell.observe_ledger_unreadable(LedgerLagCause::Over(5000.0))
+            .is_err(),
+        "a measured lag was passed through the door for an unread one"
+    );
+
+    // A fresh reading under the ceiling releases it.
+    cell.observe_ledger_lag(3.0, t(40))?;
+    assert!(!cell.ledger_lagging());
+    assert_eq!(cell.ledger_lag_cause(), None);
+    assert_eq!(
+        work(&mut cell, t(41))?.orders.len(),
+        1,
+        "the cell stayed stopped"
+    );
+    Ok(())
+}

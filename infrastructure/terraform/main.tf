@@ -553,6 +553,11 @@ module "egress_proxy" {
 
   image_prefix      = module.registry.image_prefix
   allowed_upstreams = var.egress_allowed_upstreams
+
+  # The metrics collector's own host, from its own output, so no tfvars file
+  # names a host carrying the project number (decision 33.468). Null while
+  # there is no collector, which renders the bootstrap without the listener.
+  collector_host = length(module.openobserve) == 0 ? null : trimprefix(module.openobserve[0].uri, "https://")
 }
 
 # The trust zones (blueprint §46.1): a subnet, a tag and a default deny in
@@ -925,7 +930,7 @@ module "execution_node" {
 
   # The same bootstrap every Cloud Run sidecar mounts, and the loopback
   # addresses it answers on.
-  egress_bootstrap = file("${path.module}/../egress/envoy.yaml")
+  egress_bootstrap = module.egress_proxy.bootstrap
   egress_endpoints = module.egress_proxy.endpoints
 
   # ADR 0110 and 0112: the node verifies against the baked trust bundle and

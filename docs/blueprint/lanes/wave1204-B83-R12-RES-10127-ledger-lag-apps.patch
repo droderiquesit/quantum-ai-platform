@@ -1,9 +1,9 @@
 diff --git a/backend/crates/apps/qip-edge-node/src/ledger_lag.rs b/backend/crates/apps/qip-edge-node/src/ledger_lag.rs
 new file mode 100644
-index 00000000..b4e8b666
+index 00000000..8faa959c
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/src/ledger_lag.rs
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,245 @@
 +//! The node's reading of how far the ledger trails (R12-RES-10127, blueprint
 +//! section 22).
 +//!
@@ -11,11 +11,13 @@ index 00000000..b4e8b666
 +//! `/metrics`. The cell halts when that lag passes the committed ceiling, and
 +//! it can only do so if something hands it the figure: this module turns the
 +//! ledger's exposition text into the one number the cell reads, and feeds it.
-+//! It does not fetch the text. How the node obtains it - a loopback scrape of
-+//! the ledger's health port with an explicit timeout, or a file a sidecar
-+//! writes as the polled halt flag is - is a deployment choice this module
-+//! leaves to its caller, so no decision about a transport is made here by
-+//! accident.
++//!
++//! The text is fetched by [`LedgerLagPoller`], on a thread of its own and never
++//! on the pass (decision 33.458): a plaintext HTTP/1.1 GET of the ledger's own
++//! metrics listener through `qip-transport`, with explicit timeouts. A reading
++//! older than [`STALE_AFTER`], a failed scrape, and a scrape whose text carries
++//! no lag series are all treated as over the ceiling, each under its own cause,
++//! because an unread lag is the one reading that must not be taken as keeping up.
 +//!
 +//! The figure is the **largest** lag over the ledger's partitions. A ledger
 +//! one partition of which has stopped keeping up is not keeping up, and the
@@ -23,8 +25,38 @@ index 00000000..b4e8b666
 +
 +use qip_core::error::{Error, Result};
 +use qip_core::time::Timestamp;
-+use qip_edge::cell::Cell;
++use qip_edge::cell::{Cell, LedgerLagCause};
 +use qip_observability::metrics::names;
++use qip_transport::http::{ClientLimits, HttpClient};
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++/// The variable naming the ledger's metrics listener, an absolute `http://` URL
++/// of the `/metrics` path. Unset is a node that reads no ledger, which is
++/// announced at start and charts no lag series.
++pub const LEDGER_METRICS_VARIABLE: &str = "QIP_LEDGER_METRICS_URL";
++
++/// How often the node scrapes the ledger. The lag is a count of records the
++/// ledger trails by, which moves over seconds, and a scrape is one small GET on
++/// a thread that is not the pass; five seconds is slow enough to cost nothing
++/// and fast enough that the horizon below is a quarter of a minute, not a minute.
++pub const SCRAPE_INTERVAL: Duration = Duration::from_secs(5);
++
++/// How old a reading may be before it is not a reading. Three intervals: one
++/// missed scrape is a hiccup, two are a coincidence, three is a scrape that has
++/// stopped. A reading older than this is treated as over the ceiling (decision
++/// 33.458).
++pub const STALE_AFTER: Duration = Duration::from_secs(3 * SCRAPE_INTERVAL.as_secs());
++
++/// How long one scrape may take, from connect to the last byte. Under the
++/// interval, so a hung ledger costs the scrape thread one interval and never
++/// stacks, and well under [`STALE_AFTER`].
++pub const SCRAPE_TIMEOUT: Duration = Duration::from_secs(2);
++
++/// The most exposition text read from one scrape. The ledger's whole scrape is
++/// a few kilobytes; anything near this is not the ledger.
++const MAX_EXPOSITION_BYTES: usize = 1024 * 1024;
 +
 +/// The greatest `qip_ledger_lag_records` over every partition in `exposition`,
 +/// or `None` when the text carries no such series (the ledger has recorded no
@@ -74,6 +106,149 @@ index 00000000..b4e8b666
 +        None => Ok(()),
 +    }
 +}
++
++/// What one scrape found.
++#[derive(Clone, Debug, PartialEq)]
++enum Sample {
++    /// The worst partition's lag, in records.
++    Lag(f64),
++    /// The scrape failed or its text was unusable, and why.
++    Failed(String),
++}
++
++#[derive(Debug)]
++struct Published {
++    sample: Sample,
++    at: Instant,
++}
++
++/// Scrapes the ledger's metrics listener on its own thread and holds the newest
++/// result for the decision thread to read (decision 33.458).
++#[derive(Debug)]
++pub struct LedgerLagPoller {
++    slot: Arc<Mutex<Option<Published>>>,
++    started: Instant,
++    stale_after: Duration,
++    stop: Arc<AtomicBool>,
++}
++
++impl LedgerLagPoller {
++    /// Start scraping `url` every `interval`, trusting a result for
++    /// `stale_after`. `url` must be a plaintext `http://` address: this
++    /// transport has no TLS stack, and a ledger beside the node on its private
++    /// network is not a vendor.
++    pub fn spawn(url: &str, interval: Duration, stale_after: Duration) -> Result<Self> {
++        if interval.is_zero() || stale_after <= interval {
++            return Err(Error::invalid(
++                "the ledger-lag poller needs a non-zero interval and a horizon longer than it",
++            ));
++        }
++        let request = qip_transport::http::HttpRequest::new(qip_transport::http::Method::Get, url)
++            .map_err(|error| {
++                Error::invalid(format!(
++                    "configuration: {LEDGER_METRICS_VARIABLE} is not a plaintext http:// URL the \
++                     transport can open: {error}"
++                ))
++            })?;
++        let client = HttpClient::new(ClientLimits {
++            max_body: MAX_EXPOSITION_BYTES,
++            connect_timeout: SCRAPE_TIMEOUT,
++            read_timeout: SCRAPE_TIMEOUT,
++            write_timeout: SCRAPE_TIMEOUT,
++            ..ClientLimits::default()
++        });
++        let slot: Arc<Mutex<Option<Published>>> = Arc::new(Mutex::new(None));
++        let stop = Arc::new(AtomicBool::new(false));
++        let (thread_slot, thread_stop) = (Arc::clone(&slot), Arc::clone(&stop));
++        std::thread::Builder::new()
++            .name("qip-ledger-lag-poller".to_string())
++            .spawn(move || {
++                while !thread_stop.load(Ordering::Acquire) {
++                    let sample = scrape(&client, &request);
++                    let Ok(mut guard) = thread_slot.lock() else {
++                        return;
++                    };
++                    *guard = Some(Published {
++                        sample,
++                        at: Instant::now(),
++                    });
++                    drop(guard);
++                    std::thread::sleep(interval);
++                }
++            })
++            .map_err(|error| Error::io(format!("cannot start the ledger-lag thread: {error}")))?;
++        Ok(Self {
++            slot,
++            started: Instant::now(),
++            stale_after,
++            stop,
++        })
++    }
++
++    /// What the cell should be told now: a lag, or why there is none to read.
++    ///
++    /// Nothing published yet reads as stale once the horizon has passed since
++    /// the poller started, and before it as a failed scrape: a node that has
++    /// not yet read the ledger has not confirmed it is keeping up, so it does not
++    /// trade on the presumption.
++    pub fn reading(&self) -> std::result::Result<f64, LedgerLagCause> {
++        let Ok(guard) = self.slot.lock() else {
++            return Err(LedgerLagCause::ScrapeFailed);
++        };
++        match guard.as_ref() {
++            None if self.started.elapsed() > self.stale_after => Err(LedgerLagCause::Stale),
++            None => Err(LedgerLagCause::ScrapeFailed),
++            Some(published) if published.at.elapsed() > self.stale_after => {
++                Err(LedgerLagCause::Stale)
++            }
++            Some(Published {
++                sample: Sample::Failed(_),
++                ..
++            }) => Err(LedgerLagCause::ScrapeFailed),
++            Some(Published {
++                sample: Sample::Lag(records),
++                ..
++            }) => Ok(*records),
++        }
++    }
++
++    /// Hand the cell the current reading, or the cause there is none.
++    pub fn apply(&self, cell: &mut Cell, now: Timestamp) -> Result<()> {
++        match self.reading() {
++            Ok(records) => cell.observe_ledger_lag(records, now),
++            Err(cause) => cell.observe_ledger_unreadable(cause),
++        }
++    }
++}
++
++impl Drop for LedgerLagPoller {
++    /// Tells the thread to stop after its current scrape. Not joined: a scrape
++    /// on a hung ledger would make the drop wait, and the drop is on the
++    /// decision thread.
++    fn drop(&mut self) {
++        self.stop.store(true, Ordering::Release);
++    }
++}
++
++fn scrape(client: &HttpClient, request: &qip_transport::http::HttpRequest) -> Sample {
++    let response = match client.send(request) {
++        Ok(response) => response,
++        Err(error) => return Sample::Failed(format!("the scrape failed: {error}")),
++    };
++    if !(200..300).contains(&response.status) {
++        return Sample::Failed(format!("the ledger answered {}", response.status));
++    }
++    let text = match response.body_as_str() {
++        Ok(text) => text,
++        Err(error) => return Sample::Failed(format!("the response was not text: {error}")),
++    };
++    match read_lag(text) {
++        Ok(Some(records)) => Sample::Lag(records),
++        // A ledger that has recorded no lag yet has not said it is keeping up.
++        Ok(None) => Sample::Failed("the ledger's text carries no lag series".to_string()),
++        Err(error) => Sample::Failed(error.message().to_string()),
++    }
++}
 diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
 index 16b9a343..4abbe6e8 100644
 --- a/backend/crates/apps/qip-edge-node/src/lib.rs
@@ -88,16 +263,114 @@ index 16b9a343..4abbe6e8 100644
  /// The ceiling on the capital the whole cell may commit, as the deployment
  /// states it; the centre's share funds the cell up to it.
  pub mod allocation;
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index a567ac11..d26ceadc 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -1626,6 +1626,36 @@ fn run() -> Result<()> {
+         }
+         decisions = decisions.with_poller(poller);
+     }
++    // Read here and not in `Config::from_env`: the wiring is the only place the
++    // variable matters, and it is read once (decision 33.458). Set but blank is
++    // refused; unset is a node that reads no ledger lag, which is announced.
++    let ledger_metrics_url = match std::env::var(qip_edge_node::ledger_lag::LEDGER_METRICS_VARIABLE)
++    {
++        Ok(value) if value.trim().is_empty() => {
++            return Err(Error::invalid(format!(
++                "configuration: {} is whitespace; name the ledger's metrics URL or unset it",
++                qip_edge_node::ledger_lag::LEDGER_METRICS_VARIABLE
++            )));
++        }
++        Ok(value) => Some(value.trim().to_string()),
++        Err(_) => None,
++    };
++    match ledger_metrics_url.as_deref() {
++        Some(url) => {
++            use qip_edge_node::ledger_lag::{LedgerLagPoller, SCRAPE_INTERVAL, STALE_AFTER};
++            let poller = LedgerLagPoller::spawn(url, SCRAPE_INTERVAL, STALE_AFTER)?;
++            println!(
++                "qip-edge-node: reading the ledger's lag from {} every {SCRAPE_INTERVAL:?}; a \
++                 reading older than {STALE_AFTER:?}, or a failed scrape, holds the cell",
++                qip_edge_node::ledger_lag::LEDGER_METRICS_VARIABLE
++            );
++            decisions = decisions.with_ledger_lag(poller);
++        }
++        None => println!(
++            "qip-edge-node: {} unset: this cell reads no ledger lag and halts on none",
++            qip_edge_node::ledger_lag::LEDGER_METRICS_VARIABLE
++        ),
++    }
+     if let Some(flag) = config.custody_silence.clone() {
+         let custody = CustodyPoller::spawn(flag, POLL_INTERVAL, POLL_BOUND, Arc::clone(&clock))?;
+         // As for the halt flag: one interval for the first reading, so the
+diff --git a/backend/crates/apps/qip-edge-node/src/scheduler.rs b/backend/crates/apps/qip-edge-node/src/scheduler.rs
+index 49a86e94..8f807024 100644
+--- a/backend/crates/apps/qip-edge-node/src/scheduler.rs
++++ b/backend/crates/apps/qip-edge-node/src/scheduler.rs
+@@ -67,6 +67,7 @@ use crate::event_fabric::writer::PassInputs;
+ use crate::feed::{SIMULATED_FEED, SimulatedFeed};
+ use crate::gateway::NodeGateway;
+ use crate::health::HealthSnapshot;
++use crate::ledger_lag::LedgerLagPoller;
+ use crate::market_state::market_state_of;
+ use crate::mesh::{MAX_INBOUND_CAPACITY, MeshHealth, MeshInbound, MeshWorker, apply_inbound};
+ use crate::pass::{DetachedSink, PassLog, PassMeter, PassOutcome, PassStats, run_pass};
+@@ -279,6 +280,9 @@ pub struct DecisionLoop {
+     /// What the last turn applied from it, for the pass marker.
+     last_custody_silent: Option<bool>,
+     rollback: Option<RollbackWire>,
++    /// The ledger's lag scrape, when the node was told where the ledger's metrics
++    /// listener is (R12-RES-10127, decision 33.458).
++    ledger_lag: Option<LedgerLagPoller>,
+     mesh: Option<MeshWorker>,
+     /// Polls whose capital and policy the loop is holding because the
+     /// fabric could not journal their application (RES-7113). Their halts
+@@ -368,6 +372,7 @@ impl DecisionLoop {
+             custody_poller: None,
+             last_custody_silent: None,
+             rollback: None,
++            ledger_lag: None,
+             mesh: None,
+             held_control: std::collections::VecDeque::new(),
+             mesh_health: None,
+@@ -432,6 +437,12 @@ impl DecisionLoop {
+             .is_some_and(CustodyPoller::silenced)
+     }
+ 
++    #[must_use]
++    pub fn with_ledger_lag(mut self, poller: LedgerLagPoller) -> Self {
++        self.ledger_lag = Some(poller);
++        self
++    }
++
+     #[must_use]
+     pub fn with_custody_poller(mut self, poller: CustodyPoller) -> Self {
+         self.custody_poller = Some(poller);
+@@ -556,6 +567,12 @@ impl DecisionLoop {
+     pub fn turn(&mut self, now: Timestamp) -> Result<Turn> {
+         self.turns = self.turns.saturating_add(1);
+         let readings = self.apply_wires(now);
++        // Before the pass, so the pass is held or released on the lag as it
++        // stood this turn. A refused reading is the cell's to journal; the loop
++        // keeps turning.
++        if let Some(poller) = &self.ledger_lag {
++            let _ = poller.apply(&mut self.cell, now);
++        }
+         self.apply_rollback(now);
+         self.apply_mesh(now);
+         self.apply_plan(now);
 diff --git a/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs b/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs
 new file mode 100644
-index 00000000..65b9d7b2
+index 00000000..758c1d69
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,369 @@
 +//! R12-RES-10127: the ledger's lag, as the node reads it from the ledger's own
 +//! exposition, reaches the cell and halts it past the committed ceiling.
 +
 +#![allow(clippy::panic_in_result_fn)]
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 +
 +use qip_contracts::venue::VenueId;
 +use qip_core::Duration;
@@ -200,3 +473,299 @@ index 00000000..65b9d7b2
 +    );
 +    Ok(())
 +}
++
++// --- the poller (decision 33.458) ------------------------------------------
++
++use qip_edge::cell::LedgerLagCause;
++use qip_edge_node::ledger_lag::LedgerLagPoller;
++use std::io::{Read, Write};
++use std::net::TcpListener;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration as StdDuration, Instant};
++
++/// What the fake ledger does with the next connection.
++#[derive(Clone)]
++enum Behaviour {
++    /// Answer 200 with this body.
++    Text(String),
++    /// Answer this status with an empty body.
++    Status(u16),
++    /// Answer this status carrying this body, as an error page that happens to
++    /// hold a lag line would.
++    StatusWith(u16, String),
++    /// Accept the connection and never answer it.
++    Hang,
++}
++
++struct FakeLedger {
++    url: String,
++    behaviour: Arc<Mutex<Behaviour>>,
++    stop: Arc<AtomicBool>,
++}
++
++impl FakeLedger {
++    fn start(initial: Behaviour) -> Self {
++        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
++        let url = format!(
++            "http://{}/metrics",
++            listener.local_addr().expect("an address")
++        );
++        let behaviour = Arc::new(Mutex::new(initial));
++        let stop = Arc::new(AtomicBool::new(false));
++        let (served, halt) = (Arc::clone(&behaviour), Arc::clone(&stop));
++        std::thread::spawn(move || {
++            let mut held = Vec::new();
++            for stream in listener.incoming() {
++                if halt.load(Ordering::Acquire) {
++                    return;
++                }
++                let Ok(mut stream) = stream else { continue };
++                let mut request = [0u8; 1024];
++                let _ = stream.read(&mut request);
++                let now = served.lock().expect("behaviour").clone();
++                match now {
++                    Behaviour::Text(body) => {
++                        let _ = write!(
++                            stream,
++                            "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
++                            body.len()
++                        );
++                    }
++                    Behaviour::StatusWith(code, body) => {
++                        let _ = write!(
++                            stream,
++                            "HTTP/1.1 {code} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
++                            body.len()
++                        );
++                    }
++                    Behaviour::Status(code) => {
++                        let _ = write!(
++                            stream,
++                            "HTTP/1.1 {code} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
++                        );
++                    }
++                    // Kept open and unanswered, so the client's read waits.
++                    Behaviour::Hang => held.push(stream),
++                }
++            }
++        });
++        Self {
++            url,
++            behaviour,
++            stop,
++        }
++    }
++
++    fn set(&self, next: Behaviour) {
++        *self.behaviour.lock().expect("behaviour") = next;
++    }
++}
++
++impl Drop for FakeLedger {
++    fn drop(&mut self) {
++        self.stop.store(true, Ordering::Release);
++        // Wake the accept loop so it sees the flag.
++        let _ = std::net::TcpStream::connect(
++            self.url
++                .trim_start_matches("http://")
++                .trim_end_matches("/metrics"),
++        );
++    }
++}
++
++const INTERVAL: StdDuration = StdDuration::from_millis(20);
++const HORIZON: StdDuration = StdDuration::from_millis(400);
++
++fn wait_for(
++    poller: &LedgerLagPoller,
++    wanted: impl Fn(&std::result::Result<f64, LedgerLagCause>) -> bool,
++) -> std::result::Result<f64, LedgerLagCause> {
++    let until = Instant::now() + StdDuration::from_secs(5);
++    loop {
++        let reading = poller.reading();
++        if wanted(&reading) || Instant::now() > until {
++            return reading;
++        }
++        std::thread::sleep(StdDuration::from_millis(10));
++    }
++}
++
++/// The poller reads the ledger's text over the transport and hands the cell
++/// the worst partition; the cell halts past the ceiling and releases under it.
++///
++/// Mutation: make `apply` ignore a measured reading (`Ok(_) => Ok(())`) - the
++/// cell is never told and the halt assertion fails.
++#[test]
++fn the_poller_scrapes_the_ledgers_listener_and_the_cell_halts_past_the_ceiling() -> Result<()> {
++    let ledger = FakeLedger::start(Behaviour::Text(exposition(&[("p0", 1.0), ("p1", 1500.0)])));
++    let poller = LedgerLagPoller::spawn(&ledger.url, INTERVAL, HORIZON)?;
++    assert_eq!(wait_for(&poller, |r| r.is_ok()), Ok(1500.0));
++    let mut node = cell()?;
++    poller.apply(&mut node, t(1))?;
++    assert!(
++        node.ledger_lagging(),
++        "a lag past the ceiling left the cell trading"
++    );
++    assert_eq!(node.ledger_lag_cause(), Some(LedgerLagCause::Over(1500.0)));
++
++    ledger.set(Behaviour::Text(exposition(&[("p0", 2.0)])));
++    assert_eq!(wait_for(&poller, |r| *r == Ok(2.0)), Ok(2.0));
++    poller.apply(&mut node, t(2))?;
++    assert!(
++        !node.ledger_lagging(),
++        "a ledger that caught up did not release the cell"
++    );
++    Ok(())
++}
++
++/// A scrape that fails, an error status, and text with no lag series are each a
++/// failed scrape, which holds the cell and says so.
++///
++/// Mutation: treat `Ok(None)` as a lag of zero in `scrape` - the last case reads
++/// as keeping up and the assertion fails.
++#[test]
++fn a_failed_scrape_an_error_status_or_no_series_is_held_as_a_failed_scrape() -> Result<()> {
++    let ledger = FakeLedger::start(Behaviour::Status(503));
++    let poller = LedgerLagPoller::spawn(&ledger.url, INTERVAL, HORIZON)?;
++    assert_eq!(
++        wait_for(&poller, |r| r.is_err()),
++        Err(LedgerLagCause::ScrapeFailed)
++    );
++
++    ledger.set(Behaviour::Text(
++        "# HELP other nothing\nother 1\n".to_string(),
++    ));
++    std::thread::sleep(StdDuration::from_millis(100));
++    assert_eq!(
++        poller.reading(),
++        Err(LedgerLagCause::ScrapeFailed),
++        "a text with no lag series read as keeping up"
++    );
++    let mut node = cell()?;
++    poller.apply(&mut node, t(1))?;
++    assert!(node.ledger_lagging());
++    assert_eq!(node.ledger_lag_cause(), Some(LedgerLagCause::ScrapeFailed));
++
++    // An error status is a failed scrape whatever its body says: a 500 page that
++    // quotes a stale lag line is not the ledger's reading.
++    ledger.set(Behaviour::StatusWith(500, exposition(&[("p0", 0.0)])));
++    std::thread::sleep(StdDuration::from_millis(100));
++    assert_eq!(
++        poller.reading(),
++        Err(LedgerLagCause::ScrapeFailed),
++        "the body of an error response was read as a lag"
++    );
++
++    // Nothing listening at all.
++    let dead = {
++        let gone = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
++        format!("http://{}/metrics", gone.local_addr().expect("an address"))
++    };
++    let refused = LedgerLagPoller::spawn(&dead, INTERVAL, HORIZON)?;
++    assert_eq!(
++        wait_for(&refused, |r| r.is_err()),
++        Err(LedgerLagCause::ScrapeFailed)
++    );
++    Ok(())
++}
++
++/// A scrape that stops completing ages its last good reading into `Stale`,
++/// which is told apart from a failed one.
++///
++/// Mutation: drop the age comparison in `reading` - the old reading stays in
++/// force and the wait for `Stale` times out.
++#[test]
++fn a_reading_older_than_the_horizon_is_stale_and_not_a_failed_scrape() -> Result<()> {
++    let ledger = FakeLedger::start(Behaviour::Text(exposition(&[("p0", 3.0)])));
++    let poller = LedgerLagPoller::spawn(&ledger.url, INTERVAL, HORIZON)?;
++    assert_eq!(wait_for(&poller, |r| r.is_ok()), Ok(3.0));
++    ledger.set(Behaviour::Hang);
++    assert_eq!(
++        wait_for(&poller, |r| r.is_err()),
++        Err(LedgerLagCause::Stale),
++        "a scrape that never completes did not age the reading into stale"
++    );
++    let mut node = cell()?;
++    poller.apply(&mut node, t(1))?;
++    assert_eq!(node.ledger_lag_cause(), Some(LedgerLagCause::Stale));
++    Ok(())
++}
++
++/// A horizon not longer than the interval is refused: one missed scrape would
++/// read as stale.
++#[test]
++fn a_horizon_not_longer_than_the_interval_is_refused() {
++    assert!(LedgerLagPoller::spawn("http://127.0.0.1:9/metrics", INTERVAL, INTERVAL).is_err());
++    assert!(LedgerLagPoller::spawn("https://example.invalid/metrics", INTERVAL, HORIZON).is_err());
++}
++
++/// The decision turn applies the ledger lag before it runs the pass, and the
++/// binary hands the loop a poller whenever the variable is set.
++///
++/// A source reading, because the loop's harness (spool writer, relay, fabric)
++/// is far larger than the fact: nothing in the types forces the turn to call
++/// the poller, so this refuses the edit that drops the call or moves it after
++/// the pass. The behaviour each half has is proved above and in `qip-edge`.
++///
++/// Mutations: delete the `poller.apply(` line in `turn` (first assertion);
++/// move it below `run_pass` (second); delete `with_ledger_lag(` in `main.rs`
++/// (third).
++#[test]
++fn the_decision_turn_applies_the_ledger_lag_before_the_pass_and_the_binary_wires_it() {
++    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
++    let scheduler = std::fs::read_to_string(root.join("src/scheduler.rs")).expect("scheduler");
++    let turn = scheduler
++        .find("pub fn turn(&mut self")
++        .expect("premise: the turn exists");
++    let body = &scheduler[turn..];
++    let applied = body
++        .find("poller.apply(&mut self.cell")
++        .expect("the turn never applies the ledger lag to the cell");
++    let pass = body
++        .find("run_pass(")
++        .expect("premise: the turn runs a pass");
++    assert!(
++        applied < pass,
++        "the ledger lag is applied after the pass it should hold"
++    );
++    let main = std::fs::read_to_string(root.join("src/main.rs")).expect("main");
++    assert!(
++        main.contains(".with_ledger_lag(") && main.contains("LEDGER_METRICS_VARIABLE"),
++        "the binary never hands the decision loop a ledger-lag poller"
++    );
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index d5903050..0511decf 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1558,6 +1558,17 @@ const NO_RESEARCH_WAREHOUSE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The deep brain l
+      it also names are never read by this binary, though the source walk counts them \
+      with the rest of the family.";
+ 
++const NO_LEDGER_METRICS_URL_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "R12-RES-10127, decision 33.458: \
++     the execution node reads the ledger's lag by scraping the ledger's own metrics \
++     listener, and names it here. No environment has a ledger the node can reach to \
++     name: `qip-ledgerd` runs in no deployment (the `ledgerd` variable is unset in every \
++     environment's tfvars) and no execution node exists (`execution_nodes = {}` in test, stage and prod, \
++     `execution_nodes_enabled = false` in dev), so there is no address to commit. Unset, \
++     the node reads no ledger lag, announces that at start, and charts and halts on \
++     none; a malformed value stops the process rather than reading as off. Set it in \
++     the same change that deploys a ledger and a node, from a root variable, and delete \
++     this entry with it.";
++
+ const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
+      bootstraps the fabric endpoint from the broker's SRV record only when a \
+      resolver, a zone, a per-query timeout and an attempt count are all set \
+@@ -2544,6 +2555,11 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+          a record of what the platform drafted somewhere its event log is \
+          not. A blank value is refused rather than read as unset.",
+     ),
++    (
++        "qip-edge-node",
++        "QIP_LEDGER_METRICS_URL",
++        NO_LEDGER_METRICS_URL_IS_NAMED_BY_ANY_DEPLOYMENT,
++    ),
+ ];
+ 
+ /// Round 2's tick learning desk, all nine of its variables.

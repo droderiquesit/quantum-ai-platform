@@ -573,6 +573,93 @@
      "result": "1 failure, `the committed lane manifest names every lane that merged since the previous manifest`, which is what an unapplied release command leaves; release_step_patches runs the whole chain with the command and passes"
     }
    ]
+  },
+  "round7_33_466": {
+   "note": "Round 7 from the orchestrator (message queued 11:56Z, resumed 14:56Z). The integration head b75d3b971 it asked me to merge is not on origin (it is local to the orchestrator), so nothing was merged; this branch continues from ae3b379. 7116 is left held under 33.465: nothing lowered. 10045 under 33.466, which supersedes round 5's two-remote design: Artifact Registry has no Cargo remote.",
+   "R12-CICD-10045": {
+    "claim": "DEPLOY-READY (unchanged; private egress is built but off and unshown)",
+    "built": [
+     "modules/build-pool: `docker_hub_remote_enabled` creates the one DOCKER_HUB-preset remote `qip-<env>-docker-hub` (mode REMOTE_REPOSITORY, own CMEK key in the environment ring, key granted only to the Artifact Registry service agent), off by default. `pull_through_remotes` (which named a crates.io remote that cannot exist) is replaced by `docker_hub_remote`; `no_external_ip = true` is refused unless the remote is named and `restrict_egress` is on.",
+     "egress.tf: provider hashicorp/google 6.50.0 (read from the schema in the lock) has `match.dest_fqdns` on google_compute_network_firewall_policy_rule, so `restrict_egress` writes an allow rule (index.crates.io, static.crates.io and `<region>-docker.pkg.dev`, tcp 443) and a deny rule right after it (every other destination) from the pool's reserved range, into the Engineering network's baseline policy (new network output baseline_firewall_policy_name). Off by default.",
+     "Root patch wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch regenerated: the one switch creates the remote, writes the rules and sets the flag; tests/build-pool.tftest.hcl 8 runs.",
+     "build_pool_sources (tree, 2 tests): no pool Dockerfile or the Cloud Build recipe names a Docker Hub host; the build path's implicit Hub references are exactly the two pinned bases (a third is refused); every lockfile source is crates.io; no Cargo.toml or cargo config redirects a source or adds git or a registry; the Dockerfile's cargo build is --locked.",
+     "Dockerfile base: not edited in the tree. Patch wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch adds `ARG BASE_REGISTRY=` (empty, Docker Hub as before) and the same ratchet entry removed; setting it in the build environment is the release act, after a build shows the image id agrees.",
+     "infrastructure.rs: the every-DOCKER-repository-is-immutable test now admits exactly the Docker Hub remote by name, mode and preset, and a new test holds the compensating control: every FROM of every Dockerfile under infrastructure/ is by digest, scratch or a build argument."
+    ],
+    "mutations": [
+     "terraform module (21 runs after additions, `Success! 22 passed` at the last run with the project-number run): remote on by default, preset, mode and name changed, a fourth host, a wildcard host, a dropped host, deny turned allow, deny priority equal to allow, port widened, allow rule unconditional, policy validation off, priority bound loosened (survived until the test used 65001, then failed), project number not required (first mutant invalid, redone, failed), key role widened, agent address changed; remote not keyed survived the harness (the plan cannot read an unknown key id) and is caught by security_controls::no_data_store_beyond_those_the_register_records_is_left_without_a_customer_managed_key",
+     "terraform root: remote not created, remote renamed, switch defaults true, pool-less validation off, rules not written: each failed a named run",
+     "build_pool_guard (3 tests): validation weakened, project check dropped, a fourth host, a wildcard, port widened, deny turned allow, preset changed, a failing run stops expecting the failure: each failed",
+     "build_pool_sources: explicit docker.io, a third implicit Hub base, a changed digest, the recipe naming Hub, a lockfile git source, a cargo source redirect, an unlocked cargo build: each failed (the lockfile and config cases were run on the built test binary, because they stop cargo itself)",
+     "infrastructure.rs: a FROM without its digest, the remote losing its mode, the remote renamed: each failed its test"
+    ],
+    "commands": [
+     {
+      "run": "terraform test in modules/build-pool",
+      "result": "Success! 22 passed, 0 failed. (fmt, validate clean; its committed .terraform.lock.hcl gains google-beta)"
+     },
+     {
+      "run": "terraform test in infrastructure/terraform with the egress and flip patches applied",
+      "result": "Success! 181 passed, 0 failed."
+     },
+     {
+      "run": "terraform test in modules/network",
+      "result": "Success! 28 passed, 0 failed."
+     }
+    ],
+    "not_shown": "Whether a Cloud Build private pool's internet-bound traffic traverses the Engineering VPC, so that a rule in its firewall policy governs it at all, and whether the build then reaches crates.io through the allow rule. Nothing here can observe either; the first pool build with the switch on must. This is also why private egress is left off.",
+    "decisions_proposed": [
+     "The egress allow rule includes this region's Artifact Registry host beside crates.io's two (the orchestrator's 33.466 text says 'plus the remote'); the deny that follows takes everything else.",
+     "The remote repository gets its own CMEK key (security_controls refuses a store without one), which adds a key that cannot be deleted; created only when the remote is."
+    ]
+   },
+   "R12-CICD-7116": {
+    "claim": "POST-DEPLOY-CHECK, held under 33.465",
+    "note": "Nothing lowered; the baseline waits for the integration PR's `sast / Analyze (rust)` run."
+   },
+   "gates": [
+    {
+     "run": "cargo fmt --all --check; cargo clippy --locked --workspace --all-targets -- -D warnings with 15 patches stacked",
+     "result": "FMT_OK; Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 05s, no warnings"
+    },
+    {
+     "run": "24 acceptance suites stacked (pipeline_scripts provenance_notes deploy_provenance negative_control sast_mesh_source build_pool_guard build_pool_flip build_pool_runner_refusal build_pool_sources build_pool_portal promoted_digest deploy_gate_needs infrastructure gitops branch_rules prod_guard action_pins workload_identity cicd_governance security_controls egress pipeline_waivers terraform_contract terraform_plan)",
+     "result": "24 `test result: ok`, none FAILED (it first failed security_controls on the unkeyed remote and terraform_plan on a null passed to startswith; both fixed in the module)"
+    },
+    {
+     "run": "clean tree: release_step_patches, architecture_memory_index, build_pool_guard, security_controls, terraform_plan, terraform_contract, infrastructure",
+     "result": "test result: ok: 68, 9, 3, 12, 14, 15, 201 passed"
+    }
+   ]
+  },
+  "round8_r101": {
+   "note": "From the orchestrator's message queued 15:03Z (reader r101 on b75d3b971): 10088 UPHELD on both lenses (nothing to build); 9098 and 9112 refuted under the callers lens.",
+   "R12-CICD-9098": {
+    "claim": "DEPLOY-READY (unchanged)",
+    "built": [
+     "Patch wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch (workflow sequence, right after the 9098 patch; applies in order, release_step_patches 68 passed): agent-sandbox.yml's step `the inputs are the shapes they claim` refuses any MANIFEST that is not scripts/lanes/<name>.json (a file directly there; not a subdirectory, not another directory), and the input's example is scripts/lanes/round-3.json.",
+     "agent_sandbox_manifest: agent_sandbox_refuses_a_manifest_outside_scripts_lanes runs the step's own script under bash against one admitted and seven refused paths; every_lane_manifest_in_the_repository_lives_under_scripts_lanes walks the repo's JSON for a top-level lanes array whose lanes carry acceptance. Mutations (pattern case deleted, pattern widened to */*.json, subdirectory refusal dropped, a manifest copied to docs/lanes/x.json) each failed."
+    ]
+   },
+   "R12-CICD-9112": {
+    "claim": "DEPLOY-READY (unchanged)",
+    "built": [
+     "scripts/post-deploy/built-digests.sh PROJECT SHA: one `<image> <digest>` line per image in kargo/base/warehouse.yaml, via gcloud artifacts docker images describe; exits 1 on an image the registry lacks, 2 on a malformed project or commit.",
+     "promoted_digest now has 6 tests: built_digests_script_emits_one_line_per_warehouse_image (fake gcloud); a_stage_promoted_an_image_outside_the_warehouse_set_exits_1; the_verifier_reads_the_current_freight_of_a_two_deep_history_and_not_the_older_one (real-shape freightHistory of length 2; mutating [0] to [1] fails it); the_warehouse_subscriptions_equal_the_images_its_criteria_compare_and_deploy_builds (subscriptions, the freight criteria and deploy.yml's matrix). Seven mutations each failed.",
+     "wave1210-release-step.md item 11 names both scripts as a person-run post-deploy step after the first dev promotion, with the three commands."
+    ],
+    "not_shown": "The verifier has not been run against a cluster; its input shape is the Kargo CRD's."
+   },
+   "gates": [
+    {
+     "run": "cargo fmt --all --check; cargo clippy --locked --workspace --all-targets -- -D warnings, 16 patches stacked",
+     "result": "FMT_OK; Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 11s, no warnings"
+    },
+    {
+     "run": "19 suites stacked (agent_sandbox_manifest agent_sandbox_credentials promoted_digest post_deploy_scripts pipeline_scripts negative_control sast_mesh_source build_pool_guard build_pool_flip build_pool_sources build_pool_runner_refusal deploy_gate_needs infrastructure gitops security_controls provenance_notes deploy_provenance branch_rules prod_guard)",
+     "result": "19 `test result: ok`, none FAILED"
+    }
+   ]
   }
  },
  "round_2026_12_19e": {
@@ -697,7 +784,8 @@
    "remaining": "",
    "waits_on": "",
    "release_step_acts": [
-    "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60), then a ci run"
+    "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60), then a ci run",
+    "apply wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch (workflow sequence, after the 9098 patch)"
    ],
    "post_deploy_check": "",
    "decisions_proposed": [],
@@ -898,7 +986,8 @@
     "accept the ADR draft wave1204-B131-adr-private-build-pool.md with the owner's stated monthly ceiling",
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
     "apply wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after the 9112 patch) with the flip",
-    "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest"
+    "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest",
+    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees"
    ],
    "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
    "waits_on": "the owner's ceiling and release step"

@@ -383,17 +383,22 @@
       },
       {
         "id": "R12-RISK-4115",
-        "claim": "STILL-PARTIAL",
-        "reason": "New a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch pins tapes and asserts which thesis takes RegimeMismatch; market_regime fixed to Trending fails it and fixed to MeanReverting fails it, each restored byte-for-byte (cmp). Graded regimes are stated through observe_calibration, not produced by run_cycle, so the cycle-driven half is not built.",
-        "remaining": "a run_cycle-driven fixture whose LEARN stage grades claims in a regime",
-        "waits_on": "nothing external"
+        "claim": "DEPLOY-READY",
+        "reason": "a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant: two cycles through the vertical-slice records grade a claim in the quiet regime (graded set read off the tape by market_regime), an attested grant for a thesis in Trending is narrowed by REGIME_MISMATCH and one in Quiet is not. Mutations: market_regime fixed Trending and fixed MeanReverting each fail the graded-set assertion; the RegimeMismatch arm dropped from decide_for_grant fails the narrowing assertion; all restored. The thesis's own regime is stated at the construction (the second cycle approves no thesis). Release acts as 4112.",
+        "release_step_acts": [
+          "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+          "decision 33.288 operator key enrolment"
+        ]
       },
       {
         "id": "R12-CAPITAL-9047",
-        "claim": "STILL-PARTIAL",
-        "reason": "Funding figure stage test not built: the stock funding-lane fixture plans no move, so the treasury refuses nothing and unfunded_requirement stays zero; a fixture with a real refused move is needed. The root variable and tfvars carrying the floor are a release act and are not written.",
-        "remaining": "stage test with a refused pre-positioning move; release act: root variable plus tfvars for QIP_TREASURY_RESERVE_FLOOR",
-        "waits_on": "forecast fixture; release step"
+        "claim": "DEPLOY-READY",
+        "reason": "the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane: a weekday cycle plans a move; no floor -> the plane is told Some(0), a floor equal to the plan's liquidity -> told exactly the refused move's amount. Mutations: drop the unfunded_requirement write, drop the set_funding_requirement hand-over, and count sourced instead of refused each fail it; restored.",
+        "release_step_acts": [
+          "root Terraform variable and per-environment tfvars carrying QIP_TREASURY_RESERVE_FLOOR (a person's act), after patch 5 declare-treasury"
+        ]
       },
       {
         "id": "R12-RISK-4096",
@@ -445,6 +450,30 @@
           "check-dependencies 42 permitted; check-secrets nothing found"
         ]
       }
-    }
+    },
+    "gates_after_4115_9047": [
+      "fmt FMT=0",
+      "clippy -D warnings CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-api --no-fail-fast EXIT=0"
+    ],
+    "additions_r98": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY (decisions 33.444, 33.450)",
+        "evidence": "terraform_contract.rs: catalogue read outside the brains' entries (locals and api entry included), every platform.observe*/observe_into-class call in qip-api non-test code scanned by word-boundary on code-only text, the one allowed site routes.rs observe_fresh after feed.sense( with a self-test, scanner self-tests for planted observe_fresh / observe_with_lineage / state.platform.observe / multi-line platform\\n.observe and comment/string/pulse.observe non-matches. Mutations (each restored, cmp): locals plant, api-entry plant, platform.observe plant fail the real test; dropping observe_with_lineage, the receiver check, the feed guard, the brains blanking, the test-module cut each fail a self-test."
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against 33.441",
+        "evidence": "grant_distribution_posture.rs no longer skips catalogue.tf: it reads it outside the brains' entries by marker with assignment_of; self-test with a planted locals api_feed_env merged into api fails the scan. Adjacent mutation recorded: a locals price input merged into api failed with the new scan and PASSED with the old skip restored; blanking nothing (brains read) fails two tests."
+      },
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY for the test-lens items; the 33.451 posture journal and the kernel test, the platform.rs comment fixes and the short/hedged-book extension are HELD (kernel, 33.457)",
+        "evidence": "api_boundary on a tree with patches 1 to 6: 3 failures (funding route, 4 mutators, 3 mutable handoffs); with new patch 7: 10 passed, and removing any of set_joint_tail_reserve_applied, fund_user_as, attest or the funding route fails its own test. joint_tail_reserve_roots.rs: last-binding check (a rebinding built from the previous platform is the same value) and attribute-above refusal, tests a_second_binding_of_platform_after_the_call_is_refused and a_cfg_attribute_on_the_call_is_refused. Mutations each fail: last->first binding, attribute check, destructured branch, &mut exclusion, (false); arm, uses_a_platform, derived-rebinding allowance.",
+        "gates": [
+          "patched scratch tree: joint_tail_reserve_roots 13 passed, api_boundary 10 passed",
+          "git apply --check clean in order 1 to 7"
+        ]
+      }
+    },
+    "held_kernel_work": "Local, unpushed, per 33.457: R12-RISK-4096 gate, 114 fixtures and quote_gate.rs (commit ddaf5f829 on wave1204-B25 locally); R12-EXEC-1169 slice 3 (uncommitted); patch for the qip-api main.rs fixture. Branch kernel-hold-4096-1169 not created; files are in the main working tree."
   }
 }
