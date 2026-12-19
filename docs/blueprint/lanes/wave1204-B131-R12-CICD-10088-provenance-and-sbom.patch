@@ -824,7 +824,7 @@ index d8b1d118a..6c56a0cfc 100644
 +    );
 +
 +    // A tag, a short digest and an empty SBOM never reach the registry.
-+    let tagged = "europe-docker.pkg.dev/p/r/qip-api:0123456789ab";
++    let tagged = "europe-docker.pkg.dev/p/r/qip-api:0123abcd";
 +    let (code, _, _) = provenance_run(&dir4, ATTACH_SCRIPT, &[tagged, "p", &sbom], &[]);
 +    assert_eq!(code, 2, "a tag was attached to");
 +    let (code, _, _) = provenance_run(&dir4, VERIFY_SCRIPT, &[tagged, "p"], &[]);
