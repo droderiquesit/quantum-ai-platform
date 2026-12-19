@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 818ec14a5..8e78d75ea 100644
+index 818ec14..8e78d75 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -67,7 +67,7 @@ jobs:
@@ -48,7 +48,7 @@ index 818ec14a5..8e78d75ea 100644
    # The simulation and performance gates (R12-CICD-7116, R12-CICD-7119),
    # as jobs of their own so deploy.yml can require each by name. Both suites
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
-index 4fa8efcc9..e5f69195f 100644
+index 4fa8efc..e5f6919 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
 @@ -455,7 +455,7 @@ jobs:
@@ -70,7 +70,7 @@ index 4fa8efcc9..e5f69195f 100644
    # One image per deployed artefact. Four of the five are workspace binaries
    # built from the one Dockerfile, so those four cannot drift apart.
 diff --git a/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs b/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
-index efbe06a0e..b7604f4bd 100644
+index efbe06a..b7604f4 100644
 --- a/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs
 @@ -856,7 +856,8 @@ fn the_pipeline_runs_the_compatibility_gate_against_the_pull_requests_base_lock(
@@ -84,7 +84,7 @@ index efbe06a0e..b7604f4bd 100644
          "--head crates/libs/qip-events/schemas.lock.json".to_string(),
      ] {
 diff --git a/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs b/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
-index 2be620d74..eae91ee53 100644
+index 2be620d..eae91ee 100644
 --- a/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs
 @@ -122,7 +122,7 @@ fn crates_ci_tests(workflow: &str, candidates: &[&str]) -> Option<BTreeSet<Strin
@@ -97,7 +97,7 @@ index 2be620d74..eae91ee53 100644
      if !runs_the_matrix {
          return None;
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index 30ad0dd8d..53c82fa29 100644
+index 502218f..7e19a99 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 @@ -7181,8 +7181,8 @@ fn the_pipeline_gates_on_everything_it_claims_to() {
@@ -112,7 +112,7 @@ index 30ad0dd8d..53c82fa29 100644
          "check-dependencies.sh",
          "cargo audit",
 diff --git a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
-index 89d8513f0..9c9dcdb36 100644
+index 89d8513..75b13c3 100644
 --- a/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs
 @@ -354,11 +354,11 @@ fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
@@ -138,7 +138,7 @@ index 89d8513f0..9c9dcdb36 100644
          }),
          "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
      );
-@@ -638,9 +638,635 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
+@@ -638,9 +638,820 @@ fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
      assert!(
          lines.iter().any(|line| {
              line.starts_with(
@@ -775,8 +775,193 @@ index 89d8513f0..9c9dcdb36 100644
 +        ])
 +    );
 +}
++
++// ---------------------------------------------------------------------------
++// R12-CICD-9098, second reach: lane manifests are CI too.
++// ---------------------------------------------------------------------------
++
++/// Every file under `<root>/scripts/lanes` that can hold a lane's acceptance
++/// command: the manifests (`*.json`, in the directory and below it, fixtures
++/// included) and the generator's and checkers' sources (`*.mjs`), whose
++/// strings become manifests. `scripts/lanes/**` is a protected path, so a
++/// manifest added later is scanned by being there, not by being named here.
++fn lane_command_files(root: &Path) -> Vec<PathBuf> {
++    let mut found = Vec::new();
++    let mut pending = vec![root.join("scripts/lanes")];
++    while let Some(directory) = pending.pop() {
++        let Ok(entries) = std::fs::read_dir(&directory) else {
++            continue;
++        };
++        for entry in entries.flatten() {
++            let path = entry.path();
++            if path.is_dir() {
++                pending.push(path);
++            } else if path
++                .extension()
++                .is_some_and(|extension| extension == "json" || extension == "mjs")
++            {
++                found.push(path);
++            }
++        }
++    }
++    found.sort();
++    found
++}
++
++/// Every unlocked resolving `cargo` command a lane file carries, as
++/// `file: command`, and how many cargo commands it read in all.
++///
++/// Scope, stated because it is the whole point: `agent-sandbox.yml` runs
++/// `agent-lanes.mjs accept`, which runs each lane's `acceptance` commands
++/// under `bash -c` (`runAcceptance`), so those strings are CI and a
++/// `cargo test` among them re-resolves dependencies as surely as a workflow
++/// step. A manifest (`*.json`) is read as JSON and only its lanes'
++/// `acceptance` arrays are scanned; a script (`*.mjs`) is scanned as text,
++/// because its strings are what it writes into a manifest. A manifest that is
++/// not JSON, or a lane whose `acceptance` is not an array of strings, is an
++/// error and not a pass.
++fn unlocked_in_lane_files(root: &Path) -> Result<(Vec<String>, usize), String> {
++    let mut unlocked = Vec::new();
++    let mut read_commands = 0;
++    for path in lane_command_files(root) {
++        let relative = path
++            .strip_prefix(root)
++            .unwrap_or(&path)
++            .display()
++            .to_string();
++        let text = std::fs::read_to_string(&path)
++            .map_err(|error| format!("{relative} exists and cannot be read: {error}"))?;
++        let commands: Vec<String> = if path.extension().is_some_and(|e| e == "json") {
++            let value: serde_json::Value = serde_json::from_str(&text)
++                .map_err(|error| format!("{relative} is not JSON: {error}"))?;
++            let lanes = value["lanes"]
++                .as_array()
++                .ok_or_else(|| format!("{relative} has no `lanes` array"))?;
++            let mut all = Vec::new();
++            for lane in lanes {
++                let acceptance = lane["acceptance"].as_array().ok_or_else(|| {
++                    format!("{relative}: lane {} has no `acceptance` array", lane["id"])
++                })?;
++                for command in acceptance {
++                    all.push(
++                        command
++                            .as_str()
++                            .ok_or_else(|| {
++                                format!("{relative}: an acceptance entry is not a string")
++                            })?
++                            .to_string(),
++                    );
++                }
++            }
++            all
++        } else {
++            vec![text]
++        };
++        for command in commands {
++            read_commands += command.matches("cargo ").count();
++            for found in unlocked_cargo_invocations(&command) {
++                unlocked.push(format!("{relative}: {found}"));
++            }
++        }
++    }
++    Ok((unlocked, read_commands))
++}
++
++/// The failure this prevents: a lane's acceptance command that re-resolves
++/// dependencies in the agent sandbox. `agent-sandbox.yml` runs them, so a
++/// `cargo test` without `--locked` in `scripts/lanes/round-3.json` was a CI
++/// step the workflow scan could not see, and it could rewrite `Cargo.lock` and
++/// then pass.
++///
++/// Mutation: delete `--locked` from one command of a manifest; stop reading
++/// the manifests; restrict the file walk to the top directory.
++#[test]
++fn every_lane_acceptance_command_passes_locked() {
++    let (unlocked, read_commands) =
++        unlocked_in_lane_files(&repo_root()).unwrap_or_else(|why| panic!("{why}"));
++    assert!(
++        read_commands >= 10,
++        "premise: the scan read the manifests' cargo commands, read {read_commands}"
++    );
++    assert!(
++        unlocked.is_empty(),
++        "lane acceptance commands that resolve dependencies without --locked: {unlocked:#?}"
++    );
++}
++
++/// The scan finds an unlocked acceptance command wherever a lane file can
++/// hold one: in a manifest beside the directory's top, in a fixture below it,
++/// and in a generator's string; and it refuses a manifest it cannot read as
++/// one rather than passing it.
++///
++/// Mutation: remove the manifest read (the JSON branch), drop the recursion
++/// into subdirectories, or drop `.mjs` from the extensions: each leaves one of
++/// the three findings out and fails here.
++#[test]
++fn a_lane_manifest_acceptance_command_without_locked_is_found() {
++    let root = scratch("lane-manifests");
++    let lanes = root.join("scripts/lanes");
++    std::fs::create_dir_all(lanes.join("fixtures")).expect("directories");
++    let manifest = |command: &str| {
++        serde_json::json!({"lanes": [{"id": "a", "acceptance": [command]}]}).to_string()
++    };
++    std::fs::write(
++        lanes.join("round-a.json"),
++        manifest("cd backend && cargo test --locked -p qip-kernel"),
++    )
++    .expect("locked manifest");
++    // Premise: with only locked commands, nothing is reported and the command
++    // was read.
++    let (clean, read_commands) = unlocked_in_lane_files(&root).expect("a readable tree");
++    assert_eq!(read_commands, 1, "premise: the locked command was read");
++    assert!(clean.is_empty(), "a locked command was reported: {clean:?}");
++
++    std::fs::write(
++        lanes.join("round-b.json"),
++        manifest("cd backend && cargo test -p qip-kernel"),
++    )
++    .expect("unlocked manifest");
++    std::fs::write(
++        lanes.join("fixtures/round-c.json"),
++        manifest("cd backend && cargo clippy --workspace && cargo test --locked -p x"),
++    )
++    .expect("unlocked fixture");
++    std::fs::write(
++        lanes.join("generate.mjs"),
++        "const ACCEPTANCE = { tests: [\"cd backend && cargo test --workspace --no-fail-fast\"] };\n",
++    )
++    .expect("generator");
++    let (found, _) = unlocked_in_lane_files(&root).expect("a readable tree");
++    for file in ["round-b.json", "fixtures/round-c.json", "generate.mjs"] {
++        assert!(
++            found
++                .iter()
++                .any(|line| line.starts_with(&format!("scripts/lanes/{file}: "))),
++            "an unlocked command in {file} was not found: {found:?}"
++        );
++    }
++    assert_eq!(found.len(), 3, "exactly the three unlocked ones: {found:?}");
++
++    // A manifest that is not one is refused, not skipped.
++    std::fs::write(lanes.join("broken.json"), "{ not json").expect("broken manifest");
++    assert!(
++        unlocked_in_lane_files(&root).is_err(),
++        "a manifest that is not JSON was passed"
++    );
++    std::fs::remove_file(lanes.join("broken.json")).expect("remove");
++    std::fs::write(
++        lanes.join("noacceptance.json"),
++        serde_json::json!({"lanes": [{"id": "z"}]}).to_string(),
++    )
++    .expect("lane without acceptance");
++    assert!(
++        unlocked_in_lane_files(&root).is_err(),
++        "a lane with no acceptance array was passed"
++    );
++    let _ = std::fs::remove_dir_all(root);
++}
 diff --git a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
-index 678bf29f1..ee5e608a6 100644
+index 678bf29..ee5e608 100644
 --- a/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/prod_guard.rs
 @@ -309,7 +309,7 @@ fn prod_is_refused_on_every_trigger_by_deploy_and_infra() {
@@ -788,3 +973,92 @@ index 678bf29f1..ee5e608a6 100644
                       --test arch_007_paper_boundary --test prod_guard\n"
                  ),
                  "`paper-gate` no longer runs the paper boundary and prod guard suites"
+diff --git a/scripts/lanes/round-3.json b/scripts/lanes/round-3.json
+index d9e0319..6be52f3 100644
+--- a/scripts/lanes/round-3.json
++++ b/scripts/lanes/round-3.json
+@@ -52,8 +52,8 @@
+         "r3-agents-kernel"
+       ],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test model_gateway_boundary --test blueprint_rules --test documentation --test decision_provenance",
+-        "cd backend && cargo test -p qip-kernel --test decision_versions"
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test model_gateway_boundary --test blueprint_rules --test documentation --test decision_provenance",
++        "cd backend && cargo test --locked -p qip-kernel --test decision_versions"
+       ],
+       "budget": {
+         "minutes": 120,
+@@ -73,7 +73,7 @@
+         "r3-trust-adr"
+       ],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-acceptance --test documentation"
++        "cd backend && cargo test --locked -p qip-acceptance --test documentation"
+       ],
+       "budget": {
+         "minutes": 60,
+@@ -93,7 +93,7 @@
+         "r3-agents-tooling"
+       ],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-acceptance --test documentation"
++        "cd backend && cargo test --locked -p qip-acceptance --test documentation"
+       ],
+       "budget": {
+         "minutes": 60,
+@@ -111,7 +111,7 @@
+       ],
+       "depends_on": [],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-kernel --no-fail-fast"
++        "cd backend && cargo test --locked -p qip-kernel --no-fail-fast"
+       ],
+       "budget": {
+         "minutes": 180,
+@@ -133,8 +133,8 @@
+       ],
+       "depends_on": [],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-edge -p qip-risk-engine -p qip-execution-engine -p qip-capital-fabric -p qip-kernel --no-fail-fast",
+-        "cd backend && cargo test -p qip-acceptance --no-fail-fast --test compliance_proof --test security"
++        "cd backend && cargo test --locked -p qip-edge -p qip-risk-engine -p qip-execution-engine -p qip-capital-fabric -p qip-kernel --no-fail-fast",
++        "cd backend && cargo test --locked -p qip-acceptance --no-fail-fast --test compliance_proof --test security"
+       ],
+       "budget": {
+         "minutes": 240,
+@@ -162,7 +162,7 @@
+         "r3-capital-code"
+       ],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-edge-node -p qip-acceptance --no-fail-fast"
++        "cd backend && cargo test --locked -p qip-edge-node -p qip-acceptance --no-fail-fast"
+       ],
+       "budget": {
+         "minutes": 180,
+@@ -182,7 +182,7 @@
+       ],
+       "depends_on": [],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-contracts -p qip-edge -p qip-kernel --no-fail-fast"
++        "cd backend && cargo test --locked -p qip-contracts -p qip-edge -p qip-kernel --no-fail-fast"
+       ],
+       "budget": {
+         "minutes": 240,
+@@ -213,7 +213,7 @@
+         "r3-trust-code"
+       ],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-edge -p qip-contracts -p qip-kernel -p qip-acceptance --no-fail-fast"
++        "cd backend && cargo test --locked -p qip-edge -p qip-contracts -p qip-kernel -p qip-acceptance --no-fail-fast"
+       ],
+       "budget": {
+         "minutes": 180,
+@@ -231,7 +231,7 @@
+       ],
+       "depends_on": [],
+       "acceptance": [
+-        "cd backend && cargo test -p qip-acceptance --test documentation"
++        "cd backend && cargo test --locked -p qip-acceptance --test documentation"
+       ],
+       "budget": {
+         "minutes": 60,

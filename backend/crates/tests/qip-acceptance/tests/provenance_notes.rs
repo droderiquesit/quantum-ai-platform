@@ -23,7 +23,11 @@ fn scratch(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("scratch");
     // The service derives a note's output-only kind from the detail its body
-    // carries. The fake does the same, and stores what it was sent.
+    // carries. The fake does the same, and stores what it was sent. What it
+    // derives comes from the discovery document's statement that `kind` is
+    // output only and set by the detail, NOT from an observed response: no
+    // lane calls the service. `FAKE_KIND` makes it answer another kind, or
+    // none, so the script's kind check is shown refusing both.
     let gcloud =
         "#!/usr/bin/env bash\n[ \"$1 $2\" = \"auth print-access-token\" ] && echo fake-token\n";
     let curl = r#"#!/usr/bin/env bash
@@ -41,7 +45,7 @@ case "$method $url" in
   "POST "*"/notes?noteId="*)
     id=${url##*noteId=}
     [ "${FAKE_DROP:-0}" = 1 ] && { echo '{}'; exit 0; }
-    jq -c --arg id "$id" '. + {name: ("projects/p/notes/" + $id), kind: (if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" elif .dsseAttestation then "DSSE_ATTESTATION" else "UNKNOWN" end)}' "$data" > "$FAKE_STATE/note-$id.json"
+    jq -c --arg id "$id" --arg force "${FAKE_KIND:-}" '. + {name: ("projects/p/notes/" + $id)} + (if $force == "none" then {} elif $force != "" then {kind: $force} else {kind: (if .build then "BUILD" elif .sbomReference then "SBOM_REFERENCE" elif .dsseAttestation then "DSSE_ATTESTATION" else "UNKNOWN" end)} end)' "$data" > "$FAKE_STATE/note-$id.json"
     echo '{}' ;;
   "GET "*"/notes/"*)
     id=${url##*/notes/}
@@ -195,6 +199,23 @@ fn the_script_creates_each_note_once_checks_its_kind_and_refuses_what_it_cannot_
     assert_eq!(code, 1, "a note of the wrong kind was admitted: {err}");
     assert!(err.contains("not SBOM_REFERENCE"), "{err}");
 
+    // The service answering with another kind than the detail implies, and
+    // with none: each is refused, and the second run shows the refusal is the
+    // script's own check and not an accident of the first.
+    for (force, expect) in [
+        ("BUILD", "is kind 'BUILD', not SBOM_REFERENCE"),
+        ("none", "is kind '', not BUILD"),
+    ] {
+        let odd = scratch("odd-kind");
+        let (code, _, err) = run(&odd, &["qip-dev-project"], &[("FAKE_KIND", force)]);
+        assert_eq!(
+            code, 1,
+            "a note whose reported kind is `{force}` was admitted: {err}"
+        );
+        assert!(err.contains(expect), "{err}");
+        let _ = std::fs::remove_dir_all(odd);
+    }
+
     // A write the service accepts and does not keep.
     let dropped = scratch("dropped");
     let (code, _, err) = run(&dropped, &["qip-dev-project"], &[("FAKE_DROP", "1")]);
@@ -290,4 +311,76 @@ fn the_note_files_name_only_fields_the_recorded_schema_declares_for_a_note() {
         ],
     );
     assert!(schema.undeclared("Note", &built).is_empty());
+}
+
+/// The checker holds a property's `type`, `format` and `enum`, not only its
+/// name. The failure this prevents: a body that names only declared fields and
+/// still has the wrong shape (an object where the SBOM payload is a string, an
+/// off-enum `kind`, a DSSE payload that is not base64, an int64 as a number),
+/// which the service refuses and a names-only check admitted. Round 4's checker
+/// read names alone.
+///
+/// Mutation: make `leaf_problem` return `None` for a stated enum, for format
+/// byte, or for a type mismatch; or stop `check` reporting an object where a
+/// named schema is expected. Each case below then passes a value it must not.
+#[test]
+fn schema_checker_refuses_a_value_of_the_wrong_type_or_enum() {
+    let schema = container_analysis_schema::Schema::load();
+    // Premise: a well-formed value of each shape is admitted, so a refusal
+    // below is the type and not an unrelated fault.
+    let good = serde_json::json!({
+        "kind": "SBOM_REFERENCE",
+        "sbomReference": {"payload": {"predicateType": "https://example.test/sbom", "subject": []}},
+        "envelope": {"payload": "aGVsbG8=", "payloadType": "application/vnd.in-toto+json"}
+    });
+    assert_eq!(schema.undeclared("Occurrence", &good), Vec::<String>::new());
+    let cases = [
+        // A string where the payload is an object.
+        (
+            serde_json::json!({"sbomReference": {"payload": "not an object"}}),
+            "sbomReference.payload",
+        ),
+        // An object where a string belongs.
+        (serde_json::json!({"noteName": {"x": 1}}), "noteName"),
+        // Off the Occurrence kind enum.
+        (serde_json::json!({"kind": "SBOM"}), "not in the enum"),
+        // A DSSE payload that is not base64.
+        (
+            serde_json::json!({"envelope": {"payload": "not base64!"}}),
+            "format byte",
+        ),
+        // Base64 with a bad length.
+        (
+            serde_json::json!({"envelope": {"payload": "aGVsbG8"}}),
+            "format byte",
+        ),
+    ];
+    for (value, needle) in cases {
+        let problems = schema.undeclared("Occurrence", &value);
+        assert!(
+            problems.iter().any(|p| p.contains(needle)),
+            "{value} was admitted, or refused for another reason: {problems:?}"
+        );
+    }
+}
+
+/// The committed discovery copy is the fetched one: its digest is pinned in
+/// `container_analysis_schema::SCHEMA_SHA256`, which `Schema::load` checks, so
+/// this fails when the copy is edited and the digest is not, or the reverse.
+///
+/// Mutation: change one byte of the schema file; change the pinned digest.
+#[test]
+fn the_committed_discovery_copy_is_the_one_whose_digest_is_pinned() {
+    let text = read(container_analysis_schema::SCHEMA_FILE);
+    assert_eq!(
+        qip_core::hash::sha256_hex(text.as_bytes()),
+        container_analysis_schema::SCHEMA_SHA256
+    );
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    for key in ["source_url", "read_date", "revision"] {
+        assert!(
+            value[key].as_str().is_some_and(|v| !v.is_empty()),
+            "the copy no longer records its {key}"
+        );
+    }
 }
