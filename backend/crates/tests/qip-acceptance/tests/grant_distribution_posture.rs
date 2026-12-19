@@ -170,6 +170,12 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
         "  { name = \"QIP_CONNECTOR_SOURCE\", value = \"x\" }",
         "  \"QIP_CONNECTOR_SOURCE\": \"x\",",
         "  - name: 'QIP_CONNECTOR_SOURCE'",
+        // The name as the unquoted value of a `name:` key, whose own value is
+        // on the next line (a container env list, a manifest).
+        "      - name: QIP_API_TAPE_PATH",
+        "        name: QIP_CONNECTOR_SOURCE",
+        "  \"name\": \"QIP_API_TAPE_PATH\",",
+        "export QIP_API_TAPE_PATH=/data/tape.json",
     ] {
         assert!(
             qip_acceptance::price_inputs::assignment_of(assigned, &names).is_some(),
@@ -182,6 +188,9 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
         "rendered comma-separated as `QIP_CONNECTOR_SOURCE`, and the",
         "error_message = \"a comma would be rendered into QIP_CONNECTOR_SOURCE as two\"",
         "QIP_API_TAPE_PATH_FALLBACK = \"x\"",
+        "      - name: QIP_API_TAPE_PATH_FALLBACK",
+        "      - name: SOMETHING_ELSE_ENTIRELY",
+        "  description: name QIP_API_TAPE_PATH is read by the binary",
     ] {
         assert_eq!(
             qip_acceptance::price_inputs::assignment_of(harmless, &names),
@@ -223,5 +232,25 @@ fn a_price_input_defined_in_locals_and_merged_into_the_api_entry_is_found_and_th
     assert!(
         found.is_some_and(|(line, name)| name == "QIP_API_TAPE_PATH" && line.contains("/x")),
         "a price input defined in locals and merged into the api entry was not found"
+    );
+}
+
+/// A price input planted in a `locals` block that comes **after** the
+/// catalogue is found, not only one before it. The deep brain is the last entry
+/// of the catalogue; if its end marker were the end of the text, everything after
+/// the catalogue would be blanked with it and a later `locals` merged into the
+/// api entry would pass.
+///
+/// Mutation: make `outside_the_brains`' end for the deep brain `text.len()`;
+/// this fails.
+#[test]
+fn a_price_input_planted_in_a_locals_after_the_catalogue_is_found() {
+    use qip_acceptance::price_inputs::{assignment_of, outside_the_brains};
+    let names = price_inputs();
+    let catalogue = "locals {\n  cloud_run_catalogue = {\n    api = {\n      env = merge(local.api_feed_env)\n    }\n    fastbrain = {\n      env = {\n        QIP_CONNECTOR_SOURCE = var.a\n      }\n    }\n    deepbrain = {\n      env = {\n        QIP_CONNECTOR_SOURCE = var.b\n      }\n    }\n  }\n}\n\nlocals {\n  api_feed_env = {\n    QIP_API_TAPE_PATH = \"/x\"\n  }\n}\n";
+    let found = assignment_of(&outside_the_brains(catalogue), &names);
+    assert!(
+        found.is_some_and(|(line, name)| name == "QIP_API_TAPE_PATH" && line.contains("/x")),
+        "a price input in a locals after the catalogue was not found"
     );
 }
