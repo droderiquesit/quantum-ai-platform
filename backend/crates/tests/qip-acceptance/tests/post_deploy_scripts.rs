@@ -1212,6 +1212,77 @@ fn the_archive_check_wants_the_same_key_in_the_landing_bucket_and_the_locked_arc
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// R12-GCP-8056, 8057, 8058 (decisions 33.482, 33.467). `ncc-hubs.sh` reads the
+/// hubs and spokes through a stub `gcloud`: no hub is UNMEASURED and fails under
+/// `REQUIRE_NCC=1`; a STAR with a centre and an edge and a MESH of two pass; a
+/// star with no centre, a hub of the wrong topology, and a one-spoke mesh fail.
+///
+/// Mutation: drop the strict branch; accept a star with no centre.
+#[test]
+fn the_ncc_check_reads_the_star_and_the_mesh_back_and_says_unmeasured_before_the_apply() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ncc-hubs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        "#!/usr/bin/env bash\ncase \"$*\" in\n  *\"hubs list\"*) printf '%b' \"$HUBS\" ;;\n  *\"qip-dev-services\"*) printf '%b' \"$STAR\" ;;\n  *\"qip-dev-latency\"*) printf '%b' \"$MESH\" ;;\nesac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |hubs: &str, star: &str, mesh: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/ncc-hubs.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .env("HUBS", hubs)
+            .env("STAR", star)
+            .env("MESH", mesh)
+            .env("REQUIRE_NCC", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let hubs = "qip-dev-services\\tSTAR\\nqip-dev-latency\\tMESH\\n";
+    let star = "qip-dev-services-engineering\\tcenter\\nqip-dev-services-service\\tedge\\nqip-dev-services-data\\tedge\\n";
+    let mesh = "qip-dev-latency-us-east4\\t\\nqip-dev-latency-us-central1\\t\\n";
+    for strict in ["0", "1"] {
+        let (code, text) = run(hubs, star, mesh, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("STAR with 1 center and 2 edge"), "{text}");
+        assert!(text.contains("MESH of 2 spokes"), "{text}");
+    }
+    let (code, text) = run("", "", "", "0");
+    assert_eq!(code, Some(0), "no hub must not fail: {text}");
+    assert!(text.contains("UNMEASURED: no qip-dev-services"), "{text}");
+    let (code, text) = run("", "", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_NCC=1"), "{text}");
+    let edges_only = "qip-dev-services-service\\tedge\\nqip-dev-services-data\\tedge\\n";
+    let (code, text) = run(hubs, edges_only, mesh, "0");
+    assert_eq!(code, Some(1), "a star with no centre must fail: {text}");
+    assert!(text.contains("no center spoke"), "{text}");
+    let (code, text) = run("qip-dev-services\\tMESH\\n", star, mesh, "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not STAR"), "{text}");
+    let (code, text) = run(hubs, star, "qip-dev-latency-us-east4\\t\\n", "0");
+    assert_eq!(code, Some(1), "a one-spoke mesh must fail: {text}");
+    assert!(text.contains("at least two regions"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");

@@ -3013,6 +3013,93 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     }
 }
 
+/// R12-GCP-8056, 8057, 8058 (decisions 33.478, 33.482). The dev spokes patch
+/// applies after the NCC patch, names five spokes (two latency, three star), and
+/// every star spoke carries a filter no wider than a /16 or an exclusion. The
+/// release step states the cost of that set against the $386 ceiling.
+///
+/// Mutation: drop a star filter in the patch; name a sixth spoke; widen an
+/// include to a /8.
+#[test]
+fn the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling() {
+    if skipped_on_a_landed_release(
+        "the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling",
+    ) {
+        return;
+    }
+    let ncc = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+    let spokes =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch";
+    let release = Scratch::applying(&[ncc, spokes]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let block = |name: &str| -> String {
+        let at = tfvars
+            .find(&format!("\n{name} = {{"))
+            .unwrap_or_else(|| panic!("dev names no {name}"));
+        let rest = &tfvars[at + 1..];
+        rest[..rest.find("\n}\n").expect("closed")].to_string()
+    };
+    let latency = block("ncc_latency_spokes");
+    let star = block("ncc_star_spokes");
+    let entries = |text: &str| -> Vec<String> {
+        text.lines()
+            .skip(1)
+            .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+            .map(str::to_string)
+            .collect()
+    };
+    let (latency, star) = (entries(&latency), entries(&star));
+    assert_eq!(latency.len(), 2, "latency spokes: {latency:?}");
+    assert_eq!(star.len(), 3, "star spokes: {star:?}");
+    for line in &latency {
+        assert!(line.contains("export = [\"10."), "{line}");
+        let width: u32 = line
+            .split('/')
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+            .and_then(|w| w.parse().ok())
+            .unwrap_or(0);
+        assert!(width >= 24, "a latency export wider than a /24: {line}");
+    }
+    for line in &star {
+        assert!(
+            line.contains("include_export = [") || line.contains("exclude_export = ["),
+            "a star spoke carries no filter: {line}"
+        );
+        for prefix in line
+            .split('"')
+            .filter(|t| t.contains('/') && t.starts_with(char::is_numeric))
+        {
+            let width: u32 = prefix
+                .split('/')
+                .nth(1)
+                .and_then(|w| w.parse().ok())
+                .unwrap();
+            if line.contains("include_export") {
+                assert!(width >= 16, "a star include wider than a /16: {line}");
+            }
+        }
+    }
+    assert_eq!(
+        star.iter()
+            .filter(|l| l.contains("group = \"center\""))
+            .count(),
+        1,
+        "the star has not exactly one centre"
+    );
+    // Cost: five spokes inside decision 33.478's ceiling, and the release step
+    // says so.
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        step.contains("$386") && step.contains("five spokes are $365 a\n   month"),
+        "the release step does not state the five-spoke cost against the $386 ceiling"
+    );
+    assert!(
+        step.contains("scripts/post-deploy/ncc-hubs.sh"),
+        "the release step omits the reader"
+    );
+}
+
 /// R12-FABRIC-10016 (decision 33.125, ADR 0613). The patch that writes the four
 /// SRV settings applies after the node-enable patch and beside the collector-URL
 /// patch, writes all four behind one condition with the decided figures, ends the
