@@ -5606,6 +5606,31 @@
     "rows": 3,
     "complete": 1
    }
+  },
+  {
+   "round": 135,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "1d1a466"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-9112",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }
