@@ -3470,3 +3470,153 @@ reviewer refused.
 
   Review: none needed. It keeps a loop off rather than arming it on a
   guess. Rows: R12-LEDGER-5014, R12-LEDGER-8141.
+
+- **33.443** A lane whose container disk fills is replaced, never cleaned around the guard. (2026-12-19)
+
+  Lane B131's container filled its disk during round 5 with scratch cargo
+  target directories outside the repository checkout. The destructive-command
+  guard refused the lane's `rm -rf` of them ("recursive delete rooted outside
+  the repository"), and the lane stopped rather than route around it, which is
+  what `.claude/rules/01-security-and-safety.md` requires.
+
+  Ruling: such a lane stands down and a fresh lane session in a new container
+  continues from its last pushed head (here B131b, from `4f27655d6` on
+  `wave1204-B131`), rebuilding the unpushed work from the lane's report. Every
+  lane brief from now on sets `CARGO_TARGET_DIR` to the repository's own
+  `backend/target`, patch-stack scratch worktrees included, so that the cleanup
+  the guard names (`rm -rf backend/target/debug`, run from the repository root)
+  is available. The directories left in the old container are named in the
+  owner's status and are not deleted by any agent.
+
+  Why restrictive: the guard is a human decision point. Replacing the container
+  costs the unpushed work of one round; routing around the guard would cost the
+  guarantee the guard exists to keep.
+
+- **33.444** R12-RISK-4112's grant arm is dormant on qip-api until an input and presence exist. (2026-12-19)
+
+  Reader round r97 refuted R12-RISK-4112's COMPLETE claim on the callers lens:
+  the sizing half and decision 33.439 are built and run in the default cycle,
+  but the grant half is reachable on no committed configuration, because
+  `Principal::presence` answers `Unattested` until the three operator-presence
+  patches are applied and qip-api's cycle has no committed price input.
+
+  Ruling, on the same terms as 33.441 for R12-RISK-4114: that dormancy is an
+  accepted posture, not a defect to build around. The row's ceiling is
+  DEPLOY-READY, not COMPLETE. The presence patches (funding route, spent-nonce
+  journal, operator-presence wiring, in that order) and the key enrolment of
+  33.288 are release acts. Before the row is re-claimed, lane B25 builds a
+  cycle-driven split-panel grant test, an acceptance test that names the
+  posture and fails the day a price input is committed without the row being
+  revisited, and the two adjacent mutations the reader listed.
+
+  Why restrictive: a dormant grant arm withholds capital, it does not release
+  it; recording the posture keeps the row honest without inventing an input
+  nobody has chosen.
+
+- **33.445** The policy payload's seventeenth item, `venue_credentials`, is accepted. (2026-12-19)
+
+  Lane B83 (round `round_2026_12_19g`, head `1f72a0ac`) added a policy slot,
+  `venue_credentials`, carrying a `CredentialSchedule` (lead and `not_after`
+  per venue), so `PolicyItem` has seventeen items where it had sixteen. A cell
+  charts `qip_edge_credential_seconds_to_not_after{venue}` for the venues it
+  trades and halts (`qip_edge_halted{source=credential}`, refusal gate
+  `credential_expiry`) when a traded venue is inside its lead.
+
+  Ruling: accepted. The slot only narrows: a rollback can neither release nor
+  impose the halt. On paper no credential exists and nothing produces a
+  schedule, so the slot is unproduced everywhere, the gauge is absent rather
+  than zero, and the halt never fires, which squares with ADR 0155 section 15.
+  The centre's producer of the schedule (clause 2 of R12-RISK-4101) is
+  qip-kernel work and is not part of this acceptance.
+
+  Why restrictive: a halt that can only narrow, and that is silent until a
+  producer exists, adds a control without adding a path to trade.
+
+- **33.446** 33.254's independent reader of the image build-set patch is satisfied. (2026-12-19)
+
+  Decision 33.254 approved applying the R12-RISK-4101 image.yml change only
+  after the build-set protected patch was written and an independent reader
+  confirmed that it adds the build-set identity output and changes no gate,
+  permission or signing step. Lane B83 wrote
+  `wave1204-B83-R12-RISK-4101-build-set-protected.patch` (head `1f72a0ac`).
+
+  Two independent readers (workflow `wf_d3fa8080-d6a`, a security lens and a
+  diff-accounting lens, neither the author) each returned CONFIRMED. The patch
+  applies (`git apply --cached --check` on a temporary index); it is 34 added
+  lines and 0 removed across `.github/workflows/image.yml` and
+  `scripts/agent-guard-pins/image.yml.txt`; it hashes the extracted
+  `qip-edge-node`, refuses a payload whose `MANIFEST.sha256` does not carry
+  that digest, and exposes the digest as the step output `build_identity` and
+  as a run-summary row; and no added line is an `if:`, `needs:`,
+  `environment:`, `permissions:`, identity, secret, signing or attestation
+  line. One reader rebuilt the pinned `bake` job with the patch applied in a
+  scratch copy and found it byte-equal to the patched pin file, which is the
+  check `pinned_job_findings` enforces.
+
+  Ruling: 33.254's reader condition is met; the patch is a release act on the
+  workflow sequence. Two things the readers named stay open and are not
+  waived: the new `exit 1` is a fail-closed path a person should know is
+  there, and any future gate that consumes `build_identity` needs its own
+  review. Neither reader ran `scripts/agent-guard.test.mjs`; the orchestrator
+  ran it on the integration tree at `7be6316f5`, where the patch is
+  twenty-fourth in the release step's workflow sequence and the test
+  `every workflow patch in the release sequence keeps the pins true` applies
+  the whole sequence before checking the pins: `# tests 44`, `# pass 44`,
+  `# fail 0`. Applying the patch to the tree first makes that test fail with
+  "does not apply after the patches before it", because it then applies the
+  patch a second time; run it on an unpatched tree.
+
+- **33.447** The landing bucket's first writer is fabricd's runtime identity, on that bucket alone. (2026-12-19)
+
+  R12-GCP-8036 needs a first writer for the segments landing bucket, and lane
+  B130 (round 8, `093ba298`) stopped there because no decision named an IAM
+  grant for it.
+
+  Ruling: the first writer is fabricd's runtime service account, granted
+  `roles/storage.objectCreator` on that one bucket, created only where
+  `enable_cloud_storage` is true. It gets no list, no delete, no bucket or
+  project administration, and nothing at project level. Decision 33.154
+  already rules the collector half: each node's Ops Agent Prometheus receiver
+  pushes through ADR 0121's push to the one OpenObserve, so that exporter is
+  built beside the Cloud Monitoring one.
+
+  The same message records that decision 33.139 governs the Bigtable module:
+  its autoscaler's max is pinned to its floor of one node, and the module's
+  max of ten is a defect to correct even while Bigtable is off.
+
+  Why restrictive: a writer that can create objects and nothing else is the
+  smallest grant that lets a segment land; anything wider would be a grant the
+  row does not need.
+
+- **33.448** The ledger module stops writing a book name the binary never reads. (2026-12-19)
+
+  B135's `ledger_arms` suite found that `modules/ledgerd` writes
+  `QIP_LEDGER_ACCOUNT_ID` into the node's environment file and validates it at
+  plan time, and that no `qip-ledgerd` source reads it. The book name a posting
+  carries comes from elsewhere. A validated setting that changes nothing is a
+  second claim about which book the ledger keeps, and it is the one nobody
+  checks; an operator who changes it will believe the ledger moved books.
+
+  Ruling: the module stops writing the line and drops the `account_id`
+  variable, and the root stops passing it if it does. Reading it in the binary
+  is not chosen, because no requirement asks the ledger to key on a configured
+  book name, and adding a reader to make a stray setting meaningful is the
+  wrong direction. `ledger_arms`' `WRITTEN_BUT_UNREAD` entry is removed in the
+  same change, so the suite then holds the module to writing only what the
+  binary reads. Lane B135, round 5.
+
+- **33.449** A desk shipper that can reach the fabric refuses to start without its catalogue. (2026-12-19)
+
+  R12-LEDGER-5018's `DeskShipper::shipping_covered` refuses a shipper whose
+  `reflex:<chain>` identity holds no produce grant on its stream, but only when
+  `QIP_DESK_SHIP_CATALOGUE` is set; unset, it checks nothing, and no manifest
+  sets it. B135 proposed making it required wherever `QIP_FABRIC_URL` is set.
+
+  Accepted, as the fail-closed default (CLAUDE.md principle 3): when
+  `QIP_FABRIC_URL` is set and the catalogue variable is unset or empty,
+  `qip_desk_ship::build` refuses with a message naming the variable, and every
+  manifest that sets the fabric URL mounts the catalogue. A shipper with no
+  fabric URL ships nowhere and needs no catalogue. The manifest half goes
+  through a patch file where the path is protected (decision 33.333). Until both
+  halves land, R12-LEDGER-5018's ceiling is DEPLOY-READY: the check exists and
+  is tested, and no deployed shipper is held by it. Lane B135, round 5.
