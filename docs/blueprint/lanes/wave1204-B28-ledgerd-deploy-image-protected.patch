@@ -141,7 +141,8 @@ index 16b2ba0..fc86f67 100644
 +# the Spanner instance above. Its image is built and attested by deploy.yml's
 +# matrix (qip-ledgerd), then baked into a boot image by the owner.
  ledgerd = {
-   zone             = "us-east4-a"
+-  zone             = "us-east4-a"
++  zone = "us-east4-a"
 -  boot_image       = "projects/algorik-qip-dev/global/images/qip-ledgerd-not-yet-baked"
 +  # OWNER FILLS (decision 33.131): the `self_link` the owner's bake of the
 +  # attested `qip-ledgerd` artefact printed. The placeholder fails the

@@ -2498,6 +2498,14 @@ fn every_promotion_writes_the_freight_digest_and_a_gate_records_the_same_one() {
                 .collect();
             let expected_calls: &[&str] = match link {
                 "replay" => &["record-gate"],
+                // A `paper` Stage that carries a `verification` (the release
+                // step's stage-verification patch, R12-OBS-9156) has the
+                // standing read by the verification Job, so its promotion
+                // runs no bare http step; one without keeps the placeholder
+                // pair, which refuses.
+                "paper" if !verification_templates(stage).is_empty() => {
+                    &["verify-paper-ceiling", "record-gate"]
+                }
                 "paper" => &[
                     "verify-paper-ceiling",
                     "verify-release-standing",
@@ -7937,6 +7945,20 @@ fn the_paper_stage_refuses_a_spent_or_unreadable_release_standing_for_its_own_pl
             &paper.value,
             &["spec", "promotionTemplate", "spec", "steps"],
         );
+        // Where the standing is read by a verification Job instead, the
+        // bare-step properties below do not apply and the Job's own are held
+        // by `a_stage_that_verifies_names_a_template_its_overlay_renders`.
+        if !verification_templates(paper).is_empty() {
+            assert!(
+                steps
+                    .iter()
+                    .all(|step| text_at(step, &["task", "name"]).as_deref()
+                        != Some("verify-release-standing")),
+                "{environment}: {} is verified by a Job and still runs the bare standing step",
+                paper.describe()
+            );
+            continue;
+        }
         let record = steps
             .iter()
             .position(|step| text_at(step, &["task", "name"]).as_deref() == Some("record-gate"))
@@ -10054,5 +10076,99 @@ fn no_kargo_overlay_renders_an_analysis_template_while_no_bootstrap_installs_its
             "{environment}'s Kargo overlay renders an AnalysisTemplate and nothing under \
              {BOOTSTRAP} installs the CRD, so the `apps` sync would fail on it"
         );
+    }
+}
+
+/// Whether the release step names the person's act that installs the Argo
+/// Rollouts CRDs on the control plane. The CRDs are upstream's bytes and this
+/// tree holds none (no network reaches them from a lane), so for the stage-
+/// verification patch the proof that someone is told to install them first is
+/// the release step's own heading, not a vendored manifest.
+fn release_step_names_the_crd_install() -> bool {
+    read("docs/blueprint/lanes/wave1210-release-step.md")
+        .contains("Install the Argo Rollouts CRDs on the dev control plane")
+}
+
+/// The AnalysisTemplates a Stage's `verification` names, with the arguments
+/// it hands each, as (template, [(arg, value)]).
+fn verification_templates(stage: &Manifest) -> Vec<(String, Vec<(String, String)>)> {
+    let args: Vec<(String, String)> = list_at(&stage.value, &["spec", "verification", "args"])
+        .into_iter()
+        .filter_map(|arg| Some((text_at(arg, &["name"])?, text_at(arg, &["value"])?)))
+        .collect();
+    list_at(&stage.value, &["spec", "verification", "analysisTemplates"])
+        .into_iter()
+        .filter_map(|template| text_at(template, &["name"]))
+        .map(|name| (name, args.clone()))
+        .collect()
+}
+
+/// R12-OBS-9156: a Stage that verifies names only templates its own overlay
+/// renders, in the Stage's namespace; the template is the one the release-
+/// standing identity is built for; the address it is given is the address the
+/// Stage's own `releaseStandingURL` carries (so the console, the Stage and the
+/// Job all ask one place); and the CRD it is an instance of is installed by a
+/// bootstrap. None of this binds on the tree as it stands, where no Stage
+/// verifies; it binds on the tree the stage-verification patch leaves.
+///
+/// Mutations on the patched tree: name a template the overlay does not render
+/// (the first assertion fails); change the arg's address (the address
+/// assertion fails); drop the template from the overlay (the first fails).
+#[test]
+fn a_stage_that_verifies_names_a_template_its_overlay_renders() {
+    let installed = files_with_extension(BOOTSTRAP, "yaml").iter().any(|path| {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .contains("analysistemplates.argoproj.io")
+    }) || release_step_names_the_crd_install();
+    let mut verified = 0usize;
+    for environment in ENVIRONMENTS {
+        let rendered = kargo_rendered(environment);
+        let templates: BTreeSet<String> = of_kind(&rendered, "AnalysisTemplate")
+            .iter()
+            .map(Manifest::name)
+            .collect();
+        for (name, stage) in stages_by_name(&rendered) {
+            for (template, args) in verification_templates(&stage) {
+                verified += 1;
+                assert!(
+                    templates.contains(&template),
+                    "{environment}'s Stage `{name}` verifies with `{template}`, which its overlay                      does not render (renders {templates:?})"
+                );
+                assert!(
+                    installed,
+                    "{environment}'s Stage `{name}` verifies and no bootstrap installs the Argo                      Rollouts CRD its template is an instance of"
+                );
+                assert_eq!(
+                    template, "release-standing",
+                    "the one template this identity is built for"
+                );
+                assert_eq!(name, "paper", "only the paper gate verifies the standing");
+                let address = args
+                    .iter()
+                    .find(|(arg, _)| arg == "apiURL")
+                    .map(|(_, value)| value.clone())
+                    .unwrap_or_default();
+                assert_eq!(
+                    address,
+                    paper_release_standing_url(environment),
+                    "{environment}: the Job is asked a different address from the one the Stage and the console carry"
+                );
+                assert!(
+                    address.starts_with("https://") && !address.ends_with('/'),
+                    "`{address}` is not an https base address"
+                );
+            }
+        }
+    }
+    // Where no Stage verifies, the bare-step placeholder stays and refuses.
+    if verified == 0 {
+        for environment in ENVIRONMENTS {
+            let rendered = kargo_rendered(environment);
+            assert!(
+                of_kind(&rendered, "AnalysisTemplate").is_empty(),
+                "{environment} renders a template no Stage uses"
+            );
+        }
     }
 }

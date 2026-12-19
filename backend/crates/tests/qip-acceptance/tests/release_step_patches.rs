@@ -112,6 +112,11 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
             B80_ENABLE_SPANNER,
         ]),
+        // R12-OBS-10057 (lane B133): the Monitoring route is inserted after the
+        // Spanner route, in the same bootstrap and allowlist.
+        "wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch" => {
+            Some(&[B133_SPANNER_EGRESS])
+        }
         // R12-DATA-8127 (lane B133): the warehouse variables follow the
         // registry's in the deep brain's environment block, whose
         // `QIP_GCP_ENDPOINT` pair they rely on.
@@ -8691,6 +8696,105 @@ fn the_ledgerd_deploy_patch_applies_between_the_broker_bake_and_the_image_ledger
                 .read_optional(".github/workflows/image-ledger.yml")
                 .is_some(),
         "the bake and the image ledger workflows are not both present after the chain"
+    );
+}
+
+const B133_MONITORING_EGRESS: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch";
+const B133_MIRROR_OBJECTIVES: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch";
+const B133_STAGE_VERIFICATION: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch";
+
+/// The Monitoring route patch follows the Spanner one on the same bootstrap and
+/// leaves one new content hash in all eight manifests that mount it, and not
+/// the hash the Spanner patch alone leaves.
+///
+/// Mutation: drop one manifest's hunk from the patch (the eight disagree); drop
+/// the cluster from the bootstrap hunk (the route assertion's pair fails).
+#[test]
+fn the_monitoring_egress_patch_follows_the_spanner_one_and_moves_every_manifest_to_the_new_hash() {
+    let hash_of = |text: &str| -> String {
+        let at = text
+            .find("/etc/envoy/envoy-")
+            .expect("the manifest mounts the bootstrap");
+        text[at + "/etc/envoy/envoy-".len()..]
+            .chars()
+            .take_while(char::is_ascii_hexdigit)
+            .collect()
+    };
+    let spanner_only = Scratch::applying(&[B133_SPANNER_EGRESS]);
+    let before = hash_of(&spanner_only.read("infrastructure/gitops/envs/dev/api.yaml"));
+    let release = Scratch::applying(&[B133_SPANNER_EGRESS, B133_MONITORING_EGRESS]);
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    assert!(envoy.contains("host_rewrite_literal: monitoring.googleapis.com"));
+    assert!(envoy.contains("- name: monitoring_googleapis_com"));
+    let mut seen = std::collections::BTreeSet::new();
+    for environment in ["dev", "test", "stage", "prod"] {
+        for workload in ["api", "deepbrain"] {
+            seen.insert(hash_of(&release.read(&format!(
+                "infrastructure/gitops/envs/{environment}/{workload}.yaml"
+            ))));
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        1,
+        "the eight manifests name more than one file: {seen:?}"
+    );
+    assert!(
+        !seen.contains(&before),
+        "the manifests still name the bootstrap the Spanner patch alone leaves ({before})"
+    );
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(variables.contains("\"monitoring.googleapis.com\","));
+}
+
+/// The mirror objectives' apps patch leaves the two checks in the one place the
+/// mirror's lag is measured.
+///
+/// Mutation: drop either `self.check(..)` from the patch's telemetry hunk.
+#[test]
+fn the_mirror_objectives_patch_records_both_readings_where_the_lag_is_measured() {
+    let release = Scratch::applying(&[B133_MIRROR_OBJECTIVES]);
+    let telemetry = release.read("backend/crates/apps/qip-fabricd/src/telemetry.rs");
+    for needle in [
+        "names::FABRIC_MIRROR_LAG_CHECKS,\n            critical_paths::FABRIC_MIRROR_LAG_OBJECTIVE,",
+        "names::FABRIC_UNDER_REPLICATION_CHECKS,\n            critical_paths::FABRIC_UNDER_REPLICATION_OBJECTIVE,",
+    ] {
+        assert!(telemetry.contains(needle), "{needle} is not recorded");
+    }
+}
+
+/// The stage-verification patch lists the template in the dev overlay, gives
+/// the `paper` Stage a verification naming it with the qip-api address, and
+/// leaves that Stage's promotion with exactly the ceiling check and the gate
+/// record: no bare standing step.
+///
+/// Mutation: drop the `steps` list from the patch (the bare steps remain and the
+/// assertion fails); rename the template (the name assertion fails).
+#[test]
+fn the_stage_verification_patch_replaces_the_bare_standing_steps_with_the_template() {
+    let release = Scratch::applying(&[B133_STAGE_VERIFICATION]);
+    let overlay = release.read("infrastructure/gitops/kargo/overlays/dev/kustomization.yaml");
+    assert!(overlay.contains("\n- release-verify.yaml\n"));
+    assert!(overlay.contains("analysisTemplates:\n        - name: release-standing"));
+    assert!(overlay.contains("- name: apiURL\n          value: https://qip-dev-api-"));
+    assert!(
+        overlay.contains("steps:\n          - task:\n              name: verify-paper-ceiling")
+    );
+    assert!(
+        !overlay
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .any(|line| line.contains("verify-release-standing")),
+        "the bare standing step is still named by the dev overlay"
+    );
+    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        doc.contains("Install the Argo Rollouts CRDs on the dev control plane")
+            && doc.contains("wave1204-B133-R12-OBS-9156-stage-verification-release.patch"),
+        "the release step does not name the CRD install the patch depends on"
     );
 }
 

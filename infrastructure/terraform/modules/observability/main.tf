@@ -541,8 +541,8 @@ resource "google_monitoring_alert_policy" "outcome_backlog" {
 # in the observability crate's `slo` module): a Brier score above 0.25 is worse than a
 # forecaster that says fifty percent about everything. The query names the
 # pushed type, `custom.googleapis.com/qip/qip_belief_brier_score`, in the
-# spelling Cloud Monitoring's PromQL gives it (`qip_observability::
-# cloud_monitoring::promql_name`): the bare name belongs to the managed-
+# spelling Cloud Monitoring's PromQL gives it (the observability crate's
+# `cloud_monitoring::promql_name`): the bare name belongs to the managed-
 # Prometheus domain, which the refused collector would fill and the push
 # never does (R12-OBS-3118, ADR 0121 decision 3).
 resource "google_monitoring_alert_policy" "belief_calibration" {
