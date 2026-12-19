@@ -249,6 +249,23 @@ variable "journal_provisioned_throughput_mibps" {
   }
 }
 
+variable "sustained_peak_bytes_per_second" {
+  type        = number
+  description = "The region's sustained peak ingest across every stream the broker carries, in bytes per second: the sum of the catalogue's peak_bytes_per_second (decision 33.137)."
+  nullable    = false
+
+  # Decision 33.137: any single broker carries the region's full sustained
+  # peak at or below 50% utilisation, so the leader's zone loss during
+  # maintenance of a second broker still leaves one broker under capacity.
+  # The ceiling is the journal's provisioned throughput, the figure a
+  # broker's ingest is bounded by. A plan that provisions less is refused
+  # here, not discovered in the first zone loss.
+  validation {
+    condition     = var.sustained_peak_bytes_per_second > 0 && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576
+    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, or is not positive. Decision 33.137 requires any single broker to carry the region's full sustained peak at or below 50% utilisation; raise the journal throughput or lower the peak."
+  }
+}
+
 variable "broker_port" {
   type        = number
   description = "Port for event fabric broker protocol (TCP, ADR 0100 §1)"

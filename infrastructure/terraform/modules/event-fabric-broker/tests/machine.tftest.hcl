@@ -9,24 +9,25 @@
 mock_provider "google" {}
 
 variables {
-  project_id                = "test-project"
-  region                    = "us-east4"
-  zone                      = "us-east4-a"
-  enabled                   = true
-  network_id                = "projects/test-project/global/networks/fabric"
-  subnet_id                 = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
-  boot_image                = "projects/test-project/global/images/qip-broker-image"
-  service_account_email     = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
-  dns_zone_name             = "fabric.qip-dev.internal"
-  managed_zone              = "qip-dev-fabric"
-  broker_internal_addresses = ["10.0.20.10"]
-  network_tags              = ["qip-dev-tz-control-fabric"]
-  qip_events_config         = "{}"
-  partitions                = 1
-  qip_fabricd_config        = "{}"
-  deployment                = "dev"
-  google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
-  admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  project_id                      = "test-project"
+  region                          = "us-east4"
+  zone                            = "us-east4-a"
+  enabled                         = true
+  network_id                      = "projects/test-project/global/networks/fabric"
+  subnet_id                       = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
+  boot_image                      = "projects/test-project/global/images/qip-broker-image"
+  service_account_email           = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
+  dns_zone_name                   = "fabric.qip-dev.internal"
+  managed_zone                    = "qip-dev-fabric"
+  broker_internal_addresses       = ["10.0.20.10"]
+  network_tags                    = ["qip-dev-tz-control-fabric"]
+  qip_events_config               = "{}"
+  partitions                      = 1
+  sustained_peak_bytes_per_second = 1638400
+  qip_fabricd_config              = "{}"
+  deployment                      = "dev"
+  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
+  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
@@ -547,4 +548,37 @@ run "zero_partitions_are_refused" {
   }
 
   expect_failures = [var.partitions]
+}
+
+# Decision 33.137: any single broker carries the region's full sustained peak
+# at or below 50% utilisation. The catalogue's four streams sum to 1,638,400
+# B/s; the default journal throughput of 140 MiB/s is 146,800,640 B/s, so the
+# good plan sits at about 2% and is admitted, and a peak over half the
+# provisioned throughput is refused.
+run "a_peak_within_half_the_journal_throughput_is_admitted" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400320
+  }
+}
+
+run "a_peak_over_half_the_journal_throughput_is_refused" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400321
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 0
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
 }
