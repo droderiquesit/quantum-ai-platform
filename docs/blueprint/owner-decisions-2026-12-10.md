@@ -3214,3 +3214,21 @@ reviewer refused.
     producer, when one is built, is its own row.
 
   Review: none needed. It keeps the door shut. Rows: R12-RISK-4103.
+- **33.426** The centre's venue-to-region map for R12-EXEC-1067 is a committed
+  declaration. It is read at `qip-api`'s composition root by the same path
+  that reads the region membership. It is not inferred from the cells.
+  - Decision 33.365 assigns a book to the cell of the region that hosts its
+    venue. The centre holds no such map: `CellConfig::venue_regions` is a
+    cell's own view, and `RegionMembership` files cells under regions, not
+    venues. A map built from what cells report would let a cell move a book
+    to itself by what it says.
+  - A venue missing from the map gets no cell, and its books stay with the
+    centre. It is refused, never defaulted to a region. A venue declared
+    under two regions stops the process at start-up. A declared region with
+    no cell is refused the same way.
+  - The source change to `qip-api` goes through a patch file (33.333). The
+    declaration's values are a release act, recorded in the release-step
+    register.
+
+  Review: none needed. It assigns nothing that is undeclared. Rows:
+  R12-EXEC-1067.
