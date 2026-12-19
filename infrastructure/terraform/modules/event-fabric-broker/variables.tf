@@ -254,21 +254,26 @@ variable "sustained_peak_bytes_per_second" {
   description = "The region's sustained peak ingest across every stream the broker carries, in bytes per second: the sum of the catalogue's peak_bytes_per_second (decision 33.137)."
   nullable    = false
 
-  # Decisions 33.137 and 33.471: the headroom is per broker. The region's
-  # sustained peak is divided by the declared broker count and what one broker
-  # then carries must be at or below 50% of its journal's provisioned
-  # throughput, so zone loss during maintenance of a second broker still leaves
-  # the survivors under capacity. Three brokers are not required: one broker
-  # carries the whole peak and is held to the same 50%. A count of zero while
-  # the catalogue declares streams (a positive peak) is refused, and so is a
-  # peak of zero, which would read as unlimited headroom.
+  # Decisions 33.137 and 33.479: any single broker carries the region's whole
+  # sustained peak at or below 50% of its journal's provisioned throughput,
+  # whatever the declared broker count. A region holds at most three brokers,
+  # one per zone, so a zone loss while a second broker is under maintenance
+  # leaves one broker carrying everything, and that is the case this figure
+  # sizes. The broker count is therefore deliberately absent from the
+  # comparison: decision 33.471 divided the peak by it, which admitted a peak
+  # three brokers share and a lone survivor cannot carry, and 33.479 withdrew
+  # that. Adding brokers buys availability and leaders, not throughput
+  # headroom; throughput headroom is bought with journal throughput. Three
+  # brokers are not required. A count of zero while the catalogue declares
+  # streams (a positive peak) is refused, and so is a peak of zero, which
+  # would read as unlimited headroom.
   validation {
     condition = (
       length(var.broker_internal_addresses) > 0
       && var.sustained_peak_bytes_per_second > 0
-      && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576 * length(var.broker_internal_addresses)
+      && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576
     )
-    error_message = "sustained_peak_bytes_per_second divided by the declared broker count is more than 50% of journal_provisioned_throughput_mibps, the peak is not positive, or no broker is declared while the catalogue declares streams (decisions 33.137, 33.471). Add brokers, raise the journal throughput, or lower the peak."
+    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, so one surviving broker could not carry it after a zone loss during maintenance; or the peak is not positive; or no broker is declared while the catalogue declares streams (decisions 33.137, 33.479). Raise the journal throughput or lower the peak: more brokers do not raise this ceiling."
   }
 }
 
