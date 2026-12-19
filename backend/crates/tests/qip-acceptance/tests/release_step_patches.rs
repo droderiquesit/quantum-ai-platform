@@ -2858,6 +2858,37 @@ fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
     }
 }
 
+/// R12-SEC-9132 (decision 33.301). The SDP patch (33.262) writes its block
+/// straight after `enable_security_command_center`, so a dev hunk that
+/// carried trailing context from the original file failed once that patch had
+/// landed: the register orders the SDP patch first, and nothing in CI said the
+/// findings patch no longer applied. The hunk now carries one line of leading
+/// context and none after, and must apply on both sides of the SDP patch.
+#[test]
+fn the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting() {
+    if skipped_on_a_landed_release(
+        "the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting",
+    ) {
+        return;
+    }
+    let sdp = "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch";
+    let scc = format!("docs/blueprint/lanes/{SCC_FINDINGS}");
+    let release = Scratch::applying(&[sdp, scc.as_str()]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nenable_security_command_center = true\n"),
+        "the findings patch did not turn the detectors on in dev"
+    );
+    assert!(
+        tfvars.contains("\nscc_finding_notifications = {\n"),
+        "the findings patch's variable was lost after the SDP patch"
+    );
+    assert!(
+        tfvars.contains("\nsensitive_data_protection = {}\n"),
+        "premise: the SDP patch landed first, so the findings patch was applied after it"
+    );
+}
+
 #[test]
 fn the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key() {
     // A plan cannot see depends_on, so the ordering is held on the module's

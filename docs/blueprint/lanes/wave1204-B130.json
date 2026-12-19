@@ -140,6 +140,33 @@
      "Over-refusal: any backslash in a RunService scalar is refused."
     ],
     "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell / Determinism types. No protected path edited; nothing enabled, applied or deployed."
+   },
+   "round_6": {
+    "row": "R12-FABRIC-10077 (still partial); items 1 and 2 are release-chain hygiene",
+    "claim": "STILL-PARTIAL, unchanged. The SEC-9132 patch now applies on both sides of the SDP patch and the root plans clean with it. The undeclared-variable premise did not reproduce and the t5-04 staleness did not reproduce on integration head bcb6dc24 (merged here as aecce883).",
+    "item_1_scc": {
+     "premise_checked": "No hunk of wave1204-B83-R12-SEC-9132-protected.patch mentions kms_protection_level (grep: none). The scc module call already exists in main.tf; l6-sec-10053-kms-split-protected.patch rewrites its kms_protection_level argument to var.cmek_protection_level and declares cmek_protection_level in root variables.tf. On HEAD, on HEAD+10053+9132 in either order, and on the full chain, terraform validate says valid; no read of an undeclared var.kms_protection_level was found. The undeclared error I recorded in round 4 came from a hand-built tree, not from the register chain.",
+     "defect_found_and_fixed": "The patch's dev tfvars hunk carried three trailing context lines that the SDP patch (33.262, applied earlier in the register) overwrites, so the findings patch failed against the chain at infrastructure/environments/dev/terraform.tfvars. Re-cut that hunk with one leading context line and none after; the variable declaration was not added because nothing was missing, and adding a second declaration would break validate.",
+     "terraform_1_9_8": "On a scratch copy with the lane chain landed plus the register's patches: fmt -check clean, init -backend=false, validate 'The configuration is valid.', test 'Success! 203 passed, 0 failed' (203 includes scc-notifications.tftest.hcl). Before the re-cut the same chain without the findings patch: 200 passed, 0 failed. Root counts: 203 pass / 0 fail.",
+     "caveat": "Not every register patch could be applied in my reconstructed order (a dozen reported stale or already-applied against later ones in the crude order); the chain used is the workflow sequence plus the register patches that applied cleanly, not a byte-exact replay of a person's release."
+    },
+    "item_2_t5_04": "Not reproduced. t5-04-R12-REASON-7203.patch applies cleanly on integration head; reflex_publish_path 2 passed, release_step_patches 67 passed, infrastructure 200 passed, prod_guard 1 and committed_model_packs 3 passed. No re-cut was made because nothing is stale; making one would only churn a patch other patches stack on. If a reader sees 11 failures, ask for the tree and order they used.",
+    "item_3_fabric_10077": "No change this round. Still partial: the spine is unobserved on any deployed process; no drill or deploy run (owner-held).",
+    "tests": [
+     "release_step_patches::the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting (new)"
+    ],
+    "mutations": [
+     "restored the patch's original hunk (git show HEAD) -> new test FAILED: 'applies neither forward nor in reverse ... it is stale'; restored by cmp, 67 passed"
+    ],
+    "gates": [
+     "cargo fmt --all --check",
+     "clippy -D warnings qip-acceptance",
+     "release_step_patches 67 passed",
+     "infrastructure 200 passed",
+     "terraform_contract 15 passed",
+     "check-secrets"
+    ],
+    "paper_layers": "Untouched: variables.tf live-ceiling refusal, AutonomyLevel::deployable, Cell/Determinism types. No protected path edited except through a lane patch file; nothing enabled, applied or deployed."
    }
   }
  ],
