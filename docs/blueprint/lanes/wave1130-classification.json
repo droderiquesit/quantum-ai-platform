@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 915,
  "counts": {
-  "BUILD": 623,
-  "DEPLOY-READY": 41,
+  "BUILD": 622,
+  "DEPLOY-READY": 42,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -537,7 +537,7 @@
    "id": "R12-ARCH-9071",
    "class": "BUILD",
    "reason": "Decision 33 (row ruling), 2026-12-10: Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
-   "waits_on": "build lane (the reader_2026_12_18_r82 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r85 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "EXTERNAL",
    "candidate": "release",
    "work": "Owner's approving review on the head SHA and a hosted agent-boundary.yml run that refuses an unapproved guard-suite change; quote both in the row.",
@@ -592,6 +592,20 @@
     ],
     "release_step_acts": [
      "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch; dispatch agent-boundary.yml once"
+    ]
+   },
+   "reader_2026_12_19_r85": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "a72f72167faa79e7c406944f89a2281ae21c35ca",
+    "build_work": [
+     "release_step_patches.rs yaml_key_values: accept an optional single or double quote between the key and the ':' and before it (match `\"if\"`, `'if'`, `\"needs\"`, `'needs'`); also treat a key preceded by a quote as before_ok",
+     "Extend the_fail_open_scan_flags_each_spelling_and_ignores_a_comment with `    \"if\": false`, `    'if': false`, `      - { run: x, \"if\": false }` and yaml_key_values cases for `\"needs\": boundary` and `'needs': [boundary]`; add the same two mutations (quoted if on boundary, quoted needs on guard-suite-refusal) to a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check",
+     "Mutation-verify adjacent: revert yaml_key_values to the unquoted-only form and confirm the new cases fail; restore byte-for-byte; record in docs/blueprint/lanes/wave1204-B136.json"
+    ],
+    "release_step_acts": [
+     "git apply docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch",
+     "dispatch agent-boundary.yml once and quote the run URL and the two job conclusions"
     ]
    }
   },
@@ -2245,7 +2259,7 @@
    "reason": "Decision 33 (33.192), 2026-12-10: Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "work": "Deploy newyork-1 (node patch); the independent-deployment check is the post-deploy game day.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r82 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r85 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -2296,6 +2310,21 @@
      "Mutation-verify adjacent: append `/* c */ const X: &str = \"QIP_BRAIN_URL\";` to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails, restore byte-for-byte."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r85": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "a72f72167faa79e7c406944f89a2281ae21c35ca",
+    "build_work": [
+     "node-independence.mjs codeLines and independent_lane_deploy.rs code_lines: take a per-file mode; for startup.sh.tftpl and Cargo.toml strip only `#` comments and never open a block comment; keep the block-comment lexer for .rs only",
+     "Add independent_lane_deploy test `a_shell_glob_in_the_unit_does_not_hide_a_later_brain_line`: feed a tftpl-shaped text `chmod 0444 /etc/qip/*\\nQIP_BRAIN_URL=x` through the scan for the unit and expect 1 hit; same case in node-independence.spec.mjs",
+     "Mutate back to the single lexer and confirm both new tests fail; also add a .rs case for a multi-line string literal whose continuation line holds `// QIP_BRAIN_URL` (lexer resets in_str per line) and make the scan carry in_str across lines or refuse the file by name",
+     "Record mutations in docs/blueprint/lanes/wave1204-B136.json"
+    ],
+    "release_step_acts": [
+     "terraform apply of newyork-1 under decision 33.192",
+     "node scripts/game-day/node-independence.mjs --node http://127.0.0.1:<p> through the IAP ssh forward"
+    ]
    }
   },
   {
@@ -5595,12 +5624,12 @@
   },
   {
    "id": "R12-GOV-6120",
-   "class": "BUILD",
-   "reason": "Slices one and three of ADR 0155 section 6 are built; slice two (the node) is not. Slice one: Platform assembly states the AuthorityBounds the issuer signs into every grant: leverage from the exposure terms' own default, product classes from the universe's instruments (AssetClass::as_str), regulated functions order_taking and routing (the two modes a paper cell derives and qip-edge-node enables). Slice three: Cell::admit_leg now meets authority_verdict under mode routing, so a desk granted order taking only can no longer send a routing cycle. Slice two is a qip-edge-node src change: build the catalogue class map and arm with_authority_bounds_required.",
-   "work": "Slice two: qip-edge-node builds the product-class map from the committed catalogue (data/datasets/universe.json) for every instrument it may trade and arms CellConfig::with_authority_bounds_required in assemble_with_risk. A patch under docs/blueprint/lanes proven in a scratch worktree; not written in this lane.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-19 (reader pass on lane B136's round 93 work, callers and tests lenses both upheld). qip-acceptance release_step_patches",
+   "work": "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch; cargo test -p qip-edge-node --test product_classes; deploy.yml image build",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_18_r82 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-18, wave 1204 lane B29 (cc853538e)",
+   "waits_on": "deployment: git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch; cargo test -p qip-edge-node --test product_classes; deploy.yml image build",
+   "reclassified": "2026-12-19, reader pass on lane B136's round 93 work (callers and tests lenses upheld)",
    "reader_2026_12_18_r76": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5639,6 +5668,11 @@
     "release_step_acts": [
      "git apply docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch; cargo test -p qip-edge-node --test product_classes; deploy.yml image build"
     ]
+   },
+   "reader_2026_12_19_r85": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "a72f72167faa79e7c406944f89a2281ae21c35ca"
    }
   },
   {
