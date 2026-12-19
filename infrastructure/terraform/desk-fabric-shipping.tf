@@ -55,6 +55,15 @@ locals {
     }
   }
 
+  # The grant identity each shipping service presents (decision 33.491): the one
+  # it already holds on the outcomes stream, now also produce on the operations
+  # stream. `qip-fastbrain`'s chain is `desk` and `qip-deepbrain`'s is
+  # `desk-deep`; an acceptance test holds these to the binaries' constants.
+  desk_ship_identity = {
+    fastbrain = "reflex:desk"
+    deepbrain = "reflex:desk-deep"
+  }
+
   # The services that run a DeskShipper, and only those. Written once: the
   # requester set (security.tf), the broker's admitted peers (fabric.tf) and
   # the catalogue's environment below all read it, so the three cannot name

@@ -179,3 +179,32 @@ fn the_shippers_catalogue_variable_is_one_the_cloud_run_module_admits_as_a_file_
     );
     assert_eq!(name, "QIP_DESK_SHIP_CATALOGUE_PATH");
 }
+
+/// Decisions 33.268 and 33.491: the broker's SAN-to-account table is rendered
+/// from the same account ids the requesters are, each shipper under the
+/// identity its binary presents (`reflex:<chain>`), the ledger as `ledger`.
+/// A shipper filed under another name would be refused every produce, or
+/// would borrow another workload's grants.
+///
+/// Mutation: rename `reflex:desk` in `desk-fabric-shipping.tf` and the
+/// identity assertion fails; drop `peer_accounts = local.fabric_peer_accounts`
+/// from `fabric.tf` and the module assertion fails.
+#[test]
+fn the_brokers_table_names_each_shipper_by_the_chain_its_binary_presents() {
+    let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    for (service, chain) in [
+        ("fastbrain", qip_fastbrain::ship::PRODUCER_ID),
+        ("deepbrain", qip_deepbrain::node::DESK_CHAIN),
+    ] {
+        assert!(
+            shipping.contains(&format!("{service} = \"reflex:{chain}\"")),
+            "{service} is not filed under reflex:{chain}, the identity its binary presents"
+        );
+    }
+    let fabric = code(&read("infrastructure/terraform/fabric.tf"));
+    assert!(fabric.contains("peer_accounts = local.fabric_peer_accounts"));
+    assert!(fabric.contains("identity        = \"ledger\""));
+    assert!(fabric.contains("identity        = local.desk_ship_identity[key]"));
+    let module = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(module.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts"));
+}

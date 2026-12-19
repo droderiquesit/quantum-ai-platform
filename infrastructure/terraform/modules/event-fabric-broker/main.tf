@@ -143,6 +143,7 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       admitted_peers             = join(",", var.admitted_peers)
       identities_base64          = base64encode(join("", [for identity in sort(keys(var.identities)) : "${identity} ${var.identities[identity]}\n"]))
       has_identities             = length(var.identities) > 0
+      peer_accounts_base64       = base64encode(join("", [for san in sort(keys(var.peer_accounts)) : "${san} ${var.peer_accounts[san].service_account} ${var.peer_accounts[san].identity}\n"]))
       uses_proxy                 = var.managed_log != null || var.archive != null
       archive_bucket             = var.archive == null ? "" : var.archive.bucket
       archive_prefix             = var.archive == null ? "" : var.archive.prefix

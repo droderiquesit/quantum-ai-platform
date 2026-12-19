@@ -25,6 +25,12 @@ variables {
   deployment                = "dev"
   google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
   admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  peer_accounts = {
+    "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+      service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+      identity        = "ledger"
+    }
+  }
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"

@@ -9636,6 +9636,25 @@ fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present(
     }
 }
 
+/// R12-SEC-8100, decision 33.268: the broker's apps patch reads the committed
+/// SAN-to-account table, starts only with it on a deployed mutual-TLS listener,
+/// and hands it to the service, so a bearer alone never authorises there.
+///
+/// Mutation: drop the `with_peer_accounts` hunk and the last assertion fails;
+/// drop the config hunk and the first fails.
+#[test]
+fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch",
+    ]);
+    let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(config.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH"));
+    assert!(config.contains("without the committed SAN-to-account table"));
+    let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
+    assert!(lib.contains("PeerAccounts::parse(&text)"));
+    assert!(lib.contains("service.with_peer_accounts(accounts)"));
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,
