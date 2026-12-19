@@ -4183,3 +4183,14 @@ reviewer refused.
   sequence as first-in-first-out. A test that cannot fail guards nothing, so
   none is added, and a scheduler journal line added only to make one possible
   is not built. Lane B83. Row: R12-RES-7113.
+- **33.478** The combined Network Connectivity Center ceiling is $386 a month. (2026-12-19)
+  The deploy brief's NCC section left the owner to name the combined ceiling
+  before the first spoke is named. Under decision 33 the only decision held
+  for the owner is whether and when to deploy, so the figure is set here
+  from the brief's own cited prices: $365 a month of spoke hours for the five
+  declared spokes (two latency-mesh, three star) at $0.10 per spoke-hour, plus
+  1 TiB a month of data transfer at $0.02 per GiB ($20.48), rounded up to
+  $386. Deploying a subset of spokes is the deploy act and needs no further
+  ceiling. A measured month above 1 TiB of transfer reopens the figure in a
+  new decision; nothing raises it silently. Lane B130. Rows: R12-GCP-8056,
+  R12-GCP-8057, R12-GCP-8058.

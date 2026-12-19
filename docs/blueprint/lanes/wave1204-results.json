@@ -5818,6 +5818,35 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 143,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "6eb0702"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GCP-8056",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GCP-8057",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GCP-8058",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   }
   }
  ]
 }
