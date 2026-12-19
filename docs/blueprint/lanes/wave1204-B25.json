@@ -219,5 +219,87 @@
     "patched scratch tree (three patches in order): qip-api 326 passed, 0 failed; operator_presence 3 passed; manifest_wiring 28 passed",
     "./scripts/check-dependencies.sh: dependency policy: 42 third-party package(s), all permitted",
     "./scripts/check-secrets.sh: secret scan: nothing found"
-  ]
+  ],
+  "round3": {
+    "patch_order": [
+      "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+      "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch (prerequisite: the funding patch; stated in wave1210-release-step.md)",
+      "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+      "wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch",
+      "wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch"
+    ],
+    "apply_check": "git apply --check then git apply of all five in that order on a fresh scratch worktree at the round-3 head: all five ok.",
+    "rows": [
+      {
+        "id": "R12-RISK-4121",
+        "claim": "COMPLETE",
+        "reason": "stress.rs decide_journals_a_failing_tail_world_with_verdict_fails drives the governor construct_from calls with worlds at 25%, 20% and 5% against a 20% tolerance and asserts 'over-the-line 25.0% fails', never 'over-the-line 25.0% survives', and the two at or under survive. A cycle cannot reach the failing branch honestly (the survival gate refuses the order). The existing journaling test now asserts a priced world with a positive loss, so its loop cannot pass empty.",
+        "mutations": [
+          "tail_verdicts comparison set to false: fails 'the failing world is not journaled as failing'",
+          "set to >=: fails 'a world at or under the tolerance is not journaled as surviving' (the world exactly on the line)"
+        ],
+        "caller": "SizingBudget::tail_verdicts is called by construct_from in Platform::stage_decide on every construction."
+      },
+      {
+        "id": "R12-RISK-4116",
+        "claim": "DEPLOY-READY",
+        "reason": "(1) SYNTHETIC_AMPLIFICATION is (2.23, 2.98). Measured on the two books of stress.rs: at 1.25 the synthetic worlds lost 0.0892/0.0750 (single position) and 0.1747/0.1879 (capped pair) against the library's worst 0.1209 and 0.2414, inside on all four; the loss is linear in the bound, the four crossings are 1.92, 2.23, 1.91, 1.78; at 2.22 synthetic-2 on the single position loses 0.1207 against 0.1209 (inside), at 2.23 all four are outside. Test every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books prints the table. (2) Patch 4 makes qip-api, qip-fastbrain and qip-deepbrain call set_joint_tail_reserve_applied(true); acceptance test joint_tail_reserve_roots.rs refuses a deployed root that builds a platform without it and a new app that builds one unnamed. qip-cli is named a local tool and left alone: proposed decision below.",
+        "mutations": [
+          "(1.25, 2.0): all four worlds inside, test fails",
+          "(2.22, 2.97): synthetic-2 single position inside (0.1207 against 0.1209), test fails",
+          "the call removed from qip-fastbrain's main.rs: joint_tail_reserve_roots fails 'builds a platform and never applies the joint tail reserve'"
+        ],
+        "release_step_acts": [
+          "apply patch 4 (after patches 1-3)"
+        ],
+        "decisions_proposed": [
+          "qip-cli (storage, replay, demo) builds throwaway platforms and is left advisory-only so a replay reproduces what the platform that wrote the log did; if the owner wants the reserve applied there too, the change is one line per site and an entry removed from LOCAL_TOOLS."
+        ]
+      },
+      {
+        "id": "R12-RISK-4114",
+        "claim": "DEPLOY-READY",
+        "reason": "Decision 33.385 built: ConfidenceSignals records whether the latest statistics pass measured any instrument (DistributionReading.measured), and decide_for_grant narrows at OOD_FLOOR with a contraction that says the shift is unmeasured when it did not. qip-api's committed configuration names no price input for its own cycle, so its grants issue at OOD_FLOOR with 'unmeasured' on the record until one does: that is the fail-closed posture the decision asks for, not a route by which the brains' reading reaches qip-api (neither route was built; the reader's two routes are both new surface). Test: mesh.rs a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured (a cycle over empty history gives measured-calm figure times OOD_FLOOR). It does not read the committed catalogue: no test here asserts the catalogue names no price input for qip-api. Requested mutations run on the tree: deleting contractions.extend(worst_ood) fails BOTH an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues and a_cycle_observed_shift_narrows_the_attested_grant; replacing the observe_distribution call in the cycle fails a_cycle_observed_shift... and the route-injection test still passes. New mutation: the unmeasured contraction disabled fails the new test (left 375000, right 93750). Premises changed by the rule, each commented: survival unit test (unmeasured used to sign at one), stale-causal-graph and decayed-calibration kernel tests and the OOD route test (they observe a measured calm reading).",
+        "release_step_acts": [
+          "the round 2 enrolment acts; and a price input for qip-api's cycle if the owner wants grants above the floor from qip-api itself"
+        ]
+      },
+      {
+        "id": "R12-CAPITAL-9047",
+        "claim": "STILL-PARTIAL",
+        "reason": "Built: patch 5 makes qip-api declare the treasury's reserve floor from QIP_TREASURY_RESERVE_FLOOR through apply_treasury_declaration_from (unset declares nothing; negative or non-decimal stops the process), with a unit test and a manifest_wiring allowlist entry. Stage-level test: collateral.rs the_shortfall_a_cycles_margin_review_measures_is_what_the_platform_hands_the_plane (two plane accessors added). Not built: the funding figure's stage assignment is still unproven by a stage test (a refused pre-position needs a forecast lane no kernel fixture builds); no environment states a floor (a person's figure).",
+        "mutations": [
+          "review_cross_margin no longer stores call_shortfall: fails",
+          "issue_region_shares no longer sets it on the plane: fails",
+          "declare call dropped / reserve_floor None: the root test fails at '-5 was accepted' / floor mismatch"
+        ],
+        "remaining": "the funding figure's stage test; a root variable and tfvars carrying the floor",
+        "waits_on": "a person's floor figure; a forecast-lane fixture"
+      },
+      {
+        "id": "R12-RISK-4112",
+        "claim": "STILL-PARTIAL",
+        "reason": "Round 2's cycle-driven model-disagreement test stands. The spread finding is now evidenced: on the stock Platform::new (not an API rig), six consecutive cycles over 300 daily bars of two instruments end with forecast spread 1.0 and the UNDERSTAND detail 'federation of 18 model(s) arbitrated 7 proposition(s) (7 asked for more), resolved 0 to 5, 4 silent, 2 contradiction(s)' on every cycle. So it is the platform, not the rig: two members assert opposite outcomes on a proposition, the widest spread is 1.0, and the capital society keeps (1 - spread) = 0 of every line, so after any cycle on this feed the desk is sized at nothing and no grant issues. Which two members was not established: the federation journal is empty after a cycle and the review is not retained. This is by design of narrow_for_disagreement ('a total contradiction leaves nothing to grant'); the question is whether the platform-wide maximum is the right figure. Not fixed: a narrower figure (per instrument the grant's cell may trade) would ease a control. Dissent through REASON driven by the cycle is not built.",
+        "decisions_proposed": [
+          "Whether the capital society's forecast spread should be the widest spread over every proposition (today, and the most restrictive) or the widest over the instruments the grant's cell may trade. Until ruled the most restrictive reading stands. Evidence: six cycles, spread Some(1) every cycle, 2 contradictions every cycle, stock Platform::new, kernel rig."
+        ]
+      },
+      {
+        "id": "R12-RISK-4115",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not advanced this round: the cycle-driven regime test and the market_regime fixed-regime mutation are not built. The route test still supplies the regime through construct_survival_for_grant."
+      },
+      {
+        "id": "R12-RISK-4096",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not started: seeding an observed price in the 134 refused fixtures (20 integration files and 22 in-src tests) and applying B27's gate is a sweep this round did not reach. Nothing was applied; the gate stays in B27's diff."
+      },
+      {
+        "id": "R12-EXEC-1067",
+        "claim": "STILL-PARTIAL",
+        "reason": "The qip-api pending_policy producer is not built. Finding for the next lane: decision 33.365 assigns a book to the cell of the region that hosts its venue, but the centre holds no venue-to-region map (CellConfig::venue_regions is the cell's own, and RegionMembership files cells under regions, not venues). The producer needs that declaration as a new setting or a committed file before it can build a BookAssignment; that is the missing input, not code."
+      }
+    ],
+    "scratch": "Scratch worktrees wt, wt2, wt3, wt4 and the shared target stay under /tmp/claude-0/s/617742574736/scratchpad as instructed."
+  }
 }
