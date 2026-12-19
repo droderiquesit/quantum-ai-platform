@@ -3013,6 +3013,206 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     }
 }
 
+/// R12-GCP-10060 (decision 33.483). The whole documented chain applies end to
+/// end, in the stated order, on the ground of the release step's other workflow
+/// patches, with and without the node-enable patch under it: a reader applying
+/// the chain without the node's enablement found the ledgerd deploy-image patch
+/// stale because its tfvars hunk named a line only the node-enable patch writes.
+/// Each patch is re-cut around lines every state of the file has.
+///
+/// Mutation: anchor the deploy-image patch's tfvars hunk on
+/// `execution_nodes_enabled = true` again; move the probe patch before the
+/// ledgerd one.
+#[test]
+fn the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch() {
+    if skipped_on_a_landed_release(
+        "the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch",
+    ) {
+        return;
+    }
+    let chain = [
+        "wave1204-B23-R12-SEC-9128-broker-bake-protected.patch",
+        "wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch",
+        "wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch",
+        "wave1204-B28-ledgerd-deploy-image-protected.patch",
+        "wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch",
+        "wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+    ];
+    let chain_paths: Vec<String> = chain
+        .iter()
+        .map(|n| format!("docs/blueprint/lanes/{n}"))
+        .collect();
+    // The release sequence in its own order, the chain's members at their places
+    // in it (the broker's bake has a later patch, B133's, that edits it), with the
+    // ledger's two tfvars patches placed before the ledger's bake, which they
+    // precede in the documented chain, and the probe patch last.
+    let mut ordered: Vec<String> = Vec::new();
+    let image_ledger = chain_paths[4].clone();
+    for p in release_workflow_sequence() {
+        if p == image_ledger {
+            ordered.push(chain_paths[2].clone());
+            ordered.push(chain_paths[3].clone());
+        }
+        ordered.push(p);
+    }
+    assert!(
+        ordered.len() >= 12,
+        "premise: the ground is the rest of the sequence"
+    );
+    for member in &chain_paths[..5] {
+        assert!(
+            ordered.contains(member),
+            "{member} is not in the release order"
+        );
+    }
+    ordered.push(chain_paths[5].clone());
+    let ground = ordered;
+    for with_node_enable in [false, true] {
+        let mut paths: Vec<String> = Vec::new();
+        if with_node_enable {
+            paths.push(NODE_ENABLE.to_string());
+            paths.push(EXEC_5075.to_string());
+        }
+        paths.extend(ground.iter().cloned());
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let applied = Scratch::applying(&refs);
+        let tfvars = applied.read("infrastructure/environments/dev/terraform.tfvars");
+        for needle in [
+            "event_fabric_broker = {",
+            "ledgerd = {",
+            "\nconnectivity_probes_enabled = true\n",
+        ] {
+            assert!(
+                tfvars.contains(needle),
+                "with_node_enable={with_node_enable}: after the chain dev's tfvars lacks `{needle}`"
+            );
+        }
+    }
+}
+
+/// R12-GCP-10060 (decision 33.483). `scripts/release-step/write-boot-image.sh`
+/// writes a bake's printed self-link into the one `boot_image` line of the named
+/// block, on the tfvars the chain really leaves, and nothing else: each of the
+/// broker, the ledger and the node changes only its own line; an image family, a
+/// bad block name and a block with no boot_image are refused and leave the file
+/// byte for byte.
+///
+/// Mutation: let the script rewrite every boot_image in the file; accept a family
+/// path.
+#[test]
+fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_family() {
+    if skipped_on_a_landed_release(
+        "the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_family",
+    ) {
+        return;
+    }
+    let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    paths.extend(release_workflow_sequence());
+    paths.push(
+        "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch".to_string(),
+    );
+    paths
+        .push("docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch".to_string());
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let applied = Scratch::applying(&refs);
+    let original = applied.read("infrastructure/environments/dev/terraform.tfvars");
+    let lines_with = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.trim_start().starts_with("boot_image"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert!(
+        lines_with(&original).len() >= 3,
+        "premise: the broker, the ledger and the node each carry a boot_image line"
+    );
+    let dir = std::env::temp_dir().join(format!("qip-boot-image-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("terraform.tfvars");
+    let script = repository_root().join("scripts/release-step/write-boot-image.sh");
+    let run = |block: &str, link: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(&script)
+            .arg(block)
+            .arg(link)
+            .arg(&file)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let image = "projects/algorik-qip-dev/global/images/qip-thing-0123456789ab-r7";
+    for (block, marker) in [
+        ("event_fabric_broker", "qip-fabricd"),
+        ("ledgerd", "qip-ledgerd"),
+        ("execution_nodes.newyork-1", "qip-execution-node"),
+    ] {
+        std::fs::write(&file, &original).unwrap();
+        let (code, text) = run(block, image);
+        assert_eq!(code, Some(0), "{block}: {text}");
+        let after = std::fs::read_to_string(&file).unwrap();
+        let changed: Vec<(&str, &str)> = original
+            .lines()
+            .zip(after.lines())
+            .filter(|(a, b)| a != b)
+            .collect();
+        assert_eq!(
+            original.lines().count(),
+            after.lines().count(),
+            "{block}: line count moved"
+        );
+        assert_eq!(
+            changed.len(),
+            1,
+            "{block}: more than one line changed: {changed:?}"
+        );
+        assert!(
+            changed[0].1.contains(&format!("\"{image}\""))
+                && changed[0].1.trim_start().starts_with("boot_image"),
+            "{block}: {changed:?}"
+        );
+        assert!(
+            changed[0].0.contains(marker)
+                || changed[0].0.contains("null")
+                || changed[0].0.contains("OWNER-FILLS"),
+            "{block}: replaced a line that was not that block's boot_image: {changed:?}"
+        );
+    }
+    // Refusals leave the file untouched.
+    std::fs::write(&file, &original).unwrap();
+    for (block, link, reason) in [
+        (
+            "ledgerd",
+            "projects/p/global/images/family/qip-ledgerd",
+            "family",
+        ),
+        ("ledgerd", "projects/p/global/images/QIP", "shape"),
+        ("ledgerd", "https://example.com/image", "shape"),
+        ("shadow_box", image, "block"),
+        (
+            "execution_nodes.nowhere-9",
+            image,
+            "block with no boot_image",
+        ),
+    ] {
+        let (code, text) = run(block, link);
+        assert_eq!(code, Some(1), "{reason}: {text}");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            original,
+            "{reason}: the file changed"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// R12-GCP-8056, 8057, 8058 (decisions 33.478, 33.482). The dev spokes patch
 /// applies after the NCC patch, names five spokes (two latency, three star), and
 /// every star spoke carries a filter no wider than a /16 or an exclusion. The

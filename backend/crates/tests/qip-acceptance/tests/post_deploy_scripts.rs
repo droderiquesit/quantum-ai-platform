@@ -1022,7 +1022,25 @@ esac
         )
     };
     let probe_only = "qip-dev-api-to-google-apis\treachable\tadvisory\n";
-    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\n";
+    // The names and labels a machine's governed test really carries (decision
+    // 33.483): the module names a test `qip-<env>-<key>` and labels it with
+    // `expect` and `evidence`, and the root keys the ledger's and each broker's
+    // test `<source>-to-internet`. Held to the sources here, so the stub below
+    // cannot drift from what Terraform emits.
+    let module = read("infrastructure/terraform/modules/connectivity-tests/main.tf");
+    assert!(
+        module.contains("\"expect\" = each.value.expect, \"evidence\" = each.value.evidence")
+            && module.contains("name     = \"qip-${var.environment}-${each.key}\""),
+        "premise: the connectivity-tests module no longer names and labels a test the way the stub does"
+    );
+    let root = read("infrastructure/terraform/main.tf");
+    assert!(
+        root.contains("\"broker-${replace(address, \".\", \"-\")}\" => instance")
+            && root.contains("\"ledger\" => instance")
+            && root.contains("\"${name}-to-internet\" => {"),
+        "premise: the root no longer keys the machines' forbidden tests as the stub does"
+    );
+    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\nqip-dev-broker-10-0-36-10-to-internet\tunreachable\tgoverned\n";
 
     let (code, text) = run("", probe_only, "0");
     assert_eq!(code, Some(0), "no machine must not fail: {text}");
@@ -1048,7 +1066,7 @@ esac
         let (code, text) = run("qip-ledgerd-dev\n", with_forbidden, strict);
         assert_eq!(code, Some(0), "{text}");
         assert!(
-            text.contains("1 governed forbidden-path test(s) read UNREACHABLE"),
+            text.contains("2 governed forbidden-path test(s) read UNREACHABLE"),
             "{text}"
         );
     }

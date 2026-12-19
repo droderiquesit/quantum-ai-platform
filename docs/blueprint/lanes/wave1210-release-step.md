@@ -2252,14 +2252,25 @@ applied, nothing here is deployed, and the order below is the safe one.
       applied before the ledger's bake patch because the patches depend on each
       other in that direction; the image itself is baked, and its self-link
       written into `boot_image`, before the plan;
-   3. (the plan refuses the broker and the ledger until each `boot_image` is
-      the baked image's self-link: bake, write, then plan);
+   3. the plan refuses the broker and the ledger until each `boot_image` is
+      the baked image's self-link. The bake prints the image it made and
+      `scripts/release-step/write-boot-image.sh <block> <self_link>` writes it
+      into that block's one `boot_image` line (`event_fabric_broker`, `ledgerd`
+      or `execution_nodes.<id>`), exactly as the deploy writes a digest; no image
+      family stands in, because a family is a moving tag (decision 33.483).
+      Bake, write, then plan. The chain, in the workflow sequence's own order
+      (which puts the broker's dev patch before its bake patch; both orders
+      apply), is held end to end by
+      `the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch`,
+      with and without the node-enable patch under it;
    4. `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
       `connectivity_probes_enabled = true`), then the owner's `infra.yml plan`
       for dev, recorded on the row (33.149).
    The probe patch alone plans NO governed forbidden path (a plan test records
    it); the broker and ledger machines' `-to-internet` tests are what carry one,
-   so a dev without both is one whose forbidden paths are unchecked.
+   so a dev without both is one whose forbidden paths are unchecked. The row is
+   therefore not deploy-ready on the probe patch alone: the forbidden-path read
+   is a post-deploy check that needs the broker and ledger machines to exist.
    Then `PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh`
    reads every labelled connectivity test back against its own analysis. Run it
    with `REQUIRE_FORBIDDEN=1` only after the broker and ledgerd release acts
