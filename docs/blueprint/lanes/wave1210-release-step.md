@@ -724,6 +724,8 @@ docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
+docs/blueprint/lanes/cicd-9107-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -744,8 +746,9 @@ patches takes it for one:
   `.github/reproducibility/` files are already in the tree, and its
   `deploy.yml` hunk fails at :935. It needs its lane to say whether it has
   landed. Until then it is not on the list.
-- `cicd-9107-protected` applies, is named by no decision, and changes
-  no pinned job.
+- `cicd-9107-protected` was here until it was rewritten to the 2026-11-29
+  ruling (decision 18's R12-CICD-9107 entry); it is now the last line of the
+  list above, and changes no pinned job.
 
 Two findings from applying the list that are not about pins. Both are
 reported to the orchestrator:
@@ -1800,6 +1803,15 @@ apply cleanly before and after the other patches that edit
 `qip-edge-node/src/main.rs`, which is why the variable is read at the wiring
 site and not in `Config::from_env`.
 
+### R12-RES-10131: the uplink circuit as the region outlook
+
+`docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch` (a
+`qip-edge-node` apps patch, a release act with the two lane B83 sends before it):
+the decision turn hands the cell the uplink's circuit as the last flush read it,
+and a circuit that is not `Closed` makes every other region unreadable to the
+cell until it closes. It touches no workflow, tfvars or deployed setting, and it
+applies before or after the other node patches.
+
 ### R12-RES-10127: the post-deploy read (decision 33.470)
 
 `PROJECT=<project> ENVIRONMENT=dev scripts/post-deploy/ledger-lag-halt.sh`, run by
@@ -1935,6 +1947,56 @@ fails if one is missing here.
     another digest, or an image nobody built. Its input shape is the Kargo
     CRD's (`.status.freightHistory[0].items[].images[]`), read from the
     committed install manifest and not from a real cluster.
+12. `docs/blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch`
+    (R12-CICD-8031, decision 17): `scripts/check-secrets.sh` stops excluding
+    every `tests/` path and reads `scripts/secrets-fixtures.txt` instead, a
+    list of `<path><TAB><sha256 of the line>`, one occurrence excused per path;
+    it also carries four reviewed historical findings in
+    `scripts/secrets-reviewed.txt` and the new suite `secrets_fixtures`
+    (3 tests). No workflow is touched. Apply it after
+    `wave1204-secrets-reviewed-15d1c4d-protected.patch`, whose appended line it
+    sits behind; the other order fails to apply. The history scan needs
+    `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
+13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
+    (R12-CICD-9072, decision 17), after `l6-cicd-9083-lane-manifest.patch` and
+    not before it: its hunks sit on that patch's text. Twelve files in four
+    groups: `scripts/agent-guard.mjs` (step 1d: once
+    `lane_manifest.trailer_required_after` is set, every agent commit carries
+    `Agent-Role` and `Agent-Model`), its test (and the two 9083 fixtures that
+    must now carry the trailers to keep isolating the lane refusal), the
+    acceptance test `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`,
+    and the `.claude/agents` hunk, which the owner applies: eight coder agents
+    pin `claude-opus-5-5` and `code-reviewer` moves to
+    `claude-haiku-4-5-20251001`, the one listed model neither the coders nor
+    `security-engineer` (`claude-sonnet-5-5`) use. The row closes only once
+    decision 16's two preconditions land and the switch is set; the instant
+    itself is 9083's placeholder, replaced at that apply.
+
+14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
+    (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
+    above): `infra.yml`'s `apps` action runs
+    `scripts/validate-attestations.sh --deploy <environment>` before it applies
+    the Application, so an overlay that still names `TO-PIN` is refused for that
+    environment and no other. The script, its parser fixtures, the policy
+    module's `tests/exempt-patterns.tftest.hcl` and the behavioural tests are
+    in the tree already; the patch carries the workflow step and
+    `apps_overlay_gate`. The placeholder stays until a digest from an attested
+    `vendor.yml` or `deploy.yml` run replaces it; test, stage and prod each
+    still carry four, so their `apps` dispatches are refused until then.
+15. `docs/blueprint/lanes/cicd-9107-protected.patch` (R12-CICD-9107, ruling of
+    2026-11-29; the last line of the workflow sequence): one `deploy.yml` step
+    after the notification step that runs `scripts/oci-layout-bundle.sh`,
+    `cargo package --workspace --locked --no-verify` and
+    `scripts/publish-to-registry.sh`, so `qip-deployments-<env>` and
+    `qip-rust-<env>` each hold versions named `sha256-<hex of the file>`. The
+    workspace manifest's path dependencies already carry `version`, and four
+    dev-dependency edges that formed cycles with normal ones carry a path and
+    no version, all in the tree. The first publish run is a deploy act:
+    `deploy.yml` on dev, then read each repository back with
+    `gcloud artifacts versions list --repository=<repo> --location=<region>`
+    and compare the version names with `sha256sum` of the files in the run's
+    artifacts. Storage is about 40 MB a commit, about $0.004 a month for the
+    crates; the cost and its source are in the step's comment.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
@@ -2198,8 +2260,12 @@ applied, nothing here is deployed, and the order below is the safe one.
    The probe patch alone plans NO governed forbidden path (a plan test records
    it); the broker and ledger machines' `-to-internet` tests are what carry one,
    so a dev without both is one whose forbidden paths are unchecked.
-   Then `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/connectivity-probes.sh`
-   reads every labelled connectivity test back against its own analysis. The
+   Then `PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh`
+   reads every labelled connectivity test back against its own analysis. Run it
+   with `REQUIRE_FORBIDDEN=1` only after the broker and ledgerd release acts
+   above: before them it says UNMEASURED and exits 0, and with the switch set a
+   dev with no such machine is a failed release check, not a quiet pass
+   (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
 5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**
@@ -2271,8 +2337,16 @@ The other round-4 patches, applied with the rest of the B133 chain:
    section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
    from the collector's own output). The ADR amendment is
    `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). The node exports nothing until the owner sets
-   `QIP_OPENOBSERVE_URL` on it.
+   release step (33.287). The node exports nothing until
+   `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch` is applied,
+   after the node-enable patch and after the OpenObserve service exists: it
+   writes `QIP_OPENOBSERVE_URL` and `QIP_OPENOBSERVE_ORG` into the node's
+   `node.env` behind `metrics_push != null` (the root sets it only where the
+   service exists) and amends the ADR 0156 5.4 guard in that one place, which a
+   person reads first. Then
+   `OPENOBSERVE_URL=<collector run.app host> scripts/post-deploy/node-metrics-arrive.sh`
+   (UNMEASURED until a point arrives; `REQUIRE_METRIC=1` once the node has run
+   longer than one push interval, decision 33.467).
 
 ## Lane B133, round 4 addendum (reader round r97)
 
@@ -2360,5 +2434,34 @@ map merged into the api entry now fails; before, it passed.
 
 ## Lane B135 round 9 (decisions 33.471, 33.472)
 
-- **9182 (33.471):** the broker module divides the sustained peak by the declared broker count and holds one broker's share to 50% of the journal throughput; a count of zero is refused while the catalogue declares streams; three brokers are not required. tftest: one broker refused at a 100 MB/s peak, the same catalogue admitted at three, empty addresses refused. Terraform was not run by this lane.
+- **9182 (33.471, superseded by 33.479 on 2026-12-19: the module now holds one broker to half its journal whatever the count, so the division described next is withdrawn):** the broker module divides the sustained peak by the declared broker count and holds one broker's share to 50% of the journal throughput; a count of zero is refused while the catalogue declares streams; three brokers are not required. tftest: one broker refused at a 100 MB/s peak, the same catalogue admitted at three, empty addresses refused. Terraform was not run by this lane.
 - **5014 (33.472):** no start-up template patch is needed. The execution node's template already writes `QIP_FABRIC_URL` whenever `fabric_url` is non-empty, and the root derives it from the broker's Reflex interface plus `execution_nodes_enabled`; both arrive with the node-enable patch, the broker patch, the token patch and the Reflex patch, in that order. `release_step_patches::the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applied` holds it. Once the node runs, the lineage check's exit 3 ("ledger booked no fills") is a failed release check, not an unmeasured one.
+
+## Lane B133, round 6 (reader r100, decision 33.464)
+
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch`
+  (R12-OBS-3118, R12-OBS-10057), applied after the Spanner and Monitoring egress
+  patches and the two deep-brain manifest patches, last in the B133 chain. Reader
+  r100 refuted both rows on one ground: no committed configuration set
+  `QIP_METRICS_EXPORT_PROJECT`, so the exporter never started. The patch:
+  - declares the root variable `metrics_export_location` (null = off) and sets it
+    to the dev region in `environments/dev/terraform.tfvars`;
+  - renders `QIP_METRICS_EXPORT_PROJECT`, `_ENDPOINT` (the egress proxy's `gcp`
+    listener, loopback) and `_LOCATION` into `qip-api` and `qip-deepbrain` only,
+    in the catalogue and in the two dev manifests the gitops suite holds equal to
+    it. `qip-fastbrain` takes none of it: ADR 0024 gives it no egress proxy;
+  - adds `terraform_data.metrics_export_route`, a precondition that refuses the
+    location when the bootstrap the sidecar mounts has no Monitoring route or
+    either pushing workload carries no proxy;
+  - ends the `manifest_wiring` exceptions for those three variables on those two
+    binaries (the interval stays excused: it is left to the exporter's default),
+    and adds `tests/metrics-export.tftest.hcl`, planned both ways.
+- The grant needs no new line. `modules/cloudrun` gives every workload identity
+  `roles/monitoring.metricWriter` unconditionally, and
+  `the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_route_and_a_grant`
+  pins that it stays unconditional. Adding a second grant would be the quiet
+  widening the module's own comment refuses.
+- `scripts/post-deploy/central-metrics-export.sh` reads the pushed series back
+  from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
+  and fails if the exporter's failure counter has points. It is the only evidence
+  that a point arrived; nothing in the tree can show that without an apply.

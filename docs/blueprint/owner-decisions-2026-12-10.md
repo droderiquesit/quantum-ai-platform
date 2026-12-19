@@ -4129,3 +4129,170 @@ reviewer refused.
   certificate, and a round trip over the in-tree TLS fixture. Each is
   mutation-verified. The post-deploy script `ledger-lag-halt.sh` is
   unchanged. Lane B83. Row: R12-RES-10127.
+- **33.475** Desk-operation shipping from Cloud Run: correct 33.472's network clause; fast and deep brain only; catalogue by config file; CAS identity. (2026-12-19)
+  33.472 said to add a Direct VPC egress block in `modules/cloudrun` and refuse
+  `ALL_TRAFFIC`. That clause was wrong and is withdrawn. `modules/cloudrun`
+  declares no service: the services are Config Connector `RunService`
+  manifests in `infrastructure/gitops/envs/dev/*.yaml` (ADR 0036), and the
+  module carries only identity, grants and published files. The fast-brain and
+  deep-brain manifests already route egress through Direct VPC with
+  `egress: ALL_TRAFFIC` into their zone subnet. No egress change is made: not
+  `PRIVATE_RANGES_ONLY`, which would send public-range traffic around the VPC
+  and its egress controls. The broker sits in a private range and is reached
+  under the existing setting. (1) Shippers. Only the fast brain (intelligence
+  zone) and the deep brain (cognition zone) ship desk operations, because
+  `modules/trust-zones` sanctions `publish` to `control-fabric` from those two
+  zones only. The API (application zone) has no such path; opening one widens
+  the trust-zone model, and that is refused here. Its desk keeps its existing
+  unset-by-design entry and its startup line `desk outcomes: NOT SHIPPED
+  (QIP_FABRIC_URL unset)`. (2) Catalogue. The catalogue file reaches each
+  container by the existing config-file mechanism: an entry in the
+  `module "cloud_run"` `config_files` map in `catalogue.tf`, published to the
+  service's config-file secret and mounted at its hash-named directory under
+  `/etc/qip` by the manifest's `config-files` volume, with
+  `QIP_DESK_SHIP_CATALOGUE` naming that path. No `gcs` volume (the CRD prunes
+  it, per the 2026-10-13 amendment). (3) Identity. No token and no
+  `QIP_FABRIC_TOKEN` value: the shipper authenticates with its CA Service
+  workload certificate per 33.473, and the broker maps the certificate's SAN to
+  a produce grant on the desk-operations stream only (33.268). Lane B135.
+  Row: R12-LEDGER-5018.
+- **33.476** Desk-operations shipping (5018) is split, and the fabric's peer-accounts wiring is its prerequisite. (2026-12-19)
+  B135 found that 33.268's SAN-to-account table reaches no deployable
+  process: `qip-streaming` has `PeerAccounts` and `Service::with_peer_accounts`,
+  but no app calls them and nothing renders a table, so 33.473's "add an entry"
+  had nothing to add to. B135 also found that `PeerAccounts::new` refuses two
+  SANs mapped to one identity. Ruling: (a) pin the shipper's two start-up
+  refusals (plaintext to a non-loopback fabric; a missing certificate) with
+  mutation-verified tests; (b) two identities, `desk-operations-fastbrain` and
+  `desk-operations-deepbrain`, each granted produce on the desk-operations
+  stream and nothing else, as two grants in the fragment with catalogue tests;
+  (c) the second shipper for `ledger.operation_recorded` and the `qip-ledgerd`
+  second-stream consumer as apps patches with a chain test; (d) the CA Service
+  requesters in `security.tf` for the fast and deep brain only, only when a
+  broker is declared, and admitted to `fabric_admitted_peers`; the
+  orchestrator runs and mutation-verifies its root tftest. Then (e)
+  R12-SEC-8100: a `qip-fabricd` apps patch that loads the committed table and
+  refuses to start without it, per 33.268, and the module that renders the
+  committed rows. B135 owns all five. Rows: R12-LEDGER-5018, R12-SEC-8100.
+- **33.477** Held-control release order (7113) is accepted on existing coverage; no ordering journal line is added. (2026-12-19)
+  B83 found both named tests in `qip-edge-node/tests/decision_loop.rs`, and
+  inverting the freeze (`if !frozen` to `if frozen`) fails both. An
+  arrival-order test cannot fail with this inbox: every poll re-serves every
+  unacknowledged frame, so each held inbound already carries the earlier
+  policies, and a last-in-first-out release journals the same `PolicyApplied`
+  sequence as first-in-first-out. A test that cannot fail guards nothing, so
+  none is added, and a scheduler journal line added only to make one possible
+  is not built. Lane B83. Row: R12-RES-7113.
+- **33.478** The combined Network Connectivity Center ceiling is $386 a month. (2026-12-19)
+  The deploy brief's NCC section left the owner to name the combined ceiling
+  before the first spoke is named. Under decision 33 the only decision held
+  for the owner is whether and when to deploy, so the figure is set here
+  from the brief's own cited prices: $365 a month of spoke hours for the five
+  declared spokes (two latency-mesh, three star) at $0.10 per spoke-hour, plus
+  1 TiB a month of data transfer at $0.02 per GiB ($20.48), rounded up to
+  $386. Deploying a subset of spokes is the deploy act and needs no further
+  ceiling. A measured month above 1 TiB of transfer reopens the figure in a
+  new decision; nothing raises it silently. Lane B130. Rows: R12-GCP-8056,
+  R12-GCP-8057, R12-GCP-8058.
+- **33.479** Broker headroom is one survivor's again: 33.471's division by the broker count is withdrawn. (2026-12-19)
+  Reader r103's tests lens refuted R12-FABRIC-9182 on the requirement's
+  zone-loss clause, and it was right. 33.137 sized the case where a zone is
+  lost while a second broker is under maintenance: with at most three
+  brokers, one per zone, one broker then carries the whole peak, so 33.137
+  held any single broker to 50% of its journal. 33.471 divided the peak by
+  the declared broker count, which admitted a peak three brokers share and a
+  lone survivor cannot carry. That division is withdrawn. The module compares
+  the region's peak with half of one journal's throughput, whatever the
+  broker count. It still refuses zero brokers and a zero peak. Adding brokers
+  buys availability and leaders, not throughput headroom; journal
+  throughput buys that. Three brokers are still not required. The reader's
+  second point, partitions by domain, is not taken: the catalogue's
+  per-stream counts reach the fabric through `Service::apply_catalogue`, and
+  `event_fabric_partitions.rs` tests them. Built by the orchestrator. Row:
+  R12-FABRIC-9182.
+- **33.480** Reviewer independence (9072) is judged from the agent definitions by role, never from a model trailer on a commit. (2026-12-19)
+  Lane B131b's patch `l6-cicd-9072-role-model-trailers-protected.patch`
+  required an `Agent-Model` trailer on every agent commit and named a model
+  identifier in a code comment. The working agreement forbids a model
+  identifier in a commit message or a code comment, so both are refused, and
+  a gate built on them would make every compliant commit a violation. The
+  ruling: (1) every agent commit at or after the cut-over carries an
+  `Agent-Role` trailer, and the guard refuses one without it; (2) the guard
+  reads each role's `model:` from its committed definition under
+  `.claude/agents/` and refuses a change whose reviewing role resolves to the
+  same model as any coding role in that change; (3) the coders keep the
+  model their definitions pin, and `code-reviewer` is pinned to the same
+  model `security-engineer` already uses, not to an older, smaller model:
+  independence is from the coder, and a weaker reviewer is not what the
+  requirement asks for; (4) no model identifier appears in any test name,
+  comment, fixture message or commit message the patch adds; fixtures use
+  role names and the placeholder `model-a`/`model-b` only inside the
+  definitions the test writes to a scratch tree. The patch still applies
+  after `l6-cicd-9083`. Lane B131b. Row: R12-CICD-9072.
+- **33.481** The node's metrics push authenticates twice, in two headers, over a path the committed ingress admits. (2026-12-19)
+  Reader r104 refuted R12-GCP-8036: no committed configuration gives the
+  node's push a credential, and OpenObserve's internal-load-balancer ingress
+  with no invoker answers nobody. The ruling: (1) the execution node's
+  service account is named as the one invoker of the OpenObserve service,
+  `roles/run.invoker` on that service only; (2) the push carries the
+  Google identity token in `X-Serverless-Authorization`, which Cloud Run
+  checks and does not pass on, and keeps `Authorization` for OpenObserve's
+  own credential; the token comes from the node's metadata server, over
+  the plaintext client, with an explicit timeout; (3) OpenObserve's
+  credential is a dedicated ingest-only user, created by a committed
+  post-deploy script that stores it in Secret Manager, and the node's
+  startup fetches it into tmpfs and names it in
+  `QIP_OPENOBSERVE_AUTHORIZATION_FILE` (ADR 0024's file pattern); (4) the
+  lane cites the Cloud Run ingress documentation that a request from the
+  node's VPC subnet with Private Google Access counts as internal under
+  `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, and if it does not, says so and
+  stops; (5) `node-metrics-arrive.sh` runs on the node over IAP SSH with the
+  same two headers, and its stub answers in OpenObserve's real response
+  shape, including 401 and 403 cases; (6) an acceptance test asserts every
+  variable the node's push reads has a writer in the node template. The
+  root user is never used for ingest. Lane B130. Row: R12-GCP-8036.
+- **33.482** NCC spokes are named by region and the root derives each network; the dev tfvars patch names them. (2026-12-19)
+  Reader r104 refuted R12-GCP-8056, 8057 and 8058 because no committed
+  configuration names a spoke, the root does not test the star include
+  width, and the mesh has one VPC. The ruling: (1) a protected dev tfvars
+  patch names the star spokes (center `engineering`; edges `service`,
+  `data`) with include ranges taken from the committed subnets, and the
+  latency spokes for `newyork-1` and the second node's region; (2) latency
+  spokes are keyed by region, and the root derives each spoke's network
+  from the committed per-region project naming (ADR 0113 splits projects at
+  the second region; ADR 0118 names them), so no value is hand-written at
+  deploy; the module refuses two spokes on one network; (3) root runs in
+  `tests/ncc.tftest.hcl` refuse a wide star include (`0.0.0.0/0`, a /8)
+  through the root and plan the dev set with its filters; (4)
+  `scripts/post-deploy/ncc-hubs.sh` lists the hubs and spokes and asserts
+  the star topology with a center and an edge, UNMEASURED before apply and
+  a failure under `REQUIRE_NCC=1`; (5) the release-step item states the cost
+  of the subset it names against 33.478's ceiling. Lane B130. Rows:
+  R12-GCP-8056, R12-GCP-8057, R12-GCP-8058.
+- **33.483** A machine's baked image name is written by the release step, the way an image digest is; the 10060 chain is re-cut to apply in order. (2026-12-19)
+  Reader r104 refuted R12-GCP-10060: the broker and ledger patch chain fails
+  at `wave1204-B28-ledgerd-deploy-image-protected.patch`, and two patches
+  carry a hand-written boot image placeholder. The ruling: (1) re-cut the
+  B28 patch so the documented chain applies end to end, and add a
+  `release_step_patches` test that applies the whole chain with
+  `git apply --check` in the stated order; (2) a bake prints the image it
+  made, and a committed release-step script writes that name into the
+  tfvars line, as the deploy writes image digests for R12-CICD-8030; this is
+  a release-step act, not an owner act, and no image family stands in for
+  it, because a family is a moving tag; (3) the row says the forbidden-path
+  read needs the broker and ledger machines, so
+  `connectivity-probes.sh REQUIRE_FORBIDDEN=1` is a post-deploy check once
+  they exist; (4) a stub-gcloud case where a machine exists and its governed
+  test reads UNREACHABLE passes, with the labels and name prefix the
+  `connectivity-tests` module actually emits. Lane B130. Row: R12-GCP-10060.
+- **33.484** Published packages and bundles are kept for every deployed commit and deleted for the rest after 90 days. (2026-12-19)
+  Lane B131b's R12-CICD-9107 publishes each commit's crates and OCI bundle
+  by digest, and the registry's cleanup policies are dry-run, so the
+  repository only grows. Bounded retention is a standing product decision,
+  and a store that only grows is not bounded however cheap a month of it
+  is. The ruling: an active cleanup policy keeps every version a deployed
+  release names (the deploy record is the list), and deletes any other
+  version older than 90 days. A release stays reproducible from the log
+  because its own artifacts are never in the deleted set. The policy is
+  planned and tested like the module's other policies, and the deploy brief
+  states the bound. Lane B131b. Row: R12-CICD-9107.

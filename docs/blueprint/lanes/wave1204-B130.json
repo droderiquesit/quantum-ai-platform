@@ -548,6 +548,72 @@
      }
     ],
     "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. No order path, risk limit or autonomy value was read or changed; nothing was enabled, applied or deployed."
+   },
+   "round_13": {
+    "rulings_received": "Round 12 merged as round 137; integration 6b3f1cd09 merged (fast-forward). Asks: make the 10060 reader a post-deploy check with UNMEASURED/REQUIRE (33.467) and claim the row; write the node's collector URL as a patch with a metric-arrival post-deploy check and claim the row. Then round 13's six rows after these two.",
+    "GCP-10060": {
+     "claim": "Build done. The forbidden-path reader reports UNMEASURED and exits 0 where no broker or ledger machine exists, and fails with REQUIRE_FORBIDDEN=1; with a machine and no governed UNREACHABLE read it fails in both modes.",
+     "tests": [
+      "post_deploy_scripts::the_connectivity_reader_says_unmeasured_without_machines_and_fails_when_required (runs the script against a stub gcloud)"
+     ],
+     "mutations": [
+      "strict branch removed; UNMEASURED turned into a failure: each fails the test, restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "owner applies the broker and ledgerd release acts, then the 10060 tfvars patch, then infra.yml plan/apply for dev (33.149)",
+      "run connectivity-probes.sh with REQUIRE_FORBIDDEN=1 only after the machines exist"
+     ],
+     "weak_spots": [
+      "the reader has been executed only against a stub gcloud, never a project"
+     ]
+    },
+    "GCP-8036": {
+     "claim": "Build done. The node's collector URL is a held patch ordered after node enable and the OpenObserve service, with a post-deploy check that a metric arrives.",
+     "built": [
+      "wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch: execution-node variable metrics_push (validated loopback endpoint and org), two node.env lines behind metrics_push != null on primary and standby, root passes the collector endpoint only where module.openobserve exists, module test metrics-push.tftest.hcl (5 runs), and the ADR 0156 5.4 guard amended in one place only",
+      "scripts/post-deploy/node-metrics-arrive.sh: reads qip_edge_work_passes_total from the collector; UNMEASURED on zero points, failure under REQUIRE_METRIC=1"
+     ],
+     "tests": [
+      "release_step_patches::the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignment",
+      "post_deploy_scripts::the_node_metrics_check_tells_an_empty_collector_from_one_the_node_reaches",
+      "execution-node module suite in a clean tree with the patch applied: 89 passed",
+      "manifest_wiring the_otlp_exporter test passes with the patch and fails when the condition is changed or the URL is assigned in catalogue.tf"
+     ],
+     "mutations": [
+      "template lines removed; made unconditional; loopback validation widened; patch condition changed; guard hunk widened; metric check strict branch removed; count made always positive: each fails its test, restored by cmp"
+     ],
+     "remaining_build_items": [],
+     "remaining_release_acts": [
+      "owner enables the OpenObserve service and the node",
+      "apply the node drain apps patch (33.333) and the node-collector-url-guard patch, reading the guard hunk first",
+      "run node-metrics-arrive.sh; REQUIRE_METRIC=1 once the node has run longer than a push interval"
+     ],
+     "weak_spots": [
+      "org is the fixed literal default in the root; another org needs a root variable (protected file)",
+      "the check was run only against stubs",
+      "nothing has been shown to receive a node's series"
+     ]
+    },
+    "gates": [
+     {
+      "run": "cargo fmt --all --check; clippy -p qip-acceptance --all-targets -D warnings",
+      "result": "fmt ok; no warnings"
+     },
+     {
+      "run": "qip-acceptance release_step_patches / post_deploy_scripts",
+      "result": "90 / 21 passed, 0 failed"
+     },
+     {
+      "run": "scratch tree with the patch applied: execution-node terraform test; terraform fmt/validate; manifest_wiring the_otlp_exporter",
+      "result": "89 passed; clean; valid; ok"
+     },
+     {
+      "run": "./scripts/check-secrets.sh",
+      "result": "nothing found"
+     }
+    ],
+    "paper_layers": "Untouched: Terraform variables.tf live-ceiling refusal, AutonomyLevel::deployable, and the Cell and Determinism types. Nothing enabled, applied or deployed."
    }
   }
  ],

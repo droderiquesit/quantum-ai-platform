@@ -26,7 +26,10 @@ qip-events.workspace = true
 qip-tls.workspace = true
 
 [dev-dependencies]
-qip-streaming.workspace = true
+# A dev-dependency on a sibling carries a path and no version, so `cargo package`
+# drops it from the published manifest. It forms a cycle with a normal
+# dependency, and a versioned edge there cannot be ordered (R12-CICD-9107).
+qip-streaming = { path = "../../services/qip-streaming" }
 # The spool persists through the `KeyValueStore` port rather than reaching for
 # the filesystem, so a test runs it in memory and a deployment chooses the
 # adapter. The port is declared in `qip-core`, not here and not in
@@ -35,7 +38,7 @@ qip-streaming.workspace = true
 # normal dependency in both directions is a cycle cargo refuses to build.
 # This edge is a dev-dependency, which cargo does permit in a cycle, and it
 # buys only `MemoryKeyValueStore` for the spool tests.
-qip-storage.workspace = true
+qip-storage = { path = "../qip-storage" }
 
 [lints]
 workspace = true

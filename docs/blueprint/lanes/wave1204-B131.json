@@ -1051,6 +1051,327 @@
    "post_deploy_check": "",
    "decisions_proposed": [],
    "paper_boundary": "Paper boundary untouched: Terraform variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api/qip-fastbrain/qip-deepbrain, and the qip-edge Cell / qip-cost-router Determinism type layer are not edited; no order path, limit or autonomy setting is touched."
+  },
+  {
+   "id": "R12-CICD-8031",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "The tree and history scans excluded every path with a tests/ segment, so a key pasted into a test file was invisible to both. The patch deletes the exclusion and excuses a fixture only by exact path and sha256 of its whole line, once per path; no marker is honoured. Measured on the tree with the exclusion removed: six findings, all listed. The same scan over full history found eleven more added lines in four commits; all were read (placeholders and detector strings) and recorded in secrets-reviewed.txt.",
+   "code": [
+    "docs/blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch (check-secrets.sh, secrets-fixtures.txt, secrets-reviewed.txt, new suite secrets_fixtures.rs)"
+   ],
+   "tests": [
+    "secrets_fixtures::a_credential_pasted_into_a_test_file_is_found_by_both_scans",
+    "secrets_fixtures::a_fixture_passes_only_on_its_exact_path_and_text_and_only_once",
+    "secrets_fixtures::every_committed_fixture_names_a_line_that_is_still_there"
+   ],
+   "mutations": [
+    {
+     "change": "restore ':(exclude)*/tests/*' to EXCLUDE_PATHS",
+     "failed": "a_credential_pasted_into_a_test_file_is_found_by_both_scans: the tree scan skipped a tests/ file; and a_fixture_passes...: one entry excused two lines",
+     "restored": true
+    },
+    {
+     "change": "drop the once-per-scope check in fixture_excused",
+     "failed": "a_fixture_passes_only_on_its_exact_path_and_text_and_only_once: one entry excused two lines",
+     "restored": true
+    },
+    {
+     "change": "replace the list lookup with true",
+     "failed": "a_fixture_passes_only_on_its_exact_path_and_text_and_only_once: the path was not matched",
+     "restored": true
+    },
+    {
+     "change": "history scope: drop the used check (first form of the mutation, before the shared function)",
+     "failed": "a_fixture_passes...: history too",
+     "restored": true
+    }
+   ],
+   "evidence": [
+    "full history run, after git fetch --unshallow (is-shallow false): 'secret scan: nothing found in 7746 commits of history'",
+    "tree run: 'secret scan: nothing found'",
+    "pipeline_scripts 10 passed, security 29 passed, secrets_fixtures 3 passed, with the patch applied"
+   ],
+   "remaining": "The patch is protected (scripts/check-*.sh): a person applies it. Hosted ci was not run.",
+   "waits_on": "the release step",
+   "release_step_acts": [
+    "apply l6-cicd-8031-secrets-fixtures-protected.patch after wave1204-secrets-reviewed-15d1c4d-protected.patch"
+   ],
+   "post_deploy_check": "ci's secrets job runs the tree and --history scans green on the patched tree",
+   "decisions_proposed": []
+  },
+  {
+   "id": "R12-CICD-10203",
+   "claim": "STILL-PARTIAL",
+   "reason": "body_schema_lock.rs now locks a third CycleJournalEntry sample with rule_review, strategy_review and family_structure filled (cost_by was already filled in the second). Seven optional sub-journals and about 86 other hash-chained EventBody impls stay unlocked; the 4 TO-PIN digests per environment are a release act.",
+   "code": [
+    "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
+   ],
+   "tests": [
+    "body_schema_lock::each_hash_chained_kernel_body_has_the_shape_its_version_locks (1 passed)"
+   ],
+   "mutations": [
+    {
+     "change": "serde rename on RuleReviewJournal.defended, no SCHEMA_VERSION bump",
+     "failed": "the lock test: new schema id for CycleJournalEntry/rule_review+strategy_review+family_structure",
+     "restored": true
+    },
+    {
+     "change": "serde rename on StrategyReviewJournal.reviewed",
+     "failed": "same lock, new id",
+     "restored": true
+    },
+    {
+     "change": "serde rename on FamilyStructureJournal.families",
+     "failed": "same lock, new id",
+     "restored": true
+    }
+   ],
+   "remaining": "horizon_arming, pre_positioning, solver_routing, second_order, experience, risk_discovery, self_model sub-journals and the other kernel EventBody types are not locked.",
+   "waits_on": "",
+   "release_step_acts": [],
+   "post_deploy_check": "",
+   "decisions_proposed": []
+  },
+  {
+   "id": "R12-CICD-9072",
+   "claim": "STILL-PARTIAL",
+   "reason": "The patch makes Agent-Role and Agent-Model required on every non-merge agent commit at or after trailer_required_after (guard step 1d), pins the eight coder agents to claude-opus-5-5, moves code-reviewer to claude-haiku-4-5-20251001 (the one listed model neither the coders nor security-engineer use) and adds a reviewer-against-coder acceptance test. The switch itself (trailer_required_after) is still the 9083 placeholder, and decision 16's two preconditions have not landed.",
+   "code": [
+    "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (12 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, nine .claude/agents files)"
+   ],
+   "tests": [
+    "agent-guard.test.mjs: after the policy's trailer instant, an agent commit with no role or no model trailer is refused (full file with 9083 applied: pass 45, fail 1, the one failure being the sequence test that re-applies 9083 on a tree that already holds it)",
+    "cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on",
+    "release_step_patches::the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before"
+   ],
+   "mutations": [
+    {
+     "change": "guard: `false &&` on the noModel refusal",
+     "failed": "agent-guard.test.mjs new test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "guard: `false &&` on the noRole refusal",
+     "failed": "same test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "guard: `>` for `>=` at the instant",
+     "failed": "same test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "guard: merge-commit exemption removed",
+     "failed": "same test: fail 1",
+     "restored": true
+    },
+    {
+     "change": "delete ux-designer's model line",
+     "failed": "cicd_gates: coder ux-designer pins no model in its frontmatter",
+     "restored": true
+    },
+    {
+     "change": "code-reviewer set back to claude-opus-5-5",
+     "failed": "cicd_gates: reviewer code-reviewer runs on claude-opus-5-5, which a coder agent also runs on",
+     "restored": true
+    },
+    {
+     "change": "patch pins code-reviewer to the coders' model",
+     "failed": "release_step_patches chain test: backend-engineer runs on the reviewer's model",
+     "restored": true
+    },
+    {
+     "change": "patch guard refusal text changed",
+     "failed": "chain test premise: the guard carries the two new refusals",
+     "restored": true
+    }
+   ],
+   "remaining": "Set trailer_required_after (9083's apply) and decision 16's two preconditions; the owner applies the .claude/agents hunk.",
+   "waits_on": "the release step and decision 16",
+   "release_step_acts": [
+    "apply l6-cicd-9072-role-model-trailers-protected.patch after l6-cicd-9083-lane-manifest.patch"
+   ],
+   "post_deploy_check": "",
+   "decisions_proposed": [
+    "The reviewer lands on the smallest listed model because the list holds three and the ruling excludes the coders' and security-engineer's. If the owner wants a stronger reviewer, widen the list in cicd_gates.rs (a newer model) or move the coders; recommended restrictive choice: keep the ruling as written."
+   ]
+  },
+  {
+   "id": "R12-CICD-8030",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "scripts/validate-attestations.sh now reads quoted and space-before-colon images keys, a bare dash entry, a byte-order mark before the first key, CRLF and quoted newTag/digest/name keys, and refuses a top-level key that reads as images in a spelling it cannot parse (another case, a complex key, an escape in quotes). The sign-step, validation and CI-job checks are behavioural: the signing step's own script is run against a stub gcloud, the policy module's match-all refusal is planned (8 tftest runs), and the CI job is read as a job and its command run. TO-PIN: the script has --deploy <env>, which refuses TO-PIN in the overlays a deploy of that environment reads, and a patch wires it into infra.yml's apps action.",
+   "code": [
+    "scripts/validate-attestations.sh",
+    "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (6 new tests)",
+    "infrastructure/terraform/modules/binaryauthorization/tests/exempt-patterns.tftest.hcl and .terraform.lock.hcl",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch (infra.yml step, its agent-guard pin, apps_overlay_gate.rs)"
+   ],
+   "tests": [
+    "cicd_102_attestation_check: 27 passed",
+    "terraform test in modules/binaryauthorization: Success! 8 passed, 0 failed",
+    "apps_overlay_gate (with the patch applied): 1 passed",
+    "release_step_patches: the sequence test passes with the patch on the list"
+   ],
+   "mutations": [
+    {
+     "change": "BOM strip made a no-op",
+     "failed": "a_tag_only_image_is_refused_in_every_spelling...: premise: the image was not read",
+     "restored": true
+    },
+    {
+     "change": "old unquoted images pattern restored",
+     "failed": "same test, quoted-key cases",
+     "restored": true
+    },
+    {
+     "change": "bare-dash rule disabled",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "quoted newTag key pattern replaced by the unquoted one",
+     "failed": "same test: quoted newTag and digest keys: a tag-only image passed",
+     "restored": true
+    },
+    {
+     "change": "CRLF strip removed",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "unreadable top-level key rule disabled",
+     "failed": "a_top_level_key_that_reads_as_images_but_cannot_be_parsed_is_refused",
+     "restored": true
+    },
+    {
+     "change": "TO-PIN refusal disabled / reads_deploy matches every environment",
+     "failed": "a_to_pin_placeholder_is_refused_in_an_overlay_a_deploy_reads_and_only_there (both)",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml signs a tag; empty-digest exit dropped; existing-attestation check dropped",
+     "failed": "the_signing_step_run_against_a_stub_registry... (all three; the text test also failed on the first)",
+     "restored": true
+    },
+    {
+     "change": "ci.yml job given `if: false`; step given `|| true`",
+     "failed": "the_ci_job_that_runs_the_check_is_unconditional... (both); the old text test passed on `if: false`",
+     "restored": true
+    },
+    {
+     "change": "`true ||` in front of the exempt_image_patterns validation; the match-all list shortened",
+     "failed": "terraform test: a_bare_star_is_refused: Missing expected failure",
+     "restored": true
+    },
+    {
+     "change": "apps step: --deploy arguments removed / condition changed to up / always dev",
+     "failed": "apps_overlay_gate (each)",
+     "restored": true
+    }
+   ],
+   "remaining": "The infra.yml patch is protected (a person applies it). End-to-end admission refusal needs a deployment. test, stage and prod each still carry four TO-PIN images, so their apps dispatches are refused until vendor.yml/deploy.yml digests replace them. Hosted ci not run.",
+   "waits_on": "the release step and a deployment",
+   "release_step_acts": [
+    "apply wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch (last line of the workflow sequence)"
+   ],
+   "post_deploy_check": "an `apps` dispatch for an environment whose overlay still holds TO-PIN fails at the new step, naming the images",
+   "decisions_proposed": [
+    "TO-PIN ruling as stated by the orchestrator: a placeholder stays until an attested run's digest replaces it, and is refused in any overlay a deploy reads. Implemented at the apps action, where the overlay is applied; deploy.yml itself never reads the overlay, and refusing there would block the run that produces the digests."
+   ]
+  },
+  {
+   "id": "R12-CICD-9107",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "cicd-9107-protected.patch is rewritten to the 2026-11-29 ruling. Crates: cargo package --workspace --locked --no-verify over the workspace (71 .crate files, byte-identical across two runs), with versions on every workspace path dependency; four dev-dependency edges that formed cycles with normal ones (transport->storage, transport->streaming, sequencing->storage, simulation-engine->evolution) now carry a path and no version so cargo package can order the workspace (it could not before: 'no matching package named qip-sequencing'). Bundle: an OCI image layout, reproducible. Each version is named sha256-<hex of the file>; an existing version is accepted only after its stored file is read back and hashes to that digest. Cost from the cited price: $0.000136986 per GiB-hour (about $0.10 per GiB-month, first 0.5 GiB-month free; cloud.google.com/artifact-registry/pricing, read 2026-12-19) x about 40 MB of crates per commit = about $0.004 a month per deployed commit; the cleanup policies are dry-run, so it only grows.",
+   "code": [
+    "docs/blueprint/lanes/cicd-9107-protected.patch (deploy.yml step + registry_publish_step.rs)",
+    "scripts/oci-layout-bundle.sh",
+    "scripts/publish-to-registry.sh",
+    "backend/crates/tests/qip-acceptance/tests/registry_publish.rs",
+    "backend/Cargo.toml (version on 68 workspace path dependencies) and three crate manifests (dev-dependency edges)"
+   ],
+   "tests": [
+    "registry_publish: 3 passed",
+    "registry_publish_step (patch applied): 1 passed"
+   ],
+   "mutations": [
+    {
+     "change": "publish script: read-back comparison disabled; unconditional upload; version named 'fixed-1'; package from the whole stem; empty crate directory exits 0",
+     "failed": "registry_publish (each fails the matching test)",
+     "restored": true
+    },
+    {
+     "change": "bundle script: layer tar mtime dropped; config blob written under another name; empty-bundle check disabled",
+     "failed": "the_deployment_bundle_is_a_reproducible_oci_image_layout...",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml step: digest refusal deleted; bundle script replaced by a copy; crates publish deleted",
+     "failed": "registry_publish_step (each; the first two mutations I tried survived and the test was strengthened to read the stored tar)",
+     "restored": true
+    }
+   ],
+   "remaining": "The first publish run (deploy.yml on dev) is a deploy act; billing was off when this was written. Not verified: cargo package in the deploy job (the runner installs the pinned toolchain through rustup on first use), the generic repository's accepted version-name characters (sha256-<hex> assumed), gcloud artifacts generic download flags. A retention rule for the dry-run cleanup policies is not ruled.",
+   "waits_on": "the release step and a dev deploy",
+   "release_step_acts": [
+    "apply cicd-9107-protected.patch (last line of the workflow sequence); then deploy.yml on dev and read both repositories back"
+   ],
+   "post_deploy_check": "gcloud artifacts versions list on qip-deployments-dev and qip-rust-dev shows sha256-<hex> versions whose hex equals sha256sum of the published files",
+   "decisions_proposed": [
+    "Dev-dependency cycle fix: four edges in three manifests carry a path and no version. Alternative is to strip dev-dependencies from a scratch copy before packaging; rejected because it publishes crates that differ from the source of record."
+   ]
+  },
+  {
+   "id": "R12-CICD-9115",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "New Proposed ADR 0763 (number claimed alone in commit 2b8c19bc8 after re-reading every remote index) builds on ADR 0452 decision 4 and ADR 0121. promotiontask.yaml gains seven failure()-only steps after the sync: on a failed sync of a written and pushed canary it routes 100% to stable (two percentages, no revision chosen), copies an incident record from incidents/_template.yaml, commits and pushes both with [skip ci], has Argo CD sync the revert, and ends failed. Every refusal the gate already makes (no series, no request, availability, API error, unreadable answer) and a soak that does not finish fail the sync and so trigger it. releasetask.yaml's spent-budget block is unchanged and pinned.",
+   "code": [
+    "docs/adr/0763-a-kargo-promotion-reverts-a-refused-canary-...md and its README row",
+    "infrastructure/gitops/kargo/base/promotiontask.yaml",
+    "infrastructure/gitops/incidents/_template.yaml and README.md",
+    "backend/crates/tests/qip-acceptance/tests/canary_revert.rs (3 tests)",
+    "backend/crates/tests/qip-acceptance/tests/gitops.rs (the reviewed-steps list and commit test extended, incident_fill constrained)"
+   ],
+   "tests": [
+    "canary_revert: 3 passed",
+    "gitops: 65 passed",
+    "cloud_run_canary: 5 passed",
+    "documentation: 29 passed"
+   ],
+   "mutations": [
+    {
+     "change": "failure() dropped from api_revert",
+     "failed": "every_step_after_the_sync_runs_only_on_failure...",
+     "restored": true
+    },
+    {
+     "change": "stable percent 100 -> 90",
+     "failed": "the_revert_routes_everything_to_stable_and_never_chooses_a_revision",
+     "restored": true
+    },
+    {
+     "change": "final fail step deleted",
+     "failed": "every_step_after_the_sync...",
+     "restored": true
+    },
+    {
+     "change": "releasetask failureExpression != 200 -> == 409",
+     "failed": "the_release_standing_check_still_refuses_anything_but_an_explicit_200",
+     "restored": true
+    },
+    {
+     "change": "incident_fill gated on failure() alone",
+     "failed": "every_step_after_the_sync... (the chain assertion)",
+     "restored": true
+    }
+   ],
+   "remaining": "Never evaluated by a Kargo controller: failure(), status(alias) and the copy step are read from docs.kargo.io (expressions, copy, yaml-update pages, read 2026-12-19) and pinned by text. continueOnError was not checked and is not used. The ADR is Proposed for the owner. A real gate refusal on a deployed dev is the test.",
+   "waits_on": "the owner's acceptance of ADR 0763 and a dev control plane",
+   "release_step_acts": [],
+   "post_deploy_check": "a dev promotion whose canary the gate refuses ends failed, with a revert commit on the default branch, traffic 100% on stable, and an incidents/dev-<promotion>.yaml with state open",
+   "decisions_proposed": [
+    "ADR 0763 is Proposed for the owner."
+   ]
   }
  ],
  "gates": [

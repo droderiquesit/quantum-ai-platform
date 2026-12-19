@@ -18,9 +18,12 @@ qip-contracts.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# A dev-dependency on a sibling carries a path and no version, so `cargo package`
+# drops it from the published manifest. It forms a cycle with a normal
+# dependency, and a versioned edge there cannot be ordered (R12-CICD-9107).
 # The capture test seals what the capture path builds into a real lake, which
 # is the property it exists for. Test-only: the shipped crate never links it.
-qip-storage.workspace = true
+qip-storage = { path = "../../libs/qip-storage" }
 
 [lints]
 workspace = true
