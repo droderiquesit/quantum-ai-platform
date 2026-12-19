@@ -15071,12 +15071,17 @@ fn the_ledger_spanner_instance_holds_only_the_positions_database() {
          this check is reading the wrong module"
     );
     let names: Vec<&str> = databases.iter().map(|(name, _)| name.as_str()).collect();
+    // (The name is kept: the register cites it.) Decision 33.169 rules one instance shared by the ledger database and the
+    // event fabric's lease/log database (R12-OBS-9146), each a database of its
+    // own so no table is shared. That names exactly one second database,
+    // `fabric_log`; any other name is still the second domain this refuses.
     assert_eq!(
         names,
-        vec!["positions"],
-        "the ledger's Spanner instance holds a database other than `positions`: {names:?}. \
-         One database per trust domain (R12-LEDGER-10197); a second domain's tables go on \
-         their own instance under their own ADR, never beside the ledger"
+        vec!["positions", "fabric_log"],
+        "the ledger's Spanner instance holds a database other than `positions` and the \
+         fabric's `fabric_log` (decision 33.169): {names:?}. One database per trust domain \
+         (R12-LEDGER-10197); any other domain's tables go on their own instance under their \
+         own ADR, never beside the ledger"
     );
     for forbidden in ["graph", "memory", "service", "world"] {
         assert!(
