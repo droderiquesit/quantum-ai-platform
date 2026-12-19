@@ -1,30 +1,40 @@
 diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 4fa8efcc9..ad60675f7 100644
 --- a/.github/workflows/deploy.yml
 +++ b/.github/workflows/deploy.yml
-@@ -1501,6 +1501,80 @@
+@@ -1501,6 +1501,73 @@ jobs:
              echo "nothing and says so (ADR 0036)."
            } >> "$GITHUB_STEP_SUMMARY"
  
 +      # Publish what this commit built to the two repositories that exist for
-+      # it (R12 CICD-9107, owner decision 36 of 2026-11-14).
++      # it, each version named by the sha256 of its bytes (R12 CICD-9107, owner
++      # ruling of 2026-11-29).
 +      #
 +      # `modules/registry` declares `qip-rust-<env>` and `qip-deployments-<env>`
-+      # with a writer grant for this job's account, and until this step nothing
-+      # wrote to either: two repositories claimed to hold the source a build is
-+      # reproduced from and the bundle a deployment is reproduced from, and
-+      # both were empty. Publishing is the non-destructive branch; removing
-+      # them is a destructive apply and was ruled out.
++      # with a writer grant for this job's account, and nothing wrote to either:
++      # two repositories claimed to hold the source a build is reproduced from
++      # and the bundle a deployment is reproduced from, and both were empty.
 +      #
-+      # By digest: the bundle names every image as `registry/binary@sha256:…`,
-+      # read back from the registry rather than from the build, and each file
-+      # is hashed before upload and the hash written to the summary, so what
-+      # was published is attributable to bytes and not to a tag. Both files
-+      # are deterministic for a commit (sorted lines, no timestamp, `gzip -n`),
-+      # which is what makes the skip below sound: the version is the commit,
-+      # an existing version is this commit's earlier publish, and a re-run or
-+      # a rollback dispatch must not fail on a repository that refuses to
-+      # replace a version.
-+      - name: publish the source and the deployment bundle for this commit
++      # The crates are what `cargo package` makes of the workspace, one
++      # `.crate` per member (the workspace's path dependencies carry a
++      # version, which `cargo package` requires). `--no-verify` because the
++      # build that matters is the one `ci` already ran on this commit, and a
++      # verify build would need every sibling published first. The bundle is an
++      # OCI image layout whose one layer is the list of
++      # `registry/binary@sha256:…` lines, the digests read back from the
++      # registry and never from a tag. Both are reproducible, which is what lets
++      # `publish-to-registry.sh` name a version by the bytes' sha256 and accept
++      # an existing version only when the stored file reads back to that digest.
++      #
++      # Cost, at Artifact Registry's published storage rate of $0.000136986 per
++      # GiB-hour (about $0.10 per GiB-month, the first 0.5 GiB-month free per
++      # billing account; https://cloud.google.com/artifact-registry/pricing,
++      # read 2026-12-19): the 71 crates of a commit are about 40 MB, so each
++      # deployed commit adds about $0.004 a month, and 100 commits a month
++      # about $0.4 a month for the crates after the free half GiB. The
++      # repositories' cleanup policies are in dry-run, so nothing is deleted
++      # and the figure only grows until a retention rule is ruled.
++      - name: publish the crates and the deployment bundle by digest
 +        env:
 +          GCP_PROJECT: ${{ steps.identity.outputs.project }}
 +          GCP_REGION: ${{ steps.identity.outputs.region }}
@@ -34,7 +44,6 @@ diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
 +          set -euo pipefail
 +          out="$(mktemp -d)"
 +          bundle="${out}/deployment-bundle.txt"
-+          source_archive="${out}/qip-backend-source.tar.gz"
 +          {
 +            echo "environment ${TARGET_ENVIRONMENT}"
 +            echo "commit ${DEPLOY_SHA}"
@@ -54,31 +63,202 @@ diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
 +            esac
 +            echo "${name} ${BUILD_REGISTRY}/${binary}@${digest}" >> "$bundle"
 +          done
-+          git archive --format=tar "$DEPLOY_SHA" backend | gzip -n > "$source_archive"
-+
-+          publish() {
-+            repository="$1"; package="$2"; file="$3"
-+            hash="$(sha256sum "$file" | cut -d' ' -f1)"
-+            if gcloud artifacts versions describe "$DEPLOY_SHA" \
-+                 --package="$package" --repository="$repository" \
-+                 --location="$GCP_REGION" --project="$GCP_PROJECT" >/dev/null 2>&1; then
-+              echo "${repository}/${package} already holds ${DEPLOY_SHA}; not republished."
-+            else
-+              gcloud artifacts generic upload \
-+                --project="$GCP_PROJECT" --location="$GCP_REGION" \
-+                --repository="$repository" --package="$package" \
-+                --version="$DEPLOY_SHA" --source="$file"
-+            fi
-+            echo "| ${repository} | ${package} | ${DEPLOY_SHA} | \`sha256:${hash}\` |" >> "$GITHUB_STEP_SUMMARY"
-+          }
++          bash scripts/oci-layout-bundle.sh "$bundle" "${out}/deployment-bundle.oci.tar"
++          (cd backend && cargo package --workspace --locked --no-verify --target-dir "${out}/target")
 +          {
 +            echo
-+            echo "| repository | package | version | file digest |"
++            echo "| repository | package | version | state |"
 +            echo "|---|---|---|---|"
 +          } >> "$GITHUB_STEP_SUMMARY"
-+          publish "qip-rust-${TARGET_ENVIRONMENT}" qip-backend-source "$source_archive"
-+          publish "qip-deployments-${TARGET_ENVIRONMENT}" deployment-bundle "$bundle"
++          bash scripts/publish-to-registry.sh "qip-deployments-${TARGET_ENVIRONMENT}" deployment-bundle "${out}/deployment-bundle.oci.tar"
++          bash scripts/publish-to-registry.sh --crates "qip-rust-${TARGET_ENVIRONMENT}" "${out}/target/package"
 +
        # The execution nodes: a rolling replacement under the group's own
        # policy, for every group the environment has. None today — every
        # environment's `execution_nodes` is empty — and the step says so
+diff --git a/backend/crates/tests/qip-acceptance/tests/registry_publish_step.rs b/backend/crates/tests/qip-acceptance/tests/registry_publish_step.rs
+new file mode 100644
+index 000000000..4b11b12f7
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/registry_publish_step.rs
+@@ -0,0 +1,180 @@
++//! `deploy.yml`'s publish step, run for real against stubs (R12-CICD-9107).
++//!
++//! The step's own script is extracted and executed from the repository root
++//! with a stub `gcloud` (a directory as the registry, and a fixed digest for
++//! every image) and a stub `cargo` that writes one `.crate` where
++//! `cargo package --target-dir` would. What is asserted is what reached the
++//! registry: the deployment bundle and the crates, each under a version named
++//! by its bytes, and nothing at all when an image has no digest.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
++
++use qip_acceptance::repository_root;
++use std::fs;
++use std::path::PathBuf;
++use std::process::Command;
++
++const STEP: &str = "publish the crates and the deployment bundle by digest";
++const DIGEST: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
++
++fn step_script() -> String {
++    let workflow =
++        fs::read_to_string(repository_root().join(".github/workflows/deploy.yml")).unwrap();
++    let lines: Vec<&str> = workflow.lines().collect();
++    let start = lines
++        .iter()
++        .position(|l| l.trim() == format!("- name: {STEP}"))
++        .unwrap_or_else(|| panic!("deploy.yml has no step named `{STEP}`"));
++    let body: Vec<&str> = lines[start + 1..]
++        .iter()
++        .take_while(|l| {
++            !l.trim_start().starts_with("- name:")
++                && !l.trim_start().starts_with("# The execution nodes")
++        })
++        .copied()
++        .collect();
++    let run = body
++        .iter()
++        .position(|l| l.trim() == "run: |")
++        .expect("a run body");
++    let first = body[run + 1];
++    let indent = first.len() - first.trim_start().len();
++    body[run + 1..]
++        .iter()
++        .map(|l| l.get(indent..).unwrap_or(""))
++        .collect::<Vec<_>>()
++        .join("\n")
++}
++
++/// Run the step; return the exit code and the registry store's file list.
++fn run(tag: &str, digest: &str) -> (Option<i32>, Vec<String>) {
++    let dir = std::env::temp_dir().join(format!("qip-publish-step-{}-{tag}", std::process::id()));
++    let _ = fs::remove_dir_all(&dir);
++    fs::create_dir_all(dir.join("store")).unwrap();
++    let gcloud = r#"#!/bin/bash
++case "$*" in
++  *"docker images describe"*) echo "$STUB_DIGEST"; exit 0 ;;
++esac
++arg() { for a in "$@"; do case "$a" in --$K=*) echo "${a#--$K=}";; esac; done; }
++K=repository; repo=$(arg "$@"); K=package; pkg=$(arg "$@"); K=version; ver=$(arg "$@")
++K=source; src=$(arg "$@"); K=name; name=$(arg "$@"); K=destination; dest=$(arg "$@")
++d="$STUB_DIR/store/$repo/$pkg/$ver"
++case "$*" in
++  *"versions describe"*) [ -d "$d" ] ;;
++  *"generic upload"*) mkdir -p "$d" && cp "$src" "$d/$(basename "$src")" ;;
++  *"generic download"*) cp "$d/$name" "$dest/$name" ;;
++esac
++"#;
++    let cargo = r#"#!/bin/bash
++while [ $# -gt 0 ]; do [ "$1" = --target-dir ] && t="$2"; shift; done
++mkdir -p "$t/package" && printf 'one crate' > "$t/package/qip-core-0.1.0.crate"
++"#;
++    for (name, body) in [("gcloud", gcloud), ("cargo", cargo)] {
++        let path = dir.join(name);
++        fs::write(&path, body).unwrap();
++        Command::new("chmod").arg("+x").arg(&path).status().unwrap();
++    }
++    let script = dir.join("step.sh");
++    fs::write(&script, step_script()).unwrap();
++    let status = Command::new("bash")
++        .arg(&script)
++        .current_dir(repository_root())
++        .env(
++            "PATH",
++            format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
++        )
++        .env("STUB_DIR", &dir)
++        .env("STUB_DIGEST", digest)
++        .env("GCP_PROJECT", "p")
++        .env("GCP_REGION", "us-east4")
++        .env("BUILD_REGISTRY", "us-east4-docker.pkg.dev/p/r")
++        .env("PAIRS", "api=qip-api brain=qip-fastbrain")
++        .env("TARGET_ENVIRONMENT", "dev")
++        .env("DEPLOY_SHA", "abc123")
++        .env("GITHUB_STEP_SUMMARY", dir.join("summary.md"))
++        .output()
++        .unwrap();
++    let mut files = Vec::new();
++    let mut stack: Vec<PathBuf> = vec![dir.join("store")];
++    while let Some(p) = stack.pop() {
++        for entry in fs::read_dir(&p).unwrap() {
++            let path = entry.unwrap().path();
++            if path.is_dir() {
++                stack.push(path);
++            } else {
++                files.push(
++                    path.strip_prefix(dir.join("store"))
++                        .unwrap()
++                        .display()
++                        .to_string(),
++                );
++            }
++        }
++    }
++    files.sort();
++    (status.status.code(), files)
++}
++
++/// The failure this prevents: the old step named versions by commit and
++/// skipped an existing one without looking at it, and a bundle could be built
++/// from whatever a tag resolved to. Run with a good digest, the step puts the
++/// bundle (an OCI layout tar) and the crate in their repositories under
++/// `sha256-` versions; run with no digest, it puts nothing anywhere.
++///
++/// Mutation: change the step's `--crates` call to a commit-named version path
++/// (the crate assertion fails), delete the `case "$digest"` refusal (the
++/// no-digest assertion fails), or delete the `oci-layout-bundle.sh` call (the
++/// bundle assertion fails).
++#[test]
++fn the_deploy_step_publishes_the_bundle_and_the_crates_by_digest_and_nothing_without_one() {
++    let (code, files) = run("good", DIGEST);
++    assert_eq!(code, Some(0), "the step failed: {files:?}");
++    let bundle: Vec<&String> = files
++        .iter()
++        .filter(|f| {
++            f.starts_with("qip-deployments-dev/deployment-bundle/sha256-")
++                && f.ends_with("/deployment-bundle.oci.tar")
++        })
++        .collect();
++    assert_eq!(
++        bundle.len(),
++        1,
++        "no bundle under a digest-named version: {files:?}"
++    );
++    // The stored bundle is an OCI image layout, not the bundle text renamed.
++    let listing = Command::new("tar")
++        .arg("-tf")
++        .arg(std::env::temp_dir().join(format!(
++            "qip-publish-step-{}-good/store/{}",
++            std::process::id(),
++            bundle[0]
++        )))
++        .output()
++        .unwrap();
++    let listing = String::from_utf8_lossy(&listing.stdout);
++    assert!(
++        listing.contains("oci-layout") && listing.contains("index.json"),
++        "the published bundle is not an OCI image layout: {listing}"
++    );
++    let crate_files: Vec<&String> = files
++        .iter()
++        .filter(|f| {
++            f.starts_with("qip-rust-dev/qip-core/sha256-") && f.ends_with("/qip-core-0.1.0.crate")
++        })
++        .collect();
++    assert_eq!(
++        crate_files.len(),
++        1,
++        "no crate under a digest-named version: {files:?}"
++    );
++    assert!(
++        files.iter().all(|f| !f.contains("abc123")),
++        "something was published under the commit's name: {files:?}"
++    );
++
++    let (code, files) = run("nodigest", "");
++    assert_ne!(code, Some(0), "the step succeeded with no digest");
++    assert!(
++        files.is_empty(),
++        "something was published with no digest: {files:?}"
++    );
++}

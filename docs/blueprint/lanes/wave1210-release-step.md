@@ -725,6 +725,7 @@ docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
+docs/blueprint/lanes/cicd-9107-protected.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -745,8 +746,9 @@ patches takes it for one:
   `.github/reproducibility/` files are already in the tree, and its
   `deploy.yml` hunk fails at :935. It needs its lane to say whether it has
   landed. Until then it is not on the list.
-- `cicd-9107-protected` applies, is named by no decision, and changes
-  no pinned job.
+- `cicd-9107-protected` was here until it was rewritten to the 2026-11-29
+  ruling (decision 18's R12-CICD-9107 entry); it is now the last line of the
+  list above, and changes no pinned job.
 
 Two findings from applying the list that are not about pins. Both are
 reported to the orchestrator:
@@ -1941,6 +1943,20 @@ fails if one is missing here.
     `apps_overlay_gate`. The placeholder stays until a digest from an attested
     `vendor.yml` or `deploy.yml` run replaces it; test, stage and prod each
     still carry four, so their `apps` dispatches are refused until then.
+15. `docs/blueprint/lanes/cicd-9107-protected.patch` (R12-CICD-9107, ruling of
+    2026-11-29; the last line of the workflow sequence): one `deploy.yml` step
+    after the notification step that runs `scripts/oci-layout-bundle.sh`,
+    `cargo package --workspace --locked --no-verify` and
+    `scripts/publish-to-registry.sh`, so `qip-deployments-<env>` and
+    `qip-rust-<env>` each hold versions named `sha256-<hex of the file>`. The
+    workspace manifest's path dependencies already carry `version`, and four
+    dev-dependency edges that formed cycles with normal ones carry a path and
+    no version, all in the tree. The first publish run is a deploy act:
+    `deploy.yml` on dev, then read each repository back with
+    `gcloud artifacts versions list --repository=<repo> --location=<region>`
+    and compare the version names with `sha256sum` of the files in the run's
+    artifacts. Storage is about 40 MB a commit, about $0.004 a month for the
+    crates; the cost and its source are in the step's comment.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

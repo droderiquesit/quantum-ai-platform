@@ -115,74 +115,74 @@ authors = ["Quantum AI Platform Engineering"]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
-qip-core = { path = "crates/libs/qip-core" }
-qip-evidence = { path = "crates/libs/qip-evidence" }
-qip-numerics = { path = "crates/libs/qip-numerics" }
-qip-events = { path = "crates/libs/qip-events" }
-qip-financial = { path = "crates/libs/qip-financial" }
-qip-observability = { path = "crates/libs/qip-observability" }
-qip-storage = { path = "crates/libs/qip-storage" }
-qip-market = { path = "crates/libs/qip-market" }
-qip-portfolio = { path = "crates/libs/qip-portfolio" }
-qip-risk = { path = "crates/libs/qip-risk" }
-qip-ai = { path = "crates/libs/qip-ai" }
-qip-agents = { path = "crates/libs/qip-agents" }
-qip-quantum = { path = "crates/libs/qip-quantum" }
-qip-contracts = { path = "crates/libs/qip-contracts" }
-qip-compliance = { path = "crates/libs/qip-compliance" }
-qip-transport = { path = "crates/libs/qip-transport" }
-qip-tls = { path = "crates/libs/qip-tls" }
-qip-confidential = { path = "crates/libs/qip-confidential" }
-qip-peer = { path = "crates/libs/qip-peer" }
+qip-core = { path = "crates/libs/qip-core", version = "0.1.0" }
+qip-evidence = { path = "crates/libs/qip-evidence", version = "0.1.0" }
+qip-numerics = { path = "crates/libs/qip-numerics", version = "0.1.0" }
+qip-events = { path = "crates/libs/qip-events", version = "0.1.0" }
+qip-financial = { path = "crates/libs/qip-financial", version = "0.1.0" }
+qip-observability = { path = "crates/libs/qip-observability", version = "0.1.0" }
+qip-storage = { path = "crates/libs/qip-storage", version = "0.1.0" }
+qip-market = { path = "crates/libs/qip-market", version = "0.1.0" }
+qip-portfolio = { path = "crates/libs/qip-portfolio", version = "0.1.0" }
+qip-risk = { path = "crates/libs/qip-risk", version = "0.1.0" }
+qip-ai = { path = "crates/libs/qip-ai", version = "0.1.0" }
+qip-agents = { path = "crates/libs/qip-agents", version = "0.1.0" }
+qip-quantum = { path = "crates/libs/qip-quantum", version = "0.1.0" }
+qip-contracts = { path = "crates/libs/qip-contracts", version = "0.1.0" }
+qip-compliance = { path = "crates/libs/qip-compliance", version = "0.1.0" }
+qip-transport = { path = "crates/libs/qip-transport", version = "0.1.0" }
+qip-tls = { path = "crates/libs/qip-tls", version = "0.1.0" }
+qip-confidential = { path = "crates/libs/qip-confidential", version = "0.1.0" }
+qip-peer = { path = "crates/libs/qip-peer", version = "0.1.0" }
 
-qip-protocols = { path = "crates/edge/qip-protocols" }
-qip-sequencing = { path = "crates/edge/qip-sequencing" }
-qip-orderbook = { path = "crates/edge/qip-orderbook" }
-qip-feature-dag = { path = "crates/edge/qip-feature-dag" }
-qip-strategy = { path = "crates/edge/qip-strategy" }
-qip-arbitrage = { path = "crates/edge/qip-arbitrage" }
-qip-routing = { path = "crates/edge/qip-routing" }
-qip-edge = { path = "crates/edge/qip-edge" }
-qip-peer-link = { path = "crates/edge/qip-peer-link" }
+qip-protocols = { path = "crates/edge/qip-protocols", version = "0.1.0" }
+qip-sequencing = { path = "crates/edge/qip-sequencing", version = "0.1.0" }
+qip-orderbook = { path = "crates/edge/qip-orderbook", version = "0.1.0" }
+qip-feature-dag = { path = "crates/edge/qip-feature-dag", version = "0.1.0" }
+qip-strategy = { path = "crates/edge/qip-strategy", version = "0.1.0" }
+qip-arbitrage = { path = "crates/edge/qip-arbitrage", version = "0.1.0" }
+qip-routing = { path = "crates/edge/qip-routing", version = "0.1.0" }
+qip-edge = { path = "crates/edge/qip-edge", version = "0.1.0" }
+qip-peer-link = { path = "crates/edge/qip-peer-link", version = "0.1.0" }
 
-qip-data-finder = { path = "crates/services/qip-data-finder" }
-qip-market-ingestion = { path = "crates/services/qip-market-ingestion" }
-qip-entity-resolution = { path = "crates/services/qip-entity-resolution" }
-qip-world-model = { path = "crates/services/qip-world-model" }
-qip-opportunity-engine = { path = "crates/services/qip-opportunity-engine" }
-qip-reasoning-engine = { path = "crates/services/qip-reasoning-engine" }
-qip-language-providers = { path = "crates/services/qip-language-providers" }
-qip-simulation-engine = { path = "crates/services/qip-simulation-engine" }
-qip-optimization-engine = { path = "crates/services/qip-optimization-engine" }
-qip-portfolio-engine = { path = "crates/services/qip-portfolio-engine" }
-qip-risk-engine = { path = "crates/services/qip-risk-engine" }
-qip-execution-engine = { path = "crates/services/qip-execution-engine" }
-qip-learning-engine = { path = "crates/services/qip-learning-engine" }
-qip-mesh = { path = "crates/services/qip-mesh" }
-qip-telemetry-drain = { path = "crates/services/qip-telemetry-drain" }
-qip-chain = { path = "crates/services/qip-chain" }
-qip-prediction = { path = "crates/services/qip-prediction" }
-qip-lifecycle = { path = "crates/services/qip-lifecycle" }
-qip-capital = { path = "crates/services/qip-capital" }
-qip-survival = { path = "crates/services/qip-survival" }
-qip-treasury = { path = "crates/services/qip-treasury" }
-qip-cost-router = { path = "crates/services/qip-cost-router" }
-qip-twin = { path = "crates/services/qip-twin" }
-qip-agency = { path = "crates/services/qip-agency" }
-qip-expansion = { path = "crates/services/qip-expansion" }
-qip-capital-fabric = { path = "crates/services/qip-capital-fabric" }
-qip-streaming = { path = "crates/services/qip-streaming" }
-qip-training = { path = "crates/services/qip-training" }
-qip-brokers = { path = "crates/services/qip-brokers" }
-qip-evolution = { path = "crates/services/qip-evolution" }
+qip-data-finder = { path = "crates/services/qip-data-finder", version = "0.1.0" }
+qip-market-ingestion = { path = "crates/services/qip-market-ingestion", version = "0.1.0" }
+qip-entity-resolution = { path = "crates/services/qip-entity-resolution", version = "0.1.0" }
+qip-world-model = { path = "crates/services/qip-world-model", version = "0.1.0" }
+qip-opportunity-engine = { path = "crates/services/qip-opportunity-engine", version = "0.1.0" }
+qip-reasoning-engine = { path = "crates/services/qip-reasoning-engine", version = "0.1.0" }
+qip-language-providers = { path = "crates/services/qip-language-providers", version = "0.1.0" }
+qip-simulation-engine = { path = "crates/services/qip-simulation-engine", version = "0.1.0" }
+qip-optimization-engine = { path = "crates/services/qip-optimization-engine", version = "0.1.0" }
+qip-portfolio-engine = { path = "crates/services/qip-portfolio-engine", version = "0.1.0" }
+qip-risk-engine = { path = "crates/services/qip-risk-engine", version = "0.1.0" }
+qip-execution-engine = { path = "crates/services/qip-execution-engine", version = "0.1.0" }
+qip-learning-engine = { path = "crates/services/qip-learning-engine", version = "0.1.0" }
+qip-mesh = { path = "crates/services/qip-mesh", version = "0.1.0" }
+qip-telemetry-drain = { path = "crates/services/qip-telemetry-drain", version = "0.1.0" }
+qip-chain = { path = "crates/services/qip-chain", version = "0.1.0" }
+qip-prediction = { path = "crates/services/qip-prediction", version = "0.1.0" }
+qip-lifecycle = { path = "crates/services/qip-lifecycle", version = "0.1.0" }
+qip-capital = { path = "crates/services/qip-capital", version = "0.1.0" }
+qip-survival = { path = "crates/services/qip-survival", version = "0.1.0" }
+qip-treasury = { path = "crates/services/qip-treasury", version = "0.1.0" }
+qip-cost-router = { path = "crates/services/qip-cost-router", version = "0.1.0" }
+qip-twin = { path = "crates/services/qip-twin", version = "0.1.0" }
+qip-agency = { path = "crates/services/qip-agency", version = "0.1.0" }
+qip-expansion = { path = "crates/services/qip-expansion", version = "0.1.0" }
+qip-capital-fabric = { path = "crates/services/qip-capital-fabric", version = "0.1.0" }
+qip-streaming = { path = "crates/services/qip-streaming", version = "0.1.0" }
+qip-training = { path = "crates/services/qip-training", version = "0.1.0" }
+qip-brokers = { path = "crates/services/qip-brokers", version = "0.1.0" }
+qip-evolution = { path = "crates/services/qip-evolution", version = "0.1.0" }
 
-qip-investment-agents = { path = "crates/agents/qip-investment-agents" }
-qip-quant = { path = "crates/quant/qip-quant" }
-qip-kernel = { path = "crates/runtime/qip-kernel" }
-qip-desk-ship = { path = "crates/runtime/qip-desk-ship" }
-qip-web = { path = "crates/apps/qip-web" }
-qip-api = { path = "crates/apps/qip-api" }
-qip-cli = { path = "crates/apps/qip-cli" }
+qip-investment-agents = { path = "crates/agents/qip-investment-agents", version = "0.1.0" }
+qip-quant = { path = "crates/quant/qip-quant", version = "0.1.0" }
+qip-kernel = { path = "crates/runtime/qip-kernel", version = "0.1.0" }
+qip-desk-ship = { path = "crates/runtime/qip-desk-ship", version = "0.1.0" }
+qip-web = { path = "crates/apps/qip-web", version = "0.1.0" }
+qip-api = { path = "crates/apps/qip-api", version = "0.1.0" }
+qip-cli = { path = "crates/apps/qip-cli", version = "0.1.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1278,6 +1278,48 @@
    "decisions_proposed": [
     "TO-PIN ruling as stated by the orchestrator: a placeholder stays until an attested run's digest replaces it, and is refused in any overlay a deploy reads. Implemented at the apps action, where the overlay is applied; deploy.yml itself never reads the overlay, and refusing there would block the run that produces the digests."
    ]
+  },
+  {
+   "id": "R12-CICD-9107",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "cicd-9107-protected.patch is rewritten to the 2026-11-29 ruling. Crates: cargo package --workspace --locked --no-verify over the workspace (71 .crate files, byte-identical across two runs), with versions on every workspace path dependency; four dev-dependency edges that formed cycles with normal ones (transport->storage, transport->streaming, sequencing->storage, simulation-engine->evolution) now carry a path and no version so cargo package can order the workspace (it could not before: 'no matching package named qip-sequencing'). Bundle: an OCI image layout, reproducible. Each version is named sha256-<hex of the file>; an existing version is accepted only after its stored file is read back and hashes to that digest. Cost from the cited price: $0.000136986 per GiB-hour (about $0.10 per GiB-month, first 0.5 GiB-month free; cloud.google.com/artifact-registry/pricing, read 2026-12-19) x about 40 MB of crates per commit = about $0.004 a month per deployed commit; the cleanup policies are dry-run, so it only grows.",
+   "code": [
+    "docs/blueprint/lanes/cicd-9107-protected.patch (deploy.yml step + registry_publish_step.rs)",
+    "scripts/oci-layout-bundle.sh",
+    "scripts/publish-to-registry.sh",
+    "backend/crates/tests/qip-acceptance/tests/registry_publish.rs",
+    "backend/Cargo.toml (version on 68 workspace path dependencies) and three crate manifests (dev-dependency edges)"
+   ],
+   "tests": [
+    "registry_publish: 3 passed",
+    "registry_publish_step (patch applied): 1 passed"
+   ],
+   "mutations": [
+    {
+     "change": "publish script: read-back comparison disabled; unconditional upload; version named 'fixed-1'; package from the whole stem; empty crate directory exits 0",
+     "failed": "registry_publish (each fails the matching test)",
+     "restored": true
+    },
+    {
+     "change": "bundle script: layer tar mtime dropped; config blob written under another name; empty-bundle check disabled",
+     "failed": "the_deployment_bundle_is_a_reproducible_oci_image_layout...",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml step: digest refusal deleted; bundle script replaced by a copy; crates publish deleted",
+     "failed": "registry_publish_step (each; the first two mutations I tried survived and the test was strengthened to read the stored tar)",
+     "restored": true
+    }
+   ],
+   "remaining": "The first publish run (deploy.yml on dev) is a deploy act; billing was off when this was written. Not verified: cargo package in the deploy job (the runner installs the pinned toolchain through rustup on first use), the generic repository's accepted version-name characters (sha256-<hex> assumed), gcloud artifacts generic download flags. A retention rule for the dry-run cleanup policies is not ruled.",
+   "waits_on": "the release step and a dev deploy",
+   "release_step_acts": [
+    "apply cicd-9107-protected.patch (last line of the workflow sequence); then deploy.yml on dev and read both repositories back"
+   ],
+   "post_deploy_check": "gcloud artifacts versions list on qip-deployments-dev and qip-rust-dev shows sha256-<hex> versions whose hex equals sha256sum of the published files",
+   "decisions_proposed": [
+    "Dev-dependency cycle fix: four edges in three manifests carry a path and no version. Alternative is to strip dev-dependencies from a scratch copy before packaging; rejected because it publishes crates that differ from the source of record."
+   ]
   }
  ],
  "gates": [
