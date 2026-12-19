@@ -1,8 +1,8 @@
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
-index cc37c6c9..d8c07613 100644
+index 49fd3216..3a15ff05 100644
 --- a/infrastructure/terraform/fabric.tf
 +++ b/infrastructure/terraform/fabric.tf
-@@ -116,6 +116,23 @@ resource "google_dns_managed_zone" "fabric" {
+@@ -152,6 +152,23 @@ resource "google_dns_managed_zone" "fabric" {
    depends_on = [module.services]
  }
  
@@ -26,7 +26,7 @@ index cc37c6c9..d8c07613 100644
  module "event_fabric_broker" {
    source = "./modules/event-fabric-broker"
    count  = var.event_fabric_broker == null ? 0 : 1
-@@ -154,7 +171,7 @@ module "event_fabric_broker" {
+@@ -190,7 +207,7 @@ module "event_fabric_broker" {
  
    # The committed stream catalogue (ADR 0100 §5, §7) — the single source of
    # seal age and peak byte rate — rather than a second copy in the tfvars.
@@ -34,7 +34,7 @@ index cc37c6c9..d8c07613 100644
 +  qip_events_config  = local.qip_events_config
    qip_fabricd_config = jsonencode({ environment = var.environment, region = var.region })
  
-   # ADR 0110/0111/0112: what qip-fabricd refuses to start without outside
+   # R12-OBS-9146, R12-FABRIC-7136 (c): the broker's one outbound path, to
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
 index 5e7389b7..6976db1f 100644
 --- a/infrastructure/terraform/variables.tf

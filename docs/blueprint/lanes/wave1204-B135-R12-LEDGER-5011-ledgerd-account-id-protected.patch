@@ -1,0 +1,22 @@
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b7..a5b91b1c 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1853,15 +1853,14 @@ variable "ledgerd" {
+     Null in every environment: no boot image carrying the ledger has been
+     baked. When set, `modules/ledgerd` creates its identity, its archive
+     disk, a stable internal address and one machine in the `ledger` trust
+-    zone. `account_id` is an internal book name, never a venue or bank
+-    account number; the module refuses anything else.
++    zone. The ledger is told no book name: nothing reads one (decision
++    33.448), so this object has no `account_id`.
+   EOT
+ 
+   type = object({
+     zone                  = string
+     boot_image            = string
+     internal_address      = string
+-    account_id            = string
+     machine_type          = optional(string, "e2-standard-2")
+     archive_disk_size_gb  = optional(number, 50)
+     fabric_consumer_group = optional(string, "qip-ledgerd")
