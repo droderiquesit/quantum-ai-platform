@@ -1135,10 +1135,23 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "Decision 33 (33.40), 2026-12-10: ADR stating the pool ceiling (protected patch), flip cloud_build_private_pool_enabled after dev serves, deploy.yml run building in the pool.",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
-   "work": "ADR stating the pool ceiling (protected patch), flip cloud_build_private_pool_enabled after dev serves, deploy.yml run building in the pool."
+   "work": "ADR stating the pool ceiling (protected patch), flip cloud_build_private_pool_enabled after dev serves, deploy.yml run building in the pool.",
+   "reader_2026_12_19_r99": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "deda54515",
+    "build_work": [
+     "Create the two Artifact Registry remote repositories in a Terraform module (qip-<env>-docker-hub, qip-<env>-crates-io) and either verify crates.io is a supported remote type or name the substitute in the ADR draft. Add a module tftest for each.",
+     "Make the build read from the remotes. Change infrastructure/cloudbuild/build-image.yaml and infrastructure/docker/Dockerfile to pull the base image and crates through them, and add a qip-acceptance test that fails when the Dockerfile or the recipe names docker.io or index.crates.io directly.",
+     "Make the runner path refuse once the pool is required, e.g. a deploy.yml 'refuse a runner build' step. Pin it in infrastructure.rs, with a mutation test that re-adds `where=runner` and fails.",
+     "Decide where the row's 'tests' run (ci.yml) and either move them to the pool or state in the row that only builds go there.",
+     "Have the owner state the monthly ceiling in the ADR draft (replacing OWNER-FILLS-monthly-ceiling) so only 'number and accept' remains."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CICD-10046",
@@ -1374,7 +1387,19 @@
    "verified": "REFUTED",
    "verify_reason": "The code and test are real. ci.yml:276-299 defines the 'simulation gate' job. deploy.yml has the step 'the simulation and performance gates passed in that ci run'. deploy_provenance.rs:470 drives that step through a stub gh and asserts its premise (success,success gives 0). Mutations are recorded in assessment/R12-M7.json. The requirement's inspection check is met by code.\n\nThe claim fails on decision 29 clause 1. The clause the classifier leaves to the deployment does not need a running deployment. It needs a hosted ci run on main whose 'simulation gate' succeeded, and a deploy.yml run that read it.\n- ci.yml runs both gate jobs on every pull_request and on every push to main.\n- deploy.yml's workflow_run path fires on its own after every green push ci run on main. The gate step only calls the GitHub API, and it runs before any GCP step. Runs 287 and 288 passed the gate and failed only at the registry push (dev-redeploy-readiness.md:21).\n- The gates have been on main since PR #248 (c2ceda0, 2026-11-11), and about 58 merges to main have followed.\n\nSo the evidence either exists now and only needs recording from gh api, or it is blocked because ci on main is red. Nothing about it waits on billing, Terraform or a running service.\n\nWhat blocks a green push run is the main-only `sast` job. ci run 1263 refused 14 rust/cleartext-logging findings. Their source is still in the tree (qip-edge-node/src/mesh.rs connect_trusted_with, tests/reasoning_outage_loop.rs). The only known fix is docs/blueprint/lanes/l8-sast-barrier.patch:\n- it is not applied (log-injection-barriers.yml has no connect_trusted_with row);\n- it is a protected .github/** patch that narrows a scanner;\n- it is not one of the patches the brief names in step 4.\n\nThe 10-31 ruling also makes the owner's approving review of the rolling PR head the sign-off. That is an owner action the brief does not contain.\n\nThe deploy_step cites readiness item 6, which does not exist: the readiness list has 5 items.\n\nSmaller point: deploy.yml's own `simulation-gate` job (images needs it) has no command pinned. prod_guard.rs pins only paper-gate's command, although its own comment says a paper-gate cut down to `run: true` passed every test.",
    "class_before_decision_33": "OWNER",
-   "waits_on": "build lane, then reader lane"
+   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
+   "reader_2026_12_19_r99": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "deda54515",
+    "build_work": [
+     "Extend the patch to lower scripts/sast-baseline.json (protected) for every mesh entry it expects to clear: qip-edge/src/mesh.rs, qip-api/tests/mesh.rs and qip-mesh/src/spine.rs. Then a green sast gate proves the finding is gone, since the ratchet would fail on a remaining finding.",
+     "Reconcile with decision 33.50 and the model-pack README: either obtain the owner's ruling that a source rename is the 'fix at source', or break the MeshLink to log-sink flow itself. Record it in the patch notes.",
+     "Map the row's own acceptance. Add or point to a test, e.g. in infrastructure.rs, that deploy.yml's gate job needs the simulation job (deploy.yml:438, :519) and fails when the dependency is removed. State that test as the row's check.",
+     "Widen sast_mesh_source so no identifier anywhere under backend/crates production text matches matches_trusted_rule, handling `as` aliases. Add a mutation that renames one constructor in a fourth file and fails."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CICD-7119",
@@ -2023,9 +2048,20 @@
    "reason": "Decision 33 (33.46, 33.69), 2026-12-10: Negative-control build dispatch and its acceptance test (protected patch); releaseStandingURL and credential set at release so the paper gate can pass.",
    "work": "Negative-control build dispatch and its acceptance test (protected patch); releaseStandingURL and credential set at release so the paper gate can pass.",
    "size": "S",
-   "waits_on": "build lane, then reader lane",
+   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-05, wave 1204 lane A13 (b59c110), after a build pass and two readers",
-   "class_before_decision_33": "OWNER"
+   "class_before_decision_33": "OWNER",
+   "reader_2026_12_19_r99": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "deda54515",
+    "build_work": [
+     "Add a committed verifier, e.g. scripts/post-deploy/promoted-digest-equals-built.sh. It reads each stage's freight image digest (Kargo Stage status or the Argo CD app) and the digest deploy.yml built (the signed attestation or the images job output), and exits 1 on any mismatch. Give it a spec with a differing-digest case that must exit 1.",
+     "Add a qip-acceptance test, e.g. negative_control::the_second_build_step_takes_first_from_the_built_tag_and_second_from_the_rebuild_tag. It pins both `docker image inspect` lines in the 'a second build of the commit is the same image' step to the two distinct tags (prefix/BINARY:SHA and qip-reproducibility/BINARY:SHA). Mutation: set second=$first and confirm it fails.",
+     "Add a negative_control assertion that the workflow's refusal step output (status 1, both ids named) is the thing the job's pass condition reads, so that the 'refusal fired' record decision 33.69 asks for is pinned."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CICD-9113",
@@ -4780,7 +4816,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "Per-stream partition rendering (33.429) is built where it belongs: qip-streaming's Service::apply_catalogue declares each stream with its catalogue `partitions` and uses the process count only as the default for a stream that states none. That is a service crate, so no qip-fabricd patch is needed; origin/wave1204-B130 touches nothing under qip-fabricd (git diff --name-only from the merge-base: 0 files). Tests: qip-streaming event_fabric_partitions (stated count wins, unstated takes the default, two defaults) with 2 mutations.",
-   "waits_on": "build lane (the reader_2026_12_19_r98 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r99 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "Terraform validate/test not run (see gates).",
@@ -4792,6 +4828,17 @@
     "build_work": [
      "Re-run terraform fmt -check, validate and test on current HEAD without the stale 5018 patch and record the result lines in the lane file",
      "Nothing in code appears missing; if the run on HEAD is not 176/0 and 45/0, fix the failing test"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_19_r99": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "deda54515",
+    "build_work": [
+     "Add a headroom check for 33.137 (a single broker at or below 50% of the region's sustained peak). Put it in infrastructure/terraform/modules/event-fabric-broker (a variable plus a precondition) or in a qip-acceptance test that reads the catalogue's peak_bytes_per_second values against the broker count and machine shape. Then add a Terraform run (or an acceptance test) that rejects an under-provisioned plan and admits a good one. Mutation-verify it both ways: change 50 to 100, and drop the broker count from 3 to 1.",
+     "Rewrite qip-acceptance fabric_partitions.rs::the_p1_stream_declares_the_one_partition_count so it pins only the P1 stream's count to broker and ledger, and drops the 'every stream equal' loop and its stale 'nothing renders' comment. Add a case in which one non-P1 stream declares a different count. Assert that Service::apply_catalogue opens it with that count (extend qip-streaming/tests/event_fabric_partitions.rs to the committed catalogue), and that the ledger value is still the P1 count. Mutate by making apply_catalogue ignore declaration.partitions and by changing the P1 local.",
+     "Update the traceability-matrix row evidence and lane record R12-FABRIC-9182 with the per-stream count path, the headroom check and its mutations."
     ],
     "release_step_acts": []
    }

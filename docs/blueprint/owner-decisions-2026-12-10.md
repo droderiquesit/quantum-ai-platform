@@ -3785,3 +3785,46 @@ reviewer refused.
   The interval and the horizon are named constants whose comments say why.
   The wiring goes in the existing apps patch. Both of B83's apps patches are
   release acts. Lane B83.
+
+- **33.459** Renaming an identifier is not a fix at source for R12-CICD-7116. (2026-12-19)
+
+  Lane B131b's patch for R12-CICD-7116 renames three mesh constructors so the
+  SAST rule's name pattern no longer matches them. Reader r99 refuted the claim
+  on three grounds. Decision 33.50 asks for the flow of `MeshLink` into the log
+  sink to be removed and proven by the SAST gate. `.github/codeql/qip-models/README.md`
+  says a rename to dodge a scanner is refused here. And
+  `scripts/sast-baseline.json` still allows the mesh findings, so a green
+  `sast / Analyze (rust)` run proves nothing about this change.
+
+  Ruling: a rename is not the fix. The patch breaks the flow itself, so that
+  nothing derived from `MeshLink`'s secret material reaches a log or format
+  sink. It lowers the baseline entries it expects to clear
+  (`qip-edge/src/mesh.rs`, `qip-api/tests/mesh.rs`, `qip-mesh/src/spine.rs`) in
+  the same protected patch, so the ratchet fails if a finding remains. The row's
+  own acceptance — deploy's gate job needs the simulation job, and removing the
+  dependency fails a test — is mapped to a named test. The hosted SAST run on
+  main stays the post-deploy check, and it now means something because the
+  baseline moved. Lane B131b.
+
+- **33.460** R12-CICD-10045's scope and ceiling. (2026-12-19)
+
+  Reader r99 found R12-CICD-10045's private build pool incomplete. Two of its
+  findings need a ruling rather than code. The pool ADR draft leaves its
+  monthly ceiling as `OWNER-FILLS`. The row says "builds and tests", while only
+  image builds move to the pool.
+
+  Ruling on the ceiling: the draft cites decision 33.147. The pool's ceiling is
+  priced in the deploy brief from a cited price before the pool is enabled. The
+  pool stays off by default, so accepting the ADR spends nothing.
+
+  Ruling on scope: the row covers every build or test step that produces an
+  artifact that ships, or that holds the deploy identity. Those run in the
+  pool, and a runner build of them is refused. Pull-request CI tests on hosted
+  runners ship nothing and hold no deploy identity, so they stay outside the
+  row. This is the delegated reading of "builds and tests", recorded so a
+  reader grades against it. The reader's other build work stands:
+  - the two remote repositories, created by Terraform;
+  - the build reading through those remotes, with a test that refuses a direct
+    `docker.io` or `index.crates.io` pull;
+  - a refusal of the runner path once the pool is required.
+  Lane B131b.

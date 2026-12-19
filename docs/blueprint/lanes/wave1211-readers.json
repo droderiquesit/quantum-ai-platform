@@ -11077,6 +11077,96 @@
      ]
     }
    ]
+  },
+  "callers:B131-r99": {
+   "tree": "deda54515",
+   "note": "Lane B131's round 5 (B131b) DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists and `git apply --check` passes on rt97 (docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch); caller is the deploy.yml second-build step (.github/workflows/deploy.yml:1005 pre-patch).",
+      "docs/blueprint/requirements.md:1551 acceptance has two halves: 'digest promoted to each stage equals the digest built once' AND 'a second build fails the check'. The patch covers only the second half, and only on synthetic ids (negative-control.yml feeds two fabricated 'sha256:aaaa..'/'bbbb..' ids to the script).",
+      "No committed checker compares any stage's Kargo freight digest to the digest deploy.yml built: scripts/post-deploy/ holds no such script (release-standing.sh only probes /api/v1/release routes). wave1204-B131.json:151 and :677 hand the first half to 'R12-CICD-10118 release acts' (a Secret and 'one real promotion'), which names no runnable post-deploy check.",
+      "Mutation gap: the deploy-side test asserts only that the exact `if ! .github/reproducibility/image-ids-agree.sh \"$first\" \"$second\" \"${DEPLOY_SHA}\"; then` line exists. Setting `second=$first` or pointing `second` at the wrong tag leaves every negative_control test green. The two `docker image inspect` assignments (deploy.yml:1003-1004) are unguarded.",
+      "Decision 33.69 asks the acceptance test to pin 'that the refusal fired'. The workflow only has the step go green, and nothing is committed that records a fired refusal."
+     ],
+     "build_work": [
+      "Add a committed verifier, e.g. scripts/post-deploy/promoted-digest-equals-built.sh. It reads each stage's freight image digest (Kargo Stage status or the Argo CD app) and the digest deploy.yml built (the signed attestation or the images job output), and exits 1 on any mismatch. Give it a spec with a differing-digest case that must exit 1.",
+      "Add a qip-acceptance test, e.g. negative_control::the_second_build_step_takes_first_from_the_built_tag_and_second_from_the_rebuild_tag. It pins both `docker image inspect` lines in the 'a second build of the commit is the same image' step to the two distinct tags (prefix/BINARY:SHA and qip-reproducibility/BINARY:SHA). Mutation: set second=$first and confirm it fails.",
+      "Add a negative_control assertion that the workflow's refusal step output (status 1, both ids named) is the thing the job's pass condition reads, so that the 'refusal fired' record decision 33.69 asks for is pinned."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Both protected patches (wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch and ...-build-pool-flip.patch) pass `git apply --check` on rt97. The ADR draft wave1204-B131-adr-private-build-pool.md exists, unnumbered, with the ceiling left as OWNER-FILLS-monthly-ceiling.",
+      "Row requirement (requirements.md:1555): 'a build on ubuntu-latest fails'. deploy.yml:944 still emits `where=runner` and builds on the runner whenever PRIVATE_POOL != true. Dev's tfvars is `cloud_build_private_pool_enabled = false` (infrastructure/environments/dev/terraform.tfvars:340), and only dev is flipped by the patch, so test and stage still build on ubuntu-latest. Nothing refuses a runner build.",
+      "The workers keep public addresses. The root switch cloud_build_private_pool_private_egress is false everywhere and no patch sets it (wave1204-B131.json:240, :349). The two Artifact Registry remote repositories (qip-dev-docker-hub, qip-dev-crates-io) are created by nothing: the egress patch says 'Creating the two repositories is not done here'. No infrastructure/cloudbuild/*.yaml reads pull-through remotes (grep for pull_through, crates-io and docker-hub is empty). The lane itself says Artifact Registry mirroring crates.io is unverified.",
+      "The row says 'builds and tests': CI cargo tests stay on ubuntu-latest runners. Only image builds go to the pool.",
+      "The ADR ceiling is an owner-supplied figure, not a deploy act, so accepting the ADR has no number to accept yet."
+     ],
+     "build_work": [
+      "Create the two Artifact Registry remote repositories in a Terraform module (qip-<env>-docker-hub, qip-<env>-crates-io) and either verify crates.io is a supported remote type or name the substitute in the ADR draft. Add a module tftest for each.",
+      "Make the build read from the remotes. Change infrastructure/cloudbuild/build-image.yaml and infrastructure/docker/Dockerfile to pull the base image and crates through them, and add a qip-acceptance test that fails when the Dockerfile or the recipe names docker.io or index.crates.io directly.",
+      "Make the runner path refuse once the pool is required, e.g. a deploy.yml 'refuse a runner build' step. Pin it in infrastructure.rs, with a mutation test that re-adds `where=runner` and fails.",
+      "Decide where the row's 'tests' run (ci.yml) and either move them to the pool or state in the row that only builds go there.",
+      "Have the owner state the monthly ceiling in the ADR draft (replacing OWNER-FILLS-monthly-ceiling) so only 'number and accept' remains."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-CICD-7116",
+     "verdict": "REFUTED",
+     "evidence": [
+      "The row text (requirements.md:1570) is 'Every deploy passes a simulation gate before promotion... removing the job dependency fails the check'. The patch is a SAST identifier rename. It does not touch the simulation gate, and the lane's claim never maps the row's own check to the patch.",
+      "The patch applies only in order: `git apply --check` fails alone on qip-edge-node/src/mesh.rs:493 and passes after keyed-mesh, custody-halt-ack and node-cloud-run-link (checked on a scratch copy).",
+      "Decision 33.50 (owner-decisions-2026-12-10.md:171) says: 'Fix the finding at its source: remove the flow of MeshLink into the log sink, proven by the SAST gate reading no finding at or above 7'. The patch renames three functions and leaves the flow in place. .github/codeql/qip-models/README.md says 'a rename to dodge a scanner is refused in this repository'. The justification rests on a regex claim in the new test's own doc comment, and CodeQL is not installed to confirm it.",
+      "The named post-deploy check cannot show the alert is gone. scripts/sast-baseline.json still allows rust/cleartext-logging qip-edge/src/mesh.rs: 1, qip-api/tests/mesh.rs: 5 and qip-mesh/src/spine.rs: 1, and the patch lowers none of them. A green `sast / Analyze (rust)` run on main passes whether or not the finding is still there, so it proves nothing about this change.",
+      "Shape gap: sast_mesh_source scans identifiers in only three files (qip-edge mesh.rs, node mesh.rs, node replay.rs), plus a repo-wide check for the three old names. A new `*_trusted*` constructor, or a `use ... as` alias in another file, passes the suite."
+     ],
+     "build_work": [
+      "Extend the patch to lower scripts/sast-baseline.json (protected) for every mesh entry it expects to clear: qip-edge/src/mesh.rs, qip-api/tests/mesh.rs and qip-mesh/src/spine.rs. Then a green sast gate proves the finding is gone, since the ratchet would fail on a remaining finding.",
+      "Reconcile with decision 33.50 and the model-pack README: either obtain the owner's ruling that a source rename is the 'fix at source', or break the MeshLink to log-sink flow itself. Record it in the patch notes.",
+      "Map the row's own acceptance. Add or point to a test, e.g. in infrastructure.rs, that deploy.yml's gate job needs the simulation job (deploy.yml:438, :519) and fails when the dependency is removed. State that test as the row's check.",
+      "Widen sast_mesh_source so no identifier anywhere under backend/crates production text matches matches_trusted_rule, handling `as` aliases. Add a mutation that renames one constructor in a fourth file and fails."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B135-9182-r99": {
+   "tree": "deda54515",
+   "note": "Lane B135's round 4 (9182) DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:258 (33.137) sets a headroom figure: any one broker carries the region's full sustained peak at or below 50% utilisation. grep over backend, infrastructure and scripts finds no code, test or Terraform check that computes or enforces it. The requirement says 'with headroom', so this is a recorded figure nobody computes.",
+      "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs:40-55 asserts every stream declares the same partition count as the P1 stream. Its comment says 'a number nothing renders', which is stale: backend/crates/services/qip-streaming/src/event_fabric/service.rs:324 now declares each stream with its own count. The suite therefore fails any stream that scales on its own, which the row names as 'increasing partitions by domain'. The round-3 mutation 'a second stream declaring 4 -> failed' shows it fires. streams.local.json holds partitions 1 on all four streams (:5,:29,:54,:80), so the per-stream path is unit-tested only (qip-streaming tests/event_fabric_partitions.rs:71) and no committed config drives it.",
+      "Per-stream rendering is reached: apply_catalogue is called from qip-fabricd/src/lib.rs:725 (reload_catalogue), and the broker's startup.sh.tftpl:220 writes the catalogue to /etc/qip/events.json. The Terraform half is run: validate Success, root test 184/0, broker module 48/0, per the batch note. All of these hold, and none of them address the headroom or the stale guard.",
+      "traceability-matrix.md:182 is still PARTIAL, and its evidence still says the fabric policy describes one seated broker. docs/blueprint/lanes/wave1204-B135.json round4 for this row lists code [], tests [] and mutations []. It rests only on the orchestrator's run.",
+      "git apply --check of wave1204-B28-R12-FABRIC-8076-quorum-protected.patch on the bare tree fails at infrastructure/environments/dev/terraform.tfvars:171. That patch is ordered after node-enable, EXEC-5075 and B23's patches, so I treat this as the expected chain order and not as a defect. The B23 event-fabric-broker-dev patch applies cleanly. No environment declares more than one broker address, which is a release-step act."
+     ],
+     " build_work": [],
+     "build_work": [
+      "Add a headroom check for 33.137 (a single broker at or below 50% of the region's sustained peak). Put it in infrastructure/terraform/modules/event-fabric-broker (a variable plus a precondition) or in a qip-acceptance test that reads the catalogue's peak_bytes_per_second values against the broker count and machine shape. Then add a Terraform run (or an acceptance test) that rejects an under-provisioned plan and admits a good one. Mutation-verify it both ways: change 50 to 100, and drop the broker count from 3 to 1.",
+      "Rewrite qip-acceptance fabric_partitions.rs::the_p1_stream_declares_the_one_partition_count so it pins only the P1 stream's count to broker and ledger, and drops the 'every stream equal' loop and its stale 'nothing renders' comment. Add a case in which one non-P1 stream declares a different count. Assert that Service::apply_catalogue opens it with that count (extend qip-streaming/tests/event_fabric_partitions.rs to the committed catalogue), and that the ledger value is still the P1 count. Mutate by making apply_catalogue ignore declaration.partitions and by changing the P1 local.",
+      "Update the traceability-matrix row evidence and lane record R12-FABRIC-9182 with the per-stream count path, the headroom check and its mutations."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "terraform test in modules/event-fabric-broker and infrastructure/terraform",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-streaming --test event_fabric_partitions"
+     ],
+     "note": "The per-stream counts, the module's three-broker shape and the Terraform runs all hold. The row is refuted on the headroom half, which has no computation behind it, and on a stale guard that blocks per-domain scaling."
+    }
+   ]
   }
  }
 }
