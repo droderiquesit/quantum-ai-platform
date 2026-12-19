@@ -1298,11 +1298,12 @@ priced in the deploy brief.
 ### R12-RISK-4103: the deep brain's ambient door (decision 33.406)
 
 `docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch`
-changes `backend/crates/apps/qip-deepbrain/src/ambient_agency.rs` only
-(33.333): the door opens on `IntakeConfig::committed` and logs each absent
-input at start-up. Apply with `git apply` after `git apply --check`; it was
+changes `backend/crates/apps/qip-deepbrain/src/ambient_agency.rs` and its
+test `tests/ambient_agency.rs` (33.333): the door opens on
+`IntakeConfig::committed`, logs each absent input at start-up, keeps the lines
+(`AmbientAgency::startup_notices`) and a test asserts them. Apply with `git apply` after `git apply --check`; it was
 proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
-scratch worktree (281 and 11 passed, 0 failed). It has no ordering constraint
+scratch worktree (281 and 12 passed, 0 failed). It has no ordering constraint
 against the other patches in this document.
 
 ## R12-RISK-4101: the node's build identity (decisions 33.254, 33.416, lane B83)

@@ -415,21 +415,48 @@ fi
 
 // ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
 
+/// The script with backslash-continued lines joined and comment lines
+/// dropped, so a command split across lines is scanned as the one command the
+/// shell runs. A scan that read line by line saw `gcloud projects \` on one
+/// line and never the verb on the next.
+fn shell_commands(script: &str) -> String {
+    let mut joined = String::new();
+    let mut pending = String::new();
+    for line in script.lines() {
+        if pending.is_empty() && line.trim_start().starts_with('#') {
+            continue;
+        }
+        match line.strip_suffix('\\') {
+            Some(head) => {
+                pending.push_str(head);
+                pending.push(' ');
+            }
+            None => {
+                pending.push_str(line);
+                joined.push_str(&pending);
+                joined.push('\n');
+                pending.clear();
+            }
+        }
+    }
+    joined.push_str(&pending);
+    joined
+}
+
 /// Every `gcloud <words> <verb>` the script runs, by the first word that is
 /// not a flag after the command path: the verb that decides whether it writes.
 fn gcloud_verbs(script: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    for line in script.lines() {
-        let line = line.trim_start();
-        if line.starts_with('#') {
-            continue;
-        }
+    for line in shell_commands(script).lines() {
         let mut rest = line;
         while let Some(at) = rest.find("gcloud ") {
             let words: Vec<&str> = rest[at + 7..]
                 .split_whitespace()
                 .take_while(|w| {
-                    !w.starts_with('-') && !w.starts_with('"') && !w.starts_with('$') && *w != "\\"
+                    !w.starts_with('-')
+                        && !w.starts_with('"')
+                        && !w.starts_with('\'')
+                        && !w.starts_with('$')
                 })
                 .collect();
             if let Some(verb) = words.last() {
@@ -441,6 +468,62 @@ fn gcloud_verbs(script: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Whether every word of a `gcloud` command path is one of the read-only
+/// words this script is allowed to use. A word-by-word allow-list rather than
+/// the last word, because a positional argument can follow the verb.
+fn only_read_words(path: &str) -> bool {
+    const ALLOWED: [&str; 7] = [
+        "logging",
+        "read",
+        "network-management",
+        "connectivity-tests",
+        "describe",
+        "projects",
+        "get-iam-policy",
+    ];
+    path.split_whitespace().all(|w| ALLOWED.contains(&w))
+}
+
+/// Ways to run `gcloud` that the verb scan above cannot see: through a
+/// variable, an alias, a function, `eval` or a nested shell.
+fn indirect_gcloud(script: &str) -> Vec<String> {
+    let code = shell_commands(script);
+    let mut found = Vec::new();
+    for needle in [
+        "=gcloud",
+        "alias ",
+        "function gcloud",
+        "gcloud()",
+        "eval ",
+        "command gcloud",
+        "exec ",
+        "bash -c",
+        "sh -c",
+        "$G ",
+        "${G}",
+        "xargs",
+    ] {
+        if code.contains(needle) {
+            found.push(needle.to_string());
+        }
+    }
+    // Every other mention of gcloud is the command, followed by a lowercase word.
+    for (at, _) in code.match_indices("gcloud") {
+        let after = &code[at + 6..];
+        let ok = after.starts_with(' ')
+            && after[1..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase());
+        if !ok {
+            found.push(format!(
+                "`gcloud` not followed by a command word near byte {at}"
+            ));
+        }
+    }
+    found
+}
+
 #[test]
 fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credential() {
     let script = read("scripts/post-deploy/model-gateway.sh");
@@ -449,11 +532,10 @@ fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credent
         verbs.len() >= 3,
         "premise: the script runs gcloud at least three times: {verbs:?}"
     );
-    let allowed = ["read", "describe", "get-iam-policy"];
-    for (path, verb) in &verbs {
+    for (path, _) in &verbs {
         assert!(
-            allowed.contains(&verb.as_str()),
-            "`gcloud {path}` is not a read verb"
+            only_read_words(path),
+            "`gcloud {path}` is not a read command"
         );
     }
     // The three checks use three different read commands.
@@ -467,6 +549,11 @@ fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credent
             "no `gcloud {path}`: {verbs:?}"
         );
     }
+    assert!(
+        indirect_gcloud(&script).is_empty(),
+        "gcloud is run in a way the verb scan cannot see: {:?}",
+        indirect_gcloud(&script)
+    );
     // Nothing that spends, writes, impersonates or carries a credential.
     for forbidden in [
         "jobs execute",
@@ -485,11 +572,7 @@ fn the_model_gateway_post_deploy_check_runs_only_read_verbs_and_holds_no_credent
         "curl",
         "aiplatform.googleapis.com",
     ] {
-        let code: String = script
-            .lines()
-            .filter(|l| !l.trim_start().starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let code = shell_commands(&script);
         assert!(
             !code.contains(forbidden),
             "the script contains `{forbidden}`"
@@ -558,4 +641,178 @@ fn the_model_gateway_post_deploy_check_reads_names_the_gateway_and_the_fleet_roo
     }
     assert!(script.contains("roles/aiplatform.user"));
     assert!(tf.contains("\"roles/aiplatform.user\""));
+}
+
+/// The scan itself, on scripts built to evade it. Mutation: read lines one at a
+/// time in `shell_commands` - the first assertion fails; drop an entry from
+/// `indirect_gcloud`'s list - the matching case fails.
+#[test]
+fn the_gcloud_scan_sees_a_write_verb_on_a_continued_line_and_indirect_invocation() {
+    let split = "x=\"$(gcloud projects \\\n  add-iam-policy-binding p --member=m --role=r)\"\n";
+    let verbs = gcloud_verbs(split);
+    assert_eq!(verbs.len(), 1, "{verbs:?}");
+    assert!(
+        verbs[0].0.contains("add-iam-policy-binding") && !only_read_words(&verbs[0].0),
+        "a verb on the line after a backslash is still the command's verb: {verbs:?}"
+    );
+    // Premise: an honest continued read is seen as a read.
+    let honest = "x=\"$(gcloud logging read \\\n  'filter' --limit 1)\"\n";
+    assert!(only_read_words(&gcloud_verbs(honest)[0].0), "premise");
+    // A comment mentioning a write is not a command.
+    assert!(gcloud_verbs("# gcloud projects add-iam-policy-binding\n").is_empty());
+
+    assert!(
+        indirect_gcloud("gcloud logging read\n").is_empty(),
+        "premise: a plain call is direct"
+    );
+    for evasive in [
+        "G=gcloud\n$G projects add-iam-policy-binding p\n",
+        "alias g=x\n",
+        "gcloud() { :; }\n",
+        "eval \"gcloud projects add-iam-policy-binding\"\n",
+        "bash -c 'gcloud projects delete p'\n",
+        "command gcloud projects delete p\n",
+        "echo p | xargs gcloud projects delete\n",
+        "gcloud\tprojects delete p\n",
+    ] {
+        assert!(
+            !indirect_gcloud(evasive).is_empty(),
+            "`{}` runs gcloud in a way the scan did not flag",
+            evasive.trim()
+        );
+    }
+}
+
+/// The check's judgement, run on a stub `gcloud`: it passes only when a
+/// forwarded 200 is in the audit log, both connectivity probes read as the
+/// plan says, the gateway holds the model-call right and the worker does not.
+///
+/// Mutation (script lines by their text): drop `|| fail` after the forwarded
+/// check, invert the probe comparison, drop `|| fail` after the gateway-holder
+/// grep, drop `&& fail` after the worker-holder grep - each fails the case
+/// that names it.
+#[test]
+fn the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold() {
+    let dir = std::env::temp_dir().join(format!("qip-gateway-check-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("gcloud");
+    // `logging read` prints $LOG_ROW; `connectivity-tests describe <name>`
+    // prints $PROBE_APIS or $PROBE_INTERNET; `get-iam-policy` prints $HOLDERS.
+    std::fs::write(
+        &stub,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  "logging read") printf '%s' "$LOG_ROW" ;;
+  "network-management connectivity-tests")
+    case "$4" in
+      fleet-egress-to-google-apis) echo "$PROBE_APIS" ;;
+      fleet-egress-to-internet) echo "$PROBE_INTERNET" ;;
+      *) exit 4 ;;
+    esac ;;
+  "projects get-iam-policy") printf '%s
+' "$HOLDERS" ;;
+  *) exit 3 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", stub.to_str().unwrap()])
+        .status()
+        .unwrap();
+    struct World<'a> {
+        log_row: &'a str,
+        apis: &'a str,
+        internet: &'a str,
+        holders: &'a str,
+    }
+    let good = World {
+        log_row: "3f2a-request-id",
+        apis: "REACHABLE",
+        internet: "UNREACHABLE",
+        holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com",
+    };
+    let run = |w: &World| {
+        let output = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/model-gateway.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("LOG_ROW", w.log_row)
+            .env("PROBE_APIS", w.apis)
+            .env("PROBE_INTERNET", w.internet)
+            .env("HOLDERS", w.holders)
+            .env("PROJECT", "p")
+            .env("REGION", "us-east4")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    // Premise first: the all-good world passes, and says it did.
+    let (code, out) = run(&good);
+    assert_eq!(code, Some(0), "the good world must pass: {out}");
+    assert!(
+        out.contains("all model-gateway post-deploy checks passed"),
+        "{out}"
+    );
+
+    let cases: Vec<(&str, World, &str)> = vec![
+        (
+            "no forwarded request in the audit log",
+            World {
+                log_row: "",
+                ..good
+            },
+            "no forwarded 200 request",
+        ),
+        (
+            "google-apis probe unreachable",
+            World {
+                apis: "UNREACHABLE",
+                ..good
+            },
+            "fleet-egress-to-google-apis reads UNREACHABLE, expected REACHABLE",
+        ),
+        (
+            "internet probe reachable",
+            World {
+                internet: "REACHABLE",
+                ..good
+            },
+            "fleet-egress-to-internet reads REACHABLE, expected UNREACHABLE",
+        ),
+        (
+            "holders lack the gateway",
+            World {
+                holders: "serviceAccount:somebody-else@p.iam.gserviceaccount.com",
+                ..good
+            },
+            "fleet-gateway does not hold roles/aiplatform.user",
+        ),
+        (
+            "holders include the worker",
+            World {
+                holders: "serviceAccount:fleet-gateway@p.iam.gserviceaccount.com\nserviceAccount:fleet-worker@p.iam.gserviceaccount.com",
+                ..good
+            },
+            "fleet-worker still holds roles/aiplatform.user",
+        ),
+    ];
+    for (why, world, text) in &cases {
+        let (code, out) = run(world);
+        assert_eq!(code, Some(1), "{why}: must exit 1: {out}");
+        assert!(out.contains("FAIL:") && out.contains(text), "{why}: {out}");
+        assert!(
+            !out.contains("all model-gateway post-deploy checks passed"),
+            "{why}: {out}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
