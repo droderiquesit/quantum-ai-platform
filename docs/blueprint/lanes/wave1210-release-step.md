@@ -1799,3 +1799,22 @@ neither: until a person declares the floor, `declare_treasury` is never called
 with one and the coordinator's liquidity claim on the shipped shares is zero.
 The funding-requirement stage test is not built yet (see the lane record,
 round 5).
+
+## wave1204-B25 round 5 additions: patch 4 regenerated, 4114 posture held (decision 33.441)
+
+Patch order is unchanged (1 to 6, `git apply --check` clean in that order on a
+fresh worktree at the round-5 head). Patch 4,
+`wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch`, was
+regenerated: its acceptance test now takes the body of `fn run()`,
+brace-matched on code-only text, and accepts the call only as a whole
+statement at that body's top nesting depth after the line that binds
+`platform` (`let mut platform`, or the deep brain's destructuring), so a call in
+a helper `run` never calls, or inside a branch, or ahead of the binding, is
+refused. The three root `main.rs` edits in the patch are unchanged.
+
+R12-RISK-4114 builds no route. A deployed qip-api holds no price input, so
+every grant is issued at `OOD_FLOOR` with the shift marked unmeasured, which
+decision 33.441 accepts in writing. The day a person commits a tape or
+connector for qip-api, `grant_distribution_posture.rs` fails on whichever file
+carries it (the scan now covers every file under `infrastructure/` and
+`.github/`) and says what to replace it with.

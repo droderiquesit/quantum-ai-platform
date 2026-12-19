@@ -947,6 +947,52 @@ mod tests {
         );
     }
 
+    /// R12-RISK-4114, decision 33.441: the posture a deployed qip-api holds
+    /// (no price input, so no distribution reading) is behaviour, not prose.
+    /// A governor that has measured no distribution narrows a grant to
+    /// exactly `OOD_FLOOR`, with one out-of-distribution contraction naming
+    /// the shift as unmeasured, and an empty reading does not make it
+    /// measured: zero instruments measured is no distribution (decision
+    /// 33.385). A measured calm reading lifts it, so the floor is the absence
+    /// of a reading and not a constant.
+    ///
+    /// Mutations: delete the `if !self.distribution_measured` block and the
+    /// first assertion fails; give the contraction a multiplier of one and the
+    /// floor assertion fails; make `observe_distribution` set the flag from the
+    /// call alone and the empty-reading assertion fails.
+    #[test]
+    fn a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured() {
+        let mut signals = ConfidenceSignals::default();
+        let held = signals.decide_for_grant(None).unwrap();
+        assert_eq!(held.multiplier, OOD_FLOOR, "{held:?}");
+        assert_eq!(held.contractions.len(), 1, "{held:?}");
+        let only = &held.contractions[0];
+        assert_eq!(only.trigger, Trigger::OutOfDistribution);
+        assert_eq!(only.subject, None, "the unmeasured arm names no instrument");
+        assert_eq!(only.multiplier, OOD_FLOOR);
+        assert!(
+            only.reason.contains("shift is unmeasured"),
+            "the contraction does not say the shift is unmeasured: {}",
+            only.reason
+        );
+
+        signals.observe_distribution(&DistributionReading::default());
+        assert_eq!(
+            signals.decide_for_grant(None).unwrap().multiplier,
+            OOD_FLOOR,
+            "a reading that measured nothing was taken as a measurement"
+        );
+
+        signals.observe_distribution(&DistributionReading::measured_calm());
+        let calm = signals.decide_for_grant(None).unwrap();
+        assert_eq!(
+            calm.multiplier,
+            Decimal::ONE,
+            "premise: measured calm lifts it"
+        );
+        assert!(calm.contractions.is_empty(), "{calm:?}");
+    }
+
     /// R12-RISK-4112/4115: disagreement and regime mismatch narrow the grant
     /// through the last construction's own contractions, and the last
     /// construction's calibration is not counted a second time. Mutation:
