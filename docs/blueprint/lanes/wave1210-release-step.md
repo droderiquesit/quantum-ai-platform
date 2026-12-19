@@ -2190,15 +2190,17 @@ The other round-4 patches, applied with the rest of the B133 chain:
 - 33.449: `qip_desk_ship::build` refuses when `QIP_FABRIC_URL` is set and `QIP_DESK_SHIP_CATALOGUE` is not, naming the variable. No manifest sets the fabric URL for a desk shipper today, so there is no manifest patch to register; `desk_ship_catalogue` keeps that true.
 - No new apps patch and no register-order change in this round.
 
-6. **R12-GCP-8036, decision 33.456 (the node's push to OpenObserve).**
-   `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`, an apps
-   patch (33.333) that narrows one guard (OBS-025's name rule in
-   `architecture.rs`, in three node files, trace spellings still banned), so a
-   person reads it before applying. The ADR amendment is
+6. **R12-GCP-8036, decisions 33.456, 33.462, 33.468 (the node's push to
+   OpenObserve).** `wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`,
+   an apps patch (33.333) that changes no guard: the node calls only
+   `spawn_metrics`, the metrics-only entry point of `qip-telemetry-drain`, which
+   takes a registry and no tracer, and names no OBS-025 string. The entry point
+   and the egress listener are already in the tree (the listener is the `collector`
+   section of `infrastructure/egress/envoy.yaml`, filled by `modules/egress-proxy`
+   from the collector's own output). The ADR amendment is
    `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at the
-   release step (33.287). It exports nothing until the owner sets
-   `QIP_OPENOBSERVE_URL` on the node and the egress bootstrap
-   (`infrastructure/egress/envoy.yaml`) has a listener for the collector.
+   release step (33.287). The node exports nothing until the owner sets
+   `QIP_OPENOBSERVE_URL` on it.
 
 ## Lane B133, round 4 addendum (reader round r97)
 
