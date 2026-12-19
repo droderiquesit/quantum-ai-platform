@@ -1,5 +1,18 @@
+diff --git a/infrastructure/terraform/desk-fabric-shipping.tf b/infrastructure/terraform/desk-fabric-shipping.tf
+index b69f39b8..c140370b 100644
+--- a/infrastructure/terraform/desk-fabric-shipping.tf
++++ b/infrastructure/terraform/desk-fabric-shipping.tf
+@@ -63,7 +63,7 @@ locals {
+   # manifest names is filled at release.
+   desk_ship_config_files = var.desk_ships_to_fabric ? {
+     desk-ship-catalogue = {
+-      content           = file("${path.module}/../event-fabric/streams.local.json")
++      content           = local.qip_events_config
+       file_name         = "desk-ship-streams.json"
+       content_type      = "application/json"
+       env_file_variable = "QIP_DESK_SHIP_CATALOGUE"
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
-index 49fd3216..3a15ff05 100644
+index 8f7053da..fb36c45a 100644
 --- a/infrastructure/terraform/fabric.tf
 +++ b/infrastructure/terraform/fabric.tf
 @@ -152,6 +152,23 @@ resource "google_dns_managed_zone" "fabric" {

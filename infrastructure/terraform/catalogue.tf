@@ -585,6 +585,9 @@ locals {
           QIP_CONNECTOR_SOURCE   = var.market_data_connector.source
           QIP_CONNECTOR_BASE_URL = var.market_data_connector.base_url
         },
+        # Decision 33.475: the desk shipper's fabric link, only while
+        # desk_ships_to_fabric (desk-fabric-shipping.tf). Empty everywhere today.
+        local.desk_ship_env,
       )
       # The universe every root reads, and whatever optional files the tfvars
       # named for this workload — the same comprehension the API's entry
@@ -602,6 +605,9 @@ locals {
             }
           },
           local.optional_config_files.fastbrain,
+          # Decision 33.475: the shipper's catalogue and the pool's roots, only
+          # while desk_ships_to_fabric.
+          local.desk_ship_config_files,
         ) : name => document
       }
       secret_mounts = {
@@ -730,6 +736,9 @@ locals {
           QIP_GCP_ENDPOINT            = local.gcp_endpoint
           QIP_GCP_METADATA_SERVER     = "1"
         },
+        # Decision 33.475: the desk shipper's fabric link, only while
+        # desk_ships_to_fabric (desk-fabric-shipping.tf). Empty everywhere today.
+        local.desk_ship_env,
       )
       # The universe every root reads, and whatever optional files the
       # tfvars named for this workload — the §23.4 horizon policy and the
@@ -748,6 +757,9 @@ locals {
             }
           },
           local.optional_config_files.deepbrain,
+          # Decision 33.475: the shipper's catalogue and the pool's roots, only
+          # while desk_ships_to_fabric.
+          local.desk_ship_config_files,
         ) : name => document
       }
       secret_mounts = {
