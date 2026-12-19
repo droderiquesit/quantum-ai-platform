@@ -2005,7 +2005,8 @@ fails if one is missing here.
     after the notification step that runs `scripts/oci-layout-bundle.sh`,
     `cargo package --workspace --locked --no-verify` and
     `scripts/publish-to-registry.sh`, so `qip-deployments-<env>` and
-    `qip-rust-<env>` each hold versions named `sha256-<hex of the file>`. The
+    `qip-rust-<env>` each hold versions named `sha256-<hex of the file>`, and
+    a last step that marks them released (item 16). The
     workspace manifest's path dependencies already carry `version`, and four
     dev-dependency edges that formed cycles with normal ones carry a path and
     no version, all in the tree. The first publish run is a deploy act:
@@ -2014,20 +2015,17 @@ fails if one is missing here.
     and compare the version names with `sha256sum` of the files in the run's
     artifacts. Storage is about 40 MB a commit, about $0.004 a month for the
     crates; the cost and its source are in the step's comment.
-16. `docs/blueprint/lanes/wave1204-B131-R12-CICD-9107-retention-protected.patch`
-    (R12-CICD-9107, decision 33.484): the root's `registry_released_versions`
-    (a list of `sha256-<64 hex>` names, empty by default, validated) passed to
-    `modules/registry`, whose crate and deployment-bundle repositories now have
-    an active cleanup policy in the tree: keep the listed versions, delete the
-    rest at 90 days (the bundle repository's delete reaches only the
-    `deployment-bundle` package). The module change and its tftest are already
-    in the tree and active by default; the patch is what lets a person list a
-    version. After a deploy publishes, read the versions with
-    `gcloud artifacts versions list --repository=qip-deployments-<env> --package=deployment-bundle --location=<region>`,
-    and add the names the release depends on to the environment's tfvars
-    (`registry_released_versions`) well before they are 90 days old; a version
-    left off the list is gone at that age. Apply it before the first publish.
-    The bound is the deploy brief's "Crate and bundle retention" section.
+16. The crate and bundle retention of R12-CICD-9107 (decision 33.484) needs no
+    patch of its own. `modules/registry` is in the tree, active by default:
+    a package named `released-*` is kept, anything else is deleted at 90 days,
+    and the bundle repository's delete reaches only the `deployment-bundle`
+    package. The marking is item 15's patch: its last `deploy.yml` step
+    publishes the same versions again under `released-<package>` after the
+    rollout. Apply item 15's patch before the first publish, `infra.yml` `up`
+    for dev with the plan shown first, and read what a deploy left with
+    `gcloud artifacts versions list --repository=qip-deployments-<env> --package=released-deployment-bundle --location=<region>`
+    (and the same for `qip-rust-<env>`, packages `released-qip-*`). The bound is
+    the deploy brief's "Crate and bundle retention" section.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

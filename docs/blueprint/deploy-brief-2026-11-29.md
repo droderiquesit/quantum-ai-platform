@@ -286,22 +286,30 @@ egress rule and cost nothing here.
 ## Crate and bundle retention (decision 33.484; added 2026-12-19, lane B131)
 
 `modules/registry`'s crate and deployment-bundle repositories carry an active
-cleanup policy: every version listed in `registry_released_versions` is kept for
-ever, and a version nobody listed is deleted once it is 90 days old. In the
-deployment-bundle repository the delete reaches only the `deployment-bundle`
-package, so a signed model pack is never aged out.
+cleanup policy: a package whose name starts `released-` is kept for ever, and
+any other version is deleted once it is 90 days old. A deploy publishes the
+crates and the bundle, and its last step, after the rollout, publishes the same
+versions again under `released-<package>`; a run that fails before that step
+leaves its versions unmarked and they age out. In the deployment-bundle
+repository the delete reaches only the `deployment-bundle` package, so a signed
+model pack is never aged out. The mark is a package name and not a tag because
+Artifact Registry's cleanup page says formats without tags are treated as
+untagged and does not say GENERIC has them
+(https://docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy);
+the same page says "If an artifact matches the criteria in both the delete
+policy and the keep policy, the artifact is kept."
 
-**Bound on what is not kept: about $0.31 a month at 30 deploys a month.** Each
-deploy publishes about 40 MB of crates (71 files) and a bundle of a few
-kilobytes. At 90 days the unlisted versions never exceed three months of
-deploys, 90 x 40 MB = 3.6 GB, which at Artifact Registry's
-`$0.000136986 / 1 gibibyte hour` (about $0.10 a GiB-month, first 0.5 GiB-month
-free; https://cloud.google.com/artifact-registry/pricing, read 2026-12-19) is
-(3.6 - 0.5) x $0.10 = $0.31. **What is kept grows**: listing every deploy adds
-40 MB each, 1.2 GB a month at 30 deploys, so the kept set costs about $0.12 more
-each month than the month before it, and it is as large as the list a person
-writes. The bound holds only for the part the policy deletes. The container
-images' repository is not covered and stays in dry-run.
+**Bound on what is deleted: the versions of runs that never reached the
+marking step, 90 days of them.** At 30 deploys a month, if one in three never
+completes, that is 10 x 3 months x 40 MB = 1.2 GB, about $0.07 a month at
+Artifact Registry's `$0.000136986 / 1 gibibyte hour` (about $0.10 a GiB-month,
+first 0.5 GiB-month free; https://cloud.google.com/artifact-registry/pricing,
+read 2026-12-19), and nothing once under the free half GiB. **What is kept
+grows without bound**: each completed deploy holds a second copy of about
+40 MB for ever, 1.2 GB a month at 30 deploys, so the kept set costs about $0.12
+a month more each month than the month before it, until a person rules a
+retention for released versions. The container images' repository is not
+covered and stays in dry-run.
 
 ## What would make these figures wrong
 

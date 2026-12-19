@@ -170,22 +170,25 @@ variable "cleanup_after_days" {
   }
 }
 
-variable "released_versions" {
+variable "released_package_prefix" {
   description = <<-EOT
-    Versions a deployed release names (`sha256-<64 hex>`, as
-    `scripts/publish-to-registry.sh` names them), which the cleanup policies
-    keep for ever. The policy deletes only what is older than
-    `cleanup_after_days` and is not on this list, so a version a release depends
-    on is listed here before it is that old, and a version left off the list is
-    gone at that age. Keeping is a decision a person records in tfvars, never
-    something the pipeline infers.
+    The package-name prefix a deploy gives the copy of every crate and bundle
+    version it published, once the release is deployed (`released-<package>`,
+    the same version name, the same bytes), which the cleanup policies keep for
+    ever (R12-CICD-9107, decision 33.484). The deploy workflow's marking step
+    writes the copy and `registry_publish_step` holds that it does; the
+    module's KEEP policy matches the prefix. It is a package name and not a tag
+    because Artifact Registry's cleanup documentation says "Formats that don't
+    support tags are treated as `untagged`" and does not say a GENERIC
+    repository supports them. A version a deploy never marked is a version no
+    deployed release names, and is deleted at `cleanup_after_days`.
   EOT
-  type        = list(string)
-  default     = []
+  type        = string
+  default     = "released-"
   nullable    = false
 
   validation {
-    condition     = alltrue([for version in var.released_versions : can(regex("^sha256-[0-9a-f]{64}$", version))])
-    error_message = "A released version is named sha256-<64 lowercase hex>, exactly as the publish script names it; a prefix or a tag would keep more than the release named, or nothing."
+    condition     = can(regex("^[a-z][a-z0-9-]{0,30}-$", var.released_package_prefix))
+    error_message = "released_package_prefix is a lowercase prefix ending in a dash, so it cannot match a package it was not written for."
   }
 }
