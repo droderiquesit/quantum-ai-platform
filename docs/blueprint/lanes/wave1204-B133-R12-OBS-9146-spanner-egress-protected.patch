@@ -1,0 +1,463 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/egress.rs b/backend/crates/tests/qip-acceptance/tests/egress.rs
+index fa3a0f9..abbd884 100644
+--- a/backend/crates/tests/qip-acceptance/tests/egress.rs
++++ b/backend/crates/tests/qip-acceptance/tests/egress.rs
+@@ -80,7 +80,7 @@ const CA_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
+ ///
+ /// Each entry names where it came from, because "why is this host here" is the
+ /// question a reviewer of the *next* entry will need answered by example.
+-const ALLOWED_UPSTREAMS: [(&str, &str); 7] = [
++const ALLOWED_UPSTREAMS: [(&str, &str); 8] = [
+     (
+         "storage.googleapis.com",
+         "qip_storage::gcp::storage — its own requirement string names the host, \
+@@ -91,6 +91,11 @@ const ALLOWED_UPSTREAMS: [(&str, &str); 7] = [
+         "qip_mesh::bigquery — same requirement string, same variable, \
+          distinguished from Cloud Storage by path",
+     ),
++    (
++        "spanner.googleapis.com",
++        "qip_storage::gcp::spanner — the REST client of the event fabric's \
++         managed log and the ledger's store, same listener, path /v1/projects/",
++    ),
+     (
+         "europe-west2-aiplatform.googleapis.com",
+         "qip_training::vertex documents {region}-aiplatform.googleapis.com; one \
+diff --git a/backend/crates/tests/qip-acceptance/tests/spanner_egress.rs b/backend/crates/tests/qip-acceptance/tests/spanner_egress.rs
+new file mode 100644
+index 0000000..83ed8e5
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/spanner_egress.rs
+@@ -0,0 +1,87 @@
++//! The proxy's one route to Spanner (R12-OBS-9146, R12-FABRIC-7136 (c), lane
++//! B133 round 3): exact host, exact path prefix, the allowlist that must name
++//! the same host, and the network range that carries it.
++//!
++//! Written for the tree the egress patch leaves, so it ships in that patch.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use std::path::PathBuf;
++
++fn read(relative: &str) -> String {
++    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../..");
++    std::fs::read_to_string(root.join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
++}
++
++/// Mutations: change the route's host rewrite to another host, widen its
++/// prefix to `/`, drop the allowlist entry, or add a wildcard host — each
++/// fails the matching assertion.
++#[test]
++fn the_proxy_reaches_spanner_at_one_host_on_one_prefix_and_the_allowlist_names_the_same_host() {
++    let envoy = read("infrastructure/egress/envoy.yaml");
++    let variables = read("infrastructure/terraform/variables.tf");
++    let client = read("backend/crates/libs/qip-storage/src/gcp/spanner.rs");
++    assert!(
++        client.contains("format!(\"/v1/{}/sessions\""),
++        "premise: the client's paths begin /v1/"
++    );
++
++    let route_start = envoy
++        .find("- match: { prefix: \"/v1/projects/\" }")
++        .expect("the gcp listener routes /v1/projects/");
++    let route = &envoy[route_start..route_start + 260];
++    assert!(route.contains("cluster: spanner_googleapis_com"), "{route}");
++    assert!(
++        route.contains("host_rewrite_literal: spanner.googleapis.com"),
++        "{route}"
++    );
++    // The Vertex listener has its own `/v1/projects/` route to its own host;
++    // what must be single is the route on the shared `gcp` listener.
++    let gcp_start = envoy.find("- name: gcp\n").expect("the gcp listener");
++    let gcp_end = gcp_start
++        + envoy[gcp_start..]
++            .find("- name: vertex")
++            .expect("the next listener");
++    assert_eq!(
++        envoy[gcp_start..gcp_end]
++            .matches("prefix: \"/v1/projects/\"")
++            .count(),
++        1,
++        "exactly one Spanner route on the gcp listener"
++    );
++    assert!(
++        !envoy.contains("prefix: \"/v1/\" }"),
++        "no wider Spanner prefix"
++    );
++
++    let cluster_start = envoy
++        .find("- name: spanner_googleapis_com")
++        .expect("the cluster");
++    let cluster_end = cluster_start
++        + envoy[cluster_start + 1..]
++            .find("\n    - name: ")
++            .map_or(envoy.len() - cluster_start - 1, |i| i + 1);
++    let cluster = &envoy[cluster_start..cluster_end];
++    assert!(
++        cluster.contains("socket_address: { address: spanner.googleapis.com, port_value: 443 }")
++    );
++    assert!(cluster.contains("sni: spanner.googleapis.com"));
++    assert!(cluster.contains("matcher: { exact: spanner.googleapis.com }"));
++    assert!(!cluster.contains('*'), "no wildcard host or SAN");
++
++    // The allowlist the root checks the bootstrap against names the same host.
++    let default_start = variables
++        .find("variable \"egress_allowed_upstreams\"")
++        .unwrap();
++    let list = &variables[default_start..];
++    let list = &list[list.find("default = [").unwrap()..];
++    let list = &list[..list.find(']').unwrap()];
++    assert!(list.contains("\"spanner.googleapis.com\""), "{list}");
++    assert!(!list.contains('*'));
++
++    // The network side needs no new rule: every zone already reaches the
++    // restricted Google APIs range on 443 and nothing wider.
++    let zones = read("infrastructure/terraform/modules/trust-zones/main.tf");
++    assert!(zones.contains("destination_ranges = [var.google_apis_range]"));
++    let zone_vars = read("infrastructure/terraform/modules/trust-zones/variables.tf");
++    assert!(zone_vars.contains("default     = \"199.36.153.4/30\""));
++}
+diff --git a/infrastructure/egress/envoy.yaml b/infrastructure/egress/envoy.yaml
+index 474e3a3..b1149d4 100644
+--- a/infrastructure/egress/envoy.yaml
++++ b/infrastructure/egress/envoy.yaml
+@@ -88,6 +88,9 @@
+ #     listener, path `/storage/v1/`.
+ #   * `bigquery.googleapis.com` — named in the requirement string of
+ #     `qip_mesh::bigquery`'s target. Same listener, path `/bigquery/v2/`.
++#   * `spanner.googleapis.com` — `qip_storage::gcp::spanner`'s REST client,
++#     the event fabric's managed log (ADR 0111) and the ledger's store (ADR
++#     0113). Same `gcp` listener, path `/v1/projects/`.
+ #   * `europe-west2-aiplatform.googleapis.com` — `qip_training::vertex`
+ #     documents its upstream as `{region}-aiplatform.googleapis.com`. One
+ #     region, deliberately not a wildcard: `*-aiplatform.googleapis.com` would
+@@ -291,6 +294,18 @@ static_resources:
+                             cluster: bigquery_googleapis_com
+                             host_rewrite_literal: bigquery.googleapis.com
+                             timeout: 30s
++                        # Cloud Spanner's REST surface, whose every path is
++                        # `/v1/projects/<p>/instances/<i>/databases/<d>...`
++                        # (`qip_storage::gcp::spanner`). The prefix is
++                        # `/v1/projects/` and nothing wider; the host is the
++                        # one literal below. R12-OBS-9146: the event fabric's
++                        # managed log and the ledger's store reach Spanner
++                        # through this route and no other.
++                        - match: { prefix: "/v1/projects/" }
++                          route:
++                            cluster: spanner_googleapis_com
++                            host_rewrite_literal: spanner.googleapis.com
++                            timeout: 30s
+                 http_filters:
+                   - name: envoy.filters.http.router
+                     typed_config:
+@@ -618,6 +633,31 @@ static_resources:
+                 - san_type: DNS
+                   matcher: { exact: bigquery.googleapis.com }
+ 
++    - name: spanner_googleapis_com
++      type: LOGICAL_DNS
++      dns_lookup_family: V4_ONLY
++      connect_timeout: 5s
++      load_assignment:
++        cluster_name: spanner_googleapis_com
++        endpoints:
++          - lb_endpoints:
++              - endpoint:
++                  address:
++                    socket_address: { address: spanner.googleapis.com, port_value: 443 }
++      transport_socket:
++        name: envoy.transport_sockets.tls
++        typed_config:
++          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
++          sni: spanner.googleapis.com
++          common_tls_context:
++            tls_params:
++              tls_minimum_protocol_version: TLSv1_2
++            validation_context:
++              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
++              match_typed_subject_alt_names:
++                - san_type: DNS
++                  matcher: { exact: spanner.googleapis.com }
++
+     - name: vertex_aiplatform
+       type: LOGICAL_DNS
+       dns_lookup_family: V4_ONLY
+diff --git a/infrastructure/terraform/modules/egress-proxy/tests/venue-refusal.tftest.hcl b/infrastructure/terraform/modules/egress-proxy/tests/venue-refusal.tftest.hcl
+index f2fbd84..2931653 100644
+--- a/infrastructure/terraform/modules/egress-proxy/tests/venue-refusal.tftest.hcl
++++ b/infrastructure/terraform/modules/egress-proxy/tests/venue-refusal.tftest.hcl
+@@ -75,12 +75,13 @@ run "the_validation_refuses_allowed_upstreams_containing_exchange" {
+ run "the_validation_admits_valid_vendor_hosts" {
+   command = plan
+ 
+-  # The default value: seven hosts, none containing venue/broker/exchange,
++  # The default value: eight hosts, none containing venue/broker/exchange,
+   # sourced from qip-acceptance/tests/egress.rs ALLOWED_UPSTREAMS.
+   variables {
+     allowed_upstreams = [
+       "storage.googleapis.com",
+       "bigquery.googleapis.com",
++      "spanner.googleapis.com",
+       "europe-west2-aiplatform.googleapis.com",
+       "quantum.cloud.ibm.com",
+       "api.quantum.ibm.com",
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5e7389b..747dc87 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -407,7 +407,7 @@ variable "egress_allowed_upstreams" {
+     The hosts the egress proxy may dial, checked at plan time against the
+     hosts `infrastructure/egress/envoy.yaml` actually dials. The two must be
+     the same set, so widening the proxy is an edit to the bootstrap and an
+-    edit here, reviewed together. The default is the seven hosts the adapters
++    edit here, reviewed together. The default is the eight hosts the adapters
+     name and the bootstrap declares; an environment that needs fewer narrows
+     the bootstrap, not this list.
+ 
+@@ -439,6 +439,7 @@ variable "egress_allowed_upstreams" {
+   default = [
+     "storage.googleapis.com",
+     "bigquery.googleapis.com",
++    "spanner.googleapis.com",
+     "europe-west2-aiplatform.googleapis.com",
+     "quantum.cloud.ibm.com",
+     "api.quantum.ibm.com",
+diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
+--- a/infrastructure/gitops/envs/dev/api.yaml
++++ b/infrastructure/gitops/envs/dev/api.yaml
+@@ -122,7 +122,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -216,7 +216,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -225,7 +225,7 @@
+           external: qip-egress-bootstrap-dev
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/dev/deepbrain.yaml b/infrastructure/gitops/envs/dev/deepbrain.yaml
+--- a/infrastructure/gitops/envs/dev/deepbrain.yaml
++++ b/infrastructure/gitops/envs/dev/deepbrain.yaml
+@@ -115,7 +115,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -149,7 +149,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -158,7 +158,7 @@
+           external: qip-egress-bootstrap-dev
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/test/api.yaml b/infrastructure/gitops/envs/test/api.yaml
+--- a/infrastructure/gitops/envs/test/api.yaml
++++ b/infrastructure/gitops/envs/test/api.yaml
+@@ -119,7 +119,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -213,7 +213,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -222,7 +222,7 @@
+           external: qip-egress-bootstrap-test
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/test/deepbrain.yaml b/infrastructure/gitops/envs/test/deepbrain.yaml
+--- a/infrastructure/gitops/envs/test/deepbrain.yaml
++++ b/infrastructure/gitops/envs/test/deepbrain.yaml
+@@ -105,7 +105,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -139,7 +139,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -148,7 +148,7 @@
+           external: qip-egress-bootstrap-test
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/stage/api.yaml b/infrastructure/gitops/envs/stage/api.yaml
+--- a/infrastructure/gitops/envs/stage/api.yaml
++++ b/infrastructure/gitops/envs/stage/api.yaml
+@@ -119,7 +119,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -213,7 +213,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -222,7 +222,7 @@
+           external: qip-egress-bootstrap-stage
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/stage/deepbrain.yaml b/infrastructure/gitops/envs/stage/deepbrain.yaml
+--- a/infrastructure/gitops/envs/stage/deepbrain.yaml
++++ b/infrastructure/gitops/envs/stage/deepbrain.yaml
+@@ -101,7 +101,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -135,7 +135,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -144,7 +144,7 @@
+           external: qip-egress-bootstrap-stage
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/prod/api.yaml b/infrastructure/gitops/envs/prod/api.yaml
+--- a/infrastructure/gitops/envs/prod/api.yaml
++++ b/infrastructure/gitops/envs/prod/api.yaml
+@@ -119,7 +119,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -213,7 +213,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -222,7 +222,7 @@
+           external: qip-egress-bootstrap-prod
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest
+diff --git a/infrastructure/gitops/envs/prod/deepbrain.yaml b/infrastructure/gitops/envs/prod/deepbrain.yaml
+--- a/infrastructure/gitops/envs/prod/deepbrain.yaml
++++ b/infrastructure/gitops/envs/prod/deepbrain.yaml
+@@ -101,7 +101,7 @@
+       image: envoy
+       args:
+       - -c
+-      - /etc/envoy/envoy-760e37df4041e228.yaml
++      - /etc/envoy/envoy-da72a8216bfb337b.yaml
+       - --service-cluster
+       - qip-egress
+       - --log-level
+@@ -135,7 +135,7 @@
+     # The committed Envoy bootstrap as a secret volume, for the reason
+     # config-files gives below: the CRD has no `gcs`, the field was pruned, and
+     # infra.yml run 117 (2026-10-13) found this sidecar dying on
+-    # `Invalid path: /etc/envoy/envoy-760e37df4041e228.yaml`. Mode 292 (0444):
++    # `Invalid path: /etc/envoy/envoy-da72a8216bfb337b.yaml`. Mode 292 (0444):
+     # Envoy runs as its image's non-root user, and the bytes are a reviewed
+     # file, not a credential.
+     - name: egress-bootstrap
+@@ -144,7 +144,7 @@
+           external: qip-egress-bootstrap-prod
+         defaultMode: 292
+         items:
+-        - path: envoy-760e37df4041e228.yaml
++        - path: envoy-da72a8216bfb337b.yaml
+           mode: 292
+           versionRef:
+             external: latest

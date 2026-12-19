@@ -1,0 +1,24 @@
+diff --git a/infrastructure/gitops/envs/dev/deepbrain.yaml b/infrastructure/gitops/envs/dev/deepbrain.yaml
+--- a/infrastructure/gitops/envs/dev/deepbrain.yaml
++++ b/infrastructure/gitops/envs/dev/deepbrain.yaml
+@@ -81,6 +81,20 @@
+         value: dev
+       - name: QIP_DESK_RISK_TOLERANCE
+         value: "1"
++      # The Source Manifest Registry (R12-DATA-8014): the ledger instance's
++      # `positions` database, through the egress sidecar. The catalogue's
++      # `local.manifest_registry` and `local.gcp_endpoint` are the source of
++      # each value; the gitops suite holds them equal.
++      - name: QIP_GCP_ENDPOINT
++        value: http://127.0.0.1:9101
++      - name: QIP_GCP_METADATA_SERVER
++        value: '1'
++      - name: QIP_MANIFEST_SPANNER_DATABASE
++        value: positions
++      - name: QIP_MANIFEST_SPANNER_INSTANCE
++        value: qip-dev-global
++      - name: QIP_MANIFEST_SPANNER_PROJECT
++        value: algorik-qip-dev
+       - name: QIP_QUANTUM_INSPIRED
+         value: 'on'
+       - name: QIP_QUANTUM_PROVIDER

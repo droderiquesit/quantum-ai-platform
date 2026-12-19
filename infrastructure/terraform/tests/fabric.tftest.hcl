@@ -47,8 +47,9 @@ override_module {
 override_module {
   target = module.data
   outputs = {
-    spanner_instance = "qip-dev-global"
-    spanner_database = "positions"
+    spanner_instance            = "qip-dev-global"
+    spanner_database            = "positions"
+    spanner_fabric_log_database = "fabric_log"
   }
 }
 
@@ -451,9 +452,12 @@ run "the_ledger_writer_alone_holds_a_role_on_the_ledger_database" {
     error_message = "Premise: the ledger was not planned, so the grants below say nothing."
   }
 
+  # Exactly two members: the ledger's own writer, and the deep brain's account
+  # for its Source Manifest Registry table (R12-DATA-8014, decision 33.169's
+  # database). Nothing else, and no reader.
   assert {
-    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-ledgerd"])
-    error_message = "The ledger's writer does not hold databaseUser on the ledger database, or something else does."
+    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-deepbrain", "writer-ledgerd"])
+    error_message = "The ledger's writer and the deep brain's registry account are not exactly the members that hold databaseUser on the ledger database."
   }
 
   assert {
@@ -508,5 +512,80 @@ run "qip_api_may_request_a_certificate_only_when_a_ledger_is_declared" {
   assert {
     condition     = !contains(keys(google_privateca_ca_pool_iam_member.requesters), "api")
     error_message = "qip-api was granted a certificate with no ledger to read."
+  }
+}
+
+# R12-OBS-9146, R12-FABRIC-7136 (b): the broker's one Spanner grant. Exactly one
+# binding exists, on the fabric log database alone, at the smallest predefined
+# role that holds a lease and a batch commit, for the broker's own account and
+# nobody else; with no broker there is none.
+run "the_broker_holds_one_database_user_grant_on_the_fabric_log_and_nothing_else" {
+  command = plan
+
+  variables {
+    event_fabric_broker = {
+      zone                 = "europe-west2-a"
+      boot_image           = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address     = "10.0.36.10"
+      additional_addresses = ["10.0.36.11", "10.0.36.12"]
+      additional_zones     = ["europe-west2-b", "europe-west2-c"]
+      dns_domain           = "fabric.qip-dev.internal"
+      managed_log = {
+        spanner_database = "projects/fabric-plan-harness/instances/qip-dev/databases/fabric"
+      }
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  assert {
+    condition     = length(google_spanner_database_iam_member.fabricd_fabric_log) == 1
+    error_message = "The broker has no single Spanner grant on the managed log's database."
+  }
+
+  assert {
+    condition     = google_spanner_database_iam_member.fabricd_fabric_log[0].role == "roles/spanner.databaseUser" && google_spanner_database_iam_member.fabricd_fabric_log[0].database == "fabric_log" && google_spanner_database_iam_member.fabricd_fabric_log[0].instance == "qip-dev-global"
+    error_message = "The grant is not roles/spanner.databaseUser on the fabric_log database of the ledger's instance."
+  }
+}
+
+run "no_broker_means_no_spanner_grant" {
+  command = plan
+
+  assert {
+    condition     = length(google_spanner_database_iam_member.fabricd_fabric_log) == 0
+    error_message = "A Spanner grant exists with no broker declared."
+  }
+}
+
+# The deep brain's registry grant exists only where Spanner does, and a ledger
+# is not what it hangs on: Spanner on with no ledger declared grants the deep
+# brain alone; Spanner off grants nobody. Mutation: key the entry on
+# `var.ledgerd == null` instead of an unconditional entry (the first run's
+# member disappears), or make `ledger_database` non-null with Spanner off (the
+# second run's `append` still holds the deep brain).
+run "the_deep_brain_holds_the_registry_grant_with_spanner_on_and_no_ledger" {
+  command = plan
+
+  assert {
+    condition     = tolist(module.trust_zones.ledger_grants.append) == tolist(["writer-deepbrain"])
+    error_message = "With Spanner on and no ledger declared, the deep brain's registry account is not the one member holding databaseUser on the database."
+  }
+}
+
+run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exist" {
+  command = plan
+
+  variables {
+    enable_spanner = false
+  }
+
+  assert {
+    condition     = length(module.trust_zones.ledger_grants.append) == 0 && length(module.trust_zones.ledger_grants.read) == 0
+    error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
   }
 }

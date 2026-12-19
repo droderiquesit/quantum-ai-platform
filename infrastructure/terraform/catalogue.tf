@@ -365,6 +365,12 @@ locals {
       # and chart nothing; its cycle and orders are recorded by the brains'
       # registries, which are the ones scraped.
       metrics_collector = false
+      # The release-standing check's own account (decision 33.413,
+      # release-verify.tf): the one other caller of the API's release routes,
+      # beside `invokers` below and mirrored with it in
+      # gitops/envs/<env>/invokers.yaml. A separate attribute, not a member of
+      # that list, so the list stays one expression a patch can replace whole.
+      release_verify_invoker = "serviceAccount:${google_service_account.release_verify.email}"
       # The audit chain's Cloud Storage adapter needs the proxy. Nothing in
       # `qip-api` reads `QIP_GCP_ENDPOINT` yet — `qip_storage::gcp` does, and
       # the composition root that constructs it is the change that sets the

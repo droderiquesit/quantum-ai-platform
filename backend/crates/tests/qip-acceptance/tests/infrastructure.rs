@@ -2485,6 +2485,13 @@ fn every_service_account_terraform_creates_runs_something_or_signs_something() {
         // nothing else — never on a key the API signs with. No key file.
         // Created only where `artefact_signing` is set.
         ("terraform".to_string(), "model_pack_publisher".to_string()),
+        // The release-standing check's identity (decision 33.413,
+        // `release-verify.tf`): the Kargo Job `qip/qip-release-verify` acts as
+        // it through Workload Identity and sends its identity token to qip-api.
+        // `roles/run.invoker` on qip-api (catalogue `api.invokers`) and nothing
+        // else; no key, no project role. Held by `release_verify_identity`.
+        // Created only where `gitops_enabled`.
+        ("terraform".to_string(), "release_verify".to_string()),
     ];
     expected.sort();
     assert_eq!(
@@ -10699,6 +10706,9 @@ fn permitted_kinds(relative: &str) -> &'static [&'static str] {
             "RoleBinding",
             "Secret",
             "Kustomization",
+            // The release-standing check's template (decision 33.413); the
+            // namespace and kind are pinned by gitops.rs's `kargo_admits`.
+            "AnalysisTemplate",
         ]
     } else if relative.starts_with("infrastructure/gitops/envs") {
         // Config Connector resources for the runtime, the namespace they go
@@ -15204,12 +15214,17 @@ fn the_ledger_spanner_instance_holds_only_the_positions_database() {
          this check is reading the wrong module"
     );
     let names: Vec<&str> = databases.iter().map(|(name, _)| name.as_str()).collect();
+    // (The name is kept: the register cites it.) Decision 33.169 rules one instance shared by the ledger database and the
+    // event fabric's lease/log database (R12-OBS-9146), each a database of its
+    // own so no table is shared. That names exactly one second database,
+    // `fabric_log`; any other name is still the second domain this refuses.
     assert_eq!(
         names,
-        vec!["positions"],
-        "the ledger's Spanner instance holds a database other than `positions`: {names:?}. \
-         One database per trust domain (R12-LEDGER-10197); a second domain's tables go on \
-         their own instance under their own ADR, never beside the ledger"
+        vec!["positions", "fabric_log"],
+        "the ledger's Spanner instance holds a database other than `positions` and the \
+         fabric's `fabric_log` (decision 33.169): {names:?}. One database per trust domain \
+         (R12-LEDGER-10197); any other domain's tables go on their own instance under their \
+         own ADR, never beside the ledger"
     );
     for forbidden in ["graph", "memory", "service", "world"] {
         assert!(

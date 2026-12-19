@@ -588,6 +588,91 @@ fn the_ledger_slo_post_deploy_check_asks_cloud_monitoring_for_the_series_the_obj
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An idle ledger has committed nothing, so `qip_ledger_commits_total` and the
+/// commit-latency histogram are absent from its window while its consumer polls
+/// and writes lag checks. `ledger-slo.sh` reports that as UNMEASURED and does
+/// not fail; `REQUIRE_COMMITS=1` makes the same absence a failure; and a ledger
+/// whose lag checks are absent too (nothing is being scraped) fails in both
+/// modes. The release-step chain that feeds a dev ledger (the execution node's
+/// outbox to `reflex-outcomes.local` and the ledger's consumer of that stream)
+/// is held by `release_step_patches`, which cannot say a delivery has happened.
+///
+/// Mutations: add the lag series to `IDLE_ABSENT` (the unscraped case passes
+/// and fails its assertion); make the found floor `-ge 0` (both this test and
+/// the one above fail); drop the REQUIRE_COMMITS test (the strict case passes
+/// and fails).
+#[test]
+fn the_ledger_slo_check_tells_an_idle_ledger_from_an_unscraped_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ledger-slo-idle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    stub(
+        "curl",
+        "for m in $MISSING; do case \"$*\" in *\"$m\"*) echo '{}'; exit 0;; esac; done\necho '{\"timeSeries\":[{\"metric\":{}}]}'",
+    );
+    let run = |missing: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/ledger-slo.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .env("REQUIRE_COMMITS", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let idle = "qip_ledger_commits_total qip_ledger_commit_latency_ms";
+    // Premise: with every series present the check passes in both modes.
+    assert_eq!(run("nothing-is-missing", "0").0, Some(0));
+    assert_eq!(run("nothing-is-missing", "1").0, Some(0));
+
+    let (code, text) = run(idle, "0");
+    assert_eq!(code, Some(0), "an idle ledger must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: prometheus.googleapis.com/qip_ledger_commits_total/counter")
+            && text.contains(
+                "UNMEASURED: prometheus.googleapis.com/qip_ledger_commit_latency_ms/histogram"
+            ),
+        "the idle ledger's absent series are not named: {text}"
+    );
+
+    let (code, text) = run(idle, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip_ledger_commits_total/counter has no time series"),
+        "{text}"
+    );
+
+    let (code, text) = run(&format!("{idle} qip_ledger_lag_checks_total"), "0");
+    assert_eq!(code, Some(1), "an unscraped ledger must fail: {text}");
+    assert!(
+        text.contains("qip_ledger_lag_checks_total/counter has no time series"),
+        "{text}"
+    );
+
+    // The lag series is not one that may be idle-absent.
+    let (code, _) = run("qip_ledger_lag_checks_total", "0");
+    assert_eq!(code, Some(1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
 
 /// The script with backslash-continued lines joined and comment lines

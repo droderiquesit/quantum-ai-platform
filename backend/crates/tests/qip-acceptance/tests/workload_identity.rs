@@ -74,7 +74,13 @@ fn allow_lists() -> Vec<(&'static str, BTreeSet<String>)> {
         ),
         (
             "infrastructure/terraform/fabric.tf",
-            set(&["roles/logging.logWriter", "roles/monitoring.metricWriter"]),
+            // Plus the one database right the broker's managed log needs: the
+            // `fabric_log` database only, never the instance (decision 33.169).
+            set(&[
+                "roles/logging.logWriter",
+                "roles/monitoring.metricWriter",
+                "roles/spanner.databaseUser",
+            ]),
         ),
         // The identities R12-SEC-10050 left uncovered on 2026-10-18. Each
         // list is the ceiling of the file today, pinned so that widening one

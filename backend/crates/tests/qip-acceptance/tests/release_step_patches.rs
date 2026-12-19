@@ -111,9 +111,13 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             BROKER_REFLEX,
             "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
             B80_ENABLE_SPANNER,
-            B133_REGISTRY_CALLER,
-            B133_REGISTRY_ENV,
         ]),
+        // R12-DATA-8127 (lane B133): the warehouse variables follow the
+        // registry's in the deep brain's environment block, whose
+        // `QIP_GCP_ENDPOINT` pair they rely on.
+        "wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch" => {
+            Some(&[B133_DEEPBRAIN_MANIFEST])
+        }
         "wave1204-B28-ledgerd-deploy-image-protected.patch" => {
             Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, LEDGERD_DEV])
         }
@@ -8436,8 +8440,6 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
         BROKER_REFLEX,
         "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
         B80_ENABLE_SPANNER,
-        B133_REGISTRY_CALLER,
-        B133_REGISTRY_ENV,
         B133_FABRIC_LOG,
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -8445,9 +8447,281 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
     assert!(dev.contains("databases/fabric_log\""));
     let data = release.read("infrastructure/terraform/modules/data/main.tf");
     assert!(data.contains("resource \"google_spanner_database\" \"fabric_log\""));
+}
+
+const B133_SPANNER_EGRESS: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch";
+
+/// The egress patch adds the Spanner route, its cluster and the allowlist entry
+/// together, and composes with the registry patches.
+///
+/// Mutation: drop the variables.tf hunk from the patch - the allowlist
+/// assertion fails.
+#[test]
+fn the_spanner_egress_patch_applies_and_leaves_the_route_the_cluster_and_the_allowlist_together() {
+    let release =
+        Scratch::applying(&[B133_SPANNER_EGRESS, B133_REGISTRY_CALLER, B133_REGISTRY_ENV]);
+    let envoy = release.read("infrastructure/egress/envoy.yaml");
+    assert!(envoy.contains("host_rewrite_literal: spanner.googleapis.com"));
+    assert!(envoy.contains("- name: spanner_googleapis_com"));
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    assert!(variables.contains("\"spanner.googleapis.com\","));
+}
+
+const B133_DEEPBRAIN_MANIFEST: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch";
+const B133_WAREHOUSE_MANIFEST: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch";
+const B80_ENABLE_CLOUD_STORAGE: &str =
+    "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch";
+
+/// A rendered RunService manifest's environment value, as `manifest_env` reads
+/// it, with the quoting stripped.
+fn env_value(manifest: &str, name: &str) -> Option<String> {
+    manifest_env(manifest, name)
+        .map(|value| value.trim_matches(|c| c == '\'' || c == '"').to_string())
+}
+
+/// R12-DATA-8014 and R12-DATA-8127 (reader round 87): the two manifest patches
+/// leave dev's deep brain carrying the variables the catalogue renders once
+/// B80 has turned Spanner and Cloud Storage on, with the catalogue's values, and
+/// the egress patch leaves every manifest that mounts the bootstrap naming the
+/// bootstrap's new file, one hash in all eight.
+///
+/// The failure the second half prevents: the Spanner route changed
+/// `envoy.yaml`, whose content hash is the mounted file's name, and the
+/// manifests kept the old name, so Envoy died on `Invalid path` in every
+/// workload with a proxy (infra.yml run 114 was this).
+///
+/// Mutations: drop one entry from either manifest patch (the variable
+/// assertion names it); drop one manifest's hunk from the egress patch (the
+/// hash assertion fails on that file).
+#[test]
+fn the_deep_brain_manifest_patches_and_the_egress_hash_apply_in_order_and_leave_the_manifests_true()
+{
+    let release = Scratch::applying(&[
+        B80_ENABLE_SPANNER,
+        B80_ENABLE_CLOUD_STORAGE,
+        B133_REGISTRY_CALLER,
+        B133_REGISTRY_ENV,
+        B133_SPANNER_EGRESS,
+        B133_DEEPBRAIN_MANIFEST,
+        B133_WAREHOUSE_MANIFEST,
+    ]);
+    let manifest = release.read("infrastructure/gitops/envs/dev/deepbrain.yaml");
+    for (name, value) in [
+        ("QIP_MANIFEST_SPANNER_PROJECT", "algorik-qip-dev"),
+        ("QIP_MANIFEST_SPANNER_INSTANCE", "qip-dev-global"),
+        ("QIP_MANIFEST_SPANNER_DATABASE", "positions"),
+        ("QIP_BIGQUERY_PROJECT", "algorik-qip-dev"),
+        ("QIP_BIGQUERY_DATASET", "qip_dev_research"),
+        ("QIP_BIGQUERY_STAGING_BUCKET", "qip-dev-segments-us-east4"),
+        ("QIP_BIGQUERY_LOCATION", "us-east4"),
+        ("QIP_GCP_ENDPOINT", "http://127.0.0.1:9101"),
+        ("QIP_GCP_METADATA_SERVER", "1"),
+    ] {
+        assert_eq!(
+            env_value(&manifest, name).as_deref(),
+            Some(value),
+            "dev's deep brain does not carry {name}={value} after the patches"
+        );
+    }
+    // The values are the catalogue's, not this test's own: the catalogue the
+    // patches leave names each by the local it reads.
+    let catalogue = release.read("infrastructure/terraform/catalogue.tf");
+    for expression in [
+        "QIP_MANIFEST_SPANNER_INSTANCE = local.manifest_registry.instance",
+        "QIP_BIGQUERY_STAGING_BUCKET = local.deepbrain_warehouse.staging_bucket",
+        "QIP_GCP_ENDPOINT              = local.gcp_endpoint",
+    ] {
+        assert!(
+            catalogue
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(&expression.split_whitespace().collect::<Vec<_>>().join(" ")),
+            "the catalogue does not render `{expression}`"
+        );
+    }
+
+    // One bootstrap hash, in every manifest that mounts it, and not the one the
+    // tree holds now.
+    let hash_of = |text: &str| -> String {
+        let at = text
+            .find("/etc/envoy/envoy-")
+            .expect("the manifest mounts the bootstrap");
+        text[at + "/etc/envoy/envoy-".len()..]
+            .chars()
+            .take_while(char::is_ascii_hexdigit)
+            .collect()
+    };
+    let before = hash_of(&qip_acceptance::read(
+        "infrastructure/gitops/envs/dev/api.yaml",
+    ));
+    let mut seen = std::collections::BTreeSet::new();
+    for environment in ["dev", "test", "stage", "prod"] {
+        for workload in ["api", "deepbrain"] {
+            let text = release.read(&format!(
+                "infrastructure/gitops/envs/{environment}/{workload}.yaml"
+            ));
+            seen.insert(hash_of(&text));
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        1,
+        "the eight manifests name more than one bootstrap file: {seen:?}"
+    );
     assert!(
-        data.contains("CREATE TABLE source_manifest_kv"),
-        "both patches' hunks survive composition"
+        !seen.contains(&before),
+        "the manifests still name the bootstrap the Spanner route replaced ({before})"
+    );
+}
+
+/// R12-OBS-9162 (decision 33.387): the producer of the ledger's commit series on
+/// dev, followed from the execution node to the ledger's commit path on the tree
+/// the release step leaves. The node's passes drain P1 batches to the outcomes
+/// stream through its outbox; the ledger consumes that stream by the name the
+/// stream catalogue gives its one `p1_outcomes` stream; every record the
+/// consumer applies is a `LedgerStore::apply`, which records the commit.
+///
+/// What this does not say, and the post-deploy check does not either: that the
+/// simulated node produced an outcome in a given window. An idle window leaves
+/// the commit series absent, which `ledger-slo.sh` reports as unmeasured.
+///
+/// Mutations: rename `REFLEX_OUTCOMES_STREAM` in the library (the name
+/// assertion fails); delete `telemetry.commit("success")` from the store (the
+/// commit-path assertion fails); stop the template writing `QIP_FABRIC_URL`
+/// (the node assertion fails).
+#[test]
+fn the_ledgers_commit_series_have_a_dev_producer_that_reaches_the_commit_path() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+        B80_ENABLE_SPANNER,
+        LEDGERD_DEV,
+    ]);
+    // The node and the ledger are both declared in dev after the patches.
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let set = |key: &str| {
+        dev.lines().any(|line| {
+            line.split('#').next().unwrap_or("").replace(' ', "") == format!("{key}=true")
+        })
+    };
+    assert!(
+        set("execution_nodes_enabled"),
+        "dev does not enable its node"
+    );
+    assert!(
+        dev.lines()
+            .any(|line| line.starts_with("ledgerd") && line.contains('=')),
+        "dev declares no ledger"
+    );
+    assert!(
+        dev.lines()
+            .any(|line| line.starts_with("event_fabric_broker") && line.contains('=')),
+        "dev declares no broker for the node to produce to"
+    );
+    // The node runs passes on the simulated feed and names the broker.
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(template.contains("QIP_VENUE_FEED=simulated"));
+    assert!(template.contains("QIP_FABRIC_URL=${fabric_url}"));
+    // It drains P1 to the stream the ledger reads, by one name.
+    let bindings = release.read("backend/crates/libs/qip-events/src/event_fabric/bindings.rs");
+    assert!(
+        bindings.contains("pub const REFLEX_OUTCOMES_STREAM: &str = \"reflex-outcomes.local\";")
+    );
+    let drain = release.read("backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs");
+    assert!(drain.contains("pub const OUTCOMES_STREAM: &str = bindings::REFLEX_OUTCOMES_STREAM;"));
+    let catalogue: serde_json::Value =
+        serde_json::from_str(&release.read("infrastructure/event-fabric/streams.local.json"))
+            .expect("the stream catalogue parses");
+    let p1: Vec<&str> = catalogue["streams"]
+        .as_array()
+        .expect("streams")
+        .iter()
+        .filter(|stream| stream["qos_class"] == "p1_outcomes")
+        .filter_map(|stream| stream["name"].as_str())
+        .collect();
+    assert_eq!(
+        p1,
+        ["reflex-outcomes.local"],
+        "the ledger reads the catalogue's one p1_outcomes stream, which is not the stream the node produces to"
+    );
+    // The ledger's consumer applies each record and the store records the commit.
+    let consumer = release.read("backend/crates/apps/qip-ledgerd/src/consumer.rs");
+    assert!(
+        consumer.contains(".apply("),
+        "the consumer no longer applies a record to the store"
+    );
+    let store = release.read("backend/crates/apps/qip-ledgerd/src/store.rs");
+    // One recording site for each way the store books a delivery (three on
+    // the tree today); a store that lost one books some deliveries without a
+    // commit series.
+    assert!(
+        store
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default()
+            .matches("self.telemetry.commit(\"success\");")
+            .count()
+            >= 3,
+        "the store no longer records a successful commit at each of its commit sites"
+    );
+}
+
+/// Decision 33.415: B28's ledgerd deploy patch applies on the workflow-sequence
+/// tree, after node-enable, EXEC-5075 and B80's ledgerd patch, with B23's broker
+/// bake before it and B135's image ledger after it. The failure this prevents:
+/// B28 checked on the committed tree, where it does not apply (the sequence
+/// edits `deploy.yml` first), read as a defect in the patch.
+///
+/// Mutation: move B28 before the sequence's broker patch (the chain stops at it
+/// with the patch named); drop `LEDGERD_DEV` from the chain (B28 names the
+/// ledgerd block it edits and fails).
+#[test]
+fn the_ledgerd_deploy_patch_applies_between_the_broker_bake_and_the_image_ledger_on_the_workflow_sequence_tree()
+ {
+    let sequence = release_workflow_sequence();
+    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let ledger = "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch";
+    let b28 = "docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch";
+    let at = |patch: &str| {
+        sequence
+            .iter()
+            .position(|held| held == patch)
+            .unwrap_or_else(|| panic!("the workflow sequence does not name {patch}"))
+    };
+    assert!(
+        at(bake) < at(ledger),
+        "premise: the sequence puts the broker bake before the image ledger"
+    );
+    assert!(
+        !sequence.iter().any(|held| held == b28),
+        "premise: B28's patch is not on the workflow sequence; it follows it"
+    );
+    let mut chain: Vec<&str> = sequence[..=at(bake)].iter().map(String::as_str).collect();
+    chain.extend([NODE_ENABLE, EXEC_5075, LEDGERD_DEV, b28]);
+    chain.extend(sequence[at(bake) + 1..].iter().map(String::as_str));
+    let release = Scratch::applying(&chain);
+    let deploy = release.read(".github/workflows/deploy.yml");
+    assert!(
+        deploy.contains("qip-ledgerd"),
+        "B28's matrix entry is not in the deploy workflow after the chain"
+    );
+    assert!(
+        release
+            .read_optional(".github/workflows/image-broker.yml")
+            .is_some()
+            && release
+                .read_optional(".github/workflows/image-ledger.yml")
+                .is_some(),
+        "the bake and the image ledger workflows are not both present after the chain"
     );
 }
 
