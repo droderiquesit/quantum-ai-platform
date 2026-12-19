@@ -4387,3 +4387,33 @@ reviewer refused.
   None of these widens a grant, a filter or the paper-trading boundary.
   Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-GCP-8036,
   R12-GCP-10060.
+- **33.489** R12-RISK-4096's quote gate stays out of the tree until its
+  qip-api fixture can land with it. (2026-12-19)
+  Integration gate g93 (a28d3c231) found the gate in
+  `Platform::submit_released` refusing an order in the qip-api
+  composition-root test
+  `the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused`.
+  The order had no quote, trade or bar. Refusing it is correct under
+  decision 33.360. The test's fixture is patch 8,
+  `wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch`, and under
+  decision 33.333 only a person applies a change to `apps/*/src`. A tree
+  holding the gate without that fixture therefore fails its own test
+  suite, and no pull request to main can go green.
+
+  The gate's call site in `submit_released` moves into a kernel patch.
+  That patch is chained immediately before patch 8, and the two are
+  applied together at release. A tree that holds only one of them fails.
+
+  Everything that does not change behaviour stays in the tree: the
+  predicates `order_without_quote` and `order_priced_on_a_bar_only`, the
+  114 fixture seeds, and quote_gate.rs. quote_gate.rs moves with the call
+  site if it cannot pass without it.
+
+  The chain test applies both patches in order to a scratch tree. It runs
+  qip-kernel's quote_gate and qip-api's tests there, and both must be
+  green. It must also fail when only the kernel patch is applied.
+
+  Lane B25 makes the change with a revert-style commit, never a history
+  rewrite. Decision 33.360's gate is unchanged; only where it lives until
+  release moves. The row stays a deploy-ready candidate whose release act
+  is "apply the kernel gate patch, then patch 8". Rows: R12-RISK-4096.
