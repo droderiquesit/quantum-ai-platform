@@ -1109,7 +1109,7 @@
   {
    "id": "R12-CICD-10203",
    "claim": "STILL-PARTIAL",
-   "reason": "body_schema_lock.rs now locks four filled CycleJournalEntry samples: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, and horizon_arming+pre_positioning+second_order+solver_routing (quantum dispatch fully filled). Still unlocked: the experience, risk_discovery and self_model sub-journals, solver_routing's compute decision, and about 86 other hash-chained EventBody impls.",
+   "reason": "body_schema_lock.rs now locks five filled CycleJournalEntry samples covering every optional sub-journal: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, horizon_arming+pre_positioning+second_order+solver_routing, and experience+risk_discovery+self_model (the self model's uncertainty map holds a reading and a withdrawn one). Still unlocked: solver_routing's compute decision (it nests the optimisation engine's compiled task and information-value types) and about 86 other hash-chained EventBody impls in the kernel.",
    "code": [
     "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
    ],
@@ -1136,9 +1136,14 @@
      "change": "serde rename, no version bump, on HorizonArming.liability, HorizonStanding.treatment (qip-lifecycle), PrePositioningJournal.bias_stat, SecondOrderJournal.edges_considered, SolverRoutingJournal.ran and QuantumDispatch.cost_micros (qip-optimization-engine)",
      "failed": "the lock test: new schema id for CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing (6 of 6)",
      "restored": true
+    },
+    {
+     "change": "serde rename, no version bump, on ExperienceReport.episodes_examined, RegimeExperience.traded (qip-ai), CrowdedPosition.cells_disagree (qip-capital), EmergingRisk.bucket and PrincipalRisk.variance_share (qip-kernel), UncertaintyReading.below_minimum_sample and OperationalHealth.halted (qip-learning-engine)",
+     "failed": "the lock test: new schema id for CycleJournalEntry/experience+risk_discovery+self_model (7 of 7)",
+     "restored": true
     }
    ],
-   "remaining": "experience, risk_discovery, self_model, solver_routing.compute and the other kernel EventBody types are not locked.",
+   "remaining": "solver_routing.compute and the other kernel EventBody types are not locked.",
    "waits_on": "",
    "release_step_acts": [],
    "post_deploy_check": "",
