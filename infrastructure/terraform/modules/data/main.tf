@@ -560,12 +560,15 @@ resource "google_bigtable_instance" "timeseries" {
     zone         = "${var.region}-a"
     storage_type = "SSD"
 
-    # Autoscaling rather than a fixed node count: tick volume on a volatile
-    # day is a multiple of a quiet one, and a fixed cluster is either wasted
-    # on the quiet days or short on the day it matters.
+    # Pinned to one node (decision 33.139): the autoscaler's ceiling equals
+    # its floor, so the bill is one node a cluster whatever the load. Until
+    # 2026-12-19 this said 10, which is a ceiling nobody funded: Bigtable's
+    # ceiling in the decision is about $650 a month for one node, and ten
+    # would have been ten times it. A range wider than one is a measured-need
+    # ADR's to fund (decision 33.144), not a default's.
     autoscaling_config {
       min_nodes      = 1
-      max_nodes      = 10
+      max_nodes      = 1
       cpu_target     = 60
       storage_target = 8192
     }
@@ -582,7 +585,7 @@ resource "google_bigtable_instance" "timeseries" {
 
     autoscaling_config {
       min_nodes      = 1
-      max_nodes      = 10
+      max_nodes      = 1
       cpu_target     = 60
       storage_target = 8192
     }

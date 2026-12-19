@@ -100,6 +100,85 @@ run "neither_is_provisioned_unless_an_environment_names_it" {
   }
 }
 
+# R12-GCP-8036, decision 33.447: the broker's runtime identity is the regional
+# segment bucket's first writer, objectCreator on that bucket and nothing else.
+# Mutations: grant objectAdmin or objectUser; point it at another bucket; drop
+# the `enable_cloud_storage` gate. The member is computed, so naming another
+# member is held by the acceptance test, not here.
+run "the_broker_may_create_objects_in_the_segment_bucket_and_do_nothing_else_there" {
+  command = plan
+
+  variables {
+    enable_cloud_storage = true
+    event_fabric_broker = {
+      zone             = "europe-west2-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address = "10.0.36.10"
+      dns_domain       = "fabric.qip-dev.internal"
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  override_module {
+    target = module.data
+    outputs = {
+      spanner_instance = "qip-dev-global"
+      spanner_database = "positions"
+      segment_bucket   = "qip-dev-segments-europe-west2"
+    }
+  }
+
+  assert {
+    condition     = length(google_storage_bucket_iam_member.fabricd_segment_writer) == 1
+    error_message = "Premise: the segment writer grant was not planned with a broker and Cloud Storage on."
+  }
+
+  assert {
+    condition = (
+      google_storage_bucket_iam_member.fabricd_segment_writer[0].role == "roles/storage.objectCreator"
+      && google_storage_bucket_iam_member.fabricd_segment_writer[0].bucket == "qip-dev-segments-europe-west2"
+    )
+    error_message = "The segment writer is not objectCreator on the segment bucket. (The member is the broker's computed email, unknown at plan, so it is read from the source by the acceptance test, not here.)"
+  }
+
+  # Nothing the broker holds on the project widened: its two roles are still
+  # the telemetry pair.
+  assert {
+    condition     = toset(keys(google_project_iam_member.fabricd_telemetry)) == toset(["roles/logging.logWriter", "roles/monitoring.metricWriter"])
+    error_message = "The broker's project-level roles are not the telemetry pair."
+  }
+}
+
+run "no_segment_grant_is_planned_without_the_bucket_or_without_a_broker" {
+  command = plan
+
+  variables {
+    enable_cloud_storage = false
+    event_fabric_broker = {
+      zone             = "europe-west2-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address = "10.0.36.10"
+      dns_domain       = "fabric.qip-dev.internal"
+    }
+    ledgerd = {
+      zone             = "us-east4-a"
+      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
+      internal_address = "10.0.38.10"
+      account_id       = "paper-book"
+    }
+  }
+
+  assert {
+    condition     = length(module.event_fabric_broker) == 1 && length(google_storage_bucket_iam_member.fabricd_segment_writer) == 0
+    error_message = "A segment grant was planned with Cloud Storage off, or the premise (a broker) did not hold."
+  }
+}
+
 # The admitting half: named, both plan to the end.
 # The brokers' zones are the root's default region's (europe-west2): the module
 # refuses a broker zone outside var.region (FABRIC-008), and this harness

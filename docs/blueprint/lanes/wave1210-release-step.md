@@ -1762,3 +1762,31 @@ Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
 `wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
 of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
+
+## Lane B130, rounds 7 to 9: held patches and what each waits on
+
+Each is a held patch with its tests inside `release_step_patches.rs`, none is
+applied, nothing here is deployed, and the order below is the safe one.
+
+1. **R12-SEC-10157.** `wave1204-B80-R12-SEC-10157-drill-held-crate.patch`, then
+   `wave1204-B80-R12-SEC-10157-protected.patch` (on the workflow sequence).
+   Then the owner's dispatch of agent-sandbox.yml (33.267).
+2. **R12-SEC-9134.** `wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch`
+   with `wave1204-B80-R12-SEC-9134-sdp-protected.patch`, after the dev deploy
+   holds a lake bucket (33.262). It is an IAM widening held for review.
+3. **R12-FINOPS-9186.**
+   `wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch`
+   (declares an empty root variable and wires it; plans nothing). A deployment
+   then names an assignee per workload, which starts a cost with a $4,380
+   monthly cap (33.139). The ADR is `wave1204-B130-adr-bigquery-standard-reservations.md`,
+   numbered at the release step (33.287).
+4. **R12-GCP-10060.**
+   `wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` (one line:
+   `connectivity_probes_enabled = true`), then the owner's `infra.yml plan` for
+   dev, recorded on the row (33.149).
+5. **R12-GCP-8053, 8056, 8057, 8058, 10009.**
+   `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
+   supersedes `l6-ncc-hubs-parked.patch` (apply one, never both). Apply only
+   after the second-region ADR is numbered and the owner has named the combined
+   NCC ceiling; the costs are in `deploy-brief-2026-11-29.md`, "Network
+   Connectivity Center". Naming a spoke in a tfvars is what starts a charge.

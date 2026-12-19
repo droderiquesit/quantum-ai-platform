@@ -2918,6 +2918,73 @@ fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_f
     );
 }
 
+/// R12-GCP-8053, 8056, 8057, 8058 (decision 33.174, ADR 0711). The hubs are held
+/// in a patch because the placement guard refuses any Network Connectivity
+/// resource in the tree; the patch must carry the guard's replacement with it
+/// and leave the tree's own refusal standing in the meantime. It also supersedes
+/// the parked patch, and the two declare the same files, so neither may apply
+/// after the other.
+#[test]
+fn the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch() {
+    if skipped_on_a_landed_release(
+        "the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch",
+    ) {
+        return;
+    }
+    // In the tree today the hubs are absent and the guard refuses them.
+    let guard = qip_acceptance::read("backend/crates/tests/qip-acceptance/tests/gcp_placement.rs");
+    assert!(
+        guard.contains(
+            "fn no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region"
+        ),
+        "premise: the tree's one-region guard is still standing"
+    );
+    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+    let release = Scratch::applying(&[patch]);
+    let guard = release.read("backend/crates/tests/qip-acceptance/tests/gcp_placement.rs");
+    assert!(
+        guard.contains("fn network_connectivity_is_declared_only_in_the_ncc_module_with_filters_and_off_by_default")
+            && !guard.contains("fn no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region"),
+        "the patch did not replace the one-region guard with the rule that holds the filters"
+    );
+    let variables = release.read("infrastructure/terraform/modules/ncc/variables.tf");
+    assert!(
+        variables.contains("length(s.include_export) + length(s.exclude_export) > 0"),
+        "the star spokes' filter requirement (ADR 0711 decision 5) is not in the patched module"
+    );
+    let root = release.read("infrastructure/terraform/ncc.tf");
+    assert_eq!(
+        root.matches("default  = {}").count(),
+        2,
+        "the root's two spoke variables are not both empty by default"
+    );
+    let inventory = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
+    assert!(
+        inventory.contains("modules/ncc/main.tf: google_network_connectivity_spoke.latency")
+            && inventory
+                .contains("modules/ncc/main.tf: google_network_connectivity_spoke.services"),
+        "the two global spokes are not named in the residency inventory with their reason"
+    );
+    // The parked patch writes the same files as new files, so it can no
+    // longer apply once this one has.
+    let parked = std::process::Command::new("git")
+        .args([
+            "apply",
+            "--check",
+            &format!(
+                "{}/docs/blueprint/lanes/l6-ncc-hubs-parked.patch",
+                repository_root().display()
+            ),
+        ])
+        .current_dir(&release.dir)
+        .output()
+        .expect("git runs");
+    assert!(
+        !parked.status.success(),
+        "the parked patch still applies after the regenerated one: they would write the module twice"
+    );
+}
+
 /// R12-GCP-10060 (decisions 33.148 to 33.150). The probes are built in
 /// `connectivity-probes.tf`, off by default; the dev switch is a one-line
 /// tfvars patch because `environments/**` is protected. The patch must turn
