@@ -76,6 +76,11 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
         }
+        // R12-LEDGER-5014 (decision 33.487): the node's plan and pricing sit on
+        // the two lines the quote-limits patch writes beside, so it follows it.
+        "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075])
+        }
         // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
         // node, quote-limit and broker patches leave, in that order.
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {

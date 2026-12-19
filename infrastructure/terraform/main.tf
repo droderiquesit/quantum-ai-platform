@@ -439,6 +439,9 @@ module "secrets" {
   # `local.mesh_token_secret_names` at the top of this file.
   optional_secret_names = concat(
     var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"],
+    # Each desk shipper's own broker token (decision 33.490), while
+    # desk_ships_to_fabric is on.
+    values(local.desk_ship_token_secret_names),
     # qip-api's copy of the pool's CA certificates (decision 33.342), seeded
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
@@ -446,9 +449,6 @@ module "secrets" {
     # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
     local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
     values(local.mesh_token_secret_names),
-    # Each desk shipper's own broker token (decision 33.490), while
-    # desk_ships_to_fabric is on.
-    values(local.desk_ship_token_secret_names),
   )
 
   # The venue credential is granted nowhere in this module. Its one reader is
@@ -916,17 +916,18 @@ module "execution_node" {
   venues               = each.value.venues
   central_plane_ranges = local.central_plane_ranges
 
+  # The plan's bytes, from a committed file the node's `strategy_plan_source`
+  # names (a path in this repository), written to `strategy_plan_path` at boot.
+  # `try` because the attribute arrives with a protected patch to variables.tf;
+  # until then it is absent and no file is written.
+  strategy_plan_content = try(each.value.strategy_plan_source, "") == "" ? "" : file("${path.module}/../../${each.value.strategy_plan_source}")
+
   # Per node, because a plan and its pricing are a property of what a cell is
   # asked to run rather than of the environment. Both default to empty, which
   # is the node's own "deploy nothing" and is what every environment gets
   # until one names otherwise.
   default_pricing    = each.value.default_pricing
   strategy_plan_path = each.value.strategy_plan_path
-  # The plan's bytes, from a committed file the node's `strategy_plan_source`
-  # names (a path in this repository), written to `strategy_plan_path` at boot.
-  # `try` because the attribute arrives with a protected patch to variables.tf;
-  # until then it is absent and no file is written.
-  strategy_plan_content = try(each.value.strategy_plan_source, "") == "" ? "" : file("${path.module}/../../${each.value.strategy_plan_source}")
 
   # §31.1, per node for the same reason: which of a cell's venues are abroad is
   # a property of where that cell sits, not of the environment. Empty is every
