@@ -2996,3 +2996,71 @@ reviewer refused.
   drill, as 33.343 said.
 
   Review: none needed. Rows: R12-FABRIC-10077.
+
+- **33.411** The Greeks findings and the `MaxBookGamma` and `MaxBookVega`
+  limits stay summed over gross notionals. Lane B134 drove a long and a short
+  option through `run_cycle` and found a short leg adds to the figure rather
+  than netting against it. The old detail text and one qip-risk test said
+  "net of its short leg", which held only for a caller passing signed
+  notionals, and the kernel passes none. Netting would let a hedged book carry
+  more gamma and vega before the limit fires, which eases a control, and the
+  requirement asks only that each exposure is measured and either limited or
+  recorded. Gross is never below net, so a limit on it fires at least as
+  often. The wording is corrected in `hedge.rs` and pinned in
+  `qip-kernel/tests/market_exposure.rs`. Reopening this needs a measured book
+  the desk must hold that gross refuses.
+
+  Review: none needed. Rows: R12-RISK-4095.
+
+- **33.412** The two USD ceilings lane B134 states stand: USD 5 a month for
+  hierarchical firewall-policy logging (R12-SEC-9131) and about USD 1 a month
+  for the scout VPC, router and NAT (R12-SEC-9064). Both prices were written
+  from memory, not read from a price page. Re-reading the published price is
+  a release act: the person who applies the foundation, and the person who
+  applies the scout patch, reads the current price first and stops if the
+  stated use would exceed the ceiling. Nothing is billed before that read.
+
+  Review: none needed. Rows: R12-SEC-9131, R12-SEC-9064.
+
+- **33.413** R12-OBS-9156's identity objects (decision 33.386) are written in
+  Terraform beside the console's service account: the Google service account
+  with `run.invoker` on `qip-api` and nothing else, and its Workload Identity
+  binding. `gitops.rs` refuses any non-RunService IAM object under `envs/` and
+  any non-Kargo kind under `kargo/`. Its Kargo allowance is widened by exactly
+  two kinds, `ServiceAccount` and `AnalysisTemplate`, in namespace `qip` only.
+  A test refuses a third kind and any other namespace, so the widening is as
+  narrow as the decision. This is a change to a test's allowance, not a guard
+  suite (the guard suites are `architecture.rs`, `paper_boundary.rs`,
+  `lane_placement.rs` and `arch_001_independent_reflex.rs`), and it eases
+  nothing beyond those two kinds.
+
+  Review: none needed. Rows: R12-OBS-9156.
+
+- **33.414** The source-manifest registry follows lane B133's draft
+  `wave1204-B133-adr-source-manifest-registry-on-spanner.md`, which is
+  numbered at the release step under 33.287:
+  - the registry is a table in the one instance 33.169 names;
+  - a manifest the registry cannot take is not queued, and ingestion stops on
+    it;
+  - a revision is counted and journaled, not refused;
+  - the registry is off unless all three `QIP_MANIFEST_SPANNER_*` values are
+    set, and a subset is refused at start.
+
+  Round-1 decisions for lane B133 stand, and 33.387 is taken as written: no
+  OpenObserve patch.
+
+  Review: none needed. Rows: R12-DATA-8014.
+
+- **33.415** Two records for the round that built the scout VPC.
+  - Lane B134's draft is numbered ADR 0762 under 33.391. Its index row is
+    proposed, and acceptance follows 33.287 at the release step.
+  - R12-OBS-9162's boot image is baked by lane B135's `image-ledger.yml`
+    (`wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch`), after B28's
+    `wave1204-B28-ledgerd-deploy-image-protected.patch`. Lane B133 reported
+    that B28's patch no longer applies to `deploy.yml`, which is true on a bare
+    tree only. On a clean archive with the 21 workflow-sequence patches and its
+    predecessors applied (node-enable, EXEC-5075, B80's ledgerd patch), it
+    applies, and `release_step_patches` already names those predecessors. No
+    `image.yml` entry is needed.
+
+  Review: none needed. Rows: R12-SEC-9064, R12-OBS-9162.

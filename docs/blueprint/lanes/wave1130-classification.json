@@ -7703,11 +7703,11 @@
   {
    "id": "R12-OBS-9146",
    "class": "BUILD",
-   "reason": "Decision 33 (33.121), 2026-12-10: The series is built and mutation-verified. It moves on a deployed qip-fabricd with QIP_EVENT_FABRIC_MANAGED_LOG=spanner after the Spanner patch.",
-   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Built: the broker module's health_port and Ops Agent receiver (round 1); a protected patch wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch (after the quorum patch and B80's enable_spanner, composed with the registry env patch) creating google_spanner_database.fabric_log from the committed infrastructure/event-fabric/spanner.ddl on the modules/data instance and replacing the owner placeholder with projects/algorik-qip-dev/instances/qip-dev-global/databases/fabric_log; chain test the_fabric_log_patch_applies_after_the_quorum... and fabric_log_database (patch-shipped); the quorum check's header names the one committed dev producer, qip-edge-node (QIP_FABRIC_URL on the execution node), and why the check fails until it runs. NOT done: the broker service account's grant on the new database and the broker egress (R12-FABRIC-7136 (b),(c)) at the root; terraform test and validate on modules/event-fabric-broker and modules/data (no terraform binary in this container, so every Terraform hunk of this lane, including the tftest runs, is unplanned and unvalidated).",
+   "waits_on": "terraform in the lane environment; the node patches and execution_nodes_enabled",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "The series is built and mutation-verified. It moves on a deployed qip-fabricd with QIP_EVENT_FABRIC_MANAGED_LOG=spanner after the Spanner patch.",
+   "work": "broker SA grant + egress (7136 b,c); terraform fmt/validate/test; the node patches and a running node as the quorum's producer.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -7730,7 +7730,8 @@
      "Run terraform test and validate on modules/event-fabric-broker (a_health_port_equal_to_the_broker_port_is_refused and the rendered-script run)."
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-19, wave 1204 lane B133 (d448b42cd)"
   },
   {
    "id": "R12-OBS-9148",
@@ -7769,11 +7770,11 @@
   {
    "id": "R12-OBS-9156",
    "class": "BUILD",
-   "reason": "Decision 33 (33.204, 33.205), 2026-12-10: Deploy qip-api, write its address into the dev Stage releaseStandingURL, create the Secret in Secret Manager.",
-   "work": "Deploy qip-api, write its address into the dev Stage releaseStandingURL, create the Secret in Secret Manager.",
+   "reason": "Decision 33.386 (a Kargo verification Job with a Workload Identity SA) is built as a draft and a pinned runbook, not applied: wave1204-B133-R12-OBS-9156-release-verify-draft.yaml carries the AnalysisTemplate Job sending both X-Serverless-Authorization and Authorization, mounting the Secret as a file; docs/ops/runbooks/release-standing-secret.md makes the Kargo Secret carry the Monitor credential (secret qip-token-monitor-dev, key token); release_verify_draft pins both headers (a bearer-only step fails the checker), the Secret name/key/mount, no anonymous principal, and that the committed http step is bearer-only. NOT written, with the reason: the identity objects (GSA, WI binding, invoker) because gitops.rs refuses an IAM manifest under envs/ that binds anything but a Cloud Run service, so they need Terraform (unvalidatable here) plus the catalogue/invokers.yaml parity; and the Kargo-side ServiceAccount and AnalysisTemplate because gitops.rs admits only Kargo's own kinds under kargo/. Widening that suite is a reviewed change this lane did not make. A first attempt to place the manifests under gitops/ failed 11 gitops tests and was withdrawn, not worked around.",
+   "work": "Terraform identity objects + invoker parity; gitops.rs allowance for ServiceAccount/AnalysisTemplate under kargo/; Rollouts CRD on the control plane; replacing paper's http step; Kargo resume (ADR 0093).",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-06, wave 1204 lane B09 (956ee58)",
+   "waits_on": "a reviewed widening of the gitops suite; terraform; ADR 0093 resume",
+   "reclassified": "2026-12-19, wave 1204 lane B133 (d448b42cd)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "reader_2026_12_11": {
@@ -7844,11 +7845,11 @@
   {
    "id": "R12-OBS-9162",
    "class": "BUILD",
-   "reason": "Decision 33 (33.169), 2026-12-10: Deploy qip-ledgerd; show the ledger SLO series scraped; shared bake item.",
-   "waits_on": "build lane (the reader_2026_12_18_r78 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Per 33.387 the check reads Cloud Monitoring: ledger-slo.sh lists time series for prometheus.googleapis.com/<series>/<kind> for the four ledger_objectives() series plus commit latency, and names the first with none; the post_deploy_scripts test records curl's argv and asserts the project path and all four descriptors. ledgerd_scrape adds a test that the committed template's receiver carries no relabel/drop filter and the ledger records each series. slo_export decodes the OTLP document and asserts counters are `sum` and latency a `histogram` (second decoder shape). Listener patch is chain-tested in release_step_patches and its qip-ledgerd tests pass. NOT done: terraform test on modules/ledgerd (no terraform here); the dev ledgerd boot_image stays OWNER-FILLS, and the image bake is a release act that needs a refreshed wave1204-B28-ledgerd-deploy-image-protected.patch (it no longer applies to deploy.yml), because image.yml has no ledgerd bake input.",
+   "waits_on": "terraform; the B28 deploy-image patch owner; the bake dispatch",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Deploy qip-ledgerd; show the ledger SLO series scraped; shared bake item.",
+   "work": "terraform test on modules/ledgerd; boot_image bake (needs refreshed B28 deploy-image patch plus an image.yml ledgerd entry).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -7871,7 +7872,8 @@
      "Run terraform test on modules/ledgerd (not run) and mutation-verify slo_export against a second decoder shape."
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-19, wave 1204 lane B133 (d448b42cd)"
   },
   {
    "id": "R12-OBS-9163",
@@ -9945,11 +9947,11 @@
   {
    "id": "R12-SEC-9064",
    "class": "BUILD",
-   "reason": "The module seam is built (scout_network_id places only ingestion-discovery on its own network and refuses a shared one); the VPC, its router/NAT, peering/VPN/route checks and the Google API grant are not.",
-   "work": "modules/network: create the scout VPC; its Cloud Router/NAT and a Google API grant; root wiring (root variables.tf is protected: needs a patch); egress.rs peering/VPN/route checks naming the scout network (non-vacuous only once it exists); mutation-verify the 2026-11-14 tests.",
+   "reason": "Built per 33.391: the scout VPC (off by default), a router per network so the scout's NAT is on its own network, peering-absence checks, the root wiring as a tested protected patch, ADR cost section. Not applied or enabled anywhere; the ADR is still unnumbered and the Google API grant has no workload to bind.",
+   "work": "Number and accept the ADR; owner enables scout_vpc_enabled in an environment; the Google API grant for the scout identity (no workload yet).",
    "size": "L",
-   "waits_on": "A builder for modules/network and a protected-path patch; ADR numbering by the orchestrator.",
-   "reclassified": "2026-12-18, wave 1204 lane B134 (4db3571a086f4f08f9b0b94f0cc7fe3beb41c30f)"
+   "waits_on": "Release step (patch, tfvars), orchestrator (ADR number).",
+   "reclassified": "2026-12-19, wave 1204 lane B134 (63cefc90d)"
   },
   {
    "id": "R12-SEC-9065",
