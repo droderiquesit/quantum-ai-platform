@@ -4555,3 +4555,43 @@ reviewer refused.
     the bound it reports UNMEASURED. It never hangs.
 
   Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.500** The NCC spokes patch is split in two, after reader r106.
+  - The star patch carries the engineering centre, the service edge and the
+    data edge. Each of those networks exists, so it is releasable now and
+    checked alone. `ncc-hubs.sh` accepts a star-only deployment under
+    `REQUIRE_NCC=1`.
+  - The latency patch carries the region spokes. It is ordered after a held
+    second-region fabric patch, which creates `<project>-us-central1`, its
+    `qip-dev-fabric` network and the `10.1.36.0/24` control-fabric subnet
+    (33.488).
+  - The root plan refuses a latency spoke whose region declares no fabric
+    subnet. A spoke that points at a missing network then fails at plan,
+    not at apply.
+  - A guard test refuses any spoke that exports `10.0.36.0/28`, the dev GKE
+    master range, as 33.488 requires.
+  - The B23 broker dev patch, which creates the control-fabric zone, is
+    listed before the spokes in release-step item 5.
+  - Creating the second-region project is a release act for the owner. The
+    patch that does it is build work.
+
+  Review: none needed. Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058.
+
+- **33.501** SRV discovery for a Reflex node resolves to an address the node
+  can reach. The resolver line names its port. Both points come from reader
+  r106.
+  - The template writes `QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53`.
+    `FabricDiscovery::read` stays strict and does not default a port.
+    Refusing a guess is the rule. The fault was the rendered value, not the
+    parser.
+  - A Rust test feeds the four rendered values into `FabricDiscovery::read`
+    and requires success. Dropping the port must fail it.
+  - The broker's records for the zone a Reflex node resolves carry the
+    broker's Reflex addresses. That zone is visible only on the Reflex
+    network. The fabric-network zone keeps the fabric addresses.
+  - A Terraform test holds that the A record the node's zone returns equals
+    the address in `local.fabric_url`.
+  - A post-deploy check reads the node's `qip_fabric_address_source` gauge
+    and requires `source=srv`. It reports UNMEASURED before a node runs.
+
+  Review: none needed. Rows: R12-FABRIC-10016.
