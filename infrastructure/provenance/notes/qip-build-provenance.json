@@ -1,0 +1,6 @@
+{
+  "shortDescription": "qip build provenance (SLSA v1)",
+  "build": {
+    "builderVersion": "qip-deploy-workflow-v1"
+  }
+}

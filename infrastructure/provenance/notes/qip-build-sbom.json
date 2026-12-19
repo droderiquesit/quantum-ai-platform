@@ -1,0 +1,7 @@
+{
+  "shortDescription": "qip SBOM reference",
+  "sbomReference": {
+    "format": "SPDX",
+    "version": "2.3"
+  }
+}
