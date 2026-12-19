@@ -136,35 +136,90 @@ impl Scratch {
             git(&dir, &["init", "-q"]),
             "premise: git can initialise a scratch repository"
         );
-        for patch in patches {
-            let path = root.join(patch);
-            assert!(path.is_file(), "premise: {patch} exists");
-            let text = std::fs::read_to_string(&path).expect("read the patch");
-            let touched: Vec<&str> = text
-                .lines()
-                .filter_map(|line| line.strip_prefix("+++ b/"))
-                // `diff -u` writes a tab and a timestamp after the path.
-                .map(|path| path.split('\t').next().unwrap_or(path))
-                .collect();
-            assert!(!touched.is_empty(), "premise: {patch} touches no file");
-            for file in &touched {
-                let target = dir.join(file);
-                let source = root.join(file);
-                if target.exists() || !source.exists() {
+        // Every file any patch names is copied before anything is applied or
+        // reversed, so a chain is judged on the tree's files alone.
+        let copy_files = |dir: &Path, patches: &[&str]| {
+            for patch in patches {
+                let path = root.join(patch);
+                assert!(path.is_file(), "premise: {patch} exists");
+                let text = std::fs::read_to_string(&path).expect("read the patch");
+                let touched: Vec<&str> = text
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("+++ b/"))
+                    // `diff -u` writes a tab and a timestamp after the path.
+                    .map(|path| path.split('\t').next().unwrap_or(path))
+                    .collect();
+                assert!(!touched.is_empty(), "premise: {patch} touches no file");
+                for file in &touched {
+                    let target = dir.join(file);
+                    let source = root.join(file);
+                    if target.exists() || !source.exists() {
+                        continue;
+                    }
+                    std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                    std::fs::copy(&source, &target).expect("copy into the scratch");
+                }
+            }
+        };
+        copy_files(&dir, patches);
+        // First the order the release step applies them in, each patch skipped
+        // when the tree already holds it (its reverse applies). That is right
+        // for a tree where none of the chain or all of it independently has
+        // landed, and some chains here depend on that reading.
+        let sequential = |dir: &Path| -> Result<(), String> {
+            for patch in patches {
+                let patch_arg = root.join(patch).display().to_string();
+                if git(dir, &["apply", "--check", "-R", &patch_arg]) {
                     continue;
                 }
-                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
-                std::fs::copy(&source, &target).expect("copy into the scratch");
+                if !git(dir, &["apply", "--check", &patch_arg]) {
+                    return Err(format!(
+                        "{patch} applies neither forward nor in reverse on the tree with the \
+                         patches before it in the release order: it is stale, and the release \
+                         step would stop on it"
+                    ));
+                }
+                assert!(git(dir, &["apply", &patch_arg]), "applying {patch}");
             }
-            let patch_arg = path.display().to_string();
+            Ok(())
+        };
+        let Err(first) = sequential(&dir) else {
+            return Scratch { dir };
+        };
+        // A chain whose later patches edit the lines of earlier ones (the
+        // broker patch under the token and Reflex patches, the seed-list patch
+        // under the release patch) does not reverse one patch at a time once
+        // it has landed, and asking each in turn called a landed chain stale.
+        // Unwind what the tree holds in the chain's own reverse order and
+        // apply the whole chain again forward, which proves it applies.
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        assert!(
+            git(&dir, &["init", "-q"]),
+            "premise: git can initialise a scratch repository"
+        );
+        // Every patch of this lane's chain can sit on top of the ones a test
+        // names (the apps patches and the release patch over the dev chain), so
+        // the unwind covers the whole chain and not only the test's own part;
+        // each is reversed only if the tree holds it.
+        let mut unwind: Vec<&str> = LANE_RELEASE_ORDER.to_vec();
+        unwind.extend(
+            patches
+                .iter()
+                .filter(|patch| !LANE_RELEASE_ORDER.contains(patch)),
+        );
+        copy_files(&dir, &unwind);
+        for patch in unwind.iter().rev() {
+            let patch_arg = root.join(patch).display().to_string();
             if git(&dir, &["apply", "--check", "-R", &patch_arg]) {
-                continue;
+                assert!(git(&dir, &["apply", "-R", &patch_arg]), "reversing {patch}");
             }
+        }
+        for patch in patches {
+            let patch_arg = root.join(patch).display().to_string();
             assert!(
                 git(&dir, &["apply", "--check", &patch_arg]),
-                "{patch} applies neither forward nor in reverse on the tree with the patches \
-                 before it in the release order: it is stale, and the release step would stop \
-                 on it"
+                "{first}; and unwinding the chain the tree holds, {patch} still does not apply"
             );
             assert!(git(&dir, &["apply", &patch_arg]), "applying {patch}");
         }
@@ -1318,6 +1373,43 @@ fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
 
 /// The workflow patches of the release step, in order: the lines between the
 /// `workflow-sequence` markers of `docs/blueprint/lanes/wave1210-release-step.md`.
+/// The workflow sequence and this lane's release patches that are not on it
+/// (the dev chain it follows and the apps patches), in one list.
+fn sequence_and_lane(sequence: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = sequence.to_vec();
+    for patch in LANE_RELEASE_ORDER {
+        if !all.iter().any(|held| held == patch) {
+            all.push(patch.to_string());
+        }
+    }
+    all
+}
+
+/// Reverse every patch of the sequence and of this lane's release that the
+/// tree holds, until none more reverses. A landed patch that a later one
+/// edits the lines of reverses only once the later one is gone, and the dev
+/// chain sits under the sequence's broker patch without being on it, so one
+/// pass in either order does not reach the committed state. On a tree the
+/// release has not reached nothing reverses and nothing changes.
+fn unwind_held(dir: &Path, sequence: &[String]) {
+    let root = repository_root();
+    let all = sequence_and_lane(sequence);
+    for _ in 0..all.len() {
+        let mut progress = false;
+        for patch in all.iter().rev() {
+            if git(
+                dir,
+                &["apply", "-R", &root.join(patch).display().to_string()],
+            ) {
+                progress = true;
+            }
+        }
+        if !progress {
+            break;
+        }
+    }
+}
+
 fn release_workflow_sequence() -> Vec<String> {
     let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
     let start = doc
@@ -1411,8 +1503,8 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
             files.insert(format!("{dir}/{}", entry.file_name().to_string_lossy()));
         }
     }
-    for patch in &sequence {
-        for line in qip_acceptance::read(patch).lines() {
+    for patch in sequence_and_lane(&sequence) {
+        for line in qip_acceptance::read(&patch).lines() {
             if let Some(rest) = line.strip_prefix("diff --git a/")
                 && let Some((from, to)) = rest.split_once(" b/")
             {
@@ -1468,20 +1560,14 @@ fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
     // a tree holding the list cannot be replayed (a later patch changes a
     // file an earlier one creates, so the earlier one no longer reverses
     // alone), and this test would fail the moment the release landed.
-    let mut base = None;
-    for landed in (0..=sequence.len()).rev() {
-        let dir = copy("unwind");
-        if sequence[..landed]
-            .iter()
-            .rev()
-            .all(|patch| git(&dir, &["apply", "-R", &patch_path(patch)]))
-        {
-            base = Some(dir);
-            break;
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    let dir = base.expect("the empty prefix always unwinds");
+    // The longest prefix is not the only way a tree holds the list: a lane
+    // whose patches sit at the end of it (the seed-list patches of
+    // R12-CAPITAL-4086 and R12-FABRIC-10077) lands while the patches before
+    // them are still pending. So every patch the tree holds is unwound, last
+    // first, and a patch that does not reverse is one it does not hold. On a
+    // prefix landing this is the same unwinding as before.
+    let dir = copy("unwind");
+    unwind_held(&dir, &sequence);
     for patch in &sequence {
         assert!(
             git(&dir, &["apply", &patch_path(patch)]),
@@ -3288,7 +3374,7 @@ fn sequence_scratch(tag: &str) -> PathBuf {
     let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
         .into_iter()
         .collect();
-    for patch in release_workflow_sequence() {
+    for patch in sequence_and_lane(&release_workflow_sequence()) {
         for line in qip_acceptance::read(&patch).lines() {
             if let Some(rest) = line.strip_prefix("diff --git a/")
                 && let Some((from, to)) = rest.split_once(" b/")
@@ -3392,18 +3478,12 @@ fn the_landed_release_detector_is_false_before_the_release_and_true_after_it() {
         );
     }
     let landed = sequence_scratch("landed");
+    // Unwind what the copy of the tree holds, last first, then apply the whole
+    // list forward: a patch that a later one edits the lines of does not
+    // reverse alone, so asking each in turn whether it reverses called a
+    // landed list stale.
+    unwind_held(&landed, &sequence);
     for patch in &sequence {
-        if git(
-            &landed,
-            &[
-                "apply",
-                "--check",
-                "-R",
-                &root.join(patch).display().to_string(),
-            ],
-        ) {
-            continue;
-        }
         assert!(
             git(&landed, &["apply", &root.join(patch).display().to_string()]),
             "{patch} does not apply in sequence"
@@ -3818,6 +3898,29 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
         let target = probe.dir.join(file);
         std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
         std::fs::copy(root.join(file), &target).expect("copy");
+    }
+    // The probe holds the tree's files. Where this lane's release has landed
+    // they hold the node, quote-limit and broker patches already, so the
+    // committed state the order is judged on is rebuilt by unwinding those
+    // from the two files, last first. On a tree the release has not reached
+    // none reverses and nothing changes.
+    for patch in LANE_RELEASE_ORDER.iter().rev() {
+        let path = root.join(patch).display().to_string();
+        let scope = [
+            "apply",
+            "--check",
+            "-R",
+            "--include",
+            dev,
+            "--include",
+            "infrastructure/terraform/variables.tf",
+            &path,
+        ];
+        if git(&probe.dir, &scope) {
+            let mut apply = scope.to_vec();
+            apply.remove(1);
+            assert!(git(&probe.dir, &apply), "unwinding {patch}");
+        }
     }
     let mesh = root.join(PEER_MESH).display().to_string();
     if !git(
@@ -6841,15 +6944,21 @@ const ORCH_CUSTODY_ACK: &str =
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
 const ORCH_NODE_LINK: &str =
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+const CAPITAL_SERIES: &str =
+    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch";
 const CAPITAL_SEED_LIST: &str =
     "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
+const KEYED_SPINE_SEED_LIST: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
 const KEYED_SPINE_RELEASE: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch";
 
 /// The dev chain through the broker's Reflex interface, the three apps
 /// patches in their own order, then the release patch that sets what they
 /// read.
-const KEYED_SPINE_CHAIN: [&str; 10] = [
+/// R12-FABRIC-10077's whole release in the order it lands, which every patch
+/// a test applies may be sitting under in a tree the release has reached.
+const LANE_RELEASE_ORDER: [&str; 12] = [
     NODE_ENABLE,
     EXEC_5075,
     FABRIC_BROKER,
@@ -6858,9 +6967,25 @@ const KEYED_SPINE_CHAIN: [&str; 10] = [
     ORCH_KEYED_MESH,
     ORCH_CUSTODY_ACK,
     ORCH_NODE_LINK,
-    // The release patch's `infra.yml` and pin hunks extend the line this one
-    // writes, so it is applied first (it is harmless without its flip).
+    CAPITAL_SERIES,
     CAPITAL_SEED_LIST,
+    KEYED_SPINE_SEED_LIST,
+    KEYED_SPINE_RELEASE,
+];
+
+const KEYED_SPINE_CHAIN: [&str; 11] = [
+    NODE_ENABLE,
+    EXEC_5075,
+    FABRIC_BROKER,
+    FABRIC_TOKEN,
+    BROKER_REFLEX,
+    ORCH_KEYED_MESH,
+    ORCH_CUSTODY_ACK,
+    ORCH_NODE_LINK,
+    // The seed-list patch below extends the line this one writes, so it is
+    // applied first (it is harmless without its flip).
+    CAPITAL_SEED_LIST,
+    KEYED_SPINE_SEED_LIST,
     KEYED_SPINE_RELEASE,
 ];
 
@@ -7829,4 +7954,135 @@ fn the_include_scan_survives_a_quote_char_literal_and_a_nested_comment() {
         vec!["y".to_string()],
         "{nested}"
     );
+}
+
+#[test]
+fn the_release_proof_names_what_the_committed_dev_configuration_has_after_the_flip() {
+    // `scripts/post-deploy/mesh-spine.sh` is run on the node and the API as the
+    // release leaves them. Every name it assumes is read off the patched tree
+    // here, so a script that asks for a service, a path, a header or a series
+    // the deployment does not have fails before a person finds out at the
+    // node. It also assumes no publisher: dev runs none.
+    let release = Scratch::applying(&KEYED_SPINE_CHAIN);
+    let script = release.read("scripts/post-deploy/mesh-spine.sh");
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let top = |key: &str| -> String {
+        tfvars
+            .lines()
+            .map(code)
+            .find_map(|line| {
+                let (name, value) = line.split_once(" = ")?;
+                (name.trim() == key).then(|| value.trim().trim_matches('"').to_string())
+            })
+            .unwrap_or_else(|| panic!("dev's tfvars set no {key}"))
+    };
+
+    // `project`: the API service the script describes is the one the patched
+    // dev manifest declares, at the bounds it expects.
+    let api = release.read("infrastructure/gitops/envs/dev/api.yaml");
+    assert!(
+        api.contains("  name: qip-dev-api\n"),
+        "premise: dev's API is qip-dev-api"
+    );
+    assert!(
+        script.contains("describe \"qip-${ENVIRONMENT}-api\""),
+        "the script names another service"
+    );
+    assert!(api.contains("      minInstanceCount: 1\n      maxInstanceCount: 1\n"));
+    assert!(script.contains("autoscaling.knative.dev/minScale"));
+
+    // `node`: the centre URL is the run.app URL the node module is given, the
+    // lane path and its leaf are the ones qip-api serves, and the two
+    // headers are the ones the centre reads.
+    let cloudrun = release.read("infrastructure/terraform/modules/cloudrun/main.tf");
+    assert!(
+        cloudrun.contains(
+            "uri = \"https://${local.name}-${var.project_number}.${var.region}.run.app\""
+        ),
+        "premise: the API's run.app URL is cloudrun's deterministic form"
+    );
+    let centre = format!(
+        "https://qip-dev-api-{}.{}.run.app",
+        top("project_number"),
+        top("region")
+    );
+    assert!(centre.ends_with(".run.app"));
+    let mesh = release.read("backend/crates/apps/qip-api/src/mesh.rs");
+    assert!(
+        mesh.contains("Leaf::Health")
+            && mesh.contains("a lane is /v1/mesh/cells/<cell>/publish, poll or health")
+    );
+    assert!(script.contains("/v1/mesh/cells/${CELL}/health"));
+    assert!(mesh.contains("pub const LANE_TOKEN_HEADER: &str = \"authorization\";"));
+    // The step that must answer 200 presents both: the ID token in the header
+    // Cloud Run checks and the mesh token in the one qip-api reads.
+    let first = script
+        .find("[ \"$status\" = \"200\" ] || fail \"1:")
+        .expect("the script's first step expects 200");
+    let request = &script[first.saturating_sub(320)..first];
+    assert!(
+        request.contains("-H \"x-serverless-authorization: Bearer ${id_token}\"")
+            && request.contains("-H \"Authorization: Bearer ${mesh_token}\""),
+        "the 200 step does not present both tokens in the headers the centre reads: {request}"
+    );
+    let transport = release.read("backend/crates/libs/qip-transport/src/mesh.rs");
+    assert!(
+        transport
+            .contains("pub const SERVERLESS_AUTHORIZATION: &str = \"x-serverless-authorization\";")
+    );
+    // The node's token file and the pinned roots are where the script looks.
+    let node =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(node.contains("readonly RUN_DIR=/run/qip/secrets"));
+    assert!(node.contains("\"$RUN_DIR/mesh-token\""));
+    assert!(script.contains("${MESH_TOKEN_FILE:-/run/qip/secrets/mesh-token}"));
+    let roots = top("google_tls_roots_file");
+    let roots_file = roots.rsplit('/').next().unwrap();
+    assert!(
+        script.contains(&format!("${{GOOGLE_ROOTS:-/etc/qip/trust/{roots_file}}}")),
+        "the script's default pinned roots are not the file dev's nodes are given ({roots_file})"
+    );
+    // The cell the script is given is a node the dev tfvars declare.
+    assert!(
+        !declared_nodes(&tfvars).is_empty(),
+        "premise: dev declares a node"
+    );
+
+    // `watch`: every series it reads is one the node records, with the
+    // outcome literal it records it under, and it fails only on the uplink.
+    let telemetry = release.read("backend/crates/apps/qip-edge-node/src/telemetry.rs");
+    for (name, outcome) in [
+        ("EDGE_MESH_DELTAS", "delivered"),
+        ("EDGE_MESH_GRANTS", "verified"),
+        ("EDGE_MESH_POLICY_FRAMES", "verified"),
+    ] {
+        assert!(
+            telemetry.contains(&format!("names::{name},\n                \"{outcome}\"")),
+            "{name} {outcome}"
+        );
+    }
+    assert!(telemetry.contains("\"closed\""));
+    for series in [
+        "qip_edge_mesh_deltas_total",
+        "qip_edge_mesh_grants_total",
+        "qip_edge_mesh_policy_frames_total",
+        "qip_edge_mesh_circuit",
+    ] {
+        assert!(script.contains(series), "the script does not read {series}");
+    }
+    // No publisher in dev, so nothing the script fails on may need one.
+    assert!(
+        !api.contains("QIP_ARBITRAGE_POLICY_PATH"),
+        "premise: dev's API declares no policy publisher"
+    );
+    let failing: Vec<&str> = script
+        .lines()
+        .filter(|line| line.contains("|| fail"))
+        .collect();
+    for line in failing {
+        assert!(
+            !line.contains("grants") && !line.contains("policy") && !line.contains("frames"),
+            "the watch fails on the downlink, which dev has no publisher to exercise: {line}"
+        );
+    }
 }

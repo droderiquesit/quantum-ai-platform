@@ -715,6 +715,7 @@ docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
 docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 <!-- workflow-sequence:end -->
 
@@ -1098,6 +1099,82 @@ Unchanged. The probe reads paths and creates analysis records, and nothing
 else. The Terraform live-value refusal, `AutonomyLevel::deployable` in the
 three roots, and the Cell and `Determinism::Required` types are untouched.
 
+## R12-FABRIC-10077: the keyed mesh spine (decision 33.343, item 14)
+
+Lane B130. Rows: R12-FABRIC-10077. Nothing here is applied; `execution_nodes_enabled`
+stays false until the owner flips it in the same release.
+
+### Preconditions
+
+- The three apps patches are applied, in this order (see
+  `wave1204-ORCH-R12-FABRIC-10077-patches.md`): `-keyed-mesh`, `-custody-halt-ack`,
+  `-node-cloud-run-link`.
+- The dev chain is applied through the broker's Reflex interface:
+  `node-enable-newyork-1-protected.patch`, `wave1204-B82-R12-EXEC-5075-protected.patch`,
+  the B23 event-fabric-broker, fabric-token and broker-reflex-access patches.
+  The release patch sets the keyed spine only where `execution_nodes_enabled`
+  is true, so it follows `node-enable`.
+- ADR 0757 is numbered and accepted by the owner.
+- `wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` is
+  applied first. The seed-list hunks of this release (`infra.yml` and its guard
+  pin) are their own patch, `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch`,
+  on the workflow sequence above after that one, because they extend the
+  `owner_supplied` line it writes and two patches editing one line cannot both
+  be undone in any other order. Apply it before the release patch. The
+  CAPITAL-4086 `ledger-reads` flip does not conflict with the release patch:
+  its `api.yaml` env entries sit above the block that flip edits, and
+  `git apply --check` of the flip passes on the result.
+
+### Steps
+
+1. Generate each served cell's token and its hash line, one cell at a time,
+   where the token will be written to its secret and nowhere else:
+
+   ```
+   scripts/mesh-token-generate.sh newyork-1 /dev/shm/mesh-token-newyork-1 >> /dev/shm/mesh-token-hashes
+   ```
+
+   It prints only `<cell> <sha256>`. The token file is mode 0600 and is never
+   overwritten.
+2. After `infra.yml up` has created the secrets, write each token as the first
+   version of `qip-mesh-token-<cell>-dev` (`gcloud secrets versions add ...
+   --data-file=/dev/shm/mesh-token-<cell>`) and the accumulated hash file as the
+   first version of `qip-mesh-token-hashes-dev`; shred the token files. The hash
+   file holds exactly the served cells, one line each.
+3. Apply `wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch` and then
+   `docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch`.
+   It sets, together: qip-api's `QIP_MESH_SERVE=keyed`, `QIP_MESH_CELLS` (dev's
+   declared nodes), `QIP_MESH_TOKEN_HASHES_FILE` and its Secret Manager mount,
+   `min = max = 1` in dev's manifest (the API is one instance while it serves
+   the spine), each node's account as a `run.invoker` of the API, the
+   `qip-mesh-token-hashes` seed-list entry (`infra.yml` and its guard pin), and,
+   on the execution node, the https centre URL (`QIP_MESH_PEER`), the token
+   fetched to tmpfs (`QIP_MESH_TOKEN_FILE`) and the already-written
+   `QIP_GOOGLE_TLS_ROOTS_PATH`. It also retires the
+   `THE_KEYED_SPINE_AWAITS_ITS_RELEASE` allowlist rows in `manifest_wiring.rs`
+   and replaces `the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port`,
+   whose premise (one listener per cell) the decision removes, with a stricter
+   keyed-only guard. The manifest and `execution_nodes_enabled` must land in
+   one commit: a manifest without the hash secret cannot start its revision.
+4. Show the dev plan with `execution_nodes_enabled` false, then true, and read
+   both before any apply.
+
+### Post-deploy check (33.343's release proof)
+
+`scripts/post-deploy/mesh-spine.sh`: `node` (200 with and 403 without an ID
+token, a wrong token refused, another cell's token refused when a second cell
+is served, the run.app chain at the pinned roots), `project` (min = max = 1),
+and `watch` (the applied policy sequence moves within one cycle plus one
+second). Read-only. The halt's confirmation within one cycle plus one second is
+not covered by it: engaging a halt is mutating, and it stays with the
+custody-halt drill.
+
+### Paper boundary
+
+Untouched. The patch changes how the spine is addressed and authenticated; grants,
+policy, halts and hedges are still accepted only by the cell's own `verify_with`.
+
+
 ## R12-LEDGER-5010: the operator funding route (lane B25)
 
 `Platform::fund_user` had no caller outside tests, so the mandate
@@ -1339,81 +1416,6 @@ lane left; each is proven by the tests the lane JSON names):
   sequence above, after the MODEL-10084 patch (it edits the workflow and its
   pin). A reflex package is reviewed at `data/reflex-packages/<name>.json`,
   which a person commits; no agent writes `data/**`.
-
-## R12-FABRIC-10077: the keyed mesh spine (decision 33.343, item 14)
-
-Lane B130. Rows: R12-FABRIC-10077. Nothing here is applied; `execution_nodes_enabled`
-stays false until the owner flips it in the same release.
-
-### Preconditions
-
-- The three apps patches are applied, in this order (see
-  `wave1204-ORCH-R12-FABRIC-10077-patches.md`): `-keyed-mesh`, `-custody-halt-ack`,
-  `-node-cloud-run-link`.
-- The dev chain is applied through the broker's Reflex interface:
-  `node-enable-newyork-1-protected.patch`, `wave1204-B82-R12-EXEC-5075-protected.patch`,
-  the B23 event-fabric-broker, fabric-token and broker-reflex-access patches.
-  The release patch sets the keyed spine only where `execution_nodes_enabled`
-  is true, so it follows `node-enable`.
-- ADR 0757 is numbered and accepted by the owner.
-- `wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` is
-  applied first. This patch's `infra.yml` and guard-pin hunks extend the
-  `owner_supplied` line that one writes, and two patches editing one line cannot
-  both be undone, so the order is fixed: seed-list patch, then this one. That
-  patch is harmless without its flip. The CAPITAL-4086 `ledger-reads` flip does
-  not conflict: this patch puts its `api.yaml` env entries above the block that
-  flip edits, and `git apply --check` of the flip passes on the result.
-  `ledger_reads_flip` still reads the seed-list patch's reverse on a landed
-  tree, which this patch's line change defeats; retire that one check with the
-  release.
-
-### Steps
-
-1. Generate each served cell's token and its hash line, one cell at a time,
-   where the token will be written to its secret and nowhere else:
-
-   ```
-   scripts/mesh-token-generate.sh newyork-1 /dev/shm/mesh-token-newyork-1 >> /dev/shm/mesh-token-hashes
-   ```
-
-   It prints only `<cell> <sha256>`. The token file is mode 0600 and is never
-   overwritten.
-2. After `infra.yml up` has created the secrets, write each token as the first
-   version of `qip-mesh-token-<cell>-dev` (`gcloud secrets versions add ...
-   --data-file=/dev/shm/mesh-token-<cell>`) and the accumulated hash file as the
-   first version of `qip-mesh-token-hashes-dev`; shred the token files. The hash
-   file holds exactly the served cells, one line each.
-3. Apply `docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch`.
-   It sets, together: qip-api's `QIP_MESH_SERVE=keyed`, `QIP_MESH_CELLS` (dev's
-   declared nodes), `QIP_MESH_TOKEN_HASHES_FILE` and its Secret Manager mount,
-   `min = max = 1` in dev's manifest (the API is one instance while it serves
-   the spine), each node's account as a `run.invoker` of the API, the
-   `qip-mesh-token-hashes` seed-list entry (`infra.yml` and its guard pin), and,
-   on the execution node, the https centre URL (`QIP_MESH_PEER`), the token
-   fetched to tmpfs (`QIP_MESH_TOKEN_FILE`) and the already-written
-   `QIP_GOOGLE_TLS_ROOTS_PATH`. It also retires the
-   `THE_KEYED_SPINE_AWAITS_ITS_RELEASE` allowlist rows in `manifest_wiring.rs`
-   and replaces `the_centre_declares_no_mesh_listener_because_cloud_run_publishes_one_port`,
-   whose premise (one listener per cell) the decision removes, with a stricter
-   keyed-only guard. The manifest and `execution_nodes_enabled` must land in
-   one commit: a manifest without the hash secret cannot start its revision.
-4. Show the dev plan with `execution_nodes_enabled` false, then true, and read
-   both before any apply.
-
-### Post-deploy check (33.343's release proof)
-
-`scripts/post-deploy/mesh-spine.sh`: `node` (200 with and 403 without an ID
-token, a wrong token refused, another cell's token refused when a second cell
-is served, the run.app chain at the pinned roots), `project` (min = max = 1),
-and `watch` (the applied policy sequence moves within one cycle plus one
-second). Read-only. The halt's confirmation within one cycle plus one second is
-not covered by it: engaging a halt is mutating, and it stays with the
-custody-halt drill.
-
-### Paper boundary
-
-Untouched. The patch changes how the spine is addressed and authenticated; grants,
-policy, halts and hedges are still accepted only by the cell's own `verify_with`.
 
 ## Lane B135: the ledger's start-up settings, Spanner route and boot image (R12-LEDGER-10041, 10163, 10179, 5011, 5013, 5018, 5014)
 
