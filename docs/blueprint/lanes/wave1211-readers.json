@@ -10007,6 +10007,58 @@
      ]
     }
    ]
+  },
+  "callers:B131-r100": {
+   "tree": "7439bb88806723e4f18e6867dd597903f3aa2be7",
+   "note": "Lane B131's round 100 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9098",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch exists, git apply --check clean on bare tree: docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch; registered at wave1210-release-step.md:63,703,1651 (33.60)",
+      "Tree today has unlocked gates: .github/workflows/deploy.yml:458,480 (cargo test -p qip-acceptance without --locked); patch fixes them",
+      "Scanner (patch pipeline_scripts.rs, unlocked_cargo_invocations) finds cargo by `*token == \"cargo\"` exactly after quote-trim; no case for a path-qualified or wrapped binary",
+      "RESOLVING_SUBCOMMANDS has b,c,d,t,r,rustc,rustdoc,package,publish,tree,fix; .yaml handled by is_workflow_file; those round-3 asks are met",
+      "Scan scope is ci/deploy/other workflows, Dockerfile, and scripts/*.sh named in a workflow; transitive scripts and Makefile not scanned (Makefile stated out of scope)"
+     ],
+     "build_work": [
+      "In the 9098 patch's pipeline_scripts.rs, unlocked_cargo_invocations: match the cargo token by file name, not equality (token == \"cargo\" || token.rsplit('/').next() == Some(\"cargo\") || \"cargo.exe\"), so `$HOME/.cargo/bin/cargo build`, `~/.cargo/bin/cargo test` and `/usr/local/bin/cargo build` are caught.",
+      "Add cases to the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms: `$HOME/.cargo/bin/cargo build` and `./cargo test` expect 1, `/usr/bin/cargo build --locked` expect 0; mutation-verify by reverting the file-name match.",
+      "Add a case for a wrapper form (`xargs cargo build`, `env X=1 cargo build`, `rustup run stable cargo build`) expecting 1 and for a second cargo in one segment (`time cargo build --locked cargo test`) or document why not handled; mutate the first-cargo-only `position` lookup.",
+      "Make the script scan transitive: a scripts/*.sh invoked from another scanned script is also read (loop to fixpoint), with a fixture test where a.sh calls b.sh holding an unlocked cargo build.",
+      "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch, re-run git apply --check on the bare tree and in workflow-sequence order, re-run mutations."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "pipeline_scripts::the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms"
+     ]
+    },
+    {
+     "id": "R12-CICD-10088",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches exist and git apply --check clean on bare tree: wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, ...-provenance-notes-flag.patch; ADR not needed; runbook docs/ops/provenance-notes.md in tree; B131 register at wave1210-release-step.md:1643-1680; decisions 33.372/33.384/33.407-33.409 present in owner-decisions-2026-12-10.md",
+      "Post-deploy check is .github/provenance/verify-attached.sh (patch lines 182-246) and runs in the deploy.yml step, failing the job on mismatch, but it asserts sbomReference.payloadType / payload.subject / payload.predicate.digest / predicate.location whose shape the lane says it never saw in a real API response (provenance-notes.md 'Where the shapes come from'; patch fixtures are the lane's own FAKE gcloud/curl scripts)",
+      "The note bodies in the runbook (build.builderVersion, sbomReference.format/version) are likewise unverified against Artifact Analysis; the Occurrence reference answered 404 for the lane",
+      "Release step includes a person creating two notes by hand with REST calls: an owner act other than deploying, not in the allowed release-step list (docs list it as an act, but the verdict criteria do not admit it)",
+      "A guessed-wrong shape fails every dev deploy after infra up (verify-attached.sh exits 1 in the build job), so the check is not shown able to pass on the committed deployed configuration"
+     ],
+     "build_work": [
+      "Obtain a real Artifact Analysis response for a BUILD and an SBOM_REFERENCE occurrence (Occurrence reference / a scratch project) and commit it as a recorded fixture, e.g. .github/provenance/fixtures/occurrences-build.json and occurrences-sbom.json; change deploy_provenance.rs::verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong to feed those real files, not lane-authored ones.",
+      "Correct attach.sh/verify-attached.sh jq paths and the occurrence POST body to the recorded real shape (sbomReference payload fields, payloadType, signatures requirements), and the runbook note bodies in docs/ops/provenance-notes.md; re-pin in infrastructure.rs::the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order.",
+      "Either make the note creation a listed release-step act the owner has accepted by name in wave1210-release-step.md with a script that does it from a committed file (e.g. scripts/create-provenance-notes.sh plus a test with a fake curl), or have Terraform own the notes behind a person-approved apply; add the matching mutation tests.",
+      "Add a test that the CI account's roles in modules/binaryauthorization/main.tf cover every REST call in attach.sh and verify-attached.sh (notes.get, occurrences.create, occurrences.list, the note-scoped list) by name, mutation: drop ci_lists_occurrences.",
+      "Regenerate both patches; re-run git apply --check in register order on the current tree."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "deploy_provenance::verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong",
+      "infrastructure::the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order",
+      "release_step_patches::the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order"
+     ]
+    }
+   ]
   }
  }
 }

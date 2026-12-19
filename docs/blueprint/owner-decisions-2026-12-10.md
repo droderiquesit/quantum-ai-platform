@@ -3110,3 +3110,32 @@ reviewer refused.
     `scripts/post-deploy/model-gateway.sh` against a fake `gcloud`.
 
   Review: none needed. Rows: R12-RISK-4103, R12-SEC-9078.
+- **33.418** R12-CICD-10088's occurrence shapes come from Google's published
+  schema. No lane calls a cloud API to record one. The notes are created by
+  a committed act, not typed by a person.
+  - Reader round r90 refuted R12-CICD-10088 because `verify-attached.sh`
+    asserts field paths nobody has seen in a real response. If the paths are
+    wrong, every dev deploy fails after `infra.yml up`. A live call from a
+    lane would be a cloud action and a bill, which this register does not
+    take.
+  - The recorded fixtures are built from Container Analysis v1's public
+    discovery document
+    (`https://containeranalysis.googleapis.com/$discovery/rest?version=v1`).
+    That document is the machine-readable schema the REST API answers to,
+    and it needs no credential. The fixtures follow its `Occurrence`,
+    `BuildOccurrence`, `SBOMReferenceOccurrence` and `Envelope` schemas. The
+    fixture records the URL, the read date and the document's `revision`. A
+    test fails when `attach.sh` or `verify-attached.sh` names a field the
+    recorded schema does not hold. A first real dev deploy remains the proof
+    the shapes are right, and the row says so.
+  - If `hashicorp/google ~> 6.12` can declare both notes with their kinds,
+    Terraform owns them, and they are created by the same `infra.yml up`
+    the release step already runs. Otherwise a committed script creates
+    them from committed note files. A test runs that script with a fake
+    `curl`, and the release step lists it as an act in place of a hand-typed
+    REST call.
+  - A test proves the CI account's roles in
+    `modules/binaryauthorization/main.tf` cover every REST call the two
+    scripts make, each named.
+
+  Review: none needed. Rows: R12-CICD-10088.

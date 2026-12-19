@@ -1172,7 +1172,7 @@
    "reason": "Decision 33 (33.41), 2026-12-10: A deploy run showing every digest attested; held for the owner's deploy.",
    "work": "A deploy run showing every digest attested; held for the owner's deploy.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r84 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r90 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1209,6 +1209,19 @@
      "Add a test that docs/blueprint/lanes/wave1210-release-step.md names every patch the lane json lists under release steps. Mutate it by removing the notes-flag line.",
      "Have the owner create the two notes, or record that decision 33.384 makes the manual note creation a named release-step act. Per the rules this is not a release-step act until it is listed.",
      "Verify the SBOM_REFERENCE occurrence JSON shape (sbomReference.payload and payloadType) against Artifact Analysis documentation. Or add a fixture test that feeds verify-attached.sh a recorded occurrence list."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_19_r90": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "7439bb88806723e4f18e6867dd597903f3aa2be7",
+    "build_work": [
+     "Obtain a real Artifact Analysis response for a BUILD and an SBOM_REFERENCE occurrence (Occurrence reference / a scratch project) and commit it as a recorded fixture, e.g. .github/provenance/fixtures/occurrences-build.json and occurrences-sbom.json; change deploy_provenance.rs::verify_attached_reads_a_recorded_occurrence_list_and_refuses_each_field_gone_or_wrong to feed those real files, not lane-authored ones.",
+     "Correct attach.sh/verify-attached.sh jq paths and the occurrence POST body to the recorded real shape (sbomReference payload fields, payloadType, signatures requirements), and the runbook note bodies in docs/ops/provenance-notes.md; re-pin in infrastructure.rs::the_provenance_notes_runbook_creates_the_notes_terraform_grants_on_with_their_kinds_in_release_order.",
+     "Either make the note creation a listed release-step act the owner has accepted by name in wave1210-release-step.md with a script that does it from a committed file (e.g. scripts/create-provenance-notes.sh plus a test with a fake curl), or have Terraform own the notes behind a person-approved apply; add the matching mutation tests.",
+     "Add a test that the CI account's roles in modules/binaryauthorization/main.tf cover every REST call in attach.sh and verify-attached.sh (notes.get, occurrences.create, occurrences.list, the note-scoped list) by name, mutation: drop ci_lists_occurrences.",
+     "Regenerate both patches; re-run git apply --check in register order on the current tree."
     ],
     "release_step_acts": []
    }
@@ -1763,7 +1776,7 @@
    "reason": "Decision 33 (33.60), 2026-12-10: Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
    "work": "Apply the A01 patch (--locked on five ci.yml steps) with its assertion at release.",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r84 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r90 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B05 (6200dee)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1805,6 +1818,19 @@
     "release_step_acts": [
      "apply wave1204-B131-R12-CICD-9098-locked-everywhere.patch (decision 33.60), then a ci run"
     ]
+   },
+   "reader_2026_12_19_r90": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "7439bb88806723e4f18e6867dd597903f3aa2be7",
+    "build_work": [
+     "In the 9098 patch's pipeline_scripts.rs, unlocked_cargo_invocations: match the cargo token by file name, not equality (token == \"cargo\" || token.rsplit('/').next() == Some(\"cargo\") || \"cargo.exe\"), so `$HOME/.cargo/bin/cargo build`, `~/.cargo/bin/cargo test` and `/usr/local/bin/cargo build` are caught.",
+     "Add cases to the_locked_scan_catches_continued_chained_folded_and_trailing_flag_forms: `$HOME/.cargo/bin/cargo build` and `./cargo test` expect 1, `/usr/bin/cargo build --locked` expect 0; mutation-verify by reverting the file-name match.",
+     "Add a case for a wrapper form (`xargs cargo build`, `env X=1 cargo build`, `rustup run stable cargo build`) expecting 1 and for a second cargo in one segment (`time cargo build --locked cargo test`) or document why not handled; mutate the first-cargo-only `position` lookup.",
+     "Make the script scan transitive: a scripts/*.sh invoked from another scanned script is also read (loop to fixpoint), with a fixture test where a.sh calls b.sh holding an unlocked cargo build.",
+     "Regenerate wave1204-B131-R12-CICD-9098-locked-everywhere.patch, re-run git apply --check on the bare tree and in workflow-sequence order, re-run mutations."
+    ],
+    "release_step_acts": []
    }
   },
   {
