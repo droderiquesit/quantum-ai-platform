@@ -1109,7 +1109,7 @@
   {
    "id": "R12-CICD-10203",
    "claim": "STILL-PARTIAL",
-   "reason": "body_schema_lock.rs now locks a third CycleJournalEntry sample with rule_review, strategy_review and family_structure filled (cost_by was already filled in the second). Seven optional sub-journals and about 86 other hash-chained EventBody impls stay unlocked; the 4 TO-PIN digests per environment are a release act.",
+   "reason": "body_schema_lock.rs now locks four filled CycleJournalEntry samples: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, and horizon_arming+pre_positioning+second_order+solver_routing (quantum dispatch fully filled). Still unlocked: the experience, risk_discovery and self_model sub-journals, solver_routing's compute decision, and about 86 other hash-chained EventBody impls.",
    "code": [
     "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
    ],
@@ -1131,9 +1131,14 @@
      "change": "serde rename on FamilyStructureJournal.families",
      "failed": "same lock, new id",
      "restored": true
+    },
+    {
+     "change": "serde rename, no version bump, on HorizonArming.liability, HorizonStanding.treatment (qip-lifecycle), PrePositioningJournal.bias_stat, SecondOrderJournal.edges_considered, SolverRoutingJournal.ran and QuantumDispatch.cost_micros (qip-optimization-engine)",
+     "failed": "the lock test: new schema id for CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing (6 of 6)",
+     "restored": true
     }
    ],
-   "remaining": "horizon_arming, pre_positioning, solver_routing, second_order, experience, risk_discovery, self_model sub-journals and the other kernel EventBody types are not locked.",
+   "remaining": "experience, risk_discovery, self_model, solver_routing.compute and the other kernel EventBody types are not locked.",
    "waits_on": "",
    "release_step_acts": [],
    "post_deploy_check": "",
