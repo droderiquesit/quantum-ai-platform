@@ -1787,6 +1787,32 @@ fails if one is missing here.
    order and fails in the reverse one. The check that closes the row is the
    hosted `sast / Analyze (rust)` run on main, which reads no model extension
    and no narrowed query; CodeQL is not installed where this was written.
+8. The private build pool (decisions 33.40, 33.147, 33.287; rows R12-CICD-10045,
+   R12-CICD-8008, R12-CICD-10160), in this order. The draft
+   `wave1204-B131-adr-private-build-pool.md` is read first: it names, as
+   `OWNER-FILLS-monthly-ceiling`, the figure no record states, and asks
+   whether Artifact Registry can mirror crates.io at all.
+   1. Number and accept the ADR draft, with the ceiling the owner states.
+   2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
+      (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
+      false everywhere, that passes `no_external_ip` and both remote names to
+      the module, which refuses the one without the other. It changes nothing
+      until a tfvars line sets it, and no patch here sets it.
+   3. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch`
+      (dev's `cloud_build_private_pool_enabled = true`, and the `build_pool_flip`
+      suite), after step 2 because the suite reads the switch.
+   4. `infra.yml` `up` for dev, plan shown first and applied by a person.
+   5. **Release act, not a lane act:** dispatch `deploy.yml` on dev. Its images
+      job builds in `qip-dev-build` (it logs the pool id and never falls back
+      to a runner), which is what R12-CICD-10045's check and R12-CICD-8008's
+      "images are built in a private pool" ask to see.
+   6. **Release act, not a lane act:** Kargo promotes that digest through the
+      stages once the control plane is resumed (ADR 0093 suspension, decision
+      33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
+      the patches.
+   7. Not done by any step above: turning private egress on. It waits on the
+      two remote repositories existing, the build reading from them, and a
+      tfvars line a person writes in a later reviewed patch.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

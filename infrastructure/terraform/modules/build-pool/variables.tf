@@ -81,9 +81,61 @@ variable "no_external_ip" {
     NAT does not translate a peered producer network. True is correct once
     both are served from inside the project (a pull-through Artifact Registry
     remote for each); until then it is a pool that cannot build.
+
+    True is therefore refused unless `pull_through_remotes` names both
+    remotes (decision 33.40). The refusal is the point: a flag set to true on
+    a pool whose base image and crates have nowhere to come from produces no
+    error at plan time and a build that fails at its first `cargo fetch`.
   EOT
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.no_external_ip || var.pull_through_remotes != null
+    error_message = "no_external_ip = true needs pull_through_remotes naming both the Docker Hub and the crates.io remote repositories: a worker with no public address has no other route to its base image or its crates, so the pool could not build."
+  }
+}
+
+variable "pull_through_remotes" {
+  description = <<-EOT
+    The two Artifact Registry remote repositories, in this project and this
+    region, that a worker with no public address pulls through: `docker_hub`
+    serves the base image (still named by digest) and `crates_io` serves the
+    crates `cargo build --locked` fetches. Each is a repository id,
+    `projects/<project>/locations/<region>/repositories/<name>`. Null while the
+    workers have public addresses.
+
+    This module names them and refuses a pool that needs them without them;
+    it does not create them, and nothing here makes the build read from them.
+    Both are stated in the pool ADR draft as what must be true before
+    `no_external_ip` is turned on in an environment.
+  EOT
+  type = object({
+    docker_hub = string
+    crates_io  = string
+  })
+  default = null
+
+  validation {
+    condition = var.pull_through_remotes == null ? true : alltrue([
+      for id in [var.pull_through_remotes.docker_hub, var.pull_through_remotes.crates_io] :
+      can(regex("^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/locations/[a-z]+-[a-z]+[0-9]+/repositories/[a-z]([a-z0-9-]{0,61}[a-z0-9])?$", id))
+    ])
+    error_message = "pull_through_remotes must name repositories as projects/<project>/locations/<region>/repositories/<name>."
+  }
+
+  validation {
+    condition = var.pull_through_remotes == null ? true : alltrue([
+      for id in [var.pull_through_remotes.docker_hub, var.pull_through_remotes.crates_io] :
+      startswith(id, "projects/${var.project_id}/locations/${var.region}/repositories/")
+    ])
+    error_message = "Both pull-through remotes must be repositories of this project in this region: a remote served from elsewhere is a route out of the build plane, not one inside it."
+  }
+
+  validation {
+    condition     = var.pull_through_remotes == null ? true : var.pull_through_remotes.docker_hub != var.pull_through_remotes.crates_io
+    error_message = "docker_hub and crates_io name the same repository. One remote repository mirrors one upstream, so naming it twice leaves one of the two without a source."
+  }
 }
 
 variable "ci_service_account" {

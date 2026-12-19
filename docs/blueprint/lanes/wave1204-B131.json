@@ -287,6 +287,53 @@
    "waits_on": "the owner's release step"
   },
   {
+   "id": "R12-CICD-10045",
+   "claim": "DEPLOY-READY",
+   "reason": "The pool, its identity, bucket, grants and deploy.yml's submission were already in the tree. Round 5 adds the module's refusal of no_external_ip = true unless pull_through_remotes names both remotes (five module tftest runs, passed under terraform 1.9.8), the guard suite, the flip patch with its suite, the private-egress switch patch and the pool ADR draft. The pool is built with public addresses; private egress is left off because the two remotes do not exist and nothing makes the build read from them. Details under round_2026_12_19g.",
+   "code": [
+    "infrastructure/terraform/modules/build-pool/variables.tf: no_external_ip, pull_through_remotes",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+    "docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md"
+   ],
+   "caller": "deploy.yml images job reads cloud_build_private_pool_enabled from dev's tfvars and submits to qip-dev-build; infra.yml up creates module.build_pool from the root's build-pool.tf",
+   "release_step_acts": [
+    "accept the ADR draft wave1204-B131-adr-private-build-pool.md with the owner's stated monthly ceiling",
+    "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+    "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest"
+   ],
+   "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
+   "waits_on": "the owner's ceiling and release step"
+  },
+  {
+   "id": "R12-CICD-8008",
+   "claim": "STILL-PARTIAL",
+   "reason": "Its check is images built in a private pool, stored by digest and promoted only by Kargo/Argo commits, with a manual deploy refused by policy. The pool half is DEPLOY-READY under R12-CICD-10045's patches; no build has run in it and no promotion has happened, and Config Sync and Rollouts are graded against ADR 0114 D4 by the orchestrator, not here.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch"
+   ],
+   "caller": "as R12-CICD-10045",
+   "release_step_acts": [
+    "as R12-CICD-10045; then one real promotion by Kargo"
+   ],
+   "remaining": "A deploy.yml run that builds in the pool and a Kargo promotion of its digest.",
+   "waits_on": "the release step and the resumed control plane (ADR 0093)"
+  },
+  {
+   "id": "R12-CICD-10160",
+   "claim": "STILL-PARTIAL",
+   "reason": "Phase 1's exit test needs every deliverable present and its exit test passing; the pool deliverable waits on the same deploy run as R12-CICD-10045 and the phase register's exit record, neither of which a lane can produce.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch"
+   ],
+   "caller": "as R12-CICD-10045",
+   "release_step_acts": [
+    "as R12-CICD-10045; then record phase 1's exit test"
+   ],
+   "remaining": "The deploy run in the pool and the phase 1 exit record.",
+   "waits_on": "the release step"
+  },
+  {
    "id": "R12-CICD-10118",
    "claim": "STILL-PARTIAL",
    "reason": "Done: replay gate stated as a manual step and pinned (deploy images needs simulation-gate; replay stage has no verification; README); Argo CD resume pin tested (digest form, derived vendor/argocd-patched path, v3.5.4 base); the two release acts of 33.46 named in the README and the Secret name tied to the task; patch sets paper's releaseStandingURL to the address envs/dev/portal.yaml names, with a test.",

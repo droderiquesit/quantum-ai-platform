@@ -8550,6 +8550,53 @@ fn the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_nam
     );
 }
 
+/// R12-CICD-10045 (decision 33.40): the pool's two release patches apply in
+/// their order, and what they leave is the pool on in dev with private
+/// egress still off. The failure this prevents: the flip applied to a tree
+/// whose root has no egress switch, so the pool is on and the suite that
+/// states the switch's default has nothing to read; or an egress patch that
+/// also set the switch, which would turn off the workers' addresses before
+/// the remotes they need exist.
+///
+/// Mutation: set `default     = true` on the switch in the patch; put the
+/// switch in dev's tfvars in the flip patch; each fails.
+#[test]
+fn the_build_pool_patches_apply_in_order_and_leave_the_pool_on_with_private_egress_off() {
+    const EGRESS: &str =
+        "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch";
+    const FLIP: &str = "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch";
+    let release = Scratch::applying(&[EGRESS, FLIP]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let pool_lines: Vec<&str> = dev
+        .lines()
+        .filter(|line| code(line).starts_with("cloud_build_private_pool_enabled"))
+        .collect();
+    assert_eq!(
+        pool_lines.iter().map(|l| code(l)).collect::<Vec<_>>(),
+        ["cloud_build_private_pool_enabled = true"],
+        "premise: dev states the pool once, on"
+    );
+    assert!(
+        !dev.lines()
+            .any(|line| code(line).starts_with("cloud_build_private_pool_private_egress")),
+        "the flip put the private egress switch in dev's tfvars"
+    );
+    let root = release.read("infrastructure/terraform/build-pool.tf");
+    let switch = root
+        .split("variable \"cloud_build_private_pool_private_egress\" {")
+        .nth(1)
+        .expect("the egress patch declares the switch");
+    let switch = &switch[..switch.find("\n}\n").expect("the block ends")];
+    assert!(
+        switch.contains("default     = false") && switch.contains("nullable    = false"),
+        "the switch does not default to false: {switch}"
+    );
+    assert!(
+        root.contains("no_external_ip = var.cloud_build_private_pool_private_egress"),
+        "the root passes no_external_ip from the switch alone"
+    );
+}
+
 /// Whether `line` names `reference` as a whole token: the character after it,
 /// if any, is not one an identifier continues with. `var.kms_protection_level`
 /// must not be found inside a longer name such as `var.kms_protection_levels`.
