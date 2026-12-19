@@ -1355,6 +1355,54 @@
      "git apply the extended deep brain patch (now two files); git apply --check clean; scratch worktree: qip-deepbrain --lib 281 passed, --test ambient_agency 12 passed, 0 failed"
     ],
     "remaining": "Externality has no computing source: either a producer is built (not in the tree) or an operator states findings. Unforgeable recorded severity. Apps patch not applied."
+   },
+   "round_2026_12_19d": {
+    "claim": "COMPLETE",
+    "reason": "Decision 33.425, on the computed input path of 33.417. (a) No externality producer exists in the tree, so AmbientIntake::open reads externality at its restrictive value: the gate's required mode refuses every draft when no ExternalitySource is attached, even with recorded confidence at the full scale and no operator finding. (b) An operator statement can only narrow: findings add subjects that withhold drafts naming them; an externality_clearances entry (a widening statement) makes the door refuse to open, by name. No producer was built (own row). Consequence to be read plainly: the production door, as the deep brain opens it, writes no draft until a producer is attached; the deep brain patch says so and its start-up notice says HELD SHUT.",
+    "code": [
+     "qip-agency/src/conduct_brain.rs: ExternalitySource, check_externality_computed, ConductGate::require_externality/with_externality_source",
+     "qip-agency/src/guard.rs: passthroughs",
+     "qip-agency/src/ambient_intake.rs: open (held shut), open_with_externality, ExternalityClearance, validate refuses clearances, startup notice",
+     "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch (regenerated: over_with held shut, over_with_externality seam, tests attach a stand-in)"
+    ],
+    "tests": [
+     "ambient_intake.rs: the_door_is_held_shut_with_no_externality_producer_even_with_every_other_input_permissive (a); an_operator_statement_narrows_the_door_and_a_widening_one_is_refused (b); the_start_up_log_says_the_door_is_held_shut_until_externality_is_produced",
+     "qip-deepbrain (patch): opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced; the_production_ambient_door_writes_no_draft_while_no_producer_exists",
+     "existing ambient_intake and deepbrain tests re-pointed to attach a stand-in producer (NoneFound): their properties are not externality; the originals' assertions are unchanged"
+    ],
+    "mutations": [
+     "(a) default permissive (drop require_externality) -> (a) failed; gate ignoring required -> (a) failed",
+     "(b) accept a widening (clearance refusal removed) -> (b) failed; manifest silently dropping clearances -> (b) failed; computed finding ignored -> (b) failed; operator narrowing ignored -> (b) and two earlier externality tests failed",
+     "deep brain: log_startup removed -> held-shut test failed; over_with attaching a producer -> held-shut and no-draft tests failed"
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-agency --no-fail-fast",
+      "result": "ok: 35, 67, 22, 15, 24, 7, 5 passed; 0 failed"
+     },
+     {
+      "run": "cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings",
+      "result": "clean; zero warnings"
+     },
+     {
+      "run": "qip-acceptance: the 17 suites that name qip-agency, the lane or the release step (agency_composite, ambient_effect_boundary, architecture, authority_paths, cas_leaf_evidence, crawler_egress_probe, identity_separation, independent_lane_deploy, infrastructure, lane_placement, order_placement_paths, phase_register, release_step_patches, release_step_series, runtime_reachability, tenant_foundation, untrusted_content)",
+      "result": "all ok, 0 failed; manifest_wiring not re-run this round (no change to what it reads) and the whole suite was not re-run"
+     },
+     {
+      "run": "deep brain patch in a scratch worktree",
+      "result": "git apply --check clean; qip-deepbrain --lib 281 passed, --test ambient_agency 13 passed, 0 failed"
+     },
+     {
+      "run": "check-secrets; check-dependencies",
+      "result": "nothing found; 42 third-party package(s), all permitted"
+     }
+    ],
+    "release_step_acts": [
+     "git apply the regenerated deep brain patch only if a production door that writes no draft is wanted before a producer exists; registered in wave1210-release-step.md"
+    ],
+    "remaining": "",
+    "waits_on": "",
+    "notes": "The row's other clauses: overclaiming is computed (round 4); externality now closed restrictively. Disk reached 100% building the deep brain tests; I ran cargo clean on my own backend/target (57 GiB) and rebuilt. No other deletion."
    }
   },
   {
