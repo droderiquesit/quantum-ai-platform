@@ -10284,6 +10284,147 @@
      ]
     }
    ]
+  },
+  "callers:O92-r107": {
+   "tree": "5d1d4ee33",
+   "note": "Lane O92's round 107 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/apps/qip-deepbrain/src/ambient_agency.rs:329 production door still opens on IntakeConfig::new (no inputs); IntakeConfig::committed exists only in qip-agency (ambient_intake.rs:328) with no non-test caller outside the patch",
+      "docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch passes git apply --check; it is what switches the door to committed config and held-shut (wave1210-release-step.md:1687-1705; decision 33.432 says it is applied at release)",
+      "docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md exists, Status Proposed, number claimed at release (decision 33.255, 33.287)",
+      "ambient-intake.manifest.json is empty ({recorded_confidence:{}, externality_findings:[]}); externality has no producer (33.425), so after the patch the door writes no draft by design",
+      "33.434 test-only decision is consistent with tree: door withholds, release path is ConductGate"
+     ],
+     "build_work": [
+      "No code or test is missing. Change the claim: RISK-4103 is READY TO RELEASE, not COMPLETE. COMPLETE is false while ambient_agency.rs:329 uses IntakeConfig::new and the ADR is unnumbered."
+     ],
+     "release_step_acts": [
+      "git apply wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch after --check (33.432: production door held shut)",
+      "number and accept ADR 0146 d6 amendment draft (33.255, 33.287)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --lib --test ambient_agency after applying patch"
+     ],
+     "note": "Requirement not met in tree today; only release-step acts remain, so READY TO RELEASE, not COMPLETE."
+    },
+    {
+     "id": "R12-COVERAGE-7149",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/game-day/node-independence.mjs:152-158 joinedView strips only quotes, commas, whitespace, concat!( and backslash continuations; independent_lane_deploy.rs:276-296 joined_view does the same",
+      "Evasion 1: format!(\"QIP_{}\", \"DEEPBRAIN_URL\") joins to QIP_{}DEEPBRAINURL, so the {} breaks the token and neither scan sees it",
+      "Evasion 2: \"QIP_DEEP\".to_owned() + \"BRAIN_URL\" joins to QIP_DEEP.to_owned()+BRAIN_URL; the + and method call break the token",
+      "Evasion 3: string escapes (\\x44EEPBRAIN, \\u{44}EEPBRAIN) are not decoded by either scan",
+      "Whole-token alias 'brain' (node-independence-tokens.json alias_whole_tokens) is per-line only, so any split 'brain' evades",
+      "Running half fine as a release act: node-enable-newyork-1-protected.patch and wave1204-B82-R12-EXEC-5075-protected.patch pass --check; /metrics checks need a deployed newyork-1 (33.192)"
+     ],
+     "build_work": [
+      "independent_lane_deploy.rs joined_view and node-independence.mjs joinedView: also drop {} format placeholders, `+`, `.to_owned()`, `.to_string()`, `&`, `format!(`, `stringify!(`, and decode \\xNN and \\u{..} escapes before matching; or refuse any non-literal string construction (format!/stringify!/+ on literals) in node src with a named error",
+      "Add tests the_scan_sees_a_brain_name_built_with_format_or_plus_or_escapes in independent_lane_deploy.rs and a matching case in scripts/game-day/node-independence.spec.mjs: cases format!(\"QIP_{}\", \"DEEPBRAIN_URL\"), \"QIP_DEEP\".to_owned() + \"BRAIN_URL\", \"\\x44EEPBRAIN\"",
+      "Mutation-verify: make each new rule a no-op and confirm the matching case fails; append each evading form to qip-edge-node/src/mesh.rs and confirm the_deployed_node_is_told_no_fast_or_deep_brain_endpoint fails; restore byte-for-byte",
+      "Add a mutation of an adjacent behaviour: drop the Cargo.toml hash-mode file from NODE_FIXED_FILES / the Rust file list and confirm a test fails",
+      "Record mutations in docs/blueprint/lanes/wave1204-O92.json"
+     ],
+     "release_step_acts": [
+      "after build: apply node-enable-newyork-1-protected.patch (after B82 EXEC-5075 patch), bake image, dispatch infra.yml up for dev (33.192)",
+      "node scripts/game-day/node-independence.mjs --node <health url via IAP forward> once newyork-1 exists"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test independent_lane_deploy",
+      "node --test scripts/game-day/node-independence.spec.mjs"
+     ],
+     "note": "Static scan still evaded by a second code shape (rule 2)."
+    },
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/model-gateway.sh:36-70 reads exactly what the committed infra emits: service fleet-gateway (infrastructure/fleet/main.tf:150), audit line model_gateway_request with id, decision, upstream_status via console.log JSON (scripts/model-gateway-service.mjs:80,93-118), probes fleet-egress-to-google-apis and fleet-egress-to-internet (main.tf:355-357)",
+      "IAM check matches main.tf:60-65: worker_may_call_models defaults true (variables.tf:150-153), so with gateway_enabled the gateway alone gets aiplatform.user and the worker loses it",
+      "Worker path exists: scripts/fleet/worker.mjs:804 reads FLEET_MODEL_GATEWAY_URL, set by main.tf:535-537 when gateway_enabled and gateway_image set; Dockerfile infrastructure/fleet/gateway/Dockerfile exists",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-model-gateway-service.md (unnumbered, 33.287); release sequence at wave1210-release-step.md:1654-1685; no protected patch needed",
+      "post_deploy_scripts.rs:870 test asserts argv (limit, format, filter terms, timestamp window, --project) with a flag-honouring stub and dropped-flag script copies (lines ~933-1170)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "number and accept the model-gateway ADR (33.287)",
+      "build and push gateway image by digest",
+      "terraform plan shown then apply fleet root with gateway_image digest and gateway_enabled = true",
+      "run one packet with the gateway enabled",
+      "PROJECT=<p> REGION=<r> scripts/post-deploy/model-gateway.sh"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts --no-fail-fast"
+     ],
+     "note": "Check can run on committed fleet config once the release acts are done."
+    }
+   ]
+  },
+  "tests:O92-r107": {
+   "tree": "5d1d4ee33",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-9078",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs:869 behavioural test runs real scripts/post-deploy/model-gateway.sh under a flag-honouring gcloud stub; asserts good-world exit 0 first (premise) before failures",
+      "post_deploy_scripts.rs:~960-1000 argv assertions via delimited(): --limit 1, --format value(jsonPayload.id), event/decision/upstream_status/service_name filter terms, --project p, FRESHNESS_HOURS 24 and 1 window",
+      "post_deploy_scripts.rs: five failure cases (empty log, apis UNREACHABLE, internet REACHABLE, holders lack gateway, holders include worker) each assert exit 1 and exact FAIL text; covers script lines 41/53/65/67-68",
+      "post_deploy_scripts.rs:~1140-1185 five dropped-flag script copies, each with a premise that the dropped text occurs exactly once, must exit 1; stub returns raw output without the flag",
+      "post_deploy_scripts.rs:758 ties script literals to scripts/model-gateway-service.mjs:93 record fields (event, id, decision, upstream_status) and infrastructure/fleet/main.tf names (fleet-gateway, fleet-worker, egress_probes at :355); scripts/model-gateway.test.mjs:887-930 proves the service emits a parseable audit JSON line to stdout",
+      "post_deploy_scripts.rs:824 scan test covers continued-line and indirect gcloud evasion; mutation list recorded in lane_record (10 mutations incl. service_name, decision, status swaps); script unchanged",
+      "Check is runnable on committed config: fleet-gateway Cloud Run service and egress probes and gateway IAM exist in infrastructure/fleet/main.tf:129-203,355; the script is read-only"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts --no-fail-fast",
+      "cargo test -p qip-acceptance --test post_deploy_scripts the_model_gateway_check_passes_only_when_a_forwarded_200_both_probes_and_the_iam_split_hold",
+      "node --test scripts/model-gateway.test.mjs"
+     ],
+     "release_step_acts": [
+      "push gateway image by digest",
+      "apply fleet root with gateway_enabled = true",
+      "run one packet",
+      "run scripts/post-deploy/model-gateway.sh"
+     ],
+     "note": "Tests adequate; --limit 1 is argv-only (stub cannot change with it) and is held by the delimited argv assertion. Mutation evidence is lane-recorded; orchestrator should re-run to confirm."
+    }
+   ]
+  },
+  "callers:O92-4103": {
+   "tree": "df650e034",
+   "note": "Lane O92's RISK-4103 relabel DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch exists; git apply --check clean (APPLY_OK) on rt93.",
+      "Caller chain: qip-deepbrain/src/main.rs:1031 AmbientAgency::open -> ambient_agency.rs:317 over_with; src:329 still IntakeConfig::new, patch swaps to IntakeConfig::committed + log_startup (ambient_intake.rs:328,677 exist; config/ambient-intake.manifest.json exists). Door held shut by design per 33.432/33.434, so no live-input gap.",
+      "check_overclaiming/check_externality/check_externality_computed exist in qip-agency conduct_brain.rs:701/756/770.",
+      "ADR draft docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md is stale: line 75-78 '## State' says lane 'built none of the three checks... row stays STILL-PARTIAL'; header says 'Not built by this lane'; decision 3 describes an operator-finding externality check, not the built computed ExternalitySource/clearances; grep finds no mention of 33.425/33.432/33.434 or the held-shut door. Numbering and accepting it (33.287) would record a false State."
+     ],
+     "build_work": [
+      "Rewrite docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md: replace the '## State' section and the 'To be implemented in' line with what is built (three checks in qip-agency conduct_brain.rs, tests in tests/conduct_brain.rs and tests/ambient_intake.rs).",
+      "In the same draft, restate decision 3 (externality) as built: ExternalitySource/check_externality_computed, restrictive read when no producer, operator clearances narrow only; add that the ambient door writes no draft until a producer exists (33.425, 33.432) and does not author an externality disclosure (33.434).",
+      "Keep the 'What would make this wrong' caveat on overclaiming but align it with the built input (recorded severity for advised opportunities) after checking ambient_intake.rs."
+     ],
+     "release_step_acts": [
+      "git apply the B83 deep-brain patch after --check (33.432)",
+      "number and accept the ADR 0146 d6 amendment once the draft is corrected (33.255, 33.287)",
+      "cargo test -p qip-deepbrain --lib --test ambient_agency on patched tree"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-deepbrain --lib --test ambient_agency (post-patch, not run by reader)"
+     ],
+     "note": "Code and patch are ready; only the ADR draft needs a correction before it can be numbered. Not run: tests (reader may not build)."
+    }
+   ]
   }
  }
 }

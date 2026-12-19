@@ -1964,3 +1964,107 @@ fn the_incident_diagnosis_skill_exists_and_can_be_invoked() {
     // that is a design decision for later work. This test gates that the skill and
     // orchestrator infrastructure are in place.
 }
+
+// --- merge debris ------------------------------------------------------------
+
+/// Directories that hold build output, installed packages or tool state
+/// rather than anything a person committed. A conflict marker there is not
+/// this repository's text, and walking them would make the test slow for no
+/// coverage.
+const NOT_COMMITTED_TEXT: &[&str] = &[
+    ".git",
+    "target",
+    "node_modules",
+    ".next",
+    ".terraform",
+    ".cargo-target",
+];
+
+/// Extensions of the text this repository commits and a merge can leave a
+/// conflict in.
+const COMMITTED_TEXT: &[&str] = &[
+    "md", "rs", "toml", "json", "yaml", "yml", "tf", "tftpl", "tfvars", "hcl", "sh", "mjs", "js",
+    "ts", "tsx", "patch", "txt",
+];
+
+/// The opening and closing conflict markers, each at the start of a line.
+///
+/// `=======` is deliberately not one of them: it is also a Markdown setext
+/// underline, and the other two markers always come with it.
+fn conflict_marker(line: &str) -> bool {
+    ["<<<<<<<", ">>>>>>>"]
+        .iter()
+        .any(|marker| line == *marker || line.starts_with(&format!("{marker} ")))
+}
+
+/// Not hypothetical: on 2026-12-19 a lane committed its own unresolved merge
+/// of the integration branch, and the merge into the integration tree took
+/// `wave1210-release-step.md` with `<<<<<<< HEAD`, `=======` and
+/// `>>>>>>> origin/...` still in it. Every gate passed, because nothing reads
+/// that file as anything but prose, and the release person's sequence for
+/// R12-SEC-9078 sat inside the conflict for a day until a reader noticed it.
+/// A conflict left in a release document is a sequence nobody can follow
+/// without guessing which side was meant.
+///
+/// Mutation: put `<<<<<<< HEAD` back at the start of any line of
+/// `docs/blueprint/lanes/wave1210-release-step.md`, or drop `md` from
+/// `COMMITTED_TEXT`; either fails here.
+#[test]
+fn no_committed_text_file_carries_a_merge_conflict_marker() {
+    let root = repository_root();
+    let mut scanned = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(directory) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            if path.is_dir() {
+                if !NOT_COMMITTED_TEXT.iter().any(|skip| name == *skip) {
+                    stack.push(path);
+                }
+            } else if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| COMMITTED_TEXT.contains(&e))
+            {
+                scanned.push(path);
+            }
+        }
+    }
+
+    // Premise: the walk reached the document this test exists for, and a
+    // repository's worth of files besides. A walk that found nothing would
+    // pass over an empty list.
+    let release_step = root.join("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        scanned.contains(&release_step),
+        "the walk did not reach {}",
+        release_step.display()
+    );
+    assert!(
+        scanned.len() > 1000,
+        "the walk found only {} text files; it is not reading the repository",
+        scanned.len()
+    );
+
+    let mut found = Vec::new();
+    for path in &scanned {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        for (index, line) in text.lines().enumerate() {
+            if conflict_marker(line) {
+                let shown = path.strip_prefix(&root).unwrap_or(path).display();
+                found.push(format!("{shown}:{}: {line}", index + 1));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "unresolved merge conflict markers are committed; resolve each before merging:\n{}",
+        found.join("\n")
+    );
+}
