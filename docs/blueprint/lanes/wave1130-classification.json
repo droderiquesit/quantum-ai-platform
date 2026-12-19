@@ -6431,11 +6431,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "Questions answered by 33.475: no egress change (manifests already Direct VPC ALL_TRAFFIC), fast and deep brain only, catalogue through the config-file mechanism, CAS identity per 33.473.",
+   "reason": "33.476 (a), (b), (d) built: qip-desk-ship refuses deployed plaintext, an unset mode and a cas link with no CA settings (plaintext mutation fired; the cas-arm mutation hung on a real issuance and is not claimed); desk-operations.stream.json grants desk-operations-fastbrain and desk-operations-deepbrain produce on desk-operations.local only; desk-fabric-shipping.tf switch (off everywhere) feeds requesters, admitted peers and the fast and deep brain catalogue environment and config files, with no token; desk_fabric_shipping.rs 3 tests with three mutations fired. ADR 0112 amendment drafted unnumbered.",
    "waits_on": "B135",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "33.473 steps (2)-(5): CA Service requester per shipper, SAN produce grant on desk-operations, second shipper on P2, ledgerd second-stream consumer, ADR 0112 amendment, security-engineer read.",
+   "work": "(c) second shipper for ledger.operation_recorded and the ledgerd second-stream consumer (apps patches, chain test); (e) R12-SEC-8100 fabricd peer-accounts table; the commerce-receipt check; the root tftest for the switch (orchestrator, in progress).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6447,7 +6447,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B135 (a7a82d2)",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (4bb1474)",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
     "tests": "not reached",

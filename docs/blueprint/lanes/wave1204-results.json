@@ -5968,6 +5968,27 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 149,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "4bb1474"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5018",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }
