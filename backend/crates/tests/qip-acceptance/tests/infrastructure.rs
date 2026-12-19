@@ -11322,6 +11322,62 @@ fn nothing_is_excluded_from_the_image_matrix_and_built_by_it() {
     }
 }
 
+/// R12-FABRIC-8092 (reader 2026-12-11: "test that fabricd main wires them from that
+/// config"). The broker's startup template and `qip-fabricd`'s own configuration
+/// agree on names: every `QIP_EVENT_FABRIC_*` the template writes is a variable the
+/// binary's config reads, so none is a setting the binary silently ignores, and the
+/// archive the template names is one the config accepts (a landing bucket, never a
+/// directory, and the locked archive beside it). A name the template writes that the
+/// binary does not read is the `read but not set` mirror image: a deployment that
+/// believes it configured something.
+///
+/// Mutation: rename a variable in the template; write the archive directory instead
+/// of the bucket.
+#[test]
+fn every_setting_the_broker_template_writes_is_one_qip_fabricd_reads_and_the_archive_is_a_bucket() {
+    let template = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    let written: std::collections::BTreeSet<String> = template
+        .lines()
+        .filter_map(|l| {
+            let name = l.split('=').next()?;
+            (name.starts_with("QIP_EVENT_FABRIC_")
+                && name.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'))
+            .then(|| name.to_string())
+        })
+        .collect();
+    let config = read("backend/crates/apps/qip-fabricd/src/config.rs");
+    let read_by_the_binary: std::collections::BTreeSet<String> = config
+        .lines()
+        .filter(|l| l.starts_with("pub const ") && l.contains(": &str = \"QIP_EVENT_FABRIC_"))
+        .filter_map(|l| l.split('"').nth(1).map(str::to_string))
+        .collect();
+    assert!(
+        written.len() >= 10 && read_by_the_binary.len() >= 15,
+        "premise: both sides were read: {written:?} / {read_by_the_binary:?}"
+    );
+    let ignored: Vec<&String> = written.difference(&read_by_the_binary).collect();
+    assert!(
+        ignored.is_empty(),
+        "the broker's template writes settings qip-fabricd does not read: {ignored:?}"
+    );
+    for needed in [
+        "QIP_EVENT_FABRIC_ARCHIVE_BUCKET",
+        "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET",
+        "QIP_EVENT_FABRIC_MANAGED_LOG",
+        "QIP_EVENT_FABRIC_SPANNER_DATABASE",
+    ] {
+        assert!(
+            written.contains(needed),
+            "the template does not write {needed}"
+        );
+    }
+    assert!(
+        !written.contains("QIP_EVENT_FABRIC_ARCHIVE_DIR"),
+        "the template writes a directory archive, which dies with the machine: exactly one \
+         of a directory and a bucket is accepted, and only the bucket is a deployed target"
+    );
+}
+
 #[test]
 fn qip_web_is_a_library_and_stops_being_exempt_the_moment_it_is_not() {
     // The one crate under crates/apps with no image, no manifest and no

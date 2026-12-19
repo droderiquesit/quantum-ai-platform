@@ -6084,6 +6084,77 @@
     "rows": 5,
     "complete": 0
    }
+  },
+  {
+   "round": 153,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "1c9e55c"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5018",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 154,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "c088c3b"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 155,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "cce62e9"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-10016",
+     "final_claim": "POST-DEPLOY-CHECK"
+    },
+    {
+     "id": "R12-FABRIC-1027",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-8092",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   }
   }
  ]
 }

@@ -1623,14 +1623,14 @@
   {
    "id": "R12-CICD-9072",
    "class": "BUILD",
-   "reason": "Re-cut to decision 33.480 (7b358df9d): no model trailer; the guard resolves each coder and reviewer role's model from .claude/agents and refuses a change whose reviewing role shares a model with a coding role, or whose roles it cannot resolve; Agent-Role required after trailer_required_after; code-reviewer pins security-engineer's model; no model identifier in the patch outside the agent definitions' own model lines. Node guard tests 45 passed, 1 failed (the sequence test re-applying 9083); 8 mutations failed and were restored.",
-   "work": "trailer_required_after and decision 16's preconditions; the workflow running agent-guard.mjs change must check .claude/agents out and pass --agents (pinned job, named in release step 13); the failing 9083 sequence test",
+   "reason": "The red node test's root cause is fixed at c088c3b57; nothing was skipped. scripts/agent-guard.test.mjs is edited by 9083, 9068 and 9072. The sequence test unwinds a prefix of the workflow list, and 9072 is not on that list, so it could not reverse 9083. It now reverses the non-workflow companion first. 9072 is rebuilt on the stack through 9068. agent-guard.test.mjs: pass 44, fail 0 on the clean tree; the sequence test passes and unwinds on the hand-landed tree. release_step_patches 95 and documentation 29 passed. Clippy clean.",
+   "work": "33.495: put the workflow edit (check out .claude/agents and pass --agents) into 9072's protected patch, with a mutation-verified test. Release acts: the owner applies the .claude/agents hunk; set trailer_required_after to the apply commit's instant and commit the round manifest (33.320).",
    "size": "M",
    "code": "scripts/agent-guard.mjs step 1a",
    "caller": ".github/workflows/agent-boundary.yml",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models",
-   "waits_on": "B131b",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (12980ea)"
+   "waits_on": "build",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (c088c3b)"
   },
   {
    "id": "R12-CICD-9076",
@@ -4501,9 +4501,11 @@
   {
    "id": "R12-FABRIC-1027",
    "class": "BUILD",
-   "reason": "The fabric code exists: the qip-events codec and catalogue, the qip-transport producer and qip-fabricd. Central publish is reached only when QIP_FABRIC_URL is set (qip-api main.rs:327, qip-deepbrain main.rs:353). No Terraform sets QIP_FABRIC_URL for the clients. The broker module renders no archive target, so config.rs refuses to start it.",
-   "work": "Render the broker's archive target in modules/event-fabric-broker/startup.sh.tftpl. Wire QIP_FABRIC_URL / QIP_LEDGER_FABRIC_URL to the central and edge clients from fabric.tf behind event_fabric_broker. Add or cite a mutation-verified test showing that deleting the fabric path breaks the replay test.",
-   "size": "M"
+   "reason": "Archive half built at c922dc5b6 (33.273, 33.447): the broker takes archive {bucket, locked_bucket, prefix} and renders the archive and loopback proxy lines. It refuses an archive with no egress path or with both buckets the same. Producer-replay mutation at cce62e931 (producer recovery removed): a_restarted_broker_replays_every_durable_class_byte_for_byte_and_a_restarted_producer_continues failed, then passed after restore. infrastructure test every_setting_the_broker_template_writes_is_one_qip_fabricd_reads_and_the_archive_is_a_bucket passed (infrastructure suite 205); two mutations fired.",
+   "work": "QIP_FABRIC_URL for qip-api and qip-deepbrain through a third broker interface on the service network (33.492), with the apps patch.",
+   "size": "M",
+   "waits_on": "build",
+   "reclassified": "2026-12-19, wave 1204 lane B130 (cce62e9)"
   },
   {
    "id": "R12-FABRIC-7011",
@@ -4841,11 +4843,11 @@
   {
    "id": "R12-FABRIC-8092",
    "class": "BUILD",
-   "reason": "The broker template writes neither QIP_EVENT_FABRIC_ARCHIVE_BUCKET nor a managed log database that exists, so no committed configuration runs qip-fabricd with the managed log and the archive bucket.",
-   "waits_on": "lane work in the event-fabric-broker module and R12-FABRIC-7136",
+   "reason": "Data module grants the broker's own account object creator and viewer on the archive, and nothing on the warehouse or the key. Held patch wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch sets enable_cloud_storage = true; the 7-year lock is irreversible. scripts/post-deploy/fabric-archive-objects.sh is committed: before a segment seals it reports UNMEASURED; with REQUIRE_ARCHIVED=1 it requires the same key in both buckets. Tests: broker module 53 passed, data module 54, post_deploy_scripts 24, release_step_patches 100. Mutations fired. 33.493: storage_target is not this row's (33.382).",
+   "waits_on": "build",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Module work: the archive bucket name and its grant on the broker template, plus R12-FABRIC-7136's (a)-(c); then the dev tfvars hunk (enable_cloud_storage, storage_target, 33.130/33.273) and image.yml's fabricd entry; then a post-deploy check that retries one batch and finds one archived object.",
+   "work": "The retry-one-batch check on the execution node, run over IAP SSH as the node's identity, arriving as an apps patch (33.494).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4856,7 +4858,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-12, wave 1204 lane B85 (35d156df8)"
+   "reclassified": "2026-12-19, wave 1204 lane B130 (cce62e9)"
   },
   {
    "id": "R12-FABRIC-8093",
@@ -6487,11 +6489,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "33.476 (a), (b), (d) built: qip-desk-ship refuses deployed plaintext, an unset mode and a cas link with no CA settings (plaintext mutation fired; the cas-arm mutation hung on a real issuance and is not claimed); desk-operations.stream.json grants desk-operations-fastbrain and desk-operations-deepbrain produce on desk-operations.local only; desk-fabric-shipping.tf switch (off everywhere) feeds requesters, admitted peers and the fast and deep brain catalogue environment and config files, with no token; desk_fabric_shipping.rs 3 tests with three mutations fired. ADR 0112 amendment drafted unnumbered.",
-   "waits_on": "B135",
+   "reason": "Item (c) built at d0d4c7474: qip-desk-ship opens a second producer on desk-operations.local when its catalogue declares that stream, and refuses to start ungranted. operations_batch is the P2 schema id and DESK_OPERATION_RECORDED is bound to P2. The fragment holds two produce grants and the ledger's consume grant. Apps patch wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch is seventh in the ledger order; chain test vertical_slice_operations_stream 1 passed. Many mutations fired. 3139b739a renamed the variable to QIP_DESK_SHIP_CATALOGUE_PATH under 33.485; the new acceptance test holds it to the cloudrun module's _PATH rule (mutation fired). Lane gates: clippy 0 warnings, 355 binaries 2547 passed 2 failed, both from integration and not from this lane's files.",
+   "waits_on": "build",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "(c) second shipper for ledger.operation_recorded and the ledgerd second-stream consumer (apps patches, chain test); (e) R12-SEC-8100 fabricd peer-accounts table; the commerce-receipt check; the root tftest for the switch (orchestrator, in progress).",
+   "work": "Item (e): peer table and identity under 33.490 (shipper token as a file) and 33.491 (SAN maps to the reflex identity, plus produce on desk-operations). Item 5: commerce-receipt check, once a dev producer reaches the ledger.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6503,7 +6505,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B135 (4bb1474)",
+   "reclassified": "2026-12-19, wave 1204 lane B135 (1c9e55c)",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
     "tests": "not reached",
