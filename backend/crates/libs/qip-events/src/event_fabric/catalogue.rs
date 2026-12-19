@@ -70,6 +70,12 @@ pub struct StreamDeclaration {
     pub name: String,
     pub policy: StreamPolicy,
     pub topics: Vec<Topic>,
+    /// How many partitions the stream is declared with, when the catalogue
+    /// states it (decision 33.138, R12-FABRIC-9182). Optional here because
+    /// the broker still takes one global count; the committed catalogue
+    /// declares it on every stream, and infrastructure reads the P1 stream's
+    /// so that the broker and the ledger are told the same number.
+    pub partitions: Option<u32>,
 }
 
 /// The permission a [`Grant`] confers.
@@ -259,6 +265,7 @@ struct RawStream {
     entitlement_usage: Option<String>,
     seal_age_ms: Option<u64>,
     peak_bytes_per_second: Option<u64>,
+    partitions: Option<u32>,
     #[serde(default)]
     topics: Vec<String>,
 }
@@ -480,10 +487,20 @@ impl Catalogue {
             topics.push(topic);
         }
 
+        // A stated count is refused when it is zero or past the most a
+        // broker accepts, rather than carried to a process that refuses it.
+        if let Some(partitions) = raw.partitions
+            && !(1..=1024).contains(&partitions)
+        {
+            return Err(Error::invalid(format!(
+                "stream '{name}' declares {partitions} partitions; a stream has from 1 to 1024"
+            )));
+        }
         Ok(StreamDeclaration {
             name,
             policy,
             topics,
+            partitions: raw.partitions,
         })
     }
 

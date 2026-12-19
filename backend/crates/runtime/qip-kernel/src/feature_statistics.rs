@@ -157,6 +157,7 @@ impl FeatureStatisticsReview {
                 })
                 .collect(),
             quantised: self.quantised.clone(),
+            measured: self.instruments.len(),
         }
     }
 

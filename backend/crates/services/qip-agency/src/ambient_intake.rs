@@ -123,6 +123,15 @@ pub struct AmbientOpportunity {
     pub evidence_ids: Vec<String>,
     /// The router's priority for the activation, in basis points.
     pub priority_bp: u32,
+    /// The severity the platform recorded for the signal, in basis points:
+    /// `AmbientSignal::severity_bp` (qip-contracts `ambient.rs`), copied by
+    /// [`Self::advise`] from the signal itself and never from the requester.
+    /// It is what the door's [`ConfidenceRecord`] is computed from
+    /// (R12-RISK-4103, decision 33.417): the draft's citations carry
+    /// `priority_bp`, and a priority above the severity the signal recorded is
+    /// a draft asserting more than its evidence holds. The router sets
+    /// priority to severity, so an honest advisory sits exactly on the bound.
+    pub recorded_severity_bp: u32,
 }
 
 impl AmbientOpportunity {
@@ -168,6 +177,7 @@ impl AmbientOpportunity {
             correlation_id: correlation.as_str().to_string(),
             evidence_ids: signal.evidence_ids().to_vec(),
             priority_bp: event.priority_bp,
+            recorded_severity_bp: signal.severity_bp(),
         };
         opportunity.require_provenance()?;
         Ok(Advisory::new(opportunity, event.feedback_link.clone()))
@@ -188,6 +198,8 @@ impl AmbientOpportunity {
             Some("a subject")
         } else if self.evidence_ids.is_empty() || self.evidence_ids.iter().any(|e| blank(e)) {
             Some("evidence lineage")
+        } else if self.recorded_severity_bp > qip_contracts::ambient::MAX_SEVERITY_BP {
+            Some("a recorded severity within 0..=10000 basis points")
         } else if self.priority_bp > qip_contracts::ambient::MAX_SEVERITY_BP {
             Some("a priority within 0..=10000 basis points")
         } else if self.expiry < self.detected_at {
@@ -227,10 +239,12 @@ pub struct IntakeConfig {
     pub max_attempts: u32,
     /// Drafts held awaiting a retry.
     pub retry_capacity: usize,
-    /// R12-RISK-4103 (decision 33.406): the operator's record of the most
-    /// confidence each evidence id may be cited at, basis points. A citation
-    /// above its record is withheld; an id the record does not name is
-    /// reported unchecked, never within.
+    /// R12-RISK-4103 (decisions 33.406, 33.417): a record that may only
+    /// NARROW. The door computes each draft's bound from the severity the
+    /// signal recorded ([`AmbientOpportunity::recorded_severity_bp`]); an
+    /// entry here lowers that bound for its evidence id and can never raise
+    /// it (the lower of the two applies). An id it does not name keeps the
+    /// computed bound.
     pub recorded_confidence: BTreeMap<String, i64>,
     /// R12-RISK-4103: externalities the operator recorded. A draft naming one
     /// of the subjects needs an `externality` disclosure with text.
@@ -412,11 +426,9 @@ impl AmbientIntake {
             }],
         };
         let mut guard = ActionGuard::from_policy(policy)?;
-        if !config.recorded_confidence.is_empty() {
-            guard = guard.with_confidence_record(Arc::new(ConfidenceRecord::new(
-                config.recorded_confidence.clone(),
-            )?));
-        }
+        // Validated now, so a manifest entry out of range stops the door
+        // opening rather than the first draft.
+        ConfidenceRecord::new(config.recorded_confidence.clone())?;
         let adapter = DraftingAdapter::open(outbox)?;
         let mut drafted = BTreeSet::new();
         let mut decisions = Vec::new();
@@ -591,17 +603,12 @@ impl AmbientIntake {
     }
 
     /// What the door cannot check, one line per absent input, for the
-    /// composition root to log at start-up (decision 33.406). Empty only when
-    /// both the overclaiming and externality checks have a recorded input.
+    /// composition root to log at start-up (decision 33.406). Overclaiming has
+    /// a computed input for every advised opportunity (the signal's recorded
+    /// severity), so it is never listed; externality has no computing source
+    /// anywhere in the tree and is listed until an operator states a finding.
     pub fn startup_notices(&self) -> Vec<String> {
         let mut notices = Vec::new();
-        if !self.guard.confidence_input() {
-            notices.push(
-                "ambient intake: the overclaiming check is UNCHECKED, no recorded confidence is \
-                 stated; state recorded_confidence in the intake manifest"
-                    .to_string(),
-            );
-        }
         if self.guard.externality_input() == 0 {
             notices.push(
                 "ambient intake: the externality check is UNCHECKED, no externality finding is \
@@ -710,6 +717,23 @@ impl AmbientIntake {
             },
             rate_window: window,
         };
+        // The bound the draft's citations are held to: computed from the
+        // signal's recorded severity, lowered (never raised) by the manifest.
+        let computed: BTreeMap<String, i64> = opportunity
+            .evidence_ids
+            .iter()
+            .map(|id| {
+                let recorded = i64::from(opportunity.recorded_severity_bp);
+                let bound = self
+                    .config
+                    .recorded_confidence
+                    .get(id)
+                    .map_or(recorded, |narrower| recorded.min(*narrower));
+                (id.clone(), bound)
+            })
+            .collect();
+        self.guard
+            .set_confidence_record(Arc::new(ConfidenceRecord::new(computed)?));
         self.guard.begin_pass(pass)?;
         let result = self.through_guard(
             &mut pending,

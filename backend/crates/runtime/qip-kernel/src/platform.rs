@@ -43911,12 +43911,23 @@ mod central_sizing_tests {
             )
             .expect("a strength in [0, 1] is admitted")
         };
-        let fresh = platform();
+        // A measured, calm distribution on both (decision 33.385): without a
+        // reading a grant narrows at the floor, which would be the governor's
+        // own contraction and not the freshness this test isolates.
+        let mut fresh = platform();
+        fresh
+            .governor
+            .signals_mut()
+            .observe_distribution(&crate::confidence::DistributionReading::measured_calm());
         fresh
             .world
             .update(|world| world.claim_causal(claim(now.saturating_sub(Duration::from_days(1)))))
             .expect("an edge naming both ends is admitted");
-        let stale = platform();
+        let mut stale = platform();
+        stale
+            .governor
+            .signals_mut()
+            .observe_distribution(&crate::confidence::DistributionReading::measured_calm());
         stale
             .world
             .update(|world| world.claim_causal(claim(now.saturating_sub(Duration::from_days(365)))))
