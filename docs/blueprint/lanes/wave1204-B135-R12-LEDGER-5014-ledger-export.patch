@@ -1,5 +1,5 @@
 diff --git a/backend/crates/apps/qip-ledgerd/src/lib.rs b/backend/crates/apps/qip-ledgerd/src/lib.rs
-index f377cf0..683af5e 100644
+index b886fac5..3640b4b0 100644
 --- a/backend/crates/apps/qip-ledgerd/src/lib.rs
 +++ b/backend/crates/apps/qip-ledgerd/src/lib.rs
 @@ -52,6 +52,7 @@ pub mod config;
@@ -7,12 +7,12 @@ index f377cf0..683af5e 100644
  pub mod cycles;
  pub mod export;
 +pub mod lineage_export;
+ pub mod metrics_listener;
  pub mod openobserve;
  pub mod read_api;
- pub mod spanner;
 diff --git a/backend/crates/apps/qip-ledgerd/src/lineage_export.rs b/backend/crates/apps/qip-ledgerd/src/lineage_export.rs
 new file mode 100644
-index 0000000..ffd515a
+index 00000000..ffd515ac
 --- /dev/null
 +++ b/backend/crates/apps/qip-ledgerd/src/lineage_export.rs
 @@ -0,0 +1,97 @@
@@ -114,7 +114,7 @@ index 0000000..ffd515a
 +    )])
 +}
 diff --git a/backend/crates/apps/qip-ledgerd/src/main.rs b/backend/crates/apps/qip-ledgerd/src/main.rs
-index bcf09f0..9eff4af 100644
+index bcf09f01..9eff4af4 100644
 --- a/backend/crates/apps/qip-ledgerd/src/main.rs
 +++ b/backend/crates/apps/qip-ledgerd/src/main.rs
 @@ -26,6 +26,23 @@ use qip_transport::event_fabric::transport::{FabricTransport, HttpTransport};

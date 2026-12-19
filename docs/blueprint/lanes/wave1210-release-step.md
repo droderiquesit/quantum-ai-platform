@@ -1761,3 +1761,32 @@ Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:
 `wave1204-A01-R12-CICD-9098-protected`, removed; `l9-CICD-10117`, every hunk
 of which is already in the tree; `l6-res-9177-secondary-registry`, likewise.
+
+### Lane B135, round 3 (2026-12-19): the module guard, B27's missing file, the desk-operations binding
+
+- **New guard (decision 33.431).** `release_step_patches::every_module_a_patch_declares_is_shipped_by_it_or_already_in_the_tree`
+  reads every patch under `docs/blueprint/lanes/` and refuses a `mod name;` it
+  adds with no `name.rs` / `name/mod.rs` created by the patch or in the tree.
+  Run first on the tree it failed naming only `wave1204-B27-R12-LEDGER-8141-export-job.patch`.
+- **B27's patch now ships `src/export.rs`** (rebuilt from the row's design;
+  `tests/store.rs` carries its tests and a key-redaction test). It and the next
+  two are re-cut to apply after B133's metrics-listener patch, which adds a
+  neighbouring `pub mod` line, a struct field and a block in the same places in
+  `qip-ledgerd/src/lib.rs`. Register order for the ledger's apps patches:
+  1. `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`
+  2. `wave1204-B27-R12-LEDGER-8141-export-job.patch`
+  3. `wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`
+  4. `wave1204-B135-R12-LEDGER-5014-ledger-export.patch`
+  5. `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`
+  All five pass `git apply --check` in that order on a scratch worktree of this
+  branch; with them applied `cargo test -p qip-ledgerd -p qip-edge-node -p qip-cli`
+  is 97 binaries, 643 passed, 0 failed, and `vertical_slice_cell_ledger` is 10 passed.
+- **The 5018 patch is re-cut** (`...-5018-desk-operations-stream-protected.patch`):
+  `qip_events_config_base` and the conditional `qip_events_config` are now in a
+  `locals` block and the broker module's `qip_events_config` argument reads
+  `local.qip_events_config`. Applies to this branch's head.
+- **Per-stream partitions (33.429)** are rendered by `qip-streaming`'s
+  `Service::apply_catalogue` (a service crate, in the tree, not a patch):
+  `qip-fabricd` needed no patch. `origin/wave1204-B130` touches nothing under
+  `qip-fabricd`.
+- **Decision 33.430 is only half built**; see lane record `round3`.
