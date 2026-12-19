@@ -1684,6 +1684,48 @@
     "claim": "STILL-PARTIAL",
     "reason": "Unchanged. waits_on: an orchestrator ruling on the non-price anchor for a book-found arbitrage cycle. The B21 proposed patch fails 56 qip-edge tests in 10 targets and no anchor exists for it.",
     "waits_on": "ruling on the book-found cycle anchor"
+   },
+   "round_2026_12_19h": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Built under decision 33.401. The desk now journals a SignalRaised entry (strategy = the desk's, kind arbitrage_cycle, object = the cycle id, conviction 0, expected edge = the cycle's net edge in bp) for each book-found cycle it admits, remembers its sequence in a bounded table (256, oldest out first), and each opening leg cites it as journal:signal_raised:{sequence}, the existing anchor form, so no anchor beyond the ruled one was invented (the decision writes it signal:{sequence}; the cell's own form is the one the send seam already resolves). B21's patch is applied: the grant: ground now corroborates and no longer anchors. Because the cell supplies the signal itself, the 56 downstream tests needed no fixture: of the 56 only two were about the mandate and both are re-driven (the lib test drives from a journaled-signal fixture and gained the 'a mandate alone is refused' property; the arbitrage test asserts each leg cites exactly one desk cycle signal and that it exists in the journal). No cycle coverage was deleted. A new type, ReplacementAdmitted, is returned only by Cell::admit_replacement; the apps patch makes SimulatedGateway::place_resting require it, so a requote that skipped the gate no longer compiles. NOT done: moving hypothesis resolution into Platform::submit_order. Tried in qip-kernel and reverted: 243 qip-kernel tests in 33 targets fail, because they submit hand-built orders whose hypotheses name no DECIDE thesis, and qip-api's operator order path (apps/qip-api/src/main.rs, submit_order) would be refused for every order the operator names a hypothesis on. That is a ruling, not a patch: see decisions_proposed. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
+    "code": [
+     "backend/crates/edge/qip-edge/src/cell.rs: raise_cycle_signal, AdmittedCycle.signal, cycle_signals, resolves, send_cycle_leg grounds, grant: arm, ReplacementAdmitted",
+     "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch (apps/qip-edge-node, with its gateway test)"
+    ],
+    "tests": [
+     "qip-edge lib: a_leg_on_its_desks_mandate_is_sent_only_while_that_grant_is_the_desks_and_live (re-driven, +mandate-alone refusal)",
+     "qip-edge tests/arbitrage.rs: every_leg_cites_its_desks_mandate_and_its_books_and_every_offset_cites_the_break (+ one desk cycle signal per leg)",
+     "apps/qip-edge-node tests/gateway.rs: the post-only door test obtains its admission from a cell (in the patch)"
+    ],
+    "mutations": [
+     "grant: arm returns Anchors again: the mandate test failed",
+     "drop the signal from the leg's grounds: 64 qip-edge tests failed",
+     "cycle signals not accepted by resolves: 66 failed",
+     "signal journaled with another kind: the arbitrage test failed",
+     "removing the admission argument at place_resting: E0061 compile error. All restored with cmp."
+    ],
+    "commands": [
+     {
+      "run": "cargo test -p qip-contracts -p qip-edge -p qip-edge-node -p qip-kernel --no-fail-fast, with both apps patches applied",
+      "result": "2975 passed; 0 failed"
+     },
+     {
+      "run": "cargo test -p qip-acceptance --no-fail-fast, patches applied",
+      "result": "2133 passed; 0 failed"
+     },
+     {
+      "run": "qip-kernel with submit_order resolving hypotheses",
+      "result": "243 tests failed in 33 targets; reverted"
+     }
+    ],
+    "decisions_proposed": [
+     {
+      "choice": "Hypothesis resolution at Platform::submit_order. Proposed: it stays where it is (stage_act_orders, before an order exists) and the operator door in qip-api keeps naming hypotheses itself, because the public submit_order serves hand-built orders by design; a separate typed door for orders that must stand on a DECIDE thesis, taken by the ACT stage and nothing else, would make the claim structural without refusing operator orders. Needs a ruling and is qip-kernel (B25).",
+      "record": "proposed"
+     }
+    ],
+    "remaining": "Move hypothesis resolution into submit_order, or the ruled alternative (qip-kernel, B25); apply the two apps patches at release.",
+    "waits_on": "A ruling on the submit_order door, then B25."
    }
   },
   {
@@ -2349,6 +2391,32 @@
   {
    "run": "check-secrets; check-dependencies",
    "result": "nothing found; 42 third-party package(s), all permitted"
+  }
+ ],
+ "gates_round_2026_12_19h": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy -p qip-contracts -p qip-edge -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+   "result": "zero warnings (apps patches applied)"
+  },
+  {
+   "run": "cargo test -p qip-contracts -p qip-edge -p qip-edge-node -p qip-kernel --no-fail-fast",
+   "result": "2975 passed; 0 failed (patches applied)"
+  },
+  {
+   "run": "cargo test -p qip-edge-node --no-fail-fast, patches not applied",
+   "result": "412 passed; 0 failed"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --no-fail-fast",
+   "result": "2133 passed; 0 failed (patches applied)"
+  },
+  {
+   "run": "git apply --check of both apps patches on the committed tree",
+   "result": "clean"
   }
  ]
 }

@@ -1,0 +1,202 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/ledger_lag.rs b/backend/crates/apps/qip-edge-node/src/ledger_lag.rs
+new file mode 100644
+index 00000000..b4e8b666
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/ledger_lag.rs
+@@ -0,0 +1,70 @@
++//! The node's reading of how far the ledger trails (R12-RES-10127, blueprint
++//! section 22).
++//!
++//! `qip-ledgerd` exports `qip_ledger_lag_records{partition}` on its own
++//! `/metrics`. The cell halts when that lag passes the committed ceiling, and
++//! it can only do so if something hands it the figure: this module turns the
++//! ledger's exposition text into the one number the cell reads, and feeds it.
++//! It does not fetch the text. How the node obtains it - a loopback scrape of
++//! the ledger's health port with an explicit timeout, or a file a sidecar
++//! writes as the polled halt flag is - is a deployment choice this module
++//! leaves to its caller, so no decision about a transport is made here by
++//! accident.
++//!
++//! The figure is the **largest** lag over the ledger's partitions. A ledger
++//! one partition of which has stopped keeping up is not keeping up, and the
++//! mean would let seven healthy partitions hide it.
++
++use qip_core::error::{Error, Result};
++use qip_core::time::Timestamp;
++use qip_edge::cell::Cell;
++use qip_observability::metrics::names;
++
++/// The greatest `qip_ledger_lag_records` over every partition in `exposition`,
++/// or `None` when the text carries no such series (the ledger has recorded no
++/// lag yet, which is the honest absence and not a lag of zero).
++///
++/// A series whose value is not a finite, non-negative number is refused, not
++/// skipped: a line the node cannot read is the lag it cannot see.
++pub fn read_lag(exposition: &str) -> Result<Option<f64>> {
++    let mut worst: Option<f64> = None;
++    for line in exposition.lines() {
++        let line = line.trim();
++        if line.starts_with('#') {
++            continue;
++        }
++        // The series name is delimited by `{` (labelled) or a space, so that
++        // a longer name that begins with this one is not read as it.
++        let Some(rest) = line.strip_prefix(names::LEDGER_LAG) else {
++            continue;
++        };
++        if !(rest.starts_with('{') || rest.starts_with(' ')) {
++            continue;
++        }
++        let value = rest
++            .rsplit_once(' ')
++            .map(|(_, value)| value)
++            .ok_or_else(|| Error::invalid(format!("the ledger lag line {line:?} has no value")))?;
++        let records: f64 = value.parse().map_err(|_| {
++            Error::invalid(format!(
++                "the ledger lag line {line:?} carries {value:?}, which is not a number"
++            ))
++        })?;
++        if !records.is_finite() || records < 0.0 {
++            return Err(Error::invalid(format!(
++                "the ledger lag line {line:?} carries {records}, which is not a count"
++            )));
++        }
++        worst = Some(worst.map_or(records, |held| held.max(records)));
++    }
++    Ok(worst)
++}
++
++/// Read the lag from `exposition` and hand it to `cell`. Nothing is handed
++/// over when the text carries none: a cell never fed a lag charts none.
++pub fn feed(cell: &mut Cell, exposition: &str, now: Timestamp) -> Result<()> {
++    match read_lag(exposition)? {
++        Some(records) => cell.observe_ledger_lag(records, now),
++        None => Ok(()),
++    }
++}
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a343..4abbe6e8 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -17,6 +17,9 @@
+ //! doing something nobody asked for — so each is exercised against the types
+ //! the binary actually uses.
+ 
++/// The ledger's lag as the cell reads it (R12-RES-10127).
++pub mod ledger_lag;
++
+ /// The ceiling on the capital the whole cell may commit, as the deployment
+ /// states it; the centre's share funds the cell up to it.
+ pub mod allocation;
+diff --git a/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs b/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs
+new file mode 100644
+index 00000000..65b9d7b2
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs
+@@ -0,0 +1,106 @@
++//! R12-RES-10127: the ledger's lag, as the node reads it from the ledger's own
++//! exposition, reaches the cell and halts it past the committed ceiling.
++
++#![allow(clippy::panic_in_result_fn)]
++
++use qip_contracts::venue::VenueId;
++use qip_core::Duration;
++use qip_core::error::Result;
++use qip_core::time::Timestamp;
++use qip_edge::cell::{Cell, CellConfig};
++use qip_edge_node::ledger_lag::{feed, read_lag};
++use qip_feature_dag::engine::FeatureEngine;
++use qip_feature_dag::state::MarketState;
++use qip_observability::metrics::{Metrics, labels, names};
++
++fn t(secs: i64) -> Timestamp {
++    Timestamp::from_secs(1_760_000_000 + secs)
++}
++
++fn cell() -> Result<Cell> {
++    Cell::new(
++        CellConfig::new("london-1", "europe-west2").with_venue(VenueId::new("XLON")),
++        FeatureEngine::new(MarketState::default(), Duration::from_secs(5)),
++    )
++}
++
++/// The text the ledger really exports, not a hand-written copy of its format.
++fn exposition(partitions: &[(&str, f64)]) -> String {
++    let metrics = Metrics::new("qip-ledgerd");
++    metrics.describe(
++        names::LEDGER_LAG,
++        "how far a ledger partition trails the broker, in records",
++    );
++    for (partition, records) in partitions {
++        metrics.gauge(
++            names::LEDGER_LAG,
++            labels([("partition", *partition)]),
++            *records,
++        );
++    }
++    metrics.snapshot().to_prometheus()
++}
++
++/// The figure is the worst partition, not the mean.
++///
++/// Mutation: `max` to `min` in `read_lag` - a ledger with one stuck partition
++/// reads as keeping up, and the first assertion fails.
++#[test]
++fn the_lag_the_cell_reads_is_the_worst_partitions_and_none_is_not_zero() -> Result<()> {
++    let text = exposition(&[("p0", 10.0), ("p1", 1200.0), ("p2", 3.0)]);
++    assert_eq!(read_lag(&text)?, Some(1200.0));
++    assert_eq!(
++        read_lag("# HELP other a series that is not it\nother 5\n")?,
++        None,
++        "a text with no lag series was read as a lag"
++    );
++    // A longer name beginning with the same letters is another series.
++    assert_eq!(read_lag("qip_ledger_lag_records_total 9\n")?, None);
++    Ok(())
++}
++
++/// A line the node cannot read is refused, not skipped.
++///
++/// Mutation: `?` to `.ok()` on the parse - the line is skipped, the lag reads
++/// as absent, and the cell keeps trading on a figure nobody could read.
++#[test]
++fn a_lag_line_that_is_not_a_count_is_refused() {
++    for bad in [
++        "qip_ledger_lag_records{partition=\"p0\"} NaN\n",
++        "qip_ledger_lag_records{partition=\"p0\"} -4\n",
++        "qip_ledger_lag_records{partition=\"p0\"} many\n",
++    ] {
++        assert!(read_lag(bad).is_err(), "{bad:?} was accepted");
++    }
++}
++
++/// End to end: the ledger's text past the ceiling halts the cell; under it, or
++/// absent, does not.
++///
++/// Mutation: delete the `observe_ledger_lag` call in `feed` - the cell is never
++/// told, and the second assertion fails.
++#[test]
++fn the_ledgers_exposition_past_the_ceiling_halts_the_cell_and_under_it_does_not() -> Result<()> {
++    let mut node = cell()?;
++    feed(&mut node, &exposition(&[("p0", 999.0)]), t(1))?;
++    assert!(
++        !node.ledger_lagging(),
++        "a lag under the ceiling halted the cell"
++    );
++    feed(&mut node, &exposition(&[("p0", 5.0), ("p1", 1001.0)]), t(2))?;
++    assert!(
++        node.ledger_lagging(),
++        "a lag past the ceiling left the cell trading"
++    );
++    feed(&mut node, "", t(3))?;
++    assert!(
++        node.ledger_lagging(),
++        "a text with no lag released a halt: absence is not a recovery"
++    );
++    feed(&mut node, &exposition(&[("p0", 0.0)]), t(4))?;
++    assert!(
++        !node.ledger_lagging(),
++        "a ledger that caught up did not release the cell"
++    );
++    Ok(())
++}
