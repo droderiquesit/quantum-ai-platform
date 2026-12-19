@@ -707,17 +707,15 @@ impl Platform {
             .and_then(|venue| venue.listed_book(object_id).cloned())
     }
 
-    /// Route the fills of an accepted order on a created product to the
-    /// Market Factory that created it (R12-EXEC-5080 slice 3, R12-EXEC-1169).
-    ///
-    /// A buy lifts the market's ask side, so each of its fills debits the
-    /// product's inventory by the quantity filled; a sell hits the bids and
-    /// debits nothing, because inventory is only ever debited. A product no
-    /// factory created is not routed at all. A fill the factory refuses, one
-    /// past the inventory it held, is a break the factory has already
-    /// journaled, and it is said on the cycle here as well: the fill happened
-    /// at the venue and stays booked, so the refusal cannot undo it, only name
-    /// it.
+    /// Route the fills of an accepted order on a created product to the Market
+    /// Factory that created it (R12-EXEC-5080 slice 3, R12-EXEC-1169), through
+    /// `MarketFactory::route_fills`: a buy's fills debit the product's
+    /// inventory once each, a sale debits nothing, a fill id already routed is
+    /// skipped, and the venue's resting ask depth is read back against what is
+    /// left. A product no factory created is not routed at all. A refusal is
+    /// a break the factory has already journaled, and it is said on the cycle
+    /// here as well: the fill happened at the venue and stays booked, so the
+    /// refusal cannot undo it, only name it.
     pub(crate) fn route_created_product_fills(
         &mut self,
         fills: &[qip_execution_engine::order::Fill],
@@ -725,35 +723,29 @@ impl Platform {
         side: qip_execution_engine::order::Side,
         now: Timestamp,
     ) {
-        if !matches!(side, qip_execution_engine::order::Side::Buy) || fills.is_empty() {
+        if fills.is_empty() {
             return;
         }
         let Some(stage) = self.breadth.factory.as_mut() else {
             return;
         };
-        if stage.factory().market(object_id).is_none() {
-            return;
-        }
+        // A factory is installed only over a desk whose broker lists books, so
+        // a missing listing venue here is a defect worth saying; whether the
+        // product was created is the factory's own answer (`Routed::NotCreated`).
         let Some(venue) = self.broker.listing_venue() else {
             self.note_capture_problem(format!(
-                "{object_id} is a created product and the desk's venue lists no books, so its \
-                 fills could not be settled against the market's inventory"
+                "a market factory is installed and the desk's venue lists no books, so the \
+                 fills on {object_id} could not be routed to a market's inventory"
             ));
             return;
         };
-        let mut unsettled = Vec::new();
-        for fill in fills {
-            if let Err(error) = stage.settle_fill(object_id, fill.quantity, venue, now) {
-                unsettled.push(format!(
-                    "a fill of {} on the created product {object_id} was not settled against \
-                     its inventory: {}",
-                    fill.quantity,
-                    error.message()
-                ));
-            }
-        }
-        for problem in unsettled {
-            self.note_capture_problem(problem);
+        let routed = stage.route_fills(object_id, side, fills, venue, now);
+        if let Err(error) = routed {
+            self.note_capture_problem(format!(
+                "the fills on the created product {object_id} were not routed to its \
+                 inventory: {}",
+                error.message()
+            ));
         }
         let records = self
             .breadth

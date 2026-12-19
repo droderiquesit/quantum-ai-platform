@@ -574,19 +574,20 @@ impl FactoryStage {
         self.factory.review(&self.permissions, marks, venue, now)
     }
 
-    /// Settle a fill on a created product against its inventory
-    /// (R12-EXEC-5080, slice 3): the kernel's routing of a fill the desk's
-    /// venue reported on a product this factory created. Answers the
-    /// inventory left. The factory refuses what it did not create, a market
-    /// not seeded, and a fill past the inventory, which it journals as a break.
-    pub fn settle_fill(
+    /// Route the fills an accepted order made on `product` to the Market
+    /// Factory that created it (R12-EXEC-5080 slice 3): the kernel's call into
+    /// `MarketFactory::route_fills`, which settles each fill once, debits only
+    /// what a buy took from the ask side, and reads the venue's resting depth
+    /// back against the inventory left.
+    pub fn route_fills(
         &mut self,
         product: &str,
-        quantity: Decimal,
+        side: qip_execution_engine::order::Side,
+        fills: &[qip_execution_engine::order::Fill],
         venue: &mut dyn ListingVenue,
         now: Timestamp,
-    ) -> Result<Decimal> {
-        self.factory.settle_fill(product, quantity, venue, now)
+    ) -> Result<qip_execution_engine::market_creation::Routed> {
+        self.factory.route_fills(product, side, fills, venue, now)
     }
 
     /// Every step taken since the last drain.

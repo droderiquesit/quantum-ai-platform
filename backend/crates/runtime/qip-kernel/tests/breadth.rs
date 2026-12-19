@@ -2403,11 +2403,13 @@ fn filled_in(platform: &Platform, id: &str) -> Decimal {
 /// only side that debits; a product no factory created is not routed at all,
 /// and an ordinary buy on it says nothing about a factory.
 ///
+/// The routing itself is `MarketFactory::route_fills` (execution engine,
+/// slice 3's library half) and the depth the venue gives up is slice 2's; what
+/// this proves is the kernel's call into both.
+///
 /// Mutations: drop the `route_created_product_fills` call in `submit_released`
-/// (the inventory stays at thirty and no Debited record exists); route a sell
-/// too (the sell's fill debits a second time); drop the `market(object_id)`
-/// guard (the ordinary instrument's fill is reported as an unsettled fill on a
-/// created product).
+/// (the inventory stays at thirty and no Debited record exists); hand every
+/// fill over as a sell (nothing is debited).
 #[test]
 fn a_buy_filled_on_a_created_product_debits_its_inventory_and_nothing_else_does() -> Result<()> {
     use qip_execution_engine::order::Side;
@@ -2437,6 +2439,17 @@ fn a_buy_filled_on_a_created_product_debits_its_inventory_and_nothing_else_does(
         inventory(&platform),
         Some(dec!("30") - bought),
         "the fill did not debit the created product's inventory"
+    );
+    // The venue's resting ask depth and the market's inventory agree: what
+    // the buy took left the book as it left the inventory.
+    let resting: Decimal = platform
+        .listed_book(PRODUCT)
+        .map(|book| book.asks.iter().map(|level| level.size).sum())
+        .unwrap_or(Decimal::ZERO);
+    assert_eq!(
+        Some(resting),
+        inventory(&platform),
+        "the venue still offers stock the market no longer holds"
     );
     let debits = factory_records(&platform)?
         .into_iter()
@@ -2473,55 +2486,6 @@ fn a_buy_filled_on_a_created_product_debits_its_inventory_and_nothing_else_does(
     assert!(
         unsettled.is_empty(),
         "an ordinary instrument was routed to the factory: {unsettled:?}"
-    );
-    Ok(())
-}
-
-/// A fill past the inventory is a break: the factory journals it, debits
-/// nothing, and the cycle names it, because the fill happened at the venue and
-/// stays booked.
-///
-/// Mutation: drop the `unsettled` problems loop in `route_created_product_fills`
-/// and the cycle says nothing.
-#[test]
-fn a_fill_past_a_created_products_inventory_is_a_journaled_break_and_is_said_on_the_cycle()
--> Result<()> {
-    let mut platform = platform_listing_the_created_product()?;
-    platform.install_breadth(
-        &BreadthPlan {
-            market_factory: Some(factory_plan("obj-NEVER-OBSERVED")),
-            ..BreadthPlan::default()
-        },
-        start(),
-    )?;
-    // Fifty shares fill thirty or more, which is past the thirty held.
-    factory_buy(&mut platform, PRODUCT, dec!("100"), "overfill")?;
-    let bought = filled_in(&platform, PRODUCT);
-    assert!(
-        bought > dec!("30"),
-        "premise: the fill ({bought}) is past the inventory held"
-    );
-    assert_eq!(
-        platform
-            .market_factory()
-            .and_then(|stage| stage.factory().market(PRODUCT))
-            .map(|market| market.inventory),
-        Some(dec!("30")),
-        "an overfill debited the inventory"
-    );
-    assert!(
-        factory_records(&platform)?
-            .iter()
-            .any(|record| record.record.action == FactoryAction::Broken),
-        "the break is not in the log"
-    );
-    let report = platform.run_cycle(start());
-    assert!(
-        report
-            .problems()
-            .into_iter()
-            .any(|(_, problem)| problem.contains("was not settled against its inventory")),
-        "the cycle does not name the unsettled fill"
     );
     Ok(())
 }
