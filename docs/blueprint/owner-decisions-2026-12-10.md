@@ -4067,3 +4067,41 @@ reviewer refused.
     sanctioned publish path to `control-fabric`. An acceptance test refuses
     the URL on any other service.
   Lane B135. Rows: R12-LEDGER-5014, R12-LEDGER-5018.
+- **33.473** How a Cloud Run desk shipper authenticates to the broker, and
+  which shipper carries desk operations. (2026-12-19)
+  Lane B135 asked two questions that 33.472 left open.
+
+  First, the broker serves only mutual TLS (ADR 0112), and no Cloud Run
+  identity holds a client certificate for it. The ruling applies 33.315's
+  pattern, which made qip-api a CA Service requester to reach ledgerd:
+  - Each service that runs a `DeskShipper`, and only those, becomes a CA
+    Service requester (`cas_requesters` and `cas_requester_emails` in
+    `security.tf`), conditional on a broker being declared.
+  - It reaches the broker over `qip-tls`'s workload TLS with an explicit
+    timeout. A missing or unreadable certificate stops the process at
+    start-up. A non-loopback plaintext URL is refused.
+  - The committed SAN-to-account table (33.268) maps its SAN to an account
+    whose only grant is produce on the desk-operations stream.
+  - The network hop is 33.472's private-range Direct VPC egress, on a
+    service whose zone holds a sanctioned publish path to `control-fabric`.
+    No bearer token is issued: 33.268 refuses a bearer alone on a
+    mutual-TLS link.
+  - Tests: a root tftest showing exactly the shipping services among the
+    requesters when a broker is declared and none otherwise; refusal of a
+    missing certificate; refusal of a plaintext non-loopback URL. Each is
+    mutation-verified.
+  - The hop is drafted as a further amendment to ADR 0112, numbered at
+    release (33.287), and a security-engineer reads it before the reader
+    pass, because it adds workload identities to the certificate
+    authority.
+
+  Second, the shipper at `qip-desk-ship/src/lib.rs:266` ships fill
+  `OutcomeRecord`s on the P1 reflex-outcomes stream, and the ledger books
+  them from there. Moving it would drop the fills' class and stop the
+  ledger booking them. So the fill shipper stays where it is. A second
+  shipper carries `ledger.operation_recorded` on the P2 desk-operations
+  stream, with its own envelope, and qip-ledgerd gains a second-stream
+  consumer for it (an apps patch, 33.333). The lane's draft ADR already
+  assumes this. The commerce-receipt post-deploy check follows once both
+  halves exist, and reports UNMEASURED before the first receipt (33.467).
+  Lane B135. Row: R12-LEDGER-5018.
