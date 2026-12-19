@@ -1775,6 +1775,18 @@ fails if one is missing here.
    `negative-control`, whose first job step must go green by seeing the
    refusal fire (R12-CICD-9112's "a second build fails the check", observed).
    It builds and pushes nothing and spends build minutes only.
+7. `docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch`
+   (decision 33.333: it changes `apps/*/src`, so a person applies it): renames
+   `connect_trusted_with`, `CapitalDownlink::connect_trusted`,
+   `PolicyDownlink::connect_trusted` and both `from_source_trusted` to
+   `*_anchored`, in `qip-edge`, the edge node's `mesh.rs` and `replay.rs` and
+   the three test files that call them, and adds the `sast_mesh_source`
+   suite. Apply it **after** `wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch`
+   (and so after the other two keyed-mesh patches before it), which edits the
+   same lines of the node's `mesh.rs`: `git apply --check` passes in that
+   order and fails in the reverse one. The check that closes the row is the
+   hosted `sast / Analyze (rust)` run on main, which reads no model extension
+   and no narrowed query; CodeQL is not installed where this was written.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

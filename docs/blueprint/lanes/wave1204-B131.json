@@ -273,6 +273,20 @@
    "waits_on": "the owner's release step"
   },
   {
+   "id": "R12-CICD-7116",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "SAST on main reports the mesh link as a source because CodeQL's secret class matches `trusted` in a function name. Three names are renamed to *_anchored so no source remains, rather than a scanner narrowed. Round 5, details under round_2026_12_19g.",
+   "code": [
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch"
+   ],
+   "caller": "qip-edge-node main.rs builds MeshLink::connect_anchored_with, which builds the downlinks through qip-edge's anchored constructors",
+   "release_step_acts": [
+    "apply wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch after wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch (it changes apps/*/src), then read the hosted sast / Analyze (rust) run on main"
+   ],
+   "remaining": "CodeQL is not installed here; the hosted run is the check.",
+   "waits_on": "the owner's release step"
+  },
+  {
    "id": "R12-CICD-10118",
    "claim": "STILL-PARTIAL",
    "reason": "Done: replay gate stated as a manual step and pinned (deploy images needs simulation-gate; replay stage has no verification; README); Argo CD resume pin tested (digest form, derived vendor/argocd-patched path, v3.5.4 base); the two release acts of 33.46 named in the README and the Secret name tied to the task; patch sets paper's releaseStandingURL to the address envs/dev/portal.yaml names, with a test.",

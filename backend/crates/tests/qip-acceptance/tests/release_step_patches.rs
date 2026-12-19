@@ -8499,6 +8499,57 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
     );
 }
 
+/// R12-CICD-7116: the rename of the mesh link's secret-class names applies
+/// after the three keyed-mesh patches and leaves no old name behind. The
+/// failure this prevents: lane B131's patch is written against the edge
+/// node's `mesh.rs` as `node-cloud-run-link` leaves it, so applied first it
+/// stops on that file's context, and the node-cloud-run-link patch applied
+/// after it stops on the renamed lines. Either way the release step halts
+/// part-way through a set of files that must move together, because a
+/// constructor renamed in `qip-edge` and not in the node does not compile.
+///
+/// Mutation: list the rename patch before the link patch; the scratch copy
+/// refuses it. Rename one more call back to the old spelling in the patch;
+/// the old-name assertion fails.
+#[test]
+fn the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_name() {
+    const KEYED_MESH: &str = "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
+    const CUSTODY: &str =
+        "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
+    const NODE_LINK: &str =
+        "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+    const SAST_RENAME: &str =
+        "docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch";
+    let release = Scratch::applying(&[KEYED_MESH, CUSTODY, NODE_LINK, SAST_RENAME]);
+    let old = ["connect_", "from_source_"].map(|head| format!("{head}trusted"));
+    for file in [
+        "backend/crates/apps/qip-edge-node/src/mesh.rs",
+        "backend/crates/apps/qip-edge-node/src/replay.rs",
+        "backend/crates/edge/qip-edge/src/mesh.rs",
+    ] {
+        let text = release.read(file);
+        assert!(
+            text.contains("_anchored"),
+            "premise: {file} carries the renamed constructors"
+        );
+        for name in &old {
+            assert!(!text.contains(name.as_str()), "{file} still names {name}");
+        }
+    }
+    let node = release.read("backend/crates/apps/qip-edge-node/src/mesh.rs");
+    assert!(
+        node.contains("connect_secured_with"),
+        "premise: the node-cloud-run-link patch is part of the chain the rename sits on"
+    );
+    // The reverse order is refused: the link patch no longer applies once the
+    // lines it carries as context have been renamed.
+    let link = repository_root().join(NODE_LINK).display().to_string();
+    assert!(
+        !git(&release.dir, &["apply", "--check", &link]),
+        "the link patch applies on top of the rename, so the order is not forced"
+    );
+}
+
 /// Whether `line` names `reference` as a whole token: the character after it,
 /// if any, is not one an identifier continues with. `var.kms_protection_level`
 /// must not be found inside a longer name such as `var.kms_protection_levels`.
