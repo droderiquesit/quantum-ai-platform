@@ -8910,6 +8910,49 @@ fn the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_onl
     );
 }
 
+/// Decision 33.472 (5014): once the node-enable patch and the broker patches
+/// have applied, the execution node is told the broker's Reflex URL, because
+/// the root's `fabric_url` is non-null exactly when nodes are enabled and the
+/// broker declares `reflex_access`, and the node's start-up template writes
+/// `QIP_FABRIC_URL` whenever that URL is non-empty. So the producer the ledger
+/// post-deploy check needs exists after those patches and before any other.
+/// No template patch is needed: the line is already there and is gated on the
+/// URL alone.
+///
+/// Mutation: drop the Reflex patch from the sequence and the reflex assertion
+/// fails; change the template's guard to `fabric_url == ""` and the template
+/// assertion fails.
+#[test]
+fn the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applied() {
+    let release = Scratch::applying(&[NODE_ENABLE, FABRIC_BROKER, FABRIC_TOKEN, BROKER_REFLEX]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        dev.lines()
+            .any(|l| l.trim_start().starts_with("execution_nodes_enabled") && l.contains("true")),
+        "after the node-enable patch dev does not enable nodes"
+    );
+    assert!(
+        dev.contains("reflex_access"),
+        "after the broker patches the broker declares no Reflex interface, so the root's fabric_url stays null"
+    );
+    let root = release.read("infrastructure/terraform/fabric.tf");
+    assert!(
+        root.contains(
+            "fabric_url = local.fabric_reflex == null || !var.execution_nodes_enabled ? null"
+        ),
+        "the root no longer derives the node's URL from the Reflex interface and the node switch"
+    );
+    let template =
+        release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    let guard = template
+        .find("%{ if fabric_url != \"\" ~}")
+        .expect("the template guards the fabric lines on the URL");
+    assert!(
+        template[guard..].contains("QIP_FABRIC_URL=${fabric_url}"),
+        "the template does not write QIP_FABRIC_URL under that guard"
+    );
+}
+
 /// The fabric log patch, on the tree the broker patches leave (the node
 /// patches, the broker block, its token and Reflex access, the quorum, and
 /// B80's `enable_spanner`) and composed with the registry's environment patch,
