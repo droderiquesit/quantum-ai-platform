@@ -651,7 +651,7 @@
       "infrastructure/terraform/modules/event-fabric-broker/main.tf:3 module exists",
       "infrastructure/workload-register.json:216 no module block instantiates the broker"
     ],
-    "gap": "Decided by ADR 0128 (accepted 2026-10-18): The qip-mesh spine is the platform's control fabric for signed downward frames and cell deltas; the event fabric carries outcomes and records; an acceptance scan admits no third cross-process path. Code left: the same catalogue entries as FABRIC-10077.",
+    "gap": "2026-12-19 (wave 1204, lane B130, cce62e9). Remaining: QIP_FABRIC_URL for qip-api and qip-deepbrain through a third broker interface on the service network (33.492), with the apps patch. Waits on: build Earlier gap text, which may be stale: Decided by ADR 0128 (accepted 2026-10-18): The qip-mesh spine is the platform's control fabric for signed downward frames and cell deltas; the event fabric carries outcomes and records; an acceptance scan admits no third cross-process path. Code left: the same catalogue entries as FABRIC-10077.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -662,7 +662,7 @@
     "verification": "cargo test -p qip-fabricd; cargo test -p qip-acceptance --test event_fabric",
     "work_item": "",
     "size": "L",
-    "notes": " ADR lane 2026-10-18: gap re-graded against decision D04; gap before it: Deploy the broker and route central/edge pub/sub through it."
+    "notes": " ADR lane 2026-10-18: gap re-graded against decision D04; gap before it: Deploy the broker and route central/edge pub/sub through it. 2026-12-19 (wave 1204, lane B130, cce62e9): Archive half built at c922dc5b6 (33.273, 33.447): the broker takes archive {bucket, locked_bucket, prefix} and renders the archive and loopback proxy lines. It refuses an archive with no egress path or with both buckets the same. Producer-replay mutation at cce62e931 (producer recovery removed): a_restarted_broker_replays_every_durable_class_byte_for_byte_and_a_restarted_producer_continues failed, then passed after restore. infrastructure test every_setting_the_broker_template_writes_is_one_qip_fabricd_reads_and_the_archive_is_a_bucket passed (infrastructure suite 205); two mutations fired."
   },
   {
     "id": "R12-FABRIC-1028",
