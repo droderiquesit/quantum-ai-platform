@@ -10966,8 +10966,9 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
 /// call site (decision 33.489), then the quote-gate fixture last: the fixture
 /// edits a test in the same `main.rs` the earlier patches add to, and it must
 /// follow the call site, because the call site is what makes qip-api's
-/// unfed platform need it.
-const B25_API_CHAIN: [&str; 9] = [
+/// unfed platform need it. The composition-root refusal test is last: it
+/// asserts the posture the fixture's sibling test works around.
+const B25_API_CHAIN: [&str; 10] = [
     "docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
@@ -10977,6 +10978,7 @@ const B25_API_CHAIN: [&str; 9] = [
     "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
     "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch",
 ];
 
 /// The nine-patch chain, in order, and what each later one rests on. The
@@ -11069,7 +11071,11 @@ fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_
     );
     assert!(
         position("quote-gate-call-site") < position("quote-gate-fixture"),
-        "the quote-gate fixture is the last patch of the chain and follows the call site"
+        "the quote-gate fixture follows the call site"
+    );
+    assert!(
+        position("quote-gate-fixture") < position("composition-root-refusal"),
+        "the composition-root refusal test is the last patch of the chain"
     );
 }
 

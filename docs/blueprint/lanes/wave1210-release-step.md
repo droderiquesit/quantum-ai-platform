@@ -2592,3 +2592,36 @@ map merged into the api entry now fails; before, it passed.
   from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
   and fails if the exporter's failure counter has points. It is the only evidence
   that a point arrived; nothing in the tree can show that without an apply.
+
+## wave1204-B25 round 5, decision 33.489: the quote gate's call site is a kernel patch
+
+Integration gate g93 failed qip-api's own test
+`the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused`
+("no quote, trade or bar for ..."): the call site in `submit_released` was in
+the tree and the fixture that seeds a close in qip-api's `main.rs` was a patch
+(apps source is patch-only, decision 33.333). The call site is now out of the
+tree. What stays: the predicates (`order_without_quote`, which now needs a
+positive close of the last bar and refuses a zero close rather than clamping it;
+`order_priced_on_a_bar_only`), the bar finding, `refuse_for_quote`, the 114
+fixture seeds and `quote_gate.rs`.
+
+The release step applies, after the six patches listed under R12-RISK-4112 and
+the api_boundary reviews (the B25 api chain, ten patches in all):
+
+8. `wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch`: the call in
+   `submit_released`, the refusal tests `tests/quote_gate_refusal.rs`, and the
+   removal of the `allow(dead_code)` on `refuse_for_quote`. It must come
+   before 9. Applied without 9, qip-api's catalogue-admission test fails: that
+   is the state g93 found.
+9. `wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch`: seeds the
+   close in that test.
+10. `wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch`: a
+    qip-api test that its platform, assembled with no price input, refuses an
+    order on a catalogue instrument under `quote-availability` and counts it.
+
+Applying 8, 9 and 10 to the tree, `cargo test -p qip-api --no-fail-fast` and
+`cargo test -p qip-kernel --test quote_gate --test quote_gate_refusal` are
+green; with 8 alone the qip-api bin test fails. A deployed qip-api with no
+price input refuses every order once 8 lands: the posture decision 33.441
+already accepts for grants.
+
