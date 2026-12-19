@@ -2421,6 +2421,13 @@ fn every_service_account_terraform_creates_runs_something_or_signs_something() {
         // nothing else — never on a key the API signs with. No key file.
         // Created only where `artefact_signing` is set.
         ("terraform".to_string(), "model_pack_publisher".to_string()),
+        // The release-standing check's identity (decision 33.413,
+        // `release-verify.tf`): the Kargo Job `qip/qip-release-verify` acts as
+        // it through Workload Identity and sends its identity token to qip-api.
+        // `roles/run.invoker` on qip-api (catalogue `api.invokers`) and nothing
+        // else; no key, no project role. Held by `release_verify_identity`.
+        // Created only where `gitops_enabled`.
+        ("terraform".to_string(), "release_verify".to_string()),
     ];
     expected.sort();
     assert_eq!(

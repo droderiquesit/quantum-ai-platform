@@ -1773,6 +1773,45 @@ fn the_app_project_admits_this_repository_and_the_controllers_namespaces_and_no_
 
 // --- Kargo ------------------------------------------------------------------------------
 
+/// What a Kargo overlay may render. Kargo's own group, RBAC and core `v1`
+/// objects have always been admitted; decision 33.413 (R12-OBS-9156) widens
+/// that by exactly two kinds for the release-standing verification Job, each in
+/// the Kargo namespace `qip` and nowhere else: a core `ServiceAccount` (the
+/// Workload Identity subject) and an Argo Rollouts `AnalysisTemplate` (the Job's
+/// provider). A third kind of that group, or either of the two in another
+/// namespace, is refused, because a widening that names no kind is how a
+/// Deployment ends up beside the promotion chain.
+fn kargo_admits(api_version: &str, kind: &str, namespace: Option<&str>) -> Result<(), String> {
+    if api_version == "argoproj.io/v1alpha1" {
+        if kind != "AnalysisTemplate" {
+            return Err(format!(
+                "{kind} of argoproj.io/v1alpha1 is not the one admitted kind, AnalysisTemplate"
+            ));
+        }
+        return match namespace {
+            Some("qip") => Ok(()),
+            other => Err(format!(
+                "an AnalysisTemplate is admitted in namespace qip only, found {other:?}"
+            )),
+        };
+    }
+    if api_version == "v1" && kind == "ServiceAccount" {
+        return match namespace {
+            Some("qip") => Ok(()),
+            other => Err(format!(
+                "a ServiceAccount is admitted in namespace qip only, found {other:?}"
+            )),
+        };
+    }
+    if api_version.starts_with("kargo.akuity.io/")
+        || api_version == "v1"
+        || api_version.starts_with("rbac.authorization.k8s.io/")
+    {
+        return Ok(());
+    }
+    Err(format!("{kind} of {api_version} is not a Kargo resource"))
+}
+
 /// One environment's Kargo control plane, as its overlay renders the base:
 /// the project, the promotion task, the warehouse pointed at the
 /// environment's registry, and the four stages.
@@ -1788,18 +1827,20 @@ fn kargo_rendered(environment: &str) -> Vec<Manifest> {
     );
     let rendered = kustomize(&overlay);
     for manifest in &rendered {
-        assert!(
-            manifest.api_version().starts_with("kargo.akuity.io/")
-                || manifest.api_version() == "v1"
-                || manifest
-                    .api_version()
-                    .starts_with("rbac.authorization.k8s.io/"),
-            "{} is a {} of {}; {KARGO} holds Kargo's resources and the namespace and bindings \
-             they need, nothing else",
-            manifest.describe(),
-            manifest.kind(),
-            manifest.api_version()
-        );
+        if let Err(why) = kargo_admits(
+            &manifest.api_version(),
+            &manifest.kind(),
+            manifest.namespace().as_deref(),
+        ) {
+            panic!(
+                "{} is a {} of {}; {KARGO} holds Kargo's resources and the namespace and bindings \
+                 they need, plus the verification Job's ServiceAccount and AnalysisTemplate in \
+                 namespace qip and nothing else: {why}",
+                manifest.describe(),
+                manifest.kind(),
+                manifest.api_version()
+            );
+        }
     }
     assert!(
         rendered.len() >= 7,
@@ -9474,4 +9515,35 @@ fn the_deep_brain_is_admitted_only_by_the_deny_by_default_attestation_policy_in_
             ),
         "the project's default admission rule is not deny-by-default on the build attestor: {rule}"
     );
+}
+
+/// The widened Kargo allowance is exactly two kinds in one namespace (decision
+/// 33.413): the two admitted kinds pass in `qip`, and a third kind of the
+/// Rollouts group, either of the two in another namespace or with none, and a
+/// foreign group all fail.
+///
+/// Mutations: admit any `argoproj.io` kind (the Rollout case passes and fails
+/// its assertion); admit the two kinds in any namespace (the namespace cases
+/// pass and fail); drop the AnalysisTemplate arm (the admitted case fails).
+#[test]
+fn the_kargo_allowance_is_exactly_a_service_account_and_an_analysis_template_in_namespace_qip() {
+    assert!(kargo_admits("argoproj.io/v1alpha1", "AnalysisTemplate", Some("qip")).is_ok());
+    assert!(kargo_admits("v1", "ServiceAccount", Some("qip")).is_ok());
+    // Premise: what was admitted before still is.
+    assert!(kargo_admits("kargo.akuity.io/v1alpha1", "Stage", Some("qip")).is_ok());
+    assert!(kargo_admits("v1", "Namespace", None).is_ok());
+    for refused in [
+        ("argoproj.io/v1alpha1", "Rollout", Some("qip")),
+        ("argoproj.io/v1alpha1", "AnalysisRun", Some("qip")),
+        ("argoproj.io/v1alpha1", "AnalysisTemplate", Some("default")),
+        ("argoproj.io/v1alpha1", "AnalysisTemplate", None),
+        ("v1", "ServiceAccount", Some("kube-system")),
+        ("v1", "ServiceAccount", None),
+        ("apps/v1", "Deployment", Some("qip")),
+    ] {
+        assert!(
+            kargo_admits(refused.0, refused.1, refused.2).is_err(),
+            "{refused:?} must be refused"
+        );
+    }
 }

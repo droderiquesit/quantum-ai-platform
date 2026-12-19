@@ -1282,3 +1282,16 @@ root:
   `qip-api` (it owns the `Platform` whose `issue_region_shares` the mesh
   policy producer drives); until it does, the reserve floor is undeclared and
   no liquidity claim is made (decision 33.363). Its patch is not written.
+
+## Lane B133 round 3: the broker's Spanner egress and the fabric log database
+
+- `wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch`: one route
+  (`/v1/projects/` on the shared `gcp` listener), its cluster and the root's
+  `egress_allowed_upstreams` entry for `spanner.googleapis.com`, with the pins.
+  Apply with the quorum chain; independent of the tfvars patch.
+- `wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch`: replaces the
+  owner placeholder in dev's `managed_log` block with
+  `projects/algorik-qip-dev/instances/qip-dev-global/databases/fabric_log`,
+  after the quorum patch and B80's `enable_spanner`. The database itself, the
+  broker's `roles/spanner.databaseUser` grant on it and the broker's proxy unit
+  are in the tree behind `enable_spanner` and `event_fabric_broker`.
