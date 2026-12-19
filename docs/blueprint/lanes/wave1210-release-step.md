@@ -1693,11 +1693,15 @@ test `tests/ambient_agency.rs` (33.333): the door opens on
 (`AmbientAgency::startup_notices`) and a test asserts them. **After this patch the production door
 writes no draft** (decision 33.425): no producer computes externality, so
 `AmbientAgency::over_with` reads it at its restrictive value and withholds every
-draft; its notice says HELD SHUT. `over_with_externality` is the seam a producer
-will use, and the patch's tests attach a stand-in. Apply it only if that is
-wanted before a producer exists. Apply with `git apply` after `git apply --check`; it was
-proven with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a
-scratch worktree (281 and 13 passed, 0 failed). It has no ordering constraint
+draft (as does the tree today: the door is held shut in `qip-agency`); its
+notice says HELD SHUT. `over_with_externality` is a construction-time seam for
+a producer, beside `AmbientIntake::attach_externality` (decision 33.437), which
+the tree's own tests use. Apply with `git apply` after `git apply --check`. Re-cut
+on integration `bcb6dc24c` after 33.437 changed the test file; proven there
+with `cargo test -p qip-deepbrain --lib --test ambient_agency` in a scratch
+worktree (281 and 14 passed, 0 failed). Its two tests are
+`opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced`
+and `the_production_ambient_door_writes_no_draft_while_no_producer_exists`. It has no ordering constraint
 against the other patches in this document.
 
 ## R12-RISK-4101: the node's build identity (decisions 33.254, 33.416, lane B83)
