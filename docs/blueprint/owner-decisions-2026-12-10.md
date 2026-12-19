@@ -4417,3 +4417,98 @@ reviewer refused.
   rewrite. Decision 33.360's gate is unchanged; only where it lives until
   release moves. The row stays a deploy-ready candidate whose release act
   is "apply the kernel gate patch, then patch 8". Rows: R12-RISK-4096.
+
+- **33.490** Lane B135's desk shippers are issued a fabric token. They do
+  not get a token-less link.
+  - Decision 33.331 keeps mutual TLS and a token on every fabric client.
+    A shipper is a fabric client, so the same rule holds for it.
+  - Each shipping service gets its own Secret Manager secret, mounted as a
+    file and read through the `_FILE` indirection. Its hash goes into the
+    broker's token map beside the others. It is never an environment value.
+  - `desk_ships_to_fabric` issues the secret and the mount in the same
+    change that grants the stream, so a deployed shipper cannot start
+    without its token.
+  - The transport keeps a single constructor. A token-less path would be a
+    second way onto the broker, and no row needs one.
+
+  Review: none needed; this applies 33.331. Rows: R12-LEDGER-5018.
+
+- **33.491** A shipper's certificate name maps to the reflex identity it
+  already ships fills under (`reflex:desk`, `reflex:desk-deep`). That
+  identity is also granted produce on `desk-operations`. The
+  `desk-operations-<service>` identities of 33.476 are retired.
+  - The peer table maps one certificate name to one identity, and each
+    shipper needs to produce on both streams. One identity must hold both
+    grants.
+  - The reflex identity is the one to keep. Its own-key grant on the P1
+    outcomes stream is older, and readers have read it. The desk-operations
+    identity was built today and nobody has read it yet. Changing the newer
+    piece costs less evidence than changing the older one.
+  - The added grant is produce on one P2 stream. Nothing on P1 widens.
+  - The peer table gains rows for ledgerd, the edge nodes and the shippers,
+    rendered from their account ids. No row is typed by hand.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.492** Central clients reach the broker through a third broker
+  interface, on the service network. This is lane B130's option (b) for
+  `QIP_FABRIC_URL` in `qip-api` and `qip-deepbrain`.
+  - It is the pattern of 33.338, which gave nodes a Reflex interface. It
+    needs no NCC link, so 33.488's renumbering precondition does not apply.
+  - The interface goes in a broker subnet of the service network. The lane
+    picks a range that overlaps nothing in the committed address plan and
+    records it.
+  - A firewall rule admits only the api and deep-brain egress ranges, and
+    only on the broker port. Mutual TLS and a token apply, as 33.331 says.
+  - The plan refuses a broker machine type with too few vCPUs for three
+    interfaces.
+  - Option (a) is not taken. It needs a renumbering and a paid link.
+    Option (c) is not taken either: it records the gap without closing it.
+
+  Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.493** R12-FABRIC-8092 closes without changing `storage_target`.
+  - 33.382 already moved the `storage_target` hunk to R12-FABRIC-10156.
+    8092's bucket target is the broker archive that lane B130 built.
+  - The managed `cloud_storage` port refuses construction
+    (`StorageSettings::preflight`). Building that port stays with
+    R12-FABRIC-10156. It is not a new row.
+
+  Review: none needed. Rows: R12-FABRIC-8092, R12-FABRIC-10156.
+
+- **33.494** The post-deploy check that retries one batch and finds one
+  archived object runs on the execution node, over IAP SSH, as the node's
+  own identity. It uses the fabric client `qip-edge-node` already has.
+  - No operator identity is admitted to the broker by name. Every admitted
+    peer is one more name that can produce, so the check adds none.
+  - The check mode is new code in `backend/crates/apps`. Under 33.333 it
+    arrives as an apps patch, with its chain test.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.495** Decision 16's two preconditions for R12-CICD-9072 are named
+  here. They are the two lane B131b found in the build:
+  1. The owner applies the `.claude/agents` hunk, nine files that agents may
+     not edit.
+  2. The workflow that runs `agent-guard.mjs change` also checks out
+     `.claude/agents` and passes `--agents`.
+
+  Until both land, a change that carries both a coder and a reviewer role is
+  refused with "no agent definitions were given".
+  - The workflow edit goes into 9072's protected patch, with a test that
+    refuses a workflow lacking the checkout or the flag.
+  - `lane_manifest.trailer_required_after` takes the instant of the apply
+    commit, as 33.320 says. The generated round manifest is committed at
+    `lane_manifest.path` in the same release act.
+  - Neither of these is a build item. Both are release acts.
+
+  Review: none needed. Rows: R12-CICD-9072.
+
+- **33.496** Weekly usage passed 70% at 20:48Z (76%). Under the hourly rule,
+  at most three build lanes run.
+  - B135, B131b and B130 keep running, because each holds rows with rulings
+    just given.
+  - B25, B83 and B133 finish their current item, push, report, and stand
+    down. Their queues stay in their lane files for the next slot.
+
+  Review: none needed. Rows: none.
