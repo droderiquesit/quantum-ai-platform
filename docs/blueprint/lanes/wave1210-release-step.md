@@ -724,6 +724,7 @@ docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
 <!-- workflow-sequence:end -->
 
 Left off the list, from the 2026-12-11 sweep of every patch in
@@ -1928,6 +1929,18 @@ fails if one is missing here.
     `security-engineer` (`claude-sonnet-5-5`) use. The row closes only once
     decision 16's two preconditions land and the switch is set; the instant
     itself is 9083's placeholder, replaced at that apply.
+
+14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
+    (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
+    above): `infra.yml`'s `apps` action runs
+    `scripts/validate-attestations.sh --deploy <environment>` before it applies
+    the Application, so an overlay that still names `TO-PIN` is refused for that
+    environment and no other. The script, its parser fixtures, the policy
+    module's `tests/exempt-patterns.tftest.hcl` and the behavioural tests are
+    in the tree already; the patch carries the workflow step and
+    `apps_overlay_gate`. The placeholder stays until a digest from an attested
+    `vendor.yml` or `deploy.yml` run replaces it; test, stage and prod each
+    still carry four, so their `apps` dispatches are refused until then.
 
 Not in this list, each named without its `.patch` suffix so that no test
 reading this file for release patches takes it for one:

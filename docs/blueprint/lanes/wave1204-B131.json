@@ -1195,6 +1195,89 @@
    "decisions_proposed": [
     "The reviewer lands on the smallest listed model because the list holds three and the ruling excludes the coders' and security-engineer's. If the owner wants a stronger reviewer, widen the list in cicd_gates.rs (a newer model) or move the coders; recommended restrictive choice: keep the ruling as written."
    ]
+  },
+  {
+   "id": "R12-CICD-8030",
+   "claim": "POST-DEPLOY-CHECK",
+   "reason": "scripts/validate-attestations.sh now reads quoted and space-before-colon images keys, a bare dash entry, a byte-order mark before the first key, CRLF and quoted newTag/digest/name keys, and refuses a top-level key that reads as images in a spelling it cannot parse (another case, a complex key, an escape in quotes). The sign-step, validation and CI-job checks are behavioural: the signing step's own script is run against a stub gcloud, the policy module's match-all refusal is planned (8 tftest runs), and the CI job is read as a job and its command run. TO-PIN: the script has --deploy <env>, which refuses TO-PIN in the overlays a deploy of that environment reads, and a patch wires it into infra.yml's apps action.",
+   "code": [
+    "scripts/validate-attestations.sh",
+    "backend/crates/tests/qip-acceptance/tests/cicd_102_attestation_check.rs (6 new tests)",
+    "infrastructure/terraform/modules/binaryauthorization/tests/exempt-patterns.tftest.hcl and .terraform.lock.hcl",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch (infra.yml step, its agent-guard pin, apps_overlay_gate.rs)"
+   ],
+   "tests": [
+    "cicd_102_attestation_check: 27 passed",
+    "terraform test in modules/binaryauthorization: Success! 8 passed, 0 failed",
+    "apps_overlay_gate (with the patch applied): 1 passed",
+    "release_step_patches: the sequence test passes with the patch on the list"
+   ],
+   "mutations": [
+    {
+     "change": "BOM strip made a no-op",
+     "failed": "a_tag_only_image_is_refused_in_every_spelling...: premise: the image was not read",
+     "restored": true
+    },
+    {
+     "change": "old unquoted images pattern restored",
+     "failed": "same test, quoted-key cases",
+     "restored": true
+    },
+    {
+     "change": "bare-dash rule disabled",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "quoted newTag key pattern replaced by the unquoted one",
+     "failed": "same test: quoted newTag and digest keys: a tag-only image passed",
+     "restored": true
+    },
+    {
+     "change": "CRLF strip removed",
+     "failed": "same test",
+     "restored": true
+    },
+    {
+     "change": "unreadable top-level key rule disabled",
+     "failed": "a_top_level_key_that_reads_as_images_but_cannot_be_parsed_is_refused",
+     "restored": true
+    },
+    {
+     "change": "TO-PIN refusal disabled / reads_deploy matches every environment",
+     "failed": "a_to_pin_placeholder_is_refused_in_an_overlay_a_deploy_reads_and_only_there (both)",
+     "restored": true
+    },
+    {
+     "change": "deploy.yml signs a tag; empty-digest exit dropped; existing-attestation check dropped",
+     "failed": "the_signing_step_run_against_a_stub_registry... (all three; the text test also failed on the first)",
+     "restored": true
+    },
+    {
+     "change": "ci.yml job given `if: false`; step given `|| true`",
+     "failed": "the_ci_job_that_runs_the_check_is_unconditional... (both); the old text test passed on `if: false`",
+     "restored": true
+    },
+    {
+     "change": "`true ||` in front of the exempt_image_patterns validation; the match-all list shortened",
+     "failed": "terraform test: a_bare_star_is_refused: Missing expected failure",
+     "restored": true
+    },
+    {
+     "change": "apps step: --deploy arguments removed / condition changed to up / always dev",
+     "failed": "apps_overlay_gate (each)",
+     "restored": true
+    }
+   ],
+   "remaining": "The infra.yml patch is protected (a person applies it). End-to-end admission refusal needs a deployment. test, stage and prod each still carry four TO-PIN images, so their apps dispatches are refused until vendor.yml/deploy.yml digests replace them. Hosted ci not run.",
+   "waits_on": "the release step and a deployment",
+   "release_step_acts": [
+    "apply wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch (last line of the workflow sequence)"
+   ],
+   "post_deploy_check": "an `apps` dispatch for an environment whose overlay still holds TO-PIN fails at the new step, naming the images",
+   "decisions_proposed": [
+    "TO-PIN ruling as stated by the orchestrator: a placeholder stays until an attested run's digest replaces it, and is refused in any overlay a deploy reads. Implemented at the apps action, where the overlay is applied; deploy.yml itself never reads the overlay, and refusing there would block the run that produces the digests."
+   ]
   }
  ],
  "gates": [
