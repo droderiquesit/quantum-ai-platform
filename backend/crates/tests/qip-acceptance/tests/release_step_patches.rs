@@ -10257,7 +10257,7 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
     let guard = release.read("scripts/agent-guard.mjs");
     assert!(
         guard.contains("carry no Agent-Role trailer")
-            && guard.contains("carry no Agent-Model trailer, so a reviewer's independence"),
+            && guard.contains("resolves to the same model as a coding role"),
         "premise: the guard carries the two new refusals"
     );
     let model = |agent: &str| {
@@ -10284,10 +10284,10 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
             "{coder} runs on the reviewer's model"
         );
     }
-    assert_ne!(
+    assert_eq!(
         model("security-engineer"),
         reviewer,
-        "the distinct-models test's pair is the same"
+        "the two reviewing roles pin different models"
     );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");
@@ -10296,13 +10296,13 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         .args([
             "--test",
             "--test-name-pattern",
-            "no role or no model trailer",
+            "no role trailer|reviewing role must resolve",
             "scripts/agent-guard.test.mjs",
         ]);
     let run = node.output().expect("node runs");
     let out = String::from_utf8_lossy(&run.stdout);
     assert!(
-        out.contains("# pass 1") && out.contains("# fail 0"),
+        out.contains("# pass 2") && out.contains("# fail 0"),
         "the guard's new test does not pass on the applied tree:\n{out}"
     );
     // The order is forced: with the second patch on, the first can no longer

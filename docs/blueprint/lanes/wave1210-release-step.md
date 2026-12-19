@@ -1958,20 +1958,27 @@ fails if one is missing here.
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
-    (R12-CICD-9072, decision 17), after `l6-cicd-9083-lane-manifest.patch` and
-    not before it: its hunks sit on that patch's text. Twelve files in four
-    groups: `scripts/agent-guard.mjs` (step 1d: once
-    `lane_manifest.trailer_required_after` is set, every agent commit carries
-    `Agent-Role` and `Agent-Model`), its test (and the two 9083 fixtures that
-    must now carry the trailers to keep isolating the lane refusal), the
-    acceptance test `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`,
-    and the `.claude/agents` hunk, which the owner applies: eight coder agents
-    pin `claude-opus-5-5` and `code-reviewer` moves to
-    `claude-haiku-4-5-20251001`, the one listed model neither the coders nor
-    `security-engineer` (`claude-sonnet-5-5`) use. The row closes only once
-    decision 16's two preconditions land and the switch is set; the instant
-    itself is 9083's placeholder, replaced at that apply.
-
+    (R12-CICD-9072, decisions 17 and 33.480), after
+    `l6-cicd-9083-lane-manifest.patch` and not before it: its hunks sit on that
+    patch's text. Twelve files in four groups: `scripts/agent-guard.mjs` (step
+    1a resolves each coder and reviewer role's model from its committed
+    `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
+    a model with a coding role in it; there is no model trailer; step 1d
+    requires `Agent-Role` once `lane_manifest.trailer_required_after` is set),
+    its test, the acceptance test
+    `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
+    (and the old distinct-models test, now asserting the two reviewing roles pin
+    the same model), and the `.claude/agents` hunk, which the owner applies:
+    the eight coder agents pin a model and `code-reviewer` pins the one
+    `security-engineer` already uses. The guard reads the definitions from
+    `--agents <dir>` (default `.claude/agents` in the working directory); the
+    workflows' trusted checkout is `sparse-checkout: scripts`, so a workflow
+    that runs `change` must also check `.claude/agents` out and pass it, or the
+    guard refuses a change carrying both kinds of role ("no agent definitions
+    were given"). That workflow edit is a pinned-job change and is not in this
+    patch. The row closes only once decision 16's two preconditions land and
+    the switch is set; the instant is 9083's placeholder, replaced at that
+    apply.
 14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
     (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
     above): `infra.yml`'s `apps` action runs

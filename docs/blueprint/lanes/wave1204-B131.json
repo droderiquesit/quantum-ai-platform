@@ -1135,65 +1135,35 @@
   {
    "id": "R12-CICD-9072",
    "claim": "STILL-PARTIAL",
-   "reason": "The patch makes Agent-Role and Agent-Model required on every non-merge agent commit at or after trailer_required_after (guard step 1d), pins the eight coder agents to claude-opus-5-5, moves code-reviewer to claude-haiku-4-5-20251001 (the one listed model neither the coders nor security-engineer use) and adds a reviewer-against-coder acceptance test. The switch itself (trailer_required_after) is still the 9083 placeholder, and decision 16's two preconditions have not landed.",
+   "reason": "Reworked to decision 33.480. No model trailer exists: the guard (step 1a) resolves each coder and reviewer role's model from its committed .claude/agents definition and refuses a change whose reviewing role shares a model with a coding role in it; a role it cannot resolve, or no definitions, is refused. Step 1d requires Agent-Role after trailer_required_after. The eight coders pin one model and code-reviewer pins the one security-engineer uses. The switch (trailer_required_after) is still 9083's placeholder, decision 16's preconditions have not landed, and the workflow that runs `change` does not yet check .claude/agents out.",
    "code": [
     "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (12 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, nine .claude/agents files)"
    ],
    "tests": [
-    "agent-guard.test.mjs: after the policy's trailer instant, an agent commit with no role or no model trailer is refused (full file with 9083 applied: pass 45, fail 1, the one failure being the sequence test that re-applies 9083 on a tree that already holds it)",
-    "cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on",
-    "release_step_patches::the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before"
+    "agent-guard.test.mjs (9083 under it, instant set, stand-in manifest): pass 45, fail 1 (the sequence test re-applying 9083 on a tree that holds it)",
+    "cicd_gates: 3 passed",
+    "release_step_patches: the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before"
    ],
    "mutations": [
     {
-     "change": "guard: `false &&` on the noModel refusal",
-     "failed": "agent-guard.test.mjs new test: fail 1",
+     "change": "guard: shared-model refusal, unresolved-role refusal, no-definitions refusal each disabled; frontmatter terminator ignored; noRole refusal disabled; boundary > for >=",
+     "failed": "agent-guard.test.mjs: the matching new test (6 of 6)",
      "restored": true
     },
     {
-     "change": "guard: `false &&` on the noRole refusal",
-     "failed": "same test: fail 1",
-     "restored": true
-    },
-    {
-     "change": "guard: `>` for `>=` at the instant",
-     "failed": "same test: fail 1",
-     "restored": true
-    },
-    {
-     "change": "guard: merge-commit exemption removed",
-     "failed": "same test: fail 1",
-     "restored": true
-    },
-    {
-     "change": "delete ux-designer's model line",
-     "failed": "cicd_gates: coder ux-designer pins no model in its frontmatter",
-     "restored": true
-    },
-    {
-     "change": "code-reviewer set back to claude-opus-5-5",
-     "failed": "cicd_gates: reviewer code-reviewer runs on claude-opus-5-5, which a coder agent also runs on",
-     "restored": true
-    },
-    {
-     "change": "patch pins code-reviewer to the coders' model",
-     "failed": "release_step_patches chain test: backend-engineer runs on the reviewer's model",
-     "restored": true
-    },
-    {
-     "change": "patch guard refusal text changed",
-     "failed": "chain test premise: the guard carries the two new refusals",
+     "change": "code-reviewer pinned to a coder's model; a coder's pin deleted",
+     "failed": "cicd_gates (pin-same and reviewer-never-on-coder-model)",
      "restored": true
     }
    ],
-   "remaining": "Set trailer_required_after (9083's apply) and decision 16's two preconditions; the owner applies the .claude/agents hunk.",
+   "remaining": "Set trailer_required_after and decision 16's preconditions; the workflow that runs `agent-guard.mjs change` must check .claude/agents out and pass --agents (pinned job, not in this patch); the owner applies the .claude/agents hunk.",
    "waits_on": "the release step and decision 16",
    "release_step_acts": [
     "apply l6-cicd-9072-role-model-trailers-protected.patch after l6-cicd-9083-lane-manifest.patch"
    ],
    "post_deploy_check": "",
    "decisions_proposed": [
-    "The reviewer lands on the smallest listed model because the list holds three and the ruling excludes the coders' and security-engineer's. If the owner wants a stronger reviewer, widen the list in cicd_gates.rs (a newer model) or move the coders; recommended restrictive choice: keep the ruling as written."
+    "The old CICD-021 test asserted code-reviewer and security-engineer pin distinct models; decision 33.480 pins them the same, so that test now asserts equality and independence is held between reviewers and coders."
    ]
   },
   {
