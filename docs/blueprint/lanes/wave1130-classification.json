@@ -9270,10 +9270,23 @@
    "id": "R12-RISK-4103",
    "class": "BUILD",
    "reason": "Wrote the ADR amending ADR 0146 decision 6 (33.255) as a draft naming each check's input: recorded confidence for overclaiming, a release fingerprint compared at authorise for channel compromise, and an operator externality finding. The three ConductGate checks, their tests and mutations are not built in this lane. Paper boundary intact: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors are all untouched.",
-   "waits_on": "A build lane for the checks; operator-committed evidence confidence and externality findings for a production input.",
+   "waits_on": "build lane (the reader_2026_12_19_r83 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Build the three refuse-only checks in qip-agency conduct_brain.rs (EvidenceDecl/ResolvedEvidence confidence_bps, release fingerprint in ActionGuard::preflight_observed and authorise, ConductPolicy::externality_findings), evaluate them in ConductGate::evaluate, test each with mutation runs. Overclaiming and externality still get no input on committed configuration until an operator manifest states confidence and findings (decision 23).",
-   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)"
+   "reclassified": "2026-12-12, wave 1204 lane B83 (43e13e64b)",
+   "reader_2026_12_19_r83": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eb09d5b846bfcb2e6e87fc526d565ac7322f0417",
+    "build_work": [
+     "Give overclaiming a production input: attach an EvidenceResolver (EvidenceManifest with confidence_bps) to the ambient door guard in qip-agency/src/ambient_intake.rs (AmbientIntake::open ~:353) fed from a recorded source (e.g. the opportunity's recorded priority/confidence), or commit an operator evidence manifest read by qip-cli agency; add test a_signal_citing_more_confidence_than_recorded_is_withheld_at_the_ambient_door.",
+     "Give externality a production input: replace externality_findings: Vec::new() at ambient_intake.rs:326 with findings from IntakeConfig or a committed manifest file; add test in qip-agency/tests proving the ambient door withholds a draft naming a finding subject without the externality disclosure.",
+     "Or, if the owner decides these checks stay operator-supplied, record that in the ADR draft and make a composition root log externality_input()==0 / unchecked at start-up (externality_input() has no non-test caller, conduct_brain.rs:1016); add a test that the log line is emitted.",
+     "Mutate adjacent behaviour not covered by the lane's five mutations: drop the check_overclaiming/check_externality entries from evaluate (:1071-1072) and confirm the nine-count test fails; change release_fingerprint to ignore one field (e.g. audience or disclosures) and confirm a guard test fails; empty-string/whitespace subject and case/punctuation variants of a finding subject in contains_phrase.",
+     "Fix stale doc strings 'Run all seven checks' / 'passes all seven checks' at conduct_brain.rs ~:1062 and :1079 (now nine)."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-RISK-4107",

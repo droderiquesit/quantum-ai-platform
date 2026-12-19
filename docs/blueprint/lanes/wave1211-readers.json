@@ -9259,6 +9259,33 @@
      "note": "Core tests present, but lexer evaded by a char-literal quote; adjacent mutation untested."
     }
    ]
+  },
+  "callers:B83-r91": {
+   "tree": "eb09d5b846bfcb2e6e87fc526d565ac7322f0417",
+   "note": "Lane B83's round 91 work DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4103",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Code exists: qip-agency/src/conduct_brain.rs:638 check_overclaiming, :693 check_externality, wired in ConductGate::evaluate :1071-1072; guard.rs:256 release_fingerprint, recheck at authorise :809.",
+      "Channel-compromise arm has a shipped caller: ambient door and engine both call ActionGuard preflight/authorise (ambient_intake.rs:730).",
+      "Overclaiming has no input on the only committed production door: ambient_intake.rs:583 comment 'No resolver stands behind this door'; with no resolver check_overclaiming returns 'unchecked' pass (conduct_brain.rs:644-652).",
+      "Externality has no input on that door: ambient_intake.rs:326 and guard.rs:1000 hard-code externality_findings: Vec::new(); check_externality then passes 'unchecked: no externality finding is stated' (:700-706).",
+      "The only other input path is qip-cli agency.rs:204 operator-supplied evidence/policy JSON. git grep finds no committed policy or evidence manifest carrying confidence_bps or externality_findings outside tests (qip-cli/tests/agency*.rs, 9000 test values). Lane's own text concedes they fire only where an operator manifest states them (decision 23).",
+      "docs/blueprint/assessment/R12-M4.json:2450 gap text says the same: no input on committed configuration until an operator manifest states confidence and findings.",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md (unnumbered; release-step only). No protected patch needed."
+     ],
+     "build_work": [
+      "Give overclaiming a production input: attach an EvidenceResolver (EvidenceManifest with confidence_bps) to the ambient door guard in qip-agency/src/ambient_intake.rs (AmbientIntake::open ~:353) fed from a recorded source (e.g. the opportunity's recorded priority/confidence), or commit an operator evidence manifest read by qip-cli agency; add test a_signal_citing_more_confidence_than_recorded_is_withheld_at_the_ambient_door.",
+      "Give externality a production input: replace externality_findings: Vec::new() at ambient_intake.rs:326 with findings from IntakeConfig or a committed manifest file; add test in qip-agency/tests proving the ambient door withholds a draft naming a finding subject without the externality disclosure.",
+      "Or, if the owner decides these checks stay operator-supplied, record that in the ADR draft and make a composition root log externality_input()==0 / unchecked at start-up (externality_input() has no non-test caller, conduct_brain.rs:1016); add a test that the log line is emitted.",
+      "Mutate adjacent behaviour not covered by the lane's five mutations: drop the check_overclaiming/check_externality entries from evaluate (:1071-1072) and confirm the nine-count test fails; change release_fingerprint to ignore one field (e.g. audience or disclosures) and confirm a guard test fails; empty-string/whitespace subject and case/punctuation variants of a finding subject in contains_phrase.",
+      "Fix stale doc strings 'Run all seven checks' / 'passes all seven checks' at conduct_brain.rs ~:1062 and :1079 (now nine)."
+     ],
+     "release_step_acts": []
+    }
+   ]
   }
  }
 }
