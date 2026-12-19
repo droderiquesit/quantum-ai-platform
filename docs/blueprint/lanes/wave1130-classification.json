@@ -3903,11 +3903,11 @@
   {
    "id": "R12-EXEC-1169",
    "class": "BUILD",
-   "reason": "Round of 2026-12-18: nothing built. R12-EXEC-5080 slices 2 and 3 are still unbuilt (lane B26 left them), and the deferred factory install still waits.",
-   "waits_on": "R12-EXEC-5080",
+   "reason": "Slice 3: submit_released now calls MarketFactory::route_fills, so a buy filled on a created product debits its inventory once and a sale debits nothing (breadth.rs test; two mutations fired).",
+   "waits_on": "B25",
    "class_before_decision_33": "OWNER",
-   "work": "R12-EXEC-5080 slices 2 and 3; the deferred factory install and mount patch recorded under R12-EXEC-5081.",
-   "reclassified": "2026-12-18, wave 1204 lane B82 (4365154d957ad0c89733409d6dcba8f981838702)"
+   "work": "Per 33.112: the market_factory release patch writing at most one market, one simulated venue and one product from listed instruments into data/breadth/dev-commerce-paper.json, with the created product in the catalogue, and a chain test that applies it; until then the arm receives no input on any committed configuration.",
+   "reclassified": "2026-12-19, wave 1204 lane B25 (eab82ab)"
   },
   {
    "id": "R12-EXEC-5045",
