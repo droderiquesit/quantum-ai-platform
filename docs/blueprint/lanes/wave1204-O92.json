@@ -31,6 +31,40 @@
       "remaining": "The door cannot release a computed finding even with disclosure, since the door authors its own draft with no externality disclosure. Decide whether that is intended; if not, a src change is needed.",
       "waits_on": "a decision on door-side externality disclosure",
       "release_step_acts": []
+    },
+    {
+      "id": "R12-COVERAGE-7149",
+      "claim": "DEPLOY-READY",
+      "reason": "Reader r92 refuted the static half on one evasion: a brain name split by concat! or a string backslash continuation never sits whole on one physical line, so the per-line scan passed it. Both scans (independent_lane_deploy.rs and node-independence.mjs) now also match the token list (brain names, alias substrings, qip_brain prefix) against a joined view: comment-free code, backslash continuations joined, then quotes, commas, whitespace and concat!( stripped. Chosen over refusing concat!/stringify!/format! because it needs no judgement about macros and produced zero hits on the current qip-edge-node sources. Whole-token alias 'brain' stays per-line only (no boundary survives stripping). The running half still waits on a deployed node (newyork-1 not applied).",
+      "code": [
+        "backend/crates/tests/qip-acceptance/tests/independent_lane_deploy.rs",
+        "scripts/game-day/node-independence.mjs",
+        "scripts/game-day/node-independence.spec.mjs"
+      ],
+      "tests": [
+        "the_scan_sees_a_brain_name_split_by_concat_or_a_line_continuation: concat! and backslash-continued splits of FAST/DEEP brain names each give >=1 joined hit while the per-line brain scan gives 0",
+        "the_deployed_node_is_told_no_fast_or_deep_brain_endpoint: now also runs the joined view over every node .rs module",
+        "node-independence.spec.mjs 'the scan sees a brain name split by concat or a line continuation': same cases in the script"
+      ],
+      "mutations": [
+        "Rust joined_hits filter made always-false: the joined view must see a split brain name in concat!(QIP_DEEP, BRAIN_URL)",
+        "JS joinedReferences returns []: the joined view sees const X: &str = concat!(\"QIP_DEEPBR\", \"AIN_URL\");",
+        "mesh.rs + concat!(QIP_DEEPBR, AIN_URL): mesh.rs names the cognitive lane in a name split by concat! or a line continuation: [deepbrain]",
+        "mesh.rs + backslash-continued QIP_FASTBR/AIN_URL: ...split by concat! or a line continuation: [fastbrain]",
+        "mesh.rs + concat!(QIP_FAST, BRAIN_URL): mesh.rs names the cognitive lane by an alias (per-line alias scan; joined view also fires)"
+      ],
+      "commands": [
+        "node --test scripts/game-day/node-independence.spec.mjs: # pass 15 / # fail 0",
+        "cargo test -p qip-acceptance --test independent_lane_deploy: test result: ok. 12 passed; 0 failed",
+        "cargo fmt --all --check: clean",
+        "cargo clippy -p qip-acceptance --all-targets -- -D warnings: Finished, no warnings",
+        "./scripts/check-secrets.sh: secret scan: nothing found"
+      ],
+      "remaining": "",
+      "waits_on": "a deployed execution node (newyork-1) for the running half",
+      "release_step_acts": [
+        "node scripts/game-day/node-independence.mjs --node <health url> once newyork-1 exists"
+      ]
     }
   ]
 }
