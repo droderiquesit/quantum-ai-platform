@@ -69,8 +69,10 @@ fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
 /// Decision 33.137 as the broker module states it: any single broker carries
 /// the region's full sustained peak at or below 50% utilisation, the ceiling
 /// being the journal's provisioned throughput.
-fn headroom_holds(peak_bytes_per_second: u64, throughput_mibps: u64) -> bool {
-    peak_bytes_per_second > 0 && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576
+fn headroom_holds(peak_bytes_per_second: u64, throughput_mibps: u64, brokers: u64) -> bool {
+    brokers > 0
+        && peak_bytes_per_second > 0
+        && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576 * brokers
 }
 
 fn catalogue_peak() -> u64 {
@@ -109,14 +111,19 @@ fn the_committed_catalogue_leaves_a_single_broker_under_half_the_default_journal
     let peak = catalogue_peak();
     assert!(peak > 0, "premise: a non-zero peak");
     assert!(
-        headroom_holds(peak, default_journal_throughput()),
+        headroom_holds(peak, default_journal_throughput(), 1),
         "{peak} B/s is over 50% of the broker's default journal throughput (decision 33.137)"
     );
     // The checker itself: a peak just over half is refused, a peak at half is
     // admitted, so the predicate is not one that admits everything.
-    assert!(headroom_holds(73_400_320, 140));
-    assert!(!headroom_holds(73_400_321, 140));
-    assert!(!headroom_holds(0, 140));
+    assert!(headroom_holds(73_400_320, 140, 1));
+    assert!(!headroom_holds(73_400_321, 140, 1));
+    assert!(!headroom_holds(0, 140, 1));
+    // Decision 33.471: per broker. One broker cannot carry what three share,
+    // and no broker is refused.
+    assert!(!headroom_holds(100_000_000, 140, 1));
+    assert!(headroom_holds(100_000_000, 140, 3));
+    assert!(!headroom_holds(100_000_000, 140, 0));
 }
 
 #[test]
@@ -124,7 +131,7 @@ fn the_broker_module_refuses_an_under_provisioned_plan_and_the_root_feeds_it_the
     let variables = read(BROKER_VARIABLES);
     assert!(
         variables.contains(
-            "var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576"
+            "var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576 * length(var.broker_internal_addresses)"
         ),
         "the module no longer holds a single broker to 50% of the journal throughput (decision 33.137)"
     );
