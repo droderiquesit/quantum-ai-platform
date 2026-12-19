@@ -392,7 +392,7 @@
       },
       {
         "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
-        "result": "Finished `dev` profile, no warnings (after the desk_operations_stream suite's allow header)"
+        "result": "Finished `dev` profile, no warnings, run again after the second merge"
       },
       {
         "run": "cd backend && cargo test -p qip-acceptance --no-fail-fast",
@@ -420,7 +420,7 @@
       },
       {
         "run": "git merge origin/claude/wave1204-integration-1796940926 (twice: at the start and again before reporting)",
-        "result": "first: merge commit c8ee65a; second: 'Already up to date.' The orchestrator's d502827d9 and f2b467e9b were not on the branch at either fetch, so ledger_start.rs has no metrics_port and fabric.tf still reads local.qip_events_config; merge again when they land."
+        "result": "first merge c8ee65a (3 files); second merge 0f62d8f7 brought the orchestrator's follow-ups and conflicted in modules/event-fabric-broker {main.tf, startup.sh.tftpl, variables.tf} against my partitions input; resolved by keeping both (partitions and health_port, both lines in the template). After it: cargo fmt --check exit 0; cargo clippy --workspace --all-targets -- -D warnings Finished with no warnings; ledger_start 4, fabric_partitions 2, desk_operations_stream 3, event_fabric_catalogue 16, egress 28, identity_separation 9, workload_identity 65 and release_step_patches 43 all ok (0 failed). The full acceptance totals above were taken before this merge and were not rerun after it."
       }
     ],
     "notes": [
