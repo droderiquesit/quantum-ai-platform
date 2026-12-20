@@ -361,7 +361,7 @@ run "restrict_egress_without_a_firewall_policy_is_refused" {
 
 # The reviewed egress set, exactly (reader r115, decision 33.521): the host allow
 # names crates.io's two hosts, registry.npmjs.org (the portal's and landing's
-# `npm ci`), this region's Artifact Registry host and gcr.io (the build step's
+# `npm ci`), dl-cdn.alpinelinux.org (the portal's `apk add`), this region's Artifact Registry host and gcr.io (the build step's
 # image), on 443; one rule allows the restricted Google APIs VIP on 443 and one
 # the metadata server on 80; the deny takes every other destination from the same
 # range and is evaluated after all three. No wildcard host is admitted: Google
@@ -378,8 +378,8 @@ run "the_egress_rules_allow_the_reviewed_set_on_their_ports_and_deny_everything_
   }
 
   assert {
-    condition     = toset(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == toset(["index.crates.io", "static.crates.io", "us-east4-docker.pkg.dev", "gcr.io", "registry.npmjs.org"]) && length(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == 5
-    error_message = "The host allow does not name exactly crates.io's two hosts, the npm registry, the region's Artifact Registry host and gcr.io."
+    condition     = toset(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == toset(["index.crates.io", "static.crates.io", "us-east4-docker.pkg.dev", "gcr.io", "registry.npmjs.org", "dl-cdn.alpinelinux.org"]) && length(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == 6
+    error_message = "The host allow does not name exactly crates.io's two hosts, the npm registry, the Alpine mirror, the region's Artifact Registry host and gcr.io."
   }
 
   assert {

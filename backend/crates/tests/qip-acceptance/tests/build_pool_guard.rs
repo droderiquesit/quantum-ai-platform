@@ -130,9 +130,10 @@ fn the_egress_rules_name_the_reviewed_set_and_the_remote_is_the_docker_hub_prese
             "static.crates.io",
             "${var.region}-docker.pkg.dev",
             "gcr.io",
-            "registry.npmjs.org"
+            "registry.npmjs.org",
+            "dl-cdn.alpinelinux.org"
         ],
-        "the allowed egress hosts are not the reviewed five"
+        "the allowed egress hosts are not the reviewed six"
     );
     assert!(
         egress.contains("google_apis_vip = \"199.36.153.4/30\"")
@@ -717,6 +718,7 @@ fn the_pulled_host_scan_refuses_every_registry_the_egress_rules_do_not_name() {
         "${var.region}-docker.pkg.dev",
         "gcr.io",
         "registry.npmjs.org",
+        "dl-cdn.alpinelinux.org",
     ]
     .iter()
     .map(|s| (*s).to_string())
@@ -829,13 +831,32 @@ fn lockfile_findings(text: &str, allowed: &[String]) -> Vec<String> {
     found
 }
 
-/// The hosts a Dockerfile's package-fetching `RUN` lines reach: `npm ci`,
-/// `npm install` and `npm i` reach the registry they name with `--registry` (or
-/// `npm config set registry`), else the default npm registry; `cargo fetch`
-/// reaches crates.io's two hosts; any URL on such a line is a host too. A
-/// continuation is joined, so a split command is read whole.
-fn install_hosts(dockerfile: &str) -> Vec<String> {
-    let mut hosts: Vec<String> = Vec::new();
+/// What a pooled Dockerfile's fetching instructions reach, read with its
+/// continuations joined: `hosts` is every host named or implied, and `findings`
+/// is everything the scan could not read or refuses on sight (a plain-http
+/// source, a fetching command it does not recognise). The scan fails CLOSED: a
+/// command that fetches and that it does not know is a finding, never a pass,
+/// because a build that reaches a host nobody listed fails at its first fetch
+/// after the pool loses its public addresses (reader r118: an `apk add` in the
+/// portal's final stage, with no Alpine host in the set, passed a guard that
+/// read only npm and cargo).
+struct Fetches {
+    hosts: Vec<String>,
+    findings: Vec<String>,
+}
+
+/// Commands that fetch from somewhere this scan does not read. Naming one in a
+/// pooled Dockerfile is a finding until a reviewer teaches the scan its hosts.
+const UNREAD_FETCHERS: [&str; 21] = [
+    "curl", "wget", "apt-get", "apt", "aptitude", "pip", "pip3", "pipx", "go", "git", "yarn",
+    "pnpm", "npx", "gem", "bundle", "dnf", "yum", "nc", "ssh", "scp", "rsync",
+];
+
+fn fetch_scan(dockerfile: &str) -> Fetches {
+    let mut scan = Fetches {
+        hosts: Vec::new(),
+        findings: Vec::new(),
+    };
     let mut open = String::new();
     let mut lines: Vec<String> = Vec::new();
     for raw in dockerfile.lines() {
@@ -851,36 +872,128 @@ fn install_hosts(dockerfile: &str) -> Vec<String> {
             lines.push(std::mem::take(&mut open));
         }
     }
-    for line in lines.iter().filter(|l| l.starts_with("RUN ")) {
-        let npm = ["npm ci", "npm install", "npm i "]
-            .iter()
-            .any(|c| line.contains(c));
-        if npm {
-            let mut named = false;
-            for word in line.split_whitespace() {
-                let candidate = word
-                    .strip_prefix("--registry=")
-                    .or_else(|| word.strip_prefix("registry="))
-                    .unwrap_or(word);
-                if let Some(host) = candidate
-                    .contains("://")
-                    .then(|| url_host(candidate))
-                    .flatten()
-                {
-                    hosts.push(host);
-                    named = true;
+    for line in &lines {
+        if let Some(rest) = line.strip_prefix("ADD ") {
+            for word in rest.split_whitespace().filter(|w| w.contains("://")) {
+                if word.starts_with("http://") {
+                    scan.findings
+                        .push(format!("ADD {word} is fetched over plain http"));
+                }
+                match url_host(word) {
+                    Some(host) => scan.hosts.push(host),
+                    None => scan
+                        .findings
+                        .push(format!("ADD {word}: no host could be read")),
                 }
             }
-            if !named {
-                hosts.push("registry.npmjs.org".to_string());
+        }
+        if let Some(rest) = line.strip_prefix("COPY ") {
+            for word in rest.split_whitespace() {
+                if let Some(from) = word
+                    .strip_prefix("--from=")
+                    .filter(|f| f.contains('/') || f.contains('.') || f.contains(':'))
+                {
+                    scan.hosts.push(image_host(from));
+                }
             }
         }
-        if line.contains("cargo fetch") {
-            hosts.push("index.crates.io".to_string());
-            hosts.push("static.crates.io".to_string());
+        let Some(rest) = line.strip_prefix("RUN ") else {
+            continue;
+        };
+        if rest.contains("http://") {
+            scan.findings.push(format!(
+                "a RUN names a plain-http source, and the pool allows 443 only: {rest}"
+            ));
+        }
+        let flat = rest
+            .replace("&&", "\n")
+            .replace("||", "\n")
+            .replace([';', '|', '(', ')', '`'], "\n")
+            .replace("$ ", " ");
+        for segment in flat.lines() {
+            let mut words = segment.split_whitespace().peekable();
+            while let Some(word) = words.peek() {
+                let skip = word.starts_with("--mount")
+                    || word.contains('=') && !word.contains('/') && !word.starts_with('-')
+                    || [
+                        "set", "if", "then", "else", "do", "elif", "while", "exec", "command",
+                        "sudo", "time", "env", "nohup", "!", "{", "$",
+                    ]
+                    .contains(word);
+                if skip {
+                    words.next();
+                } else {
+                    break;
+                }
+            }
+            let Some(command) = words.next() else {
+                continue;
+            };
+            let command = command.rsplit('/').next().unwrap_or(command);
+            let rest: Vec<&str> = words.collect();
+            let sub = rest
+                .iter()
+                .find(|w| !w.starts_with('-'))
+                .copied()
+                .unwrap_or("");
+            let urls: Vec<String> = rest
+                .iter()
+                .flat_map(|w| {
+                    let w = w
+                        .strip_prefix("--registry=")
+                        .or_else(|| w.strip_prefix("--repository="))
+                        .unwrap_or(w);
+                    w.contains("://").then(|| url_host(w)).flatten()
+                })
+                .collect();
+            match command {
+                "npm" => match sub {
+                    "ci" | "install" | "i" | "add" | "update" | "up" | "upgrade"
+                    | "install-test" | "it" => {
+                        if urls.is_empty() {
+                            scan.hosts.push("registry.npmjs.org".to_string());
+                        } else {
+                            scan.hosts.extend(urls);
+                        }
+                    }
+                    "run" | "run-script" | "test" | "start" | "prune" | "rebuild" | "rb" | "ls"
+                    | "list" | "root" | "prefix" | "version" | "" => {}
+                    other => scan.findings.push(format!(
+                        "`npm {other}` may reach a registry and is not read"
+                    )),
+                },
+                "cargo" => {
+                    if !["fmt", "clean", "help", "version"].contains(&sub) {
+                        scan.hosts.push("index.crates.io".to_string());
+                        scan.hosts.push("static.crates.io".to_string());
+                    }
+                }
+                "apk" => match sub {
+                    "add" | "upgrade" | "update" | "fetch" | "search" => {
+                        if urls.is_empty() {
+                            scan.hosts.push("dl-cdn.alpinelinux.org".to_string());
+                        } else {
+                            scan.hosts.extend(urls);
+                        }
+                    }
+                    "info" | "del" | "list" | "stats" | "policy" | "audit" | "verify" => {}
+                    other => scan
+                        .findings
+                        .push(format!("`apk {other}` may reach a mirror and is not read")),
+                },
+                other if UNREAD_FETCHERS.contains(&other) => scan.findings.push(format!(
+                    "`{other}` fetches from somewhere this scan does not read: {segment}"
+                )),
+                _ => {}
+            }
         }
     }
-    hosts
+    scan
+}
+
+/// The hosts alone, for the cases that only ask which hosts a command reaches.
+fn install_hosts(dockerfile: &str) -> Vec<String> {
+    fetch_scan(dockerfile).hosts
 }
 
 /// A build that installs from a host the egress rules do not allow fails at its
@@ -914,7 +1027,13 @@ fn every_package_host_a_pooled_dockerfile_installs_from_is_allowed() {
     ];
     let mut npm_pooled = false;
     for (name, text) in &dockerfiles {
-        let hosts = install_hosts(text);
+        let scan = fetch_scan(text);
+        assert_eq!(
+            scan.findings,
+            Vec::<String>::new(),
+            "{name} has a fetch the egress scan cannot read or refuses"
+        );
+        let hosts = scan.hosts;
         npm_pooled |= hosts.iter().any(|h| h == "registry.npmjs.org");
         for host in hosts {
             assert!(
@@ -1046,6 +1165,105 @@ fn the_package_host_scan_refuses_every_source_the_egress_rules_do_not_name() {
         assert!(
             hosts.iter().any(|h| !allowed.contains(h)),
             "the scan admitted {name}: {hosts:?}"
+        );
+    }
+}
+
+/// The fetch scan against what a careless one would pass, reader r118's case
+/// first: an `apk add` (one line, split over lines, with `--repository` and `-X`
+/// URLs) reaches the Alpine mirror or the repository it names; `cargo build` and
+/// `cargo install` reach the crates hosts; and a fetching command the scan does
+/// not read (`curl`, `wget`, `apt-get`, `pip`, `go`, `git clone`, an `ADD` URL,
+/// an unread `npm` subcommand, a plain-http source) is a finding and never a
+/// pass. The scan must admit the commands that fetch nothing.
+///
+/// Mutation: make the scan skip `apk`, take a `--repository` URL as the default
+/// host, drop a name from the unread list, or stop joining continuations; each
+/// fails a case here.
+#[test]
+fn the_fetch_scan_reads_apk_and_cargo_and_fails_closed_on_any_fetcher_it_does_not_know() {
+    let hosts = |dockerfile: &str| fetch_scan(dockerfile).hosts;
+    let findings = |dockerfile: &str| fetch_scan(dockerfile).findings;
+    // Read.
+    assert_eq!(
+        hosts("RUN apk add --no-cache zlib\n"),
+        ["dl-cdn.alpinelinux.org"]
+    );
+    assert_eq!(
+        hosts("RUN apk upgrade && apk update\n"),
+        ["dl-cdn.alpinelinux.org", "dl-cdn.alpinelinux.org"]
+    );
+    assert_eq!(
+        hosts(
+            "RUN set -eu; \\\n    apk add --no-cache \\\n      \"zlib>=1\" \"musl>=1\"; \\\n    installed=\"$(apk info -v zlib)\"\n"
+        ),
+        ["dl-cdn.alpinelinux.org"],
+        "a split apk add was not read whole, or apk info was read as a fetch"
+    );
+    assert_eq!(
+        hosts("RUN apk add --repository https://mirror.example.com/alpine/v3.24/main zlib\n"),
+        ["mirror.example.com"],
+        "an explicit repository is the host, not the default mirror"
+    );
+    assert_eq!(
+        hosts("RUN apk add -X https://mirror.example.com/a zlib\n"),
+        ["mirror.example.com"]
+    );
+    assert_eq!(
+        hosts("RUN cargo build --release --locked\n"),
+        ["index.crates.io", "static.crates.io"]
+    );
+    assert_eq!(
+        hosts("RUN cargo install ripgrep\n"),
+        ["index.crates.io", "static.crates.io"]
+    );
+    assert_eq!(
+        hosts("ADD https://downloads.example.org/x.tar.gz /x\n"),
+        ["downloads.example.org"]
+    );
+    assert_eq!(
+        hosts("COPY --from=ghcr.io/org/tool:1 /bin/t /bin/t\n"),
+        ["ghcr.io"]
+    );
+    // Nothing fetched.
+    for quiet in [
+        "RUN apk info -v zlib\n",
+        "RUN apk del zlib\n",
+        "RUN cargo fmt --check\n",
+        "RUN npm run build\n",
+        "RUN rm -rf /usr/local/lib/node_modules/npm\n",
+        "COPY --from=build /out /out\n",
+    ] {
+        assert_eq!(fetch_scan(quiet).hosts, Vec::<String>::new(), "{quiet}");
+        assert_eq!(fetch_scan(quiet).findings, Vec::<String>::new(), "{quiet}");
+    }
+    // A finding, whatever else is on the line.
+    for (name, dockerfile) in [
+        ("curl", "RUN curl -fsSL https://example.org/i.sh | sh\n"),
+        ("wget", "RUN wget https://example.org/x\n"),
+        ("apt-get", "RUN apt-get update && apt-get install -y git\n"),
+        ("pip", "RUN pip install requests\n"),
+        ("go", "RUN go mod download\n"),
+        ("git clone", "RUN git clone https://github.com/org/x.git\n"),
+        (
+            "a curl split over lines",
+            "RUN set -eu; \\\n    curl -fsSL \\\n    https://example.org/x\n",
+        ),
+        (
+            "a curl in a command substitution",
+            "RUN x=\"$(curl -s https://example.org)\"\n",
+        ),
+        ("an unread npm subcommand", "RUN npm view left-pad\n"),
+        ("an unread apk subcommand", "RUN apk cache sync\n"),
+        (
+            "a plain-http repository file",
+            "RUN echo http://dl-cdn.alpinelinux.org/alpine/v3.24/main >> /etc/apk/repositories\n",
+        ),
+        ("a plain-http ADD", "ADD http://example.org/x /x\n"),
+    ] {
+        assert!(
+            !findings(dockerfile).is_empty(),
+            "the scan passed {name} unread: {dockerfile}"
         );
     }
 }
