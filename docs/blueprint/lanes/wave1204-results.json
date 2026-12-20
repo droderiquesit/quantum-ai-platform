@@ -6409,6 +6409,138 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 166,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "baae5a1"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-SEC-8100",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5018",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-LEDGER-5014",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   }
+  },
+  {
+   "round": 167,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "c43a978"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GCP-8036",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-FABRIC-10016",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GCP-10060",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GCP-8056",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GCP-8057",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-FABRIC-1027",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 6,
+    "complete": 0
+   }
+  },
+  {
+   "round": 168,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "bac89af"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-CICD-10045",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-CICD-10203",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 3,
+    "complete": 0
+   }
+  },
+  {
+   "round": 169,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "4b32cbb"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4096",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "STILL-PARTIAL"
+    },
+    {
+     "id": "R12-RISK-4116",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 4,
+    "complete": 0
+   }
   }
  ]
 }

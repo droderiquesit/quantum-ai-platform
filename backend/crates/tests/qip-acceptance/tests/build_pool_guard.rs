@@ -211,3 +211,76 @@ fn no_caller_sets_no_external_ip_true_without_naming_the_remotes() {
         "premise: the walk found the root's call to modules/build-pool"
     );
 }
+
+/// The text of `resource "type" "name" { ... }` up to its closing brace at
+/// column 0.
+fn resource_block(text: &str, kind: &str, name: &str) -> String {
+    let opening = format!("resource \"{kind}\" \"{name}\" {{");
+    let start = text
+        .find(&opening)
+        .unwrap_or_else(|| panic!("no resource {kind}.{name}"));
+    let rest = &text[start..];
+    let end = rest
+        .find("\n}\n")
+        .unwrap_or_else(|| panic!("resource {kind}.{name} has no closing brace"));
+    rest[..end].to_string()
+}
+
+/// The pool pulls its base images through the Docker Hub remote as the build
+/// identity, and a repository grants nothing to a caller it does not name: so
+/// the module must hold a reader grant for that identity on that one
+/// repository, and no other registry grant for it anywhere in the module. The
+/// failure this prevents (reader r109): the Dockerfiles take a prefix naming
+/// the remote, the pool is told it, and every pull is refused for want of one
+/// binding, which reads like a network fault.
+///
+/// Mutation: delete the grant; make its role a writer; point it at another
+/// repository; give the identity a project-level registry role; drop the
+/// `count`. Each fails.
+#[test]
+fn the_build_identity_holds_a_reader_grant_on_the_remote_every_pool_from_goes_through_and_no_other_registry_role()
+ {
+    let remote = read("infrastructure/terraform/modules/build-pool/remote.tf");
+    let grant = resource_block(
+        &remote,
+        "google_artifact_registry_repository_iam_member",
+        "build_reads_docker_hub",
+    );
+    assert!(
+        grant.contains("role       = \"roles/artifactregistry.reader\""),
+        "the grant on the remote is not reader: {grant}"
+    );
+    assert!(
+        grant.contains(
+            "repository = google_artifact_registry_repository.docker_hub[0].repository_id"
+        ),
+        "the grant is not on the Docker Hub remote: {grant}"
+    );
+    assert!(
+        grant.contains("member     = \"serviceAccount:${google_service_account.build.email}\""),
+        "the grant is not for the build identity: {grant}"
+    );
+    assert!(
+        grant.contains("count = var.docker_hub_remote_enabled ? 1 : 0"),
+        "the grant is written whether or not the remote exists: {grant}"
+    );
+    // Premise: the remote the grant is on is declared here, in the same
+    // module, under the name the pool's prefix is derived from.
+    assert!(
+        remote.contains("repository_id = \"qip-${var.environment}-docker-hub\""),
+        "premise: the module declares the qip-<env>-docker-hub remote"
+    );
+    // No other registry role for the identity: a project-level reader would
+    // read the images repository too, and a writer could plant a base image.
+    for path in files_with_extension("infrastructure/terraform/modules/build-pool", "tf") {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for line in text.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
+            assert!(
+                !line.contains("roles/artifactregistry.")
+                    || line == "role       = \"roles/artifactregistry.reader\"",
+                "{}: `{line}` names a registry role other than the one reader grant",
+                path.display()
+            );
+        }
+    }
+}

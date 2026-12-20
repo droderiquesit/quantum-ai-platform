@@ -12884,6 +12884,85 @@
      "release_step_acts": []
     }
    ]
+  },
+  "callers:B25-r111": {
+   "tree": "228527725",
+   "note": "Lane B25's round 164 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/traceability-matrix.md:413 (4112 sibling) and :415 record the r107 third item still open: 'enumerate the Platform pub &mut methods other than observe* that write price_history, and scan them too'",
+      "backend/crates/tests/qip-acceptance/src/price_inputs.rs: observing_calls (prefix 'observe') is the only code-path scan; no test enumerates other price_history writers",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:17807 apply_corporate_action writes price_history (:17860) outside any observe* name, reached via apply_due_corporate_actions (:17744, called :17995) and queue_corporate_action (:15828); none scanned by grant_distribution_posture.rs",
+      "price_inputs.rs assignment_of/names_value_of_a_name_key reads name: keys, trailing #// comments, flow forms; per-line scan covers block-scalar =, JSON quoted names, multi-line flow; no committed manifest found assigning a price input",
+      "Row is a PARTIAL posture row: grant half dormant on every committed config (routes.rs presence Unattested), accepted by decision 33.441; sizing half only unit-tested (confidence.rs::tests::an_out_of_distribution_instrument_shrinks_the_size); no release-step act closes the open scan item"
+     ],
+     "build_work": [
+      "Add a test in backend/crates/tests/qip-acceptance/tests/grant_distribution_posture.rs (e.g. every_platform_writer_of_price_history_is_named_and_unreachable_from_qip_api) that scans platform.rs code_above_the_tests for every `self.price_history.insert|entry|get_mut|remove|clear|retain|extend` site, maps each to its enclosing fn, and asserts the set equals an allow-list (absorb_records, apply_corporate_action, plus any other found) with each reaching only through observe*/apply_due_corporate_actions",
+      "Add a self-test planting a new `pub fn seed_history(&mut self, ..) { self.price_history.insert(..) }` text and assert the scan fails; mutation-verify by removing the insert-site match and record failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114",
+      "Scan qip-api src for calls to any pub &mut Platform method in that writer set (not only observe*), with the same any-receiver rule as observing_calls; add alias/second-line self-test cases",
+      "Record adjacent mutations (allow-list entry removed; apply_corporate_action rename) in wave1204-B25.json, then re-read by a fresh reader"
+     ]
+    }
+   ]
+  },
+  "callers:ORCH-r111": {
+   "tree": "228527725",
+   "note": "Lane orchestrator's commit bc940f08d DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/variables.tf:252-285 headroom validation (peak>0 and peak*2 <= journal MiB/s*1048576, no broker count); :305 partitions <= 1024",
+      "infrastructure/terraform/fabric.tf:230 passes local.fabric_sustained_peak_bytes_per_second; :311 is the unfiltered sum over streams.local.json; :222 partitions from the P1 entry (one shared with ledgerd)",
+      "committed catalogue peak sum 1638400 B/s vs ceiling 73400320 at default 140 MiB/s, so the committed config admits; P1 partitions=1",
+      "MAXIMUM_PARTITIONS=1024 in qip-fabricd/src/config.rs:154 (enforced :642) and qip-ledgerd/src/config.rs:138 (enforced :347); fabric_partitions.rs:148 the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce exists",
+      "machine.tftest.hcl runs at :646,:656,:666 (ceiling, fractional, largest) and :684-:830 (admit, over, zero peak, 1 and 3 brokers, 280 MiB/s, empty list); fabric_partitions.rs guards :217,:261,:281,:379,:425",
+      "no environment tfvars declares event_fabric_broker; quorum patch docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch declares three brokers. Alone it fails apply --check at dev/terraform.tfvars:171; applied in the documented order (node-enable-newyork-1, B82 EXEC-5075, B23 event-fabric-broker-dev, fabric-token, broker-reflex, then quorum) every patch applies cleanly on a temporary index. 33.121 in wave1210-release-step.md:109 lists it with R12-FABRIC-9182 as a row, and its ceiling is at :266",
+      "requirement verification method is plan (R12-G2.json:4381): broker count and partitions configurable with headroom, shown by the tftest runs"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "apply the 33.121 protected patch chain in the documented order, ending with the B28 quorum patch (three brokers; managed_log.spanner_database owner-filled)",
+      "terraform apply of the committed module and root once the owner decides to deploy (33.121 ceiling)",
+      "post-deploy check scripts/post-deploy/fabric-quorum.sh as listed in 33.121"
+     ],
+     "note": "Not run (read-only lens): terraform tftest and cargo tests. I checked their presence and wiring in the tree, not their output. The mutation claims in bc940f08d were not re-fired by me. The 33.479 sizing is the owner-delegated reading of 33.137, so no owner act other than deploying remains."
+    }
+   ]
+  },
+  "tests:ORCH-r111": {
+   "tree": "228527725",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs:148 the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce: asserts premise module>0, then module==fabricd==ledgerd; doc names 3 mutations (1024->2048 each) fired r110.",
+      "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl:623-670 zero_partitions_are_refused, partitions_past_the_ceiling_are_refused (1025), non-integer 2.5, and an admitted 1024 run; mutations (drop floor clause, <=2048, <1024) recorded at :638-644.",
+      "machine.tftest.hcl:684-710 headroom admitted/refused/zero runs; mutations *2->*1 and length() re-added recorded at :691-700; fabric_partitions.rs:217 pins the module condition text to HEADROOM_CONDITION; :425 scans for broker count in any spelling; :379 pins the sum expression; :47 and :316 pin the P1 filter and single root local.",
+      "machine.tftest.hcl:116-160 three brokers planned, fourth refused: broker count configurable.",
+      "GAP: qip-fabricd/src/config.rs:642 and qip-ledgerd/src/config.rs:347 compare `> MAXIMUM_PARTITIONS`; their tests (fabricd config.rs:815, ledgerd config.rs:534) refuse only 0, 1025, four and never parse 1024. The `>` to `>=` mutation survives in both daemons, and fabric_partitions.rs:148 compares only the constants, not the comparison. The 1024 acceptance is proved only for the Terraform module, so the claimed three-way agreement at the boundary is unproven for the daemons."
+     ],
+     "build_work": [
+      "In backend/crates/apps/qip-fabricd/src/config.rs tests (near :815) add `Config::parse` with PARTITIONS=\"1024\" asserting Ok, and PARTITIONS=\"1\" Ok, before the bad loop; record mutation `partitions > MAXIMUM_PARTITIONS` -> `>=` at :642 fails it.",
+      "In backend/crates/apps/qip-ledgerd/src/config.rs tests (near :534) add `LedgerConfig::parse` with FABRIC_PARTITIONS=\"1024\" asserting Ok and \"1\" Ok; record mutation `>` -> `>=` at :347 fails it.",
+      "Doc-comment both tests with the fired mutations, as the module tftest does."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-fabricd --lib config",
+      "cargo test -p qip-ledgerd --lib config",
+      "terraform -chdir=infrastructure/terraform/modules/event-fabric-broker test"
+     ],
+     "release_step_acts": [],
+     "note": "Terraform and acceptance tests are strong and mutation-recorded; only the daemons' inclusive upper boundary is untested, so adjacent mutation survives."
+    }
+   ]
   }
  }
 }

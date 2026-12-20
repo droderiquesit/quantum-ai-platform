@@ -155,6 +155,19 @@ fn buy(platform: &mut Platform, symbol: &str, quantity: Decimal, at: Timestamp) 
     platform.submit_order(order, at)
 }
 
+fn sell(platform: &mut Platform, symbol: &str, quantity: Decimal, at: Timestamp) -> Result<()> {
+    let order = platform.order_from(
+        object(symbol),
+        Side::Sell,
+        quantity,
+        dec!("100"),
+        "prop-stress",
+        vec!["hyp-stress".to_string()],
+        at,
+    );
+    platform.submit_order(order, at)
+}
+
 // --- the wire ---------------------------------------------------------------
 
 #[test]
@@ -2010,14 +2023,22 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
 /// inside the library's range duplicates a world already priced and stresses
 /// nothing new.
 ///
-/// **Scope: two long books.** A short book and a hedged book are not
-/// measured here, and nothing below says the bound holds on them: a short
-/// needs a borrow the fixture does not declare, and a hedged book's worst
-/// library scenario is the one the hedge was bought against. Reader r107 asked
-/// for them or for this sentence; the row's text carries the same two-long-book
-/// scope.
+/// Measured on the short and the hedged book as well (this test's two added
+/// books, decision 33.505): the library's worst on a single short is 0.0000
+/// because every library scenario is a down-shock and a short gains from each,
+/// and the synthetic worlds lose 0.1633 and 0.1461 of equity on it; on a long
+/// and a short of equal notional the library's worst is 0.0065 and the worlds
+/// lose 0.2907 and 0.3043. So on the books where the library says nothing, the
+/// generated worlds are the only ones saying anything.
 ///
-/// Measured on these two books (equity fractions, the shipped seed): at the
+/// The bar on the short is the library's worst on the mirror long (0.1226),
+/// because "more than the library's worst" on a book the library cannot hurt
+/// would be "more than zero". The hedged book's bar is the library's 0.0065,
+/// so it guards almost nothing: lowering the bound to 1.25 leaves it passing,
+/// and only the three other books fail. It is here because a long-short book is
+/// the shape a desk holds, not because it constrains the bound.
+///
+/// Measured on the two long books (equity fractions, the shipped seed): at the
 /// former lower bound 1.25 the worlds lost 0.0892, 0.0750 (single position,
 /// library worst 0.1209) and 0.1747, 0.1879 (capped pair, 0.2414), inside on
 /// all four; at 2.22 synthetic-2 on the single position lost 0.1207, still
@@ -2030,15 +2051,33 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
 /// synthetic-2 on the single position inside (0.1207 against 0.1209).
 #[test]
 fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books() -> Result<()> {
-    let books: [(&str, Book); 2] = [
+    let books: [(&str, Book); 4] = [
         ("single position", |p| buy(p, "AAA", dec!("40000"), start())),
         ("capped long pair", |p| {
             buy(p, "AAA", dec!("40000"), start())?;
             buy(p, "BBB", dec!("40000"), start())
         }),
+        // A short, with the borrow the shipped platform refuses a short
+        // without: a fresh reading that covers the sale.
+        ("single short", |p| {
+            p.observe_borrow("obj-AAA", dec!("1000000"), start(), start())?;
+            sell(p, "AAA", dec!("40000"), start())
+        }),
+        // Long one name against short another, equal notionals: the book the
+        // library's worst scenario is least able to hurt, so the bound the
+        // generated worlds must clear is at its smallest.
+        ("hedged long-short pair", |p| {
+            p.observe_borrow("obj-BBB", dec!("1000000"), start(), start())?;
+            buy(p, "AAA", dec!("40000"), start())?;
+            sell(p, "BBB", dec!("40000"), start())
+        }),
     ];
     let mut table = Vec::new();
     let mut inside = Vec::new();
+    // The worst the library does to the single long, which is the bar a
+    // generated world on the mirror short must clear: the library cannot hurt
+    // a short, so "more than its worst" alone would be "more than nothing".
+    let mut mirror_bar = None;
     for (label, build) in books {
         let stress = stressed(build)?;
         let library_worst = stress
@@ -2046,8 +2085,17 @@ fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_book
             .iter()
             .map(|result| result.loss_fraction)
             .fold(f64::NEG_INFINITY, f64::max);
+        // A pure short is the one book the library cannot hurt: its scenarios
+        // are all down-shocks and a short gains from each, so its worst is
+        // zero, and the premise is that fact rather than a positive loss.
+        // The generated worlds below must still lose on it.
         assert!(
-            library_worst.is_finite() && library_worst > 0.0,
+            library_worst.is_finite()
+                && if label == "single short" {
+                    library_worst == 0.0
+                } else {
+                    library_worst > 0.0
+                },
             "premise ({label}): the library priced the book: {:?}",
             stress.scenarios
         );
@@ -2062,9 +2110,17 @@ fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_book
                 "{label}: {name} {:.4} against the library's worst {library_worst:.4}",
                 world.loss_fraction
             ));
-            if world.loss_fraction <= library_worst {
-                inside.push(format!("{label}: {name} is inside the library's worst"));
+            let bar = if label == "single short" {
+                mirror_bar.expect("premise: the single long is measured before its mirror")
+            } else {
+                library_worst
+            };
+            if world.loss_fraction <= bar {
+                inside.push(format!("{label}: {name} is inside the bar {bar:.4}"));
             }
+        }
+        if label == "single position" {
+            mirror_bar = Some(library_worst);
         }
     }
     eprintln!("{table:#?}");

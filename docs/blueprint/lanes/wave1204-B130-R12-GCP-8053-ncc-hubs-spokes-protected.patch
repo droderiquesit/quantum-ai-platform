@@ -26,6 +26,14 @@
 # Center", and the combined ceiling is $386 a month (decision 33.478). Apply from
 # the repository root after the second-region ADR is numbered; nothing is created
 # until a deployment names a spoke (the dev spokes patch does).
+#
+# Decision 33.500 (after reader r106): the root now refuses, at plan, a latency
+# spoke for a region other than its own that declares no control-fabric subnet
+# (`ncc_region_fabric_subnets`, set by the held second-region fabric patch that
+# creates that region's project network), a latency export outside the subnet its
+# region declares, and any latency export inside the GKE control plane's endpoint
+# range (decision 33.488: that /28 is on a different VPC and no spoke advertises
+# it). The star and latency spokes are named by two separate tfvars patches.
 diff --git a/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs b/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs
 index 0feca03e0..dad57649a 100644
 --- a/backend/crates/tests/qip-acceptance/tests/gcp_placement.rs
@@ -185,7 +193,7 @@ index 0feca03e0..dad57649a 100644
  }
  
 diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
-index fe24216bf..1ce15eb0b 100644
+index 605529c75..4d81060a3 100644
 --- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
 @@ -5772,7 +5772,7 @@ fn tfvars_global_values(text: &str) -> Vec<String> {
@@ -230,7 +238,7 @@ index fe24216bf..1ce15eb0b 100644
           residency patch"
      );
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index edb9e8c8a..29df8f182 100644
+index 360b1b94d..5a47e58c5 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
 @@ -222,6 +222,7 @@ module "services" {
@@ -749,10 +757,10 @@ index 9b700b25e..43106223d 100644
    type        = bool
 diff --git a/infrastructure/terraform/ncc.tf b/infrastructure/terraform/ncc.tf
 new file mode 100644
-index 000000000..fc1e05005
+index 000000000..52d6cdda1
 --- /dev/null
 +++ b/infrastructure/terraform/ncc.tf
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,246 @@
 +# Network Connectivity Center (R12-GCP-8053, 8056, 8057, 8058, 10009; decision
 +# 33.174; ADR 0711).
 +#
@@ -820,6 +828,28 @@ index 000000000..fc1e05005
 +  }
 +}
 +
++variable "ncc_region_fabric_subnets" {
++  description = <<-EOT
++    The control-fabric subnet each NON-ROOT region declares, by region
++    (decision 33.500, 33.488): `us-central1 = "10.1.36.0/24"`. A latency spoke
++    for a region other than this root's own points at that region's Fabric
++    network in its own project, which only the held second-region fabric
++    patch creates, together with its control-fabric subnet and this entry. A
++    spoke for a region that declares no subnet here is refused at plan, so a
++    spoke that points at a network that does not exist fails there and not at
++    apply. This root's own region takes the control-fabric trust zone's subnet
++    and needs no entry. Empty (the default) declares no second region.
++  EOT
++  type        = map(string)
++  default     = {}
++  nullable    = false
++
++  validation {
++    condition     = alltrue([for region, cidr in var.ncc_region_fabric_subnets : can(regex("^[a-z]+-[a-z]+[0-9]+$", region)) && can(cidrnetmask(cidr)) && tonumber(split("/", cidr)[1]) >= 24])
++    error_message = "A region's control-fabric subnet is a /24 or narrower IPv4 prefix, keyed by a Google Cloud region."
++  }
++}
++
 +variable "ncc_star_spokes" {
 +  description = <<-EOT
 +    Spokes of the star hub (R12-GCP-8058), by name: which of this
@@ -879,6 +909,77 @@ index 000000000..fc1e05005
 +  }
 +}
 +
++locals {
++  # One place that says whether a prefix lies inside a subnet, because the
++  # language has no containment function: widen the prefix's own address to the
++  # subnet's length and compare network addresses.
++  ncc_in = {
++    for pair in setproduct(
++      distinct(flatten([for s in values(var.ncc_latency_spokes) : s.export])),
++      distinct(concat(
++        values(var.ncc_region_fabric_subnets),
++        [for z, v in var.trust_zones : v.subnet_cidr if z == "control-fabric"],
++        var.gitops_master_ipv4_cidr_block == null ? [] : [var.gitops_master_ipv4_cidr_block],
++      ))
++    ) :
++    "${pair[0]} in ${pair[1]}" => (
++      tonumber(split("/", pair[0])[1]) >= tonumber(split("/", pair[1])[1])
++      && cidrhost("${cidrhost(pair[0], 0)}/${split("/", pair[1])[1]}", 0) == cidrhost(pair[1], 0)
++    )
++  }
++
++  # The prefix of each latency spoke's own region it may export: the declared
++  # subnet for another region, the control-fabric zone's for this root's.
++  ncc_region_subnet = {
++    for region in keys(var.ncc_latency_spokes) :
++    region => (
++      region == var.region
++      ? try([for z, v in var.trust_zones : v.subnet_cidr if z == "control-fabric"][0], null)
++      : lookup(var.ncc_region_fabric_subnets, region, null)
++    )
++  }
++}
++
++# Decisions 33.500 and 33.488. Planned, so a spoke aimed at a network that is
++# not there, an export from outside the subnet the region declares, or one that
++# reaches the control plane's own range fails at plan and not at apply.
++resource "terraform_data" "ncc_latency_regions_declare_a_subnet" {
++  lifecycle {
++    precondition {
++      condition = alltrue([
++        for region in keys(var.ncc_latency_spokes) :
++        region == var.region || contains(keys(var.ncc_region_fabric_subnets), region)
++      ])
++      error_message = "A latency spoke is declared for a region that declares no control-fabric subnet (ncc_region_fabric_subnets). Its Fabric network is created by the second-region fabric patch, which sets that entry; until it lands the spoke would point at a network that does not exist, and the apply would fail there rather than here."
++    }
++  }
++}
++
++resource "terraform_data" "ncc_latency_exports_are_placed" {
++  lifecycle {
++
++    precondition {
++      condition = alltrue(flatten([
++        for region, spoke in var.ncc_latency_spokes : [
++          for prefix in spoke.export :
++          try(local.ncc_in["${prefix} in ${local.ncc_region_subnet[region]}"], false)
++        ]
++      ]))
++      error_message = "A latency spoke exports a prefix outside the control-fabric subnet its region declares. Only that subnet's own prefixes cross the mesh (ADR 0156 6c)."
++    }
++
++    precondition {
++      condition = alltrue(flatten([
++        for spoke in values(var.ncc_latency_spokes) : [
++          for prefix in spoke.export :
++          var.gitops_master_ipv4_cidr_block == null || !try(local.ncc_in["${prefix} in ${var.gitops_master_ipv4_cidr_block}"], false)
++        ]
++      ]))
++      error_message = "A latency spoke exports a prefix inside the GKE control plane's endpoint range (gitops_master_ipv4_cidr_block). That range is on a different VPC from the Fabric network, and no spoke may advertise it (decision 33.488)."
++    }
++  }
++}
++
 +module "ncc" {
 +  source = "./modules/ncc"
 +
@@ -908,10 +1009,10 @@ index 000000000..fc1e05005
 +}
 diff --git a/infrastructure/terraform/tests/ncc.tftest.hcl b/infrastructure/terraform/tests/ncc.tftest.hcl
 new file mode 100644
-index 000000000..12517eec5
+index 000000000..6b903ba6c
 --- /dev/null
 +++ b/infrastructure/terraform/tests/ncc.tftest.hcl
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,331 @@
 +# R12-GCP-8053, 8056, 8057, 8058 (decision 33.174, ADR 0711): the root declares
 +# NCC hubs only for spokes a deployment names, and both are empty everywhere.
 +# Mocked providers, `command = plan`, no credential. The preamble is
@@ -1068,6 +1169,7 @@ index 000000000..12517eec5
 +  command = plan
 +
 +  variables {
++    ncc_region_fabric_subnets = { "us-central1" = "10.1.36.0/24" }
 +    ncc_latency_spokes = {
 +      "us-east4"    = { export = ["10.0.36.0/24"] }
 +      "us-central1" = { export = ["10.1.36.0/24"] }
@@ -1154,6 +1256,7 @@ index 000000000..12517eec5
 +  command = plan
 +
 +  variables {
++    ncc_region_fabric_subnets = { "us-central1" = "10.1.36.0/24" }
 +    ncc_latency_spokes = {
 +      "us-east4"    = { export = ["10.0.36.0/24"] }
 +      "us-central1" = { export = ["10.1.36.0/24"] }
@@ -1173,5 +1276,71 @@ index 000000000..12517eec5
 +  assert {
 +    condition     = contains(keys(module.services.enabled), "networkconnectivity.googleapis.com")
 +    error_message = "the dev set names spokes and the API is not enabled"
++  }
++}
++
++# Decision 33.500: the root refuses a latency spoke whose region declares no
++# fabric subnet, so a spoke aimed at a network that is not there fails at plan.
++# Mutations: drop the first precondition (the first run stops failing); let an
++# export outside the declared subnet through (the second); drop the master
++# range check (the third).
++run "a_latency_spoke_in_a_region_with_no_declared_fabric_subnet_is_refused" {
++  command = plan
++
++  variables {
++    ncc_latency_spokes = {
++      "us-east4"    = { export = ["10.0.36.0/24"] }
++      "us-central1" = { export = ["10.1.36.0/24"] }
++    }
++  }
++
++  expect_failures = [terraform_data.ncc_latency_regions_declare_a_subnet, terraform_data.ncc_latency_exports_are_placed]
++}
++
++run "a_latency_export_outside_the_regions_declared_subnet_is_refused" {
++  command = plan
++
++  variables {
++    ncc_region_fabric_subnets = { "us-central1" = "10.1.36.0/24" }
++    ncc_latency_spokes = {
++      "us-east4"    = { export = ["10.0.36.0/24"] }
++      "us-central1" = { export = ["10.1.37.0/24"] }
++    }
++  }
++
++  expect_failures = [terraform_data.ncc_latency_exports_are_placed]
++}
++
++run "a_latency_export_inside_the_gke_control_plane_range_is_refused" {
++  command = plan
++
++  variables {
++    gitops_master_ipv4_cidr_block = "10.0.36.0/28"
++    ncc_latency_spokes = {
++      "us-east4" = { export = ["10.0.36.0/28"] }
++    }
++  }
++
++  expect_failures = [terraform_data.ncc_latency_exports_are_placed]
++}
++
++# The admitting half: the control-fabric /24 contains the master's /28 and is
++# the legitimate export (the endpoint is on a different VPC, so the fabric
++# network advertises nothing of it), and a declared second region plans.
++run "the_control_fabric_subnet_and_a_declared_second_region_plan" {
++  command = plan
++
++  variables {
++    gitops_master_ipv4_cidr_block = "10.0.36.0/28"
++    ncc_region_fabric_subnets     = { "us-central1" = "10.1.36.0/24" }
++    ncc_latency_spokes = {
++      "us-east4"    = { export = ["10.0.36.0/24"] }
++      "us-central1" = { export = ["10.1.36.0/24"] }
++    }
++  }
++
++  assert {
++    condition     = length(local.ncc_latency_network) == 2
++    error_message = "a declared second region with its subnet did not plan"
 +  }
 +}

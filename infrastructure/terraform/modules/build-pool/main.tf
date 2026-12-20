@@ -79,8 +79,10 @@ resource "google_cloudbuild_worker_pool" "pool" {
 # --- The build identity --------------------------------------------------------
 #
 # What a build runs as. It reads the staged source and writes its result
-# under `out/` in the staging bucket, and nothing else: no registry write, no
-# Secret Manager, no KMS, no attestor. Pushing, signing and attesting stay in
+# under `out/` in the staging bucket, reads the one Docker Hub remote
+# repository its base images come through (`remote.tf`, reader on that
+# repository alone), and nothing else: no registry write, no Secret Manager,
+# no KMS, no attestor. Pushing, signing and attesting stay in
 # `deploy.yml`, after the scan, under the pipeline's own identity — a build
 # that could publish or attest its own output would make the attestation
 # mean only that a build ran.
@@ -88,7 +90,7 @@ resource "google_service_account" "build" {
   project      = var.project_id
   account_id   = local.build_account
   display_name = "qip ${var.environment} private-pool builds"
-  description  = "Runs builds in ${local.pool_name}. Writes a saved image to its staging bucket; no registry write, no secret, signs nothing. No key."
+  description  = "Runs builds in ${local.pool_name}. Writes a saved image to its staging bucket and reads the one Docker Hub remote; no registry write, no secret, signs nothing. No key."
 }
 
 # A build run as a named identity must write its own log: Cloud Build refuses

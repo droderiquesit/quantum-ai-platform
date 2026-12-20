@@ -2467,3 +2467,399 @@ fn the_node_metrics_check_reads_the_series_names_the_drain_records() {
         );
     }
 }
+
+/// R12-FABRIC-10016 (decisions 33.125, 33.501): the SRV-source check reads the
+/// node's own `qip_fabric_address_source` gauge over IAP SSH and says whether
+/// the rung in force is the record. A stub `gcloud` records its argv and answers
+/// with a chosen scrape: srv=1 passes; configured or cached is UNMEASURED and a
+/// failure under `REQUIRE_SRV=1`; an absent series is UNMEASURED and a failure
+/// under it; an unreachable node fails. The stub asserts the command asks the
+/// node for `/metrics` through the IAP tunnel and nothing else.
+///
+/// Mutation: read `configured` as the srv value (the configured-rung case
+/// passes); drop the REQUIRE_SRV branch (the strict cases fail).
+#[test]
+fn the_srv_source_check_reads_the_rung_the_node_reports() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-srv-source-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {}\n[ \"$SCRAPE\" = UNREACHABLE ] && exit 1\nprintf '%b' \"$SCRAPE\"\n",
+            argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |scrape: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/fabric-srv-source.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ZONE", "us-east4-a"),
+                ("INSTANCE", "qip-dev-exec-newyork-1-ab12"),
+                ("SCRAPE", scrape),
+                ("REQUIRE_SRV", strict),
+            ],
+        )
+    };
+    let gauge = |srv: u8, cached: u8, configured: u8| {
+        format!(
+            r#"qip_fabric_address_source{{source="srv"}} {srv}\nqip_fabric_address_source{{source="cached"}} {cached}\nqip_fabric_address_source{{source="configured"}} {configured}\n"#
+        )
+    };
+    for strict in ["0", "1"] {
+        let (code, text) = run(&gauge(1, 0, 0), strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("SRV record"), "{text}");
+    }
+    let (code, text) = run(&gauge(0, 0, 1), "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED") && text.contains("configured rung"),
+        "{text}"
+    );
+    let (code, text) = run(&gauge(0, 0, 1), "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("configured rung"), "{text}");
+    let (code, text) = run(&gauge(0, 1, 0), "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("cached rung"), "{text}");
+    let (code, text) = run("# TYPE x gauge\\nx 1\\n", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED: qip_fabric_address_source is absent"),
+        "{text}"
+    );
+    let (code, _) = run("# TYPE x gauge\\nx 1\\n", "1");
+    assert_eq!(code, Some(1), "an absent series passed under REQUIRE_SRV=1");
+    let (code, text) = run("UNREACHABLE", "0");
+    assert_eq!(code, Some(1), "{text}");
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    assert!(
+        recorded.lines().all(|l| l.contains("--tunnel-through-iap")
+            && l.contains("localhost:8080/metrics")
+            && l.starts_with("compute ssh qip-dev-exec-newyork-1-ab12")),
+        "the check asked the node for something other than its metrics over IAP: {recorded}"
+    );
+    // Series names must agree with the node's recording code.
+    let constants = std::fs::read_to_string(
+        root().join("backend/crates/libs/qip-observability/src/metrics.rs"),
+    )
+    .unwrap();
+    assert!(
+        constants
+            .contains("pub const FABRIC_ADDRESS_SOURCE: &str = \"qip_fabric_address_source\";"),
+        "the series the check reads is no longer the one the node records"
+    );
+}
+
+/// R12-GCP-10060 (decisions 33.452, 33.463, 33.467), by behaviour and not by the
+/// words in the script. A stub `gcloud` answers per test name and records its
+/// argv, and the reader is run against five situations: (a) the API test cannot
+/// be described, or reads anything but REACHABLE; (b) a forbidden-path test
+/// sourced from the API's probe address exists; (c) a labelled test's analysis
+/// disagrees with its label, or an advisory test expects UNREACHABLE; (d) a
+/// machine exists and no governed test was read as UNREACHABLE; (e) no machine
+/// exists, which is UNMEASURED and a failure only under `REQUIRE_FORBIDDEN=1`.
+/// The recorded argv holds the reader to read-only verbs, to the project it was
+/// given and to the filters that name the environment's tests.
+///
+/// Mutation: make the label comparison pass every result (case c fails to fail);
+/// drop the machines check (case d); drop the API-name check (case b).
+#[test]
+fn the_connectivity_reader_fails_each_wrong_state_and_only_reads() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-conn-reader-states-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$*" >> {argv}
+case "$*" in
+  *"connectivity-tests describe "*)
+    name="$(printf '%s' "$*" | sed -E 's/.*connectivity-tests describe ([^ ]+).*/\1/')"
+    printf '%s\n' "$RESULTS" | awk -F= -v n="$name" '$1 == n {{ print $2; found=1 }} END {{ exit found ? 0 : 1 }}'
+    ;;
+  *"connectivity-tests list"*"api-to-internet"*) printf '%b' "$INTERNET" ;;
+  *"connectivity-tests list"*"labels.expect"*) printf '%b' "$ROWS" ;;
+  *"compute instances list"*) printf '%b' "$MACHINES" ;;
+  *) exit 1 ;;
+esac
+"#,
+            argv = argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    struct Scene<'a> {
+        results: &'a str,
+        internet: &'a str,
+        rows: &'a str,
+        machines: &'a str,
+        strict: &'a str,
+    }
+    let run = |scene: &Scene| {
+        run_with_stub_gcloud(
+            &root().join(PROBE_READER),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ENVIRONMENT", "dev"),
+                ("RESULTS", scene.results),
+                ("INTERNET", scene.internet),
+                ("ROWS", scene.rows),
+                ("MACHINES", scene.machines),
+                ("REQUIRE_FORBIDDEN", scene.strict),
+            ],
+        )
+    };
+    let good_api = "qip-dev-api-to-google-apis=REACHABLE";
+    let rows = "qip-dev-api-to-google-apis\treachable\tadvisory\\nqip-dev-broker-to-internet\tunreachable\t\\n";
+    let both = format!("{good_api}\nqip-dev-broker-to-internet=UNREACHABLE");
+
+    // The admitting scene: a machine, its governed forbidden test read UNREACHABLE.
+    let (code, text) = run(&Scene {
+        results: &both,
+        internet: "",
+        rows,
+        machines: "qip-event-fabric-broker-10-0-36-10\\n",
+        strict: "0",
+    });
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("1 governed forbidden-path test(s) read UNREACHABLE"),
+        "{text}"
+    );
+
+    // (a) the API test cannot be described, or reads something else.
+    let (code, text) = run(&Scene {
+        results: "qip-dev-broker-to-internet=UNREACHABLE",
+        internet: "",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("cannot be described"), "{text}");
+    let (code, text) = run(&Scene {
+        results: "qip-dev-api-to-google-apis=UNREACHABLE",
+        internet: "",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("expected REACHABLE"), "{text}");
+
+    // (b) the forbidden-path test from the API's probe address exists.
+    let (code, text) = run(&Scene {
+        results: &both,
+        internet: "projects/p/locations/global/connectivityTests/qip-dev-api-to-internet\\n",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("qip-dev-api-to-internet exists"), "{text}");
+
+    // (c) a label the analysis contradicts; an advisory test that expects UNREACHABLE.
+    let (code, text) = run(&Scene {
+        results: &format!("{good_api}\nqip-dev-broker-to-internet=REACHABLE"),
+        internet: "",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip-dev-broker-to-internet reads REACHABLE, its label says UNREACHABLE"),
+        "{text}"
+    );
+    let advisory_forbidden =
+        "qip-dev-api-to-google-apis\treachable\tadvisory\\nqip-dev-x\tunreachable\tadvisory\\n";
+    let (code, text) = run(&Scene {
+        results: &format!("{both}\nqip-dev-x=UNREACHABLE"),
+        internet: "",
+        rows: advisory_forbidden,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("is advisory and expects UNREACHABLE"),
+        "{text}"
+    );
+
+    // (d) a machine and no governed forbidden path read: the advisory probe alone proves nothing.
+    let (code, text) = run(&Scene {
+        results: good_api,
+        internet: "",
+        rows: "qip-dev-api-to-google-apis\treachable\tadvisory\\n",
+        machines: "qip-event-fabric-broker-10-0-36-10\\n",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("no governed forbidden-path test was read as UNREACHABLE"),
+        "{text}"
+    );
+
+    // (e) no machine: UNMEASURED, and a failure only when required.
+    let no_machine = Scene {
+        results: good_api,
+        internet: "",
+        rows: "qip-dev-api-to-google-apis\treachable\tadvisory\\n",
+        machines: "",
+        strict: "0",
+    };
+    let (code, text) = run(&no_machine);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run(&Scene {
+        strict: "1",
+        ..no_machine
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_FORBIDDEN=1"), "{text}");
+
+    // Every call the reader made is a read, against the given project, and the
+    // two lists are filtered to this environment's tests by name.
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    for line in recorded.lines() {
+        assert!(
+            line.starts_with("network-management connectivity-tests describe ")
+                || line.starts_with("network-management connectivity-tests list ")
+                || line.starts_with("compute instances list "),
+            "the reader ran something that is not a describe or a list: {line}"
+        );
+        assert!(
+            line.contains("--project proj-x"),
+            "the reader did not name its project: {line}"
+        );
+    }
+    assert!(
+        recorded.contains("name~/qip-dev-api-to-internet$")
+            && recorded.contains("labels.expect:* AND name~/qip-dev-"),
+        "the reader's filters no longer name the environment's tests: {recorded}"
+    );
+}
+
+/// Run `script` with a stub `gcloud` first on a PATH that holds no real one, and
+/// try again when the shell reports the stub missing (exit 127). A stub written a
+/// moment ago can be refused by the kernel as "text file busy" while another test
+/// thread is between its fork and its exec, and with the real PATH the shell then
+/// fell through to the machine's own `gcloud` and called Google; with this PATH
+/// the same race is a 127 that is retried and never a network call.
+fn run_with_stub_gcloud(
+    script: &std::path::Path,
+    stub_dir: &std::path::Path,
+    environment: &[(&str, &str)],
+) -> (Option<i32>, String) {
+    for _ in 0..20 {
+        let out = std::process::Command::new("bash")
+            .arg(script)
+            .env("PATH", format!("{}:/usr/bin:/bin", stub_dir.display()))
+            .envs(environment.iter().copied())
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if out.status.code() == Some(127) && text.contains("gcloud") {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            continue;
+        }
+        return (out.status.code(), text);
+    }
+    panic!("the stub gcloud was never executable: {script:?}");
+}
+
+/// R12-GCP-8056 to 8058 (decisions 33.467, 33.500). The hub reader accepts a
+/// star-only deployment under `REQUIRE_NCC=1` (the star patch is released before
+/// the latency one), refuses a star with no centre or no edge, a latency hub
+/// with one spoke, and a hub of the wrong topology, and says UNMEASURED with no
+/// hub unless required. A stub `gcloud` answers the hub and spoke lists.
+///
+/// Mutation: demand the latency hub under REQUIRE_NCC=1 (the star-only case
+/// fails); drop the centre check (the no-centre case passes).
+#[test]
+fn the_hub_reader_accepts_a_star_alone_and_refuses_a_broken_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ncc-hubs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"hubs list"*) printf '%b' "$HUBS" ;;
+  *"spokes list"*"qip-dev-services"*) printf '%b' "$STAR_SPOKES" ;;
+  *"spokes list"*"qip-dev-latency"*) printf '%b' "$LATENCY_SPOKES" ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |hubs: &str, star: &str, latency: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/ncc-hubs.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ENVIRONMENT", "dev"),
+                ("HUBS", hubs),
+                ("STAR_SPOKES", star),
+                ("LATENCY_SPOKES", latency),
+                ("REQUIRE_NCC", strict),
+            ],
+        )
+    };
+    let star_hub = "qip-dev-services\tSTAR\\n";
+    let star_ok = "engineering\tcenter\\nservice\tedge\\ndata\tedge\\n";
+    // The star alone passes in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run(star_hub, star_ok, "", strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("STAR with 1 center and 2 edge"), "{text}");
+    }
+    // A star with no centre, or no edge.
+    let (code, text) = run(star_hub, "service\tedge\\ndata\tedge\\n", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no center spoke"), "{text}");
+    let (code, text) = run(star_hub, "engineering\tcenter\\n", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no edge spoke"), "{text}");
+    // The wrong topology.
+    let (code, text) = run("qip-dev-services\tMESH\\n", star_ok, "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not STAR"), "{text}");
+    // The latency mesh needs two spokes.
+    let both = format!("{star_hub}qip-dev-latency\tMESH\\n");
+    let (code, text) = run(&both, star_ok, "us-east4\t\\n", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("joins at least two regions"), "{text}");
+    let (code, text) = run(&both, star_ok, "us-east4\t\\nus-central1\t\\n", "1");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("MESH of 2 spokes"), "{text}");
+    // No hub: UNMEASURED, and a failure only when required.
+    let (code, text) = run("", "", "", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run("", "", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_NCC=1"), "{text}");
+}

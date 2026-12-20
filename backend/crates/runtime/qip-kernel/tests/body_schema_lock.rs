@@ -23,11 +23,12 @@
 //! absent, so without the second sample a field renamed inside one of them
 //! changed the sealed bytes of every cycle that scored a thesis or priced a
 //! declined path, and no lock saw it. A fourth sample fills `horizon_arming`,
-//! `pre_positioning`, `second_order` and `solver_routing`, and a fifth fills
-//! `experience`, `risk_discovery` and `self_model`. Still not locked here, and
-//! that is stated rather than implied: the optimisation engine's `compute`
-//! decision inside `solver_routing`, and the other hash-chained `EventBody`
-//! types in the kernel.
+//! `pre_positioning`, `second_order` and `solver_routing`, including its
+//! `compute` decision (the compiled task, a verdict, both information-value
+//! estimates, a measurement, an ensemble feature, the research domain and the
+//! advantage standing), and a fifth fills `experience`, `risk_discovery` and
+//! `self_model`. Still not locked here, and that is stated rather than
+//! implied: the other hash-chained `EventBody` types in the kernel.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
 use qip_ai::memory::{ExperienceReport, RegimeExperience};
@@ -37,6 +38,7 @@ use qip_contracts::degradation::{Capability, Freshness};
 use qip_contracts::signal::StrategyId;
 use qip_core::Currency;
 use qip_core::ids::{ObjectId, OrderId};
+use qip_core::time::Duration;
 use qip_core::{Decimal, Timestamp};
 use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
@@ -56,7 +58,11 @@ use qip_kernel::risk_pca::PrincipalRisk;
 use qip_kernel::rule_review::RuleReviewJournal;
 use qip_learning_engine::self_model::{OperationalHealth, UncertaintyReading};
 use qip_lifecycle::horizon::{HorizonBucket, HorizonStanding};
-use qip_optimization_engine::QuantumDispatch;
+use qip_optimization_engine::{
+    AdvantageStanding, CompiledTask, ComputeDecision, DeclinedFormulation, EnsembleFeature,
+    Formulation, InformationValue, MeasurementOutcome, QuantumDispatch, QuantumForm,
+    ResearchDomain, SolverMeasurement, Substrate, SubstrateRole, SubstrateVerdict, TaskClass,
+};
 use qip_twin::counterfactual::EstimationMethod;
 use qip_twin::value::Simulated;
 use std::collections::{BTreeMap, BTreeSet};
@@ -126,7 +132,7 @@ const LOCKED: &[(&str, u32, &str)] = &[
     (
         "CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing",
         3,
-        "85da8a7a3f483009b6b4f422268298633668338ad2b414b3966e02ec64f5326b",
+        "67b2b7a8c8c376cc25e6e2477c6098a63702591f469e44bd977f2a2507de15af",
     ),
     (
         "CycleJournalEntry/experience+risk_discovery+self_model",
@@ -424,10 +430,12 @@ fn cycle_journal_reviews() -> CycleJournalEntry {
 
 /// `horizon_arming`, `pre_positioning`, `second_order` and `solver_routing`
 /// filled, every collection inside them non-empty and every optional field of
-/// the quantum dispatch present. `solver_routing.compute` is left absent: it
-/// nests the compiled task and the information-value figures of the
-/// optimisation engine, which this lock does not reach, and that is stated in
-/// the module doc rather than implied.
+/// the quantum dispatch present, and `solver_routing.compute` filled: the
+/// compiled task with its declined formulation, a verdict for every substrate,
+/// both information-value estimates with every optional figure present, a
+/// measurement, an ensemble feature, the research domain and the advantage
+/// standing. Without it a field renamed inside the optimisation engine's
+/// decision changed the sealed bytes of every cycle that routed a solver.
 fn cycle_journal_computed() -> CycleJournalEntry {
     CycleJournalEntry {
         horizon_arming: Some(HorizonArming {
@@ -489,9 +497,81 @@ fn cycle_journal_computed() -> CycleJournalEntry {
                 cost_micros: 7,
                 notes: vec!["judged the pending job".to_string()],
             },
-            compute: None,
+            compute: Some(compute_decision()),
         }),
         ..cycle_journal()
+    }
+}
+
+/// A compute decision with every collection non-empty and every optional field
+/// present, so each nested type is part of the id.
+fn compute_decision() -> ComputeDecision {
+    let information_value = |substrate| InformationValue {
+        trials: 40,
+        wins: 25,
+        win_probability: 0.62,
+        expected_gain: 0.03,
+        cost_micros: 1_500,
+        cleared: true,
+        substrate,
+        repeatability: Some(0.9),
+        mean_latency_cycles: Some(2.0),
+        calibration_brier: Some(0.2),
+        expected_value_micros: 4_000,
+        spent_before_micros: 500,
+    };
+    ComputeDecision {
+        task: CompiledTask {
+            class: TaskClass::CombinatorialOptimisation,
+            variables: 12,
+            constraints: vec!["budget".to_string()],
+            objective: "minimise tracking error".to_string(),
+            tolerance: 0.001,
+            deadline: Duration::from_secs(30),
+            verification: vec!["feasible".to_string()],
+            classical: Formulation::QuadraticProgram,
+            quantum: Some(Formulation::Qubo),
+            declined: vec![DeclinedFormulation {
+                form: QuantumForm::Kernel,
+                family: "kernel".to_string(),
+                reason: "no kernel family is admitted".to_string(),
+            }],
+            discrete: true,
+        },
+        verdicts: vec![SubstrateVerdict {
+            substrate: Substrate::Cpu,
+            role: SubstrateRole::Answered,
+            reason: "the classical baseline answered".to_string(),
+        }],
+        information_value: Some(information_value(Substrate::Qpu)),
+        inspired_information_value: Some(information_value(Substrate::QuantumInspired)),
+        measurements: vec![SolverMeasurement {
+            solver: "classical".to_string(),
+            substrate: Substrate::Cpu,
+            problem_size: 12,
+            outcome: MeasurementOutcome::Answered,
+            verified: true,
+            beat_baseline: false,
+            used: true,
+            quality: 1.0,
+            cost_micros: 10,
+            latency_cycles: 1,
+            predicted_win_probability: Some(0.5),
+        }],
+        ensemble: vec![EnsembleFeature {
+            substrate: Substrate::QuantumInspired,
+            solver: "annealing".to_string(),
+            objective: 1.5,
+            gap_to_baseline: 0.1,
+            selection_overlap: 0.8,
+            feasible: true,
+        }],
+        quantum_billed_micros: 2_500,
+        research_domain: Some(ResearchDomain::CapitalPlacement),
+        advantage: AdvantageStanding {
+            counts: false,
+            unmet: vec!["minimum trials".to_string()],
+        },
     }
 }
 
