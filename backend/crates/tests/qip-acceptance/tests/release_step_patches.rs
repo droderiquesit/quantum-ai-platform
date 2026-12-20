@@ -168,6 +168,50 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
 const LEDGERD_DEV: &str =
     "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
 
+/// The tail appenders of the root `variables.tf` and of dev's `terraform.tfvars`
+/// (decision 33.526). Each was cut against a tree without the others, so no
+/// order of them applied; they now apply in one canonical order, each re-cut on
+/// its predecessors with its added and removed lines unchanged and only the
+/// anchors moved. `variables.tf`: resource locations, notes flag, scout VPC,
+/// desk operations. Dev tfvars: the perimeter's first enable, notes flag, scout
+/// VPC. A test that names one of them gets the ones before it, because on any
+/// other tree its tail context is not there.
+const NOTES_FLAG: &str =
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
+
+fn tail_predecessors(patch: &str) -> &'static [&'static str] {
+    if patch == NOTES_FLAG {
+        &[RESOURCE_LOCATIONS, PERIMETER_FIRST]
+    } else if patch == SCOUT_VPC {
+        &[RESOURCE_LOCATIONS, NOTES_FLAG]
+    } else if patch.ends_with("wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch") {
+        &[PERIMETER_FIRST, NOTES_FLAG]
+    } else if patch == DESK_OPERATIONS_STREAM {
+        &[RESOURCE_LOCATIONS, NOTES_FLAG, SCOUT_VPC]
+    } else {
+        &[]
+    }
+}
+
+/// `patches` with every tail predecessor, transitively, placed before the
+/// patch that needs it and listed once.
+fn with_tail_predecessors<'a>(patches: &[&'a str]) -> Vec<&'a str> {
+    fn place<'a>(patch: &'a str, out: &mut Vec<&'a str>) {
+        if out.contains(&patch) {
+            return;
+        }
+        for before in tail_predecessors(patch) {
+            place(before, out);
+        }
+        out.push(patch);
+    }
+    let mut out = Vec::new();
+    for patch in patches {
+        place(patch, &mut out);
+    }
+    out
+}
+
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
 /// A scratch copy of the files some patches touch, with the patches applied.
@@ -179,6 +223,8 @@ impl Scratch {
     /// Copy every file the patches name and apply them in order. Each patch is
     /// skipped when the scratch copy (that is, the tree) already holds it.
     fn applying(patches: &[&str]) -> Scratch {
+        let expanded = with_tail_predecessors(patches);
+        let patches: &[&str] = &expanded;
         let root = repository_root();
         let dir = std::env::temp_dir().join(format!(
             "qip-release-step-{}-{}",
@@ -13522,4 +13568,62 @@ fn the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked(
             "{file} lacks `{needed}` after the chain"
         );
     }
+}
+
+/// The four `variables.tf` tail appenders land in one order, each after the one
+/// before it, and the chain a test builds from the last of them pulls in the
+/// rest (decision 33.526). Each was cut against a tree without the others, so
+/// three of the four failed on any tree holding the first; the failure was
+/// found by an audit and not by a test, because nothing named the order.
+///
+/// Mutation: drop the `RESOURCE_LOCATIONS` entry from `tail_predecessors` for
+/// the desk-operations patch, or put the notes flag after the scout VPC; the
+/// chain stops applying or the order assertion fails.
+#[test]
+fn the_variables_tail_appenders_apply_in_one_order_and_the_last_pulls_in_the_rest() {
+    let chain = with_tail_predecessors(&[DESK_OPERATIONS_STREAM]);
+    assert_eq!(
+        chain,
+        [
+            RESOURCE_LOCATIONS,
+            PERIMETER_FIRST,
+            NOTES_FLAG,
+            SCOUT_VPC,
+            DESK_OPERATIONS_STREAM
+        ],
+        "the desk-operations patch needs the tail appenders before it, in this order (the notes \
+         flag brings the perimeter's first enable for its dev tfvars hunk)"
+    );
+    let release = Scratch::applying(&[DESK_OPERATIONS_STREAM]);
+    let text = release.read("infrastructure/terraform/variables.tf");
+    let positions: Vec<usize> = [
+        "variable \"allowed_resource_locations\" {",
+        "variable \"provenance_notes_exist\" {",
+        "variable \"scout_vpc_enabled\" {",
+        "variable \"desk_operations_stream\" {",
+    ]
+    .iter()
+    .map(|declaration| {
+        text.find(declaration)
+            .unwrap_or_else(|| panic!("{declaration} is missing from the applied variables.tf"))
+    })
+    .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "the four declarations are out of order: {positions:?}"
+    );
+    // The dev tfvars tail: the perimeter's first enable, the notes flag and the
+    // scout VPC line, in that order.
+    let dev = Scratch::applying(&[SCOUT_VPC_TFVARS]);
+    let tfvars = dev.read("infrastructure/environments/dev/terraform.tfvars");
+    let first = tfvars
+        .find("vpc_service_controls = {")
+        .expect("the perimeter block");
+    let scout = tfvars
+        .find("scout_vpc_enabled")
+        .expect("the scout VPC line");
+    assert!(
+        first < scout,
+        "the scout VPC line must follow the perimeter block"
+    );
 }
