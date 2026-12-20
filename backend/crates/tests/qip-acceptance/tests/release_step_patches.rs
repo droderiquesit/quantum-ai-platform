@@ -3270,6 +3270,81 @@ const DAEMON_SERVICE_LISTENER: &str =
 const BROKER_SERVICE_ROUTE: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
 
+const DESK_OPERATIONS_STREAM: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
+const PROBE_STREAM_FLAG: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch";
+
+/// R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499). The probe-stream
+/// flag applies after the desk-operations patch whose merge it layers on, leaves
+/// `variables.tf` with both variables closed and both defaulting to false, takes
+/// each fragment only under its own flag, and no tfvars sets either. The
+/// desk-operations patch itself is held to a `variables.tf` it leaves
+/// well-formed: its hunk header once counted one line too few, so the applied
+/// file ended inside the variable, and every later patch on it failed.
+///
+/// Mutation: let the flag default to true; set it in dev's tfvars; list the
+/// probe patch before the desk-operations patch in the release step; cut a line
+/// from the desk-operations patch's variables hunk.
+#[test]
+fn the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_well_formed() {
+    if skipped_on_a_landed_release(
+        "the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_well_formed",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    for name in ["desk_operations_stream", "probe_stream"] {
+        let at = variables
+            .find(&format!("variable \"{name}\" {{"))
+            .unwrap_or_else(|| panic!("variables.tf declares no {name}"));
+        let block = &variables[at..];
+        let block = &block[..block.find("\n}\n").unwrap_or_else(|| {
+            panic!("the {name} variable is not closed: the patch left the file ending inside it")
+        })];
+        assert!(
+            block.contains("default     = false") && block.contains("type        = bool"),
+            "{name} is not a bool defaulting to false"
+        );
+    }
+    assert!(
+        variables.trim_end().ends_with('}'),
+        "variables.tf ends inside a block"
+    );
+    let fabric = release.read("infrastructure/terraform/fabric.tf");
+    for needle in [
+        "var.desk_operations_stream ? [local.desk_operations_fragment.stream] : []",
+        "var.probe_stream ? [local.probe_fragment.stream] : []",
+        "var.desk_operations_stream || var.probe_stream",
+    ] {
+        assert!(
+            fabric.contains(needle),
+            "fabric.tf does not take each fragment under its own flag: missing {needle}"
+        );
+    }
+    for tfvars in ["dev", "test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{tfvars}/terraform.tfvars"
+        ));
+        assert!(
+            !text.contains("probe_stream") && !text.contains("desk_operations_stream"),
+            "{tfvars}'s tfvars sets a stream flag, which no environment does"
+        );
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let desk = step
+        .find("wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch")
+        .expect("the release step names the desk-operations patch");
+    let probe = step
+        .find("wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch")
+        .expect("the release step names the probe flag patch");
+    assert!(
+        desk < probe,
+        "the probe flag patch is listed before the desk-operations patch"
+    );
+}
+
 /// R12-FABRIC-1027 (decision 33.492), the broker's template half. It applies
 /// after the daemon's listener patch and not before: the template writes
 /// QIP_EVENT_FABRIC_LISTEN_SERVICE, which the daemon patch makes the daemon read,
