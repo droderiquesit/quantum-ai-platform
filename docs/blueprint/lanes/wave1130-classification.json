@@ -1291,11 +1291,11 @@
   },
   {
    "id": "R12-CICD-10088",
-   "class": "DEPLOY-READY",
-   "reason": "2026-12-19 (reader pass on lane B131b's round 6, callers and tests lenses both upheld). Gates: both R12-CICD-10088 patches pass git apply --check on the integration tree (b424473fa), and the committed v1 schema's sha256 prefix 253b4db24769 matches its pin.",
+   "class": "BUILD",
+   "reason": "2026-12-20, decision 33.526: demoted from DEPLOY-READY. Its release patch wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch does not apply at its canonical position: it appends at the tail of variables.tf and of dev tfvars after GOV-10004 and SEC-9129. Lane B131b re-cuts it on those predecessors. It returns to DEPLOY-READY when the whole-release chain test applies the re-cut and the re-cut's added and removed lines are byte-identical to the original's.",
    "work": "create the three notes with scripts/create-provenance-notes.sh (person); apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch; infra.yml up with plan shown; apply wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, run deploy.yml on dev; run verify-attached.sh per digest and gcloud artifacts docker images describe --show-sbom-references",
    "size": "S",
-   "waits_on": "deployment: create the three notes with scripts/create-provenance-notes.sh (person); apply wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch; infra.yml up with plan shown; apply wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch, run deploy.yml on dev; run verify-attached.sh per digest and gcloud artifacts docker images describe --show-sbom-references",
+   "waits_on": "lane B131b and B130 re-cuts under 33.526",
    "reclassified": "2026-12-19, reader pass on lane B131b's round 6 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
@@ -1364,7 +1364,8 @@
     "callers": "UPHELD",
     "tests": "UPHELD",
     "tree": "b75d3b971"
-   }
+   },
+   "demoted_2026_12_20": "33.526"
   },
   {
    "id": "R12-CICD-10116",
@@ -5066,9 +5067,9 @@
   },
   {
    "id": "R12-FABRIC-8092",
-   "class": "DEPLOY-READY",
-   "reason": "2026-12-20 (reader pass on lane B130's rounds 175 and 177, callers and tests lenses both upheld). callers and tests",
-   "waits_on": "deployment: apply desk-operations patch then probe-stream-flag patch; apply node-probe-archive-apps patch and rebake node image; one-apply probe_stream=true, run scripts/post-deploy/fabric-archive-probe.sh, turn flag off",
+   "class": "BUILD",
+   "reason": "2026-12-20, decision 33.526: demoted from DEPLOY-READY. Its release step applies wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch, which collides with B29 GOV-6120 on qip-edge-node lib.rs, and the desk-operations patch, which collides at the variables.tf tail. Lane B130 re-cuts node-probe-archive on GOV-6120 and lane B131b re-cuts desk-operations. It returns to DEPLOY-READY when the whole-release chain test applies both re-cuts and each re-cut's added and removed lines are byte-identical to the original's.",
+   "waits_on": "lane B131b and B130 re-cuts under 33.526",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "apply desk-operations patch then probe-stream-flag patch; apply node-probe-archive-apps patch and rebake node image; one-apply probe_stream=true, run scripts/post-deploy/fabric-archive-probe.sh, turn flag off",
@@ -5101,7 +5102,8 @@
     "callers": "UPHELD",
     "tests": "UPHELD",
     "tree": "a0057bdc9"
-   }
+   },
+   "demoted_2026_12_20": "33.526"
   },
   {
    "id": "R12-FABRIC-8093",
