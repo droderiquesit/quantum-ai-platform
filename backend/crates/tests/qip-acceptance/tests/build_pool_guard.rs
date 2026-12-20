@@ -28,6 +28,26 @@ fn variable_block(text: &str, name: &str) -> String {
     rest[..end].to_string()
 }
 
+/// The hosts in `egress.tf`'s `allowed_egress_hosts` list, in order.
+fn allowed_hosts(egress: &str) -> Vec<String> {
+    egress
+        .split("allowed_egress_hosts = [")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .map(|list| {
+            list.lines()
+                .map(|line| {
+                    line.trim()
+                        .trim_end_matches(',')
+                        .trim_matches('"')
+                        .to_string()
+                })
+                .filter(|line| !line.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `no_external_ip = true` is refused unless the Docker Hub remote is named
 /// and the egress rules are on, the remote must be this project's and this
 /// region's, and each of those has a harness run that expects the failure. A
@@ -101,40 +121,73 @@ fn the_module_refuses_no_external_ip_without_the_remote_and_the_egress_rules_and
 /// port, turn the deny into an allow, change the preset or the mode; each
 /// fails.
 #[test]
-fn the_egress_rules_name_three_hosts_and_the_remote_is_the_docker_hub_preset() {
+fn the_egress_rules_name_the_reviewed_set_and_the_remote_is_the_docker_hub_preset() {
     let egress = read("infrastructure/terraform/modules/build-pool/egress.tf");
-    let hosts: Vec<&str> = egress
-        .split("allowed_egress_hosts = [")
-        .nth(1)
-        .and_then(|rest| rest.split(']').next())
-        .expect("the allowed hosts list")
-        .lines()
-        .map(|line| line.trim().trim_end_matches(',').trim_matches('"'))
-        .filter(|line| !line.is_empty())
-        .collect();
     assert_eq!(
-        hosts,
+        allowed_hosts(&egress),
         [
             "index.crates.io",
             "static.crates.io",
-            "${var.region}-docker.pkg.dev"
+            "${var.region}-docker.pkg.dev",
+            "gcr.io"
         ],
-        "the allowed egress hosts are not exactly crates.io's two and the region's registry"
+        "the allowed egress hosts are not the reviewed four"
+    );
+    assert!(
+        egress.contains("google_apis_vip = \"199.36.153.4/30\"")
+            && egress.contains("metadata_server = \"169.254.169.254/32\""),
+        "the address rules are not the restricted VIP and the metadata server"
     );
     assert_eq!(
         egress.matches("ports       = [\"443\"]").count(),
+        2,
+        "tcp 443 is not named exactly twice (the hosts, the VIP)"
+    );
+    assert_eq!(
+        egress.matches("ports       = [\"80\"]").count(),
         1,
-        "the allow rule does not name 443 alone"
+        "tcp 80 is not named exactly once (the metadata server)"
     );
-    assert!(
-        egress.contains("action          = \"allow\"")
-            && egress.contains("action          = \"deny\""),
-        "the allow and deny rules are not both there"
+    assert_eq!(
+        egress.matches("action          = \"allow\"").count(),
+        3,
+        "there are not exactly three allow rules"
     );
-    assert!(
-        egress.contains("priority        = var.egress_rule_priority + 1"),
-        "the deny rule is not evaluated right after the allow"
+    assert_eq!(
+        egress.matches("action          = \"deny\"").count(),
+        1,
+        "there is not exactly one deny rule"
     );
+    assert_eq!(
+        egress
+            .matches("dest_ip_ranges = [local.google_apis_vip]")
+            .count(),
+        1,
+        "the Google APIs rule does not carry the VIP alone"
+    );
+    assert_eq!(
+        egress
+            .matches("dest_ip_ranges = [local.metadata_server]")
+            .count(),
+        1,
+        "the metadata rule does not carry the metadata server alone"
+    );
+    assert_eq!(
+        egress.matches("dest_ip_ranges = [\"0.0.0.0/0\"]").count(),
+        1,
+        "a destination of every address appears anywhere but the deny rule"
+    );
+    for step in ["", " + 1", " + 2", " + 3"] {
+        assert_eq!(
+            egress
+                .matches(&format!(
+                    "priority        = var.egress_rule_priority{step}\n"
+                ))
+                .count(),
+            1,
+            "exactly one rule must have priority base{step}: the deny is not after every allow"
+        );
+    }
     let remote = read("infrastructure/terraform/modules/build-pool/remote.tf");
     assert!(
         remote.contains("mode          = \"REMOTE_REPOSITORY\"")
@@ -494,4 +547,235 @@ fn the_registry_scan_refuses_every_form_a_wider_grant_could_take() {
         .map(|l| format!("# {l}\n"))
         .collect::<String>();
     assert_eq!(registry_findings(&commented), Vec::<String>::new());
+}
+
+/// The registry host of an image reference: its first path component when that
+/// component is a host (a `.` or `:` in it, or `localhost`), else Docker Hub's,
+/// which is what a bare reference means. A reference that begins with the
+/// `BASE_REGISTRY` argument is this region's Artifact Registry host, the one
+/// the Docker Hub remote lives on.
+fn image_host(image: &str) -> String {
+    if image.starts_with("${BASE_REGISTRY}") {
+        return "${var.region}-docker.pkg.dev".to_string();
+    }
+    match image.split_once('/') {
+        Some((first, _)) if first.contains('.') || first.contains(':') || first == "localhost" => {
+            first.to_string()
+        }
+        _ => "docker.io".to_string(),
+    }
+}
+
+/// Every host a pool build pulls an image from: each step's `name:` image in a
+/// Cloud Build recipe, and every `FROM` of a Dockerfile (flags skipped, a split
+/// line joined, an earlier stage and `scratch` not a pull).
+fn pulled_hosts(recipe: &str, dockerfiles: &[&str]) -> Vec<String> {
+    let mut hosts = Vec::new();
+    for line in recipe.lines().map(str::trim) {
+        if let Some(name) = line.strip_prefix("name:") {
+            hosts.push(image_host(name.trim().trim_matches('"')));
+        }
+    }
+    for text in dockerfiles {
+        let mut stages: Vec<String> = Vec::new();
+        let mut open = String::new();
+        let mut logical: Vec<String> = Vec::new();
+        for raw in text.lines() {
+            let line = raw.trim();
+            if line.starts_with('#') {
+                continue;
+            }
+            if let Some(head) = line.strip_suffix('\\') {
+                open.push_str(head);
+                open.push(' ');
+            } else {
+                open.push_str(line);
+                logical.push(std::mem::take(&mut open));
+            }
+        }
+        for line in logical {
+            let Some(rest) = line
+                .strip_prefix("FROM ")
+                .or_else(|| line.strip_prefix("from "))
+            else {
+                continue;
+            };
+            let mut words = rest.split_whitespace().filter(|w| !w.starts_with("--"));
+            let Some(image) = words.next() else { continue };
+            if image != "scratch" && !stages.iter().any(|s| s == image) {
+                hosts.push(image_host(image));
+            }
+            if let (Some(_as), Some(name)) = (words.next(), words.next()) {
+                stages.push(name.to_string());
+            }
+        }
+    }
+    hosts
+}
+
+/// The hosts a pool could not reach under the egress rules, one line each. A
+/// host is reached when the allow list names it, when it is a `googleapis.com`
+/// name and the reviewed address rule carries Google APIs by the restricted
+/// VIP, or, for Docker Hub, only while no caller turns the egress rules on:
+/// an implicit Hub base is the state before the Dockerfiles take their base
+/// through the remote, and it is refused the moment anything enables the rules.
+fn unreachable_hosts(
+    hosts: &[String],
+    allowed: &[String],
+    vip_rule: bool,
+    restricting: bool,
+) -> Vec<String> {
+    hosts
+        .iter()
+        .filter(|host| {
+            let named = allowed.iter().any(|a| a == *host);
+            let google_api = vip_rule && host.ends_with(".googleapis.com");
+            let open_hub = *host == "docker.io" && !restricting;
+            !(named || google_api || open_hub)
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether any caller in the tree wires the egress rules: a line outside the
+/// module that names `restrict_egress`.
+fn callers_restrict_egress() -> bool {
+    let mut files = files_with_extension("infrastructure/terraform", "tf");
+    files.retain(|p| !p.to_string_lossy().contains("modules/build-pool"));
+    files.iter().any(|path| {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .any(|l| l.starts_with("restrict_egress") && !l.ends_with("false"))
+    })
+}
+
+/// A build that pulls an image from a host the egress rules do not allow fails
+/// at its first pull, in the first build after the pool loses its public
+/// addresses (reader r115: the step image on gcr.io was never allowed). Every
+/// host the recipe's steps and the pool's Dockerfiles pull from must be named by
+/// the allow list or covered by the stated Google APIs rule.
+///
+/// Mutation: add a step image on another registry (ghcr.io); drop gcr.io from
+/// the allow list; add a Dockerfile FROM on another host; each fails naming the
+/// host.
+#[test]
+fn every_host_the_pool_pulls_an_image_from_is_allowed_or_covered_by_the_google_apis_rule() {
+    let egress = read("infrastructure/terraform/modules/build-pool/egress.tf");
+    let recipe = read("infrastructure/cloudbuild/build-image.yaml");
+    let dockerfiles = [
+        read("infrastructure/docker/Dockerfile"),
+        read("infrastructure/docker/portal.Dockerfile"),
+        read("infrastructure/docker/landing.Dockerfile"),
+    ];
+    let texts: Vec<&str> = dockerfiles.iter().map(String::as_str).collect();
+    let hosts = pulled_hosts(&recipe, &texts);
+    assert!(
+        hosts.iter().any(|h| h == "gcr.io"),
+        "premise: the recipe's step image host was read: {hosts:?}"
+    );
+    assert!(
+        hosts.len() >= 4,
+        "premise: the step and the Dockerfiles' bases were read: {hosts:?}"
+    );
+    let network = read("infrastructure/terraform/modules/network/main.tf");
+    let vip_rule = egress.contains("google_apis_vip = \"199.36.153.4/30\"")
+        && network.contains("dns_name    = \"googleapis.com.\"")
+        && network.contains("rrdatas      = [\"restricted.googleapis.com.\"]");
+    assert!(
+        vip_rule,
+        "the Google APIs rule or the zone behind it is missing"
+    );
+    let missing = unreachable_hosts(
+        &hosts,
+        &allowed_hosts(&egress),
+        vip_rule,
+        callers_restrict_egress(),
+    );
+    assert_eq!(
+        missing,
+        Vec::<String>::new(),
+        "the pool pulls an image from a host its egress rules do not allow"
+    );
+}
+
+/// The scan itself, against the references that would get past a careless one:
+/// another registry's step image, a Dockerfile FROM split over lines with a
+/// flag, a regional Artifact Registry host of another region, an implicit Hub
+/// base once the egress rules are on, a Google API name, and the prefixed
+/// bases; and it must admit the real set.
+///
+/// Mutation: make `image_host` return the whole reference, ignore flags, or
+/// ignore the `restricting` switch; each fails a case here.
+#[test]
+fn the_pulled_host_scan_refuses_every_registry_the_egress_rules_do_not_name() {
+    let allowed: Vec<String> = [
+        "index.crates.io",
+        "static.crates.io",
+        "${var.region}-docker.pkg.dev",
+        "gcr.io",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+    let recipe = |image: &str| format!("steps:\n  - id: x\n    name: {image}\n");
+    let refused = |hosts: Vec<String>, restricting: bool| {
+        unreachable_hosts(&hosts, &allowed, true, restricting)
+    };
+    // Admitted.
+    let good = pulled_hosts(
+        &recipe("gcr.io/cloud-builders/docker@sha256:aa"),
+        &[
+            "ARG BASE_REGISTRY=\nFROM ${BASE_REGISTRY}node:22 AS build\nFROM ${BASE_REGISTRY}node:22\nFROM build\n",
+        ],
+    );
+    assert_eq!(
+        good,
+        [
+            "gcr.io",
+            "${var.region}-docker.pkg.dev",
+            "${var.region}-docker.pkg.dev"
+        ],
+        "premise"
+    );
+    assert!(refused(good, true).is_empty());
+    assert!(refused(vec!["storage.googleapis.com".to_string()], true).is_empty());
+    // Refused.
+    for (name, hosts) in [
+        (
+            "a ghcr.io step image",
+            pulled_hosts(&recipe("ghcr.io/org/tool@sha256:aa"), &[]),
+        ),
+        (
+            "another region's registry",
+            pulled_hosts(&recipe("europe-west2-docker.pkg.dev/p/r/i@sha256:aa"), &[]),
+        ),
+        (
+            "a bare Docker Hub step image",
+            pulled_hosts(&recipe("docker@sha256:aa"), &[]),
+        ),
+        (
+            "a split FROM on another host",
+            pulled_hosts(
+                "",
+                &["FROM --platform=linux/amd64 \\\n  quay.io/org/img:1\n"],
+            ),
+        ),
+        (
+            "a non-API name that merely ends like one",
+            vec!["googleapis.com.evil.example".to_string()],
+        ),
+    ] {
+        assert!(
+            !refused(hosts.clone(), true).is_empty(),
+            "the scan admitted {name}: {hosts:?}"
+        );
+    }
+    // An implicit Hub base is the state before the Dockerfiles use the remote:
+    // allowed while nothing enables the egress rules, refused the moment it does.
+    let hub = pulled_hosts("", &["FROM node:22-alpine@sha256:aa\n"]);
+    assert_eq!(hub, ["docker.io"]);
+    assert!(refused(hub.clone(), false).is_empty());
+    assert!(!refused(hub, true).is_empty());
 }
