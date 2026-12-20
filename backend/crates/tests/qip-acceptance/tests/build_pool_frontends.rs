@@ -6,16 +6,16 @@
 //! `frontend/landing/lib/font.js` uses `next/font/google`, which downloads its
 //! fonts while Next builds, so the landing must not be built in the pool until
 //! that is resolved; it is not today (`scripts/deploy-frontends.sh` submits it
-//! without a worker pool, and `deploy.yml` pools only the portal). The portal's
-//! one remote font is an `@import url(https://fonts.googleapis.com/...)` in a
-//! stylesheet; a real `next build` of the portal (2026-12-20, Next 16.4.1) shows
-//! no build-time fetch for it, and shows more: the optimizer warns the import is
-//! not first in its rule list and DROPS it, so the compiled CSS holds no font URL
-//! at all. That is outside this suite's question (the pool never needs a font
-//! host for it) and is recorded in the lane JSON as a separate defect. This suite
-//! holds two halves: the landing stays out of the pool while it fetches fonts at
-//! build, and no front end the pool builds imports a font from Google at build
-//! time.
+//! without a worker pool, and `deploy.yml` pools only the portal). The portal had
+//! one remote font, an `@import url(https://fonts.googleapis.com/...)` in a
+//! stylesheet; a real `next build` of the portal (2026-12-20, Next 16.4.1) made
+//! no fetch for it and its optimizer dropped it from the output, so the portal
+//! rendered without those fonts. Decision 33.525 removed the dead line and kept
+//! the family names with system fallbacks. This suite holds three things: the
+//! landing stays out of the pool while it fetches fonts at build; no front end
+//! the pool builds imports a font from Google at build time; and no stylesheet
+//! of a pooled front end imports a remote URL, which a build step or a browser
+//! would have to fetch and a pool worker could not.
 
 use qip_acceptance::{files_with_extension, read, repository_root};
 
@@ -36,6 +36,44 @@ fn imports_a_google_font(source: &str) -> bool {
         .lines()
         .map(|l| l.split("//").next().unwrap_or_default())
         .any(|l| !l.trim_start().starts_with('*') && l.contains("font/google"))
+}
+
+/// Every remote `@import` in a stylesheet, comments dropped: the statement runs
+/// to its `;`, and it is remote when it names an `http://` or `https://` URL or
+/// a protocol-relative `//host` one, in `url(...)` or a quoted string, with or
+/// without a `layer()` or media suffix. A relative path is local and is not a
+/// finding.
+fn remote_css_imports(css: &str) -> Vec<String> {
+    let mut code = String::new();
+    let mut rest = css;
+    while let Some(at) = rest.find("/*") {
+        code.push_str(&rest[..at]);
+        match rest[at + 2..].find("*/") {
+            Some(end) => rest = &rest[at + 2 + end + 2..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    code.push_str(rest);
+    let mut found = Vec::new();
+    let mut scan = code.as_str();
+    while let Some(at) = scan.find("@import") {
+        scan = &scan[at + "@import".len()..];
+        let statement = scan.split(';').next().unwrap_or_default().trim();
+        let target = statement
+            .trim_start_matches(|c: char| c == '(' || c.is_whitespace())
+            .trim_start_matches("url")
+            .trim_start_matches(|c: char| c == '(' || c == '"' || c == '\'' || c.is_whitespace());
+        if target.starts_with("http://")
+            || target.starts_with("https://")
+            || target.starts_with("//")
+        {
+            found.push(statement.to_string());
+        }
+    }
+    found
 }
 
 /// Source text of a front end the pool builds, its own tree and the workspace
@@ -168,12 +206,32 @@ fn no_front_end_the_pool_builds_imports_a_google_font_at_build_time() {
         scanned > 50,
         "premise: the portal's and the packages' sources were read, scanned {scanned}"
     );
-    // The remote font is a stylesheet @import of a URL, not a module Next
-    // resolves, so the module scan above cannot see it and need not.
-    let css = read("frontend/portal/src/app/signalaix.css");
+    // No stylesheet of a pooled front end imports a remote URL (decision
+    // 33.525 removed the portal's: a pool worker could not fetch it, and a
+    // browser was never given it).
+    let mut sheets = 0;
+    for (name, directories) in pooled_front_ends(&deploy) {
+        for directory in directories {
+            for path in files_with_extension(directory, "css") {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                if path.to_string_lossy().contains("node_modules")
+                    || path.to_string_lossy().contains("/.next/")
+                {
+                    continue;
+                }
+                sheets += 1;
+                assert_eq!(
+                    remote_css_imports(&text),
+                    Vec::<String>::new(),
+                    "{name}: {} imports a remote stylesheet",
+                    path.display()
+                );
+            }
+        }
+    }
     assert!(
-        css.contains("@import url(\"https://fonts.googleapis.com/"),
-        "premise: the portal's remote font is a stylesheet import"
+        sheets >= 2,
+        "premise: the portal's stylesheets were read, read {sheets}"
     );
     assert!(repository_root().join("frontend/portal").exists());
 }
@@ -244,4 +302,114 @@ fn the_google_font_scan_refuses_every_import_form_and_admits_the_local_one() {
             "the scan refused {name}: {source}"
         );
     }
+}
+
+/// The remote-import scan, against the forms a careless one would pass: a quoted
+/// and a `url()` import, a protocol-relative one, `http://`, a `layer()` suffix,
+/// one after other rules, and several in a row; and it must admit a relative
+/// import, a data URL, and an import inside a comment.
+///
+/// Mutation: make the scan read only `https://`, only `url(` forms, or keep
+/// comments; each fails a case here.
+#[test]
+fn the_remote_css_import_scan_refuses_every_remote_form_and_admits_the_local_ones() {
+    for (name, css) in [
+        (
+            "a url() import",
+            "@import url(\"https://fonts.googleapis.com/css2?family=Inter\");\n",
+        ),
+        (
+            "an unquoted url()",
+            "@import url(https://fonts.googleapis.com/css2);\n",
+        ),
+        (
+            "a quoted string",
+            "@import \"https://example.org/a.css\";\n",
+        ),
+        (
+            "a single-quoted string",
+            "@import 'https://example.org/a.css';\n",
+        ),
+        (
+            "a protocol-relative url",
+            "@import url(//fonts.googleapis.com/css2);\n",
+        ),
+        ("plain http", "@import url('http://example.org/a.css');\n"),
+        (
+            "a layer suffix",
+            "@import url(\"https://example.org/a.css\") layer(base);\n",
+        ),
+        (
+            "one after other rules",
+            "a { color: red; }\n@import url(\"https://example.org/a.css\");\n",
+        ),
+        (
+            "a second one after a local one",
+            "@import \"./a.css\";\n@import url(\"https://example.org/b.css\");\n",
+        ),
+    ] {
+        assert!(
+            !remote_css_imports(css).is_empty(),
+            "the scan admitted {name}: {css}"
+        );
+    }
+    for (name, css) in [
+        ("a relative import", "@import \"./local.css\";\n"),
+        ("a relative url()", "@import url(\"../local.css\");\n"),
+        (
+            "a commented-out import",
+            "/* @import url(\"https://example.org/a.css\"); */\na { color: red; }\n",
+        ),
+        (
+            "a font-family that names a family",
+            "a { font-family: \"Inter\", system-ui, sans-serif; }\n",
+        ),
+    ] {
+        assert_eq!(
+            remote_css_imports(css),
+            Vec::<String>::new(),
+            "the scan refused {name}: {css}"
+        );
+    }
+}
+
+/// The portal keeps the family names `Rajdhani` and `Inter` and each is followed
+/// by an explicit system stack ending in a generic family, so the rendering is
+/// what users see without the fonts (decision 33.525) and nothing depends on a
+/// font the page no longer fetches. A `font-family` that names either and stops
+/// at `sans-serif` alone is the form that was removed.
+///
+/// Mutation: restore `font-family: "Inter", sans-serif;`; fails.
+#[test]
+fn the_portals_named_font_families_keep_an_explicit_system_stack() {
+    let css = read("frontend/portal/src/app/signalaix.css");
+    let mut named = 0;
+    for line in css
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("font-family:"))
+    {
+        if line.contains("\"Rajdhani\"") || line.contains("\"Inter\"") {
+            named += 1;
+            assert!(
+                line.contains("system-ui")
+                    && line.contains("sans-serif")
+                    && line.matches(',').count() >= 3,
+                "{line} names a font the page no longer fetches without a system stack"
+            );
+        }
+    }
+    assert_eq!(
+        named, 2,
+        "premise: the two named families are still declared"
+    );
+    assert_eq!(
+        remote_css_imports(&css),
+        Vec::<String>::new(),
+        "the dead remote @import is back in signalaix.css"
+    );
+    assert!(
+        !css.lines().map(str::trim).any(|l| l.starts_with("@import")),
+        "an @import statement is back in signalaix.css"
+    );
 }

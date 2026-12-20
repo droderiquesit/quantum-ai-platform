@@ -5,11 +5,17 @@
  * packages/design-tokens instead — ADR 0015). Edit the template source and
  * re-extract rather than editing here, or the two drift.
  *
- * One adaptation only: the template keys dark mode off a `.dark` class; this
- * app keys it off `data-theme` on <html>, so those selectors are rewritten at
- * extraction. Everything else is the template's, byte for byte.
+ * Two adaptations. The template keys dark mode off a `.dark` class; this app
+ * keys it off `data-theme` on <html>, so those selectors are rewritten at
+ * extraction. And the template's first line, an `@import` of Rajdhani and Inter
+ * from fonts.googleapis.com, is removed (decision 33.525): it sat after other
+ * rules once this file was concatenated, so Next's optimizer dropped it (a build
+ * on 2026-12-20, Next 16.4.1, warned and emitted no font URL) and the portal
+ * rendered without those two fonts. The
+ * family names stay, each followed by a system stack, so the rendering is what
+ * users already see and no browser request goes to Google. Everything else is the
+ * template's, byte for byte.
  */
-@import url("https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap");
 
 /* loader.css inlined below (same package) */
 /* -------------------------------------------------------------------------- */
@@ -62,7 +68,7 @@
 }
 
 .loader-text {
-  font-family: "Rajdhani", sans-serif;
+  font-family: "Rajdhani", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-weight: 700;
   font-size: 20px;
   letter-spacing: 3px;
@@ -97,7 +103,7 @@
 /* 02. Global Styles & Scrollbar */
 /* -------------------------------------------------------------------------- */
 body {
-  font-family: "Inter", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: var(--color-bg);
