@@ -3876,10 +3876,35 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
                 .contains("rrdatas      = [for address in keys(local.fabric_reflex_addresses)"),
         "the node's own zone, answering with Reflex addresses, is missing"
     );
+    // Scratch-applied and read from the applied file, with `#[test]` on the line
+    // directly above the fn: a name that appears in a comment, or on a fn that is
+    // not a test, would satisfy a substring check on the patch and run nothing.
+    let discovery = release.read("backend/crates/apps/qip-edge-node/tests/fabric_discovery.rs");
     assert!(
-        qip_acceptance::read(patch)
-            .contains("the_values_the_startup_template_writes_are_the_ones_the_node_accepts"),
-        "the patch does not carry the test that feeds the template's values to the node's parser"
+        discovery.contains(
+            "#[test]\nfn the_values_the_startup_template_writes_are_the_ones_the_node_accepts()"
+        ),
+        "the apps test that feeds the template's values to the node's parser is not a #[test] fn"
+    );
+    // The records the node resolves are asserted by owner name and target, and
+    // the node's zone input is read back from the module, not from the root.
+    let root_test = release.read("infrastructure/terraform/tests/fabric.tftest.hcl");
+    for needle in [
+        "google_dns_record_set.fabric_reflex_srv[0].type == \"SRV\"",
+        "\"_qip-event-fabric._tcp.${local.fabric_srv_zone}.\"",
+        "module.execution_node[\"newyork-1\"].fabric_srv_zone == var.event_fabric_broker.dns_domain",
+    ] {
+        assert!(
+            root_test.contains(needle),
+            "the root plan test does not assert {needle}"
+        );
+    }
+    let module_test = release
+        .read("infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl");
+    assert!(
+        module_test.contains("google_compute_instance_template.standby[0].metadata")
+            && module_test.contains("QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53"),
+        "the module test does not cover the standby template, or lost the resolver's port"
     );
     let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
     assert!(

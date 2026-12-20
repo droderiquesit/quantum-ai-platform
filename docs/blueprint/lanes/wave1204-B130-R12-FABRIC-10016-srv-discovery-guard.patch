@@ -131,7 +131,7 @@ index 5510bcb69..94b6767ef 100644
  - **Extends**: ADR 0135 (the SRV query, parser and fallback ladder in
    `qip_transport::dns`).
 diff --git a/docs/adr/README.md b/docs/adr/README.md
-index 7f8906783..4d482675c 100644
+index 33f0d7d0b..c66e0c6c1 100644
 --- a/docs/adr/README.md
 +++ b/docs/adr/README.md
 @@ -328,7 +328,7 @@ both did it.
@@ -144,13 +144,20 @@ index 7f8906783..4d482675c 100644
  | [0622](0622-an-observed-world-record-carries-the-fabrics-belief-weight-and-is-never-held-for-a-second-origin.md) | *Proposed 2026-11-15, lane 11 of wave b52* — An observed world record carries the fabric's belief weight into the detectors, and the release gate does not wait for a second origin |
  | [0626](0626-a-scout-pass-journals-every-candidates-access-verdict-and-novelty-on-its-own-topic.md) | *Accepted, 2026-11-15 (wave b52, lane 13)* — A scout pass journals every candidate's access verdict and novelty on its own topic |
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
-index fd9c874c7..acdd3c7e1 100644
+index 98f10182c..c2ff9d6c5 100644
 --- a/infrastructure/terraform/fabric.tf
 +++ b/infrastructure/terraform/fabric.tf
-@@ -152,6 +152,56 @@ resource "google_dns_managed_zone" "fabric" {
+@@ -152,6 +152,63 @@ resource "google_dns_managed_zone" "fabric" {
    depends_on = [module.services]
  }
  
++locals {
++  # The one zone name the node is told to resolve (`QIP_FABRIC_SRV_ZONE`), the
++  # zones are created under, and the SRV owner and its target are built from.
++  # Written once so the four cannot name different names (R12-FABRIC-10016).
++  fabric_srv_zone = var.event_fabric_broker == null ? "" : var.event_fabric_broker.dns_domain
++}
++
 +# The node's own view of the same names (decision 33.125, ADR 0613). The node
 +# is on the Reflex network and cannot route to the broker's Fabric address, so
 +# the Fabric zone, visible there, would answer with an address nothing can
@@ -205,17 +212,17 @@ index fd9c874c7..acdd3c7e1 100644
    source = "./modules/event-fabric-broker"
    count  = var.event_fabric_broker == null ? 0 : 1
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
-index aa42443aa..60658de85 100644
+index e40763f1c..8078563ae 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -879,7 +879,10 @@ module "execution_node" {
+@@ -882,7 +882,10 @@ module "execution_node" {
    region  = each.value.region
  
    # The broker this node produces to, when one is declared (decision 33.331).
 -  fabric = local.fabric_url == null ? null : { url = local.fabric_url }
 +  fabric = local.fabric_url == null ? null : {
 +    url      = local.fabric_url
-+    srv_zone = var.event_fabric_broker.dns_domain
++    srv_zone = local.fabric_srv_zone
 +  }
    fabric_token_secret_id = (
      contains(keys(local.fabric_token_secret_names), each.key)
@@ -240,6 +247,19 @@ index e0846e0b7..2b3013336 100644
        fabric_partition           = try(var.fabric.partition, 0)
        fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
        project_id                 = var.project_id
+diff --git a/infrastructure/terraform/modules/execution-node/outputs.tf b/infrastructure/terraform/modules/execution-node/outputs.tf
+index 569e849bd..0c33c51f6 100644
+--- a/infrastructure/terraform/modules/execution-node/outputs.tf
++++ b/infrastructure/terraform/modules/execution-node/outputs.tf
+@@ -102,3 +102,8 @@ output "peer_mesh_front_address" {
+   description = "The reserved internal address this node holds on nic0 for its peers, or null."
+   value       = length(google_compute_address.peer_mesh_front) == 0 ? null : google_compute_address.peer_mesh_front[0].address
+ }
++
++output "fabric_srv_zone" {
++  description = "The zone the node is told to resolve the broker's SRV record in (QIP_FABRIC_SRV_ZONE), or empty for none. Exposed so the root's plan test reads the input as the module received it and not as the root meant to pass it (R12-FABRIC-10016)."
++  value       = try(var.fabric.srv_zone, null) == null ? "" : var.fabric.srv_zone
++}
 diff --git a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
 index 27dda37d9..2255d81b8 100644
 --- a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
@@ -263,6 +283,113 @@ index 27dda37d9..2255d81b8 100644
  %{ endif ~}
  QIP_HALT_FLAG_PATH=$HALT_DIR/engaged
  # REFLEX-8071: the sequence to roll the cell's policy away from, read on its
+diff --git a/infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl
+new file mode 100644
+index 000000000..6e4f9af0a
+--- /dev/null
++++ b/infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl
+@@ -0,0 +1,101 @@
++# R12-FABRIC-10016, decision 33.125, ADR 0613: the four QIP_FABRIC_SRV_*
++# settings are written together or not at all, and only for a node that has a
++# broker to find. All four or none, because a resolver named without the rest
++# stops the node's process. Planned rather than read.
++
++mock_provider "google" {}
++
++variables {
++  project_id            = "deployment-plan-harness"
++  environment           = "stage"
++  node_id               = "harness"
++  region                = "us-east4"
++  zone                  = "us-east4-a"
++  network_id            = "projects/deployment-plan-harness/global/networks/harness"
++  subnet_cidr           = "10.0.48.0/24"
++  boot_image            = "projects/deployment-plan-harness/global/images/qip-node-harness"
++  venues                = { "sim" = { cidr = "192.0.2.0/24", port = 443 } }
++  egress_endpoints      = { "gcp" = "http://127.0.0.1:9105" }
++  trust_bundle_path     = "/etc/qip/trust/harness.json"
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++  workload_certificates = {
++    ca_pool              = "projects/harness-project/locations/us-east4/caPools/qip-harness-internal"
++    certificate_template = "projects/harness-project/locations/us-east4/certificateTemplates/qip-harness-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++  region_allocation = "0.25"
++  egress_bootstrap  = "static_resources:\n${join("\n", [for i in range(60) : "  # bootstrap line ${i} keeps this fixture past the one-kilobyte floor the module refuses below"])}\n"
++  machine_type      = "c4-highcpu-8"
++}
++
++run "a_node_with_a_fabric_zone_is_written_all_four_discovery_settings" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200", srv_zone = "fabric.qip.internal" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nQIP_FABRIC_SRV_RESOLVER=169.254.169.254:53\n",
++        "\nQIP_FABRIC_SRV_ZONE=fabric.qip.internal\n",
++        "\nQIP_FABRIC_SRV_TIMEOUT_MS=1000\n",
++        "\nQIP_FABRIC_SRV_ATTEMPTS=3\n",
++      ] : strcontains(google_compute_instance_template.node.metadata["startup-script"], line)
++    ])
++    error_message = "node.env does not carry all four discovery settings with the decided figures"
++  }
++}
++
++run "a_node_with_a_fabric_and_no_zone_is_written_none_of_them" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_FABRIC_URL=https://10.0.36.10:9200\n") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_FABRIC_SRV_")
++    error_message = "a node with no zone still has discovery configured, or lost its configured address"
++  }
++}
++
++run "a_standby_is_written_the_same_discovery_settings" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200", srv_zone = "fabric.qip.internal" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++    standby_enabled        = true
++    standby_zone           = "us-east4-c"
++    standby_subnet_cidr    = "10.0.49.0/24"
++    fencing_lease_path     = "/var/lib/qip/fencing/lease.json"
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nQIP_FABRIC_SRV_RESOLVER=169.254.169.254:53\n",
++        "\nQIP_FABRIC_SRV_ZONE=fabric.qip.internal\n",
++        "\nQIP_FABRIC_SRV_TIMEOUT_MS=1000\n",
++        "\nQIP_FABRIC_SRV_ATTEMPTS=3\n",
++      ] : strcontains(google_compute_instance_template.standby[0].metadata["startup-script"], line)
++    ])
++    error_message = "the standby does not carry all four discovery settings its primary does"
++  }
++}
++
++run "a_zone_that_could_write_a_second_line_is_refused" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200", srv_zone = "fabric.qip.internal\nQIP_X=1" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++  }
++
++  expect_failures = [var.fabric]
++}
 diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
 index a36c0d032..3e1b7497f 100644
 --- a/infrastructure/terraform/modules/execution-node/variables.tf
@@ -291,10 +418,10 @@ index a36c0d032..3e1b7497f 100644
    # address is held to the private network here, as a peer's is: a public
    # one would be a route out of the machine that holds the hot path.
 diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
-index 6d52de86a..956a0c2d9 100644
+index 6d52de86a..dc9efdb67 100644
 --- a/infrastructure/terraform/tests/fabric.tftest.hcl
 +++ b/infrastructure/terraform/tests/fabric.tftest.hcl
-@@ -673,3 +673,102 @@ run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exi
+@@ -673,3 +673,131 @@ run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exi
      error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
    }
  }
@@ -359,6 +486,35 @@ index 6d52de86a..956a0c2d9 100644
 +      && local.fabric_url == "https://10.67.16.10:${local.fabric_broker_port}"
 +    )
 +    error_message = "the node's zone does not answer with the broker's Reflex address, the one local.fabric_url names"
++  }
++
++  # The records the node resolves, by name: the SRV owner is the name the node's
++  # resolver builds from the zone it is told (`_qip-event-fabric._tcp.<zone>`,
++  # qip_transport::dns::fabric_srv_owner), its one target is the A record's own
++  # name, and the zone the node is told is the zone the records live in.
++  assert {
++    condition = (
++      google_dns_record_set.fabric_reflex_srv[0].type == "SRV"
++      && google_dns_record_set.fabric_reflex_srv[0].name == "_qip-event-fabric._tcp.${local.fabric_srv_zone}."
++      && google_dns_record_set.fabric_reflex_broker[0].type == "A"
++      && google_dns_record_set.fabric_reflex_broker[0].name == "qip-event-fabric-broker.${local.fabric_srv_zone}."
++    )
++    error_message = "the node's SRV or A record is not the type and owner name the node's resolver asks for"
++  }
++
++  assert {
++    condition     = one(google_dns_record_set.fabric_reflex_srv[0].rrdatas) == "0 10 ${local.fabric_broker_port} ${google_dns_record_set.fabric_reflex_broker[0].name}"
++    error_message = "the SRV record's target is not the A record's own name, so the node would resolve a name nothing answers"
++  }
++
++  assert {
++    condition = (
++      local.fabric_srv_zone == var.event_fabric_broker.dns_domain
++      && google_dns_managed_zone.fabric_reflex[0].dns_name == "${local.fabric_srv_zone}."
++      && google_dns_managed_zone.fabric[0].dns_name == "${local.fabric_srv_zone}."
++      && module.execution_node["newyork-1"].fabric_srv_zone == var.event_fabric_broker.dns_domain
++    )
++    error_message = "the zone the node is told to resolve is not the zone both private zones are created under"
 +  }
 +
 +  assert {
