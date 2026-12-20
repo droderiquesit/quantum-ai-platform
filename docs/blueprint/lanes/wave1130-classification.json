@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 603,
-  "DEPLOY-READY": 59,
+  "BUILD": 601,
+  "DEPLOY-READY": 61,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "build lane (the reader_2026_12_20_r115 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1216,6 +1216,20 @@
      "modules/build-pool/tests/pool.tftest.hcl: update the exact-host-list run and the 'a fourth host' mutation, so the allow list is asserted to equal the reviewed set including these hosts.",
      "build_pool_guard.rs or a new build_pool_egress_hosts test: parse every step `name:` image host in infrastructure/cloudbuild/build-image.yaml and every FROM host, and fail unless each host is in the module's allowed_egress_hosts or covered by a stated Google-API rule. Mutation: add a new gcr.io or ghcr.io step image and confirm the test fails.",
      "Update wave1204-B131-adr-private-build-pool.md 'What would make it wrong' to name the step-image and Google-API hosts, then regenerate the private-egress-switch patch and re-run `git apply --check` in sequence."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r117": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "c82cf9a9f",
+    "build_work": [
+     "Decide the npm path for pool builds: either add `registry.npmjs.org` to local.allowed_egress_hosts in infrastructure/terraform/modules/build-pool/egress.tf with a reason comment, or add an Artifact Registry npm remote and point `npm ci` at it. Cite the docs for the choice.",
+     "Update modules/build-pool/tests/pool.tftest.hcl exact-set run and its 'a fourth host' mutation to the new reviewed set.",
+     "Extend build_pool_guard (or add build_pool_egress_hosts) to parse every `npm ci`/`npm install`/`cargo` fetch in the pool Dockerfiles and the lockfile `resolved` hosts in frontend/package-lock.json and fail unless each host is allowed or covered by a stated rule. Mutation: add a dependency resolved from another host (e.g. github.com tarball) and a second Dockerfile RUN npm install; both must fail.",
+     "Extend scripts/post-deploy/pool-crates-fetch.sh (or add pool-npm-fetch.sh with a stub-gcloud case in post_deploy_scripts) so REQUIRE=1 also fails unless the portal build log shows npm packages fetched.",
+     "Update ADR draft 'What would make it wrong' to name npm, then regenerate wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch and re-run apply --check in the full chain order; update wave1210-release-step.md step 8.2 host list.",
+     "Mutate adjacent behaviour too: drop the deny rule, and change the port on the host rule to 80; each must fail a test."
     ],
     "release_step_acts": []
    }
@@ -5805,13 +5819,13 @@
   },
   {
    "id": "R12-GCP-8056",
-   "class": "BUILD",
-   "reason": "Decision 33 (33.174), 2026-12-10: Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch.",
-   "waits_on": "build lane (the reader_2026_12_20_r114 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B131b's rounds 184 and 185, callers and tests lenses both upheld). callers and tests",
+   "waits_on": "deployment: Apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch first; Number and accept the second-region ADR draft wave1204-B85-adr-second-execution-node.md (33.287); Apply wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch (supersedes l6-ncc-hubs-parked.patch); Apply wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch; infra.yml up for dev with plan shown, applied by owner; PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1 scripts/post-deploy/ncc-hubs.sh",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
-   "work": "Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch.",
+   "work": "Apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch first; Number and accept the second-region ADR draft wave1204-B85-adr-second-execution-node.md (33.287); Apply wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch (supersedes l6-ncc-hubs-parked.patch); Apply wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch; infra.yml up for dev with plan shown, applied by owner; PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1 scripts/post-deploy/ncc-hubs.sh",
    "reader_2026_12_19_r104": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5860,6 +5874,12 @@
      "Keep ADR 0711 consistent: the draft must say it supersedes decisions 1 to 3 of 0711 for the star, per 0711 'What would make this wrong'."
     ],
     "release_step_acts": []
+   },
+   "reclassified": "2026-12-20, reader pass on lane B131b's rounds 184 and 185 (callers and tests lenses upheld)",
+   "reader_2026_12_20_r117": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "c82cf9a9f"
    }
   },
   {
@@ -10364,7 +10384,7 @@
    "reason": "round 5: not advanced",
    "work": "sweep",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)",
    "reader_2026_12_19_r105": {
     "callers": "UPHELD",
@@ -10409,6 +10429,18 @@
     "release_step_acts": [
      "After the build work: apply the B25 api chain patches 1-10 in order (patch 8 kernel call site, 9 qip-api fixture, 10 composition-root refusal)."
     ]
+   },
+   "reader_2026_12_20_r117": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "c82cf9a9f",
+    "build_work": [
+     "Add test in backend/crates/runtime/qip-kernel/tests/paper_borrow.rs: a_committed_catalogue_lends_to_every_listed_name_with_volume_and_to_none_without (include_str!(data/datasets/universe.json), parse via the same loader catalogue_hedge_candidates.rs uses, assert lendable(&record.liquidity) is Some for each record with nonzero average_daily_volume and None for the zero-volume ones, and assert at least one is Some as premise).",
+     "Add test in same file: a_declared_platform_counts_a_zero_volume_name_as_not_lent_and_refuses_its_short (universe with one 0-volume instrument; refreshes()[0].instruments_not_lent==1 and short refused with 'no borrow availability').",
+     "Add unit test in src/paper_borrow.rs: lendable_refuses_a_participation_rate_of_zero_negative_or_above_one_and_admits_exactly_one (rate 0.0, -0.1, 1.0000001 -> None; 1.0 -> Some); mutate `<= 1.0` to `< 1.0` and the 1.0 case must fail.",
+     "Add test in tests/paper_borrow.rs: declaring twice keeps the latest record's source_id in the journal (or refuses), so a second declaration cannot silently swap provenance; then mutation-verify and record it in docs/blueprint/lanes/wave1204-B135.json."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10561,7 +10593,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B25 (4b32cbb)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
@@ -10638,6 +10670,20 @@
      "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
      "decision 33.288 operator key enrolment"
     ]
+   },
+   "reader_2026_12_20_r117": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "c82cf9a9f",
+    "build_work": [
+     "price_inputs.rs functions_of and shipped_function_after_a_test_item: recognise `fn` declarations at any indent (and column 0) and track brace depth to end each body, instead of the exact four-space test.",
+     "grant_distribution_posture.rs: add a self-test planting (a) a column-0 `fn seed(p: &mut Platform) { p.price_history.insert(..) }` and (b) an 8-space fn in `mod seed { impl Platform {..} }` right after a reviewed writer's closing brace; assert price_history_writers finds the new name. Mutation: restore the four-space rule and confirm it fails.",
+     "price_inputs.rs calls_matching: also flag a bare path reference to any watched name (`Platform::observe_fresh` not followed by `(`, `.map(Platform::observe)`, `let f = Platform::observe`). Add planted cases to terraform_contract.rs the_observation_scan_sees_every_way_a_platform_is_fed_and_no_way_it_is_not; mutation-verify each."
+    ],
+    "release_step_acts": [
+     "Apply B25 patches 1-3 (funding route, spent-nonce journal, presence wiring protected) in order, then 4-7",
+     "33.288 operator key enrolment, rp_id/origin tfvars, challenge-key seeding, operator_presence_enabled=true"
+    ]
    }
   },
   {
@@ -10658,7 +10704,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10761,6 +10807,19 @@
      "Also scan non-platform.rs files under qip-kernel/src that are submodules of platform for price_history writes, or assert none exists"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r117": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "c82cf9a9f",
+    "build_work": [
+     "Same three items as R12-RISK-4112: indent-independent function scan in price_inputs.rs functions_of and shipped_function_after_a_test_item, with a planted column-0 and nested-mod writer self-test in grant_distribution_posture.rs.",
+     "calls_matching: flag path references to observe*/feed names without '(' and add planted cases; mutation-verify each."
+    ],
+    "release_step_acts": [
+     "Apply B25 patches 1-3 then 4-7 in order (grant arm presence wiring)",
+     "33.288 operator key enrolment"
+    ]
    }
   },
   {
@@ -10786,12 +10845,12 @@
   },
   {
    "id": "R12-RISK-4116",
-   "class": "BUILD",
-   "reason": "At 839ae8e26, stress.rs a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world shows the applied platform's hedge survey reads synthetic-joint and the default does not. Mutation (joint world routed to advisory_worlds) fails it.",
-   "work": "Decision 33.505: the synthetic-world test measures a short book (with a declared borrow) and a hedged book, not only the two long books.",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B135's round 186, callers and tests lenses both upheld). callers and tests",
+   "work": "Apply wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch beside B25 roots patch (4) and api_boundary reviews patch (7); Owner accepts and orchestrator numbers revised ADR 0685 in shared index (33.287)",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r114 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
+   "waits_on": "deployment: Apply wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch beside B25 roots patch (4) and api_boundary reviews patch (7); Owner accepts and orchestrator numbers revised ADR 0685 in shared index (33.287)",
+   "reclassified": "2026-12-20, reader pass on lane B135's round 186 (callers and tests lenses upheld)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10874,6 +10933,11 @@
      "apply patch 7 (wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch)",
      "number and accept ADR 0685 once the draft is revised (decision 33.287)"
     ]
+   },
+   "reader_2026_12_20_r117": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "c82cf9a9f"
    }
   },
   {
@@ -11313,7 +11377,7 @@
    "id": "R12-SEC-8100",
    "class": "BUILD",
    "reason": "Peer table parsed in tree, rendered by the broker module and root, carried to qip-fabricd by an apps patch (B135 baae5a15e). Orchestrator ran the module suites the lane could not: event-fabric-broker 79 passed 0 failed, execution-node 87 passed 0 failed.",
-   "waits_on": "build lane (the reader_2026_12_20_r114 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "A qip-fabricd test that an unreadable peer table stops the start (lane names it not done); then readers.",
    "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
@@ -11328,6 +11392,20 @@
      "Add a terraform root test (infrastructure/terraform/tests, command = plan) asserting local.fabric_peer_accounts holds ledgerd to ledger, each desk shipper to its desk_ship_identity, and edge-node-* to reflex:cell-local with distinct identities, and that the table is non-empty on the dev deployed configuration."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r117": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "c82cf9a9f",
+    "build_work": [
+     "Add a run to infrastructure/terraform/tests/fabric-peer-accounts.tftest.hcl (or a new tftest) with execution_nodes declared and enabled (as in execution-node-enable.tftest.hcl) asserting local.fabric_peer_accounts has an edge-node SAN key whose identity == \"reflex:cell-local\" and that no two entries share an identity; fix the header comment that wrongly cites execution-node-enable.tftest.hcl as covering it",
+     "Record mutations in that header and run them: drop the edge-node-* for-expression in fabric.tf:337-342; change its identity to \"ledger\"; each must fail the new run",
+     "If the harness cannot declare nodes without the node-enable protected patch, state that in the release-step register and assert the branch after that patch applies (chain test in release_step_patches.rs)"
+    ],
+    "release_step_acts": [
+     "git apply wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch (after B133 mirror-objectives/cicd patches, before B130 fabricd service-listener patch)",
+     "apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch, build/sign image, terraform apply, deploy broker"
+    ]
    }
   },
   {

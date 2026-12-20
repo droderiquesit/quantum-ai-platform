@@ -32,6 +32,15 @@
 #   exactly-the-ledger assertion;
 # - map a shipper to an identity other than its `desk_ship_identity`: the
 #   switch-on run fails its own-identity assertion.
+#
+# The refusal. Terraform test cannot expect a child module's variable
+# validation to fail, so the two shapes above that the broker refuses are not
+# runs here. What this harness can hold is the root gate in front of the
+# table's shipper half: switching the shippers on with no broker declared puts
+# the brains' certificate names in a table no broker is handed, and
+# `var.desk_ships_to_fabric`'s validation (desk-fabric-shipping.tf) refuses
+# that at plan. Mutation run on 2026-12-20: delete that validation block and
+# the refusal run fails ("missing expected failure"); restored, it passes.
 
 mock_provider "google" {}
 mock_provider "google-beta" {}
@@ -172,4 +181,17 @@ run "with_the_shippers_on_each_brain_maps_to_its_own_identity_and_no_two_entries
     condition     = local.fabric_peer_accounts[local.cas_san_of["ledgerd"]].identity == "ledger"
     error_message = "the ledger is no longer mapped to `ledger` once the shippers are on"
   }
+}
+
+# Last on purpose: a run that errors makes Terraform skip every run after it,
+# and the two admissions above must run whatever this one does.
+run "the_shippers_on_with_no_broker_to_hand_the_table_to_is_refused" {
+  command = plan
+
+  variables {
+    desk_ships_to_fabric = true
+    event_fabric_broker  = null
+  }
+
+  expect_failures = [var.desk_ships_to_fabric]
 }
