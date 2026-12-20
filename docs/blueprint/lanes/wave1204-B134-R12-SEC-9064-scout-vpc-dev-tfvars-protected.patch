@@ -1,9 +1,9 @@
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -843,3 +843,9 @@
- # they turned main's ci red on ec1c81ce. The guard is the restrictive half
- # and stays; turning the cadence on is a reviewed change that either sets it
- # in the later environments too or narrows the guard with an argument.
+@@ -884,3 +884,9 @@ vpc_service_controls = {
+ # SBOM_REFERENCE) in this project BEFORE this line is applied; the apply
+ # fails on a binding to a note that does not exist.
+ provenance_notes_exist = true
 +
 +# The scout zone's own VPC (R12-SEC-9064, decision 33.391). dev is the one
 +# environment applied. With this set, `ingestion-discovery` moves to

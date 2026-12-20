@@ -52,9 +52,9 @@ diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/va
 index 5e7389b7..6976db1f 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
-@@ -2196,3 +2196,22 @@ variable "desk_risk_tolerance" {
-     error_message = "desk_risk_tolerance must be a decimal fraction from 0 to 1 written as a string, such as \"0.5\" (divide a percentage by 100), or null to run the operator's limits exactly as written."
-   }
+@@ -2228,3 +2228,22 @@ variable "scout_vpc_enabled" {
+   default     = false
+   nullable    = false
  }
 +
 +variable "desk_operations_stream" {
