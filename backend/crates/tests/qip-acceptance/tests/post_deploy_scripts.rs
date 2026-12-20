@@ -3371,48 +3371,108 @@ fn the_archive_probe_script_maps_the_nodes_verdict_to_its_exit_status() {
     );
 }
 
-/// R12-FABRIC-1027 (decisions 33.475, 33.490, 33.512, 33.515 queue item 2d). The
-/// shippers' check reads the two services that ship, qip-fastbrain and
-/// qip-deepbrain, and no other: qip-api has no sanctioned path to control-fabric,
-/// so a check that read it would fail for a decision. It reads the two series a
-/// brain records for the link, both of which must be names the binaries record, and
-/// says UNMEASURED, exit 0, before a shipper has shipped, a failure only under
-/// `REQUIRE_CLIENTS=1`; a service started without a fabric, a fenced delivery
-/// and a service that cannot be read are failures. A stub `gcloud` and `curl`
-/// answer.
+/// R12-FABRIC-1027 (decisions 33.475, 33.490, 33.512, 33.520). The shippers' check
+/// reads the broker, not the brains. Both brains are internal-ingress with no
+/// invoker an operator holds, so a check on their run.app address exits 1 whether
+/// or not they ship; the broker counts what it accepted by identity, and the check
+/// reads that on the broker machine over IAP SSH. It says UNMEASURED, exit 0, before
+/// a shipper has shipped (a failure only under `REQUIRE_CLIENTS=1`), and a failure
+/// for a broker that cannot be read, one that is not a fabricd, and a shipper
+/// whose produce was refused and never accepted.
 ///
-/// Mutation: point the services at `api` (the list assertion fails); read
-/// `qip_desk_ship_configured` as anything but 1 for a link (the unconfigured case
-/// passes); treat a failed curl as no sample (the unreadable case passes); drop
-/// the REQUIRE_CLIENTS arm (the required case passes).
+/// Three things are held to the tree: the two identities are the desk fragment's
+/// produce grants; the series is a name the broker records; the port is the broker
+/// module's `health_port` default on the loopback address the startup template
+/// serves it on, so the script and the template cannot drift.
+///
+/// Mutation: point the check at the brains' URL again (the no-run.app assertion
+/// fails); change the default port; read `qip-api`; drop the refused arm; read an
+/// unreachable broker as UNMEASURED; drop the REQUIRE arm.
 #[test]
-fn the_shippers_check_reads_only_the_two_brains_and_tells_unmeasured_from_failed() {
+fn the_shippers_check_reads_the_broker_and_tells_unmeasured_from_failed() {
     use std::os::unix::fs::PermissionsExt;
     let script_path = root().join("scripts/post-deploy/fabric-service-clients.sh");
     let script = read("scripts/post-deploy/fabric-service-clients.sh");
-    assert!(
-        script.contains("SERVICES=\"fastbrain deepbrain\"\n"),
-        "the check does not read exactly the fast brain and the deep brain"
-    );
     let code: String = script
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(
-        !code.contains("api"),
-        "the check names qip-api, which has no path to control-fabric"
-    );
-    for series in [
-        qip_observability::metrics::names::DESK_SHIP_CONFIGURED,
-        qip_observability::metrics::names::DESK_SHIP,
+    // Not the brains, not an invoker, not a token for a service.
+    for forbidden in [
+        "run.app",
+        "run services",
+        "print-identity-token",
+        "fastbrain",
+        "deepbrain",
+        "api",
     ] {
         assert!(
-            code.contains(series),
-            "the check does not read {series}, a name the binaries record"
+            !code.contains(forbidden),
+            "the check reads `{forbidden}`: the brains are internal-ingress and qip-api never ships"
         );
     }
+    assert!(
+        code.contains("gcloud compute ssh \"$INSTANCE\"") && code.contains("--tunnel-through-iap")
+    );
 
+    // The identities are the fragment's produce grants.
+    let fragment: serde_json::Value = serde_json::from_str(&read(
+        "infrastructure/event-fabric/desk-operations.stream.json",
+    ))
+    .unwrap();
+    let producers: std::collections::BTreeSet<String> = fragment["grants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|grant| grant["permission"] == "produce")
+        .map(|grant| grant["identity"].as_str().unwrap().to_string())
+        .collect();
+    let listed = code
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("IDENTITIES=\""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("the script names its identities");
+    let listed: std::collections::BTreeSet<String> =
+        listed.split(' ').map(str::to_string).collect();
+    assert_eq!(listed.len(), 2, "premise: two shippers");
+    assert_eq!(
+        listed, producers,
+        "the script reads other identities than the fragment grants"
+    );
+
+    // The series is a name the broker records.
+    use qip_observability::metrics::names;
+    assert!(code.contains(&format!("SERIES=\"{}\"", names::EVENT_FABRIC_PRODUCE)));
+
+    // The port is the module's default, on the loopback address the template serves.
+    let variables = read("infrastructure/terraform/modules/event-fabric-broker/variables.tf");
+    let at = variables
+        .find("variable \"health_port\" {")
+        .expect("the module declares health_port");
+    let block = &variables[at..variables[at..]
+        .find("\n}\n")
+        .map_or(variables.len(), |n| at + n)];
+    let default = block
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("default"))
+        .and_then(|rest| rest.trim_start().strip_prefix('='))
+        .map(|value| value.trim().to_string())
+        .expect("health_port has a default");
+    assert!(
+        code.contains(&format!("HEALTH_PORT=\"${{HEALTH_PORT:-{default}}}\"")),
+        "the script's default port is not the broker module's health_port default {default}"
+    );
+    let template = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        template
+            .lines()
+            .any(|line| line.trim() == "QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${health_port}"),
+        "the template no longer serves health and /metrics on 127.0.0.1:${{health_port}}"
+    );
+    assert!(code.contains("http://127.0.0.1:${HEALTH_PORT}/metrics"));
+
+    // Behaviour, with a stub gcloud that answers the ssh.
     let dir = std::env::temp_dir().join(format!("qip-fabric-clients-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -3421,9 +3481,9 @@ fn the_shippers_check_reads_only_the_two_brains_and_tells_unmeasured_from_failed
         dir.join("gcloud"),
         format!(
             r#"#!/usr/bin/env bash
+echo "$*" >> {asked}
 case "$*" in
-  *"run services describe"*) echo "$*" >> {asked}; printf 'https://%s.example.a.run.app\n' "$(echo "$*" | grep -o 'qip-[a-z]*-[a-z]*' | head -1)" ;;
-  *"print-identity-token"*) echo token ;;
+  *"compute ssh"*) [ "${{SSH_FAILS:-}}" = 1 ] && exit 255; printf '%b' "$BODY" ;;
   *) echo "unexpected gcloud $*" >&2; exit 9 ;;
 esac
 "#,
@@ -3431,71 +3491,80 @@ esac
         ),
     )
     .unwrap();
-    std::fs::write(
-        dir.join("curl"),
-        r#"#!/usr/bin/env bash
-url="${@: -1}"
-case "$url" in
-  *fastbrain*) [ "${FAST_FAILS:-}" = 1 ] && exit 22; printf '%b' "$FAST" ;;
-  *deepbrain*) printf '%b' "$DEEP" ;;
-  *) echo "unexpected curl $*" >&2; exit 9 ;;
-esac
-"#,
-    )
-    .unwrap();
-    for tool in ["gcloud", "curl"] {
-        std::fs::set_permissions(dir.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    let shipped = "qip_desk_ship_configured 1\nqip_desk_ship_total{outcome=\"shipped\"} 3\n";
-    let idle = "qip_desk_ship_configured 1\nqip_desk_ship_total{outcome=\"deferred\"} 2\n";
-    let none = "qip_desk_ship_configured 0\n";
-    let fenced = "qip_desk_ship_configured 1\nqip_desk_ship_total{outcome=\"shipped\"} 1\nqip_desk_ship_total{outcome=\"fenced\"} 1\n";
-    let run = |fast: &str, deep: &str, extra: &[(&str, &str)]| {
+    std::fs::set_permissions(dir.join("gcloud"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let series = |identity: &str, outcome: &str, n: u32| {
+        format!(
+            "qip_event_fabric_produce_total{{identity=\"{identity}\",outcome=\"{outcome}\"}} {n}\n"
+        )
+    };
+    let base = "qip_event_fabric_serving 1\n";
+    let run = |body: &str, extra: &[(&str, &str)]| {
         let mut environment = vec![
             ("PROJECT", "proj-x"),
-            ("ENVIRONMENT", "dev"),
-            ("FAST", fast),
-            ("DEEP", deep),
+            ("ZONE", "us-east4-a"),
+            ("INSTANCE", "qip-dev-fabricd-1"),
+            ("BODY", body),
         ];
         environment.extend_from_slice(extra);
         run_with_stub_gcloud(&script_path, &dir, &environment)
     };
 
-    let (code, text) = run(shipped, shipped, &[]);
-    assert_eq!(code, Some(0), "both shipping: {text}");
-    assert!(text.contains("ok: qip-dev-fastbrain") && text.contains("ok: qip-dev-deepbrain"));
+    let both = format!(
+        "{base}{}{}",
+        series("reflex:desk", "success", 3),
+        series("reflex:desk-deep", "success", 2)
+    );
+    let (status, text) = run(&both, &[]);
+    assert_eq!(status, Some(0), "both shipped: {text}");
+    assert!(
+        text.contains("ok: the broker accepted 3 produce request(s) from reflex:desk"),
+        "{text}"
+    );
+    assert!(text.contains("from reflex:desk-deep"), "{text}");
     let seen = std::fs::read_to_string(&asked).unwrap();
     assert!(
-        seen.contains("qip-dev-fastbrain")
-            && seen.contains("qip-dev-deepbrain")
-            && !seen.contains("qip-dev-api"),
-        "the services described are not exactly the two brains: {seen}"
+        seen.contains("compute ssh qip-dev-fabricd-1")
+            && seen.contains("--project proj-x")
+            && seen.contains("--zone us-east4-a")
+    );
+    assert!(
+        seen.contains("curl -sf --max-time 10 http://127.0.0.1:9201/metrics"),
+        "{seen}"
+    );
+    assert!(
+        !seen.contains("run "),
+        "the check touched Cloud Run: {seen}"
     );
 
-    let (code, text) = run(idle, shipped, &[]);
-    assert_eq!(
-        code,
-        Some(0),
-        "configured and idle is UNMEASURED, not failed: {text}"
+    // One shipper has not shipped yet: UNMEASURED for it, and the check passes.
+    let one = format!("{base}{}", series("reflex:desk", "success", 1));
+    let (status, text) = run(&one, &[]);
+    assert_eq!(status, Some(0), "one shipped: {text}");
+    assert!(
+        text.contains(
+            "UNMEASURED: the broker has accepted no produce request from reflex:desk-deep"
+        ),
+        "{text}"
     );
-    assert!(text.contains("UNMEASURED: qip-dev-fastbrain"));
-    let (code, text) = run(idle, shipped, &[("REQUIRE_CLIENTS", "1")]);
-    assert_eq!(code, Some(1), "required and unmeasured: {text}");
-    let (code, text) = run("", shipped, &[]);
-    assert_eq!(code, Some(0), "no sample yet is UNMEASURED: {text}");
-
-    let (code, text) = run(none, shipped, &[]);
-    assert_eq!(code, Some(1), "started without a fabric: {text}");
-    assert!(text.contains("started without a fabric"));
-    let (code, text) = run(shipped, fenced, &[]);
-    assert_eq!(code, Some(1), "a fenced delivery: {text}");
-    let (code, text) = run(shipped, shipped, &[("FAST_FAILS", "1")]);
-    assert_eq!(
-        code,
-        Some(1),
-        "an unreadable service is not UNMEASURED: {text}"
-    );
-    let (code, text) = run(shipped, shipped, &[("ENVIRONMENT", "prod")]);
-    assert_eq!(code, Some(1), "prod is refused: {text}");
+    let (status, text) = run(&one, &[("REQUIRE_CLIENTS", "1")]);
+    assert_eq!(status, Some(1), "required and unmeasured: {text}");
+    // Before any shipping: a fabricd that has produced nothing under either.
+    let (status, text) = run(base, &[]);
+    assert_eq!(status, Some(0), "no desk produce yet is UNMEASURED: {text}");
+    assert!(text.contains("UNMEASURED") && !text.contains("FAIL"));
+    // A shipper that was refused and never accepted is wrong, not early.
+    let refused = format!("{base}{}", series("reflex:desk-deep", "refused", 4));
+    let (status, text) = run(&refused, &[]);
+    assert_eq!(status, Some(1), "refused and never accepted: {text}");
+    // The broker could not be read, and a body that is no fabricd's: failures, not UNMEASURED.
+    let (status, text) = run(&both, &[("SSH_FAILS", "1")]);
+    assert_eq!(status, Some(1), "an unreachable broker: {text}");
+    assert!(text.contains("could not be read"));
+    let (status, text) = run("", &[]);
+    assert_eq!(status, Some(1), "an empty answer is not a fabricd: {text}");
+    let (status, text) = run("<html>502</html>\n", &[]);
+    assert_eq!(status, Some(1), "an error page is not a fabricd: {text}");
+    let (status, _) = run(&both, &[("HEALTH_PORT", "9201; id")]);
+    assert_eq!(status, Some(1), "a port carrying shell syntax");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -13363,3 +13363,81 @@ fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
         "the 8053 patch the draft relies on is not in the tree"
     );
 }
+
+const BROKER_PRODUCE_BY_IDENTITY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch";
+
+/// Decision 33.520. The broker records `qip_event_fabric_produce_total{identity,
+/// outcome}` from the identity the service authenticated, so the shippers' check
+/// reads the broker. The patch applies with the daemon's other held patches in
+/// either order (it touches the telemetry recorder and the one line in `record`),
+/// records from `seen.identity` and nothing a caller supplies, and the release step
+/// names it, its bounded label and the bake. The recording site in
+/// `qip-streaming` and the metric name are in the tree.
+///
+/// Mutation: record under `seen.stream` instead of the identity; add a label to the
+/// recorder; delete the release-step sentence.
+#[test]
+fn the_broker_produce_by_identity_patch_applies_with_the_daemon_patches_and_records_a_bounded_label()
+ {
+    if skipped_on_a_landed_release(
+        "the_broker_produce_by_identity_patch_applies_with_the_daemon_patches_and_records_a_bounded_label",
+    ) {
+        return;
+    }
+    for order in [
+        vec![
+            BROKER_PRODUCE_BY_IDENTITY,
+            DAEMON_SERVICE_LISTENER,
+            DAEMON_PARTITION_BOUNDARY,
+        ],
+        vec![
+            DAEMON_PARTITION_BOUNDARY,
+            DAEMON_SERVICE_LISTENER,
+            BROKER_PRODUCE_BY_IDENTITY,
+        ],
+    ] {
+        let release = Scratch::applying(&order);
+        let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
+        assert!(
+            lib.contains("if let Some(identity) = &seen.identity {\n            self.telemetry.produce(identity, seen.outcome);\n        }"),
+            "the broker does not record a produce under the authenticated identity"
+        );
+        let telemetry = release.read("backend/crates/apps/qip-fabricd/src/telemetry.rs");
+        assert!(
+            telemetry.contains("labels.insert(\"identity\".to_string(), identity.to_string());")
+                && telemetry
+                    .contains("labels.insert(\"outcome\".to_string(), outcome.to_string());")
+                && telemetry.contains("self.metrics.count(names::EVENT_FABRIC_PRODUCE, labels);"),
+            "the recorder is not identity and outcome"
+        );
+        assert_eq!(
+            telemetry
+                .matches("labels.insert(")
+                .count()
+                .saturating_sub(telemetry_label_inserts_without_the_patch()),
+            2,
+            "the recorder carries a label beyond identity and outcome"
+        );
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    for needed in [
+        "wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch",
+        "qip_event_fabric_produce_total{identity,outcome}",
+        "the broker image is baked again",
+        "which is not the same as nothing having shipped",
+    ] {
+        assert!(
+            step.contains(needed),
+            "the release step does not say `{needed}`"
+        );
+    }
+}
+
+/// How many `labels.insert(` the daemon's telemetry holds in the tree, so the test
+/// above counts what the patch adds and not what was there.
+fn telemetry_label_inserts_without_the_patch() -> usize {
+    qip_acceptance::read("backend/crates/apps/qip-fabricd/src/telemetry.rs")
+        .matches("labels.insert(")
+        .count()
+}
