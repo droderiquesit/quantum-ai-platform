@@ -851,7 +851,8 @@
       "qip-ledgerd": "config.rs:347 `fabric_partitions > MAXIMUM_PARTITIONS` written as `>=`: FAILED: partitions = 1024 is in range: invalid: QIP_LEDGER_FABRIC_PARTITIONS must be between 1 and 1024, not 1024 (test result: FAILED. 0 passed; 1 failed). Restored byte for byte (cmp), qip-ledgerd lib tests: 23 passed."
      },
      "chain_test": "the_daemon_partition_boundary_patch_applies_and_admits_both_edges: applies on the current tree alone and in both orders with the fabricd service-listener patch; mutations (one daemon's 1024 dropped; a hunk moved outside the two files) each fired."
-    }
+    },
+    "R12-FABRIC-1027_clients": "Decision 33.512: the clients are qip-fastbrain (intelligence) and qip-deepbrain (cognition), read from desk_shipper_services; qip-api is not one. fabric_service_client_ranges derives from that list; the shippers' QIP_FABRIC_URL is the broker's service address when service_access is set (root plan test: admission and refusal; three mutations fired). Token and certificate wiring stay desk_ships_to_fabric's (33.331, 33.490)."
    }
   }
  ],

@@ -1,5 +1,5 @@
 # R12-FABRIC-1027 (decision 33.492): the broker's third interface, on the service
-# network, so qip-api and qip-deepbrain can reach it. The module half (a subnet the
+# network, so qip-fastbrain and qip-deepbrain, the services that ship (decision 33.512), can reach it. The module half (a subnet the
 # module owns, one reserved address per broker, an ingress rule from the two clients'
 # egress ranges only, a deny-egress rule above every allow, no forwarding, and a
 # refusal of a machine with fewer vCPUs than interfaces) is already in the tree and
@@ -16,39 +16,23 @@
 # with the zones' ranges, the console's, the control plane's, the bake's and the
 # nodes', and with the two clients' own.
 #
-# The clients are the zone subnets qip-api (application-identity, 10.0.32.0/24) and
-# qip-deepbrain (cognition, 10.0.33.0/24) attach to. Not in this patch, and said
-# so: the broker's listener on the new interface, the clients' mutual TLS and
-# token, and QIP_FABRIC_URL for the two services; those are apps changes
-# (qip-fabricd, qip-api, qip-deepbrain) and arrive as their own apps patch under
-# decision 33.333.
-diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
---- a/infrastructure/terraform/variables.tf
-+++ b/infrastructure/terraform/variables.tf
-@@ -1882,6 +1882,14 @@
-     reflex_access = optional(object({
-       subnet_cidr = string
-     }))
-+    # Decision 33.492: the broker's third interface, on the service network,
-+    # through which qip-api and qip-deepbrain reach it -- one small range the
-+    # broker module owns, overlapping no zone, no client range and nothing else
-+    # the environment commits. Null leaves the broker with no path for the central
-+    # services and points neither at it.
-+    service_access = optional(object({
-+      subnet_cidr = string
-+    }))
-   })
-   default = null
- 
+# The clients are the zone subnets qip-fastbrain (intelligence, 10.0.34.0/24) and
+# qip-deepbrain (cognition, 10.0.33.0/24) attach to, read from the shipper list
+# (decision 33.512: qip-api has no sanctioned path to control-fabric and is not
+# one). The daemon's listener, the broker's route and the shippers' URL (the
+# service address when the interface exists, root plan test below) are in the tree
+# or in their own held patches; the shippers' certificate and token wiring is
+# desk_ships_to_fabric's (decisions 33.331, 33.490).
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 9f7f4c0ee..2ca52612f 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
-@@ -172,6 +172,16 @@
+@@ -172,6 +172,16 @@ event_fabric_broker = {
    reflex_access = {
      subnet_cidr = "10.67.16.0/28"
    }
 +  # Decision 33.492: the broker's third interface, on the service network, for
-+  # qip-api and qip-deepbrain. 10.0.40.0/28 overlaps nothing the plan commits:
++  # qip-fastbrain and qip-deepbrain. 10.0.40.0/28 overlaps nothing the plan commits:
 +  # the trust zones are 10.0.32-35.0/24 and the control-fabric zone 10.0.36.0/24,
 +  # the control plane's endpoint 10.0.36.0/28, the image bake's example
 +  # 10.0.37.0/28, the ledger zone 10.0.38.0/24, the console 10.0.16.0/26 and
@@ -61,16 +45,18 @@ diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/e
  
  # No path between zones, no external egress declared here, no public
 diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
+index 6d52de86a..057a432c5 100644
 --- a/infrastructure/terraform/tests/fabric.tftest.hcl
 +++ b/infrastructure/terraform/tests/fabric.tftest.hcl
-@@ -673,3 +673,44 @@
+@@ -673,3 +673,123 @@ run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exi
      error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
    }
  }
 +
-+# R12-FABRIC-1027, decision 33.492: the broker's third interface. The root names
-+# the two clients' egress ranges from the trust zones of qip-api (application-
-+# identity) and qip-deepbrain (cognition) and nothing wider, the broker's
++# R12-FABRIC-1027, decisions 33.492 and 33.512: the broker's third interface. The
++# root names the clients' egress ranges from the trust zones of the services that
++# ship, qip-fastbrain (intelligence) and qip-deepbrain (cognition), and nothing
++# wider, the broker's
 +# addresses from the subnet the environment names, and lists every range the
 +# environment commits so the subnet cannot land on one (the module refuses an
 +# overlap with that list; modules/event-fabric-broker's own suite proves it).
@@ -94,8 +80,8 @@ diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/t
 +  }
 +
 +  assert {
-+    condition     = toset(local.fabric_service_client_ranges) == toset(["10.0.32.0/24", "10.0.33.0/24"])
-+    error_message = "the broker's service interface admits something other than qip-api's and qip-deepbrain's zone subnets"
++    condition     = toset(local.fabric_service_client_ranges) == toset(["10.0.33.0/24", "10.0.34.0/24"])
++    error_message = "the broker's service interface admits something other than qip-fastbrain's and qip-deepbrain's zone subnets, or names qip-api's, which has no path to the control-fabric zone"
 +  }
 +
 +  assert {
@@ -108,3 +94,100 @@ diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/t
 +    error_message = "a trust zone's range is not among the ranges the service subnet must not overlap"
 +  }
 +}
++
++# Decision 33.512 and 33.492: the shippers are told the broker's SERVICE address
++# when it has one, because Cloud Run cannot route to the Fabric address; with no
++# service interface they are told the Fabric address, as before. A refusal and an
++# admission, planned.
++#
++# Mutations: point the shippers at ledger_fabric_url whatever the interface (the
++# first run fails); point them at the service address always (the second);
++# name qip-api's zone in the client ranges (the first run of the interface
++# fails above).
++run "with_a_service_interface_the_shippers_are_told_its_address_and_not_the_fabric_one" {
++  command = plan
++
++  variables {
++    desk_ships_to_fabric = true
++    certificate_authority = {
++      location     = "us-east4"
++      organization = "Algorik"
++    }
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++      service_access   = { subnet_cidr = "10.0.40.0/28" }
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition     = local.desk_ship_env["QIP_FABRIC_URL"] == "https://10.0.40.2:9200"
++    error_message = "the shippers are not told the broker's service-network address"
++  }
++
++  assert {
++    condition     = !strcontains(local.desk_ship_env["QIP_FABRIC_URL"], "10.0.36.10")
++    error_message = "the shippers are told the Fabric address, which Cloud Run cannot route to"
++  }
++
++  assert {
++    condition     = toset(local.desk_shippers) == toset(["fastbrain", "deepbrain"]) && toset(local.fabric_service_client_ranges) == toset([for name in local.desk_shippers : var.trust_zones[local.cloud_run_catalogue[name].trust_zone].subnet_cidr])
++    error_message = "the firewall's client ranges and the shipper set name different services"
++  }
++}
++
++run "with_no_service_interface_the_shippers_keep_the_fabric_address" {
++  command = plan
++
++  variables {
++    desk_ships_to_fabric = true
++    certificate_authority = {
++      location     = "us-east4"
++      organization = "Algorik"
++    }
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition     = local.desk_ship_env["QIP_FABRIC_URL"] == local.ledger_fabric_url && strcontains(local.desk_ship_env["QIP_FABRIC_URL"], "10.0.36.10")
++    error_message = "without a service interface the shippers are not told the Fabric address"
++  }
++}
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 5967cb8f4..7ac9e30ec 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1882,6 +1882,14 @@ variable "event_fabric_broker" {
+     reflex_access = optional(object({
+       subnet_cidr = string
+     }))
++    # Decision 33.492: the broker's third interface, on the service network,
++    # through which qip-fastbrain and qip-deepbrain reach it -- one small range the
++    # broker module owns, overlapping no zone, no client range and nothing else
++    # the environment commits. Null leaves the broker with no path for the central
++    # services and points neither at it.
++    service_access = optional(object({
++      subnet_cidr = string
++    }))
+   })
+   default = null
+ 

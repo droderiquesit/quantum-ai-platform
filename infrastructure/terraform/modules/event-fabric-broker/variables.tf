@@ -675,7 +675,7 @@ variable "archive" {
 variable "service_access" {
   description = <<-EOT
     The broker's third interface, on the service network, through which
-    qip-api and qip-deepbrain reach it (decision 33.492), or null for none: the
+    qip-fastbrain and qip-deepbrain reach it (decisions 33.492, 33.512), or null for none: the
     default, and the state of every environment until a person enables it.
 
     The pattern of `reflex_access`: a small subnet this module owns, one

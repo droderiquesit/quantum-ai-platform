@@ -245,7 +245,7 @@ module "event_fabric_broker" {
     node_subnet_cidrs     = [for node in values(var.execution_nodes) : node.subnet_cidr]
   }
   # Decision 33.492: the broker's third interface, on the service network,
-  # admitting the broker port from qip-api's and qip-deepbrain's egress ranges
+  # admitting the broker port from qip-fastbrain's and qip-deepbrain's egress ranges
   # alone. Null by default; read through try() until the protected patch admits
   # the field.
   service_access = local.fabric_service == null ? null : {
@@ -429,10 +429,14 @@ locals {
     address => cidrhost(local.fabric_service.subnet_cidr, 2 + index)
   }
 
-  # The two clients' egress ranges: the zone subnets qip-api and qip-deepbrain
-  # attach to. Nothing wider reaches the broker's port.
+  # The clients' egress ranges: the zone subnets of the services that ship to
+  # the fabric (decision 33.512: qip-fastbrain in `intelligence`, qip-deepbrain
+  # in `cognition`), read from the shipper list the requester set and the
+  # broker's admitted peers read, so the firewall and the shippers cannot name
+  # different services. qip-api has no sanctioned path to the control-fabric
+  # zone and is not among them. Nothing wider reaches the broker's port.
   fabric_service_client_ranges = local.fabric_service == null ? [] : [
-    for zone in distinct([local.cloud_run_catalogue.api.trust_zone, local.cloud_run_catalogue.deepbrain.trust_zone]) :
+    for zone in distinct([for name in local.desk_shipper_services : local.cloud_run_catalogue[name].trust_zone]) :
     var.trust_zones[zone].subnet_cidr
   ]
 

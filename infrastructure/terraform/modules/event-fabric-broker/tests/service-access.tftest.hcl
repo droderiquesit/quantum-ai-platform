@@ -1,5 +1,5 @@
 # R12-FABRIC-1027, decision 33.492: the broker's third interface, on the service
-# network, through which qip-api and qip-deepbrain reach it. The pattern of the
+# network, through which qip-fastbrain and qip-deepbrain reach it. The pattern of the
 # Reflex interface: one small subnet the module owns, one port inbound from the
 # two clients' egress ranges only, nothing outward, no forwarding, no peering, no
 # hub. Off by default. A machine with fewer vCPUs than interfaces is refused.
