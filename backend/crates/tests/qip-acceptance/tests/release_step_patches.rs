@@ -76,6 +76,21 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
         }
+        // R12-LEDGER-5014 (decision 33.487): the node's plan and pricing sit on
+        // the two lines the quote-limits patch writes beside, so it follows it.
+        "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075])
+        }
+        // Decision 33.490: the shippers' token hashes sit in the broker's
+        // identities map the token patch adds.
+        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch" => Some(&[
+            NODE_ENABLE,
+            EXEC_5075,
+            FABRIC_BROKER,
+            FABRIC_TOKEN,
+            BROKER_REFLEX,
+            "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        ]),
         // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
         // node, quote-limit and broker patches leave, in that order.
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
@@ -10119,6 +10134,7 @@ fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_regi
 fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing() {
     let release = Scratch::applying(&[
         NODE_ENABLE,
+        EXEC_5075,
         "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -10152,6 +10168,103 @@ fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pric
         variables.contains("strategy_plan_source = optional(string, \"\")"),
         "the root accepts no source attribute for the plan"
     );
+}
+
+/// R12-LEDGER-5018, decision 33.490: the broker's token map names each desk
+/// shipper under the identity that shipper presents (`reflex:<chain>`), as an
+/// owner-fills placeholder the broker module refuses until a real hash
+/// replaces it. A hash filed under another name would admit a token under an
+/// identity with no grant, or the wrong one with a grant.
+///
+/// Mutation: rename `reflex:desk` in the patch and the first assertion fails;
+/// replace a placeholder with 64 hex characters and the placeholder assertion
+/// fails.
+#[test]
+fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    for chain in [
+        qip_fastbrain::ship::PRODUCER_ID,
+        qip_deepbrain::node::DESK_CHAIN,
+    ] {
+        let key = format!("\"reflex:{chain}\"");
+        let line = dev
+            .lines()
+            .find(|line| line.trim_start().starts_with(&key))
+            .unwrap_or_else(|| panic!("dev's token map has no entry for {key}"));
+        let value = line.split('=').nth(1).unwrap().trim().trim_matches('"');
+        assert!(
+            value.starts_with("OWNER-FILLS-sha256-of-the-"),
+            "{key} carries {value}, which is neither the placeholder nor a reviewed hash"
+        );
+    }
+}
+
+/// R12-SEC-8100, decision 33.268: the broker's apps patch reads the committed
+/// SAN-to-account table, starts only with it on a deployed mutual-TLS listener,
+/// and hands it to the service, so a bearer alone never authorises there.
+///
+/// Mutation: drop the `with_peer_accounts` hunk and the last assertion fails;
+/// drop the config hunk and the first fails.
+#[test]
+fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch",
+    ]);
+    let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(config.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH"));
+    assert!(config.contains("without the committed SAN-to-account table"));
+    let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
+    assert!(lib.contains("PeerAccounts::parse(&text)"));
+    assert!(lib.contains("service.with_peer_accounts(accounts)"));
+    // The broker is told to read the table in the same change that ships the
+    // image that reads it, and not before: the template's own setting arrives
+    // with the reader.
+    let template =
+        release.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        template.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts")
+    );
+}
+
+/// The node and broker patch chain applies whole, in the release step's
+/// order, on the tree as it is now. A tree edit that moves a line one of these
+/// patches anchors on (as a plan-content line once did beside the quote-limits
+/// patch's context in `main.tf`, which staled B82 and failed 22 chain tests at
+/// once) fails here by naming the patch, before any chain test downstream
+/// reports a symptom.
+///
+/// Mutation: insert a line between `strategy_plan_path = each.value...` and the
+/// blank line after it in `main.tf` and this names the 5075 patch.
+#[test]
+fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() {
+    let chain = [
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+    ];
+    let release = Scratch::applying(&chain);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    for needle in [
+        "venue_quote_limits",
+        "reflex_access",
+        "\"reflex:desk-deep\"",
+        "default_pricing      = \"marketable\"",
+    ] {
+        assert!(dev.contains(needle), "the chained tfvars lost {needle}");
+    }
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
@@ -11854,6 +11967,34 @@ fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_bes
         "premise: the kernel patch alone leaves qip-api's test unseeded, the state that fails"
     );
     kernel_only.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
+    // The call stands inside `submit_released`, the door `submit_order` and the
+    // ACT stage's `submit_reasoned` both pass through, and in neither of those
+    // two: a gate in `submit_order` alone would leave every cycle-released
+    // order past it.
+    let body = |name: &str| -> String {
+        let marker = format!("fn {name}(");
+        let at = platform
+            .find(&marker)
+            .expect("the function is in platform.rs");
+        let rest = &platform[at..];
+        let end = rest[marker.len()..]
+            .find("\n    fn ")
+            .into_iter()
+            .chain(rest[marker.len()..].find("\n    pub fn "))
+            .min()
+            .expect("the function has a successor");
+        rest[..marker.len() + end].to_string()
+    };
+    assert!(
+        body("submit_released").contains(CALL_SITE),
+        "the quote gate is not inside submit_released"
+    );
+    for door in ["submit_order", "submit_reasoned"] {
+        assert!(
+            !body(door).contains(CALL_SITE),
+            "the quote gate is placed in {door}, which not every order passes through"
+        );
+    }
     let both = Scratch::applying(&B25_API_CHAIN);
     assert!(
         both.read("backend/crates/apps/qip-api/src/main.rs")

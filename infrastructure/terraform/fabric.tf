@@ -228,6 +228,10 @@ module "event_fabric_broker" {
   # Decision 33.137's headroom check reads the region's sustained peak: the
   # sum of every catalogued stream's own peak_bytes_per_second.
   sustained_peak_bytes_per_second = local.fabric_sustained_peak_bytes_per_second
+  # Decision 33.268: the committed SAN-to-account table the broker reads at
+  # start, rendered from the same account ids the requesters and the admitted
+  # peers are (`local.fabric_peer_accounts` below).
+  peer_accounts = local.fabric_peer_accounts
   # The sha256 of each producer's token, by identity (decision 33.331). The
   # hash lines are written at release; absent, the broker admits no token.
   identities = try(var.event_fabric_broker.identities, {})
@@ -311,6 +315,33 @@ locals {
   fabric_sustained_peak_bytes_per_second = sum([
     for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.peak_bytes_per_second
   ])
+  # The table, by certificate name (decision 33.268, R12-SEC-8100): the ledger
+  # (`ledger`, the identity its consume grant is written against), each desk
+  # shipper under the identity it already holds on the outcomes stream
+  # (decision 33.491) and each execution node under the one grant the committed
+  # catalogue names for a cell. One identity per workload: the broker refuses a
+  # table that maps two names to one, so a second node needs its own grant in
+  # the catalogue first, and the module's validation says so at plan.
+  fabric_peer_accounts = merge(
+    var.ledgerd == null ? {} : {
+      (local.cas_san_of["ledgerd"]) = {
+        service_account = local.cas_requester_emails["ledgerd"]
+        identity        = "ledger"
+      }
+    },
+    {
+      for key, san in local.cas_san_of : san => {
+        service_account = local.cas_requester_emails[key]
+        identity        = local.desk_ship_identity[key]
+      } if contains(local.desk_shippers, key)
+    },
+    {
+      for key, san in local.cas_san_of : san => {
+        service_account = local.cas_requester_emails[key]
+        identity        = "reflex:cell-local"
+      } if startswith(key, "edge-node-")
+    },
+  )
   ledger_fabric_partitions        = local.fabric_partitions
   ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
 }

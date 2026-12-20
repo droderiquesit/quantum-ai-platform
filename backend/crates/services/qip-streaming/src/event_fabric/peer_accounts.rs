@@ -78,6 +78,36 @@ impl PeerAccounts {
         Ok(Self { by_san })
     }
 
+    /// The table as committed text: one row per line, `<san> <service account>
+    /// <identity>` separated by blanks; blank lines and `#` comments are
+    /// skipped. Every refusal of [`Self::new`] holds, and a row that is not
+    /// three fields is refused naming its line: a row read as two would map a
+    /// SAN to an identity nobody chose.
+    pub fn parse(text: &str) -> Result<Self> {
+        let mut rows = Vec::new();
+        for (index, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let [san, account, identity] = fields.as_slice() else {
+                return Err(Error::invalid(format!(
+                    "peer-account table line {}: expected `<san> <service account> <identity>`, \
+                     found {} field(s)",
+                    index + 1,
+                    fields.len()
+                )));
+            };
+            rows.push((
+                (*san).to_string(),
+                (*account).to_string(),
+                (*identity).to_string(),
+            ));
+        }
+        Self::new(rows)
+    }
+
     /// The account a verified peer SAN is, or the refusal.
     pub fn resolve(&self, peer: Option<&str>) -> Result<&PeerAccount> {
         let san = peer.filter(|name| !name.trim().is_empty()).ok_or_else(|| {

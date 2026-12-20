@@ -285,10 +285,10 @@ index 3640b4b0..3cfcb9e2 100644
          stop_workers,
 diff --git a/backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs b/backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs
 new file mode 100644
-index 00000000..fa9e4817
+index 00000000..9e2916d2
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,894 @@
 +//! R12-LEDGER-5018 (decisions 33.473, 33.476): the desk's ledger operations on
 +//! the desk-operations stream, end to end. The desk's treasury funding leaves
 +//! the P1 outcomes stream for `desk-operations.local`, is read by the ledger's
@@ -301,9 +301,8 @@ index 00000000..fa9e4817
 +//! is paper.
 +//!
 +//! The grant identity here is the bearer identity the harness authenticates as
-+//! (`reflex:<chain>`); a deployed shipper presents its certificate and holds
-+//! `desk-operations-<service>` (decision 33.476), which the shipper's own
-+//! start-up check still requires of the catalogue.
++//! (`reflex:<chain>`), the same one a deployed shipper holds on the outcomes
++//! stream and, since decision 33.491, on this one.
 +//! Harness origin: The vertical slice, the hop that had no caller: the desk's booked fills
 +//! carried to `qip-ledgerd` over the event fabric by the fast brain's
 +//! shipper.
@@ -469,8 +468,6 @@ index 00000000..fa9e4817
 +    /// The merged catalogue the shipper checks its grants against; `None`
 +    /// makes the shipper start without one, so the operations stay on P1.
 +    catalogue: Option<Catalogue>,
-+    /// The workload the shipper names to the operations grant check.
-+    workload: Option<&'static str>,
 +    /// Whether the ledger is told the operations stream.
 +    ledger_reads_operations: bool,
 +}
@@ -517,12 +514,23 @@ index 00000000..fa9e4817
 +            .as_array_mut()
 +            .unwrap()
 +            .extend(fragment["grants"].as_array().unwrap().iter().cloned());
-+        // The harness authenticates by bearer, as `reflex:<chain>`: that
-+        // identity needs produce on the operations stream for the test link.
++        // The harness authenticates by bearer, as `reflex:<chain>`: the two
++        // shipping services' identities hold produce on the operations stream
++        // in the fragment itself (decision 33.491); the third chain (qip-api's,
++        // which ships nothing deployed) is granted here so the shared harness
++        // can still run it.
 +        for chain in DESK_CHAINS {
-+            let mut grant = fragment["grants"][0].clone();
-+            grant["identity"] = serde_json::json!(format!("reflex:{chain}"));
-+            catalogue["grants"].as_array_mut().unwrap().push(grant);
++            let identity = format!("reflex:{chain}");
++            let granted = catalogue["grants"].as_array().unwrap().iter().any(|grant| {
++                grant["identity"] == identity.as_str()
++                    && grant["stream"] == OPERATIONS
++                    && grant["permission"] == "produce"
++            });
++            if !granted {
++                let mut grant = fragment["grants"][0].clone();
++                grant["identity"] = serde_json::json!(identity);
++                catalogue["grants"].as_array_mut().unwrap().push(grant);
++            }
 +        }
 +        let catalogue_for_shipper =
 +            Catalogue::parse(&serde_json::to_vec(&catalogue).unwrap()).unwrap();
@@ -585,7 +593,6 @@ index 00000000..fa9e4817
 +            listener: Some(listener),
 +            housekeeping_stop,
 +            catalogue: Some(catalogue_for_shipper),
-+            workload: Some("qip-fastbrain"),
 +            ledger_reads_operations: true,
 +        }
 +    }
@@ -672,12 +679,11 @@ index 00000000..fa9e4817
 +            .as_ref()
 +            .expect("the harness kept the catalogue");
 +        settings
-+            .shipper_checked_for(
++            .shipper_checked(
 +                chain,
 +                Arc::new(SystemClock),
 +                &LinkSecurity::plaintext_for_tests(),
 +                Some(catalogue),
-+                self.workload,
 +            )
 +            .expect("a shipper")
 +    }

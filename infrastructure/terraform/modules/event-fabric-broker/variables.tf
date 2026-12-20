@@ -284,6 +284,35 @@ variable "sustained_peak_bytes_per_second" {
   }
 }
 
+variable "peer_accounts" {
+  type = map(object({
+    service_account = string
+    identity        = string
+  }))
+  description = "The committed SAN-to-account table (decision 33.268, R12-SEC-8100), keyed by the certificate name a workload presents: the service account it was issued to and the grant identity the catalogue's ACLs are written against. Rendered to the file qip-fabricd reads at start; a broker on a mutual-TLS listener starts only with it."
+  nullable    = false
+
+  validation {
+    condition     = length(var.peer_accounts) > 0
+    error_message = "peer_accounts is empty. qip-fabricd on a mutual-TLS listener refuses to start without the SAN-to-account table (decision 33.268), and an empty table would refuse every workload."
+  }
+
+  validation {
+    condition = alltrue([
+      for san, account in var.peer_accounts :
+      can(regex("^[a-z0-9][a-z0-9.-]*\\.iam\\.gserviceaccount\\.com$", san))
+      && can(regex("^[a-z][a-z0-9-]*@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$", account.service_account))
+      && can(regex("^[a-z0-9][a-z0-9:._-]*$", account.identity))
+    ])
+    error_message = "peer_accounts keys are certificate names ending .iam.gserviceaccount.com, each mapped to a service account email and a grant identity (lowercase letters, digits and : . _ -); a value with a space or newline would write a second row nobody reviewed."
+  }
+
+  validation {
+    condition     = length(distinct([for san, account in var.peer_accounts : account.identity])) == length(var.peer_accounts)
+    error_message = "peer_accounts maps two certificate names to one grant identity. The broker refuses it at start (one identity, one workload) because its log could not say which workload acted; give each workload its own identity."
+  }
+}
+
 variable "broker_port" {
   type        = number
   description = "Port for event fabric broker protocol (TCP, ADR 0100 §1)"

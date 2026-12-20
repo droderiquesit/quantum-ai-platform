@@ -1,0 +1,204 @@
+diff --git a/backend/crates/apps/qip-fabricd/src/config.rs b/backend/crates/apps/qip-fabricd/src/config.rs
+index 4972152c..417cbad2 100644
+--- a/backend/crates/apps/qip-fabricd/src/config.rs
++++ b/backend/crates/apps/qip-fabricd/src/config.rs
+@@ -32,6 +32,12 @@ pub const DEPLOYMENT: &str = "QIP_DEPLOYMENT";
+ /// issued, which is the pool template's identity control alone.
+ pub const ADMITTED_PEERS: &str = "QIP_EVENT_FABRIC_ADMITTED_PEERS";
+ 
++/// The committed SAN-to-account table (decision 33.268, R12-SEC-8100): one row
++/// per line, `<certificate name> <service account> <grant identity>`. Required
++/// wherever the protocol listener is mutual TLS outside `local`, refused where
++/// it is plaintext, because a table nothing can check reads as a control.
++pub const PEER_ACCOUNTS_PATH: &str = "QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH";
++
+ /// Where partition segments, the leader epoch and consumer checkpoints live.
+ pub const DATA_DIR: &str = "QIP_EVENT_FABRIC_DATA_DIR";
+ /// The committed stream catalogue: stream policies and grants.
+@@ -221,6 +227,9 @@ pub struct Config {
+     pub listener_tls: Option<TlsSource>,
+     /// [`ADMITTED_PEERS`], validated as names a certificate can carry.
+     pub admitted_peers: Vec<String>,
++    /// [`PEER_ACCOUNTS_PATH`]: the file the SAN-to-account table is read from,
++    /// when the listener authorises by certificate name.
++    pub peer_accounts_path: Option<PathBuf>,
+     /// [`REGION`]: what the broker stamps as where a batch was produced
+     /// (ADR 0129). `None` only in a `local` deployment, whose broker stamps
+     /// no origin and whose consumers therefore refuse what it serves.
+@@ -699,6 +708,25 @@ impl Config {
+             }
+             None => None,
+         };
++        // Decision 33.268: on a mutual-TLS listener outside `local` the broker
++        // authorises by a committed table of certificate names, never by a
++        // bearer alone, and starts only with it.
++        let peer_accounts_path = present(variables, PEER_ACCOUNTS_PATH).map(PathBuf::from);
++        if listener_tls.is_some() && deployment != Deployment::Local && peer_accounts_path.is_none()
++        {
++            return Err(Error::invalid(format!(
++                "{PEER_ACCOUNTS_PATH} is not set and {DEPLOYMENT} is `{deployment}` on a \
++                 mutual-TLS listener; without the committed SAN-to-account table a bearer \
++                 token alone would authorise a producer. Name the table's file"
++            )));
++        }
++        if listener_tls.is_none() && peer_accounts_path.is_some() {
++            return Err(Error::invalid(format!(
++                "{PEER_ACCOUNTS_PATH} names a table and the protocol listener is plaintext; \
++                 a table nothing can check reads as a control. Configure the listener's \
++                 certificate or unset {PEER_ACCOUNTS_PATH}"
++            )));
++        }
+         if listener_tls.is_none() && !admitted_peers.is_empty() {
+             return Err(Error::invalid(format!(
+                 "{ADMITTED_PEERS} names workloads and the protocol listener is plaintext; a \
+@@ -736,6 +764,7 @@ impl Config {
+             hot_batches,
+             listener_tls,
+             admitted_peers,
++            peer_accounts_path,
+             region,
+             deployment,
+         })
+@@ -863,6 +892,7 @@ mod tests {
+                 ADMITTED_PEERS,
+                 "edge-node.prod.qip.internal, ledgerd.prod.qip.internal",
+             ),
++            (PEER_ACCOUNTS_PATH, "/etc/fabric/peer-accounts"),
+             (REGION, "europe-west2"),
+         ] {
+             tls.insert(name.to_string(), value.to_string());
+@@ -895,6 +925,7 @@ mod tests {
+                 "/etc/qip/tls/google-roots.pem",
+             ),
+             (ADMITTED_PEERS, "edge-node.prod.qip.internal"),
++            (PEER_ACCOUNTS_PATH, "/etc/fabric/peer-accounts"),
+             (REGION, "europe-west2"),
+         ] {
+             cas.insert(name.to_string(), value.to_string());
+@@ -957,6 +988,7 @@ mod tests {
+                 "/etc/qip/tls/roots.pem",
+             ),
+             (ADMITTED_PEERS, "edge-node.prod.qip.internal"),
++            (PEER_ACCOUNTS_PATH, "/etc/fabric/peer-accounts"),
+             (REGION, "europe-west2"),
+         ] {
+             tls.insert(name.to_string(), value.to_string());
+@@ -964,6 +996,39 @@ mod tests {
+         tls
+     }
+ 
++    /// Decision 33.268 (R12-SEC-8100): a deployed mutual-TLS broker starts only
++    /// with the committed SAN-to-account table, and a plaintext listener
++    /// refuses one, because a table nothing can check reads as a control.
++    ///
++    /// Mutation: drop the required-table refusal in `parse_with` and the
++    /// deployed broker with no table parses; drop the plaintext refusal and
++    /// the local broker with a table parses; each fails here.
++    #[test]
++    fn a_deployed_mutual_tls_broker_starts_only_with_the_committed_peer_table() {
++        let config = Config::parse(&deployed_tls()).expect("premise: the deployed fixture parses");
++        assert_eq!(
++            config.peer_accounts_path.as_deref(),
++            Some(std::path::Path::new("/etc/fabric/peer-accounts"))
++        );
++        let mut without = deployed_tls();
++        without.remove(PEER_ACCOUNTS_PATH);
++        let error = Config::parse(&without).expect_err("a deployed broker started with no table");
++        assert!(
++            error
++                .to_string()
++                .contains(&format!("{PEER_ACCOUNTS_PATH} is not set")),
++            "{error}"
++        );
++        let mut plaintext = complete();
++        plaintext.insert(
++            PEER_ACCOUNTS_PATH.to_string(),
++            "/etc/fabric/peer-accounts".to_string(),
++        );
++        let error = Config::parse(&plaintext).expect_err("a plaintext listener took a table");
++        assert!(error.to_string().contains("plaintext"), "{error}");
++        assert_eq!(Config::parse(&complete()).unwrap().peer_accounts_path, None);
++    }
++
+     /// ADR 0129 §1: the broker stamps its region into every batch it
+     /// accepts, so a deployed broker that does not know it would serve
+     /// batches every consumer refuses. Refused at start; `local` may omit
+diff --git a/backend/crates/apps/qip-fabricd/src/lib.rs b/backend/crates/apps/qip-fabricd/src/lib.rs
+index de5d49a4..0f01b639 100644
+--- a/backend/crates/apps/qip-fabricd/src/lib.rs
++++ b/backend/crates/apps/qip-fabricd/src/lib.rs
+@@ -72,6 +72,7 @@ use qip_storage::segment::log::SegmentLogConfig;
+ use qip_storage::{BlobStore, CloudStorageBlobStore, CloudStorageConfig, FileBlobStore};
+ use qip_streaming::event_fabric::broker::Broker;
+ use qip_streaming::event_fabric::managed::ManagedLog;
++use qip_streaming::event_fabric::peer_accounts::PeerAccounts;
+ use qip_streaming::event_fabric::service::{Handled, SegmentConfigFor, Service, TopiclessStreams};
+ use qip_transport::cas::CasIdentity;
+ use qip_transport::event_fabric::auth::{self, IdentityTable};
+@@ -831,6 +832,21 @@ fn start_composed(
+     )?;
+     let catalogue = parse_catalogue(&config.catalogue, &catalogue_bytes)?;
+     let identities = IdentityTable::load(&config.identities_file)?;
++    // Decision 33.268: the committed SAN-to-account table, read before anything
++    // is served; an unreadable or malformed table stops the start rather than
++    // leaving a listener that authorises by bearer.
++    let peer_accounts = match &config.peer_accounts_path {
++        Some(path) => {
++            let text = std::fs::read_to_string(path).map_err(|error| {
++                Error::io(format!(
++                    "cannot read the peer-account table {}: {error}",
++                    path.display()
++                ))
++            })?;
++            Some(PeerAccounts::parse(&text)?)
++        }
++        None => None,
++    };
+ 
+     let archive_store: Arc<dyn BlobStore> = match archive {
+         Some(store) => store,
+@@ -901,14 +917,18 @@ fn start_composed(
+     if let Some(store) = &locked_store {
+         prove_locked_archive_writable(store.as_ref())?;
+     }
+-    let service = Arc::new(Service::new(
++    let service = Service::new(
+         broker.clone(),
+         identities,
+         &catalogue,
+         config.partitions,
+         segment_config(clock.clone(), config.segment_bytes),
+         topicless_streams(config.deployment),
+-    )?);
++    )?;
++    let service = Arc::new(match peer_accounts {
++        Some(accounts) => service.with_peer_accounts(accounts),
++        None => service,
++    });
+     // Before anything is served: a partition on a replaced disk is rebuilt
+     // from the archive, so it continues the offsets the archive holds rather
+     // than reusing them (RES-9170).
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
+index 12d530e4..9c0b6a45 100644
+--- a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
+@@ -306,6 +306,7 @@ QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
+ QIP_TLS_TRUST_ROOTS_PATH=/etc/qip/tls-trust-roots.pem
+ QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
+ QIP_EVENT_FABRIC_ADMITTED_PEERS=${admitted_peers}
++QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts
+ %{ if has_identities ~}
+ QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
+ %{ endif ~}
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl b/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
+index c3eb8dcd..cfb0a3c1 100644
+--- a/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
++++ b/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
+@@ -816,6 +816,7 @@ run "the_peer_table_is_written_and_named_to_the_broker" {
+   assert {
+     condition = alltrue([
+       strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),
++      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts\n"),
+       strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], base64encode("qip-dev-ledgerd.test-project.iam.gserviceaccount.com qip-dev-ledgerd@test-project.iam.gserviceaccount.com ledger\n")),
+     ])
+     error_message = "The broker is not given the committed SAN-to-account table."

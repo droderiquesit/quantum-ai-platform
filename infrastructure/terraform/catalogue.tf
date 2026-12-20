@@ -919,8 +919,12 @@ module "cloud_run" {
 
   container_port = 8080
 
-  env           = each.value.env
-  secret_mounts = each.value.secret_mounts
+  env = each.value.env
+  # The catalogue's own mounts, and the desk shipper's broker token for the two
+  # services that ship (decision 33.490, desk-fabric-shipping.tf): merged here,
+  # not in the catalogue entries, so the entries' own `secret_mounts` blocks
+  # stay the literal lists the acceptance walks read.
+  secret_mounts = merge(each.value.secret_mounts, lookup(local.desk_ship_secret_mounts, each.key, {}))
   config_files  = each.value.config_files
 
   egress_sidecar = each.value.egress_proxy ? module.egress_proxy.sidecar : null

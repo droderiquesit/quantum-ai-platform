@@ -113,9 +113,27 @@ fn the_requesters_the_peers_and_the_services_read_one_list_and_the_catalogue_is_
     let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
     assert!(shipping.contains("env_file_variable = \"QIP_DESK_SHIP_CATALOGUE_PATH\""));
     assert!(shipping.contains("QIP_TLS_MODE                 = \"cas\""));
+    // Decision 33.490: the shipper's token is a mounted file, never a value in
+    // its environment. Every mention of the variable is the `_FILE` spelling.
     assert!(
-        !shipping.contains("QIP_FABRIC_TOKEN"),
-        "a bearer token reached the shipper's environment (decision 33.473: none is issued)"
+        shipping
+            .match_indices("QIP_FABRIC_TOKEN")
+            .all(|(at, _)| shipping[at..].starts_with("QIP_FABRIC_TOKEN_FILE")),
+        "a bearer token reached the shipper's environment as a value"
+    );
+    assert!(shipping.contains("env_file_variable = \"QIP_FABRIC_TOKEN_FILE\""));
+    assert!(
+        shipping.contains("\"qip-fabric-token-desk-${name}\""),
+        "each shipping service has no secret of its own"
+    );
+    assert!(
+        catalogue.contains("lookup(local.desk_ship_secret_mounts, each.key, {})"),
+        "the services' secret mounts do not carry the shipper's token"
+    );
+    let root = code(&read("infrastructure/terraform/main.tf"));
+    assert!(
+        root.contains("values(local.desk_ship_token_secret_names)"),
+        "the tokens' secrets are never created"
     );
 }
 
@@ -160,4 +178,40 @@ fn the_shippers_catalogue_variable_is_one_the_cloud_run_module_admits_as_a_file_
         "{name} is not a variable modules/cloudrun admits for a file"
     );
     assert_eq!(name, "QIP_DESK_SHIP_CATALOGUE_PATH");
+}
+
+/// Decisions 33.268 and 33.491: the broker's SAN-to-account table is rendered
+/// from the same account ids the requesters are, each shipper under the
+/// identity its binary presents (`reflex:<chain>`), the ledger as `ledger`.
+/// A shipper filed under another name would be refused every produce, or
+/// would borrow another workload's grants.
+///
+/// Mutation: rename `reflex:desk` in `desk-fabric-shipping.tf` and the
+/// identity assertion fails; drop `peer_accounts = local.fabric_peer_accounts`
+/// from `fabric.tf` and the module assertion fails.
+#[test]
+fn the_brokers_table_names_each_shipper_by_the_chain_its_binary_presents() {
+    let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    for (service, chain) in [
+        ("fastbrain", qip_fastbrain::ship::PRODUCER_ID),
+        ("deepbrain", qip_deepbrain::node::DESK_CHAIN),
+    ] {
+        assert!(
+            shipping.contains(&format!("{service} = \"reflex:{chain}\"")),
+            "{service} is not filed under reflex:{chain}, the identity its binary presents"
+        );
+    }
+    let fabric = code(&read("infrastructure/terraform/fabric.tf"));
+    assert!(fabric.contains("peer_accounts = local.fabric_peer_accounts"));
+    assert!(fabric.contains("identity        = \"ledger\""));
+    assert!(fabric.contains("identity        = local.desk_ship_identity[key]"));
+    let module = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    // The file is written; the setting that names it arrives with the qip-fabricd
+    // image that reads it (the SEC-8100 apps patch), because the template's own
+    // guard refuses a setting the unpatched binary does not read.
+    assert!(module.contains("/etc/qip/fabricd-peer-accounts"));
+    assert!(
+        !module.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH"),
+        "the template names a setting the committed qip-fabricd does not read"
+    );
 }

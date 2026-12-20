@@ -1,8 +1,8 @@
 diff --git a/backend/crates/runtime/qip-kernel/src/platform.rs b/backend/crates/runtime/qip-kernel/src/platform.rs
-index 03eff8b8b..52be7200b 100644
+index 5abbaf484..e79c60804 100644
 --- a/backend/crates/runtime/qip-kernel/src/platform.rs
 +++ b/backend/crates/runtime/qip-kernel/src/platform.rs
-@@ -29350,6 +29350,11 @@ impl Platform {
+@@ -29355,6 +29355,11 @@ impl Platform {
          if let Some(reason) = self.short_without_borrow(&order, now) {
              return self.refuse_for_borrow(&order, reason, now);
          }
@@ -14,7 +14,7 @@ index 03eff8b8b..52be7200b 100644
          // Decision 33.360: a bar close admits the order but is not a quote.
          // Journaled as a finding, so an order priced on a bar is never
          // mistaken for one priced on the market's own quote, and the record is
-@@ -29619,14 +29624,6 @@ impl Platform {
+@@ -29624,14 +29629,6 @@ impl Platform {
  
      /// Refuse an order for want of any observed price, counted and journaled
      /// under [`QUOTE_CONTROL`] exactly as the borrow refusal is.
@@ -31,10 +31,10 @@ index 03eff8b8b..52be7200b 100644
          self.telemetry
 diff --git a/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs b/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
 new file mode 100644
-index 000000000..6cc16c49f
+index 000000000..e680db355
 --- /dev/null
 +++ b/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,396 @@
 +//! The quote gate's call site (R12-RISK-4096, decision 33.489): an order on an
 +//! instrument whose market snapshot holds no price is refused in
 +//! `submit_released`, under the `quote-availability` control, before an order
@@ -53,6 +53,7 @@ index 000000000..6cc16c49f
 +use qip_core::error::Result;
 +use qip_core::time::Timestamp;
 +use qip_core::{Context, Decimal, ObjectId, dec};
++use qip_execution_engine::order::Order;
 +use qip_execution_engine::order::Side;
 +use qip_financial::asset_class::{InstrumentType, Sector};
 +use qip_financial::object::FinancialObject;
@@ -283,5 +284,150 @@ index 000000000..6cc16c49f
 +    assert_eq!(refused_under_quote_availability(&platform), 1);
 +    platform.observe_close("obj-ZERO", dec!("100"), start());
 +    buy(&mut platform, "ZERO")?;
++    Ok(())
++}
++
++fn order_for(platform: &mut Platform, symbol: &str, side: Side, quantity: Decimal) -> Order {
++    platform.order_from(
++        object(symbol),
++        side,
++        quantity,
++        dec!("100"),
++        &format!("prop-{symbol}"),
++        vec![format!("hyp-{symbol}")],
++        start(),
++    )
++}
++
++fn captured_gates(platform: &Platform) -> Vec<String> {
++    platform
++        .outcomes()
++        .refusals()
++        .into_iter()
++        .filter_map(|entry| match &entry.decision.action {
++            Action::Rejected { gate, .. } => Some(gate.clone()),
++            _ => None,
++        })
++        .collect()
++}
++
++/// A refused order leaves no order object behind: the registry holds nothing,
++/// not only no fill. The gate stands before the order exists, so a refused
++/// order is not an order the OMS has to reconcile, expire or report.
++///
++/// Mutations: move the `order_without_quote` call in `submit_released` to just
++/// after `self.orders.submit(` and the order is registered and filled before
++/// the refusal, so both the registry and the fill assertions fail.
++#[test]
++fn a_refused_order_leaves_no_order_object_in_the_registry() -> Result<()> {
++    let mut platform = platform()?;
++    assert_eq!(
++        platform.orders().orders().count(),
++        0,
++        "premise: the registry is empty before the order"
++    );
++    buy(&mut platform, "NONE").expect_err("an unpriced instrument was admitted");
++    assert_eq!(
++        platform.orders().orders().count(),
++        0,
++        "a refused order was registered with the order manager"
++    );
++    assert!(platform.orders().fills().is_empty());
++    Ok(())
++}
++
++/// The gate is side-blind, and what it does to a sale is stated here: a sell
++/// on an instrument the snapshot cannot price is refused like a buy, because a
++/// quantity is as unmeasured on the way out as on the way in. A *held*
++/// position is never unpriced: the snapshot keeps the last price the position
++/// was opened on, so the unwind of a position once priced is admitted. The
++/// to-flat unwind rides the same door (`submit_released`) with the same
++/// predicate, so it is no exception.
++///
++/// Mutation: make `order_without_quote` return `None` for `Side::Sell` and the
++/// refusal assertion fails.
++#[test]
++fn a_sale_on_an_unpriced_instrument_is_refused_and_the_unwind_of_a_priced_position_is_admitted()
++-> Result<()> {
++    let mut platform = platform()?;
++    // A sale of a held lot: the instrument is first priced and bought.
++    platform.observe_close("obj-BAR", dec!("100"), start());
++    buy(&mut platform, "BAR")?;
++    let held = platform
++        .orders()
++        .fills()
++        .iter()
++        .map(|fill| fill.quantity)
++        .fold(Decimal::ZERO, |sum, quantity| sum + quantity);
++    assert!(held.is_positive(), "premise: BAR is held");
++    let unwind = order_for(&mut platform, "BAR", Side::Sell, held);
++    platform.submit_order(unwind, start())?;
++    // A sale on an instrument nothing priced is refused by the quote gate once
++    // the borrow gate (which it follows) has nothing to say: it holds a long.
++    let unpriced = order_for(&mut platform, "NONE", Side::Sell, dec!("10"));
++    let reason = platform
++        .order_without_quote(&unpriced)
++        .expect("a sell is not exempt from the gate");
++    assert!(
++        reason.contains("no quote, trade or bar for obj-NONE"),
++        "{reason}"
++    );
++    Ok(())
++}
++
++/// The quote gate follows the borrow gate, and a refusal names the first
++/// control that failed. A sale of a share nobody holds on an unpriced
++/// instrument fails both; the refusal and the captured gate are the borrow
++/// control's, and the quote-availability counter does not move.
++///
++/// Mutations: move the `order_without_quote` call in `submit_released` above
++/// the `short_without_borrow` call and the gate assertion fails (it names
++/// quote-availability).
++#[test]
++fn a_refusal_names_the_first_failing_control_and_the_quote_gate_follows_the_borrow_gate()
++-> Result<()> {
++    let mut platform = platform()?;
++    let order = order_for(&mut platform, "NONE", Side::Sell, dec!("10"));
++    assert!(
++        platform.short_without_borrow(&order, start()).is_some(),
++        "premise: the borrow gate has something to say about this sale"
++    );
++    assert!(
++        platform.order_without_quote(&order).is_some(),
++        "premise: the quote gate has something to say about it too"
++    );
++    platform
++        .submit_order(order, start())
++        .expect_err("a short on an unpriced instrument was admitted");
++    assert_eq!(
++        captured_gates(&platform),
++        vec!["borrow-availability".to_string()],
++        "the refusal did not name the first failing control"
++    );
++    assert_eq!(
++        refused_under_quote_availability(&platform),
++        0,
++        "the later control was counted too"
++    );
++    Ok(())
++}
++
++/// A cycle over a platform whose listed instruments nothing has priced
++/// releases no order: nothing in the registry, no fill, no refusal under
++/// quote-availability. That last is the finding, not a gap in the test: a
++/// cycle's orders come from a thesis, and a thesis is formed from a price
++/// history, so an instrument with no price is not one a cycle reaches the
++/// gate with. The refusal path through `submit_reasoned` therefore cannot be
++/// driven from here, and the static check in `release_step_patches.rs` is what
++/// holds the gate in `submit_released`, the door both submit paths share.
++#[test]
++fn a_cycle_over_instruments_nothing_has_priced_releases_no_order() -> Result<()> {
++    let mut platform = platform()?;
++    for day in 1..=3 {
++        platform.run_cycle(start().saturating_add(qip_core::time::Duration::from_days(day)));
++    }
++    assert_eq!(platform.orders().orders().count(), 0);
++    assert!(platform.orders().fills().is_empty());
++    assert_eq!(refused_under_quote_availability(&platform), 0);
 +    Ok(())
 +}

@@ -1989,7 +1989,10 @@ fails if one is missing here.
     (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
     a model with a coding role in it; there is no model trailer; step 1d requires
-    `Agent-Role` once `lane_manifest.trailer_required_after` is set), its test,
+    `Agent-Role` once `lane_manifest.trailer_required_after` is set, and a
+    commit naming more than one role is refused; in range mode the commits that
+    arrived through one pull request are compared as one change, which the
+    per-commit judgement could never do), its test,
     the acceptance tests `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
     (and the old distinct-models test, now asserting the two reviewing roles pin
     the same model) and `agent_boundary_agents` (the pull-request guard's
@@ -2704,7 +2707,7 @@ map merged into the api entry now fails; before, it passed.
 
 ## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
 
-- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `desk-operations-<service>` (`operations_identity`) produce there; a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (fastbrain, deepbrain) and the ledger's one consume grant.
+- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `reflex:<chain>` produce there (decision 33.491 retired the `desk-operations-<service>` identities); a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (`reflex:desk`, `reflex:desk-deep`) and the ledger's one consume grant.
 - **Apps patch, register position 7 of the ledger apps patches:** `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`, after the six in round 3/4's order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk). It adds `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS` (a pair or nothing; never the outcomes stream), a second worker set opened as P2 with its own status map (`Running::operations_statuses`), a decoder that reads operations under their P2 binding and refuses anything else arriving on that stream, and the chain test `vertical_slice_operations_stream`. The module does not set the two variables yet: reading the stream is a release act that follows `desk_operations_stream`.
 - **Finding, unresolved:** the shipper's settings still require a bearer token (`BearerToken::resolve`; the transport has no constructor without one), and `desk_ships_to_fabric` issues none (33.473). A deployed shipper therefore stops at start-up for want of `QIP_FABRIC_TOKEN`. Either the transport and settings admit no token on a mutual-TLS link (the broker already ignores it for a mapped SAN) or a token is issued; this lane has not chosen.
 
@@ -2714,6 +2717,13 @@ map merged into the api entry now fails; before, it passed.
 - **33.487, in the tree:** `modules/execution-node` takes `strategy_plan_content` and writes it base64 to `strategy_plan_path` before the node starts (refused without a path); the root reads the committed file a node's `strategy_plan_source` names, `try`-guarded until the protected patch adds the attribute. `qip-edge-node`'s `features` suite runs the committed plan through `run_pass` on the simulated feed under marketable pricing and asserts the fill.
 - **33.487, protected patch, applies after `node-enable-newyork-1-protected.patch`:** `wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` sets dev's node `default_pricing = "marketable"`, `strategy_plan_path = "/etc/qip/strategy-plan.json"` and `strategy_plan_source` to `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`, and adds `strategy_plan_source` to the root `execution_nodes` object. Held by `release_step_patches::the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing`, which also loads the plan through the node's own parser as one strategy.
 - **Open:** the plan is the slice fixture (one strategy, one subject, microprice rule, no inline model); the plan with an inline model that 33.191 describes (R12-MODEL-9009) is not committed. The lineage check's "exit 3 only when the node had an input" is not built: it needs a statement of what the check reads to know the node had one.
+
+## Lane B135 round 13 (decisions 33.268, 33.490, 33.491): tokens, identities, the broker's table
+
+- **33.491 (identity):** the shippers present `reflex:desk` (qip-fastbrain) and `reflex:desk-deep` (qip-deepbrain), the identities they already hold on the outcomes stream; the fragment grants those two produce on `desk-operations.local` and the ledger its one consume grant. The `desk-operations-<service>` identities are retired. The shipper checks `reflex:<chain>` on both streams.
+- **33.490 (token):** `desk_ships_to_fabric` creates `qip-fabric-token-desk-fastbrain` and `qip-fabric-token-desk-deepbrain`, mounts each as `QIP_FABRIC_TOKEN_FILE` on its service alone (merged at the `module "cloud_run"` call), and a protected patch, `wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` (after the B23 token patch), files OWNER-FILLS placeholders for their hashes in dev's broker `identities` map. The release seeds each secret and replaces each placeholder with the sha256 of the seeded token; the broker module refuses the plan until it does.
+- **33.268 (the table), apps patch:** `wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` (qip-fabricd `config.rs` and `lib.rs`, plus the broker template's one setting line; applies on a clean tree and after the B133 mirror-objectives and B133 cicd manifest patches) adds `QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH`, refuses a deployed mutual-TLS listener without it and a plaintext one with it, reads it with `PeerAccounts::parse` (in the tree) and hands it to the service. In the tree, `modules/event-fabric-broker` takes `peer_accounts` (refused empty, malformed or one identity for two names) and writes `/etc/qip/fabricd-peer-accounts`; the root renders ledger, shippers and execution nodes from the requesters' account ids. **The setting that names the file is in the patch, not the tree:** `infrastructure.rs`'s guard (every setting the template writes is one qip-fabricd reads) refuses a template naming a setting the committed binary does not read, so the setting, the reader and the broker's start-up refusal arrive in one change and an image that has the reader is never started without the file.
+- **Known limit:** every execution node is filed under `reflex:cell-local`, the one cell grant the committed catalogue names; a second node needs its own grant in the catalogue first and the module's uniqueness validation says so at plan.
 
 ## wave1204-B25 round 5, decision 33.489: the quote gate's call site is a kernel patch
 
@@ -2746,6 +2756,14 @@ Applying 8, 9 and 10 to the tree, `cargo test -p qip-api --no-fail-fast` and
 green; with 8 alone the qip-api bin test fails. A deployed qip-api with no
 price input refuses every order once 8 lands: the posture decision 33.441
 already accepts for grants.
+
+
+## Lane B135 round 14 (decisions 33.497, 33.498; the chain test)
+
+- **33.497, the lineage check's exit 3.** An empty fill export now exits 3 only when the node raised a signal: the check reads the node's own `/metrics` (over IAP SSH with `--node <name> --zone <zone> --project <project>`, port `--health-port`, default 9094; or a captured copy with `--node-metrics <file>`), sums `qip_edge_signals_raised_total` across every kind, and fails the release only above zero. Zero, absent or unreadable is `unmeasured`, exit 0, with `node_input` in the record. A `--node-env` copy is not the input. Mutations fired: always exit 3, last kind only, ssh exit status ignored.
+- **33.498:** the slice fixture is the committed paper plan for R12-LEDGER-5014; the inline-model plan swaps in under R12-MODEL-9009.
+- **Chain test:** `release_step_patches::the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree` applies node-enable, 5075, broker, token, reflex, node-plan and shipper-hash patches in order on the current tree and names the patch that stops; the plan-content `main.tf` line sits above 5075's anchor and the shipper-token secrets entry above the mesh-token patch's, so neither stales them. The shipper-hash patch is registered after the node-plan patch. Whole binary on the merged tree: 109 passed, 0 failed.
+- **Not run by this lane:** Terraform 1.9.8 (no binary here; the earlier download was refused by the sandbox). The execution-node `deployment.tftest.hcl` runs and the broker module's new runs are for the orchestrator to run and quote.
 
 ## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
 

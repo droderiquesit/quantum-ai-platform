@@ -4676,3 +4676,54 @@ reviewer refused.
 
   Review: none needed. Rows: R12-RISK-4096, R12-RISK-4112, R12-RISK-4116,
   R12-EXEC-1169.
+
+- **33.508** R12-EXEC-1169's tape is deferred. Lane B25 builds reader
+  r111's RISK-4114 work, then stands down. (2026-12-20)
+  - Lane B25 measured the tape of 33.506 as a multi-hour build with an
+    uncertain outcome. The test-only demonstration tape needs about 600
+    periods. Nothing guarantees that a planted NWSC claim yields a cycle
+    order through the panel and the gates.
+  - Weekly usage stood at 85% at 01:54Z. Above 70% the cap is three lanes,
+    and B25's stand-down brings the count back to three.
+  - Reader r111 refuted RISK-4114's code-path lens. `apply_corporate_action`
+    writes the price history outside any `observe*` name, and no scan reads
+    it. That work is small, and it is the lane's own row.
+
+  Review: none needed. Rows: R12-EXEC-1169, R12-RISK-4114.
+
+- **33.509** The 8092 probe writes to a new topic, `probe.recorded`, as
+  ADR 0764 says. (2026-12-20)
+  - Lane B130 found that a deployed broker refuses every produce on a
+    stream that names no topic (ADR 0215).
+  - Reusing an existing P3 research topic would file a probe record under
+    a research schema, which the ADR set out to avoid. A probe record that
+    a consumer of that topic reads as research is a wrong fact in the log.
+  - The cost is a new `Topic` variant and its lock rows, all in libraries,
+    with no apps patch except the node's check mode.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.510** The second-region fabric patch that 33.500 holds the latency
+  spokes behind is deferred. (2026-12-20)
+  - It needs a second network instance in another project, so a provider
+    alias in the foundation root. Only the owner's foundation apply creates
+    it.
+  - It closes no row before a deployment. Lane B130's time goes first to
+    rows that can reach DEPLOY-READY. Revisit it after the 8092 probe and
+    the clients' half of 1027.
+
+  Review: none needed. Rows: R12-GCP-8057.
+
+- **33.511** R12-FABRIC-9182's daemon boundary is proved by a held apps
+  patch. (2026-12-20)
+  - Reader r111 upheld the code paths and refuted the tests.
+    `qip-fabricd` and `qip-ledgerd` both refuse
+    `partitions > MAXIMUM_PARTITIONS`, but neither daemon's tests parse
+    1024. A `>` to `>=` mutation survives in both.
+  - The acceptance test compares the three constants, not the comparisons.
+  - The apps' `src` changes only through a patch (33.333). Lane B130 builds
+    the patch with a test that parses 1024 and 1 in each daemon, fires the
+    mutation in a throwaway worktree, and adds a check that the patch
+    applies.
+
+  Review: none needed. Rows: R12-FABRIC-9182.

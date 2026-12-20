@@ -16,7 +16,9 @@
 
 `modules/build-pool` creates a Cloud Build private pool `qip-dev-build`,
 peered into the Engineering VPC, a build identity that writes one prefix of a
-staging bucket and nothing else, and four narrow grants for the pipeline.
+staging bucket, reads the one Docker Hub remote repository its base images come
+through (a reader grant on that repository alone, never at the project: round 10,
+reader r109) and holds nothing else, and four narrow grants for the pipeline.
 `deploy.yml` reads `cloud_build_private_pool_enabled` from the build
 environment's committed tfvars and, when it is true, submits every build and
 its uncached rebuild to the pool and never falls back to a runner. The line has

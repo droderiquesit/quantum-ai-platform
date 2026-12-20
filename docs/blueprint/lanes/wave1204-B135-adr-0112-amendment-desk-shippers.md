@@ -22,11 +22,17 @@ manifest gave either a link to the broker (R12-LEDGER-5018).
   transport's explicit timeouts. A missing certificate stops the process at
   start-up (`build` refuses a `cas` link with no CA settings); a plaintext link
   to a non-loopback endpoint is refused outside `local`.
-- No bearer token is issued. The broker admits them by SAN through the committed
-  SAN-to-account table (decision 33.268), one identity each:
-  `desk-operations-fastbrain` and `desk-operations-deepbrain`, each holding
-  produce on `desk-operations.local` and nothing else. The table refuses two
-  SANs mapped to one identity, so the identities cannot be shared.
+- Each shipping service holds one Secret Manager secret mounted as a file
+  (`QIP_FABRIC_TOKEN_FILE`), its hash in the broker's token map, issued by
+  `desk_ships_to_fabric` in the same change as the grant (decision 33.490); the
+  shipper has no token-less constructor. The broker maps the service's SAN, by
+  the committed SAN-to-account table (decision 33.268), to the identity it
+  already holds on the outcomes stream, `reflex:desk` for qip-fastbrain and
+  `reflex:desk-deep` for qip-deepbrain, which now also holds produce on
+  `desk-operations.local` and nothing else new (decision 33.491). The table
+  refuses two SANs mapped to one identity, so the identities cannot be shared;
+  the earlier `desk-operations-<service>` identities (33.476) are retired
+  because the outcomes grant is the evidence readers have read.
 - The network hop is the Direct VPC egress the manifests already declare; no
   VPC connector and no Reflex interface is added.
 - The stream catalogue the shipper checks its grant against reaches the

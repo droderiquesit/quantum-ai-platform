@@ -439,6 +439,9 @@ module "secrets" {
   # `local.mesh_token_secret_names` at the top of this file.
   optional_secret_names = concat(
     var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"],
+    # Each desk shipper's own broker token (decision 33.490), while
+    # desk_ships_to_fabric is on.
+    values(local.desk_ship_token_secret_names),
     # qip-api's copy of the pool's CA certificates (decision 33.342), seeded
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],

@@ -1675,6 +1675,53 @@ fn is_the_feed_route(file: &str, call: &qip_acceptance::price_inputs::ObservingC
     file == "routes.rs" && call.method == "observe_fresh" && call.before.contains("feed.sense(")
 }
 
+/// R12-RISK-4112, decision 33.505: the dormancy scan above reads calls named
+/// `observe...`, which is every public way a record reaches the platform only
+/// while that stays true. This pins it at the other end: the one private
+/// function that takes records into the price history is `absorb_records`, and
+/// the public functions that reach it are `observe...` and nothing else. A
+/// method added tomorrow that feeds a price under another name is a method in
+/// this list, and the scan above would not have seen it. (The corporate-action
+/// adjuster rewrites history already held and is not a way in.)
+///
+/// Mutation: add `pub fn feed_prices(&mut self, r: Vec<SensedRecord>) -> usize {
+/// self.absorb_records(r) }` to `platform.rs` and the naming assertion fails.
+#[test]
+fn the_only_public_ways_into_the_platforms_price_history_are_observe_methods() {
+    use qip_acceptance::price_inputs::public_functions_reaching;
+    let source = std::fs::read_to_string(
+        repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("platform.rs is committed");
+    let ways = public_functions_reaching(&source, "absorb_records");
+    assert!(
+        ways.contains("observe") && ways.contains("observe_with_lineage"),
+        "premise: the public feeds are found: {ways:?}"
+    );
+    let others: Vec<&String> = ways
+        .iter()
+        .filter(|name| !name.starts_with("observe"))
+        .collect();
+    assert!(
+        others.is_empty(),
+        "a public Platform method that is not named observe... reaches the price history's \
+         writer, so the dormancy scan of qip-api's calls does not cover it: {others:?}"
+    );
+}
+
+/// The reach scan sees a feed under any name, through a private helper, and
+/// not prose or a function that merely sits beside the writer.
+#[test]
+fn the_reach_scan_finds_a_feed_under_any_name_and_not_a_function_beside_it() {
+    use qip_acceptance::price_inputs::public_functions_reaching;
+    let planted = "impl P {\n    pub fn feed(&mut self, r: R) {\n        self.helper(r);\n    }\n    fn helper(&mut self, r: R) {\n        self.absorb_records(r);\n    }\n    pub fn unrelated(&self) {\n        // absorb_records(r)\n        let s = \"self.absorb_records(r)\";\n    }\n    fn absorb_records(&mut self, r: R) {}\n}\n";
+    let found = public_functions_reaching(planted, "absorb_records");
+    assert_eq!(
+        found,
+        std::collections::BTreeSet::from(["feed".to_string()])
+    );
+}
+
 /// An allowed file and function is not a licence for every receiver: a
 /// `platform.observe(` planted in `main.rs` `run` or `stream.rs` `since`, the
 /// two places a reviewed `observe` on another receiver stands, is refused.

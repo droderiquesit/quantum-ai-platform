@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { check, fullWalk, judgeEvent, main, scaled, EXIT_NO_FILLS } from "./ledger-lineage-check.mjs";
+import { check, fullWalk, judgeEvent, main, readNodeMetrics, scaled, signalsRaised, EXIT_NO_FILLS } from "./ledger-lineage-check.mjs";
 
 const digest = "a".repeat(64);
 const event = (over = {}) => ({
@@ -30,15 +30,66 @@ test("an empty export fails rather than passing over zero events", () => {
 });
 
 // Mutation: return exit 1 for the no-fills record, or give a malformed event the no-fills kind.
-test("a ledger that booked no fills has its own record and exit code, distinct from a malformed event", () => {
-  const read = () => "[]";
+test("a ledger that booked no fills, with a node that raised signals, has its own record and exit code", () => {
+  const files = { "x": "[]", "m": 'qip_edge_signals_raised_total{kind="enter"} 4\n' };
+  const read = (path) => files[path];
   assert.equal(check([]).kind, "no-fills-booked");
   assert.match(check([]).problems[0], /no producer on this configuration/);
-  assert.equal(main(["--events", "x"], read), EXIT_NO_FILLS);
+  assert.equal(main(["--events", "x", "--node-metrics", "m"], read), EXIT_NO_FILLS);
   assert.equal(EXIT_NO_FILLS, 3);
   const malformed = [event({ source: { order_id: "" } })];
   assert.equal(check(malformed).kind, "malformed");
   assert.equal(main(["--events", "x"], () => JSON.stringify(malformed)), 1);
+});
+
+// Mutation: exit 3 whenever the export is empty (drop the signals test): the first three arms fail.
+test("no fills with no signal, an unreadable /metrics, or no node named is UNMEASURED and exits 0", () => {
+  const cases = [
+    ["zero signals", { x: "[]", m: 'qip_edge_signals_raised_total{kind="enter"} 0\n' }, ["--events", "x", "--node-metrics", "m"]],
+    ["series absent", { x: "[]", m: "qip_edge_work_passes_total 9\n" }, ["--events", "x", "--node-metrics", "m"]],
+    ["unreadable file", { x: "[]" }, ["--events", "x", "--node-metrics", "missing"]],
+    ["no node given", { x: "[]" }, ["--events", "x"]],
+  ];
+  for (const [label, files, argv] of cases) {
+    const read = (path) => {
+      if (!(path in files)) throw new Error("no such file");
+      return files[path];
+    };
+    assert.equal(main(argv, read), 0, label);
+  }
+  const record = (() => {
+    const chunks = [];
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (c) => (chunks.push(String(c)), true);
+    try {
+      main(["--events", "x"], () => "[]");
+    } finally {
+      process.stdout.write = original;
+    }
+    return JSON.parse(chunks.join(""));
+  })();
+  assert.equal(record.kind, "unmeasured");
+  assert.equal(record.node_input.signals_raised, null);
+});
+
+// Mutation: sum only the first kind, or read a --node-env copy as the input.
+test("signals are summed across every kind, and absent is not zero", () => {
+  assert.equal(signalsRaised('qip_edge_signals_raised_total{kind="a"} 2\nqip_edge_signals_raised_total{kind="b"} 3\n'), 5);
+  assert.equal(signalsRaised("# HELP qip_edge_signals_raised_total x\n"), null);
+  assert.equal(signalsRaised(""), null);
+  assert.equal(signalsRaised('qip_edge_signals_raised_total{kind="a"} 0\n'), 0);
+});
+
+// Mutation: treat a non-zero ssh exit as an empty exposition (return stdout anyway).
+test("the node's /metrics is read over IAP SSH and a failed ssh is unreadable", () => {
+  const calls = [];
+  const ok = (bin, args) => (calls.push([bin, ...args]), { status: 0, stdout: 'qip_edge_signals_raised_total{kind="a"} 1\n' });
+  const text = readNodeMetrics({ node: "n1", zone: "us-east4-a", project: "p" }, ok);
+  assert.equal(signalsRaised(text), 1);
+  assert.equal(calls[0][0], "gcloud");
+  assert.ok(calls[0].includes("--tunnel-through-iap"), "the ssh does not go through IAP");
+  assert.equal(readNodeMetrics({ node: "n1", zone: "z", project: "p" }, () => ({ status: 255, stdout: "partial" })), null);
+  assert.equal(readNodeMetrics({ node: "n1", zone: "z", project: "p" }, () => ({ status: 0, stdout: "", error: new Error("spawn")} )), null);
 });
 
 // Mutation: make the route answer operations (events()) instead of fill events; the check must fail, and as malformed, not as no fills.

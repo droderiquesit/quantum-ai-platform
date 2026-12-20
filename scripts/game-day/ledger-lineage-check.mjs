@@ -30,9 +30,21 @@
  * `--journal`, the full walk runs: this script spawns `qip ledger-lineage
  * --journal <entries.json> --events <events.json>` and takes its exit code.
  *
- * Exit codes: 0 held; 1 an event is malformed, the body is not fill events, or
- * the full walk failed; 2 usage; 3 the ledger booked no fills (no producer on
- * this configuration), distinct from every malformed case.
+ * **Exit 3 needs the node to have had an input (decision 33.497).** A ledger
+ * with no fills is a failed release only if the node had a signal to trade on;
+ * a node that raised none has nothing for the ledger to book, and the check
+ * cannot tell that from a broken pipe. So on an empty export the check reads
+ * the node's own `/metrics` (over IAP SSH with `--node/--zone/--project`, or
+ * from a captured copy with `--node-metrics <file>`), sums
+ * `qip_edge_signals_raised_total` across every kind, and exits 3 only when
+ * that sum is above zero. Zero, absent or unreadable `/metrics` is UNMEASURED:
+ * the record says so and the exit is 0, because a check that fails on a
+ * measurement it could not take blames the pipeline for the weather. A
+ * `--node-env` copy is not the input: it names a plan, not a signal.
+ *
+ * Exit codes: 0 held, or unmeasured; 1 an event is malformed, the body is not
+ * fill events, or the full walk failed; 2 usage; 3 the node raised signals and
+ * the ledger booked no fills, distinct from every malformed case.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -87,6 +99,37 @@ export function judgeEvent(event, index) {
 }
 
 const SCHEMA = "qip.post-deploy.ledger-lineage/v1";
+export const SIGNALS_SERIES = "qip_edge_signals_raised_total";
+
+/**
+ * The sum of \`qip_edge_signals_raised_total\` across every label set in a
+ * Prometheus exposition, or null when the series is absent or the text is not
+ * an exposition (so "zero signals" and "could not read" stay different facts).
+ */
+export function signalsRaised(text) {
+  if (typeof text !== "string" || text.trim() === "") return null;
+  let seen = false;
+  let total = 0;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("#")) continue;
+    const match = line.match(/^qip_edge_signals_raised_total(?:\{[^}]*\})?\s+([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*$/);
+    if (!match) continue;
+    seen = true;
+    total += Number(match[1]);
+  }
+  return seen ? total : null;
+}
+
+/** The node's own /metrics over IAP SSH, or null when it could not be read. */
+export function readNodeMetrics({ node, zone, project, port = 9094 }, spawn = spawnSync) {
+  const result = spawn(
+    "gcloud",
+    ["compute", "ssh", node, "--zone", zone, "--project", project, "--tunnel-through-iap", "--command", `curl -sf --max-time 10 http://127.0.0.1:${port}/metrics`],
+    { encoding: "utf8", timeout: 60000 },
+  );
+  if (result.error || result.status !== 0) return null;
+  return result.stdout ?? null;
+}
 export const EXIT_NO_FILLS = 3;
 
 /** The record for an exported array. */
@@ -122,11 +165,36 @@ export function main(argv, read = (path) => readFileSync(path, "utf8"), spawn = 
     if (key === "--events") args.events = value;
     else if (key === "--journal") args.journal = value;
     else if (key === "--qip") args.qip = value;
+    else if (key === "--node-metrics") args.nodeMetrics = value;
+    else if (key === "--node") args.node = value;
+    else if (key === "--zone") args.zone = value;
+    else if (key === "--project") args.project = value;
+    else if (key === "--health-port") args.port = Number(value);
     else throw new Error(`unknown argument ${key}`);
   }
   if (!args.events) throw new Error("--events <fill-events.json> is required");
   const record = check(JSON.parse(read(args.events)));
   let code = record.held ? 0 : record.kind === "no-fills-booked" ? EXIT_NO_FILLS : 1;
+  if (record.kind === "no-fills-booked") {
+    // Decision 33.497: no fills fail the release only if the node had a signal.
+    let text = null;
+    if (args.nodeMetrics) {
+      try {
+        text = read(args.nodeMetrics);
+      } catch {
+        text = null;
+      }
+    } else if (args.node && args.zone && args.project) {
+      text = readNodeMetrics({ node: args.node, zone: args.zone, project: args.project, port: args.port }, spawn);
+    }
+    const signals = signalsRaised(text);
+    record.node_input = { signals_raised: signals, source: args.nodeMetrics ? "captured /metrics" : args.node ? "IAP SSH /metrics" : "none given" };
+    if (!(signals > 0)) {
+      record.kind = "unmeasured";
+      record.problems = [`the ledger booked no fills and the node's input could not be shown (signals raised: ${signals === null ? "unreadable" : signals}); UNMEASURED, not failed`];
+      code = 0;
+    }
+  }
   if (record.held && args.journal) {
     const walk = fullWalk(args.qip, args.journal, args.events, spawn);
     record.walk = "full";

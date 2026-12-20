@@ -348,3 +348,74 @@ fn names_value_of_a_name_key(line: &str, wanted: &str) -> bool {
     }
     false
 }
+
+/// The public functions in `source`'s non-test code that reach `root` through
+/// calls, transitively, by name. A function is a line that opens at four
+/// spaces with `fn`, `pub fn` or `pub(crate) fn`; a call is `.name(` or
+/// `Self::name(`; its body runs to the next such function. Comments and
+/// strings are blanked first, so prose naming a function is not a call.
+///
+/// Used to enumerate every public way into a private writer, so a method that
+/// feeds the platform a price without carrying `observe` in its name is found
+/// the day it is added (R12-RISK-4112, decision 33.505). The reach passes
+/// through private helpers only, so a public function is reported when it
+/// reaches the root, and a function that calls that public one is not. It
+/// still matches by name: a method calling an unrelated one of the same name
+/// is reported, and a reported method is then reviewed, not assumed guilty.
+pub fn public_functions_reaching(source: &str, root: &str) -> std::collections::BTreeSet<String> {
+    let code = code_above_the_tests(source);
+    let mut functions: Vec<(String, bool, String)> = Vec::new();
+    for line in code.lines() {
+        let rest = line.strip_prefix("    ");
+        let declared = rest.filter(|r| !r.starts_with(' ')).and_then(|r| {
+            let public = r.starts_with("pub fn ") || r.starts_with("pub(crate) fn ");
+            let after = r
+                .strip_prefix("pub fn ")
+                .or_else(|| r.strip_prefix("pub(crate) fn "))
+                .or_else(|| r.strip_prefix("fn "))?;
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some((name, public))
+        });
+        match declared {
+            Some((name, public)) => functions.push((name, public, String::new())),
+            None => {
+                if let Some(last) = functions.last_mut() {
+                    last.2.push_str(line);
+                    last.2.push('\n');
+                }
+            }
+        }
+    }
+    let calls = |body: &str, name: &str| {
+        body.contains(&format!(".{name}(")) || body.contains(&format!("Self::{name}("))
+    };
+    // Only the root and private helpers carry the reach onward: a public
+    // function that reaches it is itself the finding, and letting it carry the
+    // reach on would report every function that merely calls it by a name
+    // another type shares (`.observe(` on a metrics registry, say).
+    let mut carrying: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    carrying.insert(root.to_string());
+    let mut found = std::collections::BTreeSet::new();
+    loop {
+        let before = (carrying.len(), found.len());
+        for (name, public, body) in &functions {
+            if !carrying.contains(name)
+                && !found.contains(name)
+                && carrying.iter().any(|known| calls(body, known))
+            {
+                if *public {
+                    found.insert(name.clone());
+                } else {
+                    carrying.insert(name.clone());
+                }
+            }
+        }
+        if (carrying.len(), found.len()) == before {
+            break;
+        }
+    }
+    found
+}

@@ -32,6 +32,12 @@ variables {
   deployment                      = "dev"
   google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
   admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  peer_accounts = {
+    "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+      service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+      identity        = "ledger"
+    }
+  }
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
@@ -844,4 +850,64 @@ run "no_broker_with_a_declared_catalogue_is_refused" {
   # the address list's `length(var.broker_internal_addresses) > 0`
   # validation fails this run.
   expect_failures = [var.broker_internal_addresses]
+}
+
+# Decision 33.268 (R12-SEC-8100): the broker is given the committed
+# SAN-to-account table and told where it is; an empty table, a malformed name
+# and two names for one identity are each refused at plan, where the broker
+# would refuse them at start.
+run "the_peer_table_is_written_and_named_to_the_broker" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),
+      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], base64encode("qip-dev-ledgerd.test-project.iam.gserviceaccount.com qip-dev-ledgerd@test-project.iam.gserviceaccount.com ledger\n")),
+    ])
+    error_message = "The broker is not given the committed SAN-to-account table."
+  }
+}
+
+run "an_empty_peer_table_is_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {}
+  }
+
+  expect_failures = [var.peer_accounts]
+}
+
+run "two_certificate_names_for_one_identity_are_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {
+      "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+        service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+      "qip-dev-fastbrain.test-project.iam.gserviceaccount.com" = {
+        service_account = "qip-dev-fastbrain@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+    }
+  }
+
+  expect_failures = [var.peer_accounts]
+}
+
+run "a_certificate_name_carrying_a_newline_is_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {
+      "qip-dev-ledgerd.test-project.iam.gserviceaccount.com\nsecond-row" = {
+        service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+    }
+  }
+
+  expect_failures = [var.peer_accounts]
 }

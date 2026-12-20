@@ -900,5 +900,29 @@
       "inline-model plan of 33.191 not committed (slice fixture used)"
     ],
     "terraform": "not run by this lane; three new runs in modules/execution-node/tests/deployment.tftest.hcl"
+  },
+  "round13": {
+    "decisions": [
+      "33.268",
+      "33.490",
+      "33.491"
+    ],
+    "done": [
+      "shipper identity reflex:<chain> on both streams; fragment grants reflex:desk/reflex:desk-deep; operations_identity removed; consumer patch chain test re-cut",
+      "per-service shipper token secrets + mounts + protected hash patch (placeholders)",
+      "PeerAccounts::parse (tree) + fabricd apps patch (config + lib) + broker module peer_accounts + root rows"
+    ],
+    "mutations": [
+      "parse: comment lines, fourth field",
+      "fabricd config: required-table refusal off, plaintext-with-table refusal off",
+      "fabricd patch: with_peer_accounts dropped",
+      "token list entry dropped; token env added; rename reflex:desk in token map patch/ shipper identity; peer_accounts = {} at the module call"
+    ],
+    "terraform": "not run by this lane: new runs in modules/event-fabric-broker/tests/machine.tftest.hcl and peer_accounts added to the module's test fixtures",
+    "not_done": [
+      "a fabricd test that an unreadable table stops the start (config tests and patch application only)",
+      "exit-3 gating on the node having had an input",
+      "inline-model plan"
+    ]
   }
 }

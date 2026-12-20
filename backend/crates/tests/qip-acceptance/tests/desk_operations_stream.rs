@@ -22,9 +22,11 @@ const FRAGMENT: &str = "infrastructure/event-fabric/desk-operations.stream.json"
 const PATCH: &str =
     "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
 const STREAM: &str = "desk-operations.local";
-/// Decision 33.476: one grant identity per shipping service, because the
-/// SAN-to-account table refuses two SANs mapped to one identity.
-const IDENTITIES: [&str; 2] = ["desk-operations-fastbrain", "desk-operations-deepbrain"];
+/// Decision 33.491: each shipping service holds the identity it already uses on
+/// the outcomes stream (`reflex:<chain>`), now also produce here; the SAN-to-
+/// account table refuses two SANs mapped to one identity, so the two services
+/// cannot share one.
+const IDENTITIES: [&str; 2] = ["reflex:desk", "reflex:desk-deep"];
 
 fn read(relative: &str) -> String {
     std::fs::read_to_string(qip_acceptance::repository_root().join(relative))
@@ -63,7 +65,7 @@ fn with_the_flag_off_the_committed_catalogue_holds_no_desk_operations_stream_or_
         committed
             .grants()
             .iter()
-            .all(|grant| !IDENTITIES.contains(&grant.identity.as_str()) && grant.stream != STREAM),
+            .all(|grant| grant.stream != STREAM),
         "a desk-operations grant is in the committed catalogue, flag or no flag"
     );
 }
@@ -83,7 +85,7 @@ fn with_the_flag_on_the_shipper_can_produce_to_its_own_stream_and_nothing_else()
         let mine: Vec<_> = catalogue
             .grants()
             .iter()
-            .filter(|grant| grant.identity == identity)
+            .filter(|grant| grant.identity == identity && grant.stream == STREAM)
             .collect();
         assert_eq!(
             mine.len(),

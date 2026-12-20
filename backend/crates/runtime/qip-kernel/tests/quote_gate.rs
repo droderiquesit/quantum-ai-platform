@@ -27,7 +27,7 @@ use qip_observability::Telemetry;
 use qip_risk::limits::LimitSet;
 use qip_streaming::envelope::StreamEnvelope;
 
-const SYMBOLS: [&str; 6] = ["NONE", "BAR", "QUO", "TRD", "ONE", "ZERO"];
+const SYMBOLS: [&str; 7] = ["NONE", "BAR", "QUO", "TRD", "ONE", "ZERO", "ZTRD"];
 
 fn start() -> Timestamp {
     Timestamp::from_secs(1_760_000_000)
@@ -298,5 +298,40 @@ fn a_bar_with_a_zero_close_does_not_price_an_instrument() -> Result<()> {
     platform.observe_close("obj-ZERO", dec!("100"), start());
     let priced = an_order(&mut platform, "ZERO");
     assert_eq!(platform.order_without_quote(&priced), None);
+    Ok(())
+}
+
+/// A trade printed at zero is not a price: the snapshot's `reference_price()`
+/// returns it (a transacted price outranks a mid), and the gate used to read
+/// that as priced. It is refused rather than clamped, and a bar with a real
+/// close beside it prices the instrument as a bar-only one.
+///
+/// Mutation: restore `reference_price().is_some()` in `order_without_quote`
+/// and the refusal assertion fails.
+#[test]
+fn a_trade_at_price_zero_does_not_price_an_instrument() -> Result<()> {
+    let mut platform = platform()?;
+    let SensedRecord::Trade(mut zero) = trade("ZTRD") else {
+        unreachable!("trade() builds a trade")
+    };
+    zero.price = dec!("0");
+    platform.observe(vec![SensedRecord::Trade(zero)]);
+    assert_eq!(
+        reference_price(&platform, "ZTRD"),
+        Some(dec!("0")),
+        "premise: the snapshot reports the zero print as its reference price"
+    );
+    let order = an_order(&mut platform, "ZTRD");
+    assert!(
+        platform.order_without_quote(&order).is_some(),
+        "a trade at zero priced an instrument"
+    );
+    platform.observe_close("obj-ZTRD", dec!("100"), start());
+    let priced = an_order(&mut platform, "ZTRD");
+    assert_eq!(
+        platform.order_without_quote(&priced),
+        None,
+        "a positive bar close beside the zero print prices it"
+    );
     Ok(())
 }

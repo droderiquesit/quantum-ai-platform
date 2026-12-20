@@ -28838,7 +28838,9 @@ impl Platform {
         // have priced what was never listed.
         market.universe.get(&object_id)?;
         let priced = market.snapshot.get(&object_id).is_some_and(|state| {
-            state.reference_price().is_some()
+            state
+                .reference_price()
+                .is_some_and(|price| price.is_positive())
                 || state.bars.last().is_some_and(|bar| bar.close.is_positive())
         });
         if priced {
@@ -28860,7 +28862,10 @@ impl Platform {
         let state = market
             .snapshot
             .get(&ObjectId::from_string(order.object_id.as_str()))?;
-        if state.reference_price().is_some() {
+        if state
+            .reference_price()
+            .is_some_and(|price| price.is_positive())
+        {
             return None;
         }
         state
