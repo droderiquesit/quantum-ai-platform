@@ -23,7 +23,7 @@ const DEPLOY_FRONTENDS: &str = "scripts/deploy-frontends.sh";
 const DEPLOY: &str = ".github/workflows/deploy.yml";
 
 /// Source files whose text may import a font Next fetches at build time.
-const SOURCE_EXTENSIONS: [&str; 6] = ["ts", "tsx", "js", "jsx", "mjs", "cjs"];
+const SOURCE_EXTENSIONS: [&str; 8] = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
 
 /// Whether a source file's code (comments dropped) names a Google font module:
 /// `next/font/google` or the older `@next/font/google`, as a static import, an
@@ -32,10 +32,74 @@ const SOURCE_EXTENSIONS: [&str; 6] = ["ts", "tsx", "js", "jsx", "mjs", "cjs"];
 /// path assembled from pieces at run time is not caught, and the corpus test
 /// says so.
 fn imports_a_google_font(source: &str) -> bool {
-    source
+    without_js_comments(source)
         .lines()
-        .map(|l| l.split("//").next().unwrap_or_default())
-        .any(|l| !l.trim_start().starts_with('*') && l.contains("font/google"))
+        .any(|l| l.contains("font/google"))
+}
+
+/// `source` with its comments replaced by a space, a comment being recognised
+/// only where it starts outside a string or a template literal. Cutting each
+/// line at its first `//` read `const u = 'https://x'; import ... from
+/// 'next/font/google'` as ending inside the string and admitted the import
+/// (reader r122). A quote opened and not closed on its line ends with the line,
+/// so a stray quote in a regular expression cannot hide the rest of the file;
+/// a template literal runs to its closing backtick, `${}` included, which keeps
+/// more text than strictly code and so errs toward a finding.
+fn without_js_comments(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match (c, next) {
+            ('/', Some('/')) => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            ('/', Some('*')) => {
+                i += 2;
+                while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                    if chars[i] == '\n' {
+                        out.push('\n');
+                    }
+                    i += 1;
+                }
+                i += 2;
+                out.push(' ');
+            }
+            ('\'' | '"' | '`', _) => {
+                let quote = c;
+                out.push(c);
+                i += 1;
+                while i < chars.len() {
+                    let d = chars[i];
+                    if d == '\\' {
+                        out.push(d);
+                        if let Some(&e) = chars.get(i + 1) {
+                            out.push(e);
+                        }
+                        i += 2;
+                        continue;
+                    }
+                    if d == '\n' && quote != '`' {
+                        break;
+                    }
+                    out.push(d);
+                    i += 1;
+                    if d == quote {
+                        break;
+                    }
+                }
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 /// Every remote `@import` in a stylesheet, comments dropped: the statement runs
@@ -277,6 +341,22 @@ fn the_google_font_scan_refuses_every_import_form_and_admits_the_local_one() {
             "import f from 'next/font/google/target.css?{\"path\":\"a.js\"}';\n",
         ),
         (
+            "a url in a string before the import on one line",
+            "const u = 'https://x'; import { Inter } from 'next/font/google'\n",
+        ),
+        (
+            "a block comment before the import on one line",
+            "/* x */ import { Inter } from 'next/font/google'\n",
+        ),
+        (
+            "a block comment closed before the import on a later line",
+            "/* one\n two */\nimport { Inter } from 'next/font/google'\n",
+        ),
+        (
+            "a stray quote in a regular expression on an earlier line",
+            "const r = /'/;\nimport { Inter } from 'next/font/google'\n",
+        ),
+        (
             "an import after code on the line",
             "export const x = 1; import { Roboto } from 'next/font/google';\n",
         ),
@@ -294,6 +374,14 @@ fn the_google_font_scan_refuses_every_import_form_and_admits_the_local_one() {
         (
             "a block comment",
             "/*\n * next/font/google is not used here\n */\nconst a = 1;\n",
+        ),
+        (
+            "a trailing comment after a local font import",
+            "import localFont from 'next/font/local' // not next/font/google\n",
+        ),
+        (
+            "a comment opened after a url string",
+            "const u = 'https://x'; // next/font/google was removed\n",
         ),
         (
             "a local font",
@@ -444,5 +532,32 @@ fn the_portals_named_font_families_keep_an_explicit_system_stack() {
             .map(str::trim)
             .any(|l| l.to_ascii_lowercase().starts_with("@import")),
         "an @import statement is back in signalaix.css"
+    );
+}
+
+/// A module with an `.mts` or `.cts` extension is read like any other source
+/// file of a pooled front end. The scan listed six extensions and a Google font
+/// import in either of these two was never looked at (reader r122).
+///
+/// Mutation: drop `mts` and `cts` from `SOURCE_EXTENSIONS`; this fails.
+#[test]
+fn the_source_scan_reads_mts_and_cts_modules() {
+    let dir = std::env::temp_dir().join(format!("qip-frontend-sources-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    for name in ["a.mts", "b.cts"] {
+        std::fs::write(dir.join(name), "import { Inter } from 'next/font/google'\n")
+            .expect("write the planted module");
+    }
+    let sources = front_end_sources(&dir.to_string_lossy());
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        sources.len(),
+        2,
+        "premise: both planted modules were read: {sources:?}"
+    );
+    assert!(
+        sources.iter().all(|(_, text)| imports_a_google_font(text)),
+        "a planted Google font import in an .mts or .cts file was not seen"
     );
 }
