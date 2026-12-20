@@ -284,3 +284,214 @@ fn the_build_identity_holds_a_reader_grant_on_the_remote_every_pool_from_goes_th
         }
     }
 }
+
+/// One Terraform resource block found in a module's text.
+struct Block {
+    kind: String,
+    name: String,
+    body: String,
+}
+
+/// Every `resource "kind" "name" { ... }` in `text`, comments dropped, in any
+/// spacing: the keyword, the two quoted words and the brace may be separated
+/// by any run of whitespace, and the whole block may sit on one line. The body
+/// runs to the brace that closes the one the block opened.
+fn blocks(text: &str) -> Vec<Block> {
+    let code: String = text
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut found = Vec::new();
+    let mut rest = code.as_str();
+    while let Some(at) = rest.find("resource") {
+        let after = &rest[at + "resource".len()..];
+        rest = after;
+        let mut words: Vec<String> = Vec::new();
+        let mut cursor = after.trim_start();
+        for _ in 0..2 {
+            let Some(open) = cursor.strip_prefix('"') else {
+                break;
+            };
+            let Some(end) = open.find('"') else { break };
+            words.push(open[..end].to_string());
+            cursor = open[end + 1..].trim_start();
+        }
+        if words.len() != 2 || !cursor.starts_with('{') {
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut end = cursor.len();
+        for (i, c) in cursor.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        found.push(Block {
+            kind: words[0].clone(),
+            name: words[1].clone(),
+            body: cursor[..end].to_string(),
+        });
+    }
+    found
+}
+
+/// What is wrong with a module's registry access, as findings: a registry role
+/// granted at the project, a registry grant on any repository other than the
+/// Docker Hub remote, any registry role that is not the one reader, or a
+/// binding or policy resource in place of a member. A role is found by its
+/// text wherever it sits in a block, in any spacing.
+fn registry_findings(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for block in blocks(text) {
+        let registry_role = block.body.contains("roles/artifactregistry.");
+        if block.kind.starts_with("google_project_iam") && registry_role {
+            found.push(format!(
+                "{} {} grants a registry role at the project",
+                block.kind, block.name
+            ));
+        }
+        if block
+            .kind
+            .starts_with("google_artifact_registry_repository_iam")
+        {
+            if block.kind != "google_artifact_registry_repository_iam_member" {
+                found.push(format!(
+                    "{} {} is not a single member grant",
+                    block.kind, block.name
+                ));
+            }
+            let squeezed: String = block.body.split_whitespace().collect();
+            if !squeezed.contains(
+                "repository=google_artifact_registry_repository.docker_hub[0].repository_id",
+            ) {
+                found.push(format!(
+                    "{} {} is not on the Docker Hub remote",
+                    block.kind, block.name
+                ));
+            }
+            if !squeezed.contains("role=\"roles/artifactregistry.reader\"") {
+                found.push(format!(
+                    "{} {} is not the reader role",
+                    block.kind, block.name
+                ));
+            }
+        } else if registry_role && !block.kind.starts_with("google_project_iam") {
+            found.push(format!(
+                "{} {} names a registry role",
+                block.kind, block.name
+            ));
+        }
+    }
+    found
+}
+
+/// The module's identity grants, counted by resource kind and name: exactly
+/// this set and no other. A new grant, of any kind, is a reviewed change to
+/// this list, and a registry role at the project or on another repository is
+/// refused by `registry_findings` whatever list it is in.
+///
+/// Mutation: add an IAM resource of any kind to the module; rename or remove
+/// one; or change the Docker Hub grant's repository or role.
+#[test]
+fn the_build_pool_module_holds_exactly_the_iam_grants_it_is_reviewed_for() {
+    let mut seen: Vec<String> = Vec::new();
+    let mut registry: Vec<String> = Vec::new();
+    for path in files_with_extension("infrastructure/terraform/modules/build-pool", "tf") {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for block in blocks(&text) {
+            if block.kind.contains("_iam_") {
+                seen.push(format!("{} {}", block.kind, block.name));
+            }
+        }
+        registry.extend(registry_findings(&text));
+    }
+    seen.sort();
+    let expected = [
+        "google_artifact_registry_repository_iam_member build_reads_docker_hub",
+        "google_kms_crypto_key_iam_member artifact_registry_agent",
+        "google_kms_crypto_key_iam_member storage_agent",
+        "google_project_iam_member build_writes_logs",
+        "google_project_iam_member ci_submits_builds",
+        "google_project_iam_member ci_uses_the_pool",
+        "google_service_account_iam_member ci_runs_builds_as_the_build_identity",
+        "google_storage_bucket_iam_member build_reads_source",
+        "google_storage_bucket_iam_member build_writes_output",
+        "google_storage_bucket_iam_member ci_reads_staging",
+        "google_storage_bucket_iam_member ci_stages_source",
+    ];
+    assert_eq!(
+        seen,
+        expected
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect::<Vec<_>>(),
+        "the module's IAM resources are not the reviewed set"
+    );
+    assert_eq!(
+        registry,
+        Vec::<String>::new(),
+        "the module's registry access is wrong"
+    );
+}
+
+/// The scan must refuse the forms a grant could take to get past it, or a clean
+/// scan of the real module means nothing: a project-level reader in the same
+/// spacing as the real grant, a reader on the images repository, the whole
+/// grant on one line, a writer, a binding in place of a member, and the role
+/// with no spaces round the equals sign; and it must admit the real grant.
+///
+/// Mutation: make `registry_findings` ignore project resources, ignore the
+/// repository, or read only multi-line blocks; each fails a case here.
+#[test]
+fn the_registry_scan_refuses_every_form_a_wider_grant_could_take() {
+    let real = read("infrastructure/terraform/modules/build-pool/remote.tf");
+    assert!(
+        blocks(&real)
+            .iter()
+            .any(|b| b.name == "build_reads_docker_hub"),
+        "premise: the real grant was found"
+    );
+    assert_eq!(
+        registry_findings(&real),
+        Vec::<String>::new(),
+        "premise: the real module is clean"
+    );
+
+    let project_level = "resource \"google_project_iam_member\" \"build_reads_registry\" {\n  project = var.project_id\n  role    = \"roles/artifactregistry.reader\"\n  member  = \"serviceAccount:${google_service_account.build.email}\"\n}\n";
+    let images_repo = "resource \"google_artifact_registry_repository_iam_member\" \"build_reads_images\" {\n  project    = var.project_id\n  location   = var.region\n  repository = \"qip-${var.environment}\"\n  role       = \"roles/artifactregistry.reader\"\n  member     = \"serviceAccount:${google_service_account.build.email}\"\n}\n";
+    let one_line = "resource \"google_project_iam_member\" \"x\" { project = var.project_id role = \"roles/artifactregistry.reader\" member = \"m\" }\n";
+    let writer = "resource \"google_artifact_registry_repository_iam_member\" \"build_reads_docker_hub\" {\n  repository = google_artifact_registry_repository.docker_hub[0].repository_id\n  role       = \"roles/artifactregistry.writer\"\n  member     = \"m\"\n}\n";
+    let binding = "resource \"google_artifact_registry_repository_iam_binding\" \"b\" {\n  repository = google_artifact_registry_repository.docker_hub[0].repository_id\n  role       = \"roles/artifactregistry.reader\"\n  members    = [\"m\"]\n}\n";
+    let tight =
+        "resource\"google_project_iam_member\"\"y\"{role=\"roles/artifactregistry.reader\"}\n";
+    let spread = "resource   \"google_project_iam_member\"   \"z\"\n{\n  role=\"roles/artifactregistry.admin\"\n}\n";
+    for (name, text) in [
+        ("a project-level reader", project_level),
+        ("a reader on the images repository", images_repo),
+        ("the project-level grant on one line", one_line),
+        ("a writer on the remote", writer),
+        ("a binding in place of a member", binding),
+        ("a grant with no spaces round the words", tight),
+        ("a grant spread over lines", spread),
+    ] {
+        assert!(
+            !registry_findings(text).is_empty(),
+            "the scan admitted {name}: {text}"
+        );
+    }
+    // A commented-out grant is not a grant.
+    let commented = project_level
+        .lines()
+        .map(|l| format!("# {l}\n"))
+        .collect::<String>();
+    assert_eq!(registry_findings(&commented), Vec::<String>::new());
+}
