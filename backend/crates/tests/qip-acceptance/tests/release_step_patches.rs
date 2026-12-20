@@ -13200,6 +13200,8 @@ fn nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl() {
 
 const LEDGER_ACK_PEERS_APPS: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch";
+const POSTINGS_SERVE_OPERATIONS: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch";
 const LEDGER_READ_PEERS: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch";
 
@@ -13474,10 +13476,11 @@ fn the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked(
         NODE_PROBE_ARCHIVE,
         NODE_LEDGER_READ,
         LEDGER_ACK_PEERS_APPS,
+        POSTINGS_SERVE_OPERATIONS,
         LEDGER_OPERATIONS_PAIR,
         LEDGER_READ_PEERS,
     ]);
-    assert_eq!(chain.len(), 14, "premise: fourteen patches in the chain");
+    assert_eq!(chain.len(), 15, "premise: fifteen patches in the chain");
     let release = Scratch::applying(&chain);
     // The end state names every step's work.
     for (file, needed) in [
@@ -13488,6 +13491,10 @@ fn the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked(
         (
             "backend/crates/apps/qip-ledgerd/src/config.rs",
             "pub const FABRIC_OPERATIONS_STREAM",
+        ),
+        (
+            "backend/crates/apps/qip-ledgerd/src/read_api.rs",
+            "self.store.operation_events()?",
         ),
         (
             "backend/crates/apps/qip-edge-node/src/ledger_read.rs",

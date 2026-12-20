@@ -968,6 +968,18 @@
      "release step 9a states the read goes through that rule."
     ],
     "paper_trading_boundary": "intact, no order path: the Terraform refusal of the three live levels, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, qip-edge Cell and qip-cost-router Determinism::Required are untouched."
+   },
+   "round_25": {
+    "decision": "33.525: build the postings route for operations (orchestrator ruling on the defect found in 33.523).",
+    "built": [
+     "wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch (ledgerd apps, after the ack-peers patch): LedgerStore::operation_events and handle_postings appending operation:<hex id> lines for the whole range only. No new route, so the node ALLOWED_PATHS stays three and the JS URL is unchanged. The patch replaces known_gap_the_postings_route_serves_no_operation_postings with the_postings_route_serves_the_operation_postings_of_a_booked_receipt.",
+     "Mutations (scratch tree with the ledger chain applied) fired and restored by cmp: operations block disabled, operations served for a bounded range, uppercase hex.",
+     "wave1204-B135-R12-LEDGER-5018-receipt-check.patch regenerated: parsePostings accepts operation:<hex> lines, LIMITS says the route names the operation and carries no kind, two specs added (check spec: held through the parser and malformed forms; fetch spec: held through the whole fetch). Mutations fired: operation alternative removed (2 specs fail), hex class widened to uppercase (1 spec fails). Check and fetch specs 23 pass.",
+     "release_step_patches chain test now 15 patches and asserts operation_events in read_api.rs; 134 passed; dropping the new patch fails it."
+    ],
+    "evidence_scratch_tree": "In the tree with HEAD plus the ledger chain and the new patch: qip-ledgerd tests all ok (largest 44 passed), commerce_receipt_ledger 2 passed, clippy -D warnings clean for qip-ledgerd and the commerce_receipt_ledger test.",
+    "not_proven": "R12-LEDGER-5018 is still BUILD: nothing is applied or deployed, so no deployed ledger has served an operation posting and the post-deploy receipt check has not run against one. Separately, vertical_slice_operations_stream.rs (from the operations-stream-consumer patch, not this lane) fails clippy -D warnings with 'empty lines after doc comment' in the chain tree; not touched.",
+    "paper_trading_boundary": "intact, no order path: variables.tf refusal of the three live levels, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, qip-edge Cell and qip-cost-router Determinism::Required untouched. The route is read-only."
    }
   }
  ],
