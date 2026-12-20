@@ -67,9 +67,16 @@ locals {
   # the fabric by nobody until it is named here.
   fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-") || contains(local.desk_shippers, key)])
 
-  # The ledger read API's readers, by allowlist: qip-api alone (decision
-  # 33.315). Without it the listener serves any pool certificate.
-  ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
+  # The ledger read API's readers, by allowlist: qip-api (decision 33.315) and
+  # the execution nodes (decisions 33.474 and 33.517), which read it on a
+  # person's behalf over IAP SSH with their own workload certificate: the
+  # commerce receipt and the lineage's fill events. A node reads; the read API
+  # has one write route and a node's certificate is no more authority there than
+  # any admitted peer's, so this admits no one to anything it did not already
+  # serve its admitted names. Nothing else is admitted: not the broker, not the
+  # ledger itself, not a desk shipper. Without the list the listener serves any
+  # pool certificate.
+  ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api" || startswith(key, "edge-node-")])
 }
 
 # The broker's own identity: logs, metrics and, once ADR 0111's managed log is

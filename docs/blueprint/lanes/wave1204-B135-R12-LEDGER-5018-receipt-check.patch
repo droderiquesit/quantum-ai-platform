@@ -219,27 +219,31 @@ index 000000000..b6a6a613e
 +});
 diff --git a/scripts/game-day/ledger-receipt-fetch.mjs b/scripts/game-day/ledger-receipt-fetch.mjs
 new file mode 100644
-index 000000000..c6dad85c3
+index 000000000..cffd4092a
 --- /dev/null
 +++ b/scripts/game-day/ledger-receipt-fetch.mjs
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,196 @@
 +#!/usr/bin/env node
 +/**
 + * Fetches what `ledger-receipt-check.mjs` judges, from the deployed ledger's
-+ * read API, and hands it to that check (R12-LEDGER-5018, decisions 33.467 and
-+ * 33.515).
++ * read API, and hands it to that check (R12-LEDGER-5018, decisions 33.467,
++ * 33.515, 33.517 and 33.518).
 + *
-+ *   node scripts/game-day/ledger-receipt-fetch.mjs --ledger https://<address>:8090 \
-+ *     --server-name <the ledger's certificate SAN> --cert client.pem --key client.key --ca trust.pem \
++ *   node scripts/game-day/ledger-receipt-fetch.mjs --node <vm> --zone <zone> --project <project> \
++ *     --ledger https://<ledger address>:8090 --server-name <the ledger's certificate name> \
 + *     [--data data/breadth/dev-commerce-paper.json] [--location <name>] [--out-dir <dir>]
 + *
-+ * Two GETs, nothing else: `/api/v1/ledger/trial-balance` and
-+ * `/api/v1/ledger/postings?account=inventory:<location>`. They are made under
-+ * the caller's own workload certificate (mutual TLS, `--cert`/`--key`, the
-+ * server's roots in `--ca`). The ledger admits a client by the SAN on its
-+ * certificate (`admitted_peers`, decision 33.315), so this must run where an
-+ * admitted identity's certificate is available; the script does not widen who
-+ * that is and does not ask for a bearer token. It reads; it changes nothing.
++ * Two reads and nothing else: the postings of `inventory:<location>` and the
++ * trial balance. **Both are made on the execution node over IAP SSH**, by
++ * `qip-edge-node ledger-read` (patch
++ * `wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch`), as the node,
++ * with the workload certificate the node's own process holds: the same read
++ * `ledger-lineage-check.mjs` makes for the fill events (`readLedgerViaNode`).
++ * No certificate or key is on an operator's machine, none is downloaded and none
++ * is made, because the node's key exists only in its memory (ADR 0112), and no
++ * identity is created for the check. The ledger admits the node's name for reads
++ * (decisions 33.474 and 33.517; `ledger_admitted_peers`). There is no
++ * certificate file for an operator or for curl to read, and no such instruction.
 + *
 + * **Which account.** The location is read from the committed plan
 + * `data/breadth/dev-commerce-paper.json`, its `commerce.logistics.warehouse`:
@@ -252,28 +256,32 @@ index 000000000..c6dad85c3
 + * pass for ever without measuring anything.
 + *
 + * **Fail closed.** The check's UNMEASURED means "the ledger answered that it
-+ * holds no receipt". Nothing else may become it. A refused certificate, a
-+ * timeout, a status other than 200, a body cut at the bound or the connection
-+ * closing early, an empty body, a body of the wrong content type (an error
-+ * page served with 200 is still an error page), or a postings body the check
-+ * cannot read line by line is a failed check, exit 1, with the reason in the
-+ * record. The postings route answers one `<offset> debit|credit <amount>
++ * holds no receipt". Nothing else may become it. A node that cannot be reached, a
++ * certificate the ledger refuses, a timeout, a status other than 200, a body cut
++ * short by the SSH session, an empty body, a body of the wrong content type (an
++ * error page served with 200 is still an error page), or a postings body the
++ * check cannot read line by line is a failed check, exit 1, with the reason in
++ * the record. The postings route answers one `<offset> debit|credit <amount>
 + * <unit>` line per posting and the sentence `no postings found`; it never
 + * answers an empty body, so an empty body is a fault and not "none".
++ *
++ * **What a receipt is here.** The postings route carries no operation kind, so
++ * the check counts every debit into the account, and a returned unit (a debit
++ * into the same account) counts as a receipt. The record says so in `limits`
++ * (decision 33.517); the claim is "a debit exists", not "a receipt exists".
 + *
 + * Exit codes: 0 held, or UNMEASURED; 1 failed; 2 usage.
 + */
 +import { readFileSync, writeFileSync } from "node:fs";
-+import https from "node:https";
 +import { pathToFileURL } from "node:url";
 +import { check } from "./ledger-receipt-check.mjs";
++import { readLedgerViaNode } from "./ledger-lineage-check.mjs";
 +
 +export const TRIAL_BALANCE_PATH = "/api/v1/ledger/trial-balance";
 +export const POSTINGS_PATH = "/api/v1/ledger/postings";
 +export const DEFAULT_PLAN = "data/breadth/dev-commerce-paper.json";
 +const SCHEMA = "qip.post-deploy.ledger-receipt-fetch/v1";
-+const TIMEOUT_MS = 10_000;
-+const MAX_BODY_BYTES = 1 << 20;
++export const LIMITS = ["the postings route carries no operation kind: every debit into the account counts, so a returned unit counts as a receipt; the claim is that a debit exists"];
 +/** An account name part the ledger parses: no `:` and no `/`, nothing a shell or a URL reads. */
 +const LOCATION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 +
@@ -312,39 +320,23 @@ index 000000000..c6dad85c3
 +  };
 +}
 +
-+/** A `get(url)` over mutual TLS: resolves `{ status, type, body, complete }`, rejects on any transport fault. */
-+export function httpsGet({ cert, key, ca, serverName }) {
-+  return (url) =>
-+    new Promise((resolve, reject) => {
-+      const request = https.request(
-+        url,
-+        { method: "GET", cert, key, ca, servername: serverName, rejectUnauthorized: true, timeout: TIMEOUT_MS },
-+        (response) => {
-+          const chunks = [];
-+          let size = 0;
-+          response.on("data", (chunk) => {
-+            size += chunk.length;
-+            if (size > MAX_BODY_BYTES) {
-+              request.destroy(new Error(`the body passed ${MAX_BODY_BYTES} bytes`));
-+              return;
-+            }
-+            chunks.push(chunk);
-+          });
-+          response.on("end", () =>
-+            resolve({
-+              status: response.statusCode,
-+              type: String(response.headers["content-type"] ?? ""),
-+              body: Buffer.concat(chunks).toString("utf8"),
-+              complete: response.complete,
-+            }),
-+          );
-+          response.on("error", reject);
-+        },
-+      );
-+      request.on("timeout", () => request.destroy(new Error(`no answer within ${TIMEOUT_MS} ms`)));
-+      request.on("error", reject);
-+      request.end();
-+    });
++/**
++ * A `get(url)` that makes the read on the node: it maps the one of two routes the
++ * URL names to the node command's read, and rejects with the problem on any
++ * failure to read. Resolves `{ status, type, body, complete }`.
++ */
++export function nodeGet({ node, zone, project, serverName }, spawn) {
++  return async (url) => {
++    const target = new URL(url);
++    const ledger = target.origin;
++    let request;
++    if (target.pathname === TRIAL_BALANCE_PATH && target.search === "") request = { read: "trial-balance" };
++    else if (target.pathname === POSTINGS_PATH && /^\?account=inventory:[A-Za-z0-9._-]+$/.test(target.search)) request = { read: "postings", account: target.search.slice("?account=".length) };
++    else throw new Error(`${url} is not one of the two routes this check reads`);
++    const result = readLedgerViaNode({ node, zone, project, ledger, serverName, ...request }, spawn);
++    if (!result.ok) throw new Error(result.problem);
++    return { status: result.status, type: result.contentType, body: result.body, complete: true };
++  };
 +}
 +
 +/** One route's answer, or `{ problem }`. A status, a type, a whole body: or it is not an answer. */
@@ -384,15 +376,15 @@ index 000000000..c6dad85c3
 +  }
 +  const verdict = check(trial, postings.body);
 +  const problems = balance.problem ? [...verdict.problems, balance.problem] : verdict.problems;
-+  return { ...base, ...verdict, problems };
++  return { ...base, ...verdict, problems, limits: LIMITS };
 +}
 +
-+export async function main(argv, { get, readFile = (path) => readFileSync(path, "utf8"), write = writeFileSync } = {}) {
++export async function main(argv, { get, spawn, readFile = (path) => readFileSync(path, "utf8"), write = writeFileSync } = {}) {
 +  const args = {};
++  const names = { "--ledger": "ledger", "--server-name": "serverName", "--node": "node", "--zone": "zone", "--project": "project", "--data": "data", "--location": "location", "--out-dir": "outDir" };
 +  for (let i = 0; i < argv.length; i += 1) {
 +    const [key, inline] = argv[i].split("=", 2);
 +    const value = inline ?? argv[(i += 1)];
-+    const names = { "--ledger": "ledger", "--server-name": "serverName", "--cert": "cert", "--key": "key", "--ca": "ca", "--data": "data", "--location": "location", "--out-dir": "outDir" };
 +    if (!(key in names)) throw new Error(`unknown argument ${key}`);
 +    args[names[key]] = value;
 +  }
@@ -405,10 +397,10 @@ index 000000000..c6dad85c3
 +  }
 +  let transport = get;
 +  if (!transport) {
-+    for (const name of ["serverName", "cert", "key", "ca"]) {
-+      if (!args[name]) throw new Error(`--${name === "serverName" ? "server-name" : name} is required: the ledger admits a caller by its workload certificate`);
++    for (const name of ["node", "zone", "project", "serverName"]) {
++      if (!args[name]) throw new Error(`--${name === "serverName" ? "server-name" : name} is required: the read is made on the execution node, as the node`);
 +    }
-+    transport = httpsGet({ cert: readFile(args.cert), key: readFile(args.key), ca: readFile(args.ca), serverName: args.serverName });
++    transport = nodeGet({ node: args.node, zone: args.zone, project: args.project, serverName: args.serverName }, spawn);
 +  }
 +  const record = await fetchAndCheck({ ledger: args.ledger, location, get: transport });
 +  if (args.outDir) write(`${args.outDir}/ledger-receipt-fetch.json`, `${JSON.stringify(record, null, 2)}\n`);
@@ -429,10 +421,10 @@ index 000000000..c6dad85c3
 +}
 diff --git a/scripts/game-day/ledger-receipt-fetch.spec.mjs b/scripts/game-day/ledger-receipt-fetch.spec.mjs
 new file mode 100644
-index 000000000..0d32065fe
+index 000000000..632134eea
 --- /dev/null
 +++ b/scripts/game-day/ledger-receipt-fetch.spec.mjs
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,323 @@
 +/**
 + * The receipt fetcher's tests (R12-LEDGER-5018, decision 33.515). Registered by
 + * `harness.test.mjs`. Every test drives `fetchAndCheck` or `main` with an
@@ -445,7 +437,7 @@ index 000000000..0d32065fe
 +import { readFileSync } from "node:fs";
 +import { fileURLToPath } from "node:url";
 +import { dirname, join } from "node:path";
-+import { DEFAULT_PLAN, fetchAndCheck, main, routesFor, warehouseOf } from "./ledger-receipt-fetch.mjs";
++import { DEFAULT_PLAN, LIMITS, fetchAndCheck, main, nodeGet, routesFor, warehouseOf } from "./ledger-receipt-fetch.mjs";
 +
 +const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 +const LEDGER = "https://10.0.38.10:8090";
@@ -651,14 +643,108 @@ index 000000000..0d32065fe
 +  assert.equal((await run({ postings: text(RECEIPT), balance: array })).record.kind, "malformed");
 +});
 +
-+// Mutation: let the command line omit the certificate and the request is made
-+// anonymously; the ledger would refuse it, and the check would report why late.
-+test("without a workload certificate the fetch is refused before any request", async () => {
++// Mutation: drop one node coordinate from the required list and the read is made
++// with it missing; or let the command line carry a certificate and an operator
++// is told to hold one.
++test("without the node's coordinates the fetch is refused before any request", async () => {
 +  const files = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
-+  for (const missing of ["--server-name", "--cert", "--key", "--ca"]) {
-+    const argv = ["--ledger", LEDGER, "--data", "plan", "--server-name", "x", "--cert", "c", "--key", "k", "--ca", "a"];
-+    const at = argv.indexOf(missing);
-+    argv.splice(at, 2);
-+    await assert.rejects(main(argv, { readFile: (f) => files[f] ?? "pem" }), /is required/, missing);
++  const all = ["--ledger", LEDGER, "--data", "plan", "--node", "n1", "--zone", "z1", "--project", "p1", "--server-name", "a.example"];
++  for (const missing of ["--node", "--zone", "--project", "--server-name"]) {
++    const argv = [...all];
++    argv.splice(argv.indexOf(missing), 2);
++    await assert.rejects(main(argv, { readFile: (f) => files[f] }), /is required/, missing);
 +  }
++  for (const flag of ["--cert", "--key", "--ca"]) {
++    await assert.rejects(main([...all, flag, "x"], { readFile: (f) => files[f] }), /unknown argument/, `${flag} is not a thing this check takes: no key is on the operator's machine`);
++  }
++});
++
++const answer = (status, type, body) => `ledger-read: status ${status}\nledger-read: content-type ${type}\nledger-read: bytes ${Buffer.byteLength(body)}\n${body}`;
++const NODE = ["--ledger", LEDGER, "--data", "plan", "--node", "qip-dev-exec-newyork-1-ab12", "--zone", "us-east4-a", "--project", "proj-x", "--server-name", "qip-dev-ledgerd.proj-x.iam.gserviceaccount.com"];
++const planFiles = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
++
++/** A spawn that records each ssh and answers by the read the command names. */
++function node(answers) {
++  const calls = [];
++  const spawn = (bin, args, options) => {
++    const command = args[args.indexOf("--command") + 1];
++    calls.push({ bin, args, options, command });
++    const read = command.match(/--read (\S+)/)?.[1];
++    const out = answers[read];
++    return typeof out === "function" ? out() : { status: 0, stdout: out, stderr: "" };
++  };
++  return { spawn, calls };
++}
++
++// Mutation: ask the node for another route, drop the account, or add a
++// certificate flag, and the exact commands asserted here change.
++test("both reads are made on the node, each as its own command, with no certificate flag", async () => {
++  const { spawn, calls } = node({
++    postings: answer(200, "text/plain; charset=utf-8", RECEIPT),
++    "trial-balance": answer(200, "application/json; charset=utf-8", CLOSED),
++  });
++  const code = await main(NODE, { readFile: (f) => planFiles[f], spawn });
++  assert.equal(code, 0);
++  assert.deepEqual(
++    calls.map((call) => call.command.split(" ledger-read ")[1]),
++    [
++      "--ledger https://10.0.38.10:8090 --server-name qip-dev-ledgerd.proj-x.iam.gserviceaccount.com --read postings --account inventory:paper-warehouse",
++      "--ledger https://10.0.38.10:8090 --server-name qip-dev-ledgerd.proj-x.iam.gserviceaccount.com --read trial-balance",
++    ],
++  );
++  for (const call of calls) {
++    assert.equal(call.bin, "gcloud");
++    assert.ok(call.args.includes("--tunnel-through-iap") && call.args.includes("qip-dev-exec-newyork-1-ab12"));
++    assert.ok(Number.isInteger(call.options.timeout) && call.options.timeout > 0, "an ssh read with no timeout");
++    for (const forbidden of ["curl", "--cert", "--key", ".pem", ".key"]) assert.ok(!call.command.includes(forbidden), forbidden);
++  }
++});
++
++// Mutation: read a failed ssh as no postings and the first case exits 0.
++test("a node that cannot be reached, a refusal and a cut answer are failures through the node path too", async () => {
++  const cases = {
++    "ssh down": { postings: () => ({ status: 255, stdout: "" }) },
++    "a refused read": { postings: answer(503, "text/plain", "not ready") },
++    "a cut answer": { postings: "ledger-read: status 200\nledger-read: content-type text/plain\nledger-read: bytes 99\nno postings found" },
++    "an empty body": { postings: answer(200, "text/plain", "") },
++  };
++  for (const [label, answers] of Object.entries(cases)) {
++    const { spawn } = node({ "trial-balance": answer(200, "application/json", CLOSED), ...answers });
++    const chunks = [];
++    const original = process.stdout.write.bind(process.stdout);
++    process.stdout.write = (c) => (chunks.push(String(c)), true);
++    let code;
++    try {
++      code = await main(NODE, { readFile: (f) => planFiles[f], spawn });
++    } finally {
++      process.stdout.write = original;
++    }
++    assert.equal(code, 1, label);
++    assert.equal(JSON.parse(chunks.join("")).kind, "fetch-failed", label);
++  }
++});
++
++// Mutation: let nodeGet map any URL to a read and a route outside the two is served.
++test("only the two routes the check reads can be asked of the node", async () => {
++  const get = nodeGet({ node: "n1", zone: "z1", project: "p1", serverName: "a.example" }, () => ({ status: 0, stdout: answer(200, "text/plain", "x") }));
++  for (const url of [
++    `${LEDGER}/api/v1/ledger/custody-halts/ack`,
++    `${LEDGER}/api/v1/ledger/fill-events`,
++    `${LEDGER}/api/v1/ledger/postings?account=venue:x`,
++    `${LEDGER}/api/v1/ledger/postings?account=inventory:x&to=0`,
++    `${LEDGER}/api/v1/ledger/trial-balance?x=1`,
++  ]) {
++    await assert.rejects(get(url), /not one of the two routes/, url);
++  }
++});
++
++// The record states what the check cannot tell (decision 33.517): the postings
++// carry no operation kind, so a debit from a return is counted as a receipt.
++// Mutation: drop `limits` from the record, or let the text stop naming returns.
++test("the record states that a returned unit's debit is counted, because the postings carry no kind", async () => {
++  const { record } = await run({ postings: text("9 debit 100 unit-widget") });
++  assert.equal(record.held, true, "the limit is real: a debit is all the route shows");
++  assert.deepEqual(record.limits, LIMITS);
++  assert.match(record.limits[0], /no operation kind/);
++  assert.match(record.limits[0], /returned unit counts as a receipt/);
 +});

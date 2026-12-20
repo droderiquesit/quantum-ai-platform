@@ -1287,6 +1287,29 @@ impl TlsHttpClient {
     /// handshake costs at most those and a certificate refusal is reported as
     /// [`HttpError::Tls`] rather than as a write failure.
     pub fn send(&self, request: &HttpRequest) -> HttpResult<HttpResponse> {
+        self.send_verifying(request, None)
+    }
+
+    /// [`Self::send`], verifying the server's certificate against `server_name`
+    /// instead of the URL's host.
+    ///
+    /// The workload certificates this platform issues carry a DNS name, a
+    /// service account's, and no address, while a machine on the private
+    /// network is reached by its address. Without this a caller either put the
+    /// address where the certificate's name belongs, which no certificate
+    /// satisfies, or resolved the name itself and so trusted its resolver for
+    /// what the handshake is there to prove. The connection still goes to the
+    /// URL's host; only the name the certificate must carry changes, and it is
+    /// checked in full, never skipped.
+    pub fn send_as(&self, request: &HttpRequest, server_name: &str) -> HttpResult<HttpResponse> {
+        self.send_verifying(request, Some(server_name))
+    }
+
+    fn send_verifying(
+        &self,
+        request: &HttpRequest,
+        server_name: Option<&str>,
+    ) -> HttpResult<HttpResponse> {
         let url = request.url();
         if !url.is_tls() {
             return Err(HttpError::UnsupportedScheme {
@@ -1298,11 +1321,11 @@ impl TlsHttpClient {
             authority: authority.clone(),
             detail,
         };
+        let verified = server_name.unwrap_or_else(|| url.host());
         let name =
-            rustls::pki_types::ServerName::try_from(url.host().to_string()).map_err(|error| {
+            rustls::pki_types::ServerName::try_from(verified.to_string()).map_err(|error| {
                 tls_failure(format!(
-                    "{} is not a name a certificate carries: {error}",
-                    url.host()
+                    "{verified} is not a name a certificate carries: {error}"
                 ))
             })?;
         let mut socket = connect_tcp(url, self.limits)?;

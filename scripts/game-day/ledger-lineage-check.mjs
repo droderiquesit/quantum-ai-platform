@@ -5,15 +5,25 @@
  * execution-node enable patch and a node deploy, and the ledger has booked at
  * least one fill.
  *
- *   node scripts/game-day/ledger-lineage-check.mjs --events fill-events.json [--journal entries.json [--qip <path to qip>]]
+ *   node scripts/game-day/ledger-lineage-check.mjs --node <vm> --zone <zone> --project <project> \
+ *     --ledger https://<ledger address>:8090 --server-name <the ledger's certificate name> \
+ *     [--journal entries.json [--qip <path to qip>]]
+ *   node scripts/game-day/ledger-lineage-check.mjs --events fill-events.json [--journal ...]   # a body already in hand
  *
- * `fill-events.json` is the body of the ledger's read API route
+ * The fill events are the body of the ledger's read API route
  * `GET /api/v1/ledger/fill-events` (qip-ledgerd, patch
- * `wave1204-B135-R12-LEDGER-5014-fill-events-route.patch`), fetched under the
- * caller's own workload certificate:
- *
- *   curl --cacert trust.pem --cert client.pem --key client.key \
- *     https://<ledger>:8090/api/v1/ledger/fill-events > fill-events.json
+ * `wave1204-B135-R12-LEDGER-5014-fill-events-route.patch`). With `--ledger` the
+ * check reads them itself, **on the execution node over IAP SSH**
+ * (`qip-edge-node ledger-read`, patch
+ * `wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch`), as the node,
+ * with the workload certificate the node's own process holds (decisions 33.517
+ * and 33.518). No certificate or key is on an operator's machine, none is
+ * downloaded and none is made: the node's key exists only in the node's memory
+ * (ADR 0112), so there is no certificate file for an operator or for curl to
+ * read, and no such instruction is given. A node that cannot be reached, a certificate the ledger refuses,
+ * a timeout, and any status but 200 are a failed read (kind `fetch-failed`,
+ * exit 1), never an empty array: an empty array is the ledger saying it booked
+ * no fills, and a refused read must not be turned into that answer.
  *
  * It reads; it changes nothing, and it writes the record to stdout.
  *
@@ -145,6 +155,64 @@ export function readNodeMetrics({ node, zone, project, port = DEFAULT_HEALTH_POR
 }
 export const EXIT_NO_FILLS = 3;
 
+/** Where the node keeps its environment and who runs it, as the execution node's startup template writes them. */
+export const NODE_ENV_FILE = "/etc/qip/execution-node/node.env";
+export const NODE_USER = "qip-node";
+export const NODE_BINARY = "/usr/local/bin/qip-edge-node";
+const LEDGER_URL = /^https:\/\/[A-Za-z0-9.-]+:\d{1,5}$/;
+const DNS_NAME = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const READS = new Set(["trial-balance", "fill-events", "postings"]);
+const ACCOUNT = /^[a-z_]+:[A-Za-z0-9._/-]{1,200}$/;
+const PLAIN = /^[a-z][a-z0-9-]*$/;
+
+/**
+ * The command run on the node, as its own unit and identity (the archive probe's
+ * shape, decision 33.494): the binary reads the node's own environment file and
+ * asks the CA for the certificate it presents. Nothing here is a path to a key.
+ */
+export function nodeReadCommand({ ledger, serverName, read, account }) {
+  if (!LEDGER_URL.test(ledger ?? "")) throw new Error("--ledger is https://<address>:<port> and nothing after the port");
+  if (!DNS_NAME.test(serverName ?? "")) throw new Error("--server-name is a DNS name the ledger's certificate carries");
+  if (!READS.has(read)) throw new Error("the read is trial-balance, fill-events or postings");
+  if ((read === "postings") !== (account !== undefined)) throw new Error("--account belongs to the postings read, and the postings read needs it");
+  if (account !== undefined && !ACCOUNT.test(account)) throw new Error("--account is kind:name");
+  const parts = [
+    "sudo", "systemd-run", "--quiet", "--pipe", "--wait", `--uid=${NODE_USER}`, "-p", `EnvironmentFile=${NODE_ENV_FILE}`,
+    NODE_BINARY, "ledger-read", "--ledger", ledger, "--server-name", serverName, "--read", read,
+  ];
+  if (account !== undefined) parts.push("--account", account);
+  return parts.join(" ");
+}
+
+/**
+ * One ledger read made on the node, parsed: `{ ok: true, status, contentType, body }`
+ * or `{ ok: false, problem }`. Never throws on a failed read and never returns an
+ * empty body for one: the node unreachable, an ssh failure, output that is not the
+ * command's, and a body shorter than the byte count it declared each say so.
+ */
+export function readLedgerViaNode({ node, zone, project, ledger, serverName, read, account }, spawn = spawnSync) {
+  for (const [name, value] of [["--node", node], ["--zone", zone], ["--project", project]]) {
+    if (!PLAIN.test(value ?? "")) throw new Error(`${name} is a plain name`);
+  }
+  const command = nodeReadCommand({ ledger, serverName, read, account });
+  const result = spawn(
+    "gcloud",
+    ["compute", "ssh", node, "--zone", zone, "--project", project, "--tunnel-through-iap", "--quiet", "--command", command],
+    { encoding: "utf8", timeout: 90000 },
+  );
+  if (result.error || result.status !== 0) {
+    return { ok: false, problem: `the node ${node} could not be asked to read the ledger (${result.error ? result.error.message : `ssh exit ${result.status}`})` };
+  }
+  const out = result.stdout ?? "";
+  const match = out.match(/^ledger-read: status (\d{3})\nledger-read: content-type ([^\n]*)\nledger-read: bytes (\d+)\n/);
+  if (!match) return { ok: false, problem: `the node ${node} answered with something other than a ledger-read answer` };
+  const body = out.slice(match[0].length);
+  if (Buffer.byteLength(body) !== Number(match[3])) {
+    return { ok: false, problem: `the body is ${Buffer.byteLength(body)} bytes and the node declared ${match[3]}: it was cut` };
+  }
+  return { ok: true, status: Number(match[1]), contentType: match[2], body };
+}
+
 /** The record for an exported array. */
 export function check(events) {
   if (!Array.isArray(events)) return { schema: SCHEMA, kind: "malformed", held: false, walk: "ledger-only", events: 0, problems: ["the export is not a JSON array of events"] };
@@ -183,10 +251,31 @@ export function main(argv, read = (path) => readFileSync(path, "utf8"), spawn = 
     else if (key === "--zone") args.zone = value;
     else if (key === "--project") args.project = value;
     else if (key === "--health-port") args.port = Number(value);
+    else if (key === "--ledger") args.ledger = value;
+    else if (key === "--server-name") args.serverName = value;
     else throw new Error(`unknown argument ${key}`);
   }
-  if (!args.events) throw new Error("--events <fill-events.json> is required");
-  const record = check(JSON.parse(read(args.events)));
+  if (!args.events && !args.ledger) throw new Error("--events <fill-events.json>, or --ledger with --node, --zone, --project and --server-name, is required");
+  if (args.events && args.ledger) throw new Error("--events and --ledger are two sources; give one");
+  let events;
+  if (args.ledger) {
+    if (!args.node || !args.zone || !args.project || !args.serverName) throw new Error("--ledger needs --node, --zone, --project and --server-name");
+    const fetched = readLedgerViaNode({ node: args.node, zone: args.zone, project: args.project, ledger: args.ledger, serverName: args.serverName, read: "fill-events" }, spawn);
+    const refused = !fetched.ok ? fetched.problem : fetched.status !== 200 ? `the ledger answered ${fetched.status}` : !fetched.contentType.toLowerCase().startsWith("application/json") ? `the ledger answered content type ${JSON.stringify(fetched.contentType)}, not JSON` : null;
+    if (refused) {
+      const record = { schema: SCHEMA, kind: "fetch-failed", held: false, walk: "ledger-only", events: 0, problems: [`${refused}; a refused read is not "no fills booked"`] };
+      process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
+      return 1;
+    }
+    try {
+      events = JSON.parse(fetched.body);
+    } catch {
+      events = undefined;
+    }
+  } else {
+    events = JSON.parse(read(args.events));
+  }
+  const record = check(events);
   let code = record.held ? 0 : record.kind === "no-fills-booked" ? EXIT_NO_FILLS : 1;
   if (record.kind === "no-fills-booked") {
     // Decision 33.497: no fills fail the release only if the node had a signal.

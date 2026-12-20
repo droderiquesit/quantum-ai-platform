@@ -395,3 +395,51 @@ fn the_fabric_transport_over_a_mutual_tls_link_is_answered_by_a_tls_broker() {
     thread.join().expect("server thread");
     assert!(matches!(answer, Response::Metadata(_)), "{answer:?}");
 }
+
+/// R12-LEDGER-5018 (decisions 33.517, 33.518): a certificate that carries a DNS
+/// name is verified against the name the caller states when the URL names an
+/// address. The server's certificate here names `localhost`; the URL's host is
+/// `127.0.0.1`. Without the override the handshake is refused, because an
+/// address is not the name the certificate carries; with the right name it is
+/// served; with a wrong name it is refused again, so the override changes which
+/// name is checked and never whether one is.
+///
+/// Mutation: make `send_as` ignore its name (the second assertion fails to be
+/// served), or skip name verification (the wrong-name refusal is served).
+#[test]
+fn a_server_is_verified_against_the_name_the_caller_states_when_the_url_is_an_address() {
+    let pki = pki();
+    let client_for = |pki: &Pki| {
+        TlsHttpClient::new(
+            limits(),
+            identity(&pki.client, &pki.ca)
+                .client_config()
+                .expect("client config"),
+        )
+    };
+    let (port, calls, thread) = serve_tls(&pki, PeerNames::default(), 3);
+    let by_address =
+        HttpRequest::new_tls(Method::Get, &format!("https://127.0.0.1:{port}/who")).expect("url");
+
+    // Premise: by address, with no override, the certificate's name does not match.
+    assert!(
+        client_for(&pki).send(&by_address).is_err(),
+        "an address was accepted for a certificate that carries only a DNS name"
+    );
+    let served = client_for(&pki)
+        .send_as(&by_address, "localhost")
+        .expect("the stated name is the certificate's");
+    assert_eq!(served.status, 200);
+    assert!(
+        client_for(&pki)
+            .send_as(&by_address, "other.example")
+            .is_err(),
+        "a name the certificate does not carry was accepted"
+    );
+    thread.join().expect("server thread");
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        1,
+        "a refused handshake reached the handler"
+    );
+}
