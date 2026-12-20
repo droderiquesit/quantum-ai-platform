@@ -14555,6 +14555,7 @@ impl Platform {
             source_id: record.source_id().to_string(),
             instruments_lent: lent,
             instruments_not_lent: not_lent,
+            declared_on: record.declared_on(),
             cycle: self.cycle,
             at: now,
         };
@@ -36257,78 +36258,6 @@ fn mechanism_for(
     }
 }
 
-/// Test-only seams for `agent_journal`'s tests (ADR 0456). Kept in one block
-/// here, after every shipped `impl Platform` method, because
-/// `qip-acceptance`'s `api_boundary` enumerates the platform's mutators by
-/// reading this file up to its first `#[cfg(test)]`: a test seam placed among
-/// the shipped methods hid every mutator after it from that check.
-#[cfg(test)]
-impl Platform {
-    /// Seat a different organisation, for a test that needs an agent on the
-    /// panel that reaches past its manifest. The replacement still passes
-    /// `Organisation::new`'s roster validation.
-    pub(crate) fn replace_organisation(&mut self, organisation: Organisation) {
-        self.organisation = organisation;
-    }
-
-    /// Swap the event log, for the fail-closed test, which needs a log that
-    /// refuses every append.
-    pub(crate) fn replace_event_log(&mut self, event_log: EventLog) {
-        self.event_log = event_log;
-    }
-
-    /// Make [`Self::determine_book_decision`] refuse `subject` from now on, so
-    /// a unit test can drive the arm that answers a refused routing
-    /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
-    pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
-        self.refused_book_decisions.refuse(subject);
-    }
-
-    /// The desk's ledger feed, so a test can fill it to its bound. It stood
-    /// among the shipped methods until reader r113: the first `#[cfg(test)]`
-    /// in this file then fell above them, and every writer below it was
-    /// unscanned by `price_inputs`.
-    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
-        &mut self.desk_ledger
-    }
-}
-
-/// The universe the unit-test platforms below trade in: the symbols named, listed.
-///
-/// `Universe::new()` installs no instrument, and the order manager now refuses
-/// an order for an instrument outside the universe the platform was assembled
-/// with. A fixture that trades a symbol it never listed was exercising a desk
-/// that took orders for instruments it held no record of, which is the defect
-/// that refusal ends; the symbol is listed here instead of the refusal relaxed.
-#[cfg(test)]
-fn listed_test_universe(symbols: &[&str]) -> Universe {
-    use qip_financial::asset_class::{InstrumentType, Sector};
-    use qip_financial::object::FinancialObject;
-    use qip_financial::quality::Provenance;
-
-    let now = Timestamp::from_secs(1_760_000_000);
-    let mut universe = Universe::new();
-    for symbol in symbols.iter().copied() {
-        universe
-            .insert(
-                FinancialObject::builder(
-                    qip_core::ObjectId::from_string(symbol),
-                    symbol,
-                    InstrumentType::CommonStock,
-                    LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
-                )
-                .venue("XNAS")
-                .sector(Sector::InformationTechnology)
-                .price(Decimal::from_int(100))
-                .provenance(Provenance::synthetic("test", now))
-                .build(now)
-                .expect("valid object"),
-            )
-            .expect("insertable");
-    }
-    universe
-}
-
 /// The grounds a queued thesis stands on, checked by
 /// [`qip_contracts::action::check_justification`] before DECIDE may size it.
 ///
@@ -36479,6 +36408,78 @@ mod justification {
     }
 }
 use justification::{JustifiedThesis, justify_thesis};
+
+/// Test-only seams for `agent_journal`'s tests (ADR 0456). Kept in one block
+/// here, after every shipped `impl Platform` method, because
+/// `qip-acceptance`'s `api_boundary` enumerates the platform's mutators by
+/// reading this file up to its first `#[cfg(test)]`: a test seam placed among
+/// the shipped methods hid every mutator after it from that check.
+#[cfg(test)]
+impl Platform {
+    /// Seat a different organisation, for a test that needs an agent on the
+    /// panel that reaches past its manifest. The replacement still passes
+    /// `Organisation::new`'s roster validation.
+    pub(crate) fn replace_organisation(&mut self, organisation: Organisation) {
+        self.organisation = organisation;
+    }
+
+    /// Swap the event log, for the fail-closed test, which needs a log that
+    /// refuses every append.
+    pub(crate) fn replace_event_log(&mut self, event_log: EventLog) {
+        self.event_log = event_log;
+    }
+
+    /// Make [`Self::determine_book_decision`] refuse `subject` from now on, so
+    /// a unit test can drive the arm that answers a refused routing
+    /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
+    pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
+        self.refused_book_decisions.refuse(subject);
+    }
+
+    /// The desk's ledger feed, so a test can fill it to its bound. It stood
+    /// among the shipped methods until reader r113: the first `#[cfg(test)]`
+    /// in this file then fell above them, and every writer below it was
+    /// unscanned by `price_inputs`.
+    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
+        &mut self.desk_ledger
+    }
+}
+
+/// The universe the unit-test platforms below trade in: the symbols named, listed.
+///
+/// `Universe::new()` installs no instrument, and the order manager now refuses
+/// an order for an instrument outside the universe the platform was assembled
+/// with. A fixture that trades a symbol it never listed was exercising a desk
+/// that took orders for instruments it held no record of, which is the defect
+/// that refusal ends; the symbol is listed here instead of the refusal relaxed.
+#[cfg(test)]
+fn listed_test_universe(symbols: &[&str]) -> Universe {
+    use qip_financial::asset_class::{InstrumentType, Sector};
+    use qip_financial::object::FinancialObject;
+    use qip_financial::quality::Provenance;
+
+    let now = Timestamp::from_secs(1_760_000_000);
+    let mut universe = Universe::new();
+    for symbol in symbols.iter().copied() {
+        universe
+            .insert(
+                FinancialObject::builder(
+                    qip_core::ObjectId::from_string(symbol),
+                    symbol,
+                    InstrumentType::CommonStock,
+                    LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+                )
+                .venue("XNAS")
+                .sector(Sector::InformationTechnology)
+                .price(Decimal::from_int(100))
+                .provenance(Provenance::synthetic("test", now))
+                .build(now)
+                .expect("valid object"),
+            )
+            .expect("insertable");
+    }
+    universe
+}
 
 /// A test thesis queued as REASON would queue it: beside a justification
 /// naming independent evidence, the only kind [`Justification::of`] makes.

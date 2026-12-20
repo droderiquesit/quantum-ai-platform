@@ -181,18 +181,21 @@ pub fn shipped_function_after_a_test_item(source: &str) -> Option<String> {
     let code = blanked(source);
     let first = code.find("#[cfg(test)]")?;
     let shipped = without_test_items(&code);
-    shipped[first..].lines().find_map(|line| {
-        let rest = line.strip_prefix("    ")?;
-        if rest.starts_with(' ') {
+    let tail: Vec<char> = shipped[first..].chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    // Any indent: a column-0 `fn` or one in a nested module is shipped code too.
+    (0..tail.len().saturating_sub(3)).find_map(|at| {
+        let starts = tail[at] == 'f'
+            && tail[at + 1] == 'n'
+            && tail[at + 2].is_whitespace()
+            && (at == 0 || !is_word(tail[at - 1]));
+        if !starts {
             return None;
         }
-        let after = rest
-            .strip_prefix("pub fn ")
-            .or_else(|| rest.strip_prefix("pub(crate) fn "))
-            .or_else(|| rest.strip_prefix("fn "))?;
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
+        let name: String = tail[at + 3..]
+            .iter()
+            .skip_while(|c| c.is_whitespace())
+            .take_while(|c| is_word(**c))
             .collect();
         (!name.is_empty()).then_some(name)
     })
@@ -346,10 +349,17 @@ pub fn calls_matching(source: &str, matches: &dyn Fn(&str) -> bool) -> Vec<Obser
             continue;
         }
         let after = &code[start + name.len()..];
-        if !after.trim_start().starts_with('(') {
+        let head = code[..start].trim_end();
+        // A call, or a bare path reference to the name (`Platform::observe`
+        // handed to `.map(..)`, or bound with `let f = Platform::observe`):
+        // a reference is a call somebody else makes (reader r117), so it is
+        // reported as one. A module segment (`observe::x`) is neither.
+        let called = after.trim_start().starts_with('(');
+        let path_reference =
+            !called && head.ends_with("::") && !after.trim_start().starts_with("::");
+        if !called && !path_reference {
             continue;
         }
-        let head = code[..start].trim_end();
         if head.ends_with("fn")
             && head[..head.len() - 2]
                 .chars()
@@ -442,35 +452,88 @@ fn names_value_of_a_name_key(line: &str, wanted: &str) -> bool {
     false
 }
 
-/// The functions of `source`'s non-test code that open at four spaces with
-/// `fn`, `pub fn` or `pub(crate) fn`: name, whether it is public, and its body
-/// text up to the next such function, comments and strings blanked.
+/// Every function of `source`'s non-test code, at **any** indent: name, whether
+/// it is `pub` (any `pub` before the `fn` on its line, `pub(crate)` included),
+/// and its body, brace-matched on the blanked text so comments, strings and
+/// nested blocks cannot end it early. A declaration with no body (a trait
+/// method ending in `;`) has an empty one.
+///
+/// This used to open a function only at exactly four spaces and run its body to
+/// the next such line, so a column-0 `fn`, or an eight-space `fn` in a nested
+/// `mod`, standing right after a reviewed writer was counted into that writer's
+/// body and never named (reader r117). A function nested inside another is its
+/// own entry and also part of the outer one's body, which can only make the
+/// outer look worse, never hide the inner.
 fn functions_of(source: &str) -> Vec<(String, bool, String)> {
     let code = code_above_the_tests(source);
-    let mut functions: Vec<(String, bool, String)> = Vec::new();
-    for line in code.lines() {
-        let rest = line.strip_prefix("    ");
-        let declared = rest.filter(|r| !r.starts_with(' ')).and_then(|r| {
-            let public = r.starts_with("pub fn ") || r.starts_with("pub(crate) fn ");
-            let after = r
-                .strip_prefix("pub fn ")
-                .or_else(|| r.strip_prefix("pub(crate) fn "))
-                .or_else(|| r.strip_prefix("fn "))?;
-            let name: String = after
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            (!name.is_empty()).then_some((name, public))
-        });
-        match declared {
-            Some((name, public)) => functions.push((name, public, String::new())),
-            None => {
-                if let Some(last) = functions.last_mut() {
-                    last.2.push_str(line);
-                    last.2.push('\n');
-                }
-            }
+    let bytes: Vec<char> = code.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut functions = Vec::new();
+    let mut at = 0;
+    while at + 2 < bytes.len() {
+        let starts_fn = bytes[at] == 'f'
+            && bytes[at + 1] == 'n'
+            && bytes[at + 2].is_whitespace()
+            && (at == 0 || !is_word(bytes[at - 1]));
+        if !starts_fn {
+            at += 1;
+            continue;
         }
+        let mut name_at = at + 3;
+        while name_at < bytes.len() && bytes[name_at].is_whitespace() {
+            name_at += 1;
+        }
+        let name: String = bytes[name_at..]
+            .iter()
+            .take_while(|c| is_word(**c))
+            .collect();
+        if name.is_empty() {
+            at += 3;
+            continue;
+        }
+        let line_start = bytes[..at]
+            .iter()
+            .rposition(|c| *c == '\n')
+            .map_or(0, |newline| newline + 1);
+        let prefix: String = bytes[line_start..at].iter().collect();
+        let public = prefix
+            .split(|c: char| !is_word(c))
+            .any(|word| word == "pub");
+        // The body: the first `{` outside parentheses and angle-free
+        // signature text, brace-matched; a `;` first means no body.
+        let mut cursor = name_at + name.len();
+        let mut nest = 0_i32;
+        let mut body = String::new();
+        while cursor < bytes.len() {
+            match bytes[cursor] {
+                '(' | '[' => nest += 1,
+                ')' | ']' => nest -= 1,
+                ';' if nest <= 0 => break,
+                '{' if nest <= 0 => {
+                    let mut depth = 0_i32;
+                    let mut end = cursor;
+                    while end < bytes.len() {
+                        match bytes[end] {
+                            '{' => depth += 1,
+                            '}' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        end += 1;
+                    }
+                    body = bytes[cursor..(end + 1).min(bytes.len())].iter().collect();
+                    break;
+                }
+                _ => {}
+            }
+            cursor += 1;
+        }
+        functions.push((name, public, body));
+        at = name_at + 1;
     }
     functions
 }

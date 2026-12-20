@@ -1835,6 +1835,10 @@ fn the_observation_scan_sees_every_way_a_platform_is_fed_and_no_way_it_is_not() 
         "fn run() {\n    Platform::observe(&mut platform, r);\n}\n",
         // A nested module.
         "mod inner {\n    pub fn feed(platform: &mut P) {\n        platform.observe(r);\n    }\n}\n",
+        // A bare path reference: somebody else makes the call (reader r117).
+        "fn run() {\n    let f = Platform::observe_fresh;\n}\n",
+        "fn run() {\n    batches.iter().for_each(|b| go(b)).map(Platform::observe);\n}\n",
+        "fn run() {\n    let f = Platform::observe;\n}\n",
     ] {
         assert_eq!(
             observing_calls(planted).len(),
@@ -1848,6 +1852,8 @@ fn the_observation_scan_sees_every_way_a_platform_is_fed_and_no_way_it_is_not() 
         "fn observe_into(platform: &mut P) {}\n",
         "fn run() {\n    let at = parse_observed(x);\n    unobserved(y);\n}\n",
         "fn run() {}\n#[cfg(test)]\nmod tests {\n    fn t() { platform.observe(records); }\n}\n",
+        // A module segment named like a feeder is not a reference to one.
+        "use crate::observe::Thing;\nfn run() {}\n",
     ] {
         assert!(
             observing_calls(harmless).is_empty(),

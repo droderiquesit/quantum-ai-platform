@@ -169,6 +169,10 @@ pub struct PaperBorrowRefreshed {
     pub source_id: String,
     pub instruments_lent: usize,
     pub instruments_not_lent: usize,
+    /// When the declaring record was dated, so a second declaration that
+    /// replaces the first shows in the journal as a different date and not as
+    /// the same source id under two provenances (reader r117).
+    pub declared_on: Timestamp,
     pub cycle: u64,
     pub at: Timestamp,
 }
@@ -238,13 +242,32 @@ mod tests {
     /// One session of permitted participation, and nothing for an instrument
     /// that states no volume.
     ///
-    /// Mutation: lend `average_daily_volume` whole and the 100,000-a-day name
-    /// is lent 100,000 and not 10,000.
+    /// Mutations: lend `average_daily_volume` whole and the 100,000-a-day name
+    /// is lent 100,000 and not 10,000; change `rate <= 1.0` to `rate < 1.0` in
+    /// `lendable` and the exact-1.0 assertion fails.
     #[test]
     fn the_borrow_is_one_session_of_permitted_participation_and_a_negotiated_name_has_none() {
         let listed = LiquidityProfile::listed(dec!("100000"), 3.0);
         assert_eq!(lendable(&listed), Some(dec!("10000")));
         assert_eq!(lendable(&LiquidityProfile::illiquid(90.0, 250.0)), None);
+        // The participation rate is a fraction of a day's volume: refused at
+        // zero, below zero and above one, admitted at exactly one.
+        for rate in [0.0, -0.1, 1.000_000_1] {
+            let mut profile = LiquidityProfile::listed(dec!("100000"), 3.0);
+            profile.max_participation_rate = rate;
+            assert_eq!(
+                lendable(&profile),
+                None,
+                "a rate of {rate} was lent against"
+            );
+        }
+        let mut whole = LiquidityProfile::listed(dec!("100000"), 3.0);
+        whole.max_participation_rate = 1.0;
+        assert_eq!(
+            lendable(&whole),
+            Some(dec!("100000")),
+            "a rate of exactly 1.0"
+        );
         let mut no_volume = LiquidityProfile::listed(Decimal::ZERO, 3.0);
         no_volume.average_daily_volume = Decimal::ZERO;
         assert_eq!(lendable(&no_volume), None);

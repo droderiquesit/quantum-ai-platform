@@ -9,10 +9,12 @@
 # its own service account and to the identity `ledger`. With the desk shippers
 # on, each of the two brains is mapped to its own `desk_ship_identity`, and no
 # two entries share an identity or a service account. Execution nodes are
-# mapped to `reflex:cell-local` by the same table (`edge-node-*` keys); this
-# harness declares none (the nodes are not enabled on dev), so that third
-# branch is read by `tests/execution-node-enable.tftest.hcl`'s configuration
-# and not asserted here.
+# mapped to `reflex:cell-local` by the same table (`edge-node-*` keys). The
+# first two runs declare none (dev does not enable its node); the third
+# declares and enables one the way `tests/execution-node-enable.tftest.hcl`
+# does, so the edge-node branch is asserted here and not only read there
+# (reader r117: an earlier version of this header said that file covered it,
+# which it does not: it plans a node with no broker and no table).
 #
 # What plan can and cannot see. Each entry's `service_account` is a module's
 # `service_account_email` output, which is unknown until apply, so no plan-time
@@ -173,3 +175,58 @@ run "with_the_shippers_on_each_brain_maps_to_its_own_identity_and_no_two_entries
     error_message = "the ledger is no longer mapped to `ledger` once the shippers are on"
   }
 }
+
+run "an_enabled_execution_node_is_mapped_to_the_cell_local_identity_and_no_two_entries_share_one" {
+  command = plan
+
+  variables {
+    execution_nodes_enabled = true
+    execution_nodes = {
+      "newyork-1" = {
+        region                   = "us-east4"
+        zone                     = "us-east4-a"
+        subnet_cidr              = "10.67.0.0/20"
+        machine_type             = "c4-highcpu-8"
+        boot_image               = "projects/fabric-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
+        venues                   = { "simulated-1" = { cidr = "192.0.2.0/24", port = 443 } }
+        region_allocation        = "1000000"
+        default_pricing          = ""
+        strategy_plan_path       = ""
+        cross_region_mirror_path = ""
+      }
+    }
+    artefact_signing = {
+      bundle_not_after = "2099-01-01T00:00:00Z"
+    }
+    artefact_trust_bundle_file = "infrastructure/terraform/tests/fixtures/node-harness-bundle.json"
+  }
+
+  assert {
+    condition     = length(module.execution_node) == 1
+    error_message = "premise: the node is planned, so the table has an edge-node entry to map"
+  }
+
+  assert {
+    condition = (
+      contains(keys(local.fabric_peer_accounts), local.cas_san_of["edge-node-newyork-1"])
+      && local.fabric_peer_accounts[local.cas_san_of["edge-node-newyork-1"]].identity == "reflex:cell-local"
+    )
+    error_message = "the execution node's certificate name is not mapped to `reflex:cell-local`: ${jsonencode(keys(local.fabric_peer_accounts))}"
+  }
+
+  assert {
+    condition = (
+      length(distinct([for entry in values(local.fabric_peer_accounts) : entry.identity])) == length(local.fabric_peer_accounts)
+      && local.fabric_peer_accounts[local.cas_san_of["ledgerd"]].identity == "ledger"
+    )
+    error_message = "two peers share an identity once a node is added, or the ledger lost its own: ${jsonencode({ for san, entry in local.fabric_peer_accounts : san => entry.identity })}"
+  }
+}
+
+# NOT RUN by the lane that wrote this run (no Terraform binary here); mutations
+# to run: drop the edge-node `for` expression in `fabric.tf` (the second
+# assertion fails: the SAN is not in the table); set its identity to "ledger"
+# (the broker module's validation refuses the shared identity first, or the
+# second assertion fails). If `cas_san_of` is unknown at plan in this harness,
+# the keys cannot be read here and the branch must be asserted by a
+# release_step_patches chain test instead.
