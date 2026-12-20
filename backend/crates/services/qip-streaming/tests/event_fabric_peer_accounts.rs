@@ -411,3 +411,54 @@ fn admission_class_under_a_peer_table_follows_the_certificate_identity() {
         "no certificate at all, under a table, is Bulk"
     );
 }
+
+/// R12-FABRIC-1027, decision 33.520. The broker records a produce under the
+/// authenticated identity that made it, so a check can ask whether the desk's two
+/// shippers have shipped without reading either brain (their ingress is internal
+/// only). The identity is the table's name for the caller: the SAN's mapped
+/// identity on a certificate listener, the token's on a bearer one, and absent
+/// on a request refused before the caller is known; it is never the caller's
+/// own string, so a series labelled by it has the table's cardinality.
+///
+/// Mutation: drop `seen.identity = Some(identity.clone())` in `Service::handle`
+/// and every `Some` below becomes `None`; set it before authentication (to the
+/// peer's own name) and the refused case no longer reads `None`.
+#[test]
+fn the_observation_names_the_identity_the_caller_was_authenticated_as_and_none_when_refused() {
+    let observed = |service: &Service, bearer: bool, peer: Option<&str>| {
+        let header = format!("Bearer {TOKEN}");
+        service
+            .handle(
+                bearer.then_some(header.as_str()),
+                peer,
+                Route::ProducerInit.path(),
+                &init_body(),
+            )
+            .observation
+            .identity
+    };
+    // A certificate listener: the SAN's mapped identity, whatever the peer string was.
+    assert_eq!(
+        observed(&service(Some(table())), false, Some(SAN)),
+        Some(AGENT.to_string())
+    );
+    // A bearer listener: the token table's name.
+    assert_eq!(
+        observed(&service(None), true, None),
+        Some(AGENT.to_string())
+    );
+    // Refused before the caller is known: no identity, and a peer's own name is not one.
+    assert_eq!(
+        observed(&service(None), false, Some("typo.fabric.internal")),
+        None
+    );
+    assert_eq!(
+        observed(
+            &service(Some(table())),
+            false,
+            Some("other.fabric.internal")
+        ),
+        None
+    );
+    assert_eq!(observed(&service(Some(table())), true, None), None);
+}

@@ -934,6 +934,17 @@
     "release_step": "item 14 (the split, its order, and the paper-trading statement); item 13 corrected to say the tree admits qip-api alone until item 14.",
     "paper_trading_boundary": "intact, no order path added: Terraform's refusal of supervised_live, limited_autonomous_live and autonomous_live in variables.tf; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain; qip-edge's Cell with no constructor taking a ceiling other than paper trading and qip-cost-router's Determinism::Required arm. None touched.",
     "not_proven": "the chain test for item 14's order proves the daemon patch is named before the module patch only by presence; the apps patches were compiled in scratch trees with their predecessors, not the whole chain."
+   },
+   "round_22": {
+    "decision": "33.520: R12-FABRIC-1027's check reads the broker, not the brains (reader r116).",
+    "found": "fabric-service-clients.sh curled the brains' run.app address from an operator's shell; both brains are INGRESS_TRAFFIC_INTERNAL_ONLY with invokers = [] and invokers.yaml names api and portal only, so it exited 1 when shipping worked. 9a still said health bodies.",
+    "built": [
+     "qip-streaming Observation.identity, set where the caller is authenticated (None when refused first); qip-observability names::EVENT_FABRIC_PRODUCE; test the_observation_names_the_identity_the_caller_was_authenticated_as_and_none_when_refused, mutations fired: not recorded, the peer's own string recorded.",
+     "wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch (fabricd): qip_event_fabric_produce_total{identity,outcome}, identity a name the committed table holds; recorder test with exact label set; mutations fired: an extra label, the wrong series; chain test applies it in both orders with the other daemon patches.",
+     "scripts/post-deploy/fabric-service-clients.sh rewritten: broker /metrics over IAP SSH, loopback health_port; ok / UNMEASURED (exit 0, REQUIRE_CLIENTS=1 fails) / FAIL for refused-never-accepted, unreachable broker, empty or non-fabricd body. Test pins: identities = the desk fragment's produce grants, series = a recorded name, default port = the module's health_port default and the template's loopback listen line; stub gcloud. Mutations fired: brains' URL read again, port drift, qip-api read, refused arm dropped, unreachable read as empty, REQUIRE arm dropped, wrong series, template listen address changed.",
+     "release step 9a states what the check reads and where it runs from."
+    ],
+    "full_acceptance": "2322 passed, 5 failed, none in a file this lane changed: fabric_log_grant::the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch, registry_versioning (2), a limit-set test, and terraform_plan::every_plan_harness_proves_a_refusal_and_an_admission on integration's fabric-peer-accounts.tftest.hcl. The files they read are identical to origin/claude/wave1204-integration-1796940926."
    }
   }
  ],

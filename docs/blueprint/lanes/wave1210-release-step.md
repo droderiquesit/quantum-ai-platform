@@ -2583,11 +2583,25 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `qip-fabric-token-desk-deepbrain` (Terraform creates the secrets and never their
    values), and replace the two `OWNER-FILLS-sha256-of-the-...-fabric-token` values in the
    broker's `identities` map with the sha256 of each seeded token; the broker module
-   refuses the plan until it does. After the apply and the services' next revision, run
-   `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/fabric-service-clients.sh`: it reads the
-   fast brain's and the deep brain's health bodies for a connected fabric link and says
-   UNMEASURED, exit 0, before they have shipped (`REQUIRE_CLIENTS=1` turns that into a
-   failure). It never reads qip-api, which has no sanctioned path to control-fabric.
+   refuses the plan until it does. **The check after the apply (decision 33.520).** It reads
+   the broker, not the brains: both brains are internal-ingress with no run.invoker an
+   operator holds, and this grants none and opens no ingress, so a request to their run.app
+   address is refused whether or not they ship. Run, from a machine that can reach IAP,
+   `PROJECT=<id> ZONE=<the broker's zone> INSTANCE=<the broker VM>
+   scripts/post-deploy/fabric-service-clients.sh`. It reads the broker's own `/metrics` on
+   the broker machine over IAP SSH (loopback, the module's `health_port`, 9201 by default; a
+   test pins the script's default to the module's and the template's) and counts accepted
+   produce requests under the desk's two identities, `reflex:desk` and `reflex:desk-deep`
+   (the desk fragment's produce grants; a test holds the list to them), from
+   `qip_event_fabric_produce_total{identity,outcome}`. That series is new and the broker
+   must run the binary that records it: `wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch`
+   (an apps patch, decision 33.333; the identity label is a name the committed identity
+   table holds, never a caller's string, and the recording site in `qip-streaming` is in the
+   tree), after which the broker image is baked again. The check says UNMEASURED, exit 0,
+   for an identity the broker has accepted nothing from yet (`REQUIRE_CLIENTS=1` turns that
+   into a failure), fails when a shipper's produce was refused and never accepted, and fails
+   when the broker cannot be read at all, which is not the same as nothing having shipped.
+   It never reads qip-api, which has no sanctioned path to control-fabric.
 
 10. **R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe.**
    The topic, its body, the lock rows and the stream fragment

@@ -1433,6 +1433,12 @@ pub mod names {
 
     // Event fabric metrics (fabricd)
     pub const EVENT_FABRIC_APPEND: &str = "qip_event_fabric_append_total";
+    /// Produce requests by the authenticated `identity` that made them and their
+    /// `outcome`. The label is a name the committed identity table holds, so its
+    /// cardinality is that table's. The check that asks whether the desk's two
+    /// shippers have shipped reads the `success` count for `reflex:desk` and
+    /// `reflex:desk-deep` on the broker's own `/metrics` (R12-FABRIC-1027).
+    pub const EVENT_FABRIC_PRODUCE: &str = "qip_event_fabric_produce_total";
     pub const EVENT_FABRIC_APPEND_LATENCY_MS: &str = "qip_event_fabric_append_latency_ms";
     pub const EVENT_FABRIC_HIGH_WATERMARK: &str = "qip_event_fabric_high_watermark";
     pub const EVENT_FABRIC_ARCHIVED_THROUGH: &str = "qip_event_fabric_archived_through";
