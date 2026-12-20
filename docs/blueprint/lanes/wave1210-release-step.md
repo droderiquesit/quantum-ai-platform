@@ -2413,6 +2413,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
       the tree. The ADR amendment is
       `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at
       the release step (33.287).
+      **Bake after it.** The patch changes `qip-edge-node`, which the node's boot
+      image carries, so the image must be baked again from the tree with the patch
+      applied (`image-node.yml`) and the node's `boot_image` replaced with the new
+      self-link through `scripts/release-step/write-boot-image.sh` (decision 33.483),
+      before step 2's lines can start a push: an image baked earlier has no push
+      code and reads none of the four variables.
    2. `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch`: the node's
       account becomes the sole `run.invoker` of the OpenObserve service
       (`catalogue.tf` and `gitops/envs/dev/invokers.yaml`, held equal by the

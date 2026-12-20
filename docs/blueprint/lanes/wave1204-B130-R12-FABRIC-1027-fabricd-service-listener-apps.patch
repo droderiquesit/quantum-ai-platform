@@ -1,5 +1,5 @@
 diff --git a/backend/crates/apps/qip-fabricd/src/config.rs b/backend/crates/apps/qip-fabricd/src/config.rs
-index 4972152ca..faf3958f9 100644
+index 4972152ca..a5d0f44b0 100644
 --- a/backend/crates/apps/qip-fabricd/src/config.rs
 +++ b/backend/crates/apps/qip-fabricd/src/config.rs
 @@ -67,6 +67,14 @@ pub const LISTEN: &str = "QIP_EVENT_FABRIC_LISTEN";
@@ -129,11 +129,11 @@ index 4972152ca..faf3958f9 100644
 +    #[test]
 +    fn a_service_listen_address_is_parsed_alone_and_may_not_repeat_the_reflex_one() {
 +        let mut variables = complete();
-+        variables.insert(LISTEN_SERVICE.to_string(), "10.0.40.2:9200".to_string());
++        variables.insert(LISTEN_SERVICE.to_string(), "192.0.2.2:9200".to_string());
 +        let config = Config::parse(&variables).expect("a service address parses");
 +        assert_eq!(
 +            config.service_listen.map(|address| address.to_string()),
-+            Some("10.0.40.2:9200".to_string())
++            Some("192.0.2.2:9200".to_string())
 +        );
 +        assert_eq!(
 +            config.reflex_listen, None,
@@ -145,7 +145,7 @@ index 4972152ca..faf3958f9 100644
 +            Config::parse(&variables).is_ok(),
 +            "premise: two distinct addresses parse"
 +        );
-+        variables.insert(LISTEN_REFLEX.to_string(), "10.0.40.2:9200".to_string());
++        variables.insert(LISTEN_REFLEX.to_string(), "192.0.2.2:9200".to_string());
 +        let error = Config::parse(&variables).expect_err("a repeated address starts a broker");
 +        assert!(
 +            error.message().contains(LISTEN_SERVICE),
