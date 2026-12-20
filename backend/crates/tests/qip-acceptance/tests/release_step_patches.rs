@@ -12519,6 +12519,42 @@ fn the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root() {
     );
 }
 
+/// The fast brain's ageing tick is an apps patch (R12-GOV-6126 item 4, decision
+/// 33.522; apps source is patch-only): the node loop's sleep is cut into slices
+/// of at most `AGEING_TICK`, half the desk's order time to live (30 s), and the
+/// desk's open orders are aged after each. It applies on the tree and after the
+/// paper-borrow roots patch (both touch the fast brain, in different files), and
+/// brings its scan, `order_ageing_tick_root`. The dynamic half: with it
+/// applied `cargo test -p qip-fastbrain --lib the_ageing_tick` and the scan's
+/// two tests pass; deleting the call, or setting the tick to the whole time to
+/// live, fails one of them.
+///
+/// Mutation: drop the patch (the node loop has no call).
+#[test]
+fn the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders() {
+    const PATCH: &str =
+        "docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch";
+    const ROOTS: &str =
+        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch";
+    let mut chain: Vec<&str> = B25_API_CHAIN[..7].to_vec();
+    chain.push(ROOTS);
+    chain.push(PATCH);
+    for applied in [Scratch::applying(&[PATCH]), Scratch::applying(&chain)] {
+        let node = applied.read("backend/crates/apps/qip-fastbrain/src/node.rs");
+        assert!(
+            node.contains("platform.age_open_orders(feed.now(clock.as_ref()));")
+                && node.contains("for slice in sleep_slices(remaining, AGEING_TICK)"),
+            "the node loop does not age the desk's open orders between cycles"
+        );
+        applied.read("backend/crates/tests/qip-acceptance/tests/order_ageing_tick_root.rs");
+    }
+    let tree = qip_acceptance::read("backend/crates/apps/qip-fastbrain/src/node.rs");
+    assert!(
+        !tree.contains("age_open_orders"),
+        "the tree already ages them: the patch would be a no-op"
+    );
+}
+
 /// What the quote gate's two release patches leave, and what each leaves
 /// alone (decision 33.489). The tree holds the predicates and no call site, so
 /// qip-api's own test passes with nothing applied. The kernel patch adds the

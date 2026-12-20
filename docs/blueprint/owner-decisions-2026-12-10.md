@@ -4993,3 +4993,81 @@ reviewer refused.
   - A post-deploy check reads the portal build's log for npm fetches.
 
   Lane B131b. Review: none needed. Rows: R12-CICD-10045.
+
+- **33.522** R12-GOV-6126 closes on two built items and two argued
+  ones. (2026-12-20)
+  Lane B135 (head `e9c617493`) built item 4 in the kernel:
+  `Platform::age_open_orders` ages the desk's open orders between
+  cycles. It asked whether to touch `qip-execution-engine` for items 1
+  and 3.
+  - Item 1, built. The crossing check comes out of `submit_batch` as a
+    pure `OrderManager` function in `qip-execution-engine`. `submit_batch`
+    and the ACT stage both call it, so one check has two callers. ACT runs
+    it as a pre-pass over the cycle's legs before `submit_reasoned`, and
+    refuses a crossing leg before any adapter. A `run_cycle` test proves
+    it, with a mutation.
+  - Item 3, not built. The desk-wide message allowance already refuses
+    quote stuffing before any adapter, on every venue. A per-venue
+    schedule could only narrow it. No committed per-venue figure exists,
+    and inventing one would be a guess. A venue schedule waits until a
+    venue publishes one.
+  - Item 2, not built. No venue in the committed configuration declares a
+    close, so marking the close cannot arise on any deployed path. The
+    check exists and is tested for the day a venue with a close is added.
+  - Item 4's deployed caller is an apps patch under
+    `docs/blueprint/lanes/`. The root that holds the desk's `Platform`
+    calls `age_open_orders` on a timer. Its interval is at most half the
+    shortest order time to live, and the patch states it.
+  - Order for the lane: reader r117's refutations first (RISK-4114 and
+    RISK-4112's scan, SEC-8100's edge-node branch, RISK-4096's tests),
+    then items 1 and 4.
+  - R12-EXEC-5080: slice 3 is built (`Platform::route_created_product_fills`
+    called from `submit_released`). The row stays BUILD. The factory turned
+    on in a committed breadth plan waits on R12-EXEC-1169, deferred under
+    33.508.
+  - Paper boundary untouched.
+
+  Lane B135. Review: none needed. Rows: R12-GOV-6126, R12-EXEC-5080.
+
+- **33.523** The node's ledger read gets a network path, and the pool
+  reaches the Alpine mirror. (2026-12-20)
+  Reader r118 (tree `06deab198`) refuted all three claims in the callers
+  lens. Each finding was checked against the tree before this decision.
+  - R12-LEDGER-5018 and R12-LEDGER-5014. No execution-node firewall rule
+    reaches the ledger's port 8090. `modules/execution-node/main.tf`
+    declares `deny_egress` and allows only Google APIs, the central plane
+    on 443 and 8080, venues, the broker and the peer mesh. The trust-zone
+    matrix grants `execution->ledger` only `append`. So the node's
+    `ledger-read` would time out on a deployed node.
+  - R12-CICD-10045. `portal.Dockerfile` runs `apk add` in its final stage.
+    That stage fetches from the Alpine mirror, which the pool's egress set
+    does not hold. The package-host guard scans only npm and cargo, so it
+    passed while the portal build would fail.
+
+  Decided:
+  - The network path arrives with the admission, not before it. The
+    execution-node module gains a ledger-read egress rule: tcp on the
+    ledger's port, to one /32 address, count zero when no address is
+    given. The module's own plan test admits a good address and refuses a
+    range wider than /32. The root wiring of the address, and
+    `execution->ledger` gaining `read` in the trust-zone matrix, go into
+    the read-peers protected patch beside the admission split (release
+    step item 14).
+  - One acceptance test applies the ledger patch chain in release-step
+    order on a clean tree, with `git apply --check` at each step. It
+    replaces the name-presence proof of item 14's order.
+  - R12-LEDGER-5018 claims that a debit exists, and its receipt check
+    reports UNMEASURED until one does. The lane adds an in-process test
+    that the operations event a desk shipper emits is booked as a debit,
+    if that code path exists in the tree. If it does not, the lane names
+    the missing producer and the row stays BUILD.
+  - The pool allows `dl-cdn.alpinelinux.org` by name on 443 only. A
+    pooled Dockerfile's apk repositories must be https. The guard reads
+    every `apk add`, `apk upgrade` and `apk update` RUN, and every
+    `--repository` or `-X` URL. It also fails closed on any other fetch
+    command it does not recognise in a pooled Dockerfile, such as `curl`,
+    `wget`, `apt-get`, `pip` or `go`, rather than passing it unread. The
+    post-deploy check also fails on an apk fetch error in the build log.
+
+  Lanes B130 (ledger) and B131b (pool). Review: none needed. Rows:
+  R12-LEDGER-5018, R12-LEDGER-5014, R12-CICD-10045.

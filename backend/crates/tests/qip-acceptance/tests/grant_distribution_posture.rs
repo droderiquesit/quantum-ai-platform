@@ -422,3 +422,47 @@ fn the_platform_has_no_submodule_the_writer_scans_would_miss() {
         "platform.rs declares out-of-line modules the scans never read: {declared:?}"
     );
 }
+
+/// A function standing right after a reviewed writer is its own function at
+/// any indent (reader r117). The scan used to open a function only at exactly
+/// four spaces and ran each body to the next such line, so a column-0 `fn`, or
+/// an eight-space `fn` in a nested `mod`, placed after a reviewed writer's
+/// closing brace was counted into that writer's body and never named.
+///
+/// Mutation, run: restore the four-space rule in `functions_of` and both
+/// planted names go missing (the writer set is only the reviewed one).
+#[test]
+fn a_writer_at_any_indent_right_after_a_reviewed_writer_is_found_under_its_own_name() {
+    use qip_acceptance::price_inputs::{price_history_writers, shipped_function_after_a_test_item};
+    for (planted, name) in [
+        (
+            "impl P {\n    pub fn absorb_records(&mut self) {\n        self.price_history.len();\n    }\n}\nfn seed(p: &mut Platform) { p.price_history.insert(a, b); }\n",
+            "seed",
+        ),
+        (
+            "impl P {\n    pub fn apply_corporate_action(&mut self) {\n        self.price_history.len();\n    }\n}\nmod seed {\n    impl Platform {\n        pub fn warm(&mut self) {\n            self.price_history.insert(a, b);\n        }\n    }\n}\n",
+            "warm",
+        ),
+    ] {
+        let found = price_history_writers(planted);
+        assert!(
+            found.contains(name),
+            "a writer named {name} standing after a reviewed one was not found: {found:?}"
+        );
+        assert!(
+            !found.contains("absorb_records") && !found.contains("apply_corporate_action"),
+            "the reviewed writer was blamed for a body that is not its own: {found:?}"
+        );
+    }
+    // The placement check sees a column-0 and a nested function after a test item.
+    for planted in [
+        "impl P {\n    #[cfg(test)]\n    fn seam(&mut self) {}\n}\nfn shipped() {}\n",
+        "#[cfg(test)]\nfn seam() {}\nmod m {\n        pub fn shipped() {}\n}\n",
+    ] {
+        assert_eq!(
+            shipped_function_after_a_test_item(planted).as_deref(),
+            Some("shipped"),
+            "a shipped function at another indent was not named: {planted}"
+        );
+    }
+}

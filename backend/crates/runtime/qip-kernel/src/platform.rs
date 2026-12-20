@@ -2037,6 +2037,13 @@ const QUOTE_CONTROL: &str = "quote-availability";
 /// How old a borrow reading may be when a short is judged against it.
 /// Locate availability moves intraday; a day-old reading is the oldest one
 /// that is not a guess, so an older one is treated as no reading at all.
+/// How often a caller holding the platform should call
+/// [`Platform::age_open_orders`] between cycles: half the desk's order time to
+/// live, so no order outlives it by more than one tick (R12-GOV-6126 item 4,
+/// decision 33.522). Derived from the engine's constant so the two cannot drift.
+pub const OPEN_ORDER_AGEING_TICK: Duration =
+    Duration::from_nanos(qip_execution_engine::conduct::DESK_ORDER_TTL.as_nanos() / 2);
+
 const BORROW_FRESHNESS: Duration = Duration::from_days(1);
 
 /// The most instruments whose borrow availability is held at once, so the
@@ -14555,6 +14562,7 @@ impl Platform {
             source_id: record.source_id().to_string(),
             instruments_lent: lent,
             instruments_not_lent: not_lent,
+            declared_on: record.declared_on(),
             cycle: self.cycle,
             at: now,
         };
@@ -26679,6 +26687,11 @@ impl Platform {
         // the resolution order reaches the journal.
         let mut placed_by_proposal: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
+        // Every leg that survives the checks before an order exists, held
+        // here instead of submitted at once so the coordinated-draft check
+        // sees them together (R12-GOV-6126 item 1, decision 33.522).
+        let mut prepared: Vec<(String, usize, Order, justification::ThesisAnchor, bool)> =
+            Vec::new();
         for proposal in &approved {
             for (index, leg) in proposal.legs.iter().enumerate() {
                 // A leg that would trade nothing is not an order. Submitting a
@@ -26784,32 +26797,67 @@ impl Platform {
                     now,
                 );
 
-                if let Some(reference) = leg.reference_quantity {
-                    self.leg_quantities.insert(
-                        order.order_id.as_str().to_string(),
-                        (reference, leg.quantity),
-                    );
+                prepared.push((
+                    proposal.proposal_id.as_str().to_string(),
+                    index,
+                    order,
+                    anchor,
+                    to_flat,
+                ));
+            }
+        }
+
+        // The coordinated-draft check, over the cycle's legs together. Two
+        // legs on one instrument on opposite sides would trade with or wash
+        // each other, and `submit_released` judges a leg only against orders
+        // already working, so the second of a pair was caught only after the
+        // first had gone out. Both are refused before any adapter, under the
+        // same predicate `OrderManager::submit_batch` uses; the book keeps the
+        // position it had. Proposals are offered in order, so which pair is
+        // caught is the same on every replay.
+        let crossing = qip_execution_engine::oms::crossing_drafts(
+            &prepared.iter().map(|leg| &leg.2).collect::<Vec<_>>(),
+        );
+        for (position, (proposal_id, index, order, anchor, to_flat)) in
+            prepared.into_iter().enumerate()
+        {
+            if let Some(other) = crossing.get(&position) {
+                refused += 1;
+                problems.push(format!(
+                    "{proposal_id} leg {index} was refused: this {} of {} would cross leg {other}                      of the same cycle, the other way; the two would trade with or wash each \
+                     other, so neither is sent (gate coordinated_drafts)",
+                    order.side.as_str(),
+                    order.object_id.as_str()
+                ));
+                continue;
+            }
+            if let Some(proposal) = approved
+                .iter()
+                .find(|proposal| proposal.proposal_id.as_str() == proposal_id)
+                && let Some(leg) = proposal.legs.get(index)
+                && let Some(reference) = leg.reference_quantity
+            {
+                self.leg_quantities.insert(
+                    order.order_id.as_str().to_string(),
+                    (reference, leg.quantity),
+                );
+            }
+            match self.submit_reasoned(order, anchor, to_flat, now) {
+                Ok(()) => {
+                    released += 1;
+                    *placed_by_proposal.entry(proposal_id).or_insert(0) += 1;
                 }
-                match self.submit_reasoned(order, anchor, to_flat, now) {
-                    Ok(()) => {
-                        released += 1;
-                        *placed_by_proposal
-                            .entry(proposal.proposal_id.as_str().to_string())
-                            .or_insert(0) += 1;
-                    }
-                    // A refusal is an outcome, not an error to abort on. The
-                    // control said no and `submit_order` has already put that
-                    // on the record; stopping the loop here would let one
-                    // refused leg silently prevent every later proposal from
-                    // being offered to the controls at all.
-                    Err(error) => {
-                        refused += 1;
-                        problems.push(format!(
-                            "{} leg {index} was refused: {}",
-                            proposal.proposal_id.as_str(),
-                            error.message()
-                        ));
-                    }
+                // A refusal is an outcome, not an error to abort on. The
+                // control said no and `submit_order` has already put that on
+                // the record; stopping the loop here would let one refused
+                // leg silently prevent every later proposal from being
+                // offered to the controls at all.
+                Err(error) => {
+                    refused += 1;
+                    problems.push(format!(
+                        "{proposal_id} leg {index} was refused: {}",
+                        error.message()
+                    ));
                 }
             }
         }
@@ -29951,6 +29999,27 @@ impl Platform {
                 .and_then(|series| series.last().copied()),
             quantities,
         }
+    }
+
+    /// Age the desk's open orders to `now` and cancel those unfilled past
+    /// their time to live (decision 33.433), without a submission or a pass of
+    /// [`Self::work_open_sales`] to carry the clock (R12-GOV-6126, item 4).
+    ///
+    /// The cycle already ages orders, because the ACT stage's
+    /// `work_open_sales` calls the manager's `expire_unfilled` first; what it
+    /// cannot do is age them *between* cycles, and an order that rests across a
+    /// quiet interval was held past its time to live for as long as nothing
+    /// ran. A composition root's timer, or any caller holding the platform,
+    /// calls this on its own tick. Returns how many orders it cancelled; an
+    /// order the venue refused to cancel is counted as not cancelled and stays
+    /// open for the next tick, which is the manager's own answer and not one
+    /// this method overrides.
+    pub fn age_open_orders(&mut self, now: Timestamp) -> usize {
+        self.orders
+            .expire_unfilled(self.broker.as_mut(), now)
+            .iter()
+            .filter(|expired| expired.cancelled.is_ok())
+            .count()
     }
 
     /// Work the remainder of every open desk sale down to the long the desk
@@ -36236,78 +36305,6 @@ fn mechanism_for(
     }
 }
 
-/// Test-only seams for `agent_journal`'s tests (ADR 0456). Kept in one block
-/// here, after every shipped `impl Platform` method, because
-/// `qip-acceptance`'s `api_boundary` enumerates the platform's mutators by
-/// reading this file up to its first `#[cfg(test)]`: a test seam placed among
-/// the shipped methods hid every mutator after it from that check.
-#[cfg(test)]
-impl Platform {
-    /// Seat a different organisation, for a test that needs an agent on the
-    /// panel that reaches past its manifest. The replacement still passes
-    /// `Organisation::new`'s roster validation.
-    pub(crate) fn replace_organisation(&mut self, organisation: Organisation) {
-        self.organisation = organisation;
-    }
-
-    /// Swap the event log, for the fail-closed test, which needs a log that
-    /// refuses every append.
-    pub(crate) fn replace_event_log(&mut self, event_log: EventLog) {
-        self.event_log = event_log;
-    }
-
-    /// Make [`Self::determine_book_decision`] refuse `subject` from now on, so
-    /// a unit test can drive the arm that answers a refused routing
-    /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
-    pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
-        self.refused_book_decisions.refuse(subject);
-    }
-
-    /// The desk's ledger feed, so a test can fill it to its bound. It stood
-    /// among the shipped methods until reader r113: the first `#[cfg(test)]`
-    /// in this file then fell above them, and every writer below it was
-    /// unscanned by `price_inputs`.
-    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
-        &mut self.desk_ledger
-    }
-}
-
-/// The universe the unit-test platforms below trade in: the symbols named, listed.
-///
-/// `Universe::new()` installs no instrument, and the order manager now refuses
-/// an order for an instrument outside the universe the platform was assembled
-/// with. A fixture that trades a symbol it never listed was exercising a desk
-/// that took orders for instruments it held no record of, which is the defect
-/// that refusal ends; the symbol is listed here instead of the refusal relaxed.
-#[cfg(test)]
-fn listed_test_universe(symbols: &[&str]) -> Universe {
-    use qip_financial::asset_class::{InstrumentType, Sector};
-    use qip_financial::object::FinancialObject;
-    use qip_financial::quality::Provenance;
-
-    let now = Timestamp::from_secs(1_760_000_000);
-    let mut universe = Universe::new();
-    for symbol in symbols.iter().copied() {
-        universe
-            .insert(
-                FinancialObject::builder(
-                    qip_core::ObjectId::from_string(symbol),
-                    symbol,
-                    InstrumentType::CommonStock,
-                    LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
-                )
-                .venue("XNAS")
-                .sector(Sector::InformationTechnology)
-                .price(Decimal::from_int(100))
-                .provenance(Provenance::synthetic("test", now))
-                .build(now)
-                .expect("valid object"),
-            )
-            .expect("insertable");
-    }
-    universe
-}
-
 /// The grounds a queued thesis stands on, checked by
 /// [`qip_contracts::action::check_justification`] before DECIDE may size it.
 ///
@@ -36458,6 +36455,78 @@ mod justification {
     }
 }
 use justification::{JustifiedThesis, justify_thesis};
+
+/// Test-only seams for `agent_journal`'s tests (ADR 0456). Kept in one block
+/// here, after every shipped `impl Platform` method, because
+/// `qip-acceptance`'s `api_boundary` enumerates the platform's mutators by
+/// reading this file up to its first `#[cfg(test)]`: a test seam placed among
+/// the shipped methods hid every mutator after it from that check.
+#[cfg(test)]
+impl Platform {
+    /// Seat a different organisation, for a test that needs an agent on the
+    /// panel that reaches past its manifest. The replacement still passes
+    /// `Organisation::new`'s roster validation.
+    pub(crate) fn replace_organisation(&mut self, organisation: Organisation) {
+        self.organisation = organisation;
+    }
+
+    /// Swap the event log, for the fail-closed test, which needs a log that
+    /// refuses every append.
+    pub(crate) fn replace_event_log(&mut self, event_log: EventLog) {
+        self.event_log = event_log;
+    }
+
+    /// Make [`Self::determine_book_decision`] refuse `subject` from now on, so
+    /// a unit test can drive the arm that answers a refused routing
+    /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
+    pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
+        self.refused_book_decisions.refuse(subject);
+    }
+
+    /// The desk's ledger feed, so a test can fill it to its bound. It stood
+    /// among the shipped methods until reader r113: the first `#[cfg(test)]`
+    /// in this file then fell above them, and every writer below it was
+    /// unscanned by `price_inputs`.
+    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
+        &mut self.desk_ledger
+    }
+}
+
+/// The universe the unit-test platforms below trade in: the symbols named, listed.
+///
+/// `Universe::new()` installs no instrument, and the order manager now refuses
+/// an order for an instrument outside the universe the platform was assembled
+/// with. A fixture that trades a symbol it never listed was exercising a desk
+/// that took orders for instruments it held no record of, which is the defect
+/// that refusal ends; the symbol is listed here instead of the refusal relaxed.
+#[cfg(test)]
+fn listed_test_universe(symbols: &[&str]) -> Universe {
+    use qip_financial::asset_class::{InstrumentType, Sector};
+    use qip_financial::object::FinancialObject;
+    use qip_financial::quality::Provenance;
+
+    let now = Timestamp::from_secs(1_760_000_000);
+    let mut universe = Universe::new();
+    for symbol in symbols.iter().copied() {
+        universe
+            .insert(
+                FinancialObject::builder(
+                    qip_core::ObjectId::from_string(symbol),
+                    symbol,
+                    InstrumentType::CommonStock,
+                    LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+                )
+                .venue("XNAS")
+                .sector(Sector::InformationTechnology)
+                .price(Decimal::from_int(100))
+                .provenance(Provenance::synthetic("test", now))
+                .build(now)
+                .expect("valid object"),
+            )
+            .expect("insertable");
+    }
+    universe
+}
 
 /// A test thesis queued as REASON would queue it: beside a justification
 /// naming independent evidence, the only kind [`Justification::of`] makes.
@@ -36894,6 +36963,100 @@ mod decide_tests {
             Timestamp::from_secs(1_760_000_000),
         );
         platform
+    }
+
+    /// R12-GOV-6126 item 1, decision 33.522: the ACT stage refuses two legs of
+    /// one cycle that would trade with or wash each other, before either
+    /// reaches an adapter, under the check `OrderManager::submit_batch` uses.
+    /// `submit_released` judges a leg only against orders already working, so
+    /// before this the second of a crossing pair was caught only after the first
+    /// had gone out, and a pair the batch door refuses was one the cycle sent.
+    ///
+    /// Two approved legs on one instrument, a buy and a sell, are both refused
+    /// naming the gate, and neither is registered as an order. A proposal with
+    /// two buys on the same instrument is not refused as crossing, so the
+    /// refusal is opposite sides and not the instrument.
+    ///
+    /// Mutations: replace `crossing` with an empty map in `stage_act_orders` and
+    /// the problem is absent; make `drafts_cross` treat same-side orders as
+    /// crossing and the two-buy control is refused as crossing.
+    #[test]
+    fn a_cycle_refuses_two_legs_that_cross_before_either_reaches_an_adapter() {
+        use qip_portfolio_engine::proposal::{Proposal, ProposalLeg, Side as LegSide};
+        let now = Timestamp::from_secs(1_760_000_100);
+        let leg = |side: LegSide| ProposalLeg {
+            object_id: ObjectId::from_string("AAPL"),
+            side,
+            quantity: Decimal::from_int(10),
+            reference_price: Decimal::from_int(100),
+            current_weight: 0.0,
+            target_weight: 0.01,
+            estimated_cost_bps: 1.0,
+            hypotheses: vec!["HYP-AAPL".to_string()],
+            reference_quantity: None,
+        };
+        let propose = |platform: &mut Platform, id: &str, legs: Vec<ProposalLeg>| {
+            let mut proposal = Proposal::draft(
+                qip_core::ids::ProposalId::from_string(id),
+                now,
+                now,
+                qip_core::Money::new(Decimal::from_int(1_000_000), qip_core::Currency::USD),
+                legs,
+                "a pair of legs one cycle holds",
+            );
+            proposal
+                .approve(now, vec!["risk".to_string(), "compliance".to_string()])
+                .expect("two controls sign");
+            platform.proposals.push(proposal);
+        };
+
+        let mut crossing = platform();
+        crossing
+            .justified_hypotheses
+            .register(&justified(thesis("AAPL", 0.6)), 64);
+        propose(
+            &mut crossing,
+            "prop-cross",
+            vec![leg(LegSide::Buy), leg(LegSide::Sell)],
+        );
+        let correlation = crossing.correlation_for(now);
+        let outcome = crossing.stage_act_orders(now, &correlation);
+        let crossed: Vec<_> = outcome
+            .problems
+            .iter()
+            .filter(|problem| problem.contains("gate coordinated_drafts"))
+            .collect();
+        assert_eq!(
+            crossed.len(),
+            2,
+            "both legs of the crossing pair are refused: {:?}",
+            outcome.problems
+        );
+        assert_eq!(
+            crossing.orders().orders().count(),
+            0,
+            "a crossing leg reached the order manager"
+        );
+
+        let mut single = platform();
+        single
+            .justified_hypotheses
+            .register(&justified(thesis("AAPL", 0.6)), 64);
+        propose(
+            &mut single,
+            "prop-single",
+            vec![leg(LegSide::Buy), leg(LegSide::Buy)],
+        );
+        let correlation = single.correlation_for(now);
+        let outcome = single.stage_act_orders(now, &correlation);
+        assert!(
+            !outcome
+                .problems
+                .iter()
+                .any(|problem| problem.contains("gate coordinated_drafts")),
+            "two same-side legs were refused as crossing: {:?}",
+            outcome.problems
+        );
     }
 
     /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote

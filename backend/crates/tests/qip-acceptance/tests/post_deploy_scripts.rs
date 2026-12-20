@@ -2642,12 +2642,21 @@ fn the_pool_npm_check_passes_a_fetch_and_fails_a_network_error() {
         "npm error network request to https://registry.npmjs.org/next failed, reason: connect ECONNREFUSED",
         "npm error code EAI_AGAIN",
         "curl: Could not resolve host: registry.npmjs.org",
+        "WARNING: fetching https://dl-cdn.alpinelinux.org/alpine/v3.24/main: temporary error (try again later)",
+        "ERROR: https://dl-cdn.alpinelinux.org/alpine/v3.24/main: network error",
+        "ERROR: unable to select packages:",
     ] {
         let log = format!("{NPM_ADDED}Step #0: {error}\n");
         let (code, out) = npm_check("error", Some(&log), false);
         assert_eq!(code, Some(1), "`{error}` passed: {out}");
         assert!(out.contains("network error"), "{out}");
     }
+    // A successful apk transaction beside the npm fetch is not an error.
+    let apk_ok = format!(
+        "{NPM_ADDED}Step #0: fetch https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/APKINDEX.tar.gz\nStep #0: OK: 31 MiB in 24 packages\n"
+    );
+    let (code, out) = npm_check("apk-ok", Some(&apk_ok), true);
+    assert_eq!(code, Some(0), "a good apk run failed the check: {out}");
     let (code, out) = npm_check("word", Some("Step #0: added some things\n"), true);
     assert_eq!(
         code,

@@ -4323,7 +4323,19 @@ mod attested {
     /// Mutations: `market_regime` fixed to `Trending` or to `MeanReverting`
     /// grades the claim in the wrong regime and the first assertion fails;
     /// skip the `Trigger::RegimeMismatch` arm in `decide_for_grant` and the
-    /// narrowed grant equals the calm one.
+    /// narrowed grant equals the calm one. Run again for reader r116 and
+    /// restored byte for byte: the LEARN graded-regimes map in `platform.rs`
+    /// (`self.market_regime(&evaluation.subject)`) replaced by a constant
+    /// `Trending` fails the first assertion; `survival.rs`'s
+    /// `decide_for_grant(self.last...)` given `None` for the last budget fails
+    /// the narrowing assertion.
+    ///
+    /// What this does not do, said so: the thesis's regime is stated at the
+    /// construction, not read off a later cycle. A cycle that reads a second
+    /// regime needs either a tape whose sign persistence flips or a drawdown
+    /// past `CRISIS_DRAWDOWN`, and neither is built here; the narrowing's two
+    /// inputs (graded set, thesis regime) are each driven, one by the cycle
+    /// and one by `construct`.
     #[test]
     fn a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant() -> Result<()> {
         use qip_kernel::MarketRegime;

@@ -284,3 +284,130 @@ fn every_cycle_journals_the_refresh_under_the_records_source_id() -> Result<()> 
     assert!(held[1].cycle > held[0].cycle);
     Ok(())
 }
+
+/// The committed catalogue is what a deployed root lends over: every listed name
+/// with a daily volume is lent to and every one without is not. Read through the
+/// loader the central roots use, over `data/datasets/universe.json`, so the
+/// test is about the artefact and not a fixture. The premise is asserted first:
+/// at least one name is lent, or "to every name with volume" holds vacuously.
+///
+/// Mutation: make `lendable` return `None` for every profile and the premise
+/// fails; lend a zero-volume name and the second loop fails.
+#[test]
+fn a_committed_catalogue_lends_to_every_listed_name_with_volume_and_to_none_without() {
+    const COMMITTED: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../data/datasets/universe.json"
+    );
+    let text = std::fs::read_to_string(COMMITTED).expect("the committed catalogue is readable");
+    let universe = qip_financial::catalogue::load(&text, Timestamp::from_civil(2026, 10, 1))
+        .expect("the committed catalogue loads")
+        .universe;
+    let mut lent = 0;
+    for object in universe.iter() {
+        let lendable = qip_kernel::paper_borrow::lendable(&object.liquidity);
+        if object.liquidity.average_daily_volume.is_positive() && !object.liquidity.is_negotiated {
+            assert!(
+                lendable.is_some(),
+                "{} has volume and was not lent to",
+                object.symbol
+            );
+            lent += 1;
+        } else {
+            assert!(
+                lendable.is_none(),
+                "{} has no volume to size a borrow against and was lent to",
+                object.symbol
+            );
+        }
+    }
+    assert!(
+        lent > 0,
+        "premise: the committed catalogue lends to something"
+    );
+}
+
+/// A name with no daily volume is counted as not lent and its short is refused
+/// for want of a reading, while a name beside it with volume is lent to.
+///
+/// Mutation: lend a zero-volume name (return `Some` for it in `lendable`) and
+/// the not-lent count is zero and the short is admitted.
+#[test]
+fn a_declared_platform_counts_a_zero_volume_name_as_not_lent_and_refuses_its_short() -> Result<()> {
+    let mut universe = Universe::new();
+    for (symbol, volume) in [("AAA", 5_000_000), ("BBB", 0)] {
+        universe
+            .insert(
+                FinancialObject::builder(
+                    object(symbol),
+                    symbol,
+                    InstrumentType::CommonStock,
+                    fixture_liquidity(volume),
+                )
+                .venue("XNYS")
+                .sector(Sector::InformationTechnology)
+                .price(dec!("100"))
+                .provenance(Provenance::synthetic("test", start()))
+                .build(start())
+                .expect("valid object"),
+            )
+            .expect("insertable");
+    }
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits())?;
+    platform.observe_listed_closes(start());
+    platform.observe(observations("AAA", 120, 0.0));
+    platform.observe(observations("BBB", 120, 0.31));
+    platform.declare_paper_borrow(committed()?);
+    platform.run_cycle(later(1));
+    let held = refreshes(&platform);
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert_eq!(held[0].instruments_lent, 1, "{:?}", held[0]);
+    assert_eq!(held[0].instruments_not_lent, 1, "{:?}", held[0]);
+    let refused = sell(&mut platform, "BBB", dec!("100"), later(1))
+        .expect_err("a short on a name with no volume was admitted");
+    assert!(
+        refused.message().contains("no borrow availability"),
+        "{}",
+        refused.message()
+    );
+    sell(&mut platform, "AAA", dec!("1000"), later(1))
+        .expect("the name with volume is lent to and its short admitted");
+    Ok(())
+}
+
+/// A second declaration replaces the first and shows: the refresh the next
+/// cycle journals carries the second record's date, so provenance cannot swap
+/// under an unchanged source id (reader r117).
+///
+/// Mutation: stop journaling `declared_on` (write a constant) and the second
+/// entry carries the first date.
+#[test]
+fn declaring_twice_keeps_the_latest_record_and_the_journal_says_which() -> Result<()> {
+    let mut platform = platform(5_000_000)?;
+    platform.observe(observations("AAA", 120, 0.0));
+    let first = committed()?;
+    let second = qip_kernel::paper_borrow::PaperBorrowRecord::new(
+        first.declared_on().saturating_add(Duration::from_days(1)),
+        "a later declaration",
+        first.rule(),
+        first.statement(),
+        "33.514",
+        first.declared_on().saturating_add(Duration::from_days(2)),
+    )?;
+    platform.declare_paper_borrow(first.clone());
+    platform.run_cycle(later(1));
+    platform.declare_paper_borrow(second.clone());
+    platform.run_cycle(later(2));
+    let held = refreshes(&platform);
+    assert_eq!(held.len(), 2, "{held:?}");
+    assert_eq!(held[0].declared_on, first.declared_on());
+    assert_eq!(
+        held[1].declared_on,
+        second.declared_on(),
+        "the second declaration's provenance is not the one journaled"
+    );
+    assert_ne!(held[0].declared_on, held[1].declared_on);
+    Ok(())
+}

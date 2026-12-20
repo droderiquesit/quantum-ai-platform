@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r118 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1230,6 +1230,19 @@
      "Extend scripts/post-deploy/pool-crates-fetch.sh (or add pool-npm-fetch.sh with a stub-gcloud case in post_deploy_scripts) so REQUIRE=1 also fails unless the portal build log shows npm packages fetched.",
      "Update ADR draft 'What would make it wrong' to name npm, then regenerate wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch and re-run apply --check in the full chain order; update wave1210-release-step.md step 8.2 host list.",
      "Mutate adjacent behaviour too: drop the deny rule, and change the port on the host rule to 80; each must fail a test."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r118": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "06deab198",
+    "build_work": [
+     "Decide how the portal's `apk add` reaches Alpine on a no-public-IP pool, and record it as a decision. Options: allow the Alpine mirror host by name in modules/build-pool/egress.tf allowed_egress_hosts and update pool.tftest.hcl's exact-set run; or remove the apk step (bake the patched base by digest in a reviewed image). Fold the choice into the ADR draft.",
+     "Extend build_pool_guard.rs install_hosts to scan `apk add`/`apk upgrade`/`apk update` RUNs (continuations joined, `--repository`/`-X` URLs taken as hosts, default `dl-cdn.alpinelinux.org`) and to scan `cargo build`/`cargo install` as crates fetches. Add a corpus test for one-line, split-line and `--repository` forms.",
+     "Mutation: delete the allowed Alpine host (or the apk allow-list entry) and confirm the package-host test fails. Also mutate the apk scan with an `apk add` in a second pooled Dockerfile.",
+     "Add scripts/post-deploy/pool-npm-fetch.sh (or a sibling check) a branch that fails on apk fetch errors (`fetch https://... : network error`, `temporary error`, `ERROR: unable to select packages`), with test cases in post_deploy_scripts.rs.",
+     "Update wave1210-release-step.md item 8.8 and decision 33.521 to name the apk host once decided."
     ],
     "release_step_acts": []
    }
@@ -6810,7 +6823,7 @@
    "reason": "33.497 lineage gate: an empty export exits 3 only when the node's own /metrics sums qip_edge_signals_raised_total above zero; otherwise kind unmeasured, exit 0. harness.test.mjs 112 passed; three mutations fired.",
    "work": "Lane to state whether the row has anything left before readers.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_20_r115 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r118 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
@@ -6892,13 +6905,24 @@
      "Add mutations that cover adjacent behaviour: drop the fetch's timeout, point it at a different route, and swallow a non-200 as an empty array. Each must fail a test; the last would otherwise turn a refused read into an exit-3 'no fills' record."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r118": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "06deab198",
+    "build_work": [
+     "Same egress fix as R12-LEDGER-5018: execution-node firewall to the ledger address on 8090 with tftest both ways (good plan admitted, wide range refused).",
+     "Add a one-chain compile/test acceptance: apply cli-lineage, ledger-export, fill-events-route, journal-export-walk, node-probe-archive, node-ledger-read in register order and assert git apply --check at each step, in release_step_patches.rs.",
+     "Add a test in qip-acceptance that the lineage check's spec (ledger-lineage-check.spec.mjs) mutations of adjacent behaviour fire: node-less fallback, route answering operations, and a second decoder of the ledger-read output (print of status/content-type/byte count) to close one-line/alias evasions of the GET-only constant in qip-edge-node ledger-read."
+    ],
+    "release_step_acts": []
    }
   },
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
    "reason": "Receipt check moved into its own patch behind B80's drill patch (acd51585e). Reader r113 refuted the callers on 3d2d35c: the ledgerd module never writes QIP_LEDGER_FABRIC_OPERATIONS_STREAM/PARTITIONS, so a deployed ledger never reads desk-operations and the receipt check stays UNMEASURED forever.",
-   "waits_on": "lane B135",
+   "waits_on": "build lane (the reader_2026_12_20_r118 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "Ledger module variable pair wired from the root on desk_operations_stream, its tftest and root plan test, a chain test for the consumer patches, and a committed fetcher for the receipt check (sent to B135).",
@@ -6951,6 +6975,18 @@
      "Add a root-plan test and mutation proving the shippers (qip-fastbrain, qip-deepbrain) and the ledger consumer are enabled together by one flag, so the consumer cannot be absent while operations are shipped.",
      "Prove the patch chain in order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk, then the 5018 consumer) applies cleanly in sequence. Add or extend a release_step_patches test that applies them in order, because stand-alone --check fails.",
      "Make ledger-receipt-check.mjs runnable post-deploy: add a committed fetcher or step that pulls /api/v1/ledger/trial-balance and /postings?account=inventory:<location> under a workload certificate, with the location taken from data/breadth/dev-commerce-paper.json. Add a spec for the one-line, aliased-account and second-decoder shapes that evade the debit counter."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r118": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "06deab198",
+    "build_work": [
+     "Add a node-to-ledger egress path: in infrastructure/terraform/modules/execution-node/main.tf add a google_compute_firewall 'ledger_read_egress' (tcp var.ledger_port 8090, destination = ledger address /32, target node_tag), count-gated on a ledger address variable, and wire it from infrastructure/terraform/fabric.tf; add a tftest in modules/execution-node/tests/ledger-read.tftest.hcl that admits a good plan, refuses a ledger range wider than /32, and fails when the rule is removed (mutation).",
+     "Reconcile trust-zones/main.tf:119 so 'execution->ledger' names read (or document why a GET from the node is within append); extend the trust-zones acceptance test that holds the matrix, with a mutation that drops read.",
+     "Prove the whole patch chain once: write an acceptance test (release_step_patches.rs) that applies the seven ledger apps patches, node-probe-archive, journal-export-walk, node-ledger-read, ack-peers in item order on a clean tree and runs git apply --check at each step; record the order for items 13/14 by patch dependency, not name presence.",
+     "Add a producer-to-receipt proof: a test in qip-acceptance that on the committed dev plan with desk_ships_to_fabric and desk_operations_stream true (patched), the deepbrain shipper emits an operations event that debits inventory:paper-warehouse in the ledger, so ledger-receipt-check can reach kind 'held' rather than only UNMEASURED."
     ],
     "release_step_acts": []
    }

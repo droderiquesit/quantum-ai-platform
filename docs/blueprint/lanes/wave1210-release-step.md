@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts, registry.npmjs.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
+      (crates.io's two hosts, registry.npmjs.org, dl-cdn.alpinelinux.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
@@ -1954,7 +1954,10 @@ fails if one is missing here.
       crates check never sees, so read the portal's pool build too:
       `REQUIRE=1 BUILD_ID=<the portal build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-npm-fetch.sh`
       (or `LOG_FILE=<saved log>`), which fails always on an npm network error
-      and under `REQUIRE=1` fails unless the log shows `added <n> packages`.
+      and under `REQUIRE=1` fails unless the log shows `added <n> packages`. It
+      also fails on an `apk` fetch failure in the same log ("network error",
+      "temporary error", "unable to select packages"): the portal's final stage
+      runs `apk add` against `dl-cdn.alpinelinux.org` (decision 33.523).
       An Artifact Registry npm remote would need a build-time credential and
       stays a later decision. Before the switch is applied the checks are not
       run.
@@ -3051,3 +3054,24 @@ patch applies, a deployed root can admit a short on paper; the paper boundary is
 unchanged (the three layers: Terraform's `autonomy_ceiling` refusal,
 `AutonomyLevel::deployable` in the three roots, `qip-edge`'s `Cell` and
 `qip-cost-router`'s `Determinism::Required`).
+
+### R12-GOV-6126 (decision 33.522): coordinated drafts in ACT, and the ageing tick
+
+In the tree (not patches): `qip_execution_engine::oms::crossing_drafts`, the pure check
+`submit_batch` now calls; ACT runs it over the cycle's prepared legs and refuses a
+crossing pair (both legs, gate `coordinated_drafts`) before either reaches an adapter
+(`a_cycle_refuses_two_legs_that_cross_before_either_reaches_an_adapter`; mutations: empty
+crossing map; same-side counted as crossing); `Platform::age_open_orders` and
+`qip_kernel::platform::OPEN_ORDER_AGEING_TICK` (half `DESK_ORDER_TTL`: 30 s).
+
+Release step: `wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch`, any time after
+the tree and independent of the roots patch (it applies alone and after it). The
+**qip-fastbrain** root's node loop cuts its inter-cycle sleep into slices of at most 30 s and
+calls `platform.age_open_orders(..)` after each, so no order outlives its 60 s time to
+live by more than one tick whatever `QIP_FASTBRAIN_CYCLE_INTERVAL_MS` is. It carries the
+unit test `the_ageing_tick_is_half_the_time_to_live_and_a_long_sleep_is_cut_to_it` and the
+scan `order_ageing_tick_root.rs`. Mutations fired: the call deleted; the tick set to the
+whole time to live. Held in the chain by
+`release_step_patches::the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders`.
+Items 2 (a venue with a close) and 3 (per-venue schedules) are not built: no committed
+venue declares a close and no per-venue figure exists.
