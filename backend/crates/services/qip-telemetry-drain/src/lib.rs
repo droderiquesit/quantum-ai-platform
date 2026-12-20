@@ -845,7 +845,7 @@ fn percent_encode(value: &str) -> String {
 /// Count one metrics-only pass on the registry it came from: an attempt, and a
 /// failure when the collector did not accept it. There is no logger here, so a
 /// failed push is visible as the series
-/// `qip_telemetry_export_failures_total{signal="metrics"}` and nowhere else.
+/// `qip_observability_export_failures_total{signal="metrics"}` and nowhere else.
 pub fn record_metrics(metrics: &Metrics, outcome: &SignalOutcome) {
     metrics.count(
         names::TELEMETRY_EXPORT_ATTEMPTS,

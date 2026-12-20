@@ -1104,7 +1104,7 @@ esac
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     let run = |origin: &str, attempts: u32, failures: u32, search: &str, strict: &str| {
         let scrape = format!(
-            r#"# TYPE x counter\nqip_telemetry_export_attempts_total{{signal="metrics"}} {attempts}\nqip_telemetry_export_failures_total{{signal="metrics"}} {failures}\nqip_telemetry_export_attempts_total{{signal="traces"}} 99\n"#
+            r#"# TYPE x counter\nqip_observability_export_attempts_total{{signal="metrics"}} {attempts}\nqip_observability_export_failures_total{{signal="metrics"}} {failures}\nqip_observability_export_attempts_total{{signal="traces"}} 99\n"#
         );
         let out = std::process::Command::new("bash")
             .arg(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
@@ -2436,4 +2436,34 @@ fn the_canary_revert_drill_reads_unmeasured_ok_and_fail_apart() {
         false,
     );
     assert_eq!(code, Some(1), "a closed record passed");
+}
+
+/// The node-metrics check once read `qip_telemetry_export_*` while the drain
+/// records `qip_observability_export_*`, so against a real node both counters
+/// were absent and the check could never decide. Its fixture used the same
+/// wrong names, so the script test passed. This ties the two names the script
+/// reads to the constants the drain records, so a rename on either side fails
+/// here rather than reading as UNMEASURED forever.
+#[test]
+fn the_node_metrics_check_reads_the_series_names_the_drain_records() {
+    let constants = std::fs::read_to_string(
+        root().join("backend/crates/libs/qip-observability/src/metrics.rs"),
+    )
+    .expect("metrics.rs");
+    let script = std::fs::read_to_string(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
+        .expect("script");
+    let recorded = |constant: &str| -> String {
+        let line = constants
+            .lines()
+            .find(|l| l.contains(&format!("pub const {constant}: &str")))
+            .unwrap_or_else(|| panic!("{constant} is no longer declared"));
+        line.split('"').nth(1).expect("a quoted name").to_string()
+    };
+    for constant in ["TELEMETRY_EXPORT_ATTEMPTS", "TELEMETRY_EXPORT_FAILURES"] {
+        let name = recorded(constant);
+        assert!(
+            script.contains(&format!("series {name})")),
+            "node-metrics-arrive.sh must read {name} (the {constant} constant)"
+        );
+    }
 }

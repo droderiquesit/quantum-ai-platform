@@ -23,13 +23,13 @@ diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/va
 index 5e7389b7..95e87a0e 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
-@@ -348,6 +348,9 @@ variable "execution_nodes" {
-     # module validates both.
-     default_pricing    = optional(string, "")
-     strategy_plan_path = optional(string, "")
+@@ -341,6 +341,9 @@ variable "execution_nodes" {
+     # chosen it yet", and `execution_nodes_enabled` refuses to plan a node
+     # while it is null. It is never defaulted to a number.
+     region_allocation = optional(string)
 +    # A file in this repository whose bytes are written to `strategy_plan_path`
 +    # on the node at boot (decisions 33.203, 33.487). Empty writes nothing.
 +    strategy_plan_source = optional(string, "")
-     # Which of this node's venues are abroad, and under what discipline this
-     # region mirrors each instrument (§31.1). Empty is every venue at home,
-     # which is what every node has run as and what a node naming no file runs
+     # How the node prices the intents of every strategy it deploys, and where
+     # it reads the compiled plan from. Empty is "deploy nothing", which is
+     # what the node does with them unset; they are written into `node.env`
