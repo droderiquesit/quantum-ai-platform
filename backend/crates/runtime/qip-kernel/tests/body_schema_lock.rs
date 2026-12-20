@@ -29,17 +29,28 @@
 //! advantage standing), and a fifth fills `experience`, `risk_discovery` and
 //! `self_model`. The central plane's four plain records are locked beside them:
 //! `RegionWentDark`, `RegionSpokeAgain`, `RetirementDisposition` and
-//! `DispositionRefused`. Still not locked here, and that is stated rather than
-//! implied: the four `*Issue` records of `central/` (episodic, whitelist,
-//! causal, belief), whose digest sits in a private field only their producer
-//! sets, and the other hash-chained `EventBody` types in the kernel.
+//! `DispositionRefused`. The four `*Issue` records of
+//! `central/` (episodic, whitelist, causal, belief) are locked too, each
+//! through its own producer, since the digest sits in a private field only the
+//! producer sets, and once per outcome variant, since an enum's shape is the
+//! variant written. Still not locked here, and that is stated rather than
+//! implied: the other hash-chained `EventBody` types in the kernel.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
-use qip_ai::memory::{ExperienceReport, RegimeExperience};
+use qip_ai::memory::{
+    ClaimRecord, DecisionTaken, Episode, ExperienceReport, FindingsSummary, RegimeExperience,
+    RegimeLabel,
+};
 use qip_capital::exposure::CrowdedPosition;
 use qip_capital::ledger::{UserId, UserShare};
 use qip_contracts::degradation::{Capability, Freshness};
+use qip_contracts::message::BookSide;
+use qip_contracts::policy::{
+    CycleWhitelist, HoldingRepresentation, HoldingSettlement, HoldingTerms, ReferencedMarket,
+    WhitelistedConversion, WhitelistedCosts,
+};
 use qip_contracts::signal::StrategyId;
+use qip_contracts::venue::VenueClass;
 use qip_core::Currency;
 use qip_core::ids::{ObjectId, OrderId};
 use qip_core::time::Duration;
@@ -48,13 +59,17 @@ use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
 use qip_execution_engine::order::Side;
 use qip_kernel::attribution::AttributionRecorded;
+use qip_kernel::central::belief::{BeliefIssue, BeliefOutcome};
+use qip_kernel::central::causal::{CausalIssue, CausalOutcome};
 use qip_kernel::central::darkness::{RegionSpokeAgain, RegionWentDark};
+use qip_kernel::central::episodic::{EpisodicIssue, EpisodicOutcome};
 use qip_kernel::central::horizon::HorizonArming;
 use qip_kernel::central::learning::{
     DispositionInstruction, DispositionRefused, DispositionedPosition, PositionDiscrepancy,
     RetirementDisposition,
 };
 use qip_kernel::central::structure::FamilyStructureJournal;
+use qip_kernel::central::whitelist::{WhitelistIssue, WhitelistOutcome};
 use qip_kernel::cycle::{EmergingRisk, ExposureFinding, RiskDiscovery};
 use qip_kernel::platform::SelfModelJournal;
 use qip_kernel::platform::{
@@ -74,6 +89,7 @@ use qip_optimization_engine::{
 };
 use qip_twin::counterfactual::EstimationMethod;
 use qip_twin::value::Simulated;
+use qip_world_model::causal::{CausalEdge, Mechanism};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// (type, version, schema id) as committed. Bump the version with the id.
@@ -168,6 +184,66 @@ const LOCKED: &[(&str, u32, &str)] = &[
         1,
         "55d2dd16d6d38d5b3dcaad80074a8d3fcd1b7e29616d744af3a2a37cf493ad06",
     ),
+    (
+        "EpisodicIssue/Produced",
+        1,
+        "5ef8155330cb3dd056057bed3872e7ba9dbe4c081cfd9a0703fa8b83abcdb939",
+    ),
+    (
+        "EpisodicIssue/NothingKnowable",
+        1,
+        "a041e5b645b3f9c0ed7b10191e0b965cbe3054cac4a44d844ed0fe121e111d24",
+    ),
+    (
+        "CausalIssue/Produced",
+        1,
+        "b064385b7fc3d0ece0977614922e79a41b8bd6d5d92059c2b62a86574abcc823",
+    ),
+    (
+        "CausalIssue/NeverAbsorbed",
+        1,
+        "8fa414ea15c29e9f7030255f6d306ee7a54e2aa381bef97a92d6c1205f92b76f",
+    ),
+    (
+        "CausalIssue/NothingActive",
+        1,
+        "7e89372099f2fb59d1121b41c7df6fea5e60734372a7f299636de4e04dbae338",
+    ),
+    (
+        "BeliefIssue/Produced",
+        1,
+        "ccee9fb33660cc294affb56963fc785f642762bdfc03f52a51cd32ee557399f8",
+    ),
+    (
+        "BeliefIssue/NeverFormed",
+        1,
+        "dd6fa0aef76b283c090537f711dbdaf13108841f23b1fd3a2f36cac442220938",
+    ),
+    (
+        "BeliefIssue/NothingCurrent",
+        1,
+        "7a1070f8e4c52629fa2f6eeed456d61aba3e52e6ce76d81a55e43e7bf5d2a8c9",
+    ),
+    (
+        "WhitelistIssue/NoPolicy",
+        1,
+        "d9cac25ce57e279890efb8a25dcce68537271697e8b5f4a2386ba4a0bdd9c414",
+    ),
+    (
+        "WhitelistIssue/NoLiveGrant",
+        1,
+        "ce3bc7c6816c7eecc936f80f5a994f5f595461b7dfdfb169884913ac395434ea",
+    ),
+    (
+        "WhitelistIssue/Emitted",
+        1,
+        "95f99726d7355dd476b807bd4738bd944e7090f42144af95a0660b510e86042c",
+    ),
+    (
+        "WhitelistIssue/AllWithdrawn",
+        1,
+        "e868d302912c243f21ca6ce87e92ae704a75268a9058002a57ad1bdb8d9ed70f",
+    ),
 ];
 
 /// The central plane's own records, every field filled and every collection
@@ -229,6 +305,216 @@ fn disposition_refused() -> DispositionRefused {
             },
         )]),
     }
+}
+
+/// The four `*Issue` records of `central/`, each driven through its own
+/// producer: the digest is a private field only the producer sets, so a
+/// sample is what `derive` makes from a minimal input, and an `outcome` the
+/// producer did not reach is written over the derived one (the field is public,
+/// and the shape of an outcome is its variant's). One sample per outcome, since
+/// an enum's shape is the variant that was written.
+fn issue_samples() -> Vec<(&'static str, u32, String)> {
+    let now = Timestamp::from_secs(2_000_000);
+    let known = Timestamp::from_secs(1_900_000);
+    let episode = |at: Timestamp, known_at: Timestamp| Episode {
+        episode_id: "ep-1".to_string(),
+        instrument: "AAA".to_string(),
+        regime: RegimeLabel {
+            market: "calm".to_string(),
+            volatility: "low".to_string(),
+        },
+        state: None,
+        causal_context: Vec::new(),
+        findings: FindingsSummary {
+            runs: 1,
+            findings: 1,
+            coverage: 1.0,
+            contested: false,
+        },
+        stances: Vec::new(),
+        claim: ClaimRecord {
+            class: "mean_reversion".to_string(),
+            claim: "reverts".to_string(),
+            direction: 1.0,
+            confidence: 0.6,
+        },
+        horizon: Duration::from_hours(24),
+        decision: DecisionTaken::Approved,
+        outcome: None,
+        at,
+        known_at,
+        model_version: None,
+        model_derived: false,
+    };
+    let held = [episode(Timestamp::from_secs(1_899_000), known)];
+    let mut out: Vec<(&'static str, u32, String)> = Vec::new();
+
+    // Episodic.
+    let produced = EpisodicIssue::derive(held.iter(), 1, now).expect("an episode digest");
+    assert!(
+        matches!(produced.outcome, EpisodicOutcome::Produced { .. }),
+        "premise: the producer made the produced outcome"
+    );
+    out.push((
+        "EpisodicIssue/Produced",
+        EpisodicIssue::SCHEMA_VERSION,
+        id_of(&produced),
+    ));
+    let nothing = EpisodicIssue::derive(std::iter::empty(), 1, now).expect("an empty digest");
+    assert!(
+        matches!(nothing.outcome, EpisodicOutcome::NothingKnowable { .. }),
+        "premise"
+    );
+    out.push((
+        "EpisodicIssue/NothingKnowable",
+        EpisodicIssue::SCHEMA_VERSION,
+        id_of(&nothing),
+    ));
+
+    // Causal.
+    let edges = [CausalEdge::new(
+        "oil",
+        "airlines",
+        Mechanism::SupplyChain,
+        0.5,
+        Duration::from_days(1),
+        known,
+    )
+    .expect("a valid edge")];
+    let produced = CausalIssue::derive(edges.iter(), Some(known), now).expect("a causal digest");
+    assert!(
+        matches!(produced.outcome, CausalOutcome::Produced { .. }),
+        "premise: the producer made the produced outcome"
+    );
+    out.push((
+        "CausalIssue/Produced",
+        CausalIssue::SCHEMA_VERSION,
+        id_of(&produced),
+    ));
+    let never = CausalIssue::derive(std::iter::empty(), None, now).expect("a never-absorbed issue");
+    assert!(
+        matches!(never.outcome, CausalOutcome::NeverAbsorbed { .. }),
+        "premise"
+    );
+    out.push((
+        "CausalIssue/NeverAbsorbed",
+        CausalIssue::SCHEMA_VERSION,
+        id_of(&never),
+    ));
+    let mut inactive = never.clone();
+    inactive.outcome = CausalOutcome::NothingActive {
+        held: 1,
+        decayed: 1,
+        last_updated: known,
+    };
+    out.push((
+        "CausalIssue/NothingActive",
+        CausalIssue::SCHEMA_VERSION,
+        id_of(&inactive),
+    ));
+
+    // Belief.
+    let formed = Timestamp::from_secs(1_999_950);
+    let open = [episode(Timestamp::from_secs(1_999_900), known)];
+    let produced = BeliefIssue::derive(open.iter(), Some(formed), now).expect("a belief map");
+    assert!(
+        matches!(produced.outcome, BeliefOutcome::Produced { .. }),
+        "premise: the producer made the produced outcome"
+    );
+    out.push((
+        "BeliefIssue/Produced",
+        BeliefIssue::SCHEMA_VERSION,
+        id_of(&produced),
+    ));
+    let never = BeliefIssue::derive(std::iter::empty(), None, now).expect("a never-formed issue");
+    assert!(
+        matches!(never.outcome, BeliefOutcome::NeverFormed { .. }),
+        "premise"
+    );
+    out.push((
+        "BeliefIssue/NeverFormed",
+        BeliefIssue::SCHEMA_VERSION,
+        id_of(&never),
+    ));
+    let mut stale = never.clone();
+    stale.outcome = BeliefOutcome::NothingCurrent {
+        open: 1,
+        aged_out: 1,
+        formed_at: formed,
+    };
+    out.push((
+        "BeliefIssue/NothingCurrent",
+        BeliefIssue::SCHEMA_VERSION,
+        id_of(&stale),
+    ));
+
+    // Whitelist: every field public, so a filled sample is built directly.
+    let terms = HoldingTerms {
+        representation: HoldingRepresentation::Wrapped,
+        settlement: HoldingSettlement::Pending,
+    };
+    let whitelist = CycleWhitelist {
+        cycles: BTreeMap::from([("cycle-1".to_string(), "path-1".to_string())]),
+        conversions: vec![WhitelistedConversion {
+            venue: "XNYS".to_string(),
+            venue_class: VenueClass::Exchange,
+            market: "USD-AAA".to_string(),
+            from: "USD".to_string(),
+            to: "AAA".to_string(),
+            side: BookSide::Ask,
+            cost_fraction: Decimal::from_int(1),
+            costs: Some(WhitelistedCosts {
+                tax_duty_fraction: Decimal::from_int(1),
+                logistics_fraction: Decimal::from_int(2),
+                settlement_risk_fraction: Decimal::from_int(3),
+                fill_probability: Decimal::from_int(4),
+                borrow_rate_annual: Decimal::from_int(5),
+            }),
+            from_terms: Some(terms),
+            to_terms: Some(terms),
+        }],
+        start_sizes: BTreeMap::from([("USD".to_string(), Decimal::from_int(100))]),
+        market_reference: vec![ReferencedMarket {
+            venue: "XNYS".to_string(),
+            venue_class: VenueClass::Exchange,
+            market: "USD-AAA".to_string(),
+            base: "AAA".to_string(),
+            quote: "USD".to_string(),
+            cost_fraction: Decimal::from_int(1),
+        }],
+    };
+    let issue = |outcome| WhitelistIssue {
+        cell: "london-1".to_string(),
+        issued_at: now,
+        whitelist: whitelist.clone(),
+        outcome,
+    };
+    for (name, outcome) in [
+        ("WhitelistIssue/NoPolicy", WhitelistOutcome::NoPolicy),
+        (
+            "WhitelistIssue/NoLiveGrant",
+            WhitelistOutcome::NoLiveGrant {
+                strategy: strategy(),
+            },
+        ),
+        (
+            "WhitelistIssue/Emitted",
+            WhitelistOutcome::Emitted {
+                edges: 2,
+                sized_against: "limit-1".to_string(),
+                withdrawn: vec!["XNAS".to_string()],
+            },
+        ),
+        (
+            "WhitelistIssue/AllWithdrawn",
+            WhitelistOutcome::AllWithdrawn {
+                venues: vec!["XNYS".to_string()],
+            },
+        ),
+    ] {
+        out.push((name, WhitelistIssue::SCHEMA_VERSION, id_of(&issue(outcome))));
+    }
+    out
 }
 
 fn id_of<T: EventBody>(sample: &T) -> String {
@@ -808,6 +1094,7 @@ fn computed() -> Vec<(&'static str, u32, String)> {
             id_of(&disposition_refused()),
         ),
     ])
+    .chain(issue_samples())
     .collect()
 }
 
