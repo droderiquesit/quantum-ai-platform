@@ -1,5 +1,5 @@
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 56f1abc0..a29c1897 100644
+index e23d02a4..2ecc1443 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
 @@ -156,6 +156,13 @@ event_fabric_broker = {
@@ -14,5 +14,5 @@ index 56f1abc0..a29c1897 100644
 +    "reflex:desk"      = "OWNER-FILLS-sha256-of-the-fastbrain-fabric-token"
 +    "reflex:desk-deep" = "OWNER-FILLS-sha256-of-the-deepbrain-fabric-token"
    }
- }
- 
+   # Decision 33.338: newyork-1 reaches the broker through the broker's
+   # Reflex interface, in a /28 of its own beside the node's 10.67.0.0/20.

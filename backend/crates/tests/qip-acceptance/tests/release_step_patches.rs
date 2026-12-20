@@ -83,9 +83,14 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         }
         // Decision 33.490: the shippers' token hashes sit in the broker's
         // identities map the token patch adds.
-        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch" => {
-            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, FABRIC_TOKEN])
-        }
+        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch" => Some(&[
+            NODE_ENABLE,
+            EXEC_5075,
+            FABRIC_BROKER,
+            FABRIC_TOKEN,
+            BROKER_REFLEX,
+            "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        ]),
         // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
         // node, quote-limit and broker patches leave, in that order.
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
@@ -9616,6 +9621,8 @@ fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present(
         EXEC_5075,
         FABRIC_BROKER,
         FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
         "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -9653,6 +9660,38 @@ fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service(
     let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
     assert!(lib.contains("PeerAccounts::parse(&text)"));
     assert!(lib.contains("service.with_peer_accounts(accounts)"));
+}
+
+/// The node and broker patch chain applies whole, in the release step's
+/// order, on the tree as it is now. A tree edit that moves a line one of these
+/// patches anchors on (as a plan-content line once did beside the quote-limits
+/// patch's context in `main.tf`, which staled B82 and failed 22 chain tests at
+/// once) fails here by naming the patch, before any chain test downstream
+/// reports a symptom.
+///
+/// Mutation: insert a line between `strategy_plan_path = each.value...` and the
+/// blank line after it in `main.tf` and this names the 5075 patch.
+#[test]
+fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() {
+    let chain = [
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+    ];
+    let release = Scratch::applying(&chain);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    for needle in [
+        "venue_quote_limits",
+        "reflex_access",
+        "\"reflex:desk-deep\"",
+        "default_pricing      = \"marketable\"",
+    ] {
+        assert!(dev.contains(needle), "the chained tfvars lost {needle}");
+    }
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
