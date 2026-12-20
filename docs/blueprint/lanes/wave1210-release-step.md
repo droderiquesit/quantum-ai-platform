@@ -2456,13 +2456,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
       `_ORG`, `_AUDIENCE` and `_AUTHORIZATION_FILE` behind `metrics_push != null`,
       and only when the ingest credential's file arrived. It amends the ADR
       0156 5.4 guard in that one place, which a person reads first.
-   3. `PROJECT=<id> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
-      (once; the operator must be an invoker of the service for the length of
-      the call): creates one ingest-only user with the root user's credentials,
-      refuses to store it unless the collector refuses it a read, and stores its
-      Authorization value as a version of `qip-openobserve-node-ingest`. The
-      root user is never used for ingest. The node fetches it into tmpfs at its
-      next boot (or restart), so the push starts then.
+   3. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
+      (once, by a person from their own gcloud login). **Who, where, under which
+      identity:** the two calls that touch the collector (create one ingest-only
+      user with the root user's credentials; ask, as that user, to read the
+      stream list) run ON THE NODE over IAP SSH, as the node's own account, with
+      an identity token the node's own metadata server mints, because the
+      service's ingress is internal and its one invoker is the node's account in
+      the committed configuration. The person is NOT an invoker and mints no token
+      on their laptop. Their login needs Secret Manager read on the root user's
+      two secrets, version-add on `qip-openobserve-node-ingest`, and IAP SSH to
+      the node; the root credentials and the new password reach the node on the
+      ssh session's standard input and never an argument. It refuses to store the
+      credential unless the collector refuses the new user a read, and stores
+      nothing when the token cannot be minted, the create is refused or the node
+      cannot be reached. The root user is never used for ingest. The node fetches
+      the stored value into tmpfs at its next boot (or restart), so the push
+      starts then. The node must therefore exist and have booted once before this
+      step.
    4. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=... scripts/post-deploy/node-metrics-arrive.sh`,
       which runs on the node over IAP SSH and decides from the node's own count
       of pushes the collector accepted (UNMEASURED until it has counted one;
