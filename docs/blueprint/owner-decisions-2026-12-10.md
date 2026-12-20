@@ -4746,3 +4746,33 @@ reviewer refused.
     taken, because no row needs the API to publish.
 
   Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.513** Lane B135 takes reader r112's RISK-4116 and RISK-4096 work
+  while lane B131b stays in `qip-kernel`. (2026-12-20)
+  - Lanes that run together do not share a library or app crate, because
+    two lanes editing one crate collide on merge.
+  - B131b edits only its own `body_schema_lock` test files in `qip-kernel`,
+    never the crate's source. B135 works in `tests/stress.rs`,
+    `qip-survival` and the kernel source the borrow input needs. No file is
+    shared, so the reason for the rule does not apply.
+  - B135's own rows have nothing left but release-step acts, and the RISK
+    rows are tier 1. Leaving them for a free slot would idle a lane.
+
+  Review: none needed. Rows: R12-RISK-4116, R12-RISK-4096.
+
+- **33.514** RISK-4096's borrow half reads the simulated broker's own borrow
+  availability. It is declared platform-generated in a committed licence
+  record under ADR 0157. (2026-12-20)
+  - Reader r112 found that `Platform::observe_borrow` has no production
+    caller, so the row's measurement arm receives nothing, and every short
+    is refused for want of an input rather than on a reading.
+  - The platform only paper-trades, and the simulated broker is its only
+    execution target. The borrow a paper short can get is the simulated
+    broker's, so that is the honest reading.
+  - A licensed vendor source stays an owner decision for any later
+    real-money posture. It is not taken here, and nothing here creates a
+    live path.
+  - `margin::estimate_exit` gets a production caller, or its time-to-exit
+    finding is journalled from the kernel. Either way the row's arm is fed.
+
+  Review: none needed. Rows: R12-RISK-4096.
