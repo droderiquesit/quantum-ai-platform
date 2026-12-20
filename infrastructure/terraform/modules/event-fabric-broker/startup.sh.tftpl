@@ -306,7 +306,6 @@ QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
 QIP_TLS_TRUST_ROOTS_PATH=/etc/qip/tls-trust-roots.pem
 QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
 QIP_EVENT_FABRIC_ADMITTED_PEERS=${admitted_peers}
-QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts
 %{ if has_identities ~}
 QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
 %{ endif ~}

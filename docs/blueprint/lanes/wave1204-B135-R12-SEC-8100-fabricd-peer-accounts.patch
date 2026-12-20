@@ -178,3 +178,27 @@ index de5d49a4..0f01b639 100644
      // Before anything is served: a partition on a replaced disk is rebuilt
      // from the archive, so it continues the offsets the archive holds rather
      // than reusing them (RES-9170).
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
+index 12d530e4..9c0b6a45 100644
+--- a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
+@@ -306,6 +306,7 @@ QIP_CAS_LIFETIME_SECS=${cas_lifetime_secs}
+ QIP_TLS_TRUST_ROOTS_PATH=/etc/qip/tls-trust-roots.pem
+ QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
+ QIP_EVENT_FABRIC_ADMITTED_PEERS=${admitted_peers}
++QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts
+ %{ if has_identities ~}
+ QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
+ %{ endif ~}
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl b/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
+index c3eb8dcd..cfb0a3c1 100644
+--- a/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
++++ b/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
+@@ -816,6 +816,7 @@ run "the_peer_table_is_written_and_named_to_the_broker" {
+   assert {
+     condition = alltrue([
+       strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),
++      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts\n"),
+       strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], base64encode("qip-dev-ledgerd.test-project.iam.gserviceaccount.com qip-dev-ledgerd@test-project.iam.gserviceaccount.com ledger\n")),
+     ])
+     error_message = "The broker is not given the committed SAN-to-account table."

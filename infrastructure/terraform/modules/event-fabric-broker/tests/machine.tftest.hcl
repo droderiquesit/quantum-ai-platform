@@ -816,7 +816,6 @@ run "the_peer_table_is_written_and_named_to_the_broker" {
   assert {
     condition = alltrue([
       strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),
-      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts\n"),
       strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], base64encode("qip-dev-ledgerd.test-project.iam.gserviceaccount.com qip-dev-ledgerd@test-project.iam.gserviceaccount.com ledger\n")),
     ])
     error_message = "The broker is not given the committed SAN-to-account table."

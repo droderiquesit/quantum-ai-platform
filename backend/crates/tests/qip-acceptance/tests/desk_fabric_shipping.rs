@@ -206,5 +206,12 @@ fn the_brokers_table_names_each_shipper_by_the_chain_its_binary_presents() {
     assert!(fabric.contains("identity        = \"ledger\""));
     assert!(fabric.contains("identity        = local.desk_ship_identity[key]"));
     let module = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
-    assert!(module.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts"));
+    // The file is written; the setting that names it arrives with the qip-fabricd
+    // image that reads it (the SEC-8100 apps patch), because the template's own
+    // guard refuses a setting the unpatched binary does not read.
+    assert!(module.contains("/etc/qip/fabricd-peer-accounts"));
+    assert!(
+        !module.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH"),
+        "the template names a setting the committed qip-fabricd does not read"
+    );
 }

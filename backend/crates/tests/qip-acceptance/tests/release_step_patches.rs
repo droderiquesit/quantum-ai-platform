@@ -9660,6 +9660,14 @@ fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service(
     let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
     assert!(lib.contains("PeerAccounts::parse(&text)"));
     assert!(lib.contains("service.with_peer_accounts(accounts)"));
+    // The broker is told to read the table in the same change that ships the
+    // image that reads it, and not before: the template's own setting arrives
+    // with the reader.
+    let template =
+        release.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        template.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts")
+    );
 }
 
 /// The node and broker patch chain applies whole, in the release step's
