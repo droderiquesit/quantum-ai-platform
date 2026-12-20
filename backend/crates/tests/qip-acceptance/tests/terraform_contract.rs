@@ -1576,7 +1576,7 @@ fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price
          ALLOWED_OBSERVATIONS with its reason: {unreviewed:#?}"
     );
     // A row nothing matches any more is a row for code that is gone.
-    for (file, function, method, _) in ALLOWED_OBSERVATIONS {
+    for (file, function, method, _, _) in ALLOWED_OBSERVATIONS {
         assert!(
             seen_allowed.contains(&(file.to_string(), function.to_string(), method.to_string())),
             "ALLOWED_OBSERVATIONS names {file} `{function}` {method} and no such call exists"
@@ -1584,13 +1584,17 @@ fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price
     }
 }
 
-/// The calls to `observe...` in qip-api that are reviewed and why none of them
+/// The calls to `observe...` in qip-api that are reviewed, by file, function,
+/// method and receiver text, and why none of them
 /// feeds a price history to the platform's cycle. Every other one is refused.
-const ALLOWED_OBSERVATIONS: [(&str, &str, &str, &str); 7] = [
+/// The receiver column is the text the scan reads before the call; it is empty
+/// where the call leads with a dot on its own line.
+const ALLOWED_OBSERVATIONS: [(&str, &str, &str, &str, &str); 7] = [
     (
         "routes.rs",
         "dispatch",
         "observe_fresh",
+        "platform",
         "the cycle route's SENSE step, reached only after `feed.sense(`: it runs only when the \
          process was given a feed, which is a price-input setting the catalogue scan reads",
     ),
@@ -1598,18 +1602,21 @@ const ALLOWED_OBSERVATIONS: [(&str, &str, &str, &str); 7] = [
         "routes.rs",
         "dispatch",
         "observe_ledger_obligations",
+        "platform",
         "the ledger's own fold of obligations, not a price",
     ),
     (
         "statement.rs",
         "observe_into",
         "observe_statement",
+        "",
         "a custodian's holdings from a mounted file, not a price",
     ),
     (
         "statement.rs",
         "refresh",
         "observe_into",
+        "statement",
         "the statement file re-read before an admitted cycle when it has moved, handed to the \
          holdings walk above",
     ),
@@ -1617,18 +1624,21 @@ const ALLOWED_OBSERVATIONS: [(&str, &str, &str, &str); 7] = [
         "main.rs",
         "load_wallet_statement",
         "observe_into",
+        "",
         "the same mounted statement, handed to the statement above",
     ),
     (
         "main.rs",
         "run",
         "observe",
+        "&qip_core::deployment::DeploymentMarkers",
         "`DeploymentMarkers::observe`, which reads the process's deployment markers, not the platform",
     ),
     (
         "stream.rs",
         "since",
         "observe",
+        "self.pulse",
         "the pulse monitor reading the platform's state, not feeding it",
     ),
 ];
@@ -1641,11 +1651,19 @@ fn allowed_observation(
 ) -> Option<(String, String, String)> {
     ALLOWED_OBSERVATIONS
         .iter()
-        .find(|(f, function, method, _)| {
-            *f == file && call.method == *method && (call.function == *function || *function == "*")
+        .find(|(f, function, method, receiver, _)| {
+            *f == file
+                && call.method == *method
+                && (call.function == *function || *function == "*")
+                // The receiver is part of the review: `platform.observe(` and
+                // `DeploymentMarkers::observe(` share a method name in one
+                // function, and only one of them feeds the platform.
+                && call.receiver == *receiver
         })
-        .filter(|(_, _, method, _)| *method != "observe_fresh" || is_the_feed_route(file, call))
-        .map(|(f, function, method, _)| (f.to_string(), function.to_string(), method.to_string()))
+        .filter(|(_, _, method, _, _)| *method != "observe_fresh" || is_the_feed_route(file, call))
+        .map(|(f, function, method, _, _)| {
+            (f.to_string(), function.to_string(), method.to_string())
+        })
 }
 
 /// The one site allowed to observe records into the platform: the cycle route
@@ -1655,6 +1673,51 @@ fn allowed_observation(
 /// the catalogue scan above reads and on nothing else.
 fn is_the_feed_route(file: &str, call: &qip_acceptance::price_inputs::ObservingCall) -> bool {
     file == "routes.rs" && call.method == "observe_fresh" && call.before.contains("feed.sense(")
+}
+
+/// An allowed file and function is not a licence for every receiver: a
+/// `platform.observe(` planted in `main.rs` `run` or `stream.rs` `since`, the
+/// two places a reviewed `observe` on another receiver stands, is refused.
+///
+/// Mutation: drop the receiver comparison from `allowed_observation` and both
+/// planted calls are admitted.
+#[test]
+fn an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused() {
+    use qip_acceptance::price_inputs::observing_calls;
+    for (file, planted, reviewed) in [
+        (
+            "main.rs",
+            "fn run() { platform.observe(r); }\n",
+            "fn run() { let m = &qip_core::deployment::DeploymentMarkers::observe(x); }\n",
+        ),
+        (
+            "stream.rs",
+            "fn since() { platform.observe(r); }\n",
+            "fn since() { let r = self.pulse.observe(x); }\n",
+        ),
+    ] {
+        let calls = observing_calls(reviewed);
+        assert_eq!(
+            calls.len(),
+            1,
+            "premise: the reviewed call is seen: {reviewed}"
+        );
+        assert!(
+            allowed_observation(file, &calls[0]).is_some(),
+            "premise: the reviewed call is allowed in {file}: {reviewed}"
+        );
+        let calls = observing_calls(planted);
+        assert_eq!(
+            calls.len(),
+            1,
+            "premise: the planted call is seen: {planted}"
+        );
+        assert_eq!(
+            allowed_observation(file, &calls[0]),
+            None,
+            "a feed of the platform was admitted by the file and function alone: {planted}"
+        );
+    }
 }
 
 #[test]

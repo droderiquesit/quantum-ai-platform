@@ -176,6 +176,11 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
         "        name: QIP_CONNECTOR_SOURCE",
         "  \"name\": \"QIP_API_TAPE_PATH\",",
         "export QIP_API_TAPE_PATH=/data/tape.json",
+        // A trailing comment after the name does not make it a different one,
+        // and the flow forms put `name:` inside braces or brackets.
+        "      - name: QIP_API_TAPE_PATH # tape",
+        "  - { name: QIP_CONNECTOR_SOURCE, value: x }",
+        "env: [{name: QIP_API_TAPE_PATH, value: x}]",
     ] {
         assert!(
             qip_acceptance::price_inputs::assignment_of(assigned, &names).is_some(),
@@ -189,6 +194,8 @@ fn the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not(
         "error_message = \"a comma would be rendered into QIP_CONNECTOR_SOURCE as two\"",
         "QIP_API_TAPE_PATH_FALLBACK = \"x\"",
         "      - name: QIP_API_TAPE_PATH_FALLBACK",
+        "      - name: QIP_API_TAPE_PATH_FALLBACK # x",
+        "  - { name: SOMETHING_ELSE, value: QIP_API_TAPE_PATH }",
         "      - name: SOMETHING_ELSE_ENTIRELY",
         "  description: name QIP_API_TAPE_PATH is read by the binary",
     ] {
