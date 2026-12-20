@@ -152,3 +152,99 @@ fn only_the_cells_own_identity_can_produce_to_the_probe_stream() {
         "an identity other than the operator can administer the probe stream"
     );
 }
+
+/// The lock row for `probe.recorded` is the hash of the body the node writes, not
+/// merely a row with the topic's name in it. The id is recomputed here from a real
+/// `ProbeRecord` and the topic and version the binding names, and compared with the
+/// committed row's `schema_id` and shape; a field added to the body without
+/// relocking changes the recomputed id and fails here, not only in the lock suite.
+///
+/// Mutation, run and restored: add a field to `ProbeRecord` without relocking (this
+/// fails at the id, and `event_fabric_schema_lock` fails with it); change the lock
+/// row's `schema_id` by one character (this fails at the id).
+#[test]
+fn the_locked_probe_row_is_the_hash_of_the_body_the_node_writes() {
+    use qip_contracts::probe::ProbeRecord;
+    use qip_events::event_fabric::bindings::PROBE_RECORDED;
+    use qip_events::event_fabric::schema_id::{SchemaId, Shape};
+    let sample = ProbeRecord::new("newyork-1", "0123456789abcdef").expect("a probe");
+    let shape = Shape::of(&sample).expect("the body serialises");
+    let computed = SchemaId::new(
+        PROBE_RECORDED.topic.name(),
+        PROBE_RECORDED.schema_version,
+        &shape,
+    );
+    let lock: serde_json::Value =
+        serde_json::from_str(&read("backend/crates/libs/qip-events/schemas.lock.json"))
+            .expect("the lock parses");
+    let rows: Vec<&serde_json::Value> = lock
+        .as_array()
+        .expect("the lock is a list")
+        .iter()
+        .filter(|row| row["topic"] == "probe.recorded")
+        .collect();
+    assert_eq!(rows.len(), 1, "the lock holds exactly one probe row");
+    assert_eq!(
+        rows[0]["schema_id"].as_str(),
+        Some(computed.as_str()),
+        "the lock's probe row is not the hash of the body the node writes"
+    );
+    assert_eq!(
+        rows[0]["version"].as_u64(),
+        Some(u64::from(PROBE_RECORDED.schema_version))
+    );
+    // Premise for the mutation above: the body has the four fields the node fills,
+    // so a fifth would move the id.
+    assert_eq!(
+        serde_json::to_value(&sample)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .len(),
+        4
+    );
+}
+
+/// The fragment's entitlement is one the catalogue accepts and one that sits among
+/// the committed streams' own: an internal `qip-` dataset at the `research` usage,
+/// which is the least a stream can claim, shared with no committed stream. The
+/// catalogue's own rule is a non-empty dataset and a usage from a closed list
+/// (`Entitlement::new`); `qip-data-finder`'s licensing posture is for external
+/// sources and a probe record is not one, so it is not asked here and that is
+/// said and not skipped.
+///
+/// Mutation: rename the dataset to `probe` (this fails at the `qip-` rule); set the
+/// usage to `trade` (this fails at the research rule); reuse `qip-telemetry` (this
+/// fails at the sharing rule).
+#[test]
+fn the_probe_streams_entitlement_is_an_internal_research_dataset_of_its_own() {
+    let probe = merged()
+        .stream(STREAM)
+        .expect("premise: the merged catalogue declares the stream")
+        .policy
+        .entitlement()
+        .clone();
+    assert_eq!(probe.dataset(), "qip-archive-probe");
+    assert!(
+        probe.dataset().starts_with("qip-")
+            && probe
+                .dataset()
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'-'),
+        "the dataset does not follow the committed streams' `qip-<kebab>` convention"
+    );
+    assert_eq!(
+        probe.usage(),
+        "research",
+        "the probe claims more than research"
+    );
+    let committed = Catalogue::parse(read(CATALOGUE).as_bytes()).expect("the committed catalogue");
+    assert!(
+        !committed.streams().is_empty()
+            && committed.streams().values().all(|stream| {
+                stream.policy.entitlement().dataset().starts_with("qip-")
+                    && stream.policy.entitlement().dataset() != probe.dataset()
+            }),
+        "a committed stream does not follow the convention, or shares the probe's dataset"
+    );
+}

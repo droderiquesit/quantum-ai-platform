@@ -2462,13 +2462,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
       `_ORG`, `_AUDIENCE` and `_AUTHORIZATION_FILE` behind `metrics_push != null`,
       and only when the ingest credential's file arrived. It amends the ADR
       0156 5.4 guard in that one place, which a person reads first.
-   3. `PROJECT=<id> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
-      (once; the operator must be an invoker of the service for the length of
-      the call): creates one ingest-only user with the root user's credentials,
-      refuses to store it unless the collector refuses it a read, and stores its
-      Authorization value as a version of `qip-openobserve-node-ingest`. The
-      root user is never used for ingest. The node fetches it into tmpfs at its
-      next boot (or restart), so the push starts then.
+   3. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
+      (once, by a person from their own gcloud login). **Who, where, under which
+      identity:** the two calls that touch the collector (create one ingest-only
+      user with the root user's credentials; ask, as that user, to read the
+      stream list) run ON THE NODE over IAP SSH, as the node's own account, with
+      an identity token the node's own metadata server mints, because the
+      service's ingress is internal and its one invoker is the node's account in
+      the committed configuration. The person is NOT an invoker and mints no token
+      on their laptop. Their login needs Secret Manager read on the root user's
+      two secrets, version-add on `qip-openobserve-node-ingest`, and IAP SSH to
+      the node; the root credentials and the new password reach the node on the
+      ssh session's standard input and never an argument. It refuses to store the
+      credential unless the collector refuses the new user a read, and stores
+      nothing when the token cannot be minted, the create is refused or the node
+      cannot be reached. The root user is never used for ingest. The node fetches
+      the stored value into tmpfs at its next boot (or restart), so the push
+      starts then. The node must therefore exist and have booted once before this
+      step.
    4. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=... scripts/post-deploy/node-metrics-arrive.sh`,
       which runs on the node over IAP SSH and decides from the node's own count
       of pushes the collector accepted (UNMEASURED until it has counted one;
@@ -2570,6 +2581,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    producer's retry is on the wire; the SDK's own retry loop is not exercised, because a
    second `FabricTransport` implementation to lose an acknowledgement is refused by a
    guard.
+
+11. **R12-FABRIC-9182 (decisions 33.333 and 33.511, reader r111): the daemons' partition
+   ceiling.** `wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`, an apps
+   patch (33.333): qip-fabricd's and qip-ledgerd's config tests parse 1 and 1024 and
+   require them admitted before the refusals, so `>=` written for the `>` that refuses
+   a count past the ceiling fails. It touches only those two `config.rs` files, applies
+   on its own and in either order with `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch`
+   (the same file), and changes no behaviour of either daemon. That the two constants
+   are the module's ceiling is held separately by
+   `fabric_partitions.rs::the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce`.
+   The daemons' binaries are rebuilt from the tree with it applied; nothing is deployed
+   by it.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

@@ -492,10 +492,10 @@ index 000000000..d5cb082dc
 +}
 diff --git a/backend/crates/apps/qip-edge-node/tests/probe_archive.rs b/backend/crates/apps/qip-edge-node/tests/probe_archive.rs
 new file mode 100644
-index 000000000..236479188
+index 000000000..fef38db30
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/tests/probe_archive.rs
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,248 @@
 +//! The archive probe (ADR 0764, row R12-FABRIC-8092): one marked record sent
 +//! twice, the retry required to be kept once, the archive read to a bound.
 +//!
@@ -637,6 +637,10 @@ index 000000000..236479188
 +    (report, slept.get())
 +}
 +
++/// Mutation, run and restored byte for byte: the probe's archive test written
++/// `>= first_base` (the proven case still passes here but the never-covers case
++/// fails); the retry sent as a different batch (this fails at "the retry must be
++/// the identical request").
 +#[test]
 +fn a_retry_kept_once_and_an_archive_that_catches_up_is_proven() {
 +    let mut broker = Broker::new(Resend::Duplicate, 3);
@@ -662,6 +666,9 @@ index 000000000..236479188
 +    assert!(lines(&report).last().unwrap().starts_with("PROVEN"));
 +}
 +
++/// The REFUSED arm. Mutation, run and restored byte for byte: the duplicate
++/// comparison disabled (`if false && (...)`) makes this broker's double append read
++/// PROVEN, and this fails at "a retry appended twice was Proven".
 +#[test]
 +fn a_broker_that_appends_the_retry_again_is_refused_not_proven() {
 +    let mut broker = Broker::new(Resend::Append, 0);
@@ -677,6 +684,10 @@ index 000000000..236479188
 +    assert!(lines(&report).last().unwrap().starts_with("REFUSED"));
 +}
 +
++/// Mutation, run and restored byte for byte: `archived_through > first_base`
++/// written `>=` reads an archive that covers nothing as covering the record, and
++/// this fails at the verdict. The bound is asserted exactly, so raising it fails
++/// at "the wait is exactly the stated bound".
 +#[test]
 +fn an_archive_that_never_covers_the_record_is_unmeasured_at_the_bound_and_never_a_hang() {
 +    let mut broker = Broker::new(Resend::Duplicate, u64::MAX);
@@ -694,6 +705,8 @@ index 000000000..236479188
 +    );
 +}
 +
++/// Mutation, run and restored byte for byte: the init refusal's message without
++/// "probe_stream is off" fails here.
 +#[test]
 +fn a_refused_producer_init_is_an_error_naming_the_two_causes() {
 +    let mut broker = Broker::new(Resend::Duplicate, 0);
