@@ -989,5 +989,22 @@
       "item 2 (no venue close)",
       "item 3 (no per-venue figure)"
     ]
+  },
+  "round20": {
+    "rows": [
+      "R12-CAPITAL-9047",
+      "R12-CAPITAL-7204"
+    ],
+    "done": [
+      "9047: funding-stage test already stood (platform_outcomes.rs the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane); its three mutations re-run and fire (write dropped, hand-over dropped, sourced counted for refused)",
+      "7204(a): shared_cause.rs reads CausalGraphData; shared_cause_feed.rs is the one place reading the world model; hedge_independence residual set now empty",
+      "7204(b): hedge.rs reads StressedBook (StressReport::worlds + tail + adversarial scenario shocks) built by StressReport::hedge_view; names no StressReport outside tests"
+    ],
+    "mutations": [
+      "feed: strength for transmission; known_at dropped; hedge_view tail emptied; alpha import re-added to shared_cause.rs; StressReport import re-added to hedge.rs"
+    ],
+    "not_done": [
+      "placement (orchestrator ruling); ExposureFinding and AssetClassRegistry still kernel types"
+    ]
   }
 }

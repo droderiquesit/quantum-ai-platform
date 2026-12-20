@@ -124,6 +124,7 @@ pub mod scout_record;
 pub mod self_watch;
 pub mod session_replay;
 pub mod shared_cause;
+mod shared_cause_feed;
 pub mod sizing_review;
 pub mod source_alpha_record;
 pub mod source_decision_attribution;
