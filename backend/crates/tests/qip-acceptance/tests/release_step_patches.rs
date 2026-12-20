@@ -3275,6 +3275,79 @@ const DESK_OPERATIONS_STREAM: &str =
 const PROBE_STREAM_FLAG: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch";
 
+const NODE_PROBE_ARCHIVE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch";
+
+/// R12-FABRIC-8092 (ADR 0764), the node's half. The `probe-archive` subcommand is
+/// an apps patch (decision 33.333): it touches only `qip-edge-node`, adds no
+/// dependency and no `impl FabricTransport` (a guard holds the list to
+/// `HttpTransport`), applies with and without the node's metrics-push apps
+/// patch, which edits the same `main.rs`, sends exactly one record twice, and
+/// reads the archive to a stated bound.
+///
+/// Mutation: add a hunk outside qip-edge-node; add a second transport
+/// implementation; remove the archive bound; touch Cargo.toml.
+#[test]
+fn the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push() {
+    if skipped_on_a_landed_release(
+        "the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push",
+    ) {
+        return;
+    }
+    let text = qip_acceptance::read(NODE_PROBE_ARCHIVE);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-edge-node/src/probe.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    for file in &touched {
+        assert!(
+            file.starts_with("backend/crates/apps/qip-edge-node/")
+                && !file.ends_with("Cargo.toml")
+                && !file.contains("qip-acceptance"),
+            "the patch reaches {file}, outside the node's sources and tests or into a manifest"
+        );
+    }
+    // In the node's sources, not its tests: the guard that holds the list to
+    // `HttpTransport` reads `src/` only, and the test's scripted broker is one.
+    for file_diff in text.split("diff --git a/").skip(1) {
+        let path = file_diff.lines().next().unwrap_or_default();
+        if path.contains("/src/") {
+            assert!(
+                !file_diff
+                    .lines()
+                    .any(|l| l.starts_with('+') && l.contains("FabricTransport for ")),
+                "{path} adds an implementation of FabricTransport, which a guard holds to HttpTransport"
+            );
+        }
+    }
+    // Composes with the metrics push either way round: both edit main.rs.
+    let metrics =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+    for order in [[metrics, NODE_PROBE_ARCHIVE], [NODE_PROBE_ARCHIVE, metrics]] {
+        let release = Scratch::applying(&order);
+        let main = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+        assert!(
+            main.contains("Some(\"probe-archive\") => probe_archive_command()")
+                && main.contains("metrics_push"),
+            "{order:?}: the probe subcommand or the metrics push is missing after both patches"
+        );
+    }
+    let probe = Scratch::applying(&[NODE_PROBE_ARCHIVE])
+        .read("backend/crates/apps/qip-edge-node/src/probe.rs");
+    assert!(
+        probe.contains("pub const ARCHIVE_BOUND: Duration = Duration::from_secs(20);")
+            && probe.matches("transport.call(request").count() == 2,
+        "the probe's wait is unbounded, or it does not send the one request exactly twice"
+    );
+}
+
 /// R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499). The probe-stream
 /// flag applies after the desk-operations patch whose merge it layers on, leaves
 /// `variables.tf` with both variables closed and both defaulting to false, takes

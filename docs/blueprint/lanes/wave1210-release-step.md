@@ -2542,8 +2542,21 @@ The other round-4 patches, applied with the rest of the B133 chain:
    applies after `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`.
    With both flags false the broker's catalogue is the committed file byte for byte.
    The probe is a person's act, not a pipeline's: turn the flag on for one apply, run
-   the node's probe mode, read the archive, turn it off. The node's probe mode and
-   `scripts/post-deploy/fabric-archive-probe.sh` are not built yet.
+   the node's probe mode, read the archive, turn it off. The probe mode is
+   `wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch` (decision 33.333): the
+   subcommand `qip-edge-node probe-archive` sends one marked record to `probe.local`,
+   sends the identical request again as a retry, requires the broker to answer the
+   second at the same offset with the high watermark unmoved, and reads the archive
+   watermark every 500 ms for at most 20 s. Its three answers are PROVEN, UNMEASURED
+   (the bound passed; not a failure) and REFUSED (the broker kept the retry twice, or
+   refused the probe). The node image must be baked again after the patch. Then
+   `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> scripts/post-deploy/fabric-archive-probe.sh`
+   runs it over IAP SSH as the node's own unit environment and identity (no operator
+   identity is admitted by name, decision 33.494); `REQUIRE_PROBE=1` turns UNMEASURED
+   into a failure. The retry here is the identical request resent, which is what a
+   producer's retry is on the wire; the SDK's own retry loop is not exercised, because a
+   second `FabricTransport` implementation to lose an acknowledgement is refused by a
+   guard.
 
 ## Lane B133, round 4 addendum (reader round r97)
 
