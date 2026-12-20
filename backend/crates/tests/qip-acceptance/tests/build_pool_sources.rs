@@ -14,8 +14,10 @@
 
 use qip_acceptance::read;
 
-/// The Dockerfiles `deploy.yml` builds in the pool: the workspace binaries'
-/// own and the two the matrix names.
+/// The Dockerfiles the pool's build path covers: the workspace binaries' own and
+/// the two front ends'. `deploy.yml` pools the portal; the landing stays in the
+/// list for strictness although `scripts/deploy-frontends.sh` builds it outside
+/// the pool today (decision 33.524), so moving it in later meets the rules here.
 const POOL_DOCKERFILES: [&str; 3] = [
     "infrastructure/docker/Dockerfile",
     "infrastructure/docker/portal.Dockerfile",
