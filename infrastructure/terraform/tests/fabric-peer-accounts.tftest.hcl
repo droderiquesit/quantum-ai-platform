@@ -14,12 +14,24 @@
 # branch is read by `tests/execution-node-enable.tftest.hcl`'s configuration
 # and not asserted here.
 #
-# NOT RUN by the lane that wrote it: no Terraform binary could be executed in
-# the authoring session, so neither run has been seen to pass or fail and
-# neither mutation below has been run. Mutations to run: empty the table's
-# first `merge` argument (the dev run fails its non-empty assertion); map
-# every shipper to one identity in `desk_ship_identity` (the switch-on run
-# fails its distinct-identities assertion).
+# What plan can and cannot see. Each entry's `service_account` is a module's
+# `service_account_email` output, which is unknown until apply, so no plan-time
+# assertion here compares it: an equality with an unknown value is itself
+# unknown and fails the run as "Unknown condition value". The keys and the
+# identities are known at plan and are what these runs hold. The broker
+# refuses a table whose entries share a service account at start, which its
+# own module tests cover.
+#
+# Run on the integration tree on 2026-12-20, first as the lane wrote it, which
+# failed on exactly that unknown, then as below. Mutations run there:
+# - empty the table's first `merge` argument, or map both shippers to one
+#   identity in `desk_ship_identity`: each run fails earlier, on the broker
+#   module's own validation of `peer_accounts` ("Invalid value for variable"),
+#   so those two shapes are refused before these assertions are reached;
+# - rename the ledger's identity in `fabric.tf`: the dev run fails its
+#   exactly-the-ledger assertion;
+# - map a shipper to an identity other than its `desk_ship_identity`: the
+#   switch-on run fails its own-identity assertion.
 
 mock_provider "google" {}
 mock_provider "google-beta" {}
@@ -128,9 +140,8 @@ run "the_dev_configuration_maps_the_ledgers_certificate_to_its_service_account_a
     condition = (
       keys(local.fabric_peer_accounts) == [local.cas_san_of["ledgerd"]]
       && local.fabric_peer_accounts[local.cas_san_of["ledgerd"]].identity == "ledger"
-      && local.fabric_peer_accounts[local.cas_san_of["ledgerd"]].service_account == local.cas_requester_emails["ledgerd"]
     )
-    error_message = "with no desk shipper, the table is not exactly the ledger's certificate name mapped to its service account and the identity `ledger`: ${jsonencode(local.fabric_peer_accounts)}"
+    error_message = "with no desk shipper, the table is not exactly the ledger's certificate name mapped to the identity `ledger`: ${jsonencode(keys(local.fabric_peer_accounts))}"
   }
 }
 
@@ -145,17 +156,16 @@ run "with_the_shippers_on_each_brain_maps_to_its_own_identity_and_no_two_entries
     condition = alltrue([
       for key in ["fastbrain", "deepbrain"] :
       local.fabric_peer_accounts[local.cas_san_of[key]].identity == local.desk_ship_identity[key]
-      && local.fabric_peer_accounts[local.cas_san_of[key]].service_account == local.cas_requester_emails[key]
     ])
-    error_message = "a desk shipper is not mapped to its own service account and `desk_ship_identity`: ${jsonencode(local.fabric_peer_accounts)}"
+    error_message = "a desk shipper is not mapped to its own `desk_ship_identity`: ${jsonencode(keys(local.fabric_peer_accounts))}"
   }
 
   assert {
     condition = (
-      length(distinct([for entry in values(local.fabric_peer_accounts) : entry.identity])) == length(local.fabric_peer_accounts)
-      && length(distinct([for entry in values(local.fabric_peer_accounts) : entry.service_account])) == length(local.fabric_peer_accounts)
+      length(local.fabric_peer_accounts) == 3
+      && length(distinct([for entry in values(local.fabric_peer_accounts) : entry.identity])) == length(local.fabric_peer_accounts)
     )
-    error_message = "two peers share an identity or a service account, which the broker refuses at start: ${jsonencode(local.fabric_peer_accounts)}"
+    error_message = "the table is not the ledger and the two shippers under three distinct identities: ${jsonencode(keys(local.fabric_peer_accounts))}"
   }
 
   assert {
