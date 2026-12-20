@@ -2576,6 +2576,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    second `FabricTransport` implementation to lose an acknowledgement is refused by a
    guard.
 
+11. **R12-FABRIC-9182 (decisions 33.333 and 33.511, reader r111): the daemons' partition
+   ceiling.** `wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`, an apps
+   patch (33.333): qip-fabricd's and qip-ledgerd's config tests parse 1 and 1024 and
+   require them admitted before the refusals, so `>=` written for the `>` that refuses
+   a count past the ceiling fails. It touches only those two `config.rs` files, applies
+   on its own and in either order with `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch`
+   (the same file), and changes no behaviour of either daemon. That the two constants
+   are the module's ceiling is held separately by
+   `fabric_partitions.rs::the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce`.
+   The daemons' binaries are rebuilt from the tree with it applied; nothing is deployed
+   by it.
+
 ## Lane B133, round 4 addendum (reader round r97)
 
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch`

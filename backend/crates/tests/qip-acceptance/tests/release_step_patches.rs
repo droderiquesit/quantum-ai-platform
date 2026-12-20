@@ -3349,6 +3349,91 @@ fn the_daemon_partition_boundary_patch_applies_and_admits_both_edges() {
     }
 }
 
+/// R12-FABRIC-9182 (decisions 33.333, 33.511, reader r113): the release step
+/// names the partition-boundary patch, with the decisions and the apply order, and
+/// the test that the module's ceiling is the daemons' lives where the lane JSON
+/// cites it.
+///
+/// Mutation: delete the patch's line from the release step; delete the cited test.
+#[test]
+fn the_release_step_names_the_daemon_partition_boundary_patch_with_its_decisions_and_order() {
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let at = step
+        .find("`wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`")
+        .expect("the release step does not name the daemon partition-boundary patch");
+    let entry = &step[at..];
+    let entry = &entry[..entry.find("\n\n").unwrap_or(entry.len())];
+    for needle in [
+        "33.333",
+        "33.511",
+        "either order",
+        "wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch",
+        "the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce",
+    ] {
+        assert!(
+            entry.contains(needle) || step[at.saturating_sub(700)..at].contains(needle),
+            "the 9182 entry does not say {needle}"
+        );
+    }
+    let ceiling =
+        qip_acceptance::read("backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs");
+    assert!(
+        ceiling.contains(
+            "#[test]\nfn the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce()"
+        ),
+        "the test the release step cites does not exist as a #[test] fn"
+    );
+}
+
+/// R12-FABRIC-8092 (ADR 0764, reader r113): the node apps patch holds the named
+/// behaviour tests, each a `#[test]` on the line above its fn, the REFUSED arm among
+/// them, and each carries a recorded mutation. Read from the scratch-applied file,
+/// not from a substring of the patch.
+///
+/// Mutation: delete the REFUSED arm's test from the patch; remove the `#[test]` above
+/// one; remove a recorded mutation note.
+#[test]
+fn the_node_probe_patch_holds_its_named_behaviour_tests_including_the_refused_arm() {
+    if skipped_on_a_landed_release(
+        "the_node_probe_patch_holds_its_named_behaviour_tests_including_the_refused_arm",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[NODE_PROBE_ARCHIVE]);
+    let tests = release.read("backend/crates/apps/qip-edge-node/tests/probe_archive.rs");
+    for name in [
+        "a_retry_kept_once_and_an_archive_that_catches_up_is_proven",
+        "a_broker_that_appends_the_retry_again_is_refused_not_proven",
+        "an_archive_that_never_covers_the_record_is_unmeasured_at_the_bound_and_never_a_hang",
+        "a_refused_producer_init_is_an_error_naming_the_two_causes",
+        "the_batch_is_one_marked_record_stamped_for_the_probe_producer",
+    ] {
+        assert!(
+            tests.contains(&format!("#[test]\nfn {name}()")),
+            "{name} is not a #[test] fn in the patched node tests"
+        );
+    }
+    // The REFUSED arm: the test builds a broker that appends the retry again and
+    // requires the verdict `Refused`, so a probe that called it proven would fail.
+    let refused = &tests[tests
+        .find("fn a_broker_that_appends_the_retry_again_is_refused_not_proven()")
+        .unwrap()..];
+    let refused = &refused[..refused.find("\n}\n").unwrap()];
+    assert!(
+        refused.contains("Resend::Append") && refused.contains("Verdict::Refused"),
+        "the REFUSED arm's test does not drive a double append and require Refused"
+    );
+    // Four recorded mutations, one above each behaviour test, run and restored.
+    assert!(
+        tests
+            .matches("/// Mutation, run and restored byte for byte")
+            .count()
+            >= 3
+            && tests.contains("/// The REFUSED arm. Mutation, run and restored byte for byte"),
+        "a behaviour test carries no recorded mutation"
+    );
+}
+
 /// R12-FABRIC-8092 (ADR 0764), the node's half. The `probe-archive` subcommand is
 /// an apps patch (decision 33.333): it touches only `qip-edge-node`, adds no
 /// dependency and no `impl FabricTransport` (a guard holds the list to
