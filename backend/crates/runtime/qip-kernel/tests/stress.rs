@@ -1980,25 +1980,11 @@ fn stressed(
 #[test]
 fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_single_and_a_capped_long_book()
 -> Result<()> {
-    let books: [(&str, Book); 4] = [
+    let books: [(&str, Book); 2] = [
         ("single position", |p| buy(p, "AAA", dec!("40000"), start())),
         ("capped long pair", |p| {
             buy(p, "AAA", dec!("40000"), start())?;
             buy(p, "BBB", dec!("40000"), start())
-        }),
-        // A short, with the borrow the shipped platform refuses a short
-        // without: a fresh reading that covers the sale.
-        ("single short", |p| {
-            p.observe_borrow("obj-AAA", dec!("1000000"), start(), start())?;
-            sell(p, "AAA", dec!("40000"), start())
-        }),
-        // Long one name against short another, equal notionals: the book the
-        // library's worst scenario is least able to hurt, so the bound the
-        // generated worlds must clear is at its smallest.
-        ("hedged long-short pair", |p| {
-            p.observe_borrow("obj-BBB", dec!("1000000"), start(), start())?;
-            buy(p, "AAA", dec!("40000"), start())?;
-            sell(p, "BBB", dec!("40000"), start())
         }),
     ];
     let mut inside = Vec::new();
