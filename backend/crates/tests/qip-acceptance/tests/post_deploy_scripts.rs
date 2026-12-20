@@ -2785,3 +2785,81 @@ fn run_with_stub_gcloud(
     }
     panic!("the stub gcloud was never executable: {script:?}");
 }
+
+/// R12-GCP-8056 to 8058 (decisions 33.467, 33.500). The hub reader accepts a
+/// star-only deployment under `REQUIRE_NCC=1` (the star patch is released before
+/// the latency one), refuses a star with no centre or no edge, a latency hub
+/// with one spoke, and a hub of the wrong topology, and says UNMEASURED with no
+/// hub unless required. A stub `gcloud` answers the hub and spoke lists.
+///
+/// Mutation: demand the latency hub under REQUIRE_NCC=1 (the star-only case
+/// fails); drop the centre check (the no-centre case passes).
+#[test]
+fn the_hub_reader_accepts_a_star_alone_and_refuses_a_broken_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ncc-hubs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"hubs list"*) printf '%b' "$HUBS" ;;
+  *"spokes list"*"qip-dev-services"*) printf '%b' "$STAR_SPOKES" ;;
+  *"spokes list"*"qip-dev-latency"*) printf '%b' "$LATENCY_SPOKES" ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |hubs: &str, star: &str, latency: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/ncc-hubs.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ENVIRONMENT", "dev"),
+                ("HUBS", hubs),
+                ("STAR_SPOKES", star),
+                ("LATENCY_SPOKES", latency),
+                ("REQUIRE_NCC", strict),
+            ],
+        )
+    };
+    let star_hub = "qip-dev-services\tSTAR\\n";
+    let star_ok = "engineering\tcenter\\nservice\tedge\\ndata\tedge\\n";
+    // The star alone passes in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run(star_hub, star_ok, "", strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("STAR with 1 center and 2 edge"), "{text}");
+    }
+    // A star with no centre, or no edge.
+    let (code, text) = run(star_hub, "service\tedge\\ndata\tedge\\n", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no center spoke"), "{text}");
+    let (code, text) = run(star_hub, "engineering\tcenter\\n", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no edge spoke"), "{text}");
+    // The wrong topology.
+    let (code, text) = run("qip-dev-services\tMESH\\n", star_ok, "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not STAR"), "{text}");
+    // The latency mesh needs two spokes.
+    let both = format!("{star_hub}qip-dev-latency\tMESH\\n");
+    let (code, text) = run(&both, star_ok, "us-east4\t\\n", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("joins at least two regions"), "{text}");
+    let (code, text) = run(&both, star_ok, "us-east4\t\\nus-central1\t\\n", "1");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("MESH of 2 spokes"), "{text}");
+    // No hub: UNMEASURED, and a failure only when required.
+    let (code, text) = run("", "", "", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run("", "", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_NCC=1"), "{text}");
+}

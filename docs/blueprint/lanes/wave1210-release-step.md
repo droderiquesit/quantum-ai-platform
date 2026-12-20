@@ -2342,21 +2342,36 @@ applied, nothing here is deployed, and the order below is the safe one.
    `post_deploy_scripts` suite exercises against a stub `gcloud` for each wrong
    state (the API test missing or wrong, the API's forbidden test present, a label
    the analysis contradicts, a machine with no governed test read, no machine).
-5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482).**
-   `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
-   supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
-   second-region ADR is numbered. Then
-   `wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch`, which names
-   the five dev spokes: latency mesh us-east4 and us-central1 (the root derives
-   each network from the region), star centre `engineering`, edges `service`
-   and `data`. Naming them is what starts the charge: five spokes are $365 a
-   month at $0.10 an hour plus 1 TiB of transfer at $0.02 a GiB ($20.48), so
-   $386, which is decision 33.478's combined ceiling and no more; a subset costs
-   $73 a spoke (three star spokes alone are $219). The costs and their cited
-   prices are in `deploy-brief-2026-11-29.md`, "Network Connectivity Center".
-   After the owner's apply: `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/ncc-hubs.sh`
-   (UNMEASURED before the apply, a failure under `REQUIRE_NCC=1` after it,
-   decision 33.467).
+5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482,
+   33.488, 33.500).** In this order, and the star can be released without the
+   rest:
+   1. `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, which
+      declares the broker and with it the control-fabric zone the spokes export
+      from. Before everything below.
+   2. `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
+      supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
+      second-region ADR is numbered. It is machinery only: nothing is joined
+      until a tfvars names a spoke. The root refuses at plan a latency spoke for
+      a region that declares no control-fabric subnet, an export outside that
+      subnet, and an export inside the GKE control plane's range.
+   3. `wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch`,
+      releasable now because each network exists: star centre `engineering`,
+      edges `service` and `data`. Naming them starts the charge, $73 a spoke:
+      three star spokes alone are $219 a month at $0.10 an hour, inside decision
+      33.478's combined ceiling of $386. The costs and their cited prices are in
+      `deploy-brief-2026-11-29.md`, "Network Connectivity Center". After the
+      owner's apply:
+      `PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1 scripts/post-deploy/ncc-hubs.sh`
+      accepts the star alone (UNMEASURED before the apply, a failure under
+      `REQUIRE_NCC=1` when no hub exists, decision 33.467).
+   4. The held second-region fabric patch (NOT BUILT: it creates
+      `<project>-us-central1`, its `qip-dev-fabric` network and the 10.1.36.0/24
+      control-fabric subnet, decision 33.488; creating the project is the owner's
+      release act and the patch that does it is build work).
+   5. `wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch`,
+      only after 4: the two region spokes (us-east4, us-central1) and the second
+      region's declared subnet. The two latency spokes are $146 of the $386 and
+      neither exports 10.0.36.0/28.
 
 ## Lane B133, round 4: the release-standing verification, the Monitoring route and the mirror objectives
 
