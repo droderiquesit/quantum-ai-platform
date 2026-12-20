@@ -336,9 +336,7 @@ fn names_value_of_a_name_key(line: &str, wanted: &str) -> bool {
             let Some(rest) = line[end..].trim_start().strip_prefix(':') else {
                 continue;
             };
-            let value_end = rest
-                .find(|c| matches!(c, ',' | '}' | ']' | '#'))
-                .unwrap_or(rest.len());
+            let value_end = rest.find([',', '}', ']', '#']).unwrap_or(rest.len());
             let mut value = &rest[..value_end];
             if let Some(slashes) = value.find("//") {
                 value = &value[..slashes];
