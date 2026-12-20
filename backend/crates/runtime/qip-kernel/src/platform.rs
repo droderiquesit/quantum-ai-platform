@@ -385,6 +385,11 @@ pub struct Platform {
     /// empty every short is refused: an instrument nobody has said is
     /// borrowable is not borrowable.
     borrow_availability: BTreeMap<String, BorrowReading>,
+    /// The committed record the paper borrow is declared under, once a
+    /// composition root has declared it (R12-RISK-4096, decision 33.514). `None`
+    /// on every platform nothing declared on, which keeps today's posture:
+    /// every short refused. See [`crate::paper_borrow`].
+    paper_borrow: Option<crate::paper_borrow::PaperBorrowRecord>,
     /// §38.3's tolerance formula per observed **venue-asset**: the class, the
     /// dust floor the statement stated, and one interval's rate. The wallet
     /// refuses to reconcile a venue-asset it has no basis for rather than
@@ -7947,6 +7952,7 @@ impl Platform {
             fabric,
             holdings_observed: BTreeMap::new(),
             borrow_availability: BTreeMap::new(),
+            paper_borrow: None,
             wallet_tolerances: ToleranceSchedule::new(),
             policy_rates: PolicyRateTable::new(),
             wallet_tolerance_reasons: BTreeMap::new(),
@@ -14487,6 +14493,80 @@ impl Platform {
         self.reseed_survival_ceiling(self.context.now());
     }
 
+    /// Declare the paper borrow under its committed licence record
+    /// (R12-RISK-4096, decision 33.514): from the next cycle on, every cycle
+    /// re-observes one session of each listed instrument's permitted
+    /// participation as borrowable, dated that cycle, so a paper short is
+    /// admitted on a reading and not refused for want of one.
+    ///
+    /// Called by the three deployed roots, and held there by
+    /// `paper_borrow_roots`; the CLI's local tools and every test build stay
+    /// undeclared and refuse every short, as before. It declares a source and
+    /// lends nothing by itself: the borrow gate, the quote gate, the limits and
+    /// the paper-trading boundary all still stand in front of every order, and
+    /// a platform that stops cycling lets the readings age out and refuses
+    /// shorts again.
+    pub fn declare_paper_borrow(&mut self, record: crate::paper_borrow::PaperBorrowRecord) {
+        self.paper_borrow = Some(record);
+    }
+
+    /// Re-observe the declared paper borrow for this cycle: one reading per
+    /// listed instrument that [`crate::paper_borrow::lendable`] lends, dated
+    /// `now`. Journaled once per cycle with the counts and the record's source
+    /// id, so a short admitted on this input names the record that made it
+    /// admissible. Problems come back for the stage that called it: a reading
+    /// the capacity bound refused, or a journal that failed, is said rather
+    /// than swallowed.
+    fn refresh_paper_borrow(&mut self, now: Timestamp) -> Vec<String> {
+        let Some(record) = self.paper_borrow.clone() else {
+            return Vec::new();
+        };
+        let readings: Vec<(String, Option<Decimal>)> = self
+            .market
+            .read()
+            .universe
+            .iter()
+            .map(|object| {
+                (
+                    object.object_id.as_str().to_string(),
+                    crate::paper_borrow::lendable(&object.liquidity),
+                )
+            })
+            .collect();
+        let mut problems = Vec::new();
+        let (mut lent, mut not_lent) = (0_usize, 0_usize);
+        for (instrument, available) in readings {
+            let Some(available) = available else {
+                not_lent += 1;
+                continue;
+            };
+            match self.observe_borrow(&instrument, available, now, now) {
+                Ok(()) => lent += 1,
+                Err(error) => {
+                    not_lent += 1;
+                    problems.push(format!(
+                        "the paper borrow for {instrument} was not observed: {}",
+                        error.message()
+                    ));
+                }
+            }
+        }
+        let refreshed = crate::paper_borrow::PaperBorrowRefreshed {
+            source_id: record.source_id().to_string(),
+            instruments_lent: lent,
+            instruments_not_lent: not_lent,
+            cycle: self.cycle,
+            at: now,
+        };
+        if let Err(error) = self.journal_record(refreshed, "kernel/paper-borrow", now) {
+            problems.push(format!(
+                "the paper-borrow refresh was applied and not journalled: {}",
+                error.message()
+            ));
+        }
+        problems
+    }
+
     /// Apply the generated joint tail world to the survival reserve and hedge
     /// selection, or report it as advisory only (the default). See the field
     /// of the same purpose: turning this on needs the owner's authorisation
@@ -17987,6 +18067,18 @@ impl Platform {
     }
 
     fn stage_sense(&mut self, now: Timestamp) -> StageOutcome {
+        // R12-RISK-4096: the paper borrow, before anything in the cycle can
+        // submit an order, so every short this cycle meets a reading dated now.
+        let borrow_problems = self.refresh_paper_borrow(now);
+        let mut outcome = self.sense_outcome(now);
+        for problem in borrow_problems {
+            outcome = outcome.with_problem(problem);
+        }
+        outcome
+    }
+
+    /// SENSE's own report, apart from the borrow refresh that precedes it.
+    fn sense_outcome(&mut self, now: Timestamp) -> StageOutcome {
         // Before anything is counted: an action whose ex-date the tape has
         // crossed is applied to the history this stage is about to report and
         // to the lot the risk stages read. Here rather than in `observe`
@@ -26905,6 +26997,16 @@ impl Platform {
         for problem in problems {
             outcome = outcome.with_problem(problem);
         }
+        // R12-RISK-4096: what leaving each held position would cost, beside the
+        // collateral read for the same reason. A finding, not a gate.
+        let (exits, problems) = self.review_exit_costs(now);
+        if let Some(exits) = exits {
+            let detail = format!("{}; {exits}", outcome.detail);
+            outcome = StageOutcome { detail, ..outcome };
+        }
+        for problem in problems {
+            outcome = outcome.with_problem(problem);
+        }
         // Blueprint §25.2's movement half, closed: the plan DECIDE retained
         // is scored against what the lanes actually needed once its window
         // has elapsed, and not a cycle before. Until this call
@@ -28495,6 +28597,81 @@ impl Platform {
         review
     }
 
+    /// What leaving each held position would cost, and a journaled finding
+    /// where one cannot be costed or takes longer than its record declares
+    /// (R12-RISK-4096, reader r112). [`qip_capital::margin::estimate_exit`]
+    /// had no caller outside a test; this is the call, in LEARN beside the
+    /// cross-margin read because it joins the same two things at the same
+    /// point: the book ACT left and the borrow and price facts as of now.
+    ///
+    /// It refuses nothing and sizes nothing: see [`crate::exit_cost`] for why a
+    /// finding and not a gate. A journal that failed is a stage problem rather
+    /// than a swallowed error, since a finding the desk was told about and the
+    /// log was not is two stories about one cycle.
+    fn review_exit_costs(&mut self, now: Timestamp) -> (Option<String>, Vec<String>) {
+        let mut inputs = Vec::new();
+        let mut unlisted = Vec::new();
+        {
+            let market = self.market.read();
+            for (instrument, lot) in &self.capital.positions {
+                if lot.quantity.is_zero() {
+                    continue;
+                }
+                let object_id = ObjectId::from_string(instrument.as_str());
+                let Some(object) = market.universe.get(&object_id) else {
+                    unlisted.push(instrument.clone());
+                    continue;
+                };
+                let shorted = if lot.quantity.is_negative() {
+                    -lot.quantity
+                } else {
+                    Decimal::ZERO
+                };
+                // The same rule `short_without_borrow` states for a sale, read
+                // for a short already held: a reading that is fresh and covers
+                // the whole short. A long has no borrow to lose.
+                let borrow_available = !shorted.is_positive()
+                    || self
+                        .borrow_availability
+                        .get(instrument.as_str())
+                        .is_some_and(|reading| {
+                            now.since(reading.observed_at) <= BORROW_FRESHNESS
+                                && reading.available >= shorted
+                        });
+                inputs.push(crate::exit_cost::ExitInput {
+                    instrument: instrument.clone(),
+                    net_quantity: lot.quantity,
+                    profile: object.liquidity.clone(),
+                    costs: object.transaction_costs.clone(),
+                    quote_available: Self::has_observed_price(&market, &object_id),
+                    borrow_available,
+                });
+            }
+        }
+        let review = match crate::exit_cost::review(&inputs, unlisted) {
+            Ok(review) => review,
+            Err(error) => {
+                return (
+                    None,
+                    vec![format!(
+                        "what leaving the held positions would cost could not be read: {}",
+                        error.message()
+                    )],
+                );
+            }
+        };
+        let mut problems = Vec::new();
+        if let Some(record) = crate::exit_cost::ExitCostFinding::of(&review, self.cycle, now)
+            && let Err(error) = self.journal_record(record, "kernel/exit-cost", now)
+        {
+            problems.push(format!(
+                "the exit-cost finding was reported to the desk and not journalled: {}",
+                error.message()
+            ));
+        }
+        (review.is_finding().then(|| review.describe()), problems)
+    }
+
     /// Blueprint §25.6's cross-margin read, against the book LEARN inherited
     /// and the statements the desk has handed in, and say what it found.
     ///
@@ -28821,6 +28998,21 @@ impl Platform {
         }
     }
 
+    /// Whether the snapshot holds a positive price for `object_id`: a quote's
+    /// reference price or the close of the last bar. The one statement of
+    /// "priced" both [`Self::order_without_quote`] and the exit-cost read
+    /// ([`Self::review_exit_costs`]) use, so the gate that refuses an order for
+    /// want of a price and the read that reports a held position it cannot
+    /// price never disagree about what a price is.
+    fn has_observed_price(market: &MarketView, object_id: &ObjectId) -> bool {
+        market.snapshot.get(object_id).is_some_and(|state| {
+            state
+                .reference_price()
+                .is_some_and(|price| price.is_positive())
+                || state.bars.last().is_some_and(|bar| bar.close.is_positive())
+        })
+    }
+
     /// Why this order's instrument has no observed price in the market
     /// snapshot, or `None` when it has one (R12-RISK-4096, owner ruling
     /// 2026-10-31). **Presence only**: a freshness bound would be a new
@@ -28837,13 +29029,7 @@ impl Platform {
         // gate's refusal, and it names the cause that matters: nobody could
         // have priced what was never listed.
         market.universe.get(&object_id)?;
-        let priced = market.snapshot.get(&object_id).is_some_and(|state| {
-            state
-                .reference_price()
-                .is_some_and(|price| price.is_positive())
-                || state.bars.last().is_some_and(|bar| bar.close.is_positive())
-        });
-        if priced {
+        if Self::has_observed_price(&market, &object_id) {
             return None;
         }
         Some(format!(
@@ -32323,12 +32509,6 @@ impl Platform {
     /// outside the kernel and cannot reach the capture list itself.
     pub fn note_desk_ship_problem(&mut self, problem: impl Into<String>) {
         self.capture_problems.push(problem.into());
-    }
-
-    /// The desk's ledger feed, so a test can fill it to its bound.
-    #[cfg(test)]
-    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
-        &mut self.desk_ledger
     }
 
     /// Desk fill records waiting to be taken, without taking them.
@@ -36081,6 +36261,14 @@ impl Platform {
     /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
     pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
         self.refused_book_decisions.refuse(subject);
+    }
+
+    /// The desk's ledger feed, so a test can fill it to its bound. It stood
+    /// among the shipped methods until reader r113: the first `#[cfg(test)]`
+    /// in this file then fell above them, and every writer below it was
+    /// unscanned by `price_inputs`.
+    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
+        &mut self.desk_ledger
     }
 }
 
