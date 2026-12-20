@@ -6862,6 +6862,27 @@
     "rows": 2,
     "complete": 0
    }
+  },
+  {
+   "round": 183,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "e916484e1"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }

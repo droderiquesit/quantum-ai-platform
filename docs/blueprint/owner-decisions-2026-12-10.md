@@ -4885,3 +4885,59 @@ reviewer refused.
 
   Review: none needed. Rows: R12-CICD-10045, R12-LEDGER-5014,
   R12-GCP-8056.
+
+- **33.519** How the execution node reads the ledger, now that two premises
+  of 33.517 have proved false. (2026-12-20)
+  Lane B130 found the following while building 33.517's node-side read:
+  - The node's workload key lives only in memory (ADR 0112,
+    `QIP_TLS_MODE=cas`). Its startup template writes no certificate and
+    no key file. The only TLS file on disk is the trust roots.
+  - The ledger admits qip-api alone. `ledger_admitted_peers` in
+    `infrastructure/terraform/fabric.tf` filters `cas_san_of` on `api`.
+    33.474's admission of the node for reads was decided but never built.
+  So "curl with the node's certificate paths" cannot work. There are no
+  such paths.
+
+  The orchestrator found a third fact. The ledger read API is not
+  read-only for the peers it admits. `qip-ledgerd`'s `read_api.rs` lets
+  any admitted peer POST `/api/v1/ledger/custody-halts/ack`. Admitting
+  the execution nodes into the one list would let every node
+  acknowledge a custody halt.
+
+  Decided:
+  - The node reads the ledger through a `qip-edge-node` subcommand,
+    `ledger-read`. It is an apps patch, ordered after the archive probe's
+    (33.494).
+    - It uses the node's in-process workload certificate.
+    - It issues GET only, to a constant whitelist of three read-only
+      routes: trial-balance, postings by account, fill-events.
+    - It has an explicit timeout and a server name.
+    - It runs over IAP SSH under systemd-run, as the probe does.
+    No key leaves the node and no new identity is made. The commerce
+    receipt fetch (R12-LEDGER-5018) and the lineage check's fill-events
+    fetch (R12-LEDGER-5014) both use it. The operator `curl --cert`
+    instructions are removed.
+  - The ledger's admission is split in two:
+    - Readers: the node SANs and qip-api's, admitted for GET and HEAD.
+    - Acknowledgers: qip-api's SAN alone, admitted for the custody-halt
+      acknowledgement.
+    A ledgerd apps patch adds the second list. Start-up refuses an
+    acknowledger the reader list does not hold.
+    The root passes only the api SAN as an acknowledger. Plan tests prove
+    a node SAN can never be one.
+  - Tests:
+    - A node SAN gets 403 on the acknowledgement and 200 on a GET.
+    - Mutation: merge the two lists. A node's acknowledgement then
+      succeeds, and the test must fail.
+    - The subcommand refuses any other path or method before it opens a
+      socket. It constructs no Placer.
+  - The pin test becomes the unit's `QIP_TLS_TRUST_ROOTS_PATH` equal to
+    the file the template writes. 33.517's certificate-path pin is
+    withdrawn.
+
+  The paper-trading boundary is untouched. This is a read path with no
+  order path, and none of the three layers changes: Terraform's
+  autonomy refusal, the composition roots' refusal, and `qip-edge`'s
+  paper-only `Cell`.
+
+  Lane B130. Review: none needed. Rows: R12-LEDGER-5018, R12-LEDGER-5014.
