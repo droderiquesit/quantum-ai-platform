@@ -4727,3 +4727,22 @@ reviewer refused.
     applies.
 
   Review: none needed. Rows: R12-FABRIC-9182.
+
+- **33.512** The broker's service-interface clients are the two services
+  that ship, `qip-fastbrain` and `qip-deepbrain`. This corrects 33.492, which
+  named `qip-api` and `qip-deepbrain`. (2026-12-20)
+  - Lane B130 found that `modules/trust-zones` gives a `publish` path to
+    `control-fabric` from `intelligence` and `cognition` only.
+    `application-identity`, where `qip-api` runs, has none.
+  - `desk-fabric-shipping.tf` names the shippers as the fast brain and the
+    deep brain. `qip-api` keeps its NOT SHIPPED start-up line.
+  - With 33.492's list, the firewall would have refused the fast brain's
+    subnet and admitted the API's, which has no path and no shipper.
+  - The client ranges are derived from the shipper set, so the firewall
+    and the shippers cannot name different services. A shipper's
+    `QIP_FABRIC_URL` is the broker's service address when the service
+    interface is declared.
+  - Giving `qip-api` a path would need a trust-zone change. That is not
+    taken, because no row needs the API to publish.
+
+  Review: none needed. Rows: R12-FABRIC-1027.

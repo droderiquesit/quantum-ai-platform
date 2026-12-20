@@ -261,3 +261,80 @@ fn a_price_input_planted_in_a_locals_after_the_catalogue_is_found() {
         "a price input in a locals after the catalogue was not found"
     );
 }
+
+/// Decision 33.508: every place the platform writes its price history is read
+/// off `platform.rs`, mapped to its function, and held to a reviewed list, so
+/// a write added tomorrow (a seeder, a restore, a loader) is a failure here
+/// whatever it is called and however it is reached. The two reviewed writers
+/// are `absorb_records`, the one that takes records in, whose public reach is
+/// `observe` and `observe_with_lineage` alone; and `apply_corporate_action`,
+/// which rewrites history a bar already holds (it is reached by
+/// `apply_due_corporate_actions` from the cycle only for an action whose
+/// instrument has a bar at or after its ex-date), so its public reach is
+/// `run_cycle` alone.
+///
+/// Mutations: drop `apply_corporate_action` from the allow-list; rename
+/// `apply_corporate_action` in `platform.rs` (the writer set no longer equals
+/// the list); remove the `.insert(` match from the scan (the real writer
+/// `apply_corporate_action` is not found). Each fails it.
+#[test]
+fn every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors()
+ {
+    use qip_acceptance::price_inputs::{price_history_writers, public_functions_reaching};
+    const REVIEWED_WRITERS: [&str; 2] = ["absorb_records", "apply_corporate_action"];
+    let source = std::fs::read_to_string(
+        qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("platform.rs is committed");
+    let writers = price_history_writers(&source);
+    let reviewed: std::collections::BTreeSet<String> = REVIEWED_WRITERS
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+    assert_eq!(
+        writers, reviewed,
+        "the functions that write the price history are not the reviewed list: a new writer \
+         is a new way a price reaches a platform, and qip-api's dormancy scan has not reviewed it"
+    );
+    let feeds = public_functions_reaching(&source, "absorb_records");
+    assert!(
+        feeds.contains("observe") && feeds.iter().all(|name| name.starts_with("observe")),
+        "a public function that is not observe... reaches the feed writer: {feeds:?}"
+    );
+    assert_eq!(
+        public_functions_reaching(&source, "apply_corporate_action"),
+        std::collections::BTreeSet::from(["run_cycle".to_string()]),
+        "the corporate-action rewriter is reached from outside by something other than the cycle"
+    );
+}
+
+/// The writer scan sees a write under any name and by any of its forms, and
+/// not a read, a comment or a string.
+#[test]
+fn the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read() {
+    use qip_acceptance::price_inputs::price_history_writers;
+    for planted in [
+        "impl P {\n    pub fn seed_history(&mut self, o: String, c: Vec<f64>) {\n        self.price_history.insert(o, c);\n    }\n}\n",
+        "impl P {\n    pub fn warm(&mut self, o: String) {\n        self.price_history.entry(o).or_default().push(1.0);\n    }\n}\n",
+        "impl P {\n    pub fn restore(&mut self, h: H) {\n        self.price_history = h;\n    }\n}\n",
+        "impl P {\n    pub fn lend(&mut self) {\n        hand_to(&mut self.price_history);\n    }\n}\n",
+        "impl P {\n    pub fn trim(&mut self) {\n        self.price_history\n            .retain(|_, v| !v.is_empty());\n    }\n}\n",
+    ] {
+        assert_eq!(
+            price_history_writers(planted).len(),
+            1,
+            "a write to the price history was not found: {planted}"
+        );
+    }
+    for harmless in [
+        "impl P {\n    pub fn read(&self) -> usize {\n        self.price_history.len() + self.price_history.get(\"a\").map_or(0, Vec::len)\n    }\n}\n",
+        "impl P {\n    pub fn note(&self) {\n        // self.price_history.insert(o, c);\n        let s = \"self.price_history.insert(o, c)\";\n    }\n}\n",
+        "impl P {\n    pub fn same(&self) -> bool {\n        self.price_history == other\n    }\n}\n",
+        "impl P {\n    pub fn keys(&self) -> usize {\n        self.price_history.keys().count()\n    }\n}\n",
+    ] {
+        assert!(
+            price_history_writers(harmless).is_empty(),
+            "something that does not write the price history was found: {harmless}"
+        );
+    }
+}
