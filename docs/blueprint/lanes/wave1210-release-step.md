@@ -2601,6 +2601,57 @@ The other round-4 patches, applied with the rest of the B133 chain:
    The daemons' binaries are rebuilt from the tree with it applied; nothing is deployed
    by it.
 
+12. **R12-LEDGER-5018 (decisions 33.473 and 33.515, reader r113): the ledger reads the
+   desk-operations stream.** `wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch`
+   gives `modules/ledgerd` the variables `fabric_operations_stream` and
+   `fabric_operations_partitions`, written by its start-up script as
+   `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `_PARTITIONS` under one condition, both or
+   neither, and refuses at plan a stream with no count, a count with no stream, a name
+   that is the outcomes stream, a name carrying shell syntax, and a count outside
+   1 to 1024. The root passes the pair exactly when `desk_operations_stream` and
+   `desk_ships_to_fabric` are both true, with the name and count of the catalogue
+   fragment the broker is handed, and passes nothing in the other three combinations.
+   Until it, the module wrote neither name, so turning the shippers on filled a stream
+   no ledger read and no `inventory:<location>` account took a debit.
+   **Order.** It applies after `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`
+   (it reads `var.desk_operations_stream` and the fragment local that patch adds) and
+   after the seven ledger apps patches, in this order:
+   `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`,
+   `wave1204-B27-R12-LEDGER-8141-export-job.patch`,
+   `wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`,
+   `wave1204-B135-R12-LEDGER-5014-ledger-export.patch`,
+   `wave1204-B135-R12-LEDGER-5014-fill-events-route.patch`,
+   `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`, then
+   `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`.
+   The pair patch follows the last of them because `ledger_arms.rs` fails on a constant the binary reads that the script does not
+   write, and `ledger_start.rs` hands the rendered file to `LedgerConfig::parse`, which
+   only the consumer patch teaches the pair. It also adds `QIP_LEDGER_EXPORT_KEY` to
+   `ledger_arms.rs`'s unarmed-after-patches list, because the chain before it left
+   that constant (the direct form of the export signing key, which the binary refuses to
+   read) in neither list. Applied alone it applies textually and `ledger_start.rs` does
+   not compile; that is the order, not a defect. No flag is set and nothing is applied
+   by it: the ledger reads the pair at its next start, an act that follows the owner's
+   apply of the two flags.
+
+   **The receipt check's fetch (decision 33.515).** The same register entry's receipt
+   check, `wave1204-B135-R12-LEDGER-5018-receipt-check.patch` (after
+   `wave1204-B80-R12-SEC-10157-drill-held-crate.patch`, as before), now carries
+   `scripts/game-day/ledger-receipt-fetch.mjs`: `node scripts/game-day/ledger-receipt-fetch.mjs
+   --ledger https://<ledger address>:8090 --server-name <the ledger's certificate SAN>
+   --cert <pem> --key <pem> --ca <pem>`. It makes two reads, `/api/v1/ledger/postings?account=inventory:<location>`
+   and `/api/v1/ledger/trial-balance`, under the certificate it is given, and hands
+   them to the check. The location is the committed plan's `commerce.logistics.warehouse`
+   in `data/breadth/dev-commerce-paper.json` (the name the desk books a receipt into),
+   never a route city and never typed: `--location` only confirms it. A certificate
+   is admitted by its SAN in the ledger's `admitted_peers`, which today is qip-api's
+   alone (decision 33.315), so the fetch runs where that identity's certificate is
+   available or after the owner admits another; this patch does not choose who. Any
+   fault in reading is a failed check (exit 1) and never UNMEASURED: a refused
+   certificate, a timeout, a non-200, a cut or empty body, a wrong content type. An
+   empty postings body is now a failure in the check too, because the route answers
+   a sentence when it holds none. The specs add the one-line, aliased-account and
+   second-decoder body shapes, each refused rather than counted.
+
 ## Lane B133, round 4 addendum (reader round r97)
 
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch`
