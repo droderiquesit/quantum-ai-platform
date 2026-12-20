@@ -13842,6 +13842,109 @@
      "note": "Core patch tests are adequate for start-up refusal; service-side enforcement on admin routes, admission_class and root row rendering lack tests or mutation evidence."
     }
    ]
+  },
+  "callers:B131-r115a": {
+   "tree": "47f372f38",
+   "note": "Lane B131b's rounds 179 and 181 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patches: all six wave1204-B131-R12-CICD-10045-*.patch apply cleanly in release-step order (switch, flip, refuse-runner, dockerfile-arg, base-registry-substitution, private-egress-on) on a scratch copy outside the repo. flip and egress-on fail alone only because they stack on earlier patches. ADR draft wave1204-B131-adr-private-build-pool.md exists and cites the 33.147 ceiling line, which is now in docs/blueprint/deploy-brief-2026-11-29.md:248.",
+      "refuse-runner patch condition now has `steps.build.outcome != 'skipped'`, so the r112 promotion and rerun gap is closed.",
+      "Post-deploy check scripts/post-deploy/pool-crates-fetch.sh exists and is named in wave1210-release-step.md step 8.8. It reads the log via `gcloud builds log`. build-image.yaml:152 uses CLOUD_LOGGING_ONLY, and the script's cargo-line regexes match plain BuildKit output.",
+      "Defect: infrastructure/terraform/modules/build-pool/egress.tf:14-18 allows only index.crates.io, static.crates.io and <region>-docker.pkg.dev. egress.tf:50-68 then denies all other egress from the pool range, with protocol 'all' to 0.0.0.0/0. The build still needs other hosts. infrastructure/cloudbuild/build-image.yaml:30 pulls the step image gcr.io/cloud-builders/docker@sha256:..., and the build needs Google APIs (logging, storage, Private Google Access VIPs). None is allowed, and the module's tests pin the allow list to exactly three hosts. Once private egress is on, a pool build can fail at the step-image pull or at logging, before any crates fetch. The check then reports FAIL or no usable log, so the row cannot close from release-step acts alone. The ADR's 'What would make it wrong' covers only VPC traversal, not this.",
+      "Remaining unshown in-tree: whether pool traffic traverses the VPC at all. The check reads the first pool build's log to show it, which is a legitimate post-deploy act but only if the allow list fits the build's needs."
+     ],
+     "build_work": [
+      "egress.tf: decide the hosts a pool build needs beyond crates.io and the region registry. Candidates are gcr.io (step image), *.googleapis.com or the private/restricted VIP range (Cloud Logging, storage), and metadata.google.internal. Add them to local.allowed_egress_hosts, or add a separate allow rule on the Private Google Access VIP range, or document and test why none is needed. Cite Cloud Build private-pool docs for the choice.",
+      "modules/build-pool/tests/pool.tftest.hcl: update the exact-host-list run and the 'a fourth host' mutation, so the allow list is asserted to equal the reviewed set including these hosts.",
+      "build_pool_guard.rs or a new build_pool_egress_hosts test: parse every step `name:` image host in infrastructure/cloudbuild/build-image.yaml and every FROM host, and fail unless each host is in the module's allowed_egress_hosts or covered by a stated Google-API rule. Mutation: add a new gcr.io or ghcr.io step image and confirm the test fails.",
+      "Update wave1204-B131-adr-private-build-pool.md 'What would make it wrong' to name the step-image and Google-API hosts, then regenerate the private-egress-switch patch and re-run `git apply --check` in sequence."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test build_pool_guard --test build_pool_sources --test build_pool_runner_refusal --test post_deploy_scripts --no-fail-fast",
+      "terraform test in infrastructure/terraform/modules/build-pool"
+     ]
+    }
+   ]
+  },
+  "callers:B131-r115b": {
+   "tree": "47f372f38",
+   "note": "Lane B131b's rounds 179 and 181 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-5014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "scripts/game-day/ledger-lineage-check.mjs:13-16 and docs/blueprint/lanes/wave1210-release-step.md:2266-2268: fill-events.json is fetched by operator `curl --cert client.pem --key client.key https://<ledger>:8090/api/v1/ledger/fill-events`. Nothing under scripts/ or the patches performs that fetch.",
+      "The ledger admits only qip-api (33.315) and the node SAN for reads (33.474). 33.517 (owner-decisions:4827-4834) rules that no cert or key leaves the node and no key goes to an operator machine. So the step that produces the check's mandatory --events input has no caller that can run on the committed configuration.",
+      "33.517 says the fetch runs on the node over IAP SSH 'as the lineage check does'. The lineage check only ssh-reads /metrics (ledger-lineage-check.mjs:92-100). The fill-events fetch is not built; its B130 receipt-fetcher counterpart takes --cert/--key/--ca from a local file (wave1204-B135-R12-LEDGER-5018-receipt-check.patch:233, 316, 408-411).",
+      "Port fix is landed: DEFAULT_HEALTH_PORT=8080 (ledger-lineage-check.mjs:~125) equals variables.tf:700-703 health_port default 8080, and the spec pins both (spec:165-172). node_unreachable exits 1 (main, args.node branch). Patches node-enable, cli-lineage, fill-events-route and node-plan-pricing exist; node-enable, cli-lineage and fill-events-route pass apply --check on the base tree. node-plan-pricing fails alone only because it is ordered after node-enable, as the release step states. These parts are fine."
+     ],
+     "build_work": [
+      "Add a node-side fetch for the fill-events route over IAP SSH, modelled on 33.517 (e.g. scripts/game-day/ledger-fill-events-fetch.sh or a `--ledger`/`--server-name` mode in ledger-lineage-check.mjs). It must send the HTTPS GET as the ssh --command using the node's own CA Service workload cert paths from modules/execution-node/templates/startup.sh.tftpl, write the body to stdout, and exit 1 on an unreachable node.",
+      "Add a test that pins the cert and trust paths the fetch uses to startup.sh.tftpl so they cannot drift (same shape as the 33.517 test). Add a post_deploy_scripts-style test that runs the ssh --command through a stub gcloud and stub curl and asserts the request path /api/v1/ledger/fill-events and the node cert flags.",
+      "Replace the operator-side `curl --cert client.pem --key client.key` instruction in the lineage-check header and in wave1210-release-step.md (~2266-2268) with the new fetch invocation, naming --node --zone --project --health-port.",
+      "Add mutations that cover adjacent behaviour: drop the fetch's timeout, point it at a different route, and swallow a non-200 as an empty array. Each must fail a test; the last would otherwise turn a refused read into an exit-3 'no fills' record."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "node --test scripts/game-day/ledger-lineage-check.spec.mjs",
+      "post_deploy_scripts (qip-acceptance)"
+     ]
+    },
+    {
+     "id": "R12-GCP-8036",
+     "verdict": "UPHELD",
+     "evidence": [
+      "scripts/post-deploy/openobserve-ingest-user.sh:105-112: the remote script is sent as the ssh --command (base64 piped into bash -c), and stdin carries only seven data lines. Create and read calls run on the node with its own metadata-minted token (lines 80-100), which fits the internal ingress and node-only invoker (patch collector-url-guard).",
+      "post_deploy_scripts.rs:1189-1330: the stub gcloud runs the real --command with bash against the recorded stdin, with stub curl and metadata on PATH. The header (1189-1216) lists the mutations, including eval of the password and credentials moved onto the command line.",
+      "Patches exist and pass `git apply --check` on the base tree: wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch and wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch. The collector-url-guard patch declares secret qip-openobserve-node-ingest (line 167) and the node's secretAccessor and invoker grants (line 428).",
+      "The ADR 0121 amendment draft exists: docs/blueprint/lanes/wave1204-B130-adr-0121-amendment-node-and-openobserve.md.",
+      "Root secrets are declared (infrastructure/terraform/main.tf:354-355, catalogue.tf:1072-1075). The OpenObserve digest is set in dev (dev/terraform.tfvars:434). scripts/release-step/write-boot-image.sh exists. node-metrics-arrive.sh exists as the step-4 reader, with UNMEASURED/REQUIRE_METRIC handling."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch, then wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch, after node-enable",
+      "Number and accept the ADR 0121 amendment (33.287)",
+      "Bake the node boot image from the patched tree (image-node.yml), then run scripts/release-step/write-boot-image.sh (33.483)",
+      "terraform apply and node deploy (execution_nodes_enabled), then wait for the node's first boot",
+      "Run scripts/post-deploy/openobserve-ingest-user.sh once with PROJECT, ZONE, INSTANCE and OPENOBSERVE_URL",
+      "Restart the node so it fetches the credential, then run scripts/post-deploy/node-metrics-arrive.sh (REQUIRE_METRIC=1 later)"
+     ],
+     "tests_to_run": [
+      "post_deploy_scripts (qip-acceptance), 33 tests"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r115b": {
+   "tree": "47f372f38",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GCP-8036",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs:1189-1220 doc comment names six mutations; commit 8448a9c28 message records all six fired and were restored (post_deploy_scripts 33 passed)",
+      "post_deploy_scripts.rs:1224-1244 stub gcloud ssh branch runs the --command with bash -c and feeds the recorded stdin; stub curl/metadata and openssl on PATH (:1260-1285)",
+      "Premise asserted first: exit 0, stored is Some and starts 'Basic ', stdin has exactly 7 lines, no 'curl'/'metadata.google.internal' on stdin, args hold no root creds and no print-identity-token, ssh line has --tunnel-through-iap and 'bash -c' not 'bash -s' (:1368-1415)",
+      "Create call read back: POST to {origin}/api/default/users, email, role, the stored password, node token header (:1440-1462); GET /api/default/streams issued (:1463-1468)",
+      "Refusal scenes each assert no stored version and the named message: read 200, create 403, token none, ssh fails, existing secret, bad origin (:1472-1520)",
+      "Hostile password $(touch marker) at :1524-1548: marker absent in cwd and stub dir, literal present in create call, credential stored",
+      "scripts/post-deploy/openobserve-ingest-user.sh: remote script sent as base64 ssh --command, only the 7 data lines on stdin; read check at the case on 401|403 precedes the gcloud secrets versions add; release-step item 6.3 (wave1210-release-step.md:2472-2490) matches the invocation"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test post_deploy_scripts the_ingest_user_is_made_on_the_node",
+      "cargo test -p qip-acceptance --test post_deploy_scripts"
+     ],
+     "note": "Adequate. Minor adjacent gap, not blocking: only read=403 and read=200 are exercised, so deleting the `401|` alternative in the read-refusal case would survive. Optional: add a Scene with read 401 expecting exit 0 and a stored version."
+    }
+   ]
   }
  }
 }
