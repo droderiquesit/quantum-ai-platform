@@ -671,3 +671,71 @@ variable "archive" {
     error_message = "archive.prefix is an object-key prefix of letters, digits, dots, dashes, underscores and slashes."
   }
 }
+
+variable "service_access" {
+  description = <<-EOT
+    The broker's third interface, on the service network, through which
+    qip-api and qip-deepbrain reach it (decision 33.492), or null for none: the
+    default, and the state of every environment until a person enables it.
+
+    The pattern of `reflex_access`: a small subnet this module owns, one
+    reserved address per broker, no forwarding, no peering and no hub, and a
+    deny-egress rule above every allow. It admits TCP on `broker_port` inbound
+    from `client_ranges` only. The clients are Cloud Run services, which have no
+    service account a firewall rule can name on this network, so this one rule
+    names the zone subnets their direct VPC egress uses.
+
+    * `network_id`: the service VPC.
+    * `subnet_cidr`: the broker's subnet, a /28 or /29, overlapping none of
+      `occupied_cidrs`.
+    * `addresses`: each broker's address, keyed by its Fabric address, every one
+      inside `subnet_cidr`.
+    * `client_ranges`: the two clients' egress ranges, each a /24 or narrower.
+    * `occupied_cidrs`: every other range on the service network and the ones
+      that must not be reused, passed by the root from the committed plan.
+  EOT
+
+  type = object({
+    network_id     = string
+    subnet_cidr    = string
+    addresses      = map(string)
+    client_ranges  = list(string)
+    occupied_cidrs = list(string)
+  })
+  default = null
+
+  validation {
+    condition = var.service_access == null ? true : (
+      can(cidrhost(var.service_access.subnet_cidr, 0))
+      && tonumber(split("/", var.service_access.subnet_cidr)[1]) >= 28
+      && tonumber(split("/", var.service_access.subnet_cidr)[1]) <= 29
+    )
+    error_message = "service_access.subnet_cidr is a /28 or /29: one small range holding the brokers' service-network interfaces and nothing else."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : alltrue([
+      for other in concat(var.service_access.client_ranges, var.service_access.occupied_cidrs) : (
+        cidrhost("${split("/", var.service_access.subnet_cidr)[0]}/${min(tonumber(split("/", var.service_access.subnet_cidr)[1]), tonumber(split("/", other)[1]))}", 0)
+        != cidrhost("${split("/", other)[0]}/${min(tonumber(split("/", var.service_access.subnet_cidr)[1]), tonumber(split("/", other)[1]))}", 0)
+      )
+    ])
+    error_message = "service_access.subnet_cidr overlaps a client range or an occupied range on the service network. Choose a range outside every one."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : alltrue([
+      for address in values(var.service_access.addresses) : can(cidrhost("${address}/32", 0))
+      && cidrhost("${address}/${split("/", var.service_access.subnet_cidr)[1]}", 0) == cidrhost(var.service_access.subnet_cidr, 0)
+    ])
+    error_message = "Every service_access address is an IPv4 address inside service_access.subnet_cidr."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : (
+      length(var.service_access.client_ranges) > 0
+      && alltrue([for r in var.service_access.client_ranges : can(cidrhost(r, 0)) && tonumber(split("/", r)[1]) >= 24])
+    )
+    error_message = "service_access.client_ranges names at least one client range, each a /24 or narrower: the broker's port is not open to a wide range, and never to 0.0.0.0/0."
+  }
+}

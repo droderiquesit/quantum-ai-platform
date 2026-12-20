@@ -91,8 +91,59 @@ fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
 /// maintenance leaves one broker carrying everything (decision 33.479), and
 /// zero brokers are refused by the address list's own validation, which
 /// Terraform evaluates instead of this one (reader r105).
+///
+/// This is a transcription of `HEADROOM_CONDITION`, and
+/// `the_rust_headroom_model_is_the_condition_the_broker_module_carries` pins
+/// the module to that exact text. Without the pin the two could drift: a
+/// module that admitted a zero peak, or used a different factor, would still
+/// pass every assertion below, because they test this function and not the
+/// module (reader r109).
 fn headroom_holds(peak_bytes_per_second: u64, throughput_mibps: u64) -> bool {
     peak_bytes_per_second > 0 && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576
+}
+
+/// The broker module's headroom condition, whitespace collapsed, as
+/// `headroom_holds` encodes it clause for clause.
+const HEADROOM_CONDITION: &str = "var.sustained_peak_bytes_per_second > 0 && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576";
+
+/// The `condition` of the `sustained_peak_bytes_per_second` validation in the
+/// broker module's variables, with the surrounding parentheses removed and
+/// whitespace collapsed to single spaces.
+fn module_headroom_condition() -> String {
+    let variables = read(BROKER_VARIABLES);
+    let start = variables
+        .find("variable \"sustained_peak_bytes_per_second\" {")
+        .expect("the sustained peak variable");
+    let block = &variables[start..];
+    let end = block.find("\n}\n").expect("the end of the variable block");
+    let block = &block[..end];
+    let opening = block
+        .find("condition = (")
+        .expect("a parenthesised headroom condition");
+    let body = &block[opening + "condition = (".len()..];
+    let closing = body
+        .find("\n    )\n")
+        .expect("the closing parenthesis of the headroom condition");
+    body[..closing]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Mutations (fired 2026-12-20, reader r109): `> 0` changed to `>= 0` in the
+/// module's headroom condition, and `* 2 <=` changed to `* 3 <=`, each fail
+/// the equality below.
+#[test]
+fn the_rust_headroom_model_is_the_condition_the_broker_module_carries() {
+    let condition = module_headroom_condition();
+    assert!(
+        condition.contains("var.sustained_peak_bytes_per_second"),
+        "premise: the extracted text is the headroom condition, not something else: {condition}"
+    );
+    assert_eq!(
+        condition, HEADROOM_CONDITION,
+        "the broker module's headroom condition is no longer the one headroom_holds models; change both together"
+    );
 }
 
 fn catalogue_peak() -> u64 {

@@ -6284,6 +6284,48 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 161,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "f26316f"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "final_claim": "STILL-PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 162,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "orchestrator",
+     "head": "4733e8c"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }
