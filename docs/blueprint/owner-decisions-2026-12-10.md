@@ -5248,3 +5248,40 @@ reviewer refused.
   R12-SEC-9064, R12-LEDGER-5018, R12-FINOPS-9186, R12-FABRIC-10077,
   R12-GCP-8035, R12-ASSET-1160, R12-SEC-9134 (BUILD, re-cut added to
   their work).
+
+- **33.527** The broker gets OS Login, and the stylesheet scan reads
+  `@import` in any letter case. (2026-12-20)
+  Reader r121 refuted both rows read on integration 2a132e852.
+  - **R12-FABRIC-1027.** 33.524 gave the event-fabric broker an IAP rule
+    for tcp 22. But the broker's instance template sets only
+    `block-project-ssh-keys`. It never sets `enable-oslogin`, so an
+    operator reaching port 22 through IAP has no accepted way to log in.
+    The release step says the door is for holders of the tunnel role "who
+    also pass OS Login", which is true of the execution node and false of
+    the broker. Checked: `enable-oslogin` appears only in
+    `modules/execution-node/main.tf`.
+  - **R12-CICD-10045.** The reader read the tree before 33.525 landed.
+    Lane B131b's `76776b6bb` has since removed the dead `@import` and
+    scans pooled front ends for a remote one. One form still passes: the
+    scan finds the literal lowercase `@import`, but CSS at-rule names
+    ignore letter case, so `@IMPORT url(https://...)` loads in a browser
+    and is not seen.
+
+  Decided:
+  1. The broker's instance template sets `enable-oslogin = "TRUE"` beside
+     `block-project-ssh-keys`, as the execution node does. The module
+     test asserts both values. Its mutation deletes the line.
+  2. An acceptance test covers every `scripts/post-deploy/*.sh` that runs
+     `--tunnel-through-iap`. The module it reaches must have both an IAP
+     tcp 22 rule on its own tag and OS Login on. A script whose target
+     cannot be resolved from the script is a finding, not a skip. Other
+     targets that lack either half are fixed in the same change.
+  3. Release step 9a names the operator's IAM acts (the IAP tunnel role
+     and an OS Login role on the broker). It also says the broker
+     instances are replaced after the template change, before the read.
+  4. The pooled stylesheet scan reads at-rule names without regard to
+     ASCII case. The corpus adds `@IMPORT`, `@Import` and an `@import`
+     split across lines.
+
+  Lanes B130 (items 1 to 3) and B131b (item 4). Review: none needed.
+  Rows: R12-FABRIC-1027, R12-CICD-10045.

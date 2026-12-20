@@ -2757,10 +2757,19 @@ The other round-4 patches, applied with the rest of the B133 chain:
    and refuses anything else before a socket opens.
    (c) Decision 33.523: the execution-node module opens one egress rule to the ledger's read
    address on one port (a single /32, count 0 without an address), and (b) also passes that
-   address from the root and grants the execution zone `["append","read"]` on the ledger. Open
-   defect: the ledger's `postings` route scans cell chains only, so operations booked through
-   `record_operation` are not served, and the receipt check of item 12 stays UNMEASURED until a
-   ledgerd apps patch serves them. R12-LEDGER-5018 stays BUILD.
+   address from the root and grants the execution zone `["append","read"]` on the ledger.
+   (d) Decision 33.525 (the postings defect found in 33.523): the ledger's `postings` route
+   scanned cell chains only, so a receipt booked through `record_operation` answered `no postings
+   found` and the receipt check of item 12 could never leave UNMEASURED.
+   `wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch` (ledgerd, decision
+   33.333, after (a) and before the pair patch) adds `LedgerStore::operation_events` and makes
+   the same route append `operation:<hex operation id> debit|credit <amount> <unit>` lines,
+   only for the whole range (`from` 0, `to` unbounded: an operation has no delivery offset, so
+   a bounded range still answers none). No new route, so the node's `ALLOWED_PATHS` stays three
+   and the fetch's URL is unchanged; `wave1204-B135-R12-LEDGER-5018-receipt-check.patch` now parses
+   the new line shape and states in `limits` that the route names the operation and not its kind.
+   Until (d) is applied the old `known_gap_...` test in `commerce_receipt_ledger.rs` holds the
+   gap; the patch replaces it with a test that a booked receipt is served.
    **The paper-trading boundary is intact, and this adds
    no order path:** the Terraform
    refusal of the three live autonomy values in `variables.tf`, `AutonomyLevel::deployable`

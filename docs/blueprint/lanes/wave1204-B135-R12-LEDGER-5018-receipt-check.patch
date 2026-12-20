@@ -37,10 +37,10 @@ index f22227c30..98e6c35b5 100644
  // R12-COVERAGE-7149: the reflex node needs no cognitive-lane endpoint, and
 diff --git a/scripts/game-day/ledger-receipt-check.mjs b/scripts/game-day/ledger-receipt-check.mjs
 new file mode 100644
-index 000000000..1d3d87f3d
+index 000000000..5ae84e948
 --- /dev/null
 +++ b/scripts/game-day/ledger-receipt-check.mjs
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,115 @@
 +#!/usr/bin/env node
 +/**
 + * The dev commerce receipt's post-deploy check (R12-LEDGER-5018, decision
@@ -95,9 +95,13 @@ index 000000000..1d3d87f3d
 +  if (body === "no postings found") return { rows: [] };
 +  const rows = [];
 +  for (const line of body.split("\n")) {
-+    const match = line.trim().match(/^(\d+) (debit|credit) (-?\d+(?:\.\d+)?) (\S+)$/);
-+    if (!match || scaled(match[3]) === null) return { error: `not a posting line: ${JSON.stringify(line)}` };
-+    rows.push({ offset: Number(match[1]), side: match[2], amount: match[3], unit: match[4] });
++    // A delivery offset for a posting on a cell's chain, or `operation:<hex id>`
++    // for one booked by an operation (a desk's receipt), which is on no chain
++    // and so has no offset. Before the route served the second kind, a booked
++    // receipt answered `no postings found` and this check stayed UNMEASURED.
++    const match = line.trim().match(/^(?:(\d+)|operation:([0-9a-f]+)) (debit|credit) (-?\d+(?:\.\d+)?) (\S+)$/);
++    if (!match || scaled(match[4]) === null) return { error: `not a posting line: ${JSON.stringify(line)}` };
++    rows.push({ offset: match[1] === undefined ? null : Number(match[1]), operation: match[2] ?? null, side: match[3], amount: match[4], unit: match[5] });
 +  }
 +  return { rows };
 +}
@@ -154,10 +158,10 @@ index 000000000..1d3d87f3d
 +}
 diff --git a/scripts/game-day/ledger-receipt-check.spec.mjs b/scripts/game-day/ledger-receipt-check.spec.mjs
 new file mode 100644
-index 000000000..b6a6a613e
+index 000000000..7c093d928
 --- /dev/null
 +++ b/scripts/game-day/ledger-receipt-check.spec.mjs
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,75 @@
 +/**
 + * The commerce-receipt check's tests. Registered by `harness.test.mjs`.
 + * Each test names the mutation of `ledger-receipt-check.mjs` that should fail it.
@@ -217,12 +221,28 @@ index 000000000..b6a6a613e
 +  assert.equal(check(closed, "garbage").kind, "malformed");
 +  assert.equal(scaled("1e3"), null);
 +});
++
++// R12-LEDGER-5018: a receipt the desk's operation booked is on no cell chain, so the
++// route names it by operation and not by offset. Mutation: take the `operation:`
++// alternative out of the line pattern and the first assertion reports malformed.
++test("a posting booked by an operation holds, and a malformed operation line fails", () => {
++  const booked = "operation:7265632d31 debit 100 unit-widget\n";
++  const record = check(closed, booked);
++  assert.equal(record.kind, "held");
++  assert.equal(record.receipts, 1);
++  assert.equal(check(closed, "operation:7265632d31 credit 100 unit-widget").kind, "unmeasured", "an operation credit is not a receipt");
++  assert.equal(check(closed, `${booked}7 debit 5 unit-widget`).receipts, 2, "chain and operation postings are counted together");
++  for (const bad of ["operation:7265632D31 debit 100 unit-widget", "operation: debit 100 unit-widget", "operation:xyz debit 100 unit-widget", "operation:7265632d31 100 unit-widget"]) {
++    assert.equal(check(closed, bad).kind, "malformed", bad);
++  }
++  assert.equal(check({ "unit-widget": "5" }, booked).kind, "books-open", "a booked receipt with open books still fails");
++});
 diff --git a/scripts/game-day/ledger-receipt-fetch.mjs b/scripts/game-day/ledger-receipt-fetch.mjs
 new file mode 100644
-index 000000000..cffd4092a
+index 000000000..5d87ee194
 --- /dev/null
 +++ b/scripts/game-day/ledger-receipt-fetch.mjs
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,198 @@
 +#!/usr/bin/env node
 +/**
 + * Fetches what `ledger-receipt-check.mjs` judges, from the deployed ledger's
@@ -262,10 +282,12 @@ index 000000000..cffd4092a
 + * error page served with 200 is still an error page), or a postings body the
 + * check cannot read line by line is a failed check, exit 1, with the reason in
 + * the record. The postings route answers one `<offset> debit|credit <amount>
-+ * <unit>` line per posting and the sentence `no postings found`; it never
++ * <unit>` line per posting on a cell's chain, one `operation:<hex id> debit|credit
++ * <amount> <unit>` line per posting an operation booked, and the sentence `no postings found`; it never
 + * answers an empty body, so an empty body is a fault and not "none".
 + *
-+ * **What a receipt is here.** The postings route carries no operation kind, so
++ * **What a receipt is here.** The postings route names the operation a booked
++ * posting came from (`operation:<hex id>`) but not its kind, so
 + * the check counts every debit into the account, and a returned unit (a debit
 + * into the same account) counts as a receipt. The record says so in `limits`
 + * (decision 33.517); the claim is "a debit exists", not "a receipt exists".
@@ -281,7 +303,7 @@ index 000000000..cffd4092a
 +export const POSTINGS_PATH = "/api/v1/ledger/postings";
 +export const DEFAULT_PLAN = "data/breadth/dev-commerce-paper.json";
 +const SCHEMA = "qip.post-deploy.ledger-receipt-fetch/v1";
-+export const LIMITS = ["the postings route carries no operation kind: every debit into the account counts, so a returned unit counts as a receipt; the claim is that a debit exists"];
++export const LIMITS = ["the postings route names the operation of a booked posting and carries no operation kind: every debit into the account counts, so a returned unit counts as a receipt; the claim is that a debit exists"];
 +/** An account name part the ledger parses: no `:` and no `/`, nothing a shell or a URL reads. */
 +const LOCATION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 +
@@ -421,10 +443,10 @@ index 000000000..cffd4092a
 +}
 diff --git a/scripts/game-day/ledger-receipt-fetch.spec.mjs b/scripts/game-day/ledger-receipt-fetch.spec.mjs
 new file mode 100644
-index 000000000..632134eea
+index 000000000..4c8fc54a6
 --- /dev/null
 +++ b/scripts/game-day/ledger-receipt-fetch.spec.mjs
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,332 @@
 +/**
 + * The receipt fetcher's tests (R12-LEDGER-5018, decision 33.515). Registered by
 + * `harness.test.mjs`. Every test drives `fetchAndCheck` or `main` with an
@@ -503,6 +525,15 @@ index 000000000..632134eea
 +
 +// Mutation: change the account prefix, drop the account, or build the query by
 +// hand from another source and the exact-URL assertion fails.
++// R12-LEDGER-5018: the route's answer for a receipt an operation booked reaches "held"
++// through the whole fetch, not only the parser. Mutation: take the `operation:`
++// alternative out of parsePostings and this reports fetch-failed or malformed.
++test("a receipt the desk's operation booked is held through the fetch", async () => {
++  const { record } = await run({ postings: text("operation:7265632d31 debit 100 unit-widget") });
++  assert.equal(record.kind, "held");
++  assert.equal(record.receipts, 1);
++});
++
 +test("exactly two reads are made, the postings of the inventory account and the trial balance", async () => {
 +  const { asked } = await run({ postings: text(RECEIPT) });
 +  assert.deepEqual(asked, [

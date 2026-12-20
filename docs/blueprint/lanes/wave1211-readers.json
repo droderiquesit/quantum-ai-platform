@@ -14579,6 +14579,60 @@
      "note": "Series, recorder, patch and shippers exist; blocker is pattern 1: the check's IAP SSH path has no firewall allow on the broker."
     }
    ]
+  },
+  "callers:B130-r121": {
+   "tree": "2a132e852",
+   "note": "Lane B130's round 194 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/main.tf:139-175 broker instance-template metadata holds only startup-script and block-project-ssh-keys = \"true\"; no enable-oslogin anywhere in the module (grep enable-oslogin hits only modules/execution-node/main.tf:545,1165)",
+      "No project-level OS Login setting anywhere in infrastructure/ (grep -i oslogin over *.tf/*.tfvars/*.tftpl returns only execution-node), so gcloud compute ssh --tunnel-through-iap (scripts/post-deploy/fabric-service-clients.sh) has no accepted SSH credential path on the broker: project keys blocked, OS Login not enabled. The firewall rule iap_ssh (main.tf:424-441, 35.235.240.0/20 tcp 22, tag event-fabric-broker, count local.broker_count) opens the port but the login still fails; script exits FAIL 'broker could not be read'. Reader lens 1 (check cannot run on committed config), second layer behind the port.",
+      "main.tf:421-423 and wave1210-release-step.md:2603-2609 say the door is held for 'holders of roles/iap.tunnelResourceAccessor who also pass OS Login' but the broker never turns OS Login on; tests/iap-ssh.tftest.hcl asserts only the firewall (direction, network, tcp/22, source range, tag, disabled run), not login metadata",
+      "Present and fine: iap_ssh rule + tests/iap-ssh.tftest.hcl; patches under docs/blueprint/lanes/: wave1204-B130-R12-FABRIC-1027-{service-interface-protected,fabricd-service-listener-apps,broker-service-route-template,desk-ships-to-fabric-dev-protected,broker-produce-by-identity-apps}.patch; item 9a in wave1210-release-step.md:2582. I did not run git apply --check (read-only, no scratch tree)."
+     ],
+     "build_work": [
+      "In modules/event-fabric-broker/main.tf instance-template metadata (next to block-project-ssh-keys, ~line 177) add enable-oslogin = \"TRUE\" (mirror modules/execution-node/main.tf:545), so IAP SSH can authenticate by identity.",
+      "Extend modules/event-fabric-broker/tests/iap-ssh.tftest.hcl with a run asserting google_compute_instance_template metadata[\"enable-oslogin\"] == \"TRUE\" and block-project-ssh-keys == \"true\"; mutation: delete the enable-oslogin line, test must fail.",
+      "Add acceptance test in backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs (or terraform_contract.rs): for every scripts/post-deploy/*.sh using --tunnel-through-iap, the target module has both a tcp:22 35.235.240.0/20 firewall rule on its own tag AND enable-oslogin = \"TRUE\" metadata; cover fabric-service-clients.sh, fabric-archive-probe.sh, fabric-quorum.sh; mutate by removing each half.",
+      "Name in wave1210-release-step.md item 9a the owner/operator IAM acts the read needs (roles/iap.tunnelResourceAccessor on the broker, roles/compute.osLogin or osAdminLogin plus serviceAccountUser if applicable) and that the broker machine is replaced (instance template change) before the check; also state the broker image already has curl or add a test that the baked image/startup template provides it.",
+      "After the fix, re-run infrastructure, event_fabric_scaling, terraform_plan, post_deploy_scripts, release_step_patches and the broker module tests, quoting test result lines."
+     ]
+    }
+   ]
+  },
+  "callers:B131-r121": {
+   "tree": "2a132e852",
+   "note": "Lane B131b's round 195 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:5128 decision 33.525 decided: remove dead import, scan remote CSS @import; spec note says it is 'built next'",
+      "frontend/portal/src/app/signalaix.css:12 still has @import url(\"https://fonts.googleapis.com/...\"), imported by globals.css:2",
+      "backend/crates/tests/qip-acceptance/tests/build_pool_frontends.rs:171-179 asserts the @import still exists as a premise; scan fn imports_a_google_font (:34) and corpus (:191) have no CSS @import form",
+      "frontend/landing/lib/font.js:1 still next/font/google (landing outside pool by design, held by test at :89)",
+      "R12-G3.json R12-CICD-10045 integrated=false, deployable=false; pool off in every tfvars (cloud_build_private_pool_enabled=false)"
+     ],
+     "build_work": [
+      "Delete the @import line at frontend/portal/src/app/signalaix.css:12; keep Rajdhani/Inter family names with explicit system fallback stacks wherever they are referenced.",
+      "In build_pool_frontends.rs, flip the premise at :171-179 (it now requires the @import to exist and will fail once removed): assert instead the portal CSS has no remote @import.",
+      "Extend the pooled-front-end scan to read .css under frontend/portal/src and the workspace packages, comments stripped, and refuse any @import url(...) / @import \"http...\" (single-quote, double-quote, unquoted url(), protocol-relative, uppercase @IMPORT, one-line and multi-line forms); add them to the corpus test the_google_font_scan_refuses_every_import_form_and_admits_the_local_one plus admitted forms (local ./x.css, tailwindcss).",
+      "Mutate adjacent behaviour too: re-add the @import to signalaix.css and to a second portal css file and confirm both fail; make the scan skip .css and confirm failure; report each mutation fired and restored.",
+      "Re-run and quote build_pool_frontends, build_pool_guard, documentation and release_step_patches suites; quote npm run lint/build outcome for frontend/portal incl. advisory exit-1 verbatim per 33.525.",
+      "Update the R12-G3.json R12-CICD-10045 gap text to record 33.525 built, then re-read."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test build_pool_frontends",
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "cargo test -p qip-acceptance --test documentation"
+     ]
+    }
+   ]
   }
  }
 }

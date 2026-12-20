@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 598,
-  "DEPLOY-READY": 64,
+  "BUILD": 600,
+  "DEPLOY-READY": 62,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "build lane (the reader_2026_12_20_r120 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r121 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1261,6 +1261,20 @@
      "Apply private-egress-switch, flip, private-egress-on patches in order; infra.yml up for dev",
      "Dispatch deploy.yml on dev; run pool-crates-fetch.sh and pool-npm-fetch.sh on the first uncached builds"
     ]
+   },
+   "reader_2026_12_20_r121": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2a132e852",
+    "build_work": [
+     "Delete the @import line at frontend/portal/src/app/signalaix.css:12; keep Rajdhani/Inter family names with explicit system fallback stacks wherever they are referenced.",
+     "In build_pool_frontends.rs, flip the premise at :171-179 (it now requires the @import to exist and will fail once removed): assert instead the portal CSS has no remote @import.",
+     "Extend the pooled-front-end scan to read .css under frontend/portal/src and the workspace packages, comments stripped, and refuse any @import url(...) / @import \"http...\" (single-quote, double-quote, unquoted url(), protocol-relative, uppercase @IMPORT, one-line and multi-line forms); add them to the corpus test the_google_font_scan_refuses_every_import_form_and_admits_the_local_one plus admitted forms (local ./x.css, tailwindcss).",
+     "Mutate adjacent behaviour too: re-add the @import to signalaix.css and to a second portal css file and confirm both fail; make the scan skip .css and confirm failure; report each mutation fired and restored.",
+     "Re-run and quote build_pool_frontends, build_pool_guard, documentation and release_step_patches suites; quote npm run lint/build outcome for frontend/portal incl. advisory exit-1 verbatim per 33.525.",
+     "Update the R12-G3.json R12-CICD-10045 gap text to record 33.525 built, then re-read."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -4686,7 +4700,7 @@
    "reason": "33.512 corrects the client list to the two shippers.",
    "work": "Client ranges from the shipper set; shippers' QIP_FABRIC_URL to the service address; patch expectations 10.0.33/34.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r120 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r121 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B130 (9977684)",
    "reader_2026_12_20_r114": {
     "callers": "REFUTED",
@@ -4730,6 +4744,19 @@
     "release_step_acts": [
      "Apply wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch and re-bake broker image (9a) - only after the IAP ingress build work lands"
     ]
+   },
+   "reader_2026_12_20_r121": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "2a132e852",
+    "build_work": [
+     "In modules/event-fabric-broker/main.tf instance-template metadata (next to block-project-ssh-keys, ~line 177) add enable-oslogin = \"TRUE\" (mirror modules/execution-node/main.tf:545), so IAP SSH can authenticate by identity.",
+     "Extend modules/event-fabric-broker/tests/iap-ssh.tftest.hcl with a run asserting google_compute_instance_template metadata[\"enable-oslogin\"] == \"TRUE\" and block-project-ssh-keys == \"true\"; mutation: delete the enable-oslogin line, test must fail.",
+     "Add acceptance test in backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs (or terraform_contract.rs): for every scripts/post-deploy/*.sh using --tunnel-through-iap, the target module has both a tcp:22 35.235.240.0/20 firewall rule on its own tag AND enable-oslogin = \"TRUE\" metadata; cover fabric-service-clients.sh, fabric-archive-probe.sh, fabric-quorum.sh; mutate by removing each half.",
+     "Name in wave1210-release-step.md item 9a the owner/operator IAM acts the read needs (roles/iap.tunnelResourceAccessor on the broker, roles/compute.osLogin or osAdminLogin plus serviceAccountUser if applicable) and that the broker machine is replaced (instance template change) before the check; also state the broker image already has curl or add a test that the baked image/startup template provides it.",
+     "After the fix, re-run infrastructure, event_fabric_scaling, terraform_plan, post_deploy_scripts, release_step_patches and the broker module tests, quoting test result lines."
+    ],
+    "release_step_acts": []
    }
   },
   {
