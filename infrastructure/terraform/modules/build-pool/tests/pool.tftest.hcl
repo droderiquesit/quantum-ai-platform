@@ -293,6 +293,18 @@ run "the_docker_hub_remote_is_a_remote_repository_with_the_docker_hub_preset_und
   }
 }
 
+# The grant that lets the build identity read the remote is proven in
+# registry-grant.tftest.hcl, whose run applies against the mocked provider and
+# so keeps its state out of the plans below. Absent while the remote is.
+run "no_reader_grant_is_written_unless_the_remote_exists" {
+  command = plan
+
+  assert {
+    condition     = length(google_artifact_registry_repository_iam_member.build_reads_docker_hub) == 0
+    error_message = "A registry grant was planned with docker_hub_remote_enabled false."
+  }
+}
+
 # Egress rules exist only when asked for. Mutation: drop the `count`.
 run "no_egress_rule_is_written_unless_restrict_egress_is_on" {
   command = plan
