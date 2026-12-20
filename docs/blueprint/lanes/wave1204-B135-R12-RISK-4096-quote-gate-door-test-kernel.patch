@@ -1,0 +1,124 @@
+diff --git a/backend/crates/runtime/qip-kernel/src/platform.rs b/backend/crates/runtime/qip-kernel/src/platform.rs
+--- a/backend/crates/runtime/qip-kernel/src/platform.rs
++++ b/backend/crates/runtime/qip-kernel/src/platform.rs
+@@ -36705,6 +36705,93 @@ mod decide_tests {
+         platform
+     }
+ 
++    /// R12-RISK-4096 (reader r112, "tests refuted"): the quote gate is held at
++    /// the door the ACT stage and every hand-built order share, by a test that
++    /// fails the moment the call leaves it. The cycle-level test this replaces
++    /// (`a_cycle_over_instruments_nothing_has_priced_releases_no_order`) passed
++    /// with the gate deleted, because a cycle never reaches the gate with an
++    /// unpriced instrument; the static check in `release_step_patches.rs`
++    /// holds where the call stands, and this holds that it refuses.
++    ///
++    /// The order is a to-flat unwind of a held lot, the shape the ACT stage
++    /// passes `submit_released` as `to_flat`, on an instrument no feed has
++    /// priced. The position is seated directly because the snapshot would
++    /// otherwise have priced it, so the refusal has nothing to hide behind: the
++    /// borrow gate has no short to refuse (the lot is held), and the one
++    /// control left to say no is the quote gate. The same unwind on a priced
++    /// instrument is not refused as unpriced, so the refusal is the missing
++    /// price and not the unwind.
++    ///
++    /// Mutations, restored: delete the `order_without_quote` call in
++    /// `submit_released` and the refusal assertion fails ("an unwind on an
++    /// unpriced instrument was admitted"); move the call into `submit_order`
++    /// and it fails too, because this test enters through `submit_released`,
++    /// the door `submit_reasoned` (private to a thesis anchor only DECIDE can
++    /// mint) shares. The static check in `release_step_patches.rs` holds where
++    /// the call stands; this holds that it refuses.
++    #[test]
++    fn a_to_flat_unwind_on_an_instrument_nothing_has_priced_is_refused_at_the_shared_door() {
++        let mut platform = platform();
++        let now = Timestamp::from_secs(1_760_000_000);
++        for symbol in ["AAPL", "MSFT"] {
++            platform.capital.positions.insert(
++                symbol.to_string(),
++                PositionLot {
++                    quantity: Decimal::from_int(10),
++                    average_price: Decimal::from_int(100),
++                },
++            );
++        }
++        let unwind = |platform: &mut Platform, symbol: &str| {
++            platform.order_from(
++                ObjectId::from_string(symbol),
++                Side::Sell,
++                Decimal::from_int(10),
++                Decimal::from_int(100),
++                "prop-unwind",
++                vec!["hyp-unwind".to_string()],
++                now,
++            )
++        };
++        let priced = unwind(&mut platform, "AAPL");
++        assert!(
++            platform.order_without_quote(&priced).is_none(),
++            "premise: AAPL has a close"
++        );
++        let unpriced = unwind(&mut platform, "MSFT");
++        assert!(
++            platform.order_without_quote(&unpriced).is_some(),
++            "premise: MSFT has none"
++        );
++        assert!(
++            platform.short_without_borrow(&unpriced, now).is_none(),
++            "premise: the borrow gate has nothing to say about a sale of a held lot"
++        );
++        let refused = platform
++            .submit_released(unpriced, true, now)
++            .expect_err("a to-flat unwind on an unpriced instrument was admitted");
++        assert!(
++            refused.message().contains("no quote, trade or bar for MSFT"),
++            "refused, but not by the quote gate: {}",
++            refused.message()
++        );
++        assert_eq!(
++            platform.orders().orders().count(),
++            0,
++            "the refused unwind was registered with the order manager"
++        );
++        // Not asserted admitted: this fixture has no return history, so the
++        // risk gate refuses a priced order too. What it must not be is the
++        // quote gate's refusal.
++        if let Err(error) = platform.submit_released(priced, true, now) {
++            assert!(
++                !error.message().contains("no quote, trade or bar"),
++                "a priced instrument was refused as unpriced: {}",
++                error.message()
++            );
++        }
++    }
++
+     /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote
+     /// traces the platform observed and journals the fused state, read-only.
+     /// Every point fusion reads carries a spread somebody observed: a quote
+diff --git a/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs b/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
+--- a/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
++++ b/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
+@@ -374,23 +374,3 @@ fn a_refusal_names_the_first_failing_control_and_the_quote_gate_follows_the_borr
+     );
+     Ok(())
+ }
+-
+-/// A cycle over a platform whose listed instruments nothing has priced
+-/// releases no order: nothing in the registry, no fill, no refusal under
+-/// quote-availability. That last is the finding, not a gap in the test: a
+-/// cycle's orders come from a thesis, and a thesis is formed from a price
+-/// history, so an instrument with no price is not one a cycle reaches the
+-/// gate with. The refusal path through `submit_reasoned` therefore cannot be
+-/// driven from here, and the static check in `release_step_patches.rs` is what
+-/// holds the gate in `submit_released`, the door both submit paths share.
+-#[test]
+-fn a_cycle_over_instruments_nothing_has_priced_releases_no_order() -> Result<()> {
+-    let mut platform = platform()?;
+-    for day in 1..=3 {
+-        platform.run_cycle(start().saturating_add(qip_core::time::Duration::from_days(day)));
+-    }
+-    assert_eq!(platform.orders().orders().count(), 0);
+-    assert!(platform.orders().fills().is_empty());
+-    assert_eq!(refused_under_quote_availability(&platform), 0);
+-    Ok(())
+-}

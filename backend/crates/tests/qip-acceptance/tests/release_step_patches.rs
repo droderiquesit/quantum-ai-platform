@@ -11953,6 +11953,275 @@ fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_
     );
 }
 
+/// `source` with line and block comments removed and every whitespace
+/// character dropped, so a call split over several lines, indented any way, or
+/// followed by a comment reads as the one token run it is. String literals are
+/// copied through: a `//` inside one is not a comment.
+fn code_without_comments_or_whitespace(source: &str) -> String {
+    let mut out = String::new();
+    let mut chars = source.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '/' if chars.peek() == Some(&'/') => {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut previous = ' ';
+                for next in chars.by_ref() {
+                    if previous == '*' && next == '/' {
+                        break;
+                    }
+                    previous = next;
+                }
+            }
+            '"' => {
+                out.push(c);
+                while let Some(next) = chars.next() {
+                    out.push(next);
+                    if next == '\\' {
+                        if let Some(escaped) = chars.next() {
+                            out.push(escaped);
+                        }
+                    } else if next == '"' {
+                        break;
+                    }
+                }
+            }
+            c if c.is_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Where the quote gate's call stands in the kernel's `platform.rs`, as a
+/// verdict rather than a string match: `Ok` only when `order_without_quote` is
+/// *called* inside `submit_released`, is not named at all in `submit_order` or
+/// `submit_reasoned`, and is named nowhere else in production code (the text
+/// before the first `#[cfg(test)]`) but its own definition. The last clause is
+/// what a single exact call-site string could not hold: an alias, a closure, a
+/// wrapper method or a call reflowed over several lines in the wrong door all
+/// read as a different string, and so passed a check that looked for the right
+/// one in the right door only. `refuse_for_quote` is held the same way, since
+/// calling it directly is the gate without its predicate.
+fn quote_gate_placement(platform: &str) -> Result<(), String> {
+    const GATE: &str = "order_without_quote";
+    const REFUSAL: &str = "refuse_for_quote";
+    let production = platform
+        .find("\n#[cfg(test)]")
+        .map(|end| &platform[..end])
+        .ok_or("platform.rs has no test module to bound the production code")?;
+    let body = |name: &str| -> Result<String, String> {
+        let marker = format!("fn {name}(");
+        let at = production
+            .find(&marker)
+            .ok_or(format!("{name} is not in the production code"))?;
+        let rest = &production[at..];
+        let end = rest[marker.len()..]
+            .find("\n    fn ")
+            .into_iter()
+            .chain(rest[marker.len()..].find("\n    pub fn "))
+            .min()
+            .ok_or(format!("{name} has no successor to bound it"))?;
+        Ok(code_without_comments_or_whitespace(
+            &rest[..marker.len() + end],
+        ))
+    };
+    // The wrong doors first: a call moved out of `submit_released` is both
+    // missing there and present here, and the refusal that names where it went
+    // is the one an engineer can act on.
+    for door in ["submit_order", "submit_reasoned"] {
+        let door_body = body(door)?;
+        for name in [GATE, REFUSAL] {
+            if door_body.contains(name) {
+                return Err(format!(
+                    "{name} is named in {door}, which not every order passes through"
+                ));
+            }
+        }
+    }
+    let released = body("submit_released")?;
+    if !released.contains(&format!("{GATE}(")) {
+        return Err("the quote gate is not called inside submit_released".to_string());
+    }
+    let code = code_without_comments_or_whitespace(production);
+    for name in [GATE, REFUSAL] {
+        let allowed = code.matches(&format!("fn{name}(")).count() + released.matches(name).count();
+        let named = code.matches(name).count();
+        if named != allowed {
+            return Err(format!(
+                "{name} is named {named} times in production code and {allowed} are its \
+                 definition and submit_released: the rest is a wrapper, an alias or a second \
+                 door"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The placement verdict refuses every way of displacing the call, which the
+/// string check it replaced did not (reader r112: the "move the call into
+/// `submit_order`" mutation was recorded as not run, and `CALL_SITE` was one
+/// exact string, so an aliased or reflowed call in the wrong door read as
+/// absent rather than misplaced). Each mutation is made on the real patched
+/// `platform.rs`, asserted to have changed it, and expected to be refused for
+/// the stated reason; the unmutated text and a reflowed call in the right door
+/// are the two it must admit, so a verdict that refuses everything fails here
+/// too.
+///
+/// Mutations run, each refused: the call moved into `submit_order`; an alias
+/// `let gate = Self::order_without_quote;` in `submit_order`; the call
+/// reflowed over four lines in `submit_order`; the call in `submit_released`
+/// replaced by a wrapper method that makes it; the call in `submit_released`
+/// left only in a comment; `refuse_for_quote` called from `submit_order`.
+#[test]
+fn the_quote_gate_placement_check_refuses_every_way_of_displacing_the_call() {
+    const CALL: &str = "        if let Some(reason) = self.order_without_quote(&order) {\n            return self.refuse_for_quote(&order, reason, now);\n        }\n";
+    let patched = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
+    ])
+    .read("backend/crates/runtime/qip-kernel/src/platform.rs");
+    assert_eq!(
+        patched.matches(CALL).count(),
+        1,
+        "premise: the call is one block"
+    );
+    quote_gate_placement(&patched).expect("the patched kernel places the gate at the shared door");
+
+    let into = |text: &str, door: &str, insert: &str| -> String {
+        let marker = format!("fn {door}(");
+        let at = text.find(&marker).expect("the door is in platform.rs");
+        let open = at + text[at..].find("{\n").expect("the door has a body") + 2;
+        format!("{}{insert}{}", &text[..open], &text[open..])
+    };
+    let removed = patched.replacen(CALL, "", 1);
+    let mutations: [(&str, String, &str); 6] = [
+        (
+            "the call moved into submit_order",
+            into(&removed, "submit_order", CALL),
+            "named in submit_order",
+        ),
+        (
+            "an alias in submit_order",
+            into(
+                &patched,
+                "submit_order",
+                "        let gate = Self::order_without_quote;\n",
+            ),
+            "named in submit_order",
+        ),
+        (
+            "the call reflowed in submit_order",
+            into(
+                &removed,
+                "submit_order",
+                "        if let Some(reason) = self\n            .order_without_quote(\n                &order,\n            )\n        {\n            return self.refuse_for_quote(&order, reason, now);\n        }\n",
+            ),
+            "named in submit_order",
+        ),
+        (
+            "a wrapper standing in for the call",
+            patched
+                .replacen(CALL, "        if let Some(reason) = self.quote_wrapper(&order) {\n            return self.refuse_for_quote(&order, reason, now);\n        }\n", 1)
+                .replacen(
+                    "    pub fn order_without_quote(",
+                    "    fn quote_wrapper(&self, order: &Order) -> Option<String> {\n        self.order_without_quote(order)\n    }\n\n    pub fn order_without_quote(",
+                    1,
+                ),
+            "not called inside submit_released",
+        ),
+        (
+            "the call left only in a comment",
+            patched.replacen(
+                CALL,
+                "        // self.order_without_quote(&order) lives in the patch\n",
+                1,
+            ),
+            "not called inside submit_released",
+        ),
+        (
+            "refuse_for_quote called from submit_order",
+            into(
+                &patched,
+                "submit_order",
+                "        let _ = Self::refuse_for_quote;\n",
+            ),
+            "named in submit_order",
+        ),
+    ];
+    for (label, text, reason) in &mutations {
+        assert_ne!(text, &patched, "{label}: the mutation changed nothing");
+        let verdict = quote_gate_placement(text);
+        let refusal = verdict.expect_err(&format!("{label} was admitted"));
+        assert!(
+            refusal.contains(reason),
+            "{label} was refused for the wrong reason: {refusal}"
+        );
+    }
+
+    // The two it must admit: the call reflowed in the right door, and a
+    // comment naming it in the wrong one.
+    let reflowed = patched.replacen(
+        CALL,
+        "        if let Some(reason) = self\n            .order_without_quote(&order)\n        {\n            return self.refuse_for_quote(&order, reason, now);\n        }\n",
+        1,
+    );
+    assert_ne!(reflowed, patched, "premise: the reflow changed the text");
+    quote_gate_placement(&reflowed).expect("a call reflowed in submit_released is still placed");
+    let commented = into(
+        &patched,
+        "submit_order",
+        "        // the quote gate is in submit_released, not here: order_without_quote\n",
+    );
+    quote_gate_placement(&commented).expect("a comment naming the gate is not a call");
+}
+
+/// The door test (R12-RISK-4096, reader r112) rides on patch 8 and replaces the
+/// cycle-level test that passed with the gate deleted. Applied after the call
+/// site: the kernel's unit test drives a to-flat unwind of a held, unpriced
+/// lot through `submit_released` and asserts the quote gate's own refusal, and
+/// `quote_gate_refusal.rs` no longer holds the vacuous cycle test. The dynamic
+/// half is in the lane file: with the call deleted the unit test fails, with it
+/// moved into `submit_order` it fails too, and the seven remaining
+/// `quote_gate_refusal` tests pass.
+///
+/// Mutations: drop the door-test patch (both assertions fail); apply it
+/// without the call-site patch (the apply is refused, so the chain names it).
+#[test]
+fn the_quote_gate_door_test_replaces_the_cycle_test_that_passed_without_the_gate() {
+    const CALL_SITE: &str =
+        "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch";
+    const DOOR_TEST: &str =
+        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch";
+    let applied = Scratch::applying(&[CALL_SITE, DOOR_TEST]);
+    let platform = applied.read("backend/crates/runtime/qip-kernel/src/platform.rs");
+    let refusals = applied.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
+    assert!(
+        platform.contains(
+            "fn a_to_flat_unwind_on_an_instrument_nothing_has_priced_is_refused_at_the_shared_door"
+        ),
+        "the door test is not in the patched kernel"
+    );
+    assert!(
+        platform.contains(".submit_released(unpriced, true, now)"),
+        "the door test no longer drives a to-flat unwind through submit_released"
+    );
+    assert!(
+        !refusals.contains("a_cycle_over_instruments_nothing_has_priced_releases_no_order"),
+        "the cycle test that passed with the gate deleted is still in quote_gate_refusal.rs"
+    );
+    assert!(
+        refusals.contains("a_refused_order_leaves_no_order_object_in_the_registry"),
+        "premise: the other refusal tests stay"
+    );
+    quote_gate_placement(&platform).expect("the door test leaves the gate where it was");
+}
+
 /// What the quote gate's two release patches leave, and what each leaves
 /// alone (decision 33.489). The tree holds the predicates and no call site, so
 /// qip-api's own test passes with nothing applied. The kernel patch adds the
@@ -11970,14 +12239,13 @@ fn the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_
 /// above admit.
 #[test]
 fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_beside_it() {
-    const CALL_SITE: &str = "self.order_without_quote(&order)";
     const FIXTURE: &str = "platform.observe_close(first.object_id.as_str(), first.price, now);";
     let tree = std::fs::read_to_string(
         repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
     )
     .expect("read platform.rs");
     assert!(
-        !tree.contains(CALL_SITE),
+        quote_gate_placement(&tree).is_err() && !tree.contains("self.order_without_quote("),
         "the tree holds the call site: qip-api's own test would fail without the fixture patch"
     );
     assert!(
@@ -11987,10 +12255,7 @@ fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_bes
     let kernel_only = Scratch::applying(&B25_API_CHAIN[..8]);
     let platform = kernel_only.read("backend/crates/runtime/qip-kernel/src/platform.rs");
     let main = kernel_only.read("backend/crates/apps/qip-api/src/main.rs");
-    assert!(
-        platform.contains(CALL_SITE),
-        "the kernel patch adds the call site"
-    );
+    quote_gate_placement(&platform).expect("the kernel patch adds the call site");
     assert!(
         !platform.contains("#[allow(\n        dead_code,"),
         "the kernel patch removes the allow that excused an uncalled refusal"
@@ -12001,41 +12266,18 @@ fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_bes
     );
     kernel_only.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
     // The call stands inside `submit_released`, the door `submit_order` and the
-    // ACT stage's `submit_reasoned` both pass through, and in neither of those
-    // two: a gate in `submit_order` alone would leave every cycle-released
-    // order past it.
-    let body = |name: &str| -> String {
-        let marker = format!("fn {name}(");
-        let at = platform
-            .find(&marker)
-            .expect("the function is in platform.rs");
-        let rest = &platform[at..];
-        let end = rest[marker.len()..]
-            .find("\n    fn ")
-            .into_iter()
-            .chain(rest[marker.len()..].find("\n    pub fn "))
-            .min()
-            .expect("the function has a successor");
-        rest[..marker.len() + end].to_string()
-    };
-    assert!(
-        body("submit_released").contains(CALL_SITE),
-        "the quote gate is not inside submit_released"
-    );
-    for door in ["submit_order", "submit_reasoned"] {
-        assert!(
-            !body(door).contains(CALL_SITE),
-            "the quote gate is placed in {door}, which not every order passes through"
-        );
-    }
+    // ACT stage's `submit_reasoned` both pass through, and nowhere else in
+    // production code: a gate in `submit_order` alone would leave every
+    // cycle-released order past it.
+    quote_gate_placement(&platform).expect("the quote gate is placed at the shared door");
     let both = Scratch::applying(&B25_API_CHAIN);
     assert!(
         both.read("backend/crates/apps/qip-api/src/main.rs")
             .contains(FIXTURE)
     );
     assert!(
-        both.read("backend/crates/runtime/qip-kernel/src/platform.rs")
-            .contains(CALL_SITE)
+        quote_gate_placement(&both.read("backend/crates/runtime/qip-kernel/src/platform.rs"))
+            .is_ok()
     );
 }
 
