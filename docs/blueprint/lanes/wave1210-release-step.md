@@ -3031,3 +3031,24 @@ patch applies, a deployed root can admit a short on paper; the paper boundary is
 unchanged (the three layers: Terraform's `autonomy_ceiling` refusal,
 `AutonomyLevel::deployable` in the three roots, `qip-edge`'s `Cell` and
 `qip-cost-router`'s `Determinism::Required`).
+
+### R12-GOV-6126 (decision 33.522): coordinated drafts in ACT, and the ageing tick
+
+In the tree (not patches): `qip_execution_engine::oms::crossing_drafts`, the pure check
+`submit_batch` now calls; ACT runs it over the cycle's prepared legs and refuses a
+crossing pair (both legs, gate `coordinated_drafts`) before either reaches an adapter
+(`a_cycle_refuses_two_legs_that_cross_before_either_reaches_an_adapter`; mutations: empty
+crossing map; same-side counted as crossing); `Platform::age_open_orders` and
+`qip_kernel::platform::OPEN_ORDER_AGEING_TICK` (half `DESK_ORDER_TTL`: 30 s).
+
+Release step: `wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch`, any time after
+the tree and independent of the roots patch (it applies alone and after it). The
+**qip-fastbrain** root's node loop cuts its inter-cycle sleep into slices of at most 30 s and
+calls `platform.age_open_orders(..)` after each, so no order outlives its 60 s time to
+live by more than one tick whatever `QIP_FASTBRAIN_CYCLE_INTERVAL_MS` is. It carries the
+unit test `the_ageing_tick_is_half_the_time_to_live_and_a_long_sleep_is_cut_to_it` and the
+scan `order_ageing_tick_root.rs`. Mutations fired: the call deleted; the tick set to the
+whole time to live. Held in the chain by
+`release_step_patches::the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders`.
+Items 2 (a venue with a close) and 3 (per-venue schedules) are not built: no committed
+venue declares a close and no per-venue figure exists.

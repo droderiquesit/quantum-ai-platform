@@ -1,0 +1,157 @@
+diff --git a/backend/crates/apps/qip-fastbrain/src/node.rs b/backend/crates/apps/qip-fastbrain/src/node.rs
+--- a/backend/crates/apps/qip-fastbrain/src/node.rs
++++ b/backend/crates/apps/qip-fastbrain/src/node.rs
+@@ -207,6 +207,23 @@ pub fn step_with(
+     })
+ }
+ 
++/// How often the desk's open orders are aged between cycles: the kernel's own
++/// tick, half the shortest time to live an order carries.
++pub const AGEING_TICK: Duration = qip_kernel::platform::OPEN_ORDER_AGEING_TICK;
++
++/// `remaining` cut into slices of at most `tick`, in order; empty when nothing
++/// remains. Their sum is `remaining`, so slicing never changes the cadence.
++fn sleep_slices(remaining: Duration, tick: Duration) -> Vec<Duration> {
++    let mut slices = Vec::new();
++    let mut left = remaining;
++    while left > Duration::ZERO {
++        let slice = if left > tick { tick } else { left };
++        slices.push(slice);
++        left = left - slice;
++    }
++    slices
++}
++
+ /// A monotonic elapsed time as the platform's own [`Duration`].
+ ///
+ /// Saturating rather than wrapping: a measurement that overflowed would report
+@@ -380,11 +397,20 @@ pub fn run(
+         // Hold the cadence rather than the gap: a cycle that took 30 ms out of
+         // a 100 ms interval sleeps 70, so the clock does not drift by the cost
+         // of the work. A cycle that overran its interval sleeps not at all.
++        //
++        // Sliced so the desk's open orders are aged inside it (R12-GOV-6126
++        // item 4, decision 33.522): an order unfilled past its time to live is
++        // cancelled by `Platform::age_open_orders`, which the cycle's own
++        // `work_sales` also does, but a cycle interval longer than half the
++        // time to live would leave an order resting past it for as long as
++        // the sleep lasts. Each slice is at most [`AGEING_TICK`], half the
++        // shortest time to live, so no order outlives it by more than one tick.
+         let remaining = config.cycle_interval - outcome.elapsed;
+-        if remaining > Duration::ZERO {
++        for slice in sleep_slices(remaining, AGEING_TICK) {
+             std::thread::sleep(std::time::Duration::from_nanos(
+-                u64::try_from(remaining.as_nanos()).unwrap_or(0),
++                u64::try_from(slice.as_nanos()).unwrap_or(0),
+             ));
++            platform.age_open_orders(feed.now(clock.as_ref()));
+         }
+     };
+ 
+@@ -518,6 +544,36 @@ pub fn flush(
+ 
+ #[cfg(test)]
+ mod tests {
++    /// The ageing tick is half the shortest time to live, and a sleep is cut
++    /// so no slice is longer than it and the slices sum to the whole.
++    ///
++    /// Mutations: make the tick the whole time to live (the first assertion
++    /// fails); return the remaining time as one slice (the 100 s case has one
++    /// slice, not four).
++    #[test]
++    fn the_ageing_tick_is_half_the_time_to_live_and_a_long_sleep_is_cut_to_it() {
++        assert_eq!(
++            AGEING_TICK.as_nanos() * 2,
++            qip_execution_engine::conduct::DESK_ORDER_TTL.as_nanos()
++        );
++        assert_eq!(AGEING_TICK, Duration::from_secs(30));
++        let slices = sleep_slices(Duration::from_secs(100), AGEING_TICK);
++        assert_eq!(slices.len(), 4, "{slices:?}");
++        assert!(slices.iter().all(|slice| *slice <= AGEING_TICK));
++        assert_eq!(
++            slices
++                .iter()
++                .fold(Duration::ZERO, |sum, slice| sum + *slice),
++            Duration::from_secs(100)
++        );
++        assert!(sleep_slices(Duration::ZERO, AGEING_TICK).is_empty());
++        assert_eq!(
++            sleep_slices(Duration::from_millis(70), AGEING_TICK),
++            vec![Duration::from_millis(70)],
++            "a short sleep stays one slice"
++        );
++    }
++
+     use super::*;
+     use qip_core::{Clock, ManualClock};
+     use qip_financial::universe::Universe;
+diff --git a/backend/crates/tests/qip-acceptance/tests/order_ageing_tick_root.rs b/backend/crates/tests/qip-acceptance/tests/order_ageing_tick_root.rs
+new file mode 100644
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/order_ageing_tick_root.rs
+@@ -0,0 +1,65 @@
++//! Does the fast brain age the desk's open orders between cycles?
++//!
++//! R12-GOV-6126 item 4, decision 33.522: `Platform::age_open_orders` cancels an
++//! order unfilled past its time to live. The cycle's own `work_sales` already
++//! does it each cycle; what nothing did was age orders across a sleep longer
++//! than the time to live. The fast brain's loop (`qip-fastbrain/src/node.rs`)
++//! cuts its sleep into slices of at most `AGEING_TICK` and calls the method
++//! after each. This reads that loop, with comments and strings removed, and
++//! holds the call to the sleep loop: a call elsewhere (before the loop, or in a
++//! helper nobody invokes) does not tick between cycles.
++//!
++//! Mutations, run: delete the call (the first test fails); move it above the
++//! sleep slices (the second fails).
++
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_acceptance::price_inputs::code_above_the_tests;
++
++fn node() -> String {
++    code_above_the_tests(&qip_acceptance::read(
++        "backend/crates/apps/qip-fastbrain/src/node.rs",
++    ))
++}
++
++#[test]
++fn the_fast_brain_ages_the_desks_open_orders_after_every_slice_of_its_sleep() {
++    let code = node();
++    let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
++    assert!(
++        compact.contains(
++            "for slice in sleep_slices(remaining, AGEING_TICK) {"
++                .replace(' ', "")
++                .as_str()
++        ),
++        "the loop no longer sleeps in slices of the ageing tick"
++    );
++    let at = compact
++        .find("forsliceinsleep_slices(remaining,AGEING_TICK){")
++        .expect("the sliced sleep is in the node loop");
++    let body = &compact[at..];
++    let sleep = body.find("std::thread::sleep(").expect("the slice sleeps");
++    let age = body
++        .find("platform.age_open_orders(")
++        .expect("the loop never ages the desk's open orders");
++    assert!(
++        sleep < age,
++        "the ageing call comes before the sleep it follows"
++    );
++    // Inside the same loop body: no closing of the `for` between them.
++    let between = &body[sleep..age];
++    assert!(
++        !between.contains("}}") && !between.contains(";}"),
++        "the ageing call is outside the sliced sleep's loop: {between}"
++    );
++}
++
++#[test]
++fn the_ageing_tick_is_derived_from_the_desks_time_to_live() {
++    let code = node();
++    let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
++    assert!(
++        compact.contains("AGEING_TICK:Duration=qip_kernel::platform::OPEN_ORDER_AGEING_TICK;"),
++        "AGEING_TICK is no longer the kernel's tick, half the desk's time to live"
++    );
++}

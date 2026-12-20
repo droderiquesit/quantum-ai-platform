@@ -970,5 +970,24 @@
     "not_run": [
       "terraform test of the edge-node run (no binary here)"
     ]
+  },
+  "round19": {
+    "decisions": [
+      "33.522"
+    ],
+    "done": [
+      "GOV-6126 item 1: crossing_drafts shared by submit_batch and ACT pre-pass + run_cycle-level unit test",
+      "GOV-6126 item 4: age_open_orders, OPEN_ORDER_AGEING_TICK (30 s), fast brain apps patch + scan + unit test"
+    ],
+    "mutations": [
+      "empty crossing map",
+      "same-side counted as crossing",
+      "ageing call deleted",
+      "tick = whole TTL"
+    ],
+    "not_built": [
+      "item 2 (no venue close)",
+      "item 3 (no per-venue figure)"
+    ]
   }
 }
