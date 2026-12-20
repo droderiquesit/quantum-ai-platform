@@ -20,15 +20,15 @@ diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
 index 74e7f8e..34b9279 100644
 --- a/infrastructure/terraform/main.tf
 +++ b/infrastructure/terraform/main.tf
-@@ -818,6 +818,8 @@ module "execution_node" {
+@@ -919,6 +919,8 @@ module "execution_node" {
    # until one names otherwise.
    default_pricing    = each.value.default_pricing
    strategy_plan_path = each.value.strategy_plan_path
 +  # R12-EXEC-5075: per node, because the venues it limits are the node's own.
 +  venue_quote_limits = each.value.venue_quote_limits
- 
-   # §31.1, per node for the same reason: which of a cell's venues are abroad is
-   # a property of where that cell sits, not of the environment. Empty is every
+   # The plan's bytes, from a committed file the node's `strategy_plan_source`
+   # names (a path in this repository), written to `strategy_plan_path` at boot.
+   # `try` because the attribute arrives with a protected patch to variables.tf;
 diff --git a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl b/infrastructure/terraform/tests/execution-node-enable.tftest.hcl
 index d5f1afb..de97e96 100644
 --- a/infrastructure/terraform/tests/execution-node-enable.tftest.hcl

@@ -1,5 +1,5 @@
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
-index 43722e8e..5b0dea19 100644
+index 04649c7f..f72872c0 100644
 --- a/infrastructure/environments/dev/terraform.tfvars
 +++ b/infrastructure/environments/dev/terraform.tfvars
 @@ -276,8 +276,14 @@ execution_nodes = {
@@ -20,16 +20,16 @@ index 43722e8e..5b0dea19 100644
      # state any node has run in. A path here declares which venues are abroad
      # and the band this region mirrors each instrument under; it cannot widen
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
-index c3c9ab73..01b0cad5 100644
+index 5e7389b7..95e87a0e 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
-@@ -348,6 +348,9 @@ variable "execution_nodes" {
-     # module validates both.
-     default_pricing    = optional(string, "")
-     strategy_plan_path = optional(string, "")
+@@ -341,6 +341,9 @@ variable "execution_nodes" {
+     # chosen it yet", and `execution_nodes_enabled` refuses to plan a node
+     # while it is null. It is never defaulted to a number.
+     region_allocation = optional(string)
 +    # A file in this repository whose bytes are written to `strategy_plan_path`
 +    # on the node at boot (decisions 33.203, 33.487). Empty writes nothing.
 +    strategy_plan_source = optional(string, "")
-     # Each venue's own quote rate and message-to-trade ratio (R12-EXEC-5075,
-     # owner decision 33.113), written into node.env as QIP_VENUE_QUOTE_LIMITS.
-     # Empty is the cell's fallback ceiling and a ratio that only narrows; the
+     # How the node prices the intents of every strategy it deploys, and where
+     # it reads the compiled plan from. Empty is "deploy nothing", which is
+     # what the node does with them unset; they are written into `node.env`

@@ -2413,6 +2413,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
       the tree. The ADR amendment is
       `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at
       the release step (33.287).
+      **Bake after it.** The patch changes `qip-edge-node`, which the node's boot
+      image carries, so the image must be baked again from the tree with the patch
+      applied (`image-node.yml`) and the node's `boot_image` replaced with the new
+      self-link through `scripts/release-step/write-boot-image.sh` (decision 33.483),
+      before step 2's lines can start a push: an image baked earlier has no push
+      code and reads none of the four variables.
    2. `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch`: the node's
       account becomes the sole `run.invoker` of the OpenObserve service
       (`catalogue.tf` and `gitops/envs/dev/invokers.yaml`, held equal by the
@@ -2474,8 +2480,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
    Reflex patch: the root variable's `service_access` field and dev's value,
    `10.0.40.0/28`, a range no other file or patch names. Not in it, and not yet built:
-   the broker's listener on the new interface, the clients' mutual TLS and token, and
-   `QIP_FABRIC_URL` for the two services, which are apps changes (decision 33.333).
+   the clients' mutual TLS and token and `QIP_FABRIC_URL` for the two services, and the
+   broker template's policy routing and `QIP_EVENT_FABRIC_LISTEN_SERVICE` line for the
+   new interface (a sibling of the Reflex block, with the route table and the re-check
+   timer; it must ship after the daemon patch below, because a guard requires every
+   written fabric variable to be one the daemon reads). The daemon half is
+   `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` (decision 33.333),
+   standalone: `QIP_EVENT_FABRIC_LISTEN_SERVICE` names a third address, parsed like the
+   Reflex one (an IP socket address, never a wildcard, never a repeat of another
+   listener's), bound before the broker reports ready, stopped with the data plane, and
+   its stopping alone ends `wait` and turns health to 503. Nothing writes the variable
+   until the template half lands, so applying this patch alone changes nothing a
+   running broker does.
 
 ## Lane B133, round 4 addendum (reader round r97)
 
@@ -2620,6 +2636,7 @@ map merged into the api entry now fails; before, it passed.
   and fails if the exporter's failure counter has points. It is the only evidence
   that a point arrived; nothing in the tree can show that without an apply.
 
+
 ## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
 
 - **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `reflex:<chain>` produce there (decision 33.491 retired the `desk-operations-<service>` identities); a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (`reflex:desk`, `reflex:desk-deep`) and the ledger's one consume grant.
@@ -2679,3 +2696,17 @@ already accepts for grants.
 - **33.498:** the slice fixture is the committed paper plan for R12-LEDGER-5014; the inline-model plan swaps in under R12-MODEL-9009.
 - **Chain test:** `release_step_patches::the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree` applies node-enable, 5075, broker, token, reflex, node-plan and shipper-hash patches in order on the current tree and names the patch that stops; the plan-content `main.tf` line sits above 5075's anchor and the shipper-token secrets entry above the mesh-token patch's, so neither stales them. The shipper-hash patch is registered after the node-plan patch. Whole binary on the merged tree: 109 passed, 0 failed.
 - **Not run by this lane:** Terraform 1.9.8 (no binary here; the earlier download was refused by the sandbox). The execution-node `deployment.tftest.hcl` runs and the broker module's new runs are for the orchestrator to run and quote.
+
+## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
+
+- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `desk-operations-<service>` (`operations_identity`) produce there; a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (fastbrain, deepbrain) and the ledger's one consume grant.
+- **Apps patch, register position 7 of the ledger apps patches:** `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`, after the six in round 3/4's order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk). It adds `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS` (a pair or nothing; never the outcomes stream), a second worker set opened as P2 with its own status map (`Running::operations_statuses`), a decoder that reads operations under their P2 binding and refuses anything else arriving on that stream, and the chain test `vertical_slice_operations_stream`. The module does not set the two variables yet: reading the stream is a release act that follows `desk_operations_stream`.
+- **Finding, unresolved:** the shipper's settings still require a bearer token (`BearerToken::resolve`; the transport has no constructor without one), and `desk_ships_to_fabric` issues none (33.473). A deployed shipper therefore stops at start-up for want of `QIP_FABRIC_TOKEN`. Either the transport and settings admit no token on a mutual-TLS link (the broker already ignores it for a mapped SAN) or a token is issued; this lane has not chosen.
+
+## Lane B135 round 12 (decisions 33.485, 33.487): the node's plan, and the catalogue variable's name
+
+- **33.485:** the shipper's catalogue file variable is `QIP_DESK_SHIP_CATALOGUE_PATH` everywhere (the module accepts a file variable only as `^QIP_[A-Z0-9_]*_PATH$`); an acceptance test reads the module's own rule.
+- **33.487, in the tree:** `modules/execution-node` takes `strategy_plan_content` and writes it base64 to `strategy_plan_path` before the node starts (refused without a path); the root reads the committed file a node's `strategy_plan_source` names, `try`-guarded until the protected patch adds the attribute. `qip-edge-node`'s `features` suite runs the committed plan through `run_pass` on the simulated feed under marketable pricing and asserts the fill.
+- **33.487, protected patch, applies after `node-enable-newyork-1-protected.patch`:** `wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` sets dev's node `default_pricing = "marketable"`, `strategy_plan_path = "/etc/qip/strategy-plan.json"` and `strategy_plan_source` to `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`, and adds `strategy_plan_source` to the root `execution_nodes` object. Held by `release_step_patches::the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing`, which also loads the plan through the node's own parser as one strategy.
+- **Open:** the plan is the slice fixture (one strategy, one subject, microprice rule, no inline model); the plan with an inline model that 33.191 describes (R12-MODEL-9009) is not committed. The lineage check's "exit 3 only when the node had an input" is not built: it needs a statement of what the check reads to know the node had one.
+

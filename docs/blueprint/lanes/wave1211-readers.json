@@ -12761,6 +12761,129 @@
      ]
     }
    ]
+  },
+  "callers:B25-r110": {
+   "tree": "867da6d5d",
+   "note": "Lane B25's round 160 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4096",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Only chain-apply left. All three patches exist in docs/blueprint/lanes/ (call-site-kernel, fixture-qip-api, composition-root-refusal-qip-api). Each passes `git apply --check` alone. I also ran all 10 B25_API_CHAIN patches in order (release_step_patches.rs:11227-11237) with `git apply --cached` on a scratch GIT_INDEX_FILE. Every step printed ok.",
+      "The call site is not in the tree (release_step_patches.rs:11354 asserts that). Patch 8 adds `self.order_without_quote(&order)` then `refuse_for_quote` in `submit_released`, after `short_without_borrow`, before the bar finding and `orders.submit`. In the tree, `submit_released` is platform.rs:29325 and `orders.submit` is at :29426.",
+      "`submit_released` is the only funnel. The cycle's ACT stage reaches it through `submit_reasoned` (platform.rs:26701 calling :29310-29317), which calls `submit_released`. Hand-built orders reach it through `submit_order` (:29298). The one non-test `self.orders.submit(` in the kernel is :29426. The other hit, qip-cli demo/mod.rs:1069, is the CLI demo's own double. So a cycle-submitted order with no quote and no positive bar close is refused by the gate before the order is submitted.",
+      "Predicate in tree, platform.rs:28833-28856. `order_without_quote` returns None for an unlisted instrument (the universe gate refuses it with different text). It admits only on `reference_price().is_some()` or a last bar with `close.is_positive()`. A zero close is refused, not clamped. `order_priced_on_a_bar_only` (:28858) applies the same positive-close filter.",
+      "Tests: patch 8 adds kernel tests/quote_gate_refusal.rs with 4 tests. They cover the counter under orders_refused{control=quote-availability}, an unlisted instrument, a one-sided quote and a zero close. Patch 10 adds the qip-api test a_platform_assembled_with_no_price_input_refuses_an_order_on_a_catalogue_instrument_under_quote_availability. Patch 9 seeds the close in qip-api's catalogue-admission test (it adds `observe_close`). The tree holds r105's three tests in qip-kernel/tests/quote_gate.rs (trade alone, one-sided quote, zero close).",
+      "Lane evidence (wave1204-B25.json additions_r105, not re-run by me): patches 1-8 fail qip-api's catalogue-admission test (10 passed, 1 failed). Patches 1-9 pass (11 passed). Patch 10 passes, and api_boundary passes (10 tests). Seven mutations are recorded as fired.",
+      "The release-step doc covers order and the 33.489 rationale (wave1210-release-step.md:2648-2660). Chain test: release_step_patches.rs:11354 `the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_beside_it`.",
+      "Other callers are seeded in the tree. acceptance.rs:208 seeds with `platform.observe(market_history(...))`. The release-step factory test seeds with `observe_close` (release_step_patches.rs ~11459). fastbrain runs on a `Feed`. The qip-api composition root has no price input, so deployed qip-api refuses every catalogue order. That is the posture decisions 33.441 and 33.489 accept in writing, so it is not an unfed production arm.",
+      "Not found in the tree: a dynamic run of deepbrain, fastbrain, qip-cli and qip-acceptance with the call site applied. The lane reports only qip-api and qip-kernel. Static greps found no unseeded Platform::submit_order caller outside brokers' own `submit_order`, which is a different method. Cycle-driven tests there place orders from a fed tape. This is a caveat, not a refutation."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply the ten B25 api-chain patches in order. Patches 8, 9 and 10 are the quote-gate ones: wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch, then -quote-gate-fixture-qip-api.patch, then -composition-root-refusal-qip-api.patch. Patches 1-7 are listed in the B25_API_CHAIN constant in release_step_patches.rs, which also lists 8-10 at :11235-11237.",
+      "Then deploy the committed code. After that, qip-api refuses orders under quote-availability until a price input exists (decisions 33.441 and 33.489)."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test quote_gate --test quote_gate_refusal",
+      "cargo test -p qip-api --no-fail-fast",
+      "cargo test -p qip-acceptance --test api_boundary --test release_step_patches",
+      "cargo test --workspace --no-fail-fast, after the chain, to cover deepbrain, fastbrain and qip-cli"
+     ],
+     "note": "UPHELD on callers. The single funnel is `submit_released`, patch 8 puts the refusal there, and the chain applies cleanly in order. One gap: patch 10 and the refusal tests drive `submit_order`, not the ACT stage's `submit_reasoned` door. Structurally both share `submit_released`, but no test pins the cycle door. Side effect of my chain check: `git apply --cached` wrote blob objects into the shared git object store. The scratch index is in the scratchpad (idx110). No working-tree file changed."
+    }
+   ]
+  },
+  "tests:B25-r110": {
+   "tree": "867da6d5d",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4096",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Tree holds predicates and direct-predicate tests only: qip-kernel/src/platform.rs:28833 order_without_quote, :29630 refuse_for_quote; qip-kernel/tests/quote_gate.rs has 4 tests (bar finding, trade alone, one-sided quote, zero close), each asserting its premise first and naming its mutation.",
+      "Call site absent from tree: qip-acceptance/tests/release_step_patches.rs:11355-11368 asserts the tree lacks self.order_without_quote(&order). Refusal tests (quote_gate_refusal.rs, 4 tests, in kernel patch; qip-api main.rs test in patch 10) exist only inside patch files.",
+      "Mutation record: docs/blueprint/lanes/wave1204-B25.json additions_r105 lists 7 mutations each naming the failing test. The dynamic chain proof (1-8 fails qip-api, 1-9 and 1-10 pass) is lane-reported; release_step_patches.rs:11340-11392 is static text checks only.",
+      "Gap: every refusal test enters via submit_order (platform.rs:29298), the hand-built door. The cycle door is submit_reasoned (:29310-29318). It shares submit_released but no test drives a cycle-submitted order on an unpriced instrument; the in-tree order_placement_paths row (retargeted to submit_reasoned) does not assert the quote gate.",
+      "Gap: adjacent mutations survive. No test pins gate order versus financing_gate, borrow gate and bar finding; quote_gate_refusal asserts only fills().is_empty(), so a call site moved after order registration is not caught. No test for a Sell or to_flat unwind on an unpriced instrument. No test for a trade with zero price or a bar-then-later-quote sequence."
+     ],
+     "build_work": [
+      "Add test in qip-kernel/tests/quote_gate_refusal.rs (patch 8): drive run_cycle on a platform with a decision-grade instrument and no quote/trade/positive bar, assert the ACT stage releases no order, orders_refused{control=quote-availability} increments, and fills() is empty. Mutation: put the gate only in submit_order and confirm it fails.",
+      "Add test: gate precedes order registration. Assert platform.orders() holds no order object (not just no fill) after the refusal; mutate by moving the call after registration.",
+      "Add test for a Sell and a to_flat unwind on an unpriced instrument. State the intended behaviour (refuse vs admit) and assert it, so the decision is pinned.",
+      "Add test: a trade with price 0 does not price the instrument. Add a mutation-recorded test that the gate runs after financing_gate and borrow gate (the refusal message and gate name reflect the first failing control).",
+      "Add a static check in release_step_patches.rs that patch 8 places the call inside submit_released, not submit_order. Do not rely on the lane-reported dynamic proof."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test quote_gate",
+      "cargo test -p qip-acceptance --test release_step_patches the_quote_gate_call_site",
+      "cargo test -p qip-acceptance --test release_step_patches the_b25_api_patches_chain",
+      "after applying patches 1-10 in a scratch tree: cargo test -p qip-kernel --test quote_gate_refusal && cargo test -p qip-api --bin qip-api"
+     ],
+     "release_step_acts": [
+      "Apply B25 api chain patches 8, 9, 10 in order after patches 1-7 (wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch, ...-quote-gate-fixture-qip-api.patch, ...-composition-root-refusal-qip-api.patch)."
+     ],
+     "note": "Core tests and mutation record are solid for the predicates. REFUTED on the cycle-path test and on adjacent-mutation coverage for the call site, which is the row's actual claim."
+    }
+   ]
+  },
+  "callers:ORCH-r110": {
+   "tree": "867da6d5d",
+   "note": "Lane orchestrator's commit 4733e8c3a DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/fabric.tf:193 passes streams.local.json as qip_events_config; broker startup.sh.tftpl:220,288 writes it to /etc/qip/events.json as QIP_EVENT_FABRIC_CATALOGUE, so deployed fabricd reads per-stream partitions.",
+      "qip-fabricd/src/lib.rs:725 reload_catalogue -> service.apply_catalogue; qip-streaming service.rs:324-329 declares each stream with declaration.partitions.unwrap_or(process count): partitions-by-domain has a shipped caller.",
+      "fabric.tf:227,230 pass partitions and sustained peak (sum of catalogue peaks, fabric.tf:311) to the module; startup.sh.tftpl:290 renders QIP_EVENT_FABRIC_PARTITIONS; qip-fabricd/src/config.rs:73,642 consumes it with the 1..1024 bound the module validates (variables.tf:305).",
+      "Headroom gate event-fabric-broker/variables.tf:278-284 (peak>0, 2*peak <= journal MiB/s*1048576, broker count deliberately absent per 33.479). Committed peak sums to 1,638,400 B/s against the 140 MiB/s default (variables.tf:1831), so a good plan is admitted. Tests in machine.tftest.hcl and fabric_partitions.rs exist per 4733e8c3a.",
+      "Broker count is configurable (broker_internal_addresses validation) and the module is only instantiated when event_fabric_broker is declared; no committed environment declares it, so declaring it is the release act (33.121 lists R12-FABRIC-9182, release-step.md:109,266).",
+      "git apply --check passes for docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch and ...fabric-token-protected.patch. The B28 quorum patch fails alone on dev tfvars but is sequenced after node-enable/EXEC-5075/B23 per release-step.md:109 and is not needed for 9182.",
+      "ADR draft for 33.121 exists: docs/blueprint/lanes/wave1204-B135-adr-ledger-spanner-route-and-fabric-settings.md."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply protected patch wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch (and fabric-token patch) so dev declares event_fabric_broker; owner fills boot_image per 33.131",
+      "Number and accept the 33.121 ADR from the B135 draft",
+      "terraform apply on dev within the 33.121 ceiling (USD 190/month per broker); the headroom and partition validations then evaluate for real at plan time"
+     ],
+     "note": "Caveat: headroom validation cannot fire on any committed environment today because the module is count-gated off; it first runs at the release plan, and the committed catalogue passes it. No post-deploy check is claimed for this row.",
+     "tests_to_run": []
+    }
+   ]
+  },
+  "tests:ORCH-r110": {
+   "tree": "867da6d5d",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl:646-675 has runs partitions_past_the_ceiling_are_refused (1025), a_fractional_partition_count_is_refused (2.5), the_largest_accepted_partition_count_is_admitted (1024, strcontains on \\nQIP_EVENT_FABRIC_PARTITIONS=1024\\n); zero_partitions_are_refused at :623; default partitions=1 at :29 covers admit-floor. Mutation evidence named in doc comment :638-645 and commit 4733e8c3a message.",
+      "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs:109-145 the_rust_headroom_model_is_the_condition_the_broker_module_carries asserts premise (contains var.sustained_peak_bytes_per_second) before assert_eq against HEADROOM_CONDITION; mutations > 0 -> >= 0 and * 2 -> * 3 recorded in its doc comment.",
+      "variables.tf:305 module ceiling 1024 is pinned only to itself: nothing reads qip-fabricd/src/config.rs:154 or qip-ledgerd/src/config.rs:138 (MAXIMUM_PARTITIONS = 1024); fabric_partitions.rs:58 hardcodes (1..=1024) against the catalogue only. grep MAXIMUM_PARTITIONS finds no test caller. Adjacent mutation (fabricd or ledgerd ceiling changed to 512 or 2048) survives every run and every Rust test; module and binary can then disagree and the broker refuses at start-up, the exact failure the commit says it prevents.",
+      "Commit message says '> 0 to >= 0' fails only the Rust pin, but machine.tftest.hcl:702 a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom would also fire; the recorded mutation claim is inconsistent with the tree, so it is not trustworthy evidence as written.",
+      "Row text in traceability-matrix.md:182 still says policy.rs describes one seated broker and no environment declares more than one address: scaling by brokers is not exercised by any committed configuration (not a test-lens item, noted)."
+     ],
+     "build_work": [
+      "fabric_partitions.rs: add test the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce that extracts the upper bound from the partitions validation condition in modules/event-fabric-broker/variables.tf (assert premise: text contains var.partitions) and requires it equal MAXIMUM_PARTITIONS parsed from backend/crates/apps/qip-fabricd/src/config.rs and from qip-ledgerd/src/config.rs; replace the hardcoded 1..=1024 at :58 with that parsed value; mutation-verify by changing each of the three 1024 literals in turn.",
+      "Re-fire and record the > 0 to >= 0 mutation honestly in the commit/doc comment: state that a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom and the Rust pin both fail, or explain why the tftest run does not."
+     ],
+     " tests_to_run": [],
+     "tests_to_run": [
+      "cd infrastructure/terraform/modules/event-fabric-broker && terraform init -backend=false && terraform test",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-acceptance --test event_fabric_partitions",
+      "cargo test -p qip-fabricd partitions"
+     ],
+     "release_step_acts": []
+    }
+   ]
   }
  }
 }

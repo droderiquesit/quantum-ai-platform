@@ -2561,6 +2561,10 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
                 .chain([relative.clone()])
                 .collect();
             owned_chain.iter().map(String::as_str).collect()
+        } else if name == "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" {
+            // It rewrites the node's lines in dev's tfvars, which exist only
+            // once the node-enable patch has written the node's declaration.
+            vec![NODE_ENABLE, relative.as_str()]
         } else if let Some(before) = perimeter_predecessors(&name) {
             // The dev perimeter's hunks apply in their own order (33.296,
             // 33.298): each later one only on the tree the earlier left.
@@ -3546,6 +3550,31 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
         .find(|l| l.starts_with("%{ if "))
         .expect("a condition above the line");
     assert_eq!(guard.trim(), "%{ if metrics_push != null ~}");
+    // Reader r106: the three variables the node's push reads are all rendered,
+    // each once, inside that one condition and before it closes. The URL line
+    // alone used to be asserted, so a patch that dropped the audience or the
+    // credential file would still have passed and the node would have started
+    // a push that could not authenticate.
+    let block_end = template[at..]
+        .find("%{ endif ~}")
+        .map(|n| at + n)
+        .expect("the guarded block closes");
+    let block = &template[at..block_end];
+    for variable in [
+        "QIP_OPENOBSERVE_URL=",
+        "QIP_OPENOBSERVE_AUDIENCE=",
+        "QIP_OPENOBSERVE_AUTHORIZATION_FILE=",
+    ] {
+        assert_eq!(
+            template.matches(variable).count(),
+            1,
+            "{variable} is not written exactly once by the patched node template"
+        );
+        assert!(
+            block.contains(variable),
+            "{variable} is written outside the metrics_push condition"
+        );
+    }
     let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
     assert!(
         wiring.contains("modules/execution-node/templates/startup.sh.tftpl")
@@ -3573,6 +3602,54 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
         step.find("node-enable-newyork-1-protected.patch")
             .is_some_and(|n| n < entry),
         "the release step lists the collector URL patch before the node-enable patch"
+    );
+}
+
+/// Decision 33.492, the broker half of the service interface: the fabric
+/// daemon serves the protocol on a third address. The patch is held under
+/// decision 33.333 (nothing edits an apps source). It must touch only
+/// `qip-fabricd`, change no guard and no dependency, and, applied, name the
+/// one variable the broker's template will write and nothing wider than an
+/// address.
+///
+/// Mutation: add a hunk to a qip-acceptance file; change the variable name
+/// in the patch's config.rs; make the listener a wildcard parse.
+#[test]
+fn the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable() {
+    if skipped_on_a_landed_release(
+        "the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable",
+    ) {
+        return;
+    }
+    let patch =
+        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+    let text = qip_acceptance::read(patch);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-fabricd/src/config.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    for file in &touched {
+        assert!(
+            file.starts_with("backend/crates/apps/qip-fabricd/"),
+            "the patch reaches {file}, outside the daemon it is for"
+        );
+    }
+    let release = Scratch::applying(&[patch]);
+    let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        config.contains("pub const LISTEN_SERVICE: &str = \"QIP_EVENT_FABRIC_LISTEN_SERVICE\";"),
+        "the patched daemon does not read QIP_EVENT_FABRIC_LISTEN_SERVICE"
+    );
+    assert!(
+        config.contains("binds every interface"),
+        "the patched daemon no longer refuses a wildcard address"
     );
 }
 
