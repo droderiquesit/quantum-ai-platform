@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts, registry.npmjs.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
+      (crates.io's two hosts, registry.npmjs.org, dl-cdn.alpinelinux.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
@@ -1954,7 +1954,10 @@ fails if one is missing here.
       crates check never sees, so read the portal's pool build too:
       `REQUIRE=1 BUILD_ID=<the portal build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-npm-fetch.sh`
       (or `LOG_FILE=<saved log>`), which fails always on an npm network error
-      and under `REQUIRE=1` fails unless the log shows `added <n> packages`.
+      and under `REQUIRE=1` fails unless the log shows `added <n> packages`. It
+      also fails on an `apk` fetch failure in the same log ("network error",
+      "temporary error", "unable to select packages"): the portal's final stage
+      runs `apk add` against `dl-cdn.alpinelinux.org` (decision 33.523).
       An Artifact Registry npm remote would need a build-time credential and
       stays a later decision. Before the switch is applied the checks are not
       run.

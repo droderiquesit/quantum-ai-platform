@@ -1,6 +1,6 @@
 # What the pool's workers may reach once they have no public address
 # (decision 33.466, widened by the reader r115 finding that a build needs more
-# than its inputs): five hosts by name, the Google APIs by their address range,
+# than its inputs): six hosts by name, the Google APIs by their address range,
 # and the metadata server, each on the one port it uses, and nothing else.
 #
 # The reviewed set, and why each member is in it:
@@ -15,6 +15,14 @@
 #                                        first), over https. An Artifact Registry npm
 #                                        remote would need a build-time credential and is
 #                                        a later decision (33.521).
+#   dl-cdn.alpinelinux.org               the packages `apk add` installs in the portal's
+#                                        final stage (libcrypto3, libssl3, musl, zlib;
+#                                        portal.Dockerfile). The pinned base's
+#                                        /etc/apk/repositories (Alpine 3.24.1, read from
+#                                        the registry on 2026-12-20) is
+#                                        https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+#                                        and /community, so 443 serves it and port 80 is
+#                                        never opened; a test refuses an http repository.
 #   gcr.io                               the build step's own image,
 #                                        `gcr.io/cloud-builders/docker@sha256:..`
 #                                        in infrastructure/cloudbuild/build-image.yaml,
@@ -60,6 +68,7 @@ locals {
     "${var.region}-docker.pkg.dev",
     "gcr.io",
     "registry.npmjs.org",
+    "dl-cdn.alpinelinux.org",
   ]
   # The restricted VIP the Engineering VPC's googleapis.com zone resolves to.
   google_apis_vip = "199.36.153.4/30"
@@ -73,7 +82,7 @@ resource "google_compute_network_firewall_policy_rule" "pool_egress_allow" {
   project         = var.project_id
   firewall_policy = var.egress_firewall_policy
   rule_name       = "${local.pool_name}-egress-allow"
-  description     = "The private build pool may reach crates.io, the npm registry, this region's Artifact Registry and the build step image host on 443."
+  description     = "The private build pool may reach crates.io, the npm registry, the Alpine package mirror, this region's Artifact Registry and the build step image host on 443."
   priority        = var.egress_rule_priority
   direction       = "EGRESS"
   action          = "allow"
