@@ -2474,8 +2474,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
    Reflex patch: the root variable's `service_access` field and dev's value,
    `10.0.40.0/28`, a range no other file or patch names. Not in it, and not yet built:
-   the broker's listener on the new interface, the clients' mutual TLS and token, and
-   `QIP_FABRIC_URL` for the two services, which are apps changes (decision 33.333).
+   the clients' mutual TLS and token and `QIP_FABRIC_URL` for the two services, and the
+   broker template's policy routing and `QIP_EVENT_FABRIC_LISTEN_SERVICE` line for the
+   new interface (a sibling of the Reflex block, with the route table and the re-check
+   timer; it must ship after the daemon patch below, because a guard requires every
+   written fabric variable to be one the daemon reads). The daemon half is
+   `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` (decision 33.333),
+   standalone: `QIP_EVENT_FABRIC_LISTEN_SERVICE` names a third address, parsed like the
+   Reflex one (an IP socket address, never a wildcard, never a repeat of another
+   listener's), bound before the broker reports ready, stopped with the data plane, and
+   its stopping alone ends `wait` and turns health to 503. Nothing writes the variable
+   until the template half lands, so applying this patch alone changes nothing a
+   running broker does.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

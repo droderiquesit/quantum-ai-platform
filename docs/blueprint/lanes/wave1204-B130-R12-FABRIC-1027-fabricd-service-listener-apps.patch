@@ -1,0 +1,459 @@
+diff --git a/backend/crates/apps/qip-fabricd/src/config.rs b/backend/crates/apps/qip-fabricd/src/config.rs
+index 4972152ca..faf3958f9 100644
+--- a/backend/crates/apps/qip-fabricd/src/config.rs
++++ b/backend/crates/apps/qip-fabricd/src/config.rs
+@@ -67,6 +67,14 @@ pub const LISTEN: &str = "QIP_EVENT_FABRIC_LISTEN";
+ /// same mutual-TLS admission and peer list as [`LISTEN`], and bound before the
+ /// broker reports ready. An IP socket address, never a wildcard.
+ pub const LISTEN_REFLEX: &str = "QIP_EVENT_FABRIC_LISTEN_REFLEX";
++/// Optional: a third address the fabric protocol is served on, the broker's
++/// service-network interface (decision 33.492, R12-FABRIC-1027). The api and
++/// the deep brain run on Cloud Run and reach the broker only there. The
++/// template writes it only when the broker has a service interface, from that
++/// interface's own address. Served by the same handler under the same
++/// mutual-TLS admission and peer list as [`LISTEN`], and bound before the
++/// broker reports ready. An IP socket address, never a wildcard.
++pub const LISTEN_SERVICE: &str = "QIP_EVENT_FABRIC_LISTEN_SERVICE";
+ /// The address health and metrics are served on, never the protocol's own.
+ pub const HEALTH_LISTEN: &str = "QIP_EVENT_FABRIC_HEALTH_LISTEN";
+ /// How many partitions every stream is declared with.
+@@ -201,6 +209,9 @@ pub struct Config {
+     /// or `None` for one listener. A [`SocketAddr`] rather than text, so no
+     /// host name reaches the socket layer to be resolved at bind time.
+     pub reflex_listen: Option<SocketAddr>,
++    /// [`LISTEN_SERVICE`], parsed: the third protocol listener's address,
++    /// or `None` when the broker has no service interface.
++    pub service_listen: Option<SocketAddr>,
+     pub health_listen: String,
+     pub partitions: u32,
+     pub segment_bytes: Option<u64>,
+@@ -521,17 +532,19 @@ fn archive_target(variables: &BTreeMap<String, String>, data_dir: &str) -> Resul
+     }
+ }
+ 
+-/// [`LISTEN_REFLEX`], when set: an IP address and port, refused by name
++/// [`LISTEN_REFLEX`] or [`LISTEN_SERVICE`], when set: an IP address and port, refused by name
+ /// unless it parses as one, when it is a wildcard, and when it repeats
+ /// [`LISTEN`] or [`HEALTH_LISTEN`] on a fixed port. Port 0 asks the kernel for
+ /// a free port, so a zero beside a zero is two ports and is not refused, as
+ /// for health.
+-fn reflex_listen(
++fn extra_listen(
+     variables: &BTreeMap<String, String>,
++    name_of_this: &str,
+     listen: &str,
+     health_listen: &str,
++    others: &[(&str, Option<SocketAddr>)],
+ ) -> Result<Option<SocketAddr>> {
+-    let Some(raw) = present(variables, LISTEN_REFLEX) else {
++    let Some(raw) = present(variables, name_of_this) else {
+         return Ok(None);
+     };
+     // Parsed here rather than handed to the socket layer as text, which
+@@ -542,7 +555,7 @@ fn reflex_listen(
+         Ok(address) => address,
+         Err(_) => {
+             return Err(Error::invalid(format!(
+-                "{LISTEN_REFLEX} must be an IP address and port, such as 10.67.16.10:9200, not \
++                "{name_of_this} must be an IP address and port, such as 10.67.16.10:9200, not \
+                  '{raw}'; unset it to serve the protocol on {LISTEN} alone"
+             )));
+         }
+@@ -552,18 +565,28 @@ fn reflex_listen(
+     // 33.338 admits one address on Reflex.
+     if address.ip().is_unspecified() {
+         return Err(Error::invalid(format!(
+-            "{LISTEN_REFLEX} is '{raw}', which binds every interface; name the one address the \
+-             second listener serves (the broker's Reflex interface, decision 33.338)"
++            "{name_of_this} is '{raw}', which binds every interface; name the one address the \
++             second listener serves (the broker's own interface for it, decisions 33.338 and 33.492)"
+         )));
+     }
+     for (name, other) in [(LISTEN, listen), (HEALTH_LISTEN, health_listen)] {
+         if address.port() != 0 && other.parse::<SocketAddr>().ok() == Some(address) {
+             return Err(Error::invalid(format!(
+-                "{LISTEN_REFLEX} and {name} are both '{raw}'; the second listener serves an \
++                "{name_of_this} and {name} are both '{raw}'; the second listener serves an \
+                  address the first does not, and health keeps a listener of its own"
+             )));
+         }
+     }
++    // The two extra listeners may not share an address, or the second bind
++    // would fail at start with a message naming neither variable.
++    for (name, other) in others {
++        if address.port() != 0 && *other == Some(address) {
++            return Err(Error::invalid(format!(
++                "{name_of_this} and {name} are both '{raw}'; each interface serves an address \
++                 of its own"
++            )));
++        }
++    }
+     Ok(Some(address))
+ }
+ 
+@@ -628,7 +651,14 @@ impl Config {
+                  listener so that it still answers when the protocol's does not"
+             )));
+         }
+-        let reflex_listen = reflex_listen(variables, &listen, &health_listen)?;
++        let reflex_listen = extra_listen(variables, LISTEN_REFLEX, &listen, &health_listen, &[])?;
++        let service_listen = extra_listen(
++            variables,
++            LISTEN_SERVICE,
++            &listen,
++            &health_listen,
++            &[(LISTEN_REFLEX, reflex_listen)],
++        )?;
+         let partitions_text = required(
+             variables,
+             PARTITIONS,
+@@ -728,6 +758,7 @@ impl Config {
+             archive,
+             listen,
+             reflex_listen,
++            service_listen,
+             health_listen,
+             partitions,
+             segment_bytes: optional_number(variables, SEGMENT_BYTES)?,
+@@ -1378,4 +1409,50 @@ mod tests {
+             error.message()
+         );
+     }
++
++    /// The third listener (decision 33.492) is read like the second and may
++    /// not repeat it: a broker told to serve its service interface on the
++    /// Reflex address would fail at bind with a message naming neither
++    /// variable. Mutations: skip the `others` loop in `extra_listen` (fails at
++    /// the repeated address); read `LISTEN_REFLEX` for the service parse
++    /// (fails at the first assertion).
++    #[test]
++    fn a_service_listen_address_is_parsed_alone_and_may_not_repeat_the_reflex_one() {
++        let mut variables = complete();
++        variables.insert(LISTEN_SERVICE.to_string(), "10.0.40.2:9200".to_string());
++        let config = Config::parse(&variables).expect("a service address parses");
++        assert_eq!(
++            config.service_listen.map(|address| address.to_string()),
++            Some("10.0.40.2:9200".to_string())
++        );
++        assert_eq!(
++            config.reflex_listen, None,
++            "the service variable moved the reflex one"
++        );
++
++        variables.insert(LISTEN_REFLEX.to_string(), "10.67.16.10:9200".to_string());
++        assert!(
++            Config::parse(&variables).is_ok(),
++            "premise: two distinct addresses parse"
++        );
++        variables.insert(LISTEN_REFLEX.to_string(), "10.0.40.2:9200".to_string());
++        let error = Config::parse(&variables).expect_err("a repeated address starts a broker");
++        assert!(
++            error.message().contains(LISTEN_SERVICE),
++            "{}",
++            error.message()
++        );
++
++        for bad in ["broker:9200", "0.0.0.0:9200", "[::]:9200", "127.0.0.1:7100"] {
++            let mut variables = complete();
++            variables.insert(LISTEN_SERVICE.to_string(), bad.to_string());
++            let error = Config::parse(&variables)
++                .expect_err(&format!("{LISTEN_SERVICE}={bad} started a broker"));
++            assert!(
++                error.message().contains(LISTEN_SERVICE),
++                "{bad}: {}",
++                error.message()
++            );
++        }
++    }
+ }
+diff --git a/backend/crates/apps/qip-fabricd/src/lib.rs b/backend/crates/apps/qip-fabricd/src/lib.rs
+index de5d49a40..8aa64090e 100644
+--- a/backend/crates/apps/qip-fabricd/src/lib.rs
++++ b/backend/crates/apps/qip-fabricd/src/lib.rs
+@@ -466,6 +466,8 @@ pub enum ProtocolListener {
+     First,
+     /// The second listener, on [`config::LISTEN_REFLEX`] (decision 33.338).
+     Reflex,
++    /// The third listener, on [`config::LISTEN_SERVICE`] (decision 33.492).
++    Service,
+ }
+ 
+ /// The first protocol listener to stop, and the signal [`Running::wait`]
+@@ -511,6 +513,8 @@ pub struct Running {
+     address: String,
+     /// The second protocol listener, when the configuration names one.
+     reflex: Option<SecondListener>,
++    /// The third protocol listener, when the configuration names one.
++    service_net: Option<SecondListener>,
+     health_address: String,
+     service: Arc<Service>,
+     health: Arc<Health>,
+@@ -546,6 +550,10 @@ impl std::fmt::Debug for Running {
+                 "reflex_address",
+                 &self.reflex.as_ref().map(|reflex| &reflex.address),
+             )
++            .field(
++                "service_address",
++                &self.service_net.as_ref().map(|service| &service.address),
++            )
+             .field("health_address", &self.health_address)
+             .finish_non_exhaustive()
+     }
+@@ -570,6 +578,14 @@ impl Running {
+         self.reflex.as_ref().map(|reflex| reflex.address.as_str())
+     }
+ 
++    /// The third address the fabric protocol is served on, as bound, when
++    /// `QIP_EVENT_FABRIC_LISTEN_SERVICE` names one.
++    pub fn service_address(&self) -> Option<&str> {
++        self.service_net
++            .as_ref()
++            .map(|service| service.address.as_str())
++    }
++
+     /// The address health and metrics are served on, as bound.
+     pub fn health_address(&self) -> &str {
+         &self.health_address
+@@ -623,11 +639,14 @@ impl Running {
+         if let Some(thread) = self.data_thread.take() {
+             let _ = thread.join();
+         }
+-        // Both protocol listeners, or a stopped data plane would still be
+-        // served on the second.
+-        if let Some(reflex) = self.reflex.as_mut() {
+-            stop_listener(&reflex.stop, &reflex.address);
+-            if let Some(thread) = reflex.thread.take() {
++        // Every protocol listener, or a stopped data plane would still be
++        // served on the others.
++        for extra in [self.reflex.as_mut(), self.service_net.as_mut()]
++            .into_iter()
++            .flatten()
++        {
++            stop_listener(&extra.stop, &extra.address);
++            if let Some(thread) = extra.thread.take() {
+                 let _ = thread.join();
+             }
+         }
+@@ -661,6 +680,20 @@ impl Running {
+         true
+     }
+ 
++    /// Stop the third protocol listener alone and join its thread, leaving
++    /// the others serving; `false` when the broker has none. The seam a test
++    /// ends that listener through: `main` never calls it.
++    pub fn stop_service_listener(&mut self) -> bool {
++        let Some(service) = self.service_net.as_mut() else {
++            return false;
++        };
++        stop_listener(&service.stop, &service.address);
++        if let Some(thread) = service.thread.take() {
++            let _ = thread.join();
++        }
++        true
++    }
++
+     /// Block until either protocol listener stops, which in a deployment is
+     /// when the process is killed or a listener's thread ends; then stop the
+     /// other, so the broker is not left serving on one address while health
+@@ -1012,6 +1045,10 @@ fn start_composed(
+         Some(address) => Some(bind_data_plane(&address.to_string())?),
+         None => None,
+     };
++    let service_net = match config.service_listen {
++        Some(address) => Some(bind_data_plane(&address.to_string())?),
++        None => None,
++    };
+     let probe = Server::bind(
+         &config.health_listen,
+         Arc::new(HealthPlane {
+@@ -1030,6 +1067,11 @@ fn start_composed(
+         None => None,
+     };
+ 
++    let service_net = match service_net {
++        Some(server) => Some((server.local_address()?, server.shutdown_handle(), server)),
++        None => None,
++    };
++
+     health.set_serving(true);
+     telemetry.serving(true);
+     // Each protocol listener's thread holds a guard whose drop, however the
+@@ -1059,6 +1101,17 @@ fn start_composed(
+             })),
+         }
+     });
++    let service_net = service_net.map(|(address, stop, server)| {
++        let service_guard = guard(ProtocolListener::Service);
++        SecondListener {
++            address,
++            stop,
++            thread: Some(std::thread::spawn(move || {
++                let _serving = service_guard;
++                let _ = server.serve();
++            })),
++        }
++    });
+     let health_thread = std::thread::spawn(move || {
+         let _ = probe.serve();
+     });
+@@ -1167,6 +1220,7 @@ fn start_composed(
+     Ok(Running {
+         address,
+         reflex,
++        service_net,
+         health_address,
+         service,
+         health,
+diff --git a/backend/crates/apps/qip-fabricd/src/main.rs b/backend/crates/apps/qip-fabricd/src/main.rs
+index 58b0d44d4..dd52a8ecd 100644
+--- a/backend/crates/apps/qip-fabricd/src/main.rs
++++ b/backend/crates/apps/qip-fabricd/src/main.rs
+@@ -64,17 +64,14 @@ fn main() {
+             // Printed from the configuration, never from `running`: the
+             // broker holds the workload certificate's key, and no value read
+             // out of a key-holding value reaches a log line.
+-            match config.reflex_listen {
+-                Some(reflex) => eprintln!(
+-                    "qip-fabricd: serving the event-fabric protocol on {} and on {reflex}, and \
+-                     health on {}",
+-                    config.listen, config.health_listen
+-                ),
+-                None => eprintln!(
+-                    "qip-fabricd: serving the event-fabric protocol on {} and health on {}",
+-                    config.listen, config.health_listen
+-                ),
+-            }
++            let mut served = vec![config.listen.clone()];
++            served.extend(config.reflex_listen.map(|address| address.to_string()));
++            served.extend(config.service_listen.map(|address| address.to_string()));
++            eprintln!(
++                "qip-fabricd: serving the event-fabric protocol on {} and health on {}",
++                served.join(" and on "),
++                config.health_listen
++            );
+             // Either protocol listener stopping ends the broker, and not
+             // quietly: an exit of 0 is one `Restart=on-failure` leaves
+             // stopped, so a broker whose second listener died would stay
+@@ -83,10 +80,11 @@ fn main() {
+             let stopped = match running.wait() {
+                 qip_fabricd::ProtocolListener::First => qip_fabricd::config::LISTEN,
+                 qip_fabricd::ProtocolListener::Reflex => qip_fabricd::config::LISTEN_REFLEX,
++                qip_fabricd::ProtocolListener::Service => qip_fabricd::config::LISTEN_SERVICE,
+             };
+             eprintln!(
+                 "qip-fabricd: the protocol listener {stopped} names stopped serving, and the \
+-                 broker no longer serves on either address; exiting so that the unit restarts it"
++                 broker no longer serves on every address; exiting so that the unit restarts it"
+             );
+             // Dropped as returning from `main` dropped it before, since
+             // `exit` runs no destructor.
+diff --git a/backend/crates/apps/qip-fabricd/tests/broker.rs b/backend/crates/apps/qip-fabricd/tests/broker.rs
+index 71b7a358f..c14c3e829 100644
+--- a/backend/crates/apps/qip-fabricd/tests/broker.rs
++++ b/backend/crates/apps/qip-fabricd/tests/broker.rs
+@@ -3114,6 +3114,105 @@ fn a_second_listen_address_serves_the_protocol_under_the_same_mutual_tls_admissi
+ /// second listener's thread holding no guard (fails at the 503); `wait`
+ /// joining the first listener's thread alone (fails at "wait did not
+ /// return").
++/// The third listener (decision 33.492) serves the same handler as the first
++/// and, when it stops alone, health reports the broker not ready: the api and
++/// the deep brain reach the broker on that address alone.
++///
++/// Mutations, run and restored: the service thread's guard forgotten rather
++/// than held (fails at the 503); `stop_data_plane` skipping the service
++/// listener (fails in the next test, at "still answers after the data plane
++/// stopped").
++#[test]
++fn a_service_listener_serves_the_protocol_and_when_it_stops_health_says_so() {
++    let mut fabric = Fabric::start_configured(
++        "service-listener",
++        &catalogue_json(&base_grants(), "leader_only"),
++        &[(qip_fabricd::config::LISTEN_SERVICE, "127.0.0.1:0")],
++    )
++    .expect("a broker with a service listener starts");
++    let number = fabric.number;
++    let answers = move |address: &str| {
++        matches!(
++            HttpTransport::new(
++                format!("http://{address}"),
++                BearerToken::new(token(number, AUDITOR)).unwrap(),
++            )
++            .call(
++                Request::Metadata(MetadataRequest {
++                    stream: JOURNAL.to_string(),
++                    partition: 0,
++                }),
++                timeouts(),
++            ),
++            Ok(Response::Metadata(_))
++        )
++    };
++    let first = fabric.running().address().to_string();
++    let service = fabric
++        .running()
++        .service_address()
++        .expect("the broker reports its service listener")
++        .to_string();
++    assert_ne!(first, service, "premise: two addresses");
++    assert!(answers(&first), "premise: the first listener serves");
++    assert!(
++        answers(&service),
++        "the service listener serves the protocol"
++    );
++    let (status, body) = fabric.health("/healthz");
++    assert_eq!(status, 200, "premise: ready with both serving: {body}");
++
++    assert!(
++        fabric.running.as_mut().unwrap().stop_service_listener(),
++        "premise: the broker has a service listener to stop"
++    );
++    assert!(!answers(&service), "the service listener still answers");
++    assert!(answers(&first), "premise: the first still serves");
++    let (status, body) = fabric.health("/healthz");
++    assert_eq!(
++        status, 503,
++        "health reports ready with the service listener down: {body}"
++    );
++}
++
++#[test]
++fn stopping_the_data_plane_stops_the_service_listener_too() {
++    let mut fabric = Fabric::start_configured(
++        "service-listener-stops-with-plane",
++        &catalogue_json(&base_grants(), "leader_only"),
++        &[(qip_fabricd::config::LISTEN_SERVICE, "127.0.0.1:0")],
++    )
++    .expect("a broker with a service listener starts");
++    let number = fabric.number;
++    let service = fabric
++        .running()
++        .service_address()
++        .expect("a service listener")
++        .to_string();
++    let answers = move |address: &str| {
++        matches!(
++            HttpTransport::new(
++                format!("http://{address}"),
++                BearerToken::new(token(number, AUDITOR)).unwrap(),
++            )
++            .call(
++                Request::Metadata(MetadataRequest {
++                    stream: JOURNAL.to_string(),
++                    partition: 0,
++                }),
++                timeouts(),
++            ),
++            Ok(Response::Metadata(_))
++        )
++    };
++    assert!(answers(&service), "premise: the service listener serves");
++    fabric.running.as_mut().unwrap().stop_data_plane();
++    assert!(
++        !answers(&service),
++        "the service listener still answers after the data plane stopped"
++    );
++}
++
+ #[test]
+ fn a_second_listener_that_stops_is_reported_by_health_and_ends_wait() {
+     let mut fabric = Fabric::start_configured(

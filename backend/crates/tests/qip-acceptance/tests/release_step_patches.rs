@@ -3561,6 +3561,54 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
     );
 }
 
+/// Decision 33.492, the broker half of the service interface: the fabric
+/// daemon serves the protocol on a third address. The patch is held under
+/// decision 33.333 (nothing edits an apps source). It must touch only
+/// `qip-fabricd`, change no guard and no dependency, and, applied, name the
+/// one variable the broker's template will write and nothing wider than an
+/// address.
+///
+/// Mutation: add a hunk to a qip-acceptance file; change the variable name
+/// in the patch's config.rs; make the listener a wildcard parse.
+#[test]
+fn the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable() {
+    if skipped_on_a_landed_release(
+        "the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable",
+    ) {
+        return;
+    }
+    let patch =
+        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+    let text = qip_acceptance::read(patch);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-fabricd/src/config.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    for file in &touched {
+        assert!(
+            file.starts_with("backend/crates/apps/qip-fabricd/"),
+            "the patch reaches {file}, outside the daemon it is for"
+        );
+    }
+    let release = Scratch::applying(&[patch]);
+    let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        config.contains("pub const LISTEN_SERVICE: &str = \"QIP_EVENT_FABRIC_LISTEN_SERVICE\";"),
+        "the patched daemon does not read QIP_EVENT_FABRIC_LISTEN_SERVICE"
+    );
+    assert!(
+        config.contains("binds every interface"),
+        "the patched daemon no longer refuses a wildcard address"
+    );
+}
+
 /// R12-GCP-8036 (decisions 33.456 and 33.462). The node's own push to the one
 /// collector is an apps patch (decision 33.333), and it reaches ONLY the
 /// metrics-only entry point of the shared drain: a function that takes a
