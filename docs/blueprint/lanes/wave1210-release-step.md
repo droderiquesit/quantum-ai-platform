@@ -2600,7 +2600,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
    address is refused whether or not they ship. Run, from a machine that can reach IAP,
    `PROJECT=<id> ZONE=<the broker's zone> INSTANCE=<the broker VM>
    scripts/post-deploy/fabric-service-clients.sh`. It reads the broker's own `/metrics` on
-   the broker machine over IAP SSH (loopback, the module's `health_port`, 9201 by default; a
+   the broker machine over IAP SSH, through the rule `modules/event-fabric-broker` now writes
+   (decision 33.524: `google_compute_firewall.iap_ssh`, tcp 22 from `35.235.240.0/20` alone,
+   target the module's own `event-fabric-broker` tag, one rule while the broker is enabled;
+   before it the tree held that door on the execution node only, so the read would have
+   timed out on the deployed configuration; `tests/iap-ssh.tftest.hcl` holds the port, the
+   exact source range and the tag) (loopback, the module's `health_port`, 9201 by default; a
    test pins the script's default to the module's and the template's) and counts accepted
    produce requests under the desk's two identities, `reflex:desk` and `reflex:desk-deep`
    (the desk fragment's produce grants; a test holds the list to them), from

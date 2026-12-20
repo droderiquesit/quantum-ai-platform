@@ -959,6 +959,15 @@
     "defect_found": "ReadApi::handle_postings scans chain_records() only. Operations booked through record_operation are on no cell chain, so GET /api/v1/ledger/postings?account=inventory:paper-warehouse answers 'no postings found' for them, and the receipt check stays UNMEASURED. Pinned by known_gap_the_postings_route_serves_no_operation_postings. Not fixed: it needs a ledgerd apps patch (a route serving operation postings, a fourth ledger-read path, a fetch change). R12-LEDGER-5018 stays BUILD.",
     "cargo_check": "A scratch tree with the metrics-listener, B27, cli-lineage, ledger-export, fill-events, journal-walk, operations-consumer, node-probe-archive, node-ledger-read and ack-peers patches applied: cargo check -p qip-edge-node -p qip-ledgerd finished with exit 0. Applying every other held apps patch first is not possible: the node-probe-archive patch collides with the product_classes patch on the lib.rs module list, and 10016 fails on manifest_wiring.rs; B23-10185 and two B28 edge-node patches were not applied. Not re-cut.",
     "paper_trading_boundary": "intact, no order path added: variables.tf still refuses supervised_live, limited_autonomous_live and autonomous_live; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain is untouched; qip-edge's Cell has no non-paper constructor and qip-cost-router's Determinism::Required still returns a type that cannot name a model rung. The node read is GET-only and constructs no Placer."
+   },
+   "round_24": {
+    "decision": "33.524: the broker gets the same IAP ssh door the execution node has (reader r120 refuted FABRIC-1027: no tcp:22 ingress on the broker).",
+    "built": [
+     "modules/event-fabric-broker google_compute_firewall.iap_ssh: tcp 22, source 35.235.240.0/20, target tag event-fabric-broker, broker network, count local.broker_count.",
+     "tests/iap-ssh.tftest.hcl: enabled run asserts direction, network, protocol and port, exact source range, exact target tag; disabled run asserts no rule. Module suite 81 passed. Mutations fired: source widened to /16, port 2222, target the zone tag, count forced to 1 (disabled run). Dropping the resource outright was not run separately: the enabled run indexes the resource and cannot plan without it.",
+     "release step 9a states the read goes through that rule."
+    ],
+    "paper_trading_boundary": "intact, no order path: the Terraform refusal of the three live levels, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, qip-edge Cell and qip-cost-router Determinism::Required are untouched."
    }
   }
  ],

@@ -1214,6 +1214,8 @@ fn fabric_093_gap_no_orchestration_upgrades_brokers_one_at_a_time() {
         ("google_compute_address", "event_fabric_broker"),
         ("google_compute_address", "reflex_access"),
         ("google_compute_subnetwork", "reflex_access"),
+        // Decision 33.524: the IAP ssh door, a rule; it neither rolls nor drains.
+        ("google_compute_firewall", "iap_ssh"),
         ("google_compute_firewall", "reflex_access_ingress"),
         ("google_compute_firewall", "reflex_access_deny_egress"),
         ("google_compute_address", "service_access"),
