@@ -266,6 +266,20 @@
     }
   },
   {
+    "topic": "probe.recorded",
+    "version": 1,
+    "type_name": "qip_contracts::probe::ProbeRecord",
+    "schema_id": "2743702a994878213798125e4ced0615735c97ae9ec1f8850da438b0d0ffc8f8",
+    "shape": {
+      "Object": {
+        "cell": "String",
+        "marker": "String",
+        "nonce": "String",
+        "schema_version": "Number"
+      }
+    }
+  },
+  {
     "topic": "reflex.chain_span",
     "version": 1,
     "type_name": "qip_contracts::reflex::ChainSpan",

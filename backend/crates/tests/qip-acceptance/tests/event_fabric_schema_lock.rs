@@ -508,6 +508,12 @@ fn computed_rows() -> Vec<LockRow> {
         bindings::LEDGER_OPERATION_RECORDED,
         &ledger_operation_sample(),
     ));
+    // Not in `bindings::ALL` either: only the node's archive probe writes it (ADR 0764).
+    rows.push(row_for_binding(
+        bindings::PROBE_RECORDED,
+        &qip_contracts::probe::ProbeRecord::new("newyork-1", "0123456789abcdef")
+            .expect("the probe fixture validates"),
+    ));
     rows.push(row_for(&capital_grant_frame_sample()));
     rows.push(row_for(&policy_frame_sample()));
     rows.push(row_for(&halt_frame_sample()));
