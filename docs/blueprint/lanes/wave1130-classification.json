@@ -1427,13 +1427,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "Central records RegionWentDark, RegionSpokeAgain, RetirementDisposition and DispositionRefused locked; seven mutations fired (B131b 899696fba).",
-   "work": "The four *Issue records through their producers, then the kernel EventBody impls outside central.",
+   "reason": "Every kernel body the fabric catalogue carries is locked: the four central Issue records on policy.distributed and eight platform.rs wrappers on ledger.operation_recorded; eleven serde-rename mutations fired (B131b c618d9b63, 0a13c3440, 006a8769d).",
+   "work": "About seventy journal-only kernel bodies.",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
    "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
    "waits_on": "lane B131b",
-   "reclassified": "2026-12-20, wave 1204 lane B131 (026f38e)"
+   "reclassified": "2026-12-20, wave 1204 lane B131 (3e7ebe6)"
   },
   {
    "id": "R12-CICD-7116",

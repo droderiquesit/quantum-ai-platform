@@ -4776,3 +4776,17 @@ reviewer refused.
     finding is journalled from the kernel. Either way the row's arm is fed.
 
   Review: none needed. Rows: R12-RISK-4096.
+
+- **33.515** R12-LEDGER-5018's consumer wiring moves from lane B135 to
+  lane B130. (2026-12-20)
+  - Reader r113 refuted the row's callers. The `ledgerd` module never
+    writes the operations-stream pair, so a deployed ledger never reads
+    desk-operations, and the receipt check stays UNMEASURED on every
+    committed configuration.
+  - The work is broker, ledger module and patch-chain wiring, which is
+    B130's ground. B130's queue was empty. B135 holds three RISK rows.
+  - No two lanes share a crate. B130 works in Terraform, the ledger apps
+    patch and the receipt-check patch. B135 works in `qip-kernel` and
+    `qip-survival`.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
