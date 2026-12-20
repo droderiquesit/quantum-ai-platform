@@ -2561,6 +2561,10 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
                 .chain([relative.clone()])
                 .collect();
             owned_chain.iter().map(String::as_str).collect()
+        } else if name == "wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch" {
+            // Anchored on the end of the star patch's block, so it applies only
+            // after it.
+            vec![NCC_STAR, relative.as_str()]
         } else if name == "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" {
             // It rewrites the node's lines in dev's tfvars, which exist only
             // once the node-enable patch has written the node's declaration.
@@ -3247,7 +3251,102 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
             "{reason}: the file changed"
         );
     }
+    // Reader r106: a block holding two boot_image lines is refused whole, and a
+    // commented-out line is not one. The file is a synthetic one, so the case
+    // does not depend on what the chain leaves in dev's tfvars.
+    let two = "ledgerd = {\n  zone       = \"us-east4-a\"\n  boot_image = null\n  boot_image = null\n}\n\nevent_fabric_broker = {\n  # boot_image = \"projects/p/global/images/old\"\n  boot_image = null\n}\n";
+    std::fs::write(&file, two).unwrap();
+    let (code, text) = run("ledgerd", image);
+    assert_eq!(code, Some(1), "two boot_image lines in one block: {text}");
+    assert!(text.contains("exactly one boot_image line"), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        two,
+        "a block with two boot_image lines was partly rewritten"
+    );
+    let (code, text) = run("event_fabric_broker", image);
+    assert_eq!(code, Some(0), "a comment is not a boot_image line: {text}");
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        after.contains("# boot_image = \"projects/p/global/images/old\"")
+            && after.contains(&format!("boot_image = \"{image}\"")),
+        "the comment was rewritten or the line was not: {after}"
+    );
+    assert_eq!(
+        after.matches("boot_image = null").count(),
+        2,
+        "the other block's lines moved: {after}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+const DAEMON_SERVICE_LISTENER: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+const BROKER_SERVICE_ROUTE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
+
+/// R12-FABRIC-1027 (decision 33.492), the broker's template half. It applies
+/// after the daemon's listener patch and not before: the template writes
+/// QIP_EVENT_FABRIC_LISTEN_SERVICE, which the daemon patch makes the daemon read,
+/// and an infrastructure guard refuses a written name nothing reads. The route
+/// gets a table and priority of its own, in range, that are not the Reflex
+/// route's, and the release step lists the daemon patch first.
+///
+/// Mutation: write the Reflex table (338) on the service route; list the template
+/// patch before the daemon patch in the release step; name another variable.
+#[test]
+fn the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table_of_its_own() {
+    if skipped_on_a_landed_release(
+        "the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table_of_its_own",
+    ) {
+        return;
+    }
+    let both = Scratch::applying(&[DAEMON_SERVICE_LISTENER, BROKER_SERVICE_ROUTE]);
+    let template =
+        both.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    let config = both.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        template.contains("\nQIP_EVENT_FABRIC_LISTEN_SERVICE=$service_ip:${broker_port}\n")
+            && config
+                .contains("pub const LISTEN_SERVICE: &str = \"QIP_EVENT_FABRIC_LISTEN_SERVICE\";"),
+        "the template writes a variable the patched daemon does not read, or the reverse"
+    );
+    // A table and priority of its own: 492, in 1-32765, never 338.
+    let rule = template
+        .lines()
+        .find(|l| l.starts_with("ip -4 rule add from \"$service_ip/32\" table "))
+        .expect("the service route's one rule");
+    let numbers: Vec<u32> = rule
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    assert_eq!(
+        numbers.len(),
+        2,
+        "table and priority are two plain numbers: {rule}"
+    );
+    assert!(
+        numbers[0] != 338 && numbers[1] != 338 && (1..=32765).contains(&numbers[1]),
+        "the service route shares the Reflex route's table or priority, or leaves 1-32765: {rule}"
+    );
+    // The template alone, without the daemon, is the shape the guard refuses:
+    // it names a variable the committed daemon does not read.
+    let committed = qip_acceptance::read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        !committed.contains("QIP_EVENT_FABRIC_LISTEN_SERVICE"),
+        "the daemon already reads the variable, so the template no longer has to wait for its patch"
+    );
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let daemon_at = step
+        .find("wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch")
+        .expect("the release step names the daemon patch");
+    let template_at = step
+        .find("wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch")
+        .expect("the release step names the template patch");
+    assert!(
+        daemon_at < template_at,
+        "the release step lists the template patch before the daemon patch"
+    );
 }
 
 /// R12-FABRIC-1027 (decision 33.492). The service-interface patch applies on the
@@ -3310,54 +3409,53 @@ fn the_service_interface_patch_names_one_range_nothing_else_uses() {
     );
 }
 
-/// R12-GCP-8056, 8057, 8058 (decisions 33.478, 33.482). The dev spokes patch
-/// applies after the NCC patch, names five spokes (two latency, three star), and
-/// every star spoke carries a filter no wider than a /16 or an exclusion. The
-/// release step states the cost of that set against the $386 ceiling.
+const NCC_MACHINERY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+const NCC_STAR: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch";
+const NCC_LATENCY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch";
+
+/// The entries of one top-level block of dev's tfvars after the patches are
+/// applied: the lines between `name = {` and its closing brace, comments and
+/// blanks dropped.
+fn tfvars_block_entries(tfvars: &str, name: &str) -> Vec<String> {
+    let Some(at) = tfvars.find(&format!("\n{name} = {{")) else {
+        return Vec::new();
+    };
+    let rest = &tfvars[at + 1..];
+    rest[..rest.find("\n}\n").expect("closed")]
+        .lines()
+        .skip(1)
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// R12-GCP-8056, 8058 (decisions 33.478, 33.482, 33.500). The STAR patch is
+/// releasable alone: after the machinery it names three star spokes, no latency
+/// spoke and no second-region subnet, every one filtered no wider than a /16 or
+/// an exclusion, with exactly one centre; and it costs $219, inside the $386
+/// ceiling the release step states.
 ///
-/// Mutation: drop a star filter in the patch; name a sixth spoke; widen an
-/// include to a /8.
+/// Mutation: drop a star filter in the patch; name a fourth spoke; widen an
+/// include to a /8; add a latency spoke to the star patch.
 #[test]
-fn the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling() {
+fn the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes() {
     if skipped_on_a_landed_release(
-        "the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling",
+        "the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes",
     ) {
         return;
     }
-    let ncc = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
-    let spokes =
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch";
-    let release = Scratch::applying(&[ncc, spokes]);
+    let release = Scratch::applying(&[NCC_MACHINERY, NCC_STAR]);
     let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
-    let block = |name: &str| -> String {
-        let at = tfvars
-            .find(&format!("\n{name} = {{"))
-            .unwrap_or_else(|| panic!("dev names no {name}"));
-        let rest = &tfvars[at + 1..];
-        rest[..rest.find("\n}\n").expect("closed")].to_string()
-    };
-    let latency = block("ncc_latency_spokes");
-    let star = block("ncc_star_spokes");
-    let entries = |text: &str| -> Vec<String> {
-        text.lines()
-            .skip(1)
-            .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
-            .map(str::to_string)
-            .collect()
-    };
-    let (latency, star) = (entries(&latency), entries(&star));
-    assert_eq!(latency.len(), 2, "latency spokes: {latency:?}");
+    let star = tfvars_block_entries(&tfvars, "ncc_star_spokes");
     assert_eq!(star.len(), 3, "star spokes: {star:?}");
-    for line in &latency {
-        assert!(line.contains("export = [\"10."), "{line}");
-        let width: u32 = line
-            .split('/')
-            .nth(1)
-            .and_then(|r| r.split('"').next())
-            .and_then(|w| w.parse().ok())
-            .unwrap_or(0);
-        assert!(width >= 24, "a latency export wider than a /24: {line}");
-    }
+    assert!(
+        tfvars_block_entries(&tfvars, "ncc_latency_spokes").is_empty()
+            && !tfvars.contains("ncc_region_fabric_subnets"),
+        "the star patch names a latency spoke or a second region, which it cannot stand on"
+    );
     for line in &star {
         assert!(
             line.contains("include_export = [") || line.contains("exclude_export = ["),
@@ -3384,16 +3482,84 @@ fn the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling() {
         1,
         "the star has not exactly one centre"
     );
-    // Cost: five spokes inside decision 33.478's ceiling, and the release step
-    // says so.
     let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
     assert!(
-        step.contains("$386") && step.contains("five spokes are $365 a\n   month"),
-        "the release step does not state the five-spoke cost against the $386 ceiling"
+        step.contains("$386") && step.contains("three star spokes alone are $219"),
+        "the release step does not state the star's cost against the $386 ceiling"
     );
     assert!(
-        step.contains("scripts/post-deploy/ncc-hubs.sh"),
-        "the release step omits the reader"
+        step.contains("scripts/post-deploy/ncc-hubs.sh") && step.contains("REQUIRE_NCC=1"),
+        "the release step omits the reader or its strict mode"
+    );
+}
+
+/// R12-GCP-8057 (decisions 33.488, 33.500). The LATENCY patch applies only after
+/// the star patch, names two spokes but not the second region's control-fabric subnet
+/// (which the second-region fabric patch declares), and exports no prefix inside 10.0.36.0/28, the GKE control plane's
+/// range on a different VPC. The release step lists the held second-region
+/// fabric patch before it, and the broker's dev patch, which creates the
+/// control-fabric zone, before both.
+///
+/// Mutation: export 10.0.36.0/28 from either spoke; drop the region's declared
+/// subnet; reorder the release step so the latency patch precedes the star.
+#[test]
+fn the_ncc_latency_patch_follows_the_star_declares_its_region_and_never_exports_the_control_plane_range()
+ {
+    if skipped_on_a_landed_release(
+        "the_ncc_latency_patch_follows_the_star_declares_its_region_and_never_exports_the_control_plane_range",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[NCC_MACHINERY, NCC_STAR, NCC_LATENCY]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let latency = tfvars_block_entries(&tfvars, "ncc_latency_spokes");
+    assert_eq!(latency.len(), 2, "latency spokes: {latency:?}");
+    // The region's subnet is declared by the second-region fabric patch and by
+    // nothing here: applied without it the root refuses the plan, which is the
+    // point (decision 33.500).
+    assert!(
+        !tfvars.contains("ncc_region_fabric_subnets ="),
+        "the latency patch declares the second region's subnet itself, so nothing forces the network to exist first"
+    );
+    // Decision 33.488: no spoke of either patch exports the GKE master range or
+    // anything inside it. A /24 that contains it is the fabric subnet itself and
+    // is fine: the endpoint is on another VPC and the fabric network advertises
+    // nothing of it.
+    let master = [10u8, 0, 36, 0];
+    for line in latency
+        .iter()
+        .chain(tfvars_block_entries(&tfvars, "ncc_star_spokes").iter())
+    {
+        for prefix in line
+            .split('"')
+            .filter(|t| t.contains('/') && t.starts_with(char::is_numeric))
+        {
+            let (address, width) = prefix.split_once('/').unwrap();
+            let octets: Vec<u8> = address.split('.').map(|o| o.parse().unwrap()).collect();
+            let width: u32 = width.parse().unwrap();
+            let inside_master = width >= 28 && octets == master;
+            assert!(
+                !inside_master,
+                "a spoke exports {prefix}, inside the GKE control plane's range 10.0.36.0/28: {line}"
+            );
+        }
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = step.find("5. **R12-GCP-8053").expect("item 5");
+    let item = &step[start..];
+    let item = &item[..item.find("\n## ").unwrap_or(item.len())];
+    let at = |needle: &str| {
+        item.find(needle)
+            .unwrap_or_else(|| panic!("item 5 does not name {needle}"))
+    };
+    let broker = at("wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch");
+    let machinery = at("wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch");
+    let star_at = at("wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch");
+    let region = at("second-region fabric patch");
+    let latency_at = at("wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch");
+    assert!(
+        broker < machinery && machinery < star_at && star_at < region && region < latency_at,
+        "item 5 does not list the broker's dev patch, the machinery, the star, the second-region fabric patch, then the latency patch, in that order"
     );
 }
 
@@ -3434,7 +3600,7 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
         "the four settings are not behind the zone condition: {block}"
     );
     for line in [
-        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254",
+        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53",
         "QIP_FABRIC_SRV_ZONE=${fabric_srv_zone}",
         "QIP_FABRIC_SRV_TIMEOUT_MS=1000",
         "QIP_FABRIC_SRV_ATTEMPTS=3",
@@ -3445,6 +3611,31 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
             "{line} is not written exactly once inside the one condition"
         );
     }
+    // Decision 33.501: the resolver is an ip:port (the node's parser refuses a
+    // bare address), the Fabric zone stays on the Fabric network alone, and the
+    // node resolves in a second zone, visible on Reflex alone, whose records
+    // are the broker's Reflex addresses. The patch also carries the apps test
+    // that feeds the template's four values to the node's own parser.
+    let fabric = release.read("infrastructure/terraform/fabric.tf");
+    let zone_start = fabric
+        .find("resource \"google_dns_managed_zone\" \"fabric\" {")
+        .expect("the Fabric zone");
+    let zone = &fabric[zone_start..zone_start + fabric[zone_start..].find("\n}\n").unwrap()];
+    assert!(
+        zone.contains("module.network.fabric_network_id") && !zone.contains("reflex_network_id"),
+        "the Fabric zone is visible on the Reflex network, which would answer a node with an address it cannot route to"
+    );
+    assert!(
+        fabric.contains("resource \"google_dns_managed_zone\" \"fabric_reflex\" {")
+            && fabric
+                .contains("rrdatas      = [for address in keys(local.fabric_reflex_addresses)"),
+        "the node's own zone, answering with Reflex addresses, is missing"
+    );
+    assert!(
+        qip_acceptance::read(patch)
+            .contains("the_values_the_startup_template_writes_are_the_ones_the_node_accepts"),
+        "the patch does not carry the test that feeds the template's values to the node's parser"
+    );
     let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
     assert!(
         !wiring.contains("\"QIP_FABRIC_SRV_"),

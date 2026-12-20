@@ -2333,21 +2333,45 @@ applied, nothing here is deployed, and the order below is the safe one.
    (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
-5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482).**
-   `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
-   supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
-   second-region ADR is numbered. Then
-   `wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch`, which names
-   the five dev spokes: latency mesh us-east4 and us-central1 (the root derives
-   each network from the region), star centre `engineering`, edges `service`
-   and `data`. Naming them is what starts the charge: five spokes are $365 a
-   month at $0.10 an hour plus 1 TiB of transfer at $0.02 a GiB ($20.48), so
-   $386, which is decision 33.478's combined ceiling and no more; a subset costs
-   $73 a spoke (three star spokes alone are $219). The costs and their cited
-   prices are in `deploy-brief-2026-11-29.md`, "Network Connectivity Center".
-   After the owner's apply: `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/ncc-hubs.sh`
-   (UNMEASURED before the apply, a failure under `REQUIRE_NCC=1` after it,
-   decision 33.467).
+   What is proven at plan and what is not (decision 33.149): the plan tests
+   `tests/connectivity-tests.tftest.hcl` record that the broker's and the ledger's
+   `-to-internet` tests are declared, named for their machine and labelled
+   `expect=unreachable`, and `tests/connectivity-probes.tftest.hcl` that the API
+   has none. They say nothing about what Google's analysis will answer: that is
+   observed only at the owner's plan and apply, by the reader above, which the
+   `post_deploy_scripts` suite exercises against a stub `gcloud` for each wrong
+   state (the API test missing or wrong, the API's forbidden test present, a label
+   the analysis contradicts, a machine with no governed test read, no machine).
+5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482,
+   33.488, 33.500).** In this order, and the star can be released without the
+   rest:
+   1. `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, which
+      declares the broker and with it the control-fabric zone the spokes export
+      from. Before everything below.
+   2. `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
+      supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
+      second-region ADR is numbered. It is machinery only: nothing is joined
+      until a tfvars names a spoke. The root refuses at plan a latency spoke for
+      a region that declares no control-fabric subnet, an export outside that
+      subnet, and an export inside the GKE control plane's range.
+   3. `wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch`,
+      releasable now because each network exists: star centre `engineering`,
+      edges `service` and `data`. Naming them starts the charge, $73 a spoke:
+      three star spokes alone are $219 a month at $0.10 an hour, inside decision
+      33.478's combined ceiling of $386. The costs and their cited prices are in
+      `deploy-brief-2026-11-29.md`, "Network Connectivity Center". After the
+      owner's apply:
+      `PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1 scripts/post-deploy/ncc-hubs.sh`
+      accepts the star alone (UNMEASURED before the apply, a failure under
+      `REQUIRE_NCC=1` when no hub exists, decision 33.467).
+   4. The held second-region fabric patch (NOT BUILT: it creates
+      `<project>-us-central1`, its `qip-dev-fabric` network and the 10.1.36.0/24
+      control-fabric subnet, decision 33.488; creating the project is the owner's
+      release act and the patch that does it is build work).
+   5. `wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch`,
+      only after 4: the two region spokes (us-east4, us-central1) and the second
+      region's declared subnet. The two latency spokes are $146 of the $386 and
+      neither exports 10.0.36.0/28.
 
 ## Lane B133, round 4: the release-standing verification, the Monitoring route and the mirror objectives
 
@@ -2449,13 +2473,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
    node-enable patch (and beside the collector-URL patch above, which it was
    applied after in the chain test). It writes the four `QIP_FABRIC_SRV_*`
    settings into the node's `node.env` together or not at all, behind the
-   broker's zone: resolver 169.254.169.254, the broker module's private zone
-   domain, 1000 ms, 3 attempts. It ends the four `read but not set` entries in
-   `manifest_wiring.rs` and flips ADR 0613 to Accepted, so a person reads the
-   guard hunk first. It also makes the fabric private zone visible on the Reflex
-   network so the node can resolve the record: names only, no firewall rule and
-   no route. Nothing renders until `event_fabric_broker` is declared and a node
-   is provisioned.
+   broker's zone: resolver 169.254.169.254:53 (with the port: the node's parser takes
+   an ip:port and refuses a bare address, which stopped a node holding every
+   setting), the broker module's private zone domain, 1000 ms, 3 attempts. It ends
+   the four `read but not set` entries in `manifest_wiring.rs` and flips ADR 0613 to
+   Accepted, so a person reads the guard hunk first. The node resolves in a second
+   private zone of the same name, visible on the Reflex network alone, whose records
+   are the broker's Reflex addresses (the one `local.fabric_url` names); the Fabric
+   zone stays on the Fabric network, because a node answered with the Fabric address
+   could not route to it (decision 33.501). Names only: no firewall rule and no
+   route. The patch carries the apps test that feeds the template's four values to
+   the node's own parser, and the root plan test for both zones. Nothing renders
+   until `event_fabric_broker` is declared with its Reflex interface and a node is
+   provisioned. After the node has started with it:
+   `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> scripts/post-deploy/fabric-srv-source.sh`
+   reads the node's `qip_fabric_address_source` over IAP SSH: ok when the rung in
+   force is the SRV record, UNMEASURED before a node has started (or while it is on
+   the configured rung from before the zone existed), and a failure under
+   `REQUIRE_SRV=1`.
 8. **R12-FABRIC-1027, R12-FABRIC-8092 (the broker's archive).** The broker
    module, the data module and `fabric.tf` already carry the build (no patch):
    the landing bucket and the retention-locked archive are rendered into the
@@ -2480,18 +2515,23 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
    Reflex patch: the root variable's `service_access` field and dev's value,
    `10.0.40.0/28`, a range no other file or patch names. Not in it, and not yet built:
-   the clients' mutual TLS and token and `QIP_FABRIC_URL` for the two services, and the
-   broker template's policy routing and `QIP_EVENT_FABRIC_LISTEN_SERVICE` line for the
-   new interface (a sibling of the Reflex block, with the route table and the re-check
-   timer; it must ship after the daemon patch below, because a guard requires every
-   written fabric variable to be one the daemon reads). The daemon half is
+   the clients' mutual TLS and token and `QIP_FABRIC_URL` for the two services. The
+   daemon half is
    `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` (decision 33.333),
    standalone: `QIP_EVENT_FABRIC_LISTEN_SERVICE` names a third address, parsed like the
    Reflex one (an IP socket address, never a wildcard, never a repeat of another
    listener's), bound before the broker reports ready, stopped with the data plane, and
    its stopping alone ends `wait` and turns health to 503. Nothing writes the variable
    until the template half lands, so applying this patch alone changes nothing a
-   running broker does.
+   running broker does. The template half is
+   `wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch`, applied after
+   it and never before (a guard refuses a written fabric variable the daemon does not
+   read): the broker's startup script reads the interface's address, gateway and MAC at
+   its index (2 beside the Reflex interface, 1 without), installs the reply route out of
+   it through table 492 at rule priority 492 with a timer that re-checks it every 15
+   seconds, and writes `QIP_EVENT_FABRIC_LISTEN_SERVICE`, all only when the interface
+   is declared. The broker's boot image is not touched, but a broker machine already
+   running keeps its old startup script until it is replaced.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

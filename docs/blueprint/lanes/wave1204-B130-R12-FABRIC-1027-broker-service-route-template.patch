@@ -1,0 +1,316 @@
+# R12-FABRIC-1027, decision 33.492: the broker's startup template for its third
+# (service-network) interface. It reads the interface's address, gateway and MAC at
+# the interface's own index in the metadata server's list (2 beside the Reflex
+# interface, 1 without it), installs the reply route out of it through table 492 at
+# rule priority 492 (a table and priority of its own, never the Reflex route's 338),
+# re-checks it every 15 seconds with a timer that is started and never enabled, and
+# writes QIP_EVENT_FABRIC_LISTEN_SERVICE. All of it only when `service_access` is set.
+#
+# Apply AFTER wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch,
+# and never alone: qip-acceptance's infrastructure suite refuses a template that
+# writes a QIP_EVENT_FABRIC_* name the daemon's config.rs does not read, which is
+# what the daemon patch adds. Held for that reason, not because it touches a
+# protected path. Planned by tests/service-route.tftest.hcl (new): the listener
+# line, the index, the table and priority, the timer, and nothing at all when the
+# interface is not declared.
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/main.tf b/infrastructure/terraform/modules/event-fabric-broker/main.tf
+index 10cda01d2..b76a45108 100644
+--- a/infrastructure/terraform/modules/event-fabric-broker/main.tf
++++ b/infrastructure/terraform/modules/event-fabric-broker/main.tf
+@@ -165,6 +165,13 @@ resource "google_compute_instance_template" "event_fabric_broker" {
+       # Decision 33.338: whether the broker has a Reflex interface, and so a
+       # second protocol listener on that interface's address.
+       reflex_access = var.reflex_access != null
++      # Decision 33.492: whether the broker has a service-network interface,
++      # a third protocol listener on its address, and that interface's index in
++      # the metadata server's list: the second when there is no Reflex
++      # interface, the third when there is (the order the interfaces are
++      # declared in above).
++      service_access          = var.service_access != null
++      service_interface_index = var.reflex_access == null ? 1 : 2
+     })
+     block-project-ssh-keys = "true"
+   }
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
+index 909246d07..af42e069b 100644
+--- a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
+@@ -190,6 +190,117 @@ EOF
+ systemctl daemon-reload
+ systemctl restart qip-reflex-route.timer
+ %{ endif ~}
++%{ if service_access ~}
++# Decision 33.492: this broker has a service-network interface, and qip-api and
++# qip-deepbrain (Cloud Run, on their own zone subnets) reach it there and nowhere
++# else. The third protocol listener is that interface's own address, read from the
++# metadata server at the interface's index; a broker declared with the interface
++# that cannot read its address does not start. Its replies leave by it for the
++# same reason the Reflex replies leave by Reflex: the main table's default route is
++# the Fabric interface, which cannot route to a client's range. A policy rule sends
++# every packet sourced from the service address to table 492, whose default route is
++# the service gateway out of the device whose MAC the metadata server named; the
++# rule priority must stay between 1 and 32765, below the main table's rule at
++# 32766. Routes are replaced and the table's rules removed before its one rule is
++# added, so a second run leaves one rule; /etc/qip/service-route.sh runs once
++# before the broker starts and qip-service-route.timer re-checks it every 15 seconds
++# for the reason qip-reflex-route.timer does (a network manager that removes rules
++# it did not configure). The table and priority are numbers written on the lines
++# that use them, never a variable; 492 differs from the Reflex route's 338.
++if ! service_ip="$(curl -fs -H "Metadata-Flavor: Google" \
++  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/${service_interface_index}/ip)"; then
++  echo "refusing to start: service_access is set and the metadata server gave no address for the service interface (network-interfaces/${service_interface_index})" >&2
++  exit 1
++fi
++case "$service_ip" in
++  ''|*[!0-9.]*) echo "refusing to start: service_access is set and the service interface's address from the metadata server is not an IPv4 address" >&2; exit 1 ;;
++esac
++
++if ! service_gateway="$(curl -fs -H "Metadata-Flavor: Google" \
++  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/${service_interface_index}/gateway)"; then
++  echo "refusing to start: service_access is set and the metadata server gave no gateway for the service interface (network-interfaces/${service_interface_index})" >&2
++  exit 1
++fi
++case "$service_gateway" in
++  ''|*[!0-9.]*) echo "refusing to start: service_access is set and the service interface's gateway from the metadata server is not an IPv4 address" >&2; exit 1 ;;
++esac
++if ! service_mac="$(curl -fs -H "Metadata-Flavor: Google" \
++  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/${service_interface_index}/mac)"; then
++  echo "refusing to start: service_access is set and the metadata server gave no MAC for the service interface (network-interfaces/${service_interface_index})" >&2
++  exit 1
++fi
++case "$service_mac" in
++  [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;;
++  *) echo "refusing to start: service_access is set and the service interface's MAC from the metadata server is not a MAC address" >&2; exit 1 ;;
++esac
++service_device=""
++for address_file in /sys/class/net/*/address; do
++  [ "$(cat "$address_file")" = "$service_mac" ] || continue
++  if [ -n "$service_device" ]; then
++    echo "refusing to start: two interfaces carry the service interface's MAC $service_mac" >&2
++    exit 1
++  fi
++  service_device="$(basename "$(dirname "$address_file")")"
++done
++if [ -z "$service_device" ]; then
++  echo "refusing to start: no interface on this machine carries the service interface's MAC $service_mac" >&2
++  exit 1
++fi
++service_device_holds_address() {
++  case " $(ip -4 -o address show dev "$service_device") " in
++    *" inet $service_ip/"*) return 0 ;;
++    *) return 1 ;;
++  esac
++}
++for _ in $(seq 1 30); do
++  service_device_holds_address && break
++  sleep 2
++done
++service_device_holds_address \
++  || { echo "refusing to start: $service_device does not hold the service address $service_ip" >&2; exit 1; }
++install -d -m 0700 /etc/qip
++declare -p service_ip service_gateway service_device > /etc/qip/service-route.vars
++chmod 0600 /etc/qip/service-route.vars
++cat > /etc/qip/service-route.sh <<'EOF'
++#!/bin/bash
++# The event-fabric broker's service reply route (decision 33.492), written by
++# its startup script at every boot, which runs it once before the broker
++# starts; qip-service-route.timer runs it every 15 seconds after. It does
++# nothing while the rule and the route are both present, and installs both
++# again when either is missing.
++set -euo pipefail
++. /etc/qip/service-route.vars
++if ip -4 rule show | awk -v from="$service_ip" '$1 == "492:" && $2 == "from" && $3 == from && $4 == "lookup" && $5 == "492" { found = 1 } END { exit !found }' \
++  && ip -4 route show table 492 | awk -v via="$service_gateway" -v dev="$service_device" '$1 == "default" && $2 == "via" && $3 == via && $4 == "dev" && $5 == dev { found = 1 } END { exit !found }'; then
++  exit 0
++fi
++ip -4 route replace "$service_gateway" dev "$service_device" scope link table 492
++ip -4 route replace default via "$service_gateway" dev "$service_device" table 492
++while ip -4 rule del table 492 2>/dev/null; do :; done
++ip -4 rule add from "$service_ip/32" table 492 priority 492
++EOF
++chmod 0700 /etc/qip/service-route.sh
++/bin/bash /etc/qip/service-route.sh
++cat > /etc/systemd/system/qip-service-route.service <<'EOF'
++[Unit]
++Description=Reinstall the event-fabric broker's service reply route when it is missing
++
++[Service]
++Type=oneshot
++ExecStart=/bin/bash /etc/qip/service-route.sh
++EOF
++cat > /etc/systemd/system/qip-service-route.timer <<'EOF'
++[Unit]
++Description=Re-check the event-fabric broker's service reply route every 15 seconds
++
++[Timer]
++OnActiveSec=15s
++OnUnitActiveSec=15s
++AccuracySec=1s
++EOF
++systemctl daemon-reload
++systemctl restart qip-service-route.timer
++%{ endif ~}
+ 
+ # The journal disk. Waited for, because udev may not have linked it yet.
+ for _ in $(seq 1 30); do
+@@ -292,6 +403,9 @@ QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${health_port}
+ %{ if reflex_access ~}
+ QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port}
+ %{ endif ~}
++%{ if service_access ~}
++QIP_EVENT_FABRIC_LISTEN_SERVICE=$service_ip:${broker_port}
++%{ endif ~}
+ QIP_DEPLOYMENT=${deployment}
+ QIP_TLS_MODE=cas
+ QIP_CAS_CA_POOL=${cas_ca_pool}
+diff --git a/infrastructure/terraform/modules/event-fabric-broker/tests/service-route.tftest.hcl b/infrastructure/terraform/modules/event-fabric-broker/tests/service-route.tftest.hcl
+new file mode 100644
+index 000000000..e90546092
+--- /dev/null
++++ b/infrastructure/terraform/modules/event-fabric-broker/tests/service-route.tftest.hcl
+@@ -0,0 +1,145 @@
++# R12-FABRIC-1027, decision 33.492, the template half: the broker's startup script
++# reads the service interface's address, installs the reply route out of that
++# interface and writes the third listener's variable, only when the interface is
++# declared, and reads it at the interface's own index in the metadata server's
++# list. The pattern, and the checks, of reflex-access.tftest.hcl.
++#
++# Mutations: write the listener line unconditionally (the off run fails); read
++# network-interfaces/1 with both interfaces set (the first run fails); use table
++# 338 for the service route (the first run fails); let the rule priority leave
++# 1-32765 (the first run fails); drop the timer (the first run fails).
++
++mock_provider "google" {}
++
++variables {
++  project_id                      = "test-project"
++  region                          = "us-east4"
++  zone                            = "us-east4-a"
++  enabled                         = true
++  network_id                      = "projects/test-project/global/networks/fabric"
++  subnet_id                       = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
++  boot_image                      = "projects/test-project/global/images/qip-broker-image"
++  service_account_email           = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
++  dns_zone_name                   = "fabric.qip-dev.internal"
++  managed_zone                    = "qip-dev-fabric"
++  broker_internal_addresses       = ["10.0.20.10"]
++  network_tags                    = ["qip-dev-tz-control-fabric"]
++  qip_events_config               = "{}"
++  partitions                      = 1
++  sustained_peak_bytes_per_second = 1638400
++  qip_fabricd_config              = "{}"
++  deployment                      = "dev"
++  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
++  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
++  workload_certificates = {
++    ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
++    certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++}
++
++
++run "both_interfaces_read_the_service_address_at_index_two_and_route_its_replies_through_table_492" {
++  command = plan
++
++  variables {
++    reflex_access = {
++      network_id            = "projects/test-project/global/networks/reflex"
++      subnet_cidr           = "10.67.16.0/28"
++      addresses             = { "10.0.20.10" = "10.67.16.10" }
++      node_service_accounts = ["qip-dev-exec-newyork-1@test-project.iam.gserviceaccount.com"]
++      node_subnet_cidrs     = ["10.67.0.0/20"]
++    }
++    service_access = {
++      network_id     = "projects/test-project/global/networks/service"
++      subnet_cidr    = "10.0.41.0/28"
++      addresses      = { "10.0.20.10" = "10.0.41.2" }
++      client_ranges  = ["10.0.32.0/24", "10.0.33.0/24"]
++      occupied_cidrs = ["10.0.36.0/24", "10.0.35.0/24", "10.0.16.0/26"]
++    }
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_LISTEN_SERVICE=$service_ip:9200\n") && strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:9200\n")
++    error_message = "the broker does not write both extra listeners' addresses"
++  }
++
++  assert {
++    condition = (
++      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "if ! service_ip=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/2/ip)\"; then")
++      && strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/2/gateway)")
++      && strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/2/mac)")
++      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "service_ip=\"$(curl -fs -H \"Metadata-Flavor: Google\" \\\n  http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/1/ip")
++    )
++    error_message = "the service interface is not read at index 2 beside the Reflex interface at index 1"
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nip -4 route replace \"$service_gateway\" dev \"$service_device\" scope link table 492\n",
++        "\nip -4 route replace default via \"$service_gateway\" dev \"$service_device\" table 492\n",
++        "\nwhile ip -4 rule del table 492 2>/dev/null; do :; done\nip -4 rule add from \"$service_ip/32\" table 492 priority ",
++      ] : strcontains(split("\nEOF\n", split("cat > /etc/qip/service-route.sh <<'EOF'\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])[1])[0], line)
++    ])
++    error_message = "the service reply route is not installed, idempotently, through table 492 by /etc/qip/service-route.sh"
++  }
++
++  # Both routes exist and neither borrows the other's table or priority: a
++  # shared table would let the second interface's install remove the first's rule.
++  assert {
++    condition = (
++      length(regexall("ip -4 rule add ", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 2
++      && length(regexall("table 338 priority 338\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 1
++      && length(regexall("table 492 priority 492\n", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 1
++      && length(regexall("\"service_ip/32\" table 338", google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"])) == 0
++    )
++    error_message = "the two reply routes share a table or a priority, or one is missing"
++  }
++
++  assert {
++    condition = (
++      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "systemctl restart qip-service-route.timer\n")
++      && strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "OnUnitActiveSec=15s")
++      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "systemctl enable qip-service-route")
++    )
++    error_message = "the service route is not re-checked by a timer that is started and never enabled"
++  }
++}
++
++run "the_service_interface_alone_is_the_second_and_is_read_at_index_one" {
++  command = plan
++
++  variables {
++    service_access = {
++      network_id     = "projects/test-project/global/networks/service"
++      subnet_cidr    = "10.0.41.0/28"
++      addresses      = { "10.0.20.10" = "10.0.41.2" }
++      client_ranges  = ["10.0.32.0/24", "10.0.33.0/24"]
++      occupied_cidrs = ["10.0.36.0/24", "10.0.35.0/24", "10.0.16.0/26"]
++    }
++  }
++
++  assert {
++    condition = (
++      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/1/ip)")
++      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "network-interfaces/2")
++      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_LISTEN_REFLEX")
++    )
++    error_message = "with no Reflex interface the service interface is not read at index 1"
++  }
++}
++
++run "no_service_interface_means_none_of_it_is_written" {
++  command = plan
++
++  assert {
++    condition = (
++      !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "service-route")
++      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_LISTEN_SERVICE")
++      && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "service_ip")
++    )
++    error_message = "the broker's startup script writes something for a service interface nobody declared"
++  }
++}
