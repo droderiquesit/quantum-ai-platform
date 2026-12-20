@@ -338,3 +338,87 @@ fn the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read() {
         );
     }
 }
+
+/// A `#[cfg(test)]` method among the shipped ones hid every writer below it
+/// (R12-RISK-4112/4114, reader r113): the scan cut the file at the first
+/// `#[cfg(test)]`, and `desk_ledger_mut` stood at platform.rs:32329, so a
+/// `pub fn` that seeded `self.price_history` below it was never read. The scan
+/// now blanks the attributed item alone.
+///
+/// Mutations, run: restore the cut (`split("#[cfg(test)]").next()` ahead of the
+/// blanking) and this fails at the planted seeder; move `desk_ledger_mut` back
+/// above a shipped method in `platform.rs` and
+/// `no_shipped_function_follows_a_test_item_in_the_platform` fails naming the
+/// method after it.
+#[test]
+fn a_test_only_method_above_a_shipped_writer_does_not_hide_it() {
+    use qip_acceptance::price_inputs::price_history_writers;
+    for planted in [
+        "impl P {\n    #[cfg(test)]\n    pub(crate) fn seam(&mut self) -> &mut X {\n        &mut self.x\n    }\n\n    pub fn seed(&mut self, o: String, c: Vec<f64>) {\n        self.price_history.insert(o, c);\n    }\n}\n",
+        "impl P {\n    #[cfg(test)]\n    #[allow(dead_code)]\n    fn seam(&self, a: [u8; 4]) {}\n\n    pub fn seed(&mut self, o: String, c: Vec<f64>) {\n        self.price_history.insert(o, c);\n    }\n}\n",
+        "#[cfg(test)]\nuse helper::x;\nimpl P {\n    pub fn seed(&mut self, o: String, c: Vec<f64>) {\n        self.price_history.insert(o, c);\n    }\n}\n",
+    ] {
+        let found = price_history_writers(planted);
+        assert!(
+            found.contains("seed"),
+            "a writer after a test-only item was not found: {planted}"
+        );
+    }
+    // A write that is itself under `#[cfg(test)]` is not shipped, and is not a
+    // writer: the blanking removes the item, not everything after it.
+    let only_in_tests = "impl P {\n    #[cfg(test)]\n    fn seed(&mut self, o: String, c: Vec<f64>) {\n        self.price_history.insert(o, c);\n    }\n}\n";
+    assert!(price_history_writers(only_in_tests).is_empty());
+}
+
+/// The placement that hid writers is itself refused in the platform's own
+/// source: the seam block is after every shipped method, and the check names
+/// the first shipped function that follows a test item.
+#[test]
+fn no_shipped_function_follows_a_test_item_in_the_platform() {
+    use qip_acceptance::price_inputs::shipped_function_after_a_test_item;
+    let source = std::fs::read_to_string(
+        qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("platform.rs is committed");
+    assert_eq!(
+        shipped_function_after_a_test_item(&source),
+        None,
+        "a shipped function stands after a #[cfg(test)] item in platform.rs: move the test seam \
+         into the block after every shipped method"
+    );
+    // The check fires on the placement it exists for.
+    let planted = "impl P {\n    #[cfg(test)]\n    fn seam(&mut self) {}\n\n    pub fn shipped(&mut self) {}\n}\n";
+    assert_eq!(
+        shipped_function_after_a_test_item(planted).as_deref(),
+        Some("shipped")
+    );
+    let clean = "impl P {\n    pub fn shipped(&mut self) {}\n}\n#[cfg(test)]\nimpl P {\n    fn seam(&mut self) {}\n}\n";
+    assert_eq!(shipped_function_after_a_test_item(clean), None);
+}
+
+/// The scans read `platform.rs` alone. A `mod name;` in it, or a `platform/`
+/// directory beside it, would put shipped methods in a file they never read.
+#[test]
+fn the_platform_has_no_submodule_the_writer_scans_would_miss() {
+    let root = qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src");
+    assert!(
+        !root.join("platform").exists(),
+        "a platform/ directory exists: its files are outside every platform.rs scan"
+    );
+    let source = std::fs::read_to_string(root.join("platform.rs")).expect("platform.rs");
+    let code = qip_acceptance::price_inputs::code_above_the_tests(&source);
+    let declared: Vec<&str> = code
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            (line.starts_with("mod ")
+                || line.starts_with("pub mod ")
+                || line.starts_with("pub(crate) mod "))
+                && line.ends_with(';')
+        })
+        .collect();
+    assert!(
+        declared.is_empty(),
+        "platform.rs declares out-of-line modules the scans never read: {declared:?}"
+    );
+}

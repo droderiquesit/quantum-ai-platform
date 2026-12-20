@@ -2825,3 +2825,34 @@ already accepts for grants.
 - **R12-RISK-4116, in the tree:** `qip-kernel/tests/stress.rs` only. The hedged long-short pair is held to the library's worst on the all-long pair of the same gross exposure; the single short is asserted independently of qip-survival (exposure x tape rise x amplification, plus the same-draw unit-loss ratio); a new `run_cycle` test reports and journals `synthetic-1`, `synthetic-2` and `synthetic-joint` for a short and a hedged book. Mutations fired and restored: short-leg sign flip in `qip-survival/src/tail.rs`, `SYNTHETIC_AMPLIFICATION` at `(1.25, 2.0)`, the `generated_world_episodes` call, the `survival_worlds` call.
 - **R12-RISK-4096, kernel patch, applied directly after register position 8:** `wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch`. It adds the unit test `a_to_flat_unwind_on_an_instrument_nothing_has_priced_is_refused_at_the_shared_door` in `platform.rs` (a to-flat unwind of a held, unpriced lot through `submit_released`; the refusal must be the quote gate's) and deletes `a_cycle_over_instruments_nothing_has_priced_releases_no_order` from `quote_gate_refusal.rs`, which passed with the gate deleted. With patch 8 applied: the unit test passes; deleting the call in `submit_released` fails it; moving the call into `submit_order` fails it; `cargo test -p qip-kernel --test quote_gate_refusal` is 7 passed, 0 failed.
 - **Static check:** `release_step_patches::quote_gate_placement` replaces the one exact `CALL_SITE` string. It refuses a gate named in `submit_order` or `submit_reasoned` (call, alias, closure, reflow), a gate not called in `submit_released`, and any production mention beyond the definition and `submit_released` (a wrapper method), for `refuse_for_quote` as well. Six displacements are refused and two admissions held; the checker's own mutations (comment stripping off, `refuse_for_quote` left out of the door names) fail the test.
+
+### R12-RISK-4116: ADR 0685 revision (protected patch; accept and number)
+
+`docs/adr/0*.md` is add-only under agent-policy, so the revised ADR 0685 ships as
+`wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch` and the release
+step applies it beside the roots patch (patch 4) and the api_boundary reviews
+(patch 7) of the B25 chain: the roots call `set_joint_tail_reserve_applied(true)`
+and `api_boundary` names the setter, so the ADR describing them is revised in the
+same step. The revised text keeps status Proposed: the owner accepts it and the
+orchestrator numbers it in the shared index. It retitles the ADR, records
+decisions 33.361 and 33.451, the first-read `JointTailReservePostureEntry` and
+`replay_joint_tail_reserve_posture`, drops the "none does", "the setter must be
+removed" and "Nothing compiled or tested" lines, and cites the `stress.rs` tests by
+name. The `docs/adr/README.md` row is updated directly. Held by
+`release_step_patches::the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay`.
+
+### R12-RISK-4114/4112: the writer scan reads past a test seam
+
+`price_inputs::code_above_the_tests` cut `platform.rs` at the first
+`#[cfg(test)]`, and the test-only `desk_ledger_mut` stood among the shipped
+methods, so every writer below it was unscanned (reader r113). `desk_ledger_mut`
+moves into the test-seam block after every shipped method; the scan blanks
+`#[cfg(test)]` items and reads the rest; `shipped_function_after_a_test_item`
+refuses the placement; and no `platform/` directory or out-of-line `mod` hides a
+file from the scans. Mutations fired: the old cut restored (the planted writer
+below a seam is not found); `desk_ledger_mut` re-added above a shipped method
+(`no_shipped_function_follows_a_test_item_in_the_platform` names the method
+after it). The writer list stays `absorb_records`, `apply_corporate_action`: the
+newly read tail held no third writer. The B25 chain applies in order on a fresh
+scratch tree (`the_b25_api_patches_chain_in_order…`, ten patches, patches 8 to 10
+being the quote-gate three).

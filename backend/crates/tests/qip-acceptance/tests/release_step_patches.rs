@@ -12373,6 +12373,58 @@ fn the_quote_gate_door_test_replaces_the_cycle_test_that_passed_without_the_gate
     quote_gate_placement(&platform).expect("the door test leaves the gate where it was");
 }
 
+/// The ADR 0685 revision is a protected patch (`docs/adr/0*.md` is add-only
+/// under agent-policy) that applies on the committed ADR and leaves text that
+/// matches the tree: it names the roots' `set_joint_tail_reserve_applied(true)`
+/// call and the posture replay, and no longer says no root calls the setter,
+/// that the setter must be removed, or that nothing was compiled or tested
+/// (R12-RISK-4116, reader r114).
+///
+/// Mutations: keep "the setter must be removed" in the patch's new text (the
+/// absence assertion fails); drop the replay paragraph (the replay assertion
+/// fails); a patch that does not apply is named by the scratch tree.
+#[test]
+fn the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay() {
+    const REVISION: &str =
+        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch";
+    const ADR: &str = "docs/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md";
+    let before = qip_acceptance::read(ADR);
+    assert!(
+        before.contains("the setter must be removed"),
+        "premise: the committed ADR still carries the claims the revision removes"
+    );
+    let after = Scratch::applying(&[REVISION]).read(ADR);
+    for needed in [
+        "set_joint_tail_reserve_applied(true)",
+        "replay_joint_tail_reserve_posture",
+        "JointTailReservePostureEntry",
+        "journal_joint_tail_posture",
+        "33.361",
+        "33.451",
+        "a_simulate_stage_over_a_short_and_a_hedged_book_reports_and_journals_the_generated_worlds",
+    ] {
+        assert!(after.contains(needed), "the revised ADR omits {needed}");
+    }
+    for removed in [
+        "the setter must be removed",
+        "none does",
+        "Nothing compiled or tested",
+        "never by configuration",
+    ] {
+        assert!(
+            !after.contains(removed),
+            "the revised ADR still says `{removed}`"
+        );
+    }
+    let source = qip_acceptance::read("backend/crates/runtime/qip-kernel/src/platform.rs");
+    for symbol in [
+        "fn replay_joint_tail_reserve_posture",
+        "fn journal_joint_tail_posture",
+    ] {
+        assert!(source.contains(symbol), "premise: the tree has {symbol}");
+    }
+}
+
 /// What the quote gate's two release patches leave, and what each leaves
 /// alone (decision 33.489). The tree holds the predicates and no call site, so
 /// qip-api's own test passes with nothing applied. The kernel patch adds the

@@ -162,3 +162,239 @@ fn the_table_reads_from_committed_text_and_refuses_a_row_that_is_not_three_field
         "an empty table is refused"
     );
 }
+
+// --- R12-SEC-8100, reader r114: the admin routes and the admission class ---
+
+const OUTCOMES: &str = "outcomes.priority";
+const OPERATOR: &str = "operator:desk";
+const OPERATOR_TOKEN: &str = "fixture-token-for-the-operator-0000000000000000000";
+const OPERATOR_SAN: &str = "operator.fabric.internal";
+const OPERATOR_ACCOUNT: &str = "operator@qip-dev.iam.gserviceaccount.com";
+const PRIORITY: &str = "agent:ledger-1";
+const PRIORITY_TOKEN: &str = "fixture-token-for-the-ledger-000000000000000000000";
+const PRIORITY_SAN: &str = "ledger-1.fabric.internal";
+const PRIORITY_ACCOUNT: &str = "ledger-1@qip-dev.iam.gserviceaccount.com";
+
+/// A service with an admin grant for the operator on the telemetry stream, a
+/// produce grant for the agent on it (no Admin), and a produce grant for a
+/// third identity on a P1 stream, which is what earns `Priority`.
+fn admin_service(accounts: Option<PeerAccounts>) -> Service {
+    let unique = DIRECTORIES.fetch_add(1, Ordering::Relaxed);
+    let dir: PathBuf =
+        std::env::temp_dir().join(format!("qip-peer-admin-{}-{unique}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let json = format!(
+        r#"{{"streams":[{{"name":"{STREAM}","qos_class":"p4_telemetry","partition_key":"cell",
+            "ordering":"per_partition","retention":"derived_state","replication_factor":1,
+            "mirroring":"none","overload_policy":"sample_or_shed","ack_profile":"none",
+            "byte_quota_per_producer":262144,"message_quota_per_producer":4096,
+            "lag_limit":4096,"entitlement_dataset":"qip-test","entitlement_usage":"research",
+            "seal_age_ms":5000,"peak_bytes_per_second":262144,"topics":[]}},
+            {{"name":"{OUTCOMES}","qos_class":"p1_outcomes","partition_key":"cell",
+            "ordering":"per_partition","retention":"derived_state","replication_factor":1,
+            "mirroring":"none","overload_policy":"refuse_producer","ack_profile":"none",
+            "byte_quota_per_producer":262144,"message_quota_per_producer":4096,
+            "lag_limit":4096,"entitlement_dataset":"qip-test","entitlement_usage":"research",
+            "seal_age_ms":5000,"peak_bytes_per_second":262144,"topics":[]}}],
+            "grants":[
+            {{"identity":"{AGENT}","stream":"{STREAM}","permission":"produce","key_scope":"any"}},
+            {{"identity":"{OPERATOR}","stream":"{STREAM}","permission":"admin","key_scope":"any"}},
+            {{"identity":"{PRIORITY}","stream":"{OUTCOMES}","permission":"produce","key_scope":"any"}}]}}"#
+    );
+    let catalogue = Catalogue::parse(json.as_bytes()).unwrap();
+    let identities = IdentityTable::parse(&format!(
+        "{AGENT} {}\n{OPERATOR} {}\n{PRIORITY} {}\n",
+        sha256_hex(TOKEN.as_bytes()),
+        sha256_hex(OPERATOR_TOKEN.as_bytes()),
+        sha256_hex(PRIORITY_TOKEN.as_bytes())
+    ))
+    .unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let broker = Arc::new(Broker::open(dir, clock.clone()).unwrap());
+    let segments: SegmentConfigFor = Arc::new(move |policy: &StreamPolicy| {
+        SegmentLogConfig::new(clock.clone()).with_archive_required(policy.archive_required())
+    });
+    let service = Service::new(
+        broker,
+        identities,
+        &catalogue,
+        1,
+        segments,
+        TopiclessStreams::AdmitNone,
+    )
+    .unwrap();
+    match accounts {
+        Some(accounts) => service.with_peer_accounts(accounts),
+        None => service,
+    }
+}
+
+fn three_accounts() -> PeerAccounts {
+    PeerAccounts::new([
+        (SAN.to_string(), ACCOUNT.to_string(), AGENT.to_string()),
+        (
+            OPERATOR_SAN.to_string(),
+            OPERATOR_ACCOUNT.to_string(),
+            OPERATOR.to_string(),
+        ),
+        (
+            PRIORITY_SAN.to_string(),
+            PRIORITY_ACCOUNT.to_string(),
+            PRIORITY.to_string(),
+        ),
+    ])
+    .unwrap()
+}
+
+fn admin_status(service: &Service, bearer: Option<&str>, peer: Option<&str>, isolate: bool) -> u16 {
+    let (route, body) = if isolate {
+        (
+            Route::AdminIsolate,
+            encode_request(&Request::AdminIsolate(
+                qip_transport::event_fabric::protocol::AdminIsolateRequest {
+                    stream: STREAM.to_string(),
+                    partition: 0,
+                    operator: peer_identity_for(peer).to_string(),
+                    reason: "fixture isolation".to_string(),
+                },
+            ))
+            .unwrap(),
+        )
+    } else {
+        (
+            Route::AdminRelease,
+            encode_request(&Request::AdminRelease(
+                qip_transport::event_fabric::protocol::AdminReleaseRequest {
+                    stream: STREAM.to_string(),
+                    partition: 0,
+                    operator: peer_identity_for(peer).to_string(),
+                },
+            ))
+            .unwrap(),
+        )
+    };
+    let header = bearer.map(|token| format!("Bearer {token}"));
+    service
+        .handle(header.as_deref(), peer, route.path(), &body)
+        .status
+}
+
+/// The identity a SAN maps to in [`three_accounts`], which an operator action
+/// has to name as itself.
+fn peer_identity_for(peer: Option<&str>) -> &'static str {
+    match peer {
+        Some(OPERATOR_SAN) => OPERATOR,
+        Some(SAN) => AGENT,
+        _ => OPERATOR,
+    }
+}
+
+/// On a listener with a peer table the admin routes are authorised by the
+/// certificate too: a bearer alone gets 403, a mapped SAN without the Admin
+/// grant is refused, and a mapped SAN with it succeeds, for isolate and release
+/// both. Before this test only the produce route was proven, and the admin
+/// routes' separate branch (`peer_identity.filter(admin)`) is the one a stolen
+/// operator token would have used.
+///
+/// Premise asserted first: without the table the operator's bearer alone is
+/// enough on both routes, so the 403 below is the table's doing.
+///
+/// Mutations, run: let `handle` fall back to the bearer path when the table
+/// refuses the peer (the 403 becomes 200 for a bearer alone); resolve the peer
+/// and then ignore the account's identity (the SAN without the Admin grant
+/// succeeds).
+#[test]
+fn a_peer_table_authorises_the_admin_routes_by_certificate_and_refuses_a_bearer() {
+    let open = admin_service(None);
+    assert_eq!(
+        admin_status(&open, Some(OPERATOR_TOKEN), None, true),
+        200,
+        "premise: the operator's bearer isolates with no table"
+    );
+    assert_eq!(
+        admin_status(&open, Some(OPERATOR_TOKEN), None, false),
+        200,
+        "premise: and releases"
+    );
+    let strict = admin_service(Some(three_accounts()));
+    for isolate in [true, false] {
+        assert_eq!(
+            admin_status(&strict, Some(OPERATOR_TOKEN), None, isolate),
+            403,
+            "a bearer alone authorised an admin route under a peer table (isolate={isolate})"
+        );
+        assert_eq!(
+            admin_status(
+                &strict,
+                Some(OPERATOR_TOKEN),
+                Some("other.fabric.internal"),
+                isolate
+            ),
+            403,
+            "a bearer beside an unmapped certificate authorised an admin route"
+        );
+        let without_grant = admin_status(&strict, None, Some(SAN), isolate);
+        assert_ne!(
+            without_grant, 200,
+            "a mapped SAN without the Admin grant exercised an admin route (isolate={isolate})"
+        );
+    }
+    assert_eq!(
+        admin_status(&strict, None, Some(OPERATOR_SAN), true),
+        200,
+        "a mapped SAN with the Admin grant could not isolate"
+    );
+    assert_eq!(
+        admin_status(&strict, None, Some(OPERATOR_SAN), false),
+        200,
+        "and could not release"
+    );
+}
+
+/// Under a peer table the admission class follows the certificate's mapped
+/// identity and nothing else: a P1 identity's SAN is `Priority` whatever bearer
+/// rides beside it, and an unmapped SAN is `Bulk` even with a valid P1 bearer.
+/// Without the table the bearer decides, which is the premise asserted first.
+///
+/// Mutation, run: skip the table branch in `admission_class` (the bearer is
+/// consulted first) and the second assertion fails, a Bulk bearer's request
+/// riding a Priority certificate classed Bulk.
+#[test]
+fn admission_class_under_a_peer_table_follows_the_certificate_identity() {
+    use qip_transport::server::AdmissionClass;
+    let open = admin_service(None);
+    let priority_bearer = format!("Bearer {PRIORITY_TOKEN}");
+    let agent_bearer = format!("Bearer {TOKEN}");
+    assert_eq!(
+        open.admission_class(Some(&priority_bearer), None),
+        AdmissionClass::Priority,
+        "premise: without a table the P1 bearer is Priority"
+    );
+    assert_eq!(
+        open.admission_class(Some(&agent_bearer), None),
+        AdmissionClass::Bulk,
+        "premise: and the telemetry bearer is Bulk"
+    );
+    let strict = admin_service(Some(three_accounts()));
+    assert_eq!(
+        strict.admission_class(Some(&agent_bearer), Some(PRIORITY_SAN)),
+        AdmissionClass::Priority,
+        "the class is the mapped identity's, whatever bearer rides beside the certificate"
+    );
+    assert_eq!(
+        strict.admission_class(Some(&priority_bearer), Some(SAN)),
+        AdmissionClass::Bulk,
+        "a P1 bearer on a telemetry certificate took the bearer's class"
+    );
+    assert_eq!(
+        strict.admission_class(Some(&priority_bearer), Some("other.fabric.internal")),
+        AdmissionClass::Bulk,
+        "an unmapped certificate with a valid P1 bearer must be Bulk"
+    );
+    assert_eq!(
+        strict.admission_class(Some(&priority_bearer), None),
+        AdmissionClass::Bulk,
+        "no certificate at all, under a table, is Bulk"
+    );
+}

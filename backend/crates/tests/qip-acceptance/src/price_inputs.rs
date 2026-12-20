@@ -109,16 +109,99 @@ pub fn assignment_of(text: &str, names: &[String]) -> Option<(String, String)> {
 }
 
 /// `source` with comments (line and block, nested), string literals (plain
-/// and raw) and character literals replaced by spaces, newlines kept, cut at
-/// the first `#[cfg(test)]`: what the compiler would run in a deployed
-/// binary, read as text.
+/// and raw) and character literals replaced by spaces, newlines kept, and
+/// every `#[cfg(test)]` **item** blanked: what the compiler would run in a
+/// deployed binary, read as text.
+///
+/// This used to cut the text at the first `#[cfg(test)]`, so a test-only
+/// method standing among the shipped ones (`desk_ledger_mut`, reader r113)
+/// hid every writer below it from every scan that reads this. It now blanks
+/// the attributed item alone, so a shipped function after a test seam is still
+/// read, and [`shipped_function_after_a_test_item`] names the placement that
+/// used to hide one.
 pub fn code_above_the_tests(source: &str) -> String {
-    let chars: Vec<char> = source
-        .split("#[cfg(test)]")
-        .next()
-        .unwrap_or("")
-        .chars()
-        .collect();
+    without_test_items(&blanked(source))
+}
+
+/// `code` with every item under `#[cfg(test)]` replaced by spaces, newlines
+/// kept: the attribute and any further attributes, then the item up to its
+/// `;` or its brace-matched `}`. `code` must already be [`blanked`], so a brace
+/// in a string or comment cannot move an item's end.
+fn without_test_items(code: &str) -> String {
+    const ATTRIBUTE: &str = "#[cfg(test)]";
+    let mut out: Vec<char> = code.chars().collect();
+    let mut from = 0;
+    while let Some(at) = code[from..].find(ATTRIBUTE) {
+        let start = from + at;
+        let body = start + ATTRIBUTE.len();
+        let mut end = code.len();
+        let mut depth = 0_i32;
+        let mut opened = false;
+        let mut nest = 0_i32; // `(`/`[` depth: a `;` in `[u8; 4]` does not end the item
+        for (offset, c) in code[body..].char_indices() {
+            match c {
+                '(' | '[' => nest += 1,
+                ')' | ']' => nest -= 1,
+                '{' => {
+                    depth += 1;
+                    opened = true;
+                }
+                '}' => {
+                    depth -= 1;
+                    if opened && depth == 0 {
+                        end = body + offset + 1;
+                        break;
+                    }
+                }
+                ';' if !opened && depth == 0 && nest <= 0 => {
+                    end = body + offset + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let first = code[..start].chars().count();
+        let last = code[..end].chars().count();
+        for slot in &mut out[first..last] {
+            if *slot != '\n' {
+                *slot = ' ';
+            }
+        }
+        from = end;
+    }
+    out.into_iter().collect()
+}
+
+/// The name of the first shipped function that stands after a `#[cfg(test)]`
+/// item and is not under one, or `None`. A test seam among the shipped methods
+/// is how `desk_ledger_mut` once hid everything below it, and a scan that has
+/// since been fixed to read past it still should not be relied on to: the seam
+/// belongs in the one test block after every shipped method.
+pub fn shipped_function_after_a_test_item(source: &str) -> Option<String> {
+    let code = blanked(source);
+    let first = code.find("#[cfg(test)]")?;
+    let shipped = without_test_items(&code);
+    shipped[first..].lines().find_map(|line| {
+        let rest = line.strip_prefix("    ")?;
+        if rest.starts_with(' ') {
+            return None;
+        }
+        let after = rest
+            .strip_prefix("pub fn ")
+            .or_else(|| rest.strip_prefix("pub(crate) fn "))
+            .or_else(|| rest.strip_prefix("fn "))?;
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        (!name.is_empty()).then_some(name)
+    })
+}
+
+/// [`code_above_the_tests`]' first half: comments, strings and character
+/// literals blanked, nothing cut.
+fn blanked(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
     let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
     let mut out = String::with_capacity(chars.len());
     let mut i = 0;

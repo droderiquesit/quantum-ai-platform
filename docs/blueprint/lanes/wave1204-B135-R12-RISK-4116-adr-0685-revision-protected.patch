@@ -1,0 +1,110 @@
+diff --git a/docs/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md b/docs/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md
+--- a/docs/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md
++++ b/docs/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md
+@@ -1,6 +1,6 @@
+-# ADR 0685: The joint tail reserve is applied only by a fresh, journalled operator intent, never by configuration
++# ADR 0685: The joint tail reserve is applied at start-up by the three roots, its posture is journaled on first read and replayable, and a fresh operator intent also applies it
+ 
+-- Status: Proposed (lane 42, wave b52; built, not compiled)
++- Status: Proposed (lane 42, wave b52; revised 2026-12-20 by lane B135 to what the tree does)
+ - Date: 2026-11-15
+ 
+ ## Context
+@@ -18,46 +18,69 @@ changes from a general delegation). An earlier draft called
+    intent. It refuses a credential older than `JOINT_TAIL_CREDENTIAL_AGE`,
+    journals a `JointTailReserveAuthorisation` (operator subject) before the
+    switch moves, then applies the world from the next SIMULATE.
+-2. It only tightens: no counterpart switches it off. The default stays advisory
+-   until an operator acts, so shipping this changes no reserve.
++2. It only tightens: no counterpart switches it off. A platform nothing has
++   applied it on stays advisory, so a test build and a local tool change no
++   reserve.
+ 3. `JOINT_TAIL_CREDENTIAL_AGE` is **provisional**: the existing 15-minute
+    eligibility age is reused; no new figure was invented.
+ 4. The HTTP route that would raise the intent needs a new row in
+    `api_boundary.rs`'s reviewed-route table, a protected guard suite. That is
+    NEEDS_PERSON; no route is added.
++5. **Decisions 33.361 and 33.451: the three deployed roots apply it at
++   start-up.** `qip-api`, `qip-fastbrain` and `qip-deepbrain` call
++   `Platform::set_joint_tail_reserve_applied(true)` as a whole statement at the
++   top level of `fn run()`, after the platform is bound; the R12-RISK-4116 roots
++   patch makes the calls and `joint_tail_reserve_roots` holds each of them
++   (whole statement, on `platform`, not nested, not behind an attribute, not
++   before the last binding). The hard-coded `true` replaces the earlier
++   position that no root calls the setter: a generated world that raises the
++   reserve and was left advisory was a world the platform computed and then
++   ignored, and the call can only withhold more capital. `api_boundary` names
++   the setter among the mutators the roots call, so the API still raises no
++   intent through it and no route reaches it.
++6. **The posture is journaled and replayable.** On the first cycle read,
++   `journal_joint_tail_posture` records a `JointTailReservePostureEntry`
++   (applied or advisory) on the log, and
++   `replay_joint_tail_reserve_posture` reads it back, so the log alone says
++   what a cycle's reserve was computed under. `replay_joint_tail_reserve_authorised`
++   remains the narrower question of whether an operator authorisation is on the
++   log.
+ 
+ ## What it costs
+ 
+-Until the API route exists and the owner confirms, the reserve stays advisory,
+-so the generated joint tail world protects nothing: an operator can reach the
+-intent only through code that holds a `Platform`, and no HTTP row for it is
+-added. Once an operator does act, the intent only tightens and has no
+-counterpart, so each later SIMULATE on that `Platform` that generates a joint
+-world applies it to the survival reserve, and the intent offers no way to stop
+-that; the capital that reserve withholds is unmeasured. The switch is a field
+-that starts off in a newly built `Platform`, and
+-`replay_joint_tail_reserve_authorised` only reports whether the log holds an
+-authorisation; nothing sets the switch from it. The old `Platform::set_joint_tail_reserve_applied`
+-setter is left in place, so a caller holding a `Platform` can still flip the
+-switch without a credential or a journal record; closing that is not done here.
+-The 15-minute credential age is provisional and unmeasured against how long an
+-operator takes to decide. Remaining: the API route, and the owner's
+-confirmation that raising the reserve is accepted. Paper boundary untouched
+-(Terraform refusal, `AutonomyLevel::deployable`, `Cell` constructor unchanged).
+-Nothing compiled or tested.
++The three deployed roots hold the reserve applied from their first cycle, so a
++generated joint world that exceeds the library's worst withholds capital in every
++deployment, and nothing switches it off: the setter takes `false`, but no root
++calls it with `false` and `joint_tail_reserve_roots` refuses one that did. The
++capital withheld is unmeasured. The operator intent
++(`authorise_joint_tail_reserve`) still exists for a platform built without the
++roots' call; it adds a credential and a journal record, and the roots do not
++depend on it. The 15-minute credential age is provisional and unmeasured
++against how long an operator takes to decide. Remaining: the API route, and the
++owner's confirmation that raising the reserve is accepted. Paper boundary
++untouched (Terraform refusal, `AutonomyLevel::deployable`, `Cell` constructor
++unchanged).
++
++The tests are in `qip-kernel/tests/stress.rs`:
++`a_default_cycle_reports_the_joint_tail_reserve_and_applies_the_one_it_applied_before`,
++`a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world`,
++`the_joint_tail_posture_a_cycle_read_is_journaled_and_a_replay_reproduces_the_reserve`,
++`only_a_fresh_operator_intent_applies_the_joint_tail_reserve`,
++`the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_single_and_a_capped_long_book`,
++and `every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books`
++(short and hedged books held to bars that fail under a sign flip and under a
++weaker amplification), with
++`a_simulate_stage_over_a_short_and_a_hedged_book_reports_and_journals_the_generated_worlds`.
+ 
+ ## What would make this wrong
+ 
+ If the owner decides the reserve should be reversible, the one-way switch is
+-wrong and needs a journalled counterpart. If a composition root ever calls the
+-unauthenticated setter (none does; a test in `qip-kernel/tests/stress.rs`
+-does), the guarantee that only a fresh journalled intent applies the reserve
+-does not hold and the setter must be removed or restricted. If the applied reserve withholds enough capital that the
+-desk cannot trade, or operators routinely cannot authorise inside the
+-credential age, applying the world or the age should be revisited. If
+-`replay_joint_tail_reserve_authorised` disagrees with the running switch, the
+-switch and the log have parted and the log alone no longer says what is
+-applied; the setter already allows that.
++wrong and needs a journalled counterpart. If the applied reserve withholds enough
++capital that the desk cannot trade, applying the world at start-up or the age
++should be revisited. If `replay_joint_tail_reserve_posture` disagrees with the
++running switch, the switch and the log have parted and the log alone no longer
++says what is applied. If a root ever calls the setter on something other than the
++platform it serves, or conditionally, `joint_tail_reserve_roots` is what fails.
+ 
+ ## Addendum: lane 42's other rows (this lane owns only two ADR numbers)
+ 
