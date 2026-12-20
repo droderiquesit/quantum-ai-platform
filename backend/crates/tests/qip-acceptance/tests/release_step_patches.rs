@@ -12579,3 +12579,109 @@ fn the_release_step_lists_the_ledger_operations_pair_after_the_chain_it_follows(
         "the entry does not say that the pair patch comes after the consumer"
     );
 }
+
+// --- Lane B130, R12-FABRIC-1027: the shippers on in dev ---------------------------
+
+const DESK_SHIPS_TO_FABRIC_DEV: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch";
+const SERVICE_INTERFACE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
+const SHIPPER_TOKEN_HASHES: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch";
+const NODE_PLAN_PRICING: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch";
+
+/// Decisions 33.475, 33.490, 33.492, 33.512. Turning the shippers on in dev is
+/// one tfvars line, and what makes it safe is what comes before it: the service
+/// interface (the address the shippers are told), the broker's dev block and its
+/// token (the identities map the hashes sit in), the shippers' hashes, and the
+/// desk-operations stream (the stream the shippers write). The patch applies after
+/// all of them, leaves dev with the flag and `service_access`, and leaves test,
+/// stage and prod with neither. The release step says the two owner acts that
+/// precede the apply.
+///
+/// Mutation: drop the service-interface patch from the order and dev has no
+/// `service_access`; set the flag in prod's tfvars and the last loop fails;
+/// delete either owner act from the release-step item.
+#[test]
+fn the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patches() {
+    if skipped_on_a_landed_release(
+        "the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patches",
+    ) {
+        return;
+    }
+    let mut chain: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    chain.extend(release_workflow_sequence());
+    for patch in [
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        SERVICE_INTERFACE,
+        NODE_PLAN_PRICING,
+        SHIPPER_TOKEN_HASHES,
+        DESK_OPERATIONS_STREAM,
+        DESK_SHIPS_TO_FABRIC_DEV,
+    ] {
+        chain.push(patch.to_string());
+    }
+    let refs: Vec<&str> = chain.iter().map(String::as_str).collect();
+    let release = Scratch::applying(&refs);
+
+    let flag = |text: &str| {
+        text.lines().any(|line| {
+            let line = line.trim();
+            line.starts_with("desk_ships_to_fabric") && line.ends_with("true")
+        })
+    };
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(flag(&dev), "dev does not set desk_ships_to_fabric = true");
+    assert!(
+        dev.contains("service_access = {"),
+        "dev has no service_access: the shippers would be told the Fabric address, which the \
+         brains' zones have no path to"
+    );
+    assert!(
+        dev.contains("OWNER-FILLS-sha256-of-the-fastbrain-fabric-token"),
+        "premise: the shippers' hashes are the owner's placeholders until release"
+    );
+    for environment in ["test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !text.lines().any(|line| {
+                let line = line.trim_start();
+                line.starts_with("desk_ships_to_fabric") || line.starts_with("service_access")
+            }),
+            "{environment} sets desk_ships_to_fabric or service_access, which only dev does"
+        );
+    }
+
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = step
+        .find("\n9a. **R12-FABRIC-1027")
+        .expect("the release step registers the desk-ships patch after item 9");
+    let end = step[start..]
+        .find("\n10. ")
+        .map_or(step.len(), |length| start + length);
+    let entry = &step[start..end];
+    assert!(
+        step.find("\n9. **R12-FABRIC-1027")
+            .is_some_and(|nine| nine < start)
+    );
+    for needed in [
+        "wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch",
+        "wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch",
+        "wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch",
+        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+        "wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
+        "qip-fabric-token-desk-fastbrain",
+        "qip-fabric-token-desk-deepbrain",
+        "OWNER-FILLS",
+        "scripts/post-deploy/fabric-service-clients.sh",
+    ] {
+        assert!(
+            entry.contains(needed),
+            "the release-step item does not name {needed}"
+        );
+    }
+}

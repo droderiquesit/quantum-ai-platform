@@ -891,6 +891,17 @@
      "mutations_fired": "no status check; no complete check; no content-type check; no empty check; --location override allowed; account prefix dropped; any name allowed; location from the route city; empty body read as none; line pattern unanchored; --server-name not required; plus three on the patch text (spec import, tooling entry, account case) through release_step_patches.",
      "interpretation": "'one-line, aliased-account and second-decoder shapes that evade the debit counter' was read as bodies a loose counter reads as no receipt or as one; each must exit 1 with kind malformed or fetch-failed. The ledger's own receipt-vs-return distinction (a returned unit is also a debit into the same account) is not drawn by this check and is not claimed."
     }
+   },
+   "round_19": {
+    "R12-FABRIC-1027_clients_on": {
+     "patch": "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch: one line, desk_ships_to_fabric = true in dev's tfvars. git apply'd in order on a scratch tree: node-enable, 5075, the release workflow sequence (carrying the B23 broker dev patch), fabric token, broker reflex, service interface, node plan pricing, shipper token hashes, desk-operations stream, then this one.",
+     "test": "release_step_patches::the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patches (dev has the flag and service_access; test, stage and prod set neither; item 9a names the four predecessors, the two secrets, OWNER-FILLS and the check). Mutations fired: service interface dropped from the order; flag set in prod; owner act deleted from item 9a.",
+     "release_step": "item 9a (numbered 9a so items 10 to 12 keep the numbers other documents cite). Owner acts before the apply: seed qip-fabric-token-desk-fastbrain and -deepbrain, replace the two OWNER-FILLS hashes.",
+     "check": "scripts/post-deploy/fabric-service-clients.sh reads qip-<env>-fastbrain and -deepbrain /metrics (identity token) for qip_desk_ship_configured and qip_desk_ship_total{outcome}: ok, UNMEASURED (configured and not shipped, or no sample; exit 0, REQUIRE_CLIENTS=1 fails), FAIL (configured 0, fenced, unreadable). It reads /metrics, not a health body, because a brain's health body carries no fabric field. post_deploy_scripts::the_shippers_check_reads_only_the_two_brains_and_tells_unmeasured_from_failed with stub gcloud and curl; mutations fired: services pointed at api, unconfigured passes, unreadable read as no sample, REQUIRE arm dropped, fenced passes.",
+     "stale_note_fixed": "the note that the broker template never writes QIP_EVENT_FABRIC_PARTITIONS is marked closed with the recount command (startup.sh.tftpl writes it; decision 33.429).",
+     "found": "dev's tfvars after the node plan-pricing patch is not terraform fmt clean (region_allocation alignment); that is the plan-pricing patch's, not this one's."
+    },
+    "R12-GCP-8056_adr": "Moved to B131b by decision 33.518. A first draft of the B85 item 6 edit and its test was committed in af1b1ad0a and withdrawn in the next commit; the draft is untouched by this lane."
    }
   }
  ],
@@ -915,7 +926,7 @@
     "Deleted the QIP_EVENT_FABRIC_HEALTH_LISTEN line from startup.sh.tftpl: both tests FAILED (\"qip-fabricd requires [\\\"QIP_EVENT_FABRIC_HEALTH_LISTEN\\\"] and ... does not write them\"; \"one health listener line: []\"). Restored byte-for-byte (cp from backup, git diff shows the one added line), both pass: test result: ok. 2 passed."
    ],
    "open_findings": [
-    "QIP_EVENT_FABRIC_PARTITIONS is required by qip-fabricd and the template never writes it. Not fixed: the value is decision 33.138 / R12-FABRIC-9182's (changing it on an existing data directory changes which partition every key routes to). The test lists it in KNOWN_GAPS and asserts it is still absent, so closing it forces the list entry out.",
+    "CLOSED (corrected 2026-12-20, reader r114): this note said the template never writes QIP_EVENT_FABRIC_PARTITIONS. infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl writes it as QIP_EVENT_FABRIC_PARTITIONS=${partitions} (round 104, decision 33.429, R12-FABRIC-9182; the value is the catalogue's own count, passed from the root), and fabric_broker_environment.rs no longer lists it in KNOWN_GAPS. Recount with: grep -n QIP_EVENT_FABRIC_PARTITIONS infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl.",
     "QIP_EVENT_FABRIC_IDENTITIES_FILE is required always and written only under has_identities, so a broker module given no identities cannot start. Not fixed: decision 33.331 owns the producers. KNOWN_GAPS asserts it is still a conditional write."
    ],
    "terraform": "terraform is not installed in this environment (terraform: command not found). terraform fmt -check, terraform validate and the module's terraform test (tests/*.tftest.hcl) did NOT run. The variable and template edits are unverified by Terraform; run them before release."
