@@ -1519,9 +1519,7 @@ fn the_ledger_is_told_the_venues_the_committed_producers_fill_at() {
 #[test]
 fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price_history_is_committed()
  {
-    use qip_acceptance::price_inputs::{
-        names, observing_calls, outside_the_brains, rust_sources_under,
-    };
+    use qip_acceptance::price_inputs::{names, outside_the_brains, rust_sources_under};
     let root = repository_root();
     let names = names();
     assert_eq!(names.len(), 3, "premise: three price inputs are named");
@@ -1550,6 +1548,17 @@ fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price
     );
     let mut seen_allowed = std::collections::BTreeSet::new();
     let mut unreviewed = Vec::new();
+    // The names to watch are read off the kernel: every public function that
+    // reaches the writer of the price history, whatever it is called, beside
+    // the `observe` prefix (decision 33.508).
+    let kernel =
+        std::fs::read_to_string(root.join("backend/crates/runtime/qip-kernel/src/platform.rs"))
+            .expect("platform.rs is committed");
+    let feeds = qip_acceptance::price_inputs::public_functions_reaching(&kernel, "absorb_records");
+    assert!(
+        feeds.contains("observe"),
+        "premise: the kernel's public feeds are read: {feeds:?}"
+    );
     for path in sources {
         let file = path
             .strip_prefix(root.join("backend/crates/apps/qip-api/src"))
@@ -1557,7 +1566,9 @@ fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price
             .to_string_lossy()
             .into_owned();
         let text = std::fs::read_to_string(&path).unwrap();
-        for call in observing_calls(&text) {
+        for call in qip_acceptance::price_inputs::calls_matching(&text, &|name| {
+            name.starts_with("observe") || feeds.contains(name)
+        }) {
             match allowed_observation(&file, &call) {
                 Some(reviewed) => {
                     seen_allowed.insert(reviewed);
@@ -1763,6 +1774,42 @@ fn an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused() {
             allowed_observation(file, &calls[0]),
             None,
             "a feed of the platform was admitted by the file and function alone: {planted}"
+        );
+    }
+}
+
+/// A feed under a name that does not start with `observe` is seen by the call
+/// scan once the kernel's reach names it, on any receiver, through an alias and
+/// across a line break; a declaration, a comment and a string are not calls.
+///
+/// Mutation: make `calls_matching` ignore its matcher and read only the
+/// `observe` prefix and the planted `seed_history` calls are not found.
+#[test]
+fn a_call_to_a_renamed_feed_is_seen_on_any_receiver_alias_and_line() {
+    use qip_acceptance::price_inputs::calls_matching;
+    let watched = |name: &str| name.starts_with("observe") || name == "seed_history";
+    for planted in [
+        "fn run() {\n    platform.seed_history(records);\n}\n",
+        "fn run() {\n    state.platform.seed_history(records);\n}\n",
+        "fn run() {\n    let p = &mut platform;\n    p.seed_history(r);\n}\n",
+        "fn run() {\n    platform\n        .seed_history(records);\n}\n",
+        "fn run() {\n    Platform::seed_history(&mut platform, r);\n}\n",
+    ] {
+        assert_eq!(
+            calls_matching(planted, &watched).len(),
+            1,
+            "a call to a renamed feed was not seen: {planted}"
+        );
+    }
+    for harmless in [
+        "fn run() {\n    // platform.seed_history(records);\n}\n",
+        "fn run() {\n    let note = \"platform.seed_history(r)\";\n}\n",
+        "fn seed_history(platform: &mut P) {}\n",
+        "fn run() {\n    reseed_history(x);\n    seed_history_later(y);\n}\n",
+    ] {
+        assert!(
+            calls_matching(harmless, &watched).is_empty(),
+            "something that is not a call was seen as one: {harmless:?}"
         );
     }
 }
