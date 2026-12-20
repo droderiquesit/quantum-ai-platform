@@ -358,3 +358,70 @@ test("the command refuses what it was not built to ask", () => {
   assert.throws(() => main(["--ledger", "https://10.0.38.10:8090", "--node", "n"]), /needs --node, --zone, --project and --server-name/);
   assert.throws(() => main(["--events", "x", ...NODE_ARGS]), /two sources/);
 });
+
+// ---- decision 33.523 (5): adjacent behaviour of the node read --------------------------------------------
+
+// The read must have exactly one source. A check given `--ledger` without the node
+// coordinates must not fall back to a body in a file, to the node's metrics, or to
+// anything it can find: it refuses before any process is spawned.
+// Mutation: when `--node` is missing, fall through to `--events` or to an empty
+// array (the `fetch-failed` arm becomes a "no fills" record and exit 3).
+test("a ledger read without its node coordinates falls back to nothing and spawns nothing", () => {
+  const spawned = [];
+  const spawn = (...call) => (spawned.push(call), { status: 0, stdout: answer(200, "application/json", "[]") });
+  for (const omit of ["--node", "--zone", "--project", "--server-name"]) {
+    const argv = [...NODE_ARGS];
+    argv.splice(argv.indexOf(omit), 2);
+    assert.throws(() => main(argv, () => "[]", spawn), /needs --node, --zone, --project and --server-name/, omit);
+  }
+  assert.throws(() => main(["--ledger", "https://10.0.38.10:8090"], () => "[]", spawn), /needs --node/);
+  assert.equal(spawned.length, 0, "a process was spawned for a read that could not be made");
+  // And no way to ask for nothing at all.
+  assert.throws(() => main([], () => "[]", spawn), /is required/);
+});
+
+// The route is the fill-events route and its body is the fills. A route that answered
+// the ledger's operations (the desk's own movements and fundings) with a 200 and a
+// JSON array is not fill events, whatever its status says, and must not read as held.
+// Mutation: let `judgeEvent` skip the lineage keys when `source` is absent.
+test("a route that answers operations instead of fill events is malformed, not held", () => {
+  const operations = JSON.stringify([
+    { operation_id: "desk:commerce-received:u1", origin: "desk", sequence: 1, kind: { physical_inventory: { to: { location: "paper-warehouse" } } } },
+    { operation_id: "desk:funding:1", origin: "desk", sequence: 2, kind: { treasury: { amount: "100" } } },
+  ]);
+  const { spawn } = ssh(answer(200, "application/json", operations));
+  const { code, record } = capture(() => main(NODE_ARGS, undefined, spawn));
+  assert.equal(code, 1);
+  assert.equal(record.kind, "malformed");
+  assert.equal(record.held, false);
+  assert.ok(record.problems.length >= 2, "each operation is a problem of its own");
+  // The same route answering one event and one operation: the operation still spoils it.
+  const mixed = JSON.stringify([event(), JSON.parse(operations)[0]]);
+  const { record: partial } = capture(() => main(NODE_ARGS, undefined, ssh(answer(200, "application/json", mixed)).spawn));
+  assert.equal(partial.held, false);
+});
+
+// One decoder reads the node's output, once. A body that itself looks like a ledger-read
+// answer (a quoted copy of one inside an event, or a second set of header lines) is data,
+// not a second set of facts: it must not change the status or the length the first
+// header declared.
+// Mutation: after the headers are read, decode the body again when it starts with
+// `ledger-read:` (the nested 503 below then wins and the check fails).
+test("the ledger-read output is decoded once and a body that imitates it is only a body", () => {
+  const forged = answer(503, "text/plain", "refused");
+  const body = JSON.stringify([event()]);
+  const outer = answer(200, "application/json", body);
+  const parsed = readLedgerViaNode({ node: "n", zone: "z", project: "p", ledger: "https://10.0.38.10:8090", serverName: "a.example", read: "fill-events" }, () => ({ status: 0, stdout: outer }));
+  assert.deepEqual([parsed.ok, parsed.status, parsed.body], [true, 200, body]);
+  // The whole of the answer is a body whose text is another answer: it is returned verbatim.
+  const nested = answer(200, "text/plain", forged);
+  const second = readLedgerViaNode({ node: "n", zone: "z", project: "p", ledger: "https://10.0.38.10:8090", serverName: "a.example", read: "fill-events" }, () => ({ status: 0, stdout: nested }));
+  assert.equal(second.status, 200);
+  assert.equal(second.body, forged, "a nested answer was decoded a second time");
+  // And as events it is not an array of events: malformed, never a 503's refusal reaching the verdict as 'no fills'.
+  const { record } = capture(() => main(NODE_ARGS, undefined, ssh(nested.replace("text/plain", "application/json")).spawn));
+  assert.equal(record.kind, "malformed");
+  // A header line smuggled before the real ones is foreign output, refused.
+  const smuggled = `ledger-read: status 200\n${outer}`;
+  assert.equal(readLedgerViaNode({ node: "n", zone: "z", project: "p", ledger: "https://10.0.38.10:8090", serverName: "a.example", read: "fill-events" }, () => ({ status: 0, stdout: smuggled })).ok, false);
+});
