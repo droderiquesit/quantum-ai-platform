@@ -10,8 +10,8 @@
 # and are not confused:
 #
 #   1. THE DECISIVE ONE, from the node's own registry: the push counts every pass on
-#      `qip_telemetry_export_attempts_total{signal="metrics"}` and every pass the
-#      collector did not accept on `qip_telemetry_export_failures_total{signal="metrics"}`.
+#      `qip_observability_export_attempts_total{signal="metrics"}` and every pass the
+#      collector did not accept on `qip_observability_export_failures_total{signal="metrics"}`.
 #      Attempts minus failures is the number of pushes the collector accepted (a 2xx
 #      through Cloud Run's check AND OpenObserve's). It needs no permission to search,
 #      which matters because the ingest user is ingest-only (openobserve-ingest-user.sh
@@ -67,8 +67,8 @@ scrape="$(node_ssh "curl -sf --max-time 10 localhost:${HEALTH_PORT}/metrics")" \
 series() { # name -> value of qip_<name>{signal="metrics"...}, 0 when absent
   printf '%s\n' "$scrape" | awk -v n="$1" 'index($1, n "{") == 1 && $1 ~ /signal="metrics"/ { total += $NF } END { print total + 0 }'
 }
-attempts="$(series qip_telemetry_export_attempts_total)"
-failures="$(series qip_telemetry_export_failures_total)"
+attempts="$(series qip_observability_export_attempts_total)"
+failures="$(series qip_observability_export_failures_total)"
 accepted=$((attempts - failures))
 
 # 2. The collector's own answer, reported and never decisive.
