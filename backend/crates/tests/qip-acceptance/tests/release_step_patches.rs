@@ -11382,6 +11382,34 @@ fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_bes
         "premise: the kernel patch alone leaves qip-api's test unseeded, the state that fails"
     );
     kernel_only.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
+    // The call stands inside `submit_released`, the door `submit_order` and the
+    // ACT stage's `submit_reasoned` both pass through, and in neither of those
+    // two: a gate in `submit_order` alone would leave every cycle-released
+    // order past it.
+    let body = |name: &str| -> String {
+        let marker = format!("fn {name}(");
+        let at = platform
+            .find(&marker)
+            .expect("the function is in platform.rs");
+        let rest = &platform[at..];
+        let end = rest[marker.len()..]
+            .find("\n    fn ")
+            .into_iter()
+            .chain(rest[marker.len()..].find("\n    pub fn "))
+            .min()
+            .expect("the function has a successor");
+        rest[..marker.len() + end].to_string()
+    };
+    assert!(
+        body("submit_released").contains(CALL_SITE),
+        "the quote gate is not inside submit_released"
+    );
+    for door in ["submit_order", "submit_reasoned"] {
+        assert!(
+            !body(door).contains(CALL_SITE),
+            "the quote gate is placed in {door}, which not every order passes through"
+        );
+    }
     let both = Scratch::applying(&B25_API_CHAIN);
     assert!(
         both.read("backend/crates/apps/qip-api/src/main.rs")
