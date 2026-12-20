@@ -4852,3 +4852,36 @@ reviewer refused.
   the applied tree is green. That is accepted.
 
   Lane B130. Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.518** Reader r115's refuted rows: the build pool's egress and the
+  lineage check's fill-events fetch. (2026-12-20)
+  Reader r115 (tree `47f372f38`) upheld GCP-8036 in both lenses. In the
+  callers lens it refuted CICD-10045 and LEDGER-5014.
+
+  Decided:
+  - CICD-10045. The build pool's egress allow list must equal what a pool
+    build actually reaches. Three hosts are not enough:
+    - The step image's registry host must be allowed, and so must every
+      FROM host.
+    - Google APIs (Logging, Storage) are reached through a Private Google
+      Access range rule, never a wildcard host.
+    - The metadata server must be reachable.
+    The set is cited to the Cloud Build private-pool and Private Google
+    Access documentation. A test derives the image hosts from
+    `infrastructure/cloudbuild/build-image.yaml` and the Dockerfile, so
+    the allow list cannot drift from the build. Lane B131b.
+  - LEDGER-5014. Its fill-events fetch joins 33.517's node-side read:
+    - One read runs on the execution node over IAP SSH with the node's
+      workload certificate.
+    - It serves both the commerce receipt fetch (R12-LEDGER-5018) and the
+      fill-events fetch the lineage check reads.
+    - The operator-side `curl --cert client.pem` instruction is removed
+      from the check's header and from the release step. 33.517 forbids a
+      key on an operator's machine.
+    Lane B130, which builds the read once rather than twice. B131b stays
+    off `ledger-lineage-check.mjs` from now on.
+  - GCP-8056 moves from B130 to B131b, so that B130's queue is the node
+    read and FABRIC-1027 only.
+
+  Review: none needed. Rows: R12-CICD-10045, R12-LEDGER-5014,
+  R12-GCP-8056.

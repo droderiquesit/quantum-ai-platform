@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 604,
-  "DEPLOY-READY": 58,
+  "BUILD": 603,
+  "DEPLOY-READY": 59,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r115 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1204,6 +1204,18 @@
      "In build_pool_guard.rs the_build_identity_holds_a_reader_grant...: count occurrences of any iam resource kind (google_artifact_registry_repository_iam_*, google_project_iam_*, google_artifact_registry_repository_iam_binding/policy) across modules/build-pool/*.tf and assert exactly one, google_artifact_registry_repository_iam_member.build_reads_docker_hub; drop the equal-line allowance in the roles/artifactregistry scan so the reader string may appear only inside that resource block.",
      "Add a second test in build_pool_guard.rs with a mutation corpus: feed the scan function a module text with a project-level reader line in identical spacing, an images-repo reader grant, and a one-line form; assert each is refused. Record the mutations that fired in wave1204-B131.json reader_r109_grant.",
      "Record in the lane json the mutations actually run against pool.tftest.hcl (delete grant, writer role, other repository, drop count) and that each failed the named run."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r115": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "47f372f38",
+    "build_work": [
+     "egress.tf: decide the hosts a pool build needs beyond crates.io and the region registry. Candidates are gcr.io (step image), *.googleapis.com or the private/restricted VIP range (Cloud Logging, storage), and metadata.google.internal. Add them to local.allowed_egress_hosts, or add a separate allow rule on the Private Google Access VIP range, or document and test why none is needed. Cite Cloud Build private-pool docs for the choice.",
+     "modules/build-pool/tests/pool.tftest.hcl: update the exact-host-list run and the 'a fourth host' mutation, so the allow list is asserted to equal the reviewed set including these hosts.",
+     "build_pool_guard.rs or a new build_pool_egress_hosts test: parse every step `name:` image host in infrastructure/cloudbuild/build-image.yaml and every FROM host, and fail unless each host is in the module's allowed_egress_hosts or covered by a stated Google-API rule. Mutation: add a new gcr.io or ghcr.io step image and confirm the test fails.",
+     "Update wave1204-B131-adr-private-build-pool.md 'What would make it wrong' to name the step-image and Google-API hosts, then regenerate the private-egress-switch patch and re-run `git apply --check` in sequence."
     ],
     "release_step_acts": []
    }
@@ -5571,14 +5583,14 @@
   },
   {
    "id": "R12-GCP-8036",
-   "class": "BUILD",
-   "reason": "Reader r106 refuted the series names. At f51fddce0 the node-metrics script, its fixture and the drain doc read qip_observability_export_*, the names the drain records. A new post_deploy_scripts test ties the script's names to the TELEMETRY_EXPORT_* constants, and renaming one constant fails it (fired and restored). post_deploy_scripts printed 29 passed on integration 5d715eb6e.",
-   "waits_on": "build lane (the reader_2026_12_20_r114 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B131b's rounds 179 and 181, callers and tests lenses both upheld). callers and tests",
+   "waits_on": "deployment: git apply wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch, then wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch, after node-enable; Number and accept the ADR 0121 amendment (33.287); Bake the node boot image from the patched tree (image-node.yml), then run scripts/release-step/write-boot-image.sh (33.483); terraform apply and node deploy (execution_nodes_enabled), then wait for the node's first boot; Run scripts/post-deploy/openobserve-ingest-user.sh once with PROJECT, ZONE, INSTANCE and OPENOBSERVE_URL; Restart the node so it fetches the credential, then run scripts/post-deploy/node-metrics-arrive.sh (REQUIRE_METRIC=1 later)",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "r106 item 6: the bake order, plus a chain test that the collector patch renders the QIP_OPENOBSERVE_* lines. Then readers, then deployment.",
-   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)",
+   "work": "git apply wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch, then wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch, after node-enable; Number and accept the ADR 0121 amendment (33.287); Bake the node boot image from the patched tree (image-node.yml), then run scripts/release-step/write-boot-image.sh (33.483); terraform apply and node deploy (execution_nodes_enabled), then wait for the node's first boot; Run scripts/post-deploy/openobserve-ingest-user.sh once with PROJECT, ZONE, INSTANCE and OPENOBSERVE_URL; Restart the node so it fetches the credential, then run scripts/post-deploy/node-metrics-arrive.sh (REQUIRE_METRIC=1 later)",
+   "reclassified": "2026-12-20, reader pass on lane B131b's rounds 179 and 181 (callers and tests lenses upheld)",
    "reader_2026_12_19_r104": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5637,6 +5649,11 @@
      "Update the release-step 6.3 text only if the invocation changes."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r115": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "47f372f38"
    }
   },
   {
@@ -6757,7 +6774,7 @@
    "reason": "33.497 lineage gate: an empty export exits 3 only when the node's own /metrics sums qip_edge_signals_raised_total above zero; otherwise kind unmeasured, exit 0. harness.test.mjs 112 passed; three mutations fired.",
    "work": "Lane to state whether the row has anything left before readers.",
    "size": "L",
-   "waits_on": "build lane (the reader_2026_12_20_r114 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r115 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
@@ -6825,6 +6842,18 @@
      "scripts/game-day/ledger-lineage-check.spec.mjs: add a test that the ssh command string in readNodeMetrics targets the module's health port when no --health-port is given; mutate the default back to 9094 and confirm it fails",
      "make an empty export with unreadable /metrics distinguishable: record node_input.source and port in the record and, where --node is given, treat an ssh failure as exit 1 (not unmeasured) so a wrong port or unreachable node cannot pass vacuously",
      "add a release-step.md invocation line naming --node/--zone/--project and the health port so the committed runbook runs the check as written"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r115": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "47f372f38",
+    "build_work": [
+     "Add a node-side fetch for the fill-events route over IAP SSH, modelled on 33.517 (e.g. scripts/game-day/ledger-fill-events-fetch.sh or a `--ledger`/`--server-name` mode in ledger-lineage-check.mjs). It must send the HTTPS GET as the ssh --command using the node's own CA Service workload cert paths from modules/execution-node/templates/startup.sh.tftpl, write the body to stdout, and exit 1 on an unreachable node.",
+     "Add a test that pins the cert and trust paths the fetch uses to startup.sh.tftpl so they cannot drift (same shape as the 33.517 test). Add a post_deploy_scripts-style test that runs the ssh --command through a stub gcloud and stub curl and asserts the request path /api/v1/ledger/fill-events and the node cert flags.",
+     "Replace the operator-side `curl --cert client.pem --key client.key` instruction in the lineage-check header and in wave1210-release-step.md (~2266-2268) with the new fetch invocation, naming --node --zone --project --health-port.",
+     "Add mutations that cover adjacent behaviour: drop the fetch's timeout, point it at a different route, and swallow a non-200 as an empty array. Each must fail a test; the last would otherwise turn a refused read into an exit-3 'no fills' record."
     ],
     "release_step_acts": []
    }
