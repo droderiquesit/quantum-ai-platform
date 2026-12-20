@@ -5014,7 +5014,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "build lane (the reader_2026_12_19_r109 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r110 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -5087,6 +5087,16 @@
      "machine.tftest.hcl: add run a_fractional_partition_count_is_refused with partitions = 2.5 and expect_failures = [var.partitions]",
      "machine.tftest.hcl: add run the_largest_accepted_partition_count_is_admitted with partitions = 1024 asserting the startup script contains \"\\nQIP_EVENT_FABRIC_PARTITIONS=1024\\n\"; name the three mutations (drop floor clause, <=1024 to <=2048, <=1024 to <1024) in the doc comment and fire each",
      "fabric_partitions.rs: either delete headroom_holds or add a text assertion that variables.tf's headroom condition is exactly the shape the model encodes, so the Rust model cannot drift from the module"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r110": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "867da6d5d",
+    "build_work": [
+     "fabric_partitions.rs: add test the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce that extracts the upper bound from the partitions validation condition in modules/event-fabric-broker/variables.tf (assert premise: text contains var.partitions) and requires it equal MAXIMUM_PARTITIONS parsed from backend/crates/apps/qip-fabricd/src/config.rs and from qip-ledgerd/src/config.rs; replace the hardcoded 1..=1024 at :58 with that parsed value; mutation-verify by changing each of the three 1024 literals in turn.",
+     "Re-fire and record the > 0 to >= 0 mutation honestly in the commit/doc comment: state that a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom and the Rust pin both fail, or explain why the tftest run does not."
     ],
     "release_step_acts": []
    }
@@ -10112,7 +10122,7 @@
    "reason": "round 5: not advanced",
    "work": "sweep",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_19_r105 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r110 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)",
    "reader_2026_12_19_r105": {
     "callers": "UPHELD",
@@ -10127,6 +10137,21 @@
     ],
     "release_step_acts": [
      "apply patches 1 to 8 in order"
+    ]
+   },
+   "reader_2026_12_20_r110": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "867da6d5d",
+    "build_work": [
+     "Add test in qip-kernel/tests/quote_gate_refusal.rs (patch 8): drive run_cycle on a platform with a decision-grade instrument and no quote/trade/positive bar, assert the ACT stage releases no order, orders_refused{control=quote-availability} increments, and fills() is empty. Mutation: put the gate only in submit_order and confirm it fails.",
+     "Add test: gate precedes order registration. Assert platform.orders() holds no order object (not just no fill) after the refusal; mutate by moving the call after registration.",
+     "Add test for a Sell and a to_flat unwind on an unpriced instrument. State the intended behaviour (refuse vs admit) and assert it, so the decision is pinned.",
+     "Add test: a trade with price 0 does not price the instrument. Add a mutation-recorded test that the gate runs after financing_gate and borrow gate (the refusal message and gate name reflect the first failing control).",
+     "Add a static check in release_step_patches.rs that patch 8 places the call inside submit_released, not submit_order. Do not rely on the lane-reported dynamic proof."
+    ],
+    "release_step_acts": [
+     "Apply B25 api chain patches 8, 9, 10 in order after patches 1-7 (wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch, ...-quote-gate-fixture-qip-api.patch, ...-composition-root-refusal-qip-api.patch)."
     ]
    }
   },
