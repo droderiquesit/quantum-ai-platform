@@ -9,15 +9,15 @@
 //!
 //! # What is fed, and what is deliberately not
 //!
-//! **Per causal driver is fed** from `qip_world_model::CausalGraph`. Every
+//! **Per causal driver is fed** from the world model's causal graph, as [`CausalGraphData`]. Every
 //! edge whose effect the book actually holds charges that position to a bucket
 //! named by the edge's *cause*, at the edge's own
-//! [`CausalEdge::transmission`] — its strength discounted by the confidence in
+//! the graph's `transmission` — its strength discounted by the confidence in
 //! the claim, which is the graph's own arithmetic and not a second one
 //! invented here. The graph is written every cycle: `Platform::stage_discover`
 //! runs `discover_temporal_precedence` over the platform's own price history
 //! and claims an edge for every ordered pair that clears
-//! `qip_world_model::granger`'s bar.
+//! the temporal-precedence discovery's bar.
 //!
 //! **Per factor is fed** from `qip_risk::market_factor::MarketFactor`, the
 //! same estimator `Platform::stress_the_book` already stresses against, at the
@@ -67,13 +67,11 @@
 //! bounded structure. Neither walk touches the strategy set, so the O(1)-in-
 //! strategy-count contract `qip_risk::aggregate` documents is untouched.
 
-use qip_agents::runtime::Upstream;
 use qip_core::error::Error;
+use qip_core::time::Timestamp;
 use qip_risk::limits::RiskState;
 use qip_risk::market_factor::{MARKET_FACTOR, MarketFactor};
 use qip_risk::shared_cause::{CAUSAL_DRIVER_AXIS, FACTOR_AXIS, SharedCauseExposure};
-use qip_world_model::WorldModel;
-use qip_world_model::causal::CausalGraph;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The smallest weight this producer will offer.
@@ -89,6 +87,32 @@ use std::collections::{BTreeMap, BTreeSet};
 /// arm is reachable only by a genuinely malformed source.
 const SMALLEST_OFFERED_WEIGHT: f64 = 1e-6;
 
+/// One edge of a causal graph, as this producer reads it: what drives what,
+/// and how much of the effect's notional the cause transmits. Plain data, so
+/// this module names neither the world model nor the agent runtime that
+/// holds it (R12-CAPITAL-7204: the Hedge Brain must be placeable in a crate
+/// that reaches neither); `crate::shared_cause_feed` builds it from the world
+/// model's own graph and is the only place that reads the graph's types.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CausalLink {
+    pub cause: String,
+    pub effect: String,
+    /// The graph's own figure for the edge, taken whole. A second derivation
+    /// here would disagree with the first the first time the graph learned to
+    /// account for decay.
+    pub transmission: f64,
+    pub recorded_at: Timestamp,
+}
+
+/// The causal graph as data: its edges and the instant it last absorbed
+/// anything. `known_at` is `None` for a graph that has absorbed nothing, which
+/// reads as measured and empty, never as nothing looked.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CausalGraphData {
+    pub known_at: Option<Timestamp>,
+    pub links: Vec<CausalLink>,
+}
+
 /// Charge the shared-cause levels against `state` and return it.
 ///
 /// Takes and returns the state rather than lending it, so that the exposure
@@ -100,16 +124,13 @@ const SMALLEST_OFFERED_WEIGHT: f64 = 1e-6;
 /// (R12-RISK-1162, `qip_risk::systemic`), which is charged from this same
 /// exposure after the causal-driver level so the two read one attribution.
 pub(crate) fn observe(
-    world: &Upstream<WorldModel>,
+    graph: &CausalGraphData,
     tape: &BTreeMap<String, Vec<f64>>,
     regions: &BTreeMap<String, String>,
     state: RiskState,
 ) -> RiskState {
     let held: BTreeSet<String> = state.position_notionals.keys().cloned().collect();
-    let exposure = {
-        let reading = world.read();
-        exposure_of(reading.causal(), tape, &held)
-    };
+    let exposure = exposure_of(graph, tape, &held);
     let state = exposure.apply(state);
     qip_risk::systemic::with_systemic_contagion(state, &exposure, regions)
 }
@@ -131,7 +152,7 @@ pub(crate) fn observe(
 /// deliberately louder than an empty axis: an empty axis is a measured
 /// statement that the book shares no named cause.
 fn exposure_of(
-    graph: &CausalGraph,
+    graph: &CausalGraphData,
     tape: &BTreeMap<String, Vec<f64>>,
     held: &BTreeSet<String>,
 ) -> SharedCauseExposure {
@@ -160,22 +181,20 @@ fn exposure_of(
 /// is reproducible from the log, where a wall-clock read would not be.
 fn seat_causal_drivers(
     exposure: &mut SharedCauseExposure,
-    graph: &CausalGraph,
+    graph: &CausalGraphData,
     held: &BTreeSet<String>,
 ) -> Result<(), Error> {
     exposure.declare(CAUSAL_DRIVER_AXIS)?;
-    let Some(known_at) = graph.last_updated() else {
+    let Some(known_at) = graph.known_at else {
         return Ok(());
     };
-    for edge in graph.edges() {
+    for edge in &graph.links {
         if edge.recorded_at > known_at || !held.contains(&edge.effect) {
             continue;
         }
         // The graph's own discount of a claim nobody is sure of, taken
-        // whole. Recomputing `strength * confidence` here would be a second
-        // derivation of one number, and the two would disagree the first
-        // time `CausalEdge::transmission` learned to account for decay.
-        let transmission = edge.transmission();
+        // whole; see [`CausalLink::transmission`].
+        let transmission = edge.transmission;
         // Two conditions that read as one and mean opposite things, and they
         // were one line until a review found the doc above describing a
         // refusal this `continue` made unreachable. A transmission below the
@@ -256,9 +275,8 @@ fn seat_factor_loadings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qip_core::{Duration, Timestamp};
+    use qip_core::Timestamp;
     use qip_risk::shared_cause::{FAMILY_AXIS, SHARED_CAUSE_AXES};
-    use qip_world_model::causal::{CausalEdge, Mechanism};
 
     fn at() -> Timestamp {
         Timestamp::from_secs(1_760_000_000)
@@ -269,26 +287,23 @@ mod tests {
     }
 
     /// A graph holding one edge, whose `recorded_at` is the graph's own
-    /// `last_updated`, so the point-in-time guard in `seat_causal_drivers`
+    /// `known_at`, so the point-in-time guard in `seat_causal_drivers`
     /// admits it.
-    fn graph_of(edge: CausalEdge) -> CausalGraph {
-        let mut graph = CausalGraph::new();
-        graph.add(edge);
-        graph
+    fn graph_of(link: CausalLink) -> CausalGraphData {
+        CausalGraphData {
+            known_at: Some(link.recorded_at),
+            links: vec![link],
+        }
     }
 
-    fn edge(strength: f64) -> CausalEdge {
-        CausalEdge::new(
-            "rates",
-            "AAA",
-            Mechanism::DiscountRate,
-            strength,
-            Duration::from_days(1),
-            at(),
-        )
-        .expect("a strength in [0, 1] is admitted")
-        .with_confidence(1.0)
-        .expect("a confidence in [0, 1] is admitted")
+    /// An edge whose transmission is `transmission`, on a held name.
+    fn edge(transmission: f64) -> CausalLink {
+        CausalLink {
+            cause: "rates".to_string(),
+            effect: "AAA".to_string(),
+            transmission,
+            recorded_at: at(),
+        }
     }
 
     /// A tape whose returns are not numbers, so the single-factor regression
@@ -322,12 +337,11 @@ mod tests {
         // than it should, and nothing anywhere reading as wrong. This module's
         // own doc comment claimed the refusal arm covered it, which is the
         // worse half: prose describing a control the code did not have.
-        let mut malformed = edge(0.5);
-        malformed.strength = f64::NAN;
+        let malformed = edge(f64::NAN);
         // The premise: the transmission really is not a number, so the
         // refusal below is this guard and not some other.
         assert!(
-            !malformed.transmission().is_finite(),
+            !malformed.transmission.is_finite(),
             "the fixture's transmission is a number, so this test exercises the ordinary path"
         );
 
@@ -375,24 +389,25 @@ mod tests {
     fn the_causal_driver_cap_fires_on_edges_held_at_the_temporal_precedence_ceiling() {
         use qip_core::Decimal;
         use qip_risk::limits::LimitSet;
-        use qip_world_model::granger::TEMPORAL_PRECEDENCE_CONFIDENCE_CEILING;
 
-        let mut graph = CausalGraph::new();
-        for effect in ["AAA", "BBB", "CCC"] {
-            graph.add(
-                CausalEdge::new(
-                    "rates",
-                    effect,
-                    Mechanism::DiscountRate,
-                    1.0,
-                    Duration::from_days(1),
-                    at(),
-                )
-                .expect("a strength in [0, 1] is admitted")
-                .with_confidence(TEMPORAL_PRECEDENCE_CONFIDENCE_CEILING)
-                .expect("the ceiling is a confidence in [0, 1]"),
-            );
-        }
+        // Every edge at the temporal-precedence ceiling: a full-strength edge
+        // held at confidence 0.5 transmits 0.5. The figure is a literal here
+        // because this module names no world-model type; the feed's own test
+        // (`shared_cause_feed`) holds that a ceiling-confidence edge does
+        // transmit exactly this.
+        const CEILING_TRANSMISSION: f64 = 0.5;
+        let graph = CausalGraphData {
+            known_at: Some(at()),
+            links: ["AAA", "BBB", "CCC"]
+                .into_iter()
+                .map(|effect| CausalLink {
+                    cause: "rates".to_string(),
+                    effect: effect.to_string(),
+                    transmission: CEILING_TRANSMISSION,
+                    recorded_at: at(),
+                })
+                .collect(),
+        };
         let book = |names: &[&str]| RiskState {
             equity: Decimal::from_int(1_000_000),
             cash: Decimal::from_int(1_000_000),
@@ -449,11 +464,10 @@ mod tests {
         // contributes in proportion, so leaving it out costs a rounding. If
         // this arm refused too, every graph carrying one negligible edge would
         // stop every order.
-        let mut immaterial = edge(1.0);
-        immaterial.strength = SMALLEST_OFFERED_WEIGHT / 10.0;
+        let immaterial = edge(SMALLEST_OFFERED_WEIGHT / 10.0);
         // The premise: the edge really is under the floor and really is
         // finite, so this is the drop arm and not the refuse arm.
-        let transmission = immaterial.transmission();
+        let transmission = immaterial.transmission;
         assert!(
             transmission.is_finite() && transmission < SMALLEST_OFFERED_WEIGHT,
             "the fixture does not sit under the floor at {transmission}"
@@ -500,7 +514,7 @@ mod tests {
             "the fixture's beta is {beta:?}, so the factor guard under test is never reached"
         );
 
-        let exposure = exposure_of(&CausalGraph::new(), &tape, &held(&["AAA", "BBB"]));
+        let exposure = exposure_of(&CausalGraphData::default(), &tape, &held(&["AAA", "BBB"]));
         let state = exposure.apply(RiskState::default());
 
         for axis in SHARED_CAUSE_AXES {

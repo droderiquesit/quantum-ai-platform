@@ -3089,3 +3089,14 @@ whole time to live. Held in the chain by
 `release_step_patches::the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders`.
 Items 2 (a venue with a close) and 3 (per-venue schedules) are not built: no committed
 venue declares a close and no per-venue figure exists.
+
+### R12-CAPITAL-7204: the Hedge Brain's two data seams (tree, no patch)
+
+`shared_cause.rs` takes `CausalGraphData` (edges and `known_at` as plain data) and names neither
+the world model nor the agent runtime; `shared_cause_feed.rs` is the one adapter that reads the
+graph's own types. `hedge.rs` takes `StressedBook` (the survival kernel's `StressedWorlds`, the tail
+worlds, and the adversarial scenario's `qip_contracts::scenario` shocks), built by
+`StressReport::hedge_view`, and names no `StressReport` outside its tests.
+`hedge_independence::shared_cause_names_no_alpha_path` replaces the pinned residual. Still kernel
+types the Hedge Brain reads: `cycle::ExposureFinding` and `AssetClassRegistry`; the placement is the
+orchestrator's ruling on `wave1204-B30-adr-hedge-brain-placement.md`.

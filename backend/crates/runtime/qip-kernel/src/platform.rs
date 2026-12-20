@@ -2673,6 +2673,28 @@ impl StressReport {
         }
     }
 
+    /// What the Hedge Brain reads of this report, as data (R12-CAPITAL-7204):
+    /// [`Self::worlds`], the tail worlds among them, and the adversarial
+    /// sequence's scenario with its shocks.
+    pub fn hedge_view(&self) -> crate::hedge::StressedBook {
+        use qip_survival::survival::WorldLoss;
+        crate::hedge::StressedBook {
+            worlds: self.worlds(),
+            tail: self
+                .tail_worlds
+                .iter()
+                .map(|world| WorldLoss {
+                    scenario: world.scenario.clone(),
+                    loss_fraction: world.loss_fraction,
+                })
+                .collect(),
+            adversarial: self
+                .adversarial
+                .as_ref()
+                .map(|sequence| sequence.scenario.clone()),
+        }
+    }
+
     /// `report` carrying `advisory` as reported-only worlds, with the reserve
     /// they would demand if applied: the report with them moved into
     /// `tail_worlds`, priced by the same `survival::tail_response` the
@@ -17293,7 +17315,7 @@ impl Platform {
             market_exposure: crate::hedge::market_exposure_findings(
                 &self.config.hedge_candidates,
                 &self.signed_position_notionals(&state),
-                self.stress.as_ref(),
+                self.stress.as_ref().map(StressReport::hedge_view).as_ref(),
                 self.capital.equity().to_f64(),
                 state.book_convexity(),
             ),
@@ -28542,6 +28564,7 @@ impl Platform {
             })
             .unwrap_or((Decimal::ZERO, Decimal::ZERO));
         let report = {
+            let stress_view = self.stress.as_ref().map(StressReport::hedge_view);
             let market = self.market.read();
             // The platform's own compute router (decision 33.306 a), so the
             // hedge job sees the arms the deployment attached.
@@ -28552,7 +28575,7 @@ impl Platform {
                     universe: &market.universe,
                     snapshot: &market.snapshot,
                     state: &state,
-                    stress: self.stress.as_ref(),
+                    stress: stress_view.as_ref(),
                     price_history: &self.price_history,
                     equity: self.capital.equity(),
                     hedge_capacity,
@@ -28923,7 +28946,8 @@ impl Platform {
                     .map(|region| (instrument.clone(), region))
             })
             .collect();
-        let state = crate::shared_cause::observe(&self.world, &self.price_history, &regions, state);
+        let graph = crate::shared_cause_feed::world_graph_data(&self.world);
+        let state = crate::shared_cause::observe(&graph, &self.price_history, &regions, state);
         let state = self.with_margin_and_funding(state, figures);
         let state = self.with_custody_exposure(state);
         let state = self.with_twin_misfit(state);
