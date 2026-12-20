@@ -3265,6 +3265,75 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+const DAEMON_SERVICE_LISTENER: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+const BROKER_SERVICE_ROUTE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
+
+/// R12-FABRIC-1027 (decision 33.492), the broker's template half. It applies
+/// after the daemon's listener patch and not before: the template writes
+/// QIP_EVENT_FABRIC_LISTEN_SERVICE, which the daemon patch makes the daemon read,
+/// and an infrastructure guard refuses a written name nothing reads. The route
+/// gets a table and priority of its own, in range, that are not the Reflex
+/// route's, and the release step lists the daemon patch first.
+///
+/// Mutation: write the Reflex table (338) on the service route; list the template
+/// patch before the daemon patch in the release step; name another variable.
+#[test]
+fn the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table_of_its_own() {
+    if skipped_on_a_landed_release(
+        "the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table_of_its_own",
+    ) {
+        return;
+    }
+    let both = Scratch::applying(&[DAEMON_SERVICE_LISTENER, BROKER_SERVICE_ROUTE]);
+    let template =
+        both.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    let config = both.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        template.contains("\nQIP_EVENT_FABRIC_LISTEN_SERVICE=$service_ip:${broker_port}\n")
+            && config
+                .contains("pub const LISTEN_SERVICE: &str = \"QIP_EVENT_FABRIC_LISTEN_SERVICE\";"),
+        "the template writes a variable the patched daemon does not read, or the reverse"
+    );
+    // A table and priority of its own: 492, in 1-32765, never 338.
+    let rule = template
+        .lines()
+        .find(|l| l.starts_with("ip -4 rule add from \"$service_ip/32\" table "))
+        .expect("the service route's one rule");
+    let numbers: Vec<u32> = rule
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    assert_eq!(
+        numbers.len(),
+        2,
+        "table and priority are two plain numbers: {rule}"
+    );
+    assert!(
+        numbers[0] != 338 && numbers[1] != 338 && (1..=32765).contains(&numbers[1]),
+        "the service route shares the Reflex route's table or priority, or leaves 1-32765: {rule}"
+    );
+    // The template alone, without the daemon, is the shape the guard refuses:
+    // it names a variable the committed daemon does not read.
+    let committed = qip_acceptance::read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        !committed.contains("QIP_EVENT_FABRIC_LISTEN_SERVICE"),
+        "the daemon already reads the variable, so the template no longer has to wait for its patch"
+    );
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let daemon_at = step
+        .find("wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch")
+        .expect("the release step names the daemon patch");
+    let template_at = step
+        .find("wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch")
+        .expect("the release step names the template patch");
+    assert!(
+        daemon_at < template_at,
+        "the release step lists the template patch before the daemon patch"
+    );
+}
+
 /// R12-FABRIC-1027 (decision 33.492). The service-interface patch applies on the
 /// chain the broker's Reflex interface sits at the end of, adds the root field and
 /// dev's value, and the range it names, 10.0.40.0/28, is named by no other file in
