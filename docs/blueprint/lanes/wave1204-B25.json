@@ -584,6 +584,31 @@
         "mutation": "route_created_product_fills call in submit_released commented out: FAILS 'a fill on the created product did not debit its inventory (1 -> 1)'; restored (cmp).",
         "proposed_input": "a committed tape with a planted NWSC claim read through QIP_DEEPBRAIN_TAPE_PATH (the demonstration tape is cfg(test) inside qip-market-ingestion, unreachable to a node); with it a cycle-originated order test can replace the operator leg.",
         "not_built": "the post-deploy check reading the deep brain health body for market_factory installed (scripts/ is protected; needs a patch)."
+      },
+      "r110_and_33_505": {
+        "R12-RISK-4096 tests (reader r110)": {
+          "claim": "DEPLOY-READY",
+          "evidence": "kernel patch tests (quote_gate_refusal.rs, 8 tests): registry holds no order object after a refusal; a sale on an unpriced instrument is refused and the unwind of a priced position admitted (stated intent: the gate is side-blind, a held position is never unpriced because the snapshot keeps its last price); the gate follows the borrow gate and the refusal names the first failing control (captured gate borrow-availability, quote-availability counter unmoved); a cycle over unpriced instruments releases no order. Tree: a trade at price 0 does not price (quote_gate.rs, 5 tests). Static check in release_step_patches: the call stands in submit_released and in neither submit_order nor submit_reasoned.",
+          "mutations": [
+            "sell exempt: sale + first-control tests FAIL",
+            "gate moved after orders.submit: registry + admit-once tests FAIL",
+            "gate above borrow gate: first-control test FAILS",
+            "zero-trade: old reference_price().is_some() -> a_trade_at_price_zero FAILS",
+            "static check not-in-other-doors assertion exercised by pointing it at submit_released: FAILS (relocating the call into submit_order was NOT run)"
+          ],
+          "not_buildable": "(a) a cycle-driven ACT order on an unpriced instrument: a cycle's orders come from a thesis, a thesis from a price history, so an unpriced instrument never reaches the gate through submit_reasoned. The test file says so; the 'gate only in submit_order' mutation therefore cannot be shown by a cycle, and the static check holds the placement instead.",
+          "dynamic_chain": "scratch worktree, all ten patches applied in order, qip-kernel quote_gate 5 passed + quote_gate_refusal 8 passed; cargo test -p qip-api --no-fail-fast: every target ok, bin 12 passed 0 failed."
+        },
+        "R12-RISK-4112 third item": {
+          "claim": "DEPLOY-READY",
+          "evidence": "terraform_contract the_only_public_ways_into_the_platforms_price_history_are_observe_methods: public_functions_reaching(platform.rs, absorb_records) = observe... only (premise: observe, observe_with_lineage found). Reach passes through private helpers only. Self-test plants a feed under another name behind a private helper. Mutation: pub fn feed_prices calling absorb_records fails the naming assertion."
+        },
+        "R12-RISK-4116 short/hedged book (33.505)": {
+          "claim": "DEPLOY-READY",
+          "evidence": "every_synthetic_world_loses_more_than_the_worst_library_scenario now runs four books. Measured: single short library worst 0.0000 (all library scenarios are down-shocks, a short gains), synthetic-1/2 lose 0.1633/0.1461; the bar on the short is the library's worst on the mirror long (0.1226). Hedged long-short pair library worst 0.0065, synthetic worlds 0.2907/0.3043.",
+          "mutation": "SYNTHETIC_AMPLIFICATION (2.23,2.98) -> (1.25,2.0): single position, capped pair AND single short fail ('inside the bar'); the hedged pair does not (its bar is 0.0065), so it constrains almost nothing, said in the test's doc comment.",
+          "finding": "the shipped scenario library has no up-shock world, so it prices no loss on a pure short; only the generated worlds do."
+        }
       }
     }
   }
