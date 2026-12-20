@@ -293,9 +293,42 @@ run "the_docker_hub_remote_is_a_remote_repository_with_the_docker_hub_preset_und
   }
 }
 
-# The grant that lets the build identity read the remote is proven in
-# registry-grant.tftest.hcl, whose run applies against the mocked provider and
-# so keeps its state out of the plans below. Absent while the remote is.
+# The build identity reads the remote it pulls through, on that repository
+# alone, and only while the remote exists (R12-CICD-10045, reader r109).
+# Mutations: delete the grant; make the role a writer; point it at another
+# repository; drop the `count`. The grant's member is the created account's
+# email, unknown at plan on terraform 1.9.8, so build_pool_guard.rs pins it as
+# text instead; an apply-mode run cannot live in this module while its keys
+# carry prevent_destroy.
+run "the_build_identity_reads_the_docker_hub_remote_and_nothing_else_in_the_registry" {
+  command = plan
+
+  variables {
+    docker_hub_remote_enabled = true
+    project_number            = 123456789012
+  }
+
+  assert {
+    condition     = length(google_artifact_registry_repository_iam_member.build_reads_docker_hub) == 1
+    error_message = "The build identity has no reader grant on the Docker Hub remote it pulls through."
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.build_reads_docker_hub[0].role == "roles/artifactregistry.reader"
+    error_message = "The build identity's grant on the remote is not reader."
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.build_reads_docker_hub[0].repository == "qip-dev-docker-hub"
+    error_message = "The reader grant names a repository other than the Docker Hub remote."
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.build_reads_docker_hub[0].project == "pool-plan-harness" && google_artifact_registry_repository_iam_member.build_reads_docker_hub[0].location == "us-east4"
+    error_message = "The reader grant is not in the remote's project and region."
+  }
+}
+
 run "no_reader_grant_is_written_unless_the_remote_exists" {
   command = plan
 
