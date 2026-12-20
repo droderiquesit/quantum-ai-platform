@@ -1391,6 +1391,97 @@ fn a_default_cycle_reports_the_joint_tail_reserve_and_applies_the_one_it_applied
     Ok(())
 }
 
+/// R12-RISK-4116, reader r107: the hedge brain selects against the worlds the
+/// platform *applied*. It reads the stress report's `tail_worlds` and nothing
+/// else (`run_hedge_brain`), and the generated joint world is pushed into them
+/// only where the root has set the switch, so a platform at the shipped
+/// default hedges a book without having seen its worst generated world and one
+/// with the switch on hedges against it.
+///
+/// Both books are the same, and each declares one hedge candidate the
+/// catalogue does not list, so the brain journals its record every cycle
+/// (an unresolved candidate is a finding) whatever else it finds. The record's
+/// survey holds the loss in every world the brain read: the joint world is in
+/// the applied platform's and not the default's.
+///
+/// Mutation: remove the `tail_worlds.push(joint)` arm in `stress_report`'s
+/// construction and the applied platform's survey loses the world, so the
+/// first assertion fails.
+#[test]
+fn a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world()
+-> Result<()> {
+    use qip_events::Topic;
+    use qip_kernel::hedge::{HedgeCandidateDeclaration, HedgePlanned};
+    use qip_risk::hedge_search::{Greeks, InstrumentClass};
+    use qip_streaming::envelope::StreamEnvelope;
+    let candidate = HedgeCandidateDeclaration {
+        instrument: object("NOT-LISTED"),
+        venue: "SIM-XNYS".to_string(),
+        class: InstrumentClass::Future,
+        greeks: Greeks::linear(),
+        carry_bps_per_day: 0.5,
+        spread_bps: 2.0,
+        average_daily_volume: dec!("1000000"),
+        counterparty_loss_rate: 0.0,
+        basis_volatility: 0.004,
+        factor_loadings: std::collections::BTreeMap::from([("equity".to_string(), 1.0)]),
+    };
+    let run = |applied: bool| -> Result<Platform> {
+        let config = PlatformConfig::default().with_hedge_candidates(vec![candidate.clone()]);
+        let (context, _clock) = Context::deterministic(start(), config.seed);
+        let mut platform =
+            Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+        platform.observe_listed_closes(start());
+        if applied {
+            platform.set_joint_tail_reserve_applied(true);
+        }
+        for (symbol, phase) in [("AAA", 0.0), ("BBB", 0.31)] {
+            platform.observe(
+                bars_with_noise(symbol, 120, phase, 0.10)
+                    .into_iter()
+                    .map(|bar| SensedRecord::Bar(Box::new(bar)))
+                    .collect(),
+            );
+        }
+        buy(&mut platform, "AAA", dec!("40000"), start())?;
+        buy(&mut platform, "BBB", dec!("40000"), start())?;
+        platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+        Ok(platform)
+    };
+    let surveyed = |platform: &Platform| -> Result<Vec<String>> {
+        let mut worlds = Vec::new();
+        for event in platform.event_log().by_topic(Topic::RiskEvaluated) {
+            if event.lineage.producer != "kernel/hedge-brain" {
+                continue;
+            }
+            let record = StreamEnvelope::from_frame(event)?
+                .decode::<HedgePlanned>()?
+                .body;
+            worlds = record.survey.tail.keys().cloned().collect();
+        }
+        Ok(worlds)
+    };
+    let applied = surveyed(&run(true)?)?;
+    let shipped = surveyed(&run(false)?)?;
+    assert!(
+        !shipped.is_empty(),
+        "premise: the brain read stressed worlds and journaled them on the default platform"
+    );
+    assert!(
+        applied
+            .iter()
+            .any(|world| world == qip_survival::tail::SYNTHETIC_JOINT),
+        "the hedge brain did not read the joint world on a platform that applies it: {applied:?}"
+    );
+    assert!(
+        shipped
+            .iter()
+            .all(|world| world != qip_survival::tail::SYNTHETIC_JOINT),
+        "the hedge brain read the joint world on the shipped default: {shipped:?}"
+    );
+    Ok(())
+}
+
 /// R12-RISK-4116, decision 33.451: the posture a cycle read is in the log, and a
 /// replay of that log reproduces the reserve. The roots set the switch with
 /// `true` and it only tightens, so no operator stands behind it; the record is
@@ -1918,6 +2009,13 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
 /// book, on a single position and on a capped long pair. A generated world
 /// inside the library's range duplicates a world already priced and stresses
 /// nothing new.
+///
+/// **Scope: two long books.** A short book and a hedged book are not
+/// measured here, and nothing below says the bound holds on them: a short
+/// needs a borrow the fixture does not declare, and a hedged book's worst
+/// library scenario is the one the hedge was bought against. Reader r107 asked
+/// for them or for this sentence; the row's text carries the same two-long-book
+/// scope.
 ///
 /// Measured on these two books (equity fractions, the shipped seed): at the
 /// former lower bound 1.25 the worlds lost 0.0892, 0.0750 (single position,
