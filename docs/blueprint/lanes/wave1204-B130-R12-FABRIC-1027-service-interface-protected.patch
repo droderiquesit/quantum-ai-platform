@@ -1,0 +1,110 @@
+# R12-FABRIC-1027 (decision 33.492): the broker's third interface, on the service
+# network, so qip-api and qip-deepbrain can reach it. The module half (a subnet the
+# module owns, one reserved address per broker, an ingress rule from the two clients'
+# egress ranges only, a deny-egress rule above every allow, no forwarding, and a
+# refusal of a machine with fewer vCPUs than interfaces) is already in the tree and
+# is off while the variable is null. This patch is the part that is protected:
+# the root variable's `service_access` field (infrastructure/terraform/variables.tf)
+# and dev's value, 10.0.40.0/28, plus the root run that holds the client ranges and
+# the occupied-range list.
+#
+# Address plan: 10.0.40.0/28 overlaps nothing the plan commits. The trust zones are
+# 10.0.32-35.0/24, control-fabric 10.0.36.0/24 (which contains the GKE control
+# plane's 10.0.36.0/28, decision 33.488's recorded collision, on another VPC), the
+# image bake's example 10.0.37.0/28, the ledger zone 10.0.38.0/24, the console
+# 10.0.16.0/26 and the execution nodes 10.64.0.0/10. The module refuses an overlap
+# with the zones' ranges, the console's, the control plane's, the bake's and the
+# nodes', and with the two clients' own.
+#
+# The clients are the zone subnets qip-api (application-identity, 10.0.32.0/24) and
+# qip-deepbrain (cognition, 10.0.33.0/24) attach to. Not in this patch, and said
+# so: the broker's listener on the new interface, the clients' mutual TLS and
+# token, and QIP_FABRIC_URL for the two services; those are apps changes
+# (qip-fabricd, qip-api, qip-deepbrain) and arrive as their own apps patch under
+# decision 33.333.
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -1882,6 +1882,14 @@
+     reflex_access = optional(object({
+       subnet_cidr = string
+     }))
++    # Decision 33.492: the broker's third interface, on the service network,
++    # through which qip-api and qip-deepbrain reach it -- one small range the
++    # broker module owns, overlapping no zone, no client range and nothing else
++    # the environment commits. Null leaves the broker with no path for the central
++    # services and points neither at it.
++    service_access = optional(object({
++      subnet_cidr = string
++    }))
+   })
+   default = null
+ 
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -172,6 +172,16 @@
+   reflex_access = {
+     subnet_cidr = "10.67.16.0/28"
+   }
++  # Decision 33.492: the broker's third interface, on the service network, for
++  # qip-api and qip-deepbrain. 10.0.40.0/28 overlaps nothing the plan commits:
++  # the trust zones are 10.0.32-35.0/24 and the control-fabric zone 10.0.36.0/24,
++  # the control plane's endpoint 10.0.36.0/28, the image bake's example
++  # 10.0.37.0/28, the ledger zone 10.0.38.0/24, the console 10.0.16.0/26 and
++  # the execution nodes 10.64.0.0/10. The broker admits port 9200 there from
++  # the two clients' zone subnets only, originates nothing and does not forward.
++  service_access = {
++    subnet_cidr = "10.0.40.0/28"
++  }
+ }
+ 
+ # No path between zones, no external egress declared here, no public
+diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
+--- a/infrastructure/terraform/tests/fabric.tftest.hcl
++++ b/infrastructure/terraform/tests/fabric.tftest.hcl
+@@ -673,3 +673,44 @@
+     error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
+   }
+ }
++
++# R12-FABRIC-1027, decision 33.492: the broker's third interface. The root names
++# the two clients' egress ranges from the trust zones of qip-api (application-
++# identity) and qip-deepbrain (cognition) and nothing wider, the broker's
++# addresses from the subnet the environment names, and lists every range the
++# environment commits so the subnet cannot land on one (the module refuses an
++# overlap with that list; modules/event-fabric-broker's own suite proves it).
++run "the_service_interface_names_the_two_clients_ranges_and_every_occupied_range" {
++  command = plan
++
++  variables {
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++      service_access   = { subnet_cidr = "10.0.40.0/28" }
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition     = toset(local.fabric_service_client_ranges) == toset(["10.0.32.0/24", "10.0.33.0/24"])
++    error_message = "the broker's service interface admits something other than qip-api's and qip-deepbrain's zone subnets"
++  }
++
++  assert {
++    condition     = local.fabric_service_addresses["10.0.36.10"] == "10.0.40.2"
++    error_message = "the broker's service-network address is not host 2 of the named subnet"
++  }
++
++  assert {
++    condition     = alltrue([for zone in values(var.trust_zones) : contains(local.fabric_service_occupied_cidrs, zone.subnet_cidr)])
++    error_message = "a trust zone's range is not among the ranges the service subnet must not overlap"
++  }
++}

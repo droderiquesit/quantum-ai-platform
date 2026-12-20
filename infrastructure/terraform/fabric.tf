@@ -240,6 +240,17 @@ module "event_fabric_broker" {
     node_service_accounts = [for node in values(module.execution_node) : node.service_account_email]
     node_subnet_cidrs     = [for node in values(var.execution_nodes) : node.subnet_cidr]
   }
+  # Decision 33.492: the broker's third interface, on the service network,
+  # admitting the broker port from qip-api's and qip-deepbrain's egress ranges
+  # alone. Null by default; read through try() until the protected patch admits
+  # the field.
+  service_access = local.fabric_service == null ? null : {
+    network_id     = module.network.service_network_id
+    subnet_cidr    = local.fabric_service.subnet_cidr
+    addresses      = local.fabric_service_addresses
+    client_ranges  = local.fabric_service_client_ranges
+    occupied_cidrs = local.fabric_service_occupied_cidrs
+  }
   workload_certificates = {
     ca_pool              = local.cas_runtime.ca_pool
     certificate_template = local.cas_runtime.template
@@ -373,6 +384,35 @@ locals {
     for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
     address => cidrhost(local.fabric_reflex.subnet_cidr, 10 + index)
   }
+
+  # The broker's service-network interface (decision 33.492): the subnet the
+  # environment names, read through try() so this file plans before the
+  # protected patch admits the field. Null in every environment today.
+  fabric_service = var.event_fabric_broker == null ? null : try(var.event_fabric_broker.service_access, null)
+
+  # Each broker's address on it: host 2 for the first, 3 for the next (the first
+  # host of a subnet is Google's). Computed once, here; the broker reserves
+  # exactly these and the clients' fabric URL names the first.
+  fabric_service_addresses = local.fabric_service == null ? {} : {
+    for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
+    address => cidrhost(local.fabric_service.subnet_cidr, 2 + index)
+  }
+
+  # The two clients' egress ranges: the zone subnets qip-api and qip-deepbrain
+  # attach to. Nothing wider reaches the broker's port.
+  fabric_service_client_ranges = local.fabric_service == null ? [] : [
+    for zone in distinct([local.cloud_run_catalogue.api.trust_zone, local.cloud_run_catalogue.deepbrain.trust_zone]) :
+    var.trust_zones[zone].subnet_cidr
+  ]
+
+  # Every other range the environment commits on its networks, so the subnet
+  # above cannot land on one: the trust zones, the console's subnet, the control
+  # plane's endpoint, the image bake's subnet and the execution nodes'.
+  fabric_service_occupied_cidrs = local.fabric_service == null ? [] : compact(concat(
+    [for zone in values(var.trust_zones) : zone.subnet_cidr],
+    [var.console_egress_cidr, var.gitops_master_ipv4_cidr_block, var.image_bake_subnet_cidr],
+    [for node in values(var.execution_nodes) : node.subnet_cidr],
+  ))
 
   # What each node produces to. Null unless the broker's Reflex interface is
   # enabled and nodes are provisioned: the node is on the Reflex VPC and the

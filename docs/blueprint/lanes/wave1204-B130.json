@@ -823,6 +823,11 @@
       "result": "nothing found; 42 third-party package(s), all permitted"
      }
     ]
+   },
+   "round_15": {
+    "R12-FABRIC-1027": "Decision 33.492 module half. The broker takes a third network interface on a service-access subnet (service_access variable: network, /28-/29 subnet, per-broker addresses, client ranges, occupied ranges; refused if it overlaps a client or occupied range, or if client ranges are wider than /24). Ingress firewall admits only the api and deepbrain zone subnets on the broker port; an egress deny at priority 900. Instance precondition refuses more interfaces than vCPUs. fabric.tf derives the client ranges from the workload catalogue (api application-identity, deepbrain cognition). Protected patch wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch adds the root variable field, the dev range 10.0.40.0/28 and a root test; release-step item 9.",
+    "evidence": "event-fabric-broker module suite 71 passed (service-access.tftest.hcl 9 runs); release_step_patches 101 passed; infrastructure 205, gitops 65, post_deploy_scripts 28 passed; clippy -D warnings clean; fmt clean; check-secrets nothing found. Mutations that fired and were restored: client source range widened, ports, vCPU check, overlap check, egress priority, stray 10.0.40.x user, range changed, interface bound to the Reflex subnet.",
+    "not_done": "Apps half: qip-fabricd listener on the third interface, client mutual TLS and token, QIP_FABRIC_URL for api and deepbrain. Held as a separate apps patch under 33.333. Nothing applied or deployed; paper-trading layers untouched."
    }
   }
  ],
