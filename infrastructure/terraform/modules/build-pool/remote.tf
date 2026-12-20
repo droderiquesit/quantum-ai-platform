@@ -71,3 +71,25 @@ resource "google_artifact_registry_repository" "docker_hub" {
 
   depends_on = [google_kms_crypto_key_iam_member.artifact_registry_agent]
 }
+
+# The build identity reads the remote, and only the remote (R12-CICD-10045,
+# reader r109). A pool worker pulls its base images through
+# `qip-<env>-docker-hub` as the build identity; a repository grants nothing to
+# a caller it does not name, so without this binding the pull is refused with
+# a permission error that reads like a network one. Granted on this one
+# repository and never on the project: a project-level reader would also read
+# the images repository, which holds what the pipeline signs and deploys, and
+# the identity that builds an image has no business reading the others. Reader,
+# not writer: a pull-through cache is filled by the pull itself, by the
+# registry's own service agent, so the build identity never needs a write
+# here, and one that had it could plant a base image its next build would then
+# trust.
+resource "google_artifact_registry_repository_iam_member" "build_reads_docker_hub" {
+  count = var.docker_hub_remote_enabled ? 1 : 0
+
+  project    = google_artifact_registry_repository.docker_hub[0].project
+  location   = google_artifact_registry_repository.docker_hub[0].location
+  repository = google_artifact_registry_repository.docker_hub[0].repository_id
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.build.email}"
+}
