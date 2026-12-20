@@ -1201,9 +1201,19 @@ esac
 /// identity token is minted (no `print-identity-token`); and the root's password
 /// and the new password reach the node on standard input and never an argument.
 ///
+/// The stub `gcloud` really runs the ssh `--command` with bash and feeds it the
+/// recorded standard input, with a stub `curl` and metadata server on the path,
+/// so the script's own text is what is tested: the seven data lines are all that
+/// is on standard input, the script is the command, and the node's create call
+/// is read back for the user, the password that was stored and the node's token.
+/// A password that is `$(touch ..)` reaches the node as data and makes no file.
+///
 /// Mutation: restore the laptop-side mint (`gcloud auth print-identity-token`: the
 /// no-laptop-mint assertion fails); store before checking the read; put the root
-/// password in the ssh command.
+/// password in the ssh command; put the data lines before the script on standard
+/// input again (the node runs a credential as a command and mints no token);
+/// `eval` the password on the node (the marker file appears); name the root user
+/// in the create body; drop the node's token from the create call.
 #[test]
 fn the_ingest_user_is_made_on_the_node_and_stored_only_when_the_collector_refuses_it_a_read() {
     use std::os::unix::fs::PermissionsExt;
@@ -1226,8 +1236,11 @@ case "$*" in
   *"secrets versions add"*) cat > {stored} ;;
   *"compute ssh"*)
     [ "$SSH_FAILS" = 1 ] && exit 255
-    cat > {stdin}
-    printf 'TOKEN=%s\nCREATED=%s\nREAD=%s\n' "$TOKEN" "$CREATED" "$READ" ;;
+    cmd=""; prev=""
+    for a in "$@"; do [ "$prev" = "--command" ] && cmd="$a"; prev="$a"; done
+    # What the node does: its shell runs the command, and standard input is the
+    # session's, recorded here as it passes.
+    tee {stdin} | bash -c "$cmd" ;;
   *"auth print-identity-token"*) echo laptop-minted-token ;;
 esac
 "#,
@@ -1238,6 +1251,36 @@ esac
     )
     .unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // The node's curl: the metadata server mints a token (or does not), and the
+    // collector answers the create and the read with the scene's codes. It logs
+    // every call, body included, so what the node sent can be read back.
+    let curl_log = dir.join("curl-log");
+    let curl = dir.join("curl");
+    std::fs::write(
+        &curl,
+        format!(
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$*" >> {log}
+case "$*" in
+  *metadata.google.internal*) [ "$TOKEN" = ok ] && printf 'node-identity-token' || exit 22 ;;
+  *"-X POST"*) printf '%s' "$CREATED" ;;
+  *"-X GET"*) printf '%s' "$READ" ;;
+esac
+"#,
+            log = curl_log.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // `openssl rand` answers a chosen string when a scene asks for one, so the
+    // generated password can be made hostile; otherwise the real one.
+    let openssl = dir.join("openssl");
+    std::fs::write(
+        &openssl,
+        "#!/usr/bin/env bash\n[ -n \"$OPENSSL_OUT\" ] && { printf '%s' \"$OPENSSL_OUT\"; exit 0; }\nexec /usr/bin/openssl \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&openssl, std::fs::Permissions::from_mode(0o755)).unwrap();
     struct Scene<'a> {
         origin: &'a str,
         token: &'a str,
@@ -1245,9 +1288,10 @@ esac
         read: &'a str,
         existing: &'a str,
         ssh_fails: &'a str,
+        openssl_out: &'a str,
     }
     let run = |scene: &Scene| {
-        for file in [&argv, &stdin_seen, &stored_at] {
+        for file in [&argv, &stdin_seen, &stored_at, &curl_log] {
             let _ = std::fs::remove_file(file);
         }
         let (code, text) = run_with_stub_gcloud(
@@ -1263,6 +1307,7 @@ esac
                 ("READ", scene.read),
                 ("EXISTING", scene.existing),
                 ("SSH_FAILS", scene.ssh_fails),
+                ("OPENSSL_OUT", scene.openssl_out),
             ],
         );
         (
@@ -1271,6 +1316,7 @@ esac
             std::fs::read_to_string(&stored_at).ok(),
             std::fs::read_to_string(&argv).unwrap_or_default(),
             std::fs::read_to_string(&stdin_seen).ok(),
+            std::fs::read_to_string(&curl_log).unwrap_or_default(),
         )
     };
     let origin = "https://qip-dev-openobserve-1.us-east4.run.app";
@@ -1281,9 +1327,10 @@ esac
         read: "403",
         existing: "",
         ssh_fails: "0",
+        openssl_out: "",
     };
 
-    let (code, text, stored, args, node_stdin) = run(&good);
+    let (code, text, stored, args, node_stdin, curl_calls) = run(&good);
     assert_eq!(code, Some(0), "{text}");
     let stored = stored.expect("a version was stored");
     assert!(stored.starts_with("Basic "), "{stored}");
@@ -1304,17 +1351,33 @@ esac
         "the root credentials reached an argument list: {args}"
     );
     let node_stdin = node_stdin.expect("the node received its inputs");
+    // Standard input is the seven data lines and nothing else: the script is the
+    // ssh command, so nothing on stdin is a thing the node's shell could run.
+    let data: Vec<&str> = node_stdin.lines().collect();
+    assert_eq!(
+        data.len(),
+        7,
+        "standard input is not the seven data lines: {node_stdin}"
+    );
+    assert_eq!(
+        &data[..3],
+        [
+            "root@example.invalid",
+            "ROOT-PASSWORD-VALUE",
+            "node-ingest@qip.invalid"
+        ]
+    );
+    assert_eq!(&data[4..], ["user", "default", origin]);
     assert!(
-        node_stdin.contains("ROOT-PASSWORD-VALUE")
-            && node_stdin.contains("metadata.google.internal")
-            && !node_stdin.contains("print-identity-token"),
-        "the node's input does not carry the credentials and the metadata-server mint: {node_stdin}"
+        !node_stdin.contains("curl") && !node_stdin.contains("metadata.google.internal"),
+        "the script travelled on standard input: {node_stdin}"
     );
     assert!(
         args.lines()
             .any(|l| l.contains("compute ssh qip-dev-exec-newyork-1-ab12")
                 && l.contains("--tunnel-through-iap")
-                && l.contains("--command bash -s")),
+                && l.contains("--command bash -c")
+                && !l.contains("bash -s")),
         "the calls did not go to the node over IAP SSH: {args}"
     );
     // The stored value is the ingest user's, not the root's.
@@ -1338,6 +1401,33 @@ esac
     assert!(
         node_stdin.contains(decoded.trim_start_matches("node-ingest@qip.invalid:")),
         "the password stored is not the one the node created the user with"
+    );
+    // The node ran the script, and its create call named the right user and the
+    // password that was stored, as the root user, on the collector's users route.
+    let password = decoded.trim_start_matches("node-ingest@qip.invalid:");
+    let create = curl_calls
+        .lines()
+        .find(|l| l.contains("-X POST"))
+        .expect("the node made a create call");
+    assert!(
+        create.contains(&format!("{origin}/api/default/users")),
+        "the create call went somewhere else: {create}"
+    );
+    assert!(
+        create.contains("\"email\":\"node-ingest@qip.invalid\"")
+            && create.contains(&format!("\"password\":\"{password}\""))
+            && create.contains("\"role\":\"user\""),
+        "the create call did not carry the right user and password: {create}"
+    );
+    assert!(
+        create.contains("X-Serverless-Authorization: Bearer node-identity-token"),
+        "the create call did not carry the node's own token: {create}"
+    );
+    assert!(
+        curl_calls
+            .lines()
+            .any(|l| l.contains("-X GET") && l.contains("/api/default/streams")),
+        "the ingest user was never asked to read: {curl_calls}"
     );
 
     for (scene, why, expect_code, expect_text) in [
@@ -1399,7 +1489,7 @@ esac
             "not an https run.app origin",
         ),
     ] {
-        let (code, text, stored, args, _) = run(&scene);
+        let (code, text, stored, args, _, _) = run(&scene);
         assert_eq!(code, Some(expect_code), "{why}: {text}");
         assert!(text.contains(expect_text), "{why}: {text}");
         assert!(stored.is_none(), "{why}: a version was stored");
@@ -1410,6 +1500,30 @@ esac
             );
         }
     }
+    // A password that is a command substitution reaches the node as data and
+    // runs nothing there: the marker file a `$(touch ..)` would make is absent
+    // from the node's working directory (the stub runs it here) and from the
+    // stub directory, while the literal text is in the create call and in the
+    // stored credential, proving it was carried and not dropped.
+    let marker = format!("qip-pwned-{}", std::process::id());
+    let hostile = format!("$(touch {marker})aaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    let (code, text, stored, _, _, curl_calls) = run(&Scene {
+        openssl_out: &hostile,
+        ..good_scene(origin)
+    });
+    assert_eq!(code, Some(0), "{text}");
+    let pwned = [std::path::PathBuf::from(&marker), dir.join(&marker)];
+    for path in &pwned {
+        let made = path.exists();
+        let _ = std::fs::remove_file(path);
+        assert!(!made, "the password was run as a command: {path:?} exists");
+    }
+    let literal = format!("$(touch {marker})");
+    assert!(
+        curl_calls.contains(&literal),
+        "the hostile password never reached the create call: {curl_calls}"
+    );
+    assert!(stored.is_some(), "the credential was not stored: {text}");
     let _ = std::fs::remove_dir_all(&dir);
 
     fn good_scene(origin: &str) -> Scene<'_> {
@@ -1420,6 +1534,7 @@ esac
             read: "403",
             existing: "",
             ssh_fails: "0",
+            openssl_out: "",
         }
     }
 }
@@ -3068,4 +3183,133 @@ fn the_archive_probe_script_maps_the_nodes_verdict_to_its_exit_status() {
                 && l.contains("--uid=qip-node")),
         "the probe ran something other than the node's subcommand under the node's identity: {recorded}"
     );
+}
+
+/// R12-FABRIC-1027 (decisions 33.475, 33.490, 33.512, 33.515 queue item 2d). The
+/// shippers' check reads the two services that ship, qip-fastbrain and
+/// qip-deepbrain, and no other: qip-api has no sanctioned path to control-fabric,
+/// so a check that read it would fail for a decision. It reads the two series a
+/// brain records for the link, both of which must be names the binaries record, and
+/// says UNMEASURED, exit 0, before a shipper has shipped, a failure only under
+/// `REQUIRE_CLIENTS=1`; a service started without a fabric, a fenced delivery
+/// and a service that cannot be read are failures. A stub `gcloud` and `curl`
+/// answer.
+///
+/// Mutation: point the services at `api` (the list assertion fails); read
+/// `qip_desk_ship_configured` as anything but 1 for a link (the unconfigured case
+/// passes); treat a failed curl as no sample (the unreadable case passes); drop
+/// the REQUIRE_CLIENTS arm (the required case passes).
+#[test]
+fn the_shippers_check_reads_only_the_two_brains_and_tells_unmeasured_from_failed() {
+    use std::os::unix::fs::PermissionsExt;
+    let script_path = root().join("scripts/post-deploy/fabric-service-clients.sh");
+    let script = read("scripts/post-deploy/fabric-service-clients.sh");
+    assert!(
+        script.contains("SERVICES=\"fastbrain deepbrain\"\n"),
+        "the check does not read exactly the fast brain and the deep brain"
+    );
+    let code: String = script
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !code.contains("api"),
+        "the check names qip-api, which has no path to control-fabric"
+    );
+    for series in [
+        qip_observability::metrics::names::DESK_SHIP_CONFIGURED,
+        qip_observability::metrics::names::DESK_SHIP,
+    ] {
+        assert!(
+            code.contains(series),
+            "the check does not read {series}, a name the binaries record"
+        );
+    }
+
+    let dir = std::env::temp_dir().join(format!("qip-fabric-clients-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let asked = dir.join("asked");
+    std::fs::write(
+        dir.join("gcloud"),
+        format!(
+            r#"#!/usr/bin/env bash
+case "$*" in
+  *"run services describe"*) echo "$*" >> {asked}; printf 'https://%s.example.a.run.app\n' "$(echo "$*" | grep -o 'qip-[a-z]*-[a-z]*' | head -1)" ;;
+  *"print-identity-token"*) echo token ;;
+  *) echo "unexpected gcloud $*" >&2; exit 9 ;;
+esac
+"#,
+            asked = asked.display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("curl"),
+        r#"#!/usr/bin/env bash
+url="${@: -1}"
+case "$url" in
+  *fastbrain*) [ "${FAST_FAILS:-}" = 1 ] && exit 22; printf '%b' "$FAST" ;;
+  *deepbrain*) printf '%b' "$DEEP" ;;
+  *) echo "unexpected curl $*" >&2; exit 9 ;;
+esac
+"#,
+    )
+    .unwrap();
+    for tool in ["gcloud", "curl"] {
+        std::fs::set_permissions(dir.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let shipped = "qip_desk_ship_configured 1\nqip_desk_ship_total{outcome=\"shipped\"} 3\n";
+    let idle = "qip_desk_ship_configured 1\nqip_desk_ship_total{outcome=\"deferred\"} 2\n";
+    let none = "qip_desk_ship_configured 0\n";
+    let fenced = "qip_desk_ship_configured 1\nqip_desk_ship_total{outcome=\"shipped\"} 1\nqip_desk_ship_total{outcome=\"fenced\"} 1\n";
+    let run = |fast: &str, deep: &str, extra: &[(&str, &str)]| {
+        let mut environment = vec![
+            ("PROJECT", "proj-x"),
+            ("ENVIRONMENT", "dev"),
+            ("FAST", fast),
+            ("DEEP", deep),
+        ];
+        environment.extend_from_slice(extra);
+        run_with_stub_gcloud(&script_path, &dir, &environment)
+    };
+
+    let (code, text) = run(shipped, shipped, &[]);
+    assert_eq!(code, Some(0), "both shipping: {text}");
+    assert!(text.contains("ok: qip-dev-fastbrain") && text.contains("ok: qip-dev-deepbrain"));
+    let seen = std::fs::read_to_string(&asked).unwrap();
+    assert!(
+        seen.contains("qip-dev-fastbrain")
+            && seen.contains("qip-dev-deepbrain")
+            && !seen.contains("qip-dev-api"),
+        "the services described are not exactly the two brains: {seen}"
+    );
+
+    let (code, text) = run(idle, shipped, &[]);
+    assert_eq!(
+        code,
+        Some(0),
+        "configured and idle is UNMEASURED, not failed: {text}"
+    );
+    assert!(text.contains("UNMEASURED: qip-dev-fastbrain"));
+    let (code, text) = run(idle, shipped, &[("REQUIRE_CLIENTS", "1")]);
+    assert_eq!(code, Some(1), "required and unmeasured: {text}");
+    let (code, text) = run("", shipped, &[]);
+    assert_eq!(code, Some(0), "no sample yet is UNMEASURED: {text}");
+
+    let (code, text) = run(none, shipped, &[]);
+    assert_eq!(code, Some(1), "started without a fabric: {text}");
+    assert!(text.contains("started without a fabric"));
+    let (code, text) = run(shipped, fenced, &[]);
+    assert_eq!(code, Some(1), "a fenced delivery: {text}");
+    let (code, text) = run(shipped, shipped, &[("FAST_FAILS", "1")]);
+    assert_eq!(
+        code,
+        Some(1),
+        "an unreadable service is not UNMEASURED: {text}"
+    );
+    let (code, text) = run(shipped, shipped, &[("ENVIRONMENT", "prod")]);
+    assert_eq!(code, Some(1), "prod is refused: {text}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

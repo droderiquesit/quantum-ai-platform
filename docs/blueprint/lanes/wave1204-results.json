@@ -6774,6 +6774,115 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 182,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "d728b9ba2"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5018",
+     "final_claim": "PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 179,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "981378853"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 180,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "c4a5af5a8"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-10203",
+     "final_claim": "PARTIAL"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 181,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "8448a9c28"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-LEDGER-5014",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-GCP-8036",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
+  },
+  {
+   "round": 183,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "e916484e1"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }

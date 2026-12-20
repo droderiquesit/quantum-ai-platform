@@ -1,0 +1,19 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 95ff57673..405b0286f 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -95,6 +95,14 @@ venue_adapter_type = "simulated"
+ # owner's to give. The roots refuse anything outside 0 to 1.
+ desk_risk_tolerance = "1"
+ 
++# Decisions 33.475, 33.490, 33.492 and 33.512 (R12-FABRIC-1027): qip-fastbrain and
++# qip-deepbrain, the two clients with a path to the control-fabric zone, ship the
++# desk's records to the broker's service address (`event_fabric_broker.service_access`)
++# by mutual TLS and a token each. qip-api never ships. Two owner acts precede the
++# apply that sets this: seeding the two `qip-fabric-token-desk-*` secrets, and
++# replacing the two OWNER-FILLS hashes in the broker's `identities` with their sha256.
++desk_ships_to_fabric = true
++
+ # Development environment uses the simulated venue (in-process matching engine)
+ # for fast iteration without requiring external venue connectivity (CICD-083, ADR 0003).
+ # This makes the mock venue configuration explicit in tfvars rather than relying

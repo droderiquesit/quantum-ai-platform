@@ -10429,9 +10429,17 @@ fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() 
 /// tooling list and add one import line to the same harness file; in the tree
 /// the drill patch's own context would stop applying.
 ///
-/// Mutation: drop the drill patch from the sequence and this patch no longer
-/// applies, naming it; remove the spec import from the patch and the last
-/// assertion fails.
+/// Decision 33.515 added the fetcher that makes the two reads under a workload
+/// certificate, the plan's warehouse as the account, and specs for the body
+/// shapes that would let a receipt pass unmeasured; they ride in this patch so
+/// the tooling list grows once. The specs are run, in the applied tree, against
+/// the committed commerce plan: a spec that passed only on a file the lane
+/// carried would pass nothing.
+///
+/// Mutation: drop the fetcher's spec import and the harness assertion fails;
+/// drop either fetcher file from the tooling list and the list assertion fails;
+/// change the fetcher to read `account=` without the `inventory:` prefix and
+/// the node run fails.
 #[test]
 fn the_receipt_check_patch_applies_after_the_sandbox_drill_patch_and_registers_its_files() {
     let release = Scratch::applying(&[
@@ -10442,13 +10450,46 @@ fn the_receipt_check_patch_applies_after_the_sandbox_drill_patch_and_registers_i
     for file in [
         "scripts/game-day/ledger-receipt-check.mjs",
         "scripts/game-day/ledger-receipt-check.spec.mjs",
+        "scripts/game-day/ledger-receipt-fetch.mjs",
+        "scripts/game-day/ledger-receipt-fetch.spec.mjs",
         "scripts/game-day/agent-sandbox-drill.mjs",
     ] {
         assert!(rules.contains(file), "the tooling list lost {file}");
     }
     let harness = release.read("scripts/game-day/harness.test.mjs");
     assert!(harness.contains("import \"./ledger-receipt-check.spec.mjs\";"));
+    assert!(harness.contains("import \"./ledger-receipt-fetch.spec.mjs\";"));
     assert!(harness.contains("agent-sandbox-drill.spec.mjs"));
+
+    // The specs, run on the applied files against the committed plan.
+    fill_from_tree(&release.dir, &["data/breadth"]);
+    let run = Command::new("node")
+        .args([
+            "--test",
+            "--test-reporter=tap",
+            "scripts/game-day/ledger-receipt-check.spec.mjs",
+            "scripts/game-day/ledger-receipt-fetch.spec.mjs",
+        ])
+        .current_dir(&release.dir)
+        .env_remove("NODE_TEST_CONTEXT")
+        .env_remove("NODE_OPTIONS")
+        .output()
+        .expect("node runs");
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success() && out.contains("# fail 0"),
+        "the receipt specs fail on the applied files:\n{out}\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let passed: usize = out
+        .lines()
+        .find_map(|line| line.strip_prefix("# pass "))
+        .and_then(|count| count.trim().parse().ok())
+        .expect("a pass count");
+    assert!(
+        passed >= 15,
+        "premise: both spec files ran ({passed} passed); a run that found none passes vacuously"
+    );
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
@@ -12655,4 +12696,286 @@ fn a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills() {
         Some(control.seeded),
         "an order the universe refused debited the inventory"
     );
+}
+
+// --- Lane B130, R12-LEDGER-5018 (decision 33.515): the ledger reads the pair --
+
+const LEDGER_OPERATIONS_PAIR: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch";
+
+/// The ledger's apps patches in the order the release step applies them, the
+/// consumer last. Each is written on the tree the one before it leaves, so none
+/// passes `git apply --check` on its own; the chain is the unit.
+const LEDGER_APPS_CHAIN: [&str; 7] = [
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+    "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
+];
+
+/// R12-LEDGER-5018 (decision 33.515, reader r113). Reader r113 found that the
+/// ledger module never wrote the operations-stream pair, so a deployed ledger
+/// never read the desk's stream and no inventory account took a debit. The
+/// patch that writes it is built on four trees at once: the desk-operations
+/// merge (which declares the flag it reads), the probe flag after it, the seven
+/// ledger apps patches (which teach the binary the pair `ledger_start.rs` feeds
+/// the parser), and the tree's own ledger module. Applied in the release order
+/// it leaves the pair written under one condition, the root wiring both ends
+/// off the one pair of flags, and the tests that hold them.
+///
+/// Mutation: drop B27 from the chain and the consumer, and so the whole chain,
+/// stops applying; drop the desk-operations patch and the root hunk has no
+/// `desk_operations_fragment` to anchor on; delete the template's `%{ endif ~}`
+/// and the guarded-block assertion fails; change `&&` to `||` in the root's
+/// condition and the wiring assertion fails.
+#[test]
+fn the_ledger_operations_pair_patch_follows_the_consumer_chain_and_wires_both_ends() {
+    if skipped_on_a_landed_release(
+        "the_ledger_operations_pair_patch_follows_the_consumer_chain_and_wires_both_ends",
+    ) {
+        return;
+    }
+    let mut chain: Vec<&str> = vec![DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG];
+    chain.extend(LEDGER_APPS_CHAIN);
+    chain.push(LEDGER_OPERATIONS_PAIR);
+    let release = Scratch::applying(&chain);
+
+    // Premise: both parents landed, or this reads a tree the pair patch did not
+    // follow.
+    assert!(
+        release
+            .read("infrastructure/terraform/variables.tf")
+            .contains("variable \"desk_operations_stream\" {"),
+        "premise: the desk-operations patch declares the flag the pair patch reads"
+    );
+    let config = release.read("backend/crates/apps/qip-ledgerd/src/config.rs");
+    assert!(
+        config.contains("pub const FABRIC_OPERATIONS_STREAM: &str")
+            && config.contains("pub const FABRIC_OPERATIONS_PARTITIONS: &str"),
+        "premise: the consumer patch teaches the binary the pair"
+    );
+
+    let template = release.read("infrastructure/terraform/modules/ledgerd/startup.sh.tftpl");
+    let guarded = "%{ if fabric_operations_enabled ~}\n\
+QIP_LEDGER_FABRIC_OPERATIONS_STREAM=${fabric_operations_stream}\n\
+QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS=${fabric_operations_partitions}\n\
+%{ endif ~}\n";
+    assert_eq!(
+        template.matches(guarded).count(),
+        1,
+        "the script does not write the pair under one condition"
+    );
+
+    let root = release.read("infrastructure/terraform/fabric.tf");
+    for needle in [
+        "ledger_reads_desk_operations        = var.desk_operations_stream && var.desk_ships_to_fabric",
+        "ledger_fabric_operations_stream     = local.ledger_reads_desk_operations ? local.desk_operations_entry.name : null",
+        "ledger_fabric_operations_partitions = local.ledger_reads_desk_operations ? local.desk_operations_entry.partitions : null",
+        "fabric_operations_stream     = local.ledger_fabric_operations_stream",
+        "fabric_operations_partitions = local.ledger_fabric_operations_partitions",
+    ] {
+        assert!(
+            root.contains(needle),
+            "the root no longer wires the ledger's pair from the one pair of flags: missing `{needle}`"
+        );
+    }
+
+    // The tests that hold the gating exist beside the wiring, each with its
+    // refusal and its admission.
+    let module_tests =
+        release.read("infrastructure/terraform/modules/ledgerd/tests/operations-stream.tftest.hcl");
+    for run in [
+        "with_no_operations_stream_the_ledger_reads_the_outcomes_stream_alone",
+        "an_operations_stream_is_written_with_its_count_beside_the_outcomes_settings",
+        "an_operations_stream_with_no_count_is_refused",
+        "an_operations_count_with_no_stream_is_refused",
+        "an_operations_stream_that_is_the_outcomes_stream_is_refused",
+    ] {
+        assert!(
+            module_tests.contains(&format!("run \"{run}\"")),
+            "the module harness lost the run {run}"
+        );
+    }
+    let root_tests =
+        release.read("infrastructure/terraform/tests/ledger-operations-stream.tftest.hcl");
+    for run in [
+        "with_both_flags_the_shippers_and_the_ledger_consumer_come_on_together",
+        "with_neither_flag_the_ledger_reads_the_outcomes_stream_alone",
+        "shippers_without_the_stream_leave_the_ledger_reading_outcomes_alone",
+        "the_stream_without_the_shippers_leaves_the_ledger_reading_outcomes_alone",
+    ] {
+        assert!(
+            root_tests.contains(&format!("run \"{run}\"")),
+            "the root harness lost the run {run}"
+        );
+    }
+    assert!(
+        release
+            .read("backend/crates/tests/qip-acceptance/tests/ledger_start.rs")
+            .contains("fn the_operations_pair_is_written_whole_or_not_at_all"),
+        "the pair patch lost the test that feeds the rendered file to the binary's parser"
+    );
+    // No environment sets either flag: the pair is read only after the owner's
+    // apply of both.
+    for tfvars in ["dev", "test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{tfvars}/terraform.tfvars"
+        ));
+        assert!(
+            !text.contains("desk_operations_stream") && !text.contains("desk_ships_to_fabric"),
+            "{tfvars}'s tfvars sets a desk flag, which no environment does"
+        );
+    }
+}
+
+/// The release step lists the pair patch after everything it depends on, by
+/// name and in the order the patches apply. `git apply` cannot say that a
+/// patch which applies textually is in the wrong place: this patch applies
+/// without the consumer and then fails to compile, so the document is the only
+/// place the order is stated.
+///
+/// Mutation: move the consumer's line below the pair patch's; delete B27's
+/// line; list the desk-operations patch after the pair patch.
+#[test]
+fn the_release_step_lists_the_ledger_operations_pair_after_the_chain_it_follows() {
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = step
+        .find("12. **R12-LEDGER-5018 (decisions 33.473 and 33.515")
+        .expect("the release step has no entry for the ledger's operations pair");
+    let end = step[start..]
+        .find("\n## ")
+        .map_or(step.len(), |length| start + length);
+    let entry = &step[start..end];
+    let name = |path: &str| path.rsplit('/').next().expect("a file name").to_string();
+    let position = |what: &str| -> usize {
+        entry
+            .find(what)
+            .unwrap_or_else(|| panic!("the entry does not name {what}"))
+    };
+    // The pair patch is named first, as the subject; the order that matters is
+    // the order the predecessors are listed in.
+    assert!(entry.contains(&name(LEDGER_OPERATIONS_PAIR)));
+    let mut previous = position(&name(DESK_OPERATIONS_STREAM));
+    for patch in LEDGER_APPS_CHAIN {
+        let at = position(&name(patch));
+        assert!(
+            at > previous,
+            "the entry lists {} out of the apply order",
+            name(patch)
+        );
+        previous = at;
+    }
+    assert!(
+        entry[previous..].contains("follows the last of them"),
+        "the entry does not say that the pair patch comes after the consumer"
+    );
+}
+
+// --- Lane B130, R12-FABRIC-1027: the shippers on in dev ---------------------------
+
+const DESK_SHIPS_TO_FABRIC_DEV: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch";
+const SERVICE_INTERFACE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
+const SHIPPER_TOKEN_HASHES: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch";
+const NODE_PLAN_PRICING: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch";
+
+/// Decisions 33.475, 33.490, 33.492, 33.512. Turning the shippers on in dev is
+/// one tfvars line, and what makes it safe is what comes before it: the service
+/// interface (the address the shippers are told), the broker's dev block and its
+/// token (the identities map the hashes sit in), the shippers' hashes, and the
+/// desk-operations stream (the stream the shippers write). The patch applies after
+/// all of them, leaves dev with the flag and `service_access`, and leaves test,
+/// stage and prod with neither. The release step says the two owner acts that
+/// precede the apply.
+///
+/// Mutation: drop the service-interface patch from the order and dev has no
+/// `service_access`; set the flag in prod's tfvars and the last loop fails;
+/// delete either owner act from the release-step item.
+#[test]
+fn the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patches() {
+    if skipped_on_a_landed_release(
+        "the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patches",
+    ) {
+        return;
+    }
+    let mut chain: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    chain.extend(release_workflow_sequence());
+    for patch in [
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        SERVICE_INTERFACE,
+        NODE_PLAN_PRICING,
+        SHIPPER_TOKEN_HASHES,
+        DESK_OPERATIONS_STREAM,
+        DESK_SHIPS_TO_FABRIC_DEV,
+    ] {
+        chain.push(patch.to_string());
+    }
+    let refs: Vec<&str> = chain.iter().map(String::as_str).collect();
+    let release = Scratch::applying(&refs);
+
+    let flag = |text: &str| {
+        text.lines().any(|line| {
+            let line = line.trim();
+            line.starts_with("desk_ships_to_fabric") && line.ends_with("true")
+        })
+    };
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(flag(&dev), "dev does not set desk_ships_to_fabric = true");
+    assert!(
+        dev.contains("service_access = {"),
+        "dev has no service_access: the shippers would be told the Fabric address, which the \
+         brains' zones have no path to"
+    );
+    assert!(
+        dev.contains("OWNER-FILLS-sha256-of-the-fastbrain-fabric-token"),
+        "premise: the shippers' hashes are the owner's placeholders until release"
+    );
+    for environment in ["test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !text.lines().any(|line| {
+                let line = line.trim_start();
+                line.starts_with("desk_ships_to_fabric") || line.starts_with("service_access")
+            }),
+            "{environment} sets desk_ships_to_fabric or service_access, which only dev does"
+        );
+    }
+
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = step
+        .find("\n9a. **R12-FABRIC-1027")
+        .expect("the release step registers the desk-ships patch after item 9");
+    let end = step[start..]
+        .find("\n10. ")
+        .map_or(step.len(), |length| start + length);
+    let entry = &step[start..end];
+    assert!(
+        step.find("\n9. **R12-FABRIC-1027")
+            .is_some_and(|nine| nine < start)
+    );
+    for needed in [
+        "wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch",
+        "wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch",
+        "wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch",
+        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+        "wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
+        "qip-fabric-token-desk-fastbrain",
+        "qip-fabric-token-desk-deepbrain",
+        "OWNER-FILLS",
+        "scripts/post-deploy/fabric-service-clients.sh",
+    ] {
+        assert!(
+            entry.contains(needed),
+            "the release-step item does not name {needed}"
+        );
+    }
 }

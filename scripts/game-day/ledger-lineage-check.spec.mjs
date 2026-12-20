@@ -4,7 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { check, fullWalk, judgeEvent, main, readNodeMetrics, scaled, signalsRaised, EXIT_NO_FILLS } from "./ledger-lineage-check.mjs";
+import { readFileSync } from "node:fs";
+import { check, fullWalk, judgeEvent, main, readNodeMetrics, scaled, signalsRaised, DEFAULT_HEALTH_PORT, EXIT_NO_FILLS } from "./ledger-lineage-check.mjs";
 
 const digest = "a".repeat(64);
 const event = (over = {}) => ({
@@ -154,4 +155,72 @@ test("a body that is not an array is malformed, not no fills", () => {
   const record = check({ error: "forbidden" });
   assert.equal(record.kind, "malformed");
   assert.equal(record.held, false);
+});
+
+// LEDGER-5014 (33.516). The default port was 9094 and the node serves its health
+// surface on the module's `health_port`, 8080, so the documented invocation read
+// nothing, reported UNMEASURED and exited 0: the exit-3 arm could never fire.
+// Mutation: set DEFAULT_HEALTH_PORT back to 9094, or change the variable's default
+// without the script's.
+test("the script's default health port is the execution node module's health_port default", () => {
+  const variables = readFileSync(new URL("../../infrastructure/terraform/modules/execution-node/variables.tf", import.meta.url), "utf8");
+  const block = variables.slice(variables.indexOf('variable "health_port"'));
+  const found = /default\s*=\s*(\d+)/.exec(block.slice(0, block.indexOf("\n}\n")));
+  assert.ok(found, "premise: the variable declares a numeric default");
+  assert.equal(DEFAULT_HEALTH_PORT, Number(found[1]));
+  const template = readFileSync(new URL("../../infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl", import.meta.url), "utf8");
+  assert.ok(template.includes("QIP_HEALTH_PORT=${health_port}"), "premise: the unit takes its port from the variable");
+});
+
+// Mutation: ignore args.port and hard-code another port, or drop the default.
+test("without --health-port the ssh targets the default port, and with it that port", () => {
+  const run = (extra) => {
+    const calls = [];
+    const spawn = (bin, args) => (calls.push([bin, ...args]), { status: 0, stdout: 'qip_edge_signals_raised_total{kind="a"} 2\n' });
+    const code = main(["--events", "x", "--node", "n1", "--zone", "z", "--project", "p", ...extra], () => "[]", spawn);
+    return { code, command: calls[0][calls[0].indexOf("--command") + 1] };
+  };
+  const quiet = (fn) => {
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = () => true;
+    try {
+      return fn();
+    } finally {
+      process.stdout.write = original;
+    }
+  };
+  const byDefault = quiet(() => run([]));
+  assert.equal(byDefault.code, EXIT_NO_FILLS, "premise: a node with signals and no fills fails");
+  assert.ok(byDefault.command.includes("http://127.0.0.1:8080/metrics"), byDefault.command);
+  assert.ok(quiet(() => run(["--health-port", "9999"])).command.includes("127.0.0.1:9999/metrics"));
+});
+
+// Mutation: report `unmeasured` (exit 0) when a named node cannot be read, or drop node and
+// port from the record.
+test("a named node that cannot be read fails with its own record and says where it looked", () => {
+  const read = () => "[]";
+  const capture = (argv, spawn) => {
+    const chunks = [];
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (c) => (chunks.push(String(c)), true);
+    try {
+      const code = main(argv, read, spawn);
+      return { code, record: JSON.parse(chunks.join("")) };
+    } finally {
+      process.stdout.write = original;
+    }
+  };
+  const argv = ["--events", "x", "--node", "n1", "--zone", "z", "--project", "p"];
+  const failed = capture(argv, () => ({ status: 255, stdout: "", stderr: "ssh refused" }));
+  assert.equal(failed.code, 1, "an unreachable node passed vacuously");
+  assert.equal(failed.record.kind, "node-unreachable");
+  assert.deepEqual(failed.record.node_input, { signals_raised: null, source: "IAP SSH /metrics", node: "n1", port: DEFAULT_HEALTH_PORT });
+  assert.match(failed.record.problems[0], /n1.*8080/);
+  const quiet = capture(argv, () => ({ status: 0, stdout: 'qip_edge_signals_raised_total{kind="a"} 0\n' }));
+  assert.equal(quiet.code, 0, "a node that was read and raised nothing is UNMEASURED, not failed");
+  assert.equal(quiet.record.kind, "unmeasured");
+  assert.equal(quiet.record.node_input.port, DEFAULT_HEALTH_PORT);
+  // Naming a node without where to find it is a usage error, not a quiet pass.
+  assert.throws(() => main(["--events", "x", "--node", "n1"], read), /--node needs --zone and --project/);
+  assert.throws(() => main([...argv, "--health-port", "nope"], read, () => ({ status: 0, stdout: "" })), /not a port/);
 });

@@ -2268,7 +2268,14 @@ separate from this row's per-instrument arm.
   --events fill-events.json`. It runs the **ledger-only walk**: every event's
   lineage keys present and well-formed, the postings balanced per unit, the
   settlement state one the ledger writes; the record says `walk: "ledger-only"`
-  and that the full walk was not run. With `--journal entries.json` (and
+  and that the full walk was not run. Against a deployed node, so an empty export
+  can be told from a quiet node (decision 33.497):
+  `node scripts/game-day/ledger-lineage-check.mjs --events fill-events.json
+  --node <execution node name> --zone <its zone> --project <the environment's
+  project id> --health-port 8080` (8080 is the default and the module's
+  `health_port`; pass it when the variable was changed). A node that cannot be
+  read over IAP SSH exits 1 as `node-unreachable`, never as UNMEASURED; the record
+  carries `node_input.node` and `node_input.port`. With `--journal entries.json` (and
   `--qip <binary>`) it spawns `qip ledger-lineage` and takes that exit code
   (decision 33.453). Exit codes: 0 held; 1 malformed or full walk failed; 3
   "ledger booked no fills: no producer on this configuration", a record of its
@@ -2557,6 +2564,27 @@ The other round-4 patches, applied with the rest of the B133 chain:
    is declared. The broker's boot image is not touched, but a broker machine already
    running keeps its old startup script until it is replaced.
 
+9a. **R12-FABRIC-1027 (decisions 33.475, 33.490, 33.492, 33.512): turn the shippers on in
+   dev.** `wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch` sets
+   `desk_ships_to_fabric = true` in dev's tfvars and nothing else; test, stage and prod
+   set neither it nor `service_access`. (Numbered 9a, not 10, so that the items after it
+   keep the numbers other documents cite.) **Order.** It applies after
+   `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch` (item 9, which gives dev
+   `service_access` and so the service address the shippers are told), the B23 broker dev patch (`wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`),
+   `wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` (the two hashes) and
+   `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`. The broker must
+   already run the daemon and template halves of item 9 on a rebuilt machine, or
+   there is nothing listening on the service address. **Two owner acts precede the apply
+   that carries it:** seed the first version of `qip-fabric-token-desk-fastbrain` and
+   `qip-fabric-token-desk-deepbrain` (Terraform creates the secrets and never their
+   values), and replace the two `OWNER-FILLS-sha256-of-the-...-fabric-token` values in the
+   broker's `identities` map with the sha256 of each seeded token; the broker module
+   refuses the plan until it does. After the apply and the services' next revision, run
+   `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/fabric-service-clients.sh`: it reads the
+   fast brain's and the deep brain's health bodies for a connected fabric link and says
+   UNMEASURED, exit 0, before they have shipped (`REQUIRE_CLIENTS=1` turns that into a
+   failure). It never reads qip-api, which has no sanctioned path to control-fabric.
+
 10. **R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe.**
    The topic, its body, the lock rows and the stream fragment
    (`infrastructure/event-fabric/probe.stream.json`) are in the tree and change no
@@ -2593,6 +2621,57 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `fabric_partitions.rs::the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce`.
    The daemons' binaries are rebuilt from the tree with it applied; nothing is deployed
    by it.
+
+12. **R12-LEDGER-5018 (decisions 33.473 and 33.515, reader r113): the ledger reads the
+   desk-operations stream.** `wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch`
+   gives `modules/ledgerd` the variables `fabric_operations_stream` and
+   `fabric_operations_partitions`, written by its start-up script as
+   `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `_PARTITIONS` under one condition, both or
+   neither, and refuses at plan a stream with no count, a count with no stream, a name
+   that is the outcomes stream, a name carrying shell syntax, and a count outside
+   1 to 1024. The root passes the pair exactly when `desk_operations_stream` and
+   `desk_ships_to_fabric` are both true, with the name and count of the catalogue
+   fragment the broker is handed, and passes nothing in the other three combinations.
+   Until it, the module wrote neither name, so turning the shippers on filled a stream
+   no ledger read and no `inventory:<location>` account took a debit.
+   **Order.** It applies after `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`
+   (it reads `var.desk_operations_stream` and the fragment local that patch adds) and
+   after the seven ledger apps patches, in this order:
+   `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`,
+   `wave1204-B27-R12-LEDGER-8141-export-job.patch`,
+   `wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`,
+   `wave1204-B135-R12-LEDGER-5014-ledger-export.patch`,
+   `wave1204-B135-R12-LEDGER-5014-fill-events-route.patch`,
+   `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`, then
+   `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`.
+   The pair patch follows the last of them because `ledger_arms.rs` fails on a constant the binary reads that the script does not
+   write, and `ledger_start.rs` hands the rendered file to `LedgerConfig::parse`, which
+   only the consumer patch teaches the pair. It also adds `QIP_LEDGER_EXPORT_KEY` to
+   `ledger_arms.rs`'s unarmed-after-patches list, because the chain before it left
+   that constant (the direct form of the export signing key, which the binary refuses to
+   read) in neither list. Applied alone it applies textually and `ledger_start.rs` does
+   not compile; that is the order, not a defect. No flag is set and nothing is applied
+   by it: the ledger reads the pair at its next start, an act that follows the owner's
+   apply of the two flags.
+
+   **The receipt check's fetch (decision 33.515).** The same register entry's receipt
+   check, `wave1204-B135-R12-LEDGER-5018-receipt-check.patch` (after
+   `wave1204-B80-R12-SEC-10157-drill-held-crate.patch`, as before), now carries
+   `scripts/game-day/ledger-receipt-fetch.mjs`: `node scripts/game-day/ledger-receipt-fetch.mjs
+   --ledger https://<ledger address>:8090 --server-name <the ledger's certificate SAN>
+   --cert <pem> --key <pem> --ca <pem>`. It makes two reads, `/api/v1/ledger/postings?account=inventory:<location>`
+   and `/api/v1/ledger/trial-balance`, under the certificate it is given, and hands
+   them to the check. The location is the committed plan's `commerce.logistics.warehouse`
+   in `data/breadth/dev-commerce-paper.json` (the name the desk books a receipt into),
+   never a route city and never typed: `--location` only confirms it. A certificate
+   is admitted by its SAN in the ledger's `admitted_peers`, which today is qip-api's
+   alone (decision 33.315), so the fetch runs where that identity's certificate is
+   available or after the owner admits another; this patch does not choose who. Any
+   fault in reading is a failed check (exit 1) and never UNMEASURED: a refused
+   certificate, a timeout, a non-200, a cut or empty body, a wrong content type. An
+   empty postings body is now a failure in the check too, because the route answers
+   a sentence when it holds none. The specs add the one-line, aliased-account and
+   second-decoder body shapes, each refused rather than counted.
 
 ## Lane B133, round 4 addendum (reader round r97)
 
@@ -2793,7 +2872,7 @@ already accepts for grants.
 
 ## Lane B135 round 14 (decisions 33.497, 33.498; the chain test)
 
-- **33.497, the lineage check's exit 3.** An empty fill export now exits 3 only when the node raised a signal: the check reads the node's own `/metrics` (over IAP SSH with `--node <name> --zone <zone> --project <project>`, port `--health-port`, default 9094; or a captured copy with `--node-metrics <file>`), sums `qip_edge_signals_raised_total` across every kind, and fails the release only above zero. Zero, absent or unreadable is `unmeasured`, exit 0, with `node_input` in the record. A `--node-env` copy is not the input. Mutations fired: always exit 3, last kind only, ssh exit status ignored.
+- **33.497, the lineage check's exit 3.** An empty fill export now exits 3 only when the node raised a signal: the check reads the node's own `/metrics` (over IAP SSH with `--node <name> --zone <zone> --project <project>`, port `--health-port`, default 8080, the execution node's `health_port`; or a captured copy with `--node-metrics <file>`), sums `qip_edge_signals_raised_total` across every kind, and fails the release only above zero. Zero, absent or unreadable is `unmeasured`, exit 0, with `node_input` in the record. A `--node-env` copy is not the input. Mutations fired: always exit 3, last kind only, ssh exit status ignored.
 - **33.498:** the slice fixture is the committed paper plan for R12-LEDGER-5014; the inline-model plan swaps in under R12-MODEL-9009.
 - **Chain test:** `release_step_patches::the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree` applies node-enable, 5075, broker, token, reflex, node-plan and shipper-hash patches in order on the current tree and names the patch that stops; the plan-content `main.tf` line sits above 5075's anchor and the shipper-token secrets entry above the mesh-token patch's, so neither stales them. The shipper-hash patch is registered after the node-plan patch. Whole binary on the merged tree: 109 passed, 0 failed.
 - **Not run by this lane:** Terraform 1.9.8 (no binary here; the earlier download was refused by the sandbox). The execution-node `deployment.tftest.hcl` runs and the broker module's new runs are for the orchestrator to run and quote.

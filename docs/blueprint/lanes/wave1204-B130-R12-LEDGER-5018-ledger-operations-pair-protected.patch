@@ -1,0 +1,661 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs b/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
+index 39a1a89c6..04edd41d2 100644
+--- a/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
++++ b/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
+@@ -51,12 +51,20 @@ const UNARMED: [(&str, &str); 3] = [
+ /// Arms a patch adds. Unarmed on the committed configuration by decision
+ /// 33.442 and 33.438: a person provisions the bucket and key, or the listener's
+ /// port is chosen, before anything sets them.
+-const UNARMED_AFTER_PATCHES: [(&str, &str); 3] = [
++const UNARMED_AFTER_PATCHES: [(&str, &str); 4] = [
+     (
+         "QIP_LEDGER_EXPORT_BUCKET",
+         "decision 33.442: the signed export loop (R12-LEDGER-8141) stays unarmed until a person \
+          provisions its locked bucket and signing key; nothing here writes either",
+     ),
++    (
++        "QIP_LEDGER_EXPORT_KEY",
++        "the direct form of the export signing key, which the binary refuses to read: a key in the \
++         environment is in /proc/<pid>/environ and every crash dump, so it arrives only as \
++         QIP_LEDGER_EXPORT_KEY_FILE, which a person provisions (decision 33.442). Added with the \
++         operations-pair patch because the chain it follows left this constant unexplained, and a \
++         landed release would have failed this test on it",
++    ),
+     (
+         "QIP_LEDGER_EXPORT_KEY_FILE",
+         "decision 33.442: the export signing key is a secret a person provisions; the module writes no \
+diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
+index 659effbcb..4f2cfde4f 100644
+--- a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
++++ b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
+@@ -51,6 +51,8 @@ fn sample(name: &str) -> &'static str {
+         "fabric_url" => "https://10.0.30.10:9200",
+         "fabric_stream" => "reflex-outcomes.local",
+         "fabric_partitions" => "1",
++        "fabric_operations_stream" => "desk-operations.local",
++        "fabric_operations_partitions" => "1",
+         "egress_port" => "9101",
+         "metrics_port" => "9202",
+         "archive_path" | "internal_ip" => "x",
+@@ -72,6 +74,14 @@ fn environment_file(template: &str) -> BTreeMap<String, String> {
+         .expect("the environment heredoc has no terminator")];
+     let mut variables = BTreeMap::new();
+     for line in body.lines() {
++        // A Terraform directive (`%{ if ... ~}`, `%{ endif ~}`) renders to
++        // nothing and is not a setting. The lines between a pair of them are
++        // read as rendered with the condition true, the larger of the two
++        // files; `the_operations_pair_is_written_whole_or_not_at_all` holds
++        // the condition itself.
++        if line.starts_with("%{") {
++            continue;
++        }
+         let (key, value) = line
+             .split_once('=')
+             .unwrap_or_else(|| panic!("environment line without `=`: {line}"));
+@@ -189,3 +199,83 @@ fn the_spanner_endpoint_is_the_loopback_port_of_a_one_host_proxy() {
+         "the route has no explicit timeout"
+     );
+ }
++
++/// R12-LEDGER-5018 (decisions 33.473 and 33.515). The desk-operations stream is
++/// told to the ledger as a pair, under one condition, in the order the binary
++/// reads, and never as the outcomes stream. Until 2026-12-20 the script wrote
++/// neither name, so a deployed ledger booked outcomes alone however the desk
++/// shipped: the binary's own refusals (a stream with no count, a count with no
++/// stream, the outcomes stream twice) were proved on its parser and nothing
++/// proved the script could ever reach them.
++///
++/// Mutations: write the stream outside the `%{ if ... ~}` block; write the
++/// count under its own condition; rename either key. Each fails here. The
++/// outcomes stream named twice is the module's refusal at plan time, held by
++/// `modules/ledgerd/tests/operations-stream.tftest.hcl`: the script only
++/// substitutes what the module admitted.
++#[test]
++fn the_operations_pair_is_written_whole_or_not_at_all() {
++    let template = read(TEMPLATE);
++    let guarded = "%{ if fabric_operations_enabled ~}\n\
++QIP_LEDGER_FABRIC_OPERATIONS_STREAM=${fabric_operations_stream}\n\
++QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS=${fabric_operations_partitions}\n\
++%{ endif ~}\n";
++    assert_eq!(
++        template.matches(guarded).count(),
++        1,
++        "the pair is not written under one condition, as two adjacent lines"
++    );
++    assert_eq!(
++        template.matches("QIP_LEDGER_FABRIC_OPERATIONS_").count(),
++        2,
++        "the operations settings appear outside the guarded pair"
++    );
++
++    let variables = environment_file(&template);
++    let parse = |variables: &BTreeMap<String, String>| {
++        LedgerConfig::parse_with(variables, &DeploymentMarkers::none())
++    };
++    // Premise: with the condition true the file names both and the binary
++    // reads them as written.
++    let config = parse(&variables).expect("the file with the pair is one the binary accepts");
++    assert_eq!(
++        config.operations_stream.as_deref(),
++        Some("desk-operations.local")
++    );
++    assert_eq!(config.operations_partitions, 1);
++    assert_ne!(
++        Some(config.fabric_stream.as_str()),
++        config.operations_stream.as_deref(),
++        "the script hands the ledger one stream under two names"
++    );
++
++    // With the condition false the pair is absent and the binary reads the
++    // outcomes stream alone.
++    let mut without = variables.clone();
++    without.remove("QIP_LEDGER_FABRIC_OPERATIONS_STREAM");
++    without.remove("QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS");
++    let config = parse(&without).expect("the file without the pair is accepted");
++    assert_eq!(config.operations_stream, None);
++    assert_eq!(config.operations_partitions, 0);
++
++    // Either half alone is refused, naming the one that is missing.
++    for (kept, missing) in [
++        (
++            "QIP_LEDGER_FABRIC_OPERATIONS_STREAM",
++            "QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS",
++        ),
++        (
++            "QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS",
++            "QIP_LEDGER_FABRIC_OPERATIONS_STREAM",
++        ),
++    ] {
++        let mut half = without.clone();
++        half.insert(kept.to_string(), variables[kept].clone());
++        let refusal = parse(&half).expect_err("half a pair was accepted");
++        assert!(
++            refusal.message().contains(missing),
++            "{kept} alone is refused without naming {missing}: {}",
++            refusal.message()
++        );
++    }
++}
+diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
+index 4b87e5362..2594fbfe8 100644
+--- a/infrastructure/terraform/fabric.tf
++++ b/infrastructure/terraform/fabric.tf
+@@ -373,6 +373,20 @@ locals {
+   )
+   ledger_fabric_partitions        = local.fabric_partitions
+   ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
++
++  # The desk-operations stream the ledger also books from (R12-LEDGER-5018,
++  # decisions 33.473 and 33.515). Until 2026-12-20 nothing here told the ledger
++  # module about it, so turning the desk's shippers on filled a stream no
++  # consumer read and no `inventory:<location>` account took a debit. One
++  # condition decides both ends: the stream exists in the broker's catalogue
++  # under `desk_operations_stream` and has a writer under `desk_ships_to_fabric`,
++  # and the ledger reads it exactly when both hold. The name and the partition
++  # count are the fragment's own entry, the one the broker is handed, so the
++  # catalogue and the consumer cannot be told different numbers.
++  desk_operations_entry               = local.desk_operations_fragment.stream
++  ledger_reads_desk_operations        = var.desk_operations_stream && var.desk_ships_to_fabric
++  ledger_fabric_operations_stream     = local.ledger_reads_desk_operations ? local.desk_operations_entry.name : null
++  ledger_fabric_operations_partitions = local.ledger_reads_desk_operations ? local.desk_operations_entry.partitions : null
+ }
+ 
+ module "ledgerd" {
+@@ -401,6 +415,11 @@ module "ledgerd" {
+   fabric_stream          = local.ledger_fabric_stream
+   fabric_partitions      = local.ledger_fabric_partitions
+   fabric_token_secret_id = module.secrets.secret_ids[local.ledger_fabric_token_secret_name]
++
++  # The desk-operations pair, both or neither (R12-LEDGER-5018, decision 33.515).
++  fabric_operations_stream     = local.ledger_fabric_operations_stream
++  fabric_operations_partitions = local.ledger_fabric_operations_partitions
++
+   # The ledger's own one-host bootstrap, not the shared one: the route to
+   # Spanner is this machine's alone (decision 33.130's shape).
+   egress_bootstrap = file("${path.module}/../egress/envoy-ledgerd.yaml")
+diff --git a/infrastructure/terraform/modules/ledgerd/main.tf b/infrastructure/terraform/modules/ledgerd/main.tf
+index 2a38bac69..703bcb4f4 100644
+--- a/infrastructure/terraform/modules/ledgerd/main.tf
++++ b/infrastructure/terraform/modules/ledgerd/main.tf
+@@ -160,6 +160,11 @@ resource "google_compute_instance" "ledgerd" {
+       project_id               = var.project_id
+       egress_bootstrap         = var.egress_bootstrap
+       egress_port              = var.egress_port
++
++      # The desk-operations pair (R12-LEDGER-5018): written whole or not at all.
++      fabric_operations_enabled    = var.fabric_operations_stream != null
++      fabric_operations_stream     = var.fabric_operations_stream == null ? "" : var.fabric_operations_stream
++      fabric_operations_partitions = var.fabric_operations_partitions == null ? 0 : var.fabric_operations_partitions
+     })
+     block-project-ssh-keys = "true"
+   }
+diff --git a/infrastructure/terraform/modules/ledgerd/outputs.tf b/infrastructure/terraform/modules/ledgerd/outputs.tf
+index 871947f65..1f48ba4ec 100644
+--- a/infrastructure/terraform/modules/ledgerd/outputs.tf
++++ b/infrastructure/terraform/modules/ledgerd/outputs.tf
+@@ -22,3 +22,11 @@ output "instance_self_link" {
+   description = "The ledger machine's self-link, which a connectivity test names as its source (R12-GCP-10060)."
+   value       = google_compute_instance.ledgerd.self_link
+ }
++
++output "fabric_operations" {
++  description = "The desk-operations stream and partition count the ledger is told to book from, or null when it reads the outcomes stream alone (R12-LEDGER-5018). The root's plan harness reads this, so that the flag which turns the desk's shippers on is shown to turn the ledger's consumer on with it."
++  value = var.fabric_operations_stream == null ? null : {
++    stream     = var.fabric_operations_stream
++    partitions = var.fabric_operations_partitions
++  }
++}
+diff --git a/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl b/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
+index 7820ee57f..a22c791fe 100644
+--- a/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
+@@ -131,6 +131,10 @@ QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
+ QIP_LEDGER_FABRIC_URL=${fabric_url}
+ QIP_LEDGER_FABRIC_STREAM=${fabric_stream}
+ QIP_LEDGER_FABRIC_PARTITIONS=${fabric_partitions}
++%{ if fabric_operations_enabled ~}
++QIP_LEDGER_FABRIC_OPERATIONS_STREAM=${fabric_operations_stream}
++QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS=${fabric_operations_partitions}
++%{ endif ~}
+ QIP_LEDGER_FABRIC_TOKEN_FILE=/etc/qip/fabric-token
+ QIP_LEDGER_SETTLEMENT_CYCLE_VENUES=${settlement_cycle_venues}
+ QIP_DEPLOYMENT=${deployment}
+diff --git a/infrastructure/terraform/modules/ledgerd/tests/operations-stream.tftest.hcl b/infrastructure/terraform/modules/ledgerd/tests/operations-stream.tftest.hcl
+new file mode 100644
+index 000000000..1bf8be96f
+--- /dev/null
++++ b/infrastructure/terraform/modules/ledgerd/tests/operations-stream.tftest.hcl
+@@ -0,0 +1,164 @@
++# R12-LEDGER-5018 (decisions 33.473 and 33.515): the ledger is told the
++# desk-operations stream as a pair, exactly when the root asks, and the module
++# refuses a half-pair or the outcomes stream twice before a machine boots.
++#
++# Mocked provider, `command = plan` throughout: no credential, nothing created.
++
++mock_provider "google" {}
++
++variables {
++  project_id       = "test-project"
++  environment      = "dev"
++  zone             = "us-east4-a"
++  network_id       = "projects/test-project/global/networks/service"
++  subnet_id        = "projects/test-project/regions/us-east4/subnetworks/qip-dev-tz-ledger"
++  network_tags     = ["qip-dev-tz-ledger"]
++  internal_address = "10.0.21.10"
++  boot_image       = "projects/test-project/global/images/qip-ledgerd-20261011"
++
++  ledger_database = {
++    project  = "test-project"
++    instance = "qip-dev-global"
++    database = "positions"
++  }
++
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++
++  fabric_url             = "https://10.0.30.10:9200"
++  fabric_stream          = "reflex-outcomes.local"
++  fabric_partitions      = 1
++  fabric_token_secret_id = "qip-fabric-token-ledgerd-dev"
++  egress_bootstrap       = file("../../../egress/envoy-ledgerd.yaml")
++
++  # The read API's readers by allowlist (decision 33.315): qip-api's SAN, the
++  # form security.tf derives from the account email.
++  admitted_peers = ["qip-dev-api.test-project.iam.gserviceaccount.com"]
++
++  workload_certificates = {
++    ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
++    certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++}
++
++# The rendered environment file, as the machine would receive it. Every
++# assertion below reads this one string, so a line a directive swallowed or a
++# blank one it left behind is visible as the exact text the binary parses.
++run "with_no_operations_stream_the_ledger_reads_the_outcomes_stream_alone" {
++  command = plan
++
++  assert {
++    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_FABRIC_PARTITIONS=1\nQIP_LEDGER_FABRIC_TOKEN_FILE=/etc/qip/fabric-token\n")
++    error_message = "With no operations stream the two lines around the directive are not adjacent: a blank or a stray line sits in the environment file."
++  }
++
++  assert {
++    condition     = !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_FABRIC_OPERATIONS")
++    error_message = "The ledger is told a desk-operations setting although no operations stream was asked for; a count with no stream is a stray the binary refuses."
++  }
++
++  assert {
++    condition     = output.fabric_operations == null
++    error_message = "The module reports an operations stream it was not given."
++  }
++}
++
++run "an_operations_stream_is_written_with_its_count_beside_the_outcomes_settings" {
++  command = plan
++
++  variables {
++    fabric_operations_stream     = "desk-operations.local"
++    fabric_operations_partitions = 2
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_FABRIC_PARTITIONS=1\nQIP_LEDGER_FABRIC_OPERATIONS_STREAM=desk-operations.local\nQIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS=2\nQIP_LEDGER_FABRIC_TOKEN_FILE=/etc/qip/fabric-token\n")
++    error_message = "The pair is not written as QIP_LEDGER_FABRIC_OPERATIONS_STREAM then _PARTITIONS between the outcomes settings and the token file."
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_FABRIC_STREAM=reflex-outcomes.local\n")
++    error_message = "The outcomes stream stopped being written once an operations stream was added."
++  }
++
++  assert {
++    condition     = output.fabric_operations == { stream = "desk-operations.local", partitions = 2 }
++    error_message = "The module reports a stream and count other than the pair it wrote."
++  }
++}
++
++run "an_operations_stream_with_no_count_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_stream = "desk-operations.local"
++  }
++
++  expect_failures = [var.fabric_operations_stream]
++}
++
++run "an_operations_count_with_no_stream_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_partitions = 1
++  }
++
++  expect_failures = [var.fabric_operations_stream]
++}
++
++run "an_operations_stream_that_is_the_outcomes_stream_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_stream     = "reflex-outcomes.local"
++    fabric_operations_partitions = 1
++  }
++
++  expect_failures = [var.fabric_operations_stream]
++}
++
++run "a_shell_carrying_operations_stream_name_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_stream     = "x$(id)"
++    fabric_operations_partitions = 1
++  }
++
++  expect_failures = [var.fabric_operations_stream]
++}
++
++run "an_operations_partition_count_outside_what_the_binary_accepts_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_stream     = "desk-operations.local"
++    fabric_operations_partitions = 0
++  }
++
++  expect_failures = [var.fabric_operations_partitions]
++}
++
++run "an_operations_partition_count_above_the_ceiling_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_stream     = "desk-operations.local"
++    fabric_operations_partitions = 1025
++  }
++
++  expect_failures = [var.fabric_operations_partitions]
++}
++
++run "a_fractional_operations_partition_count_is_refused" {
++  command = plan
++
++  variables {
++    fabric_operations_stream     = "desk-operations.local"
++    fabric_operations_partitions = 1.5
++  }
++
++  expect_failures = [var.fabric_operations_partitions]
++}
+diff --git a/infrastructure/terraform/modules/ledgerd/variables.tf b/infrastructure/terraform/modules/ledgerd/variables.tf
+index 550bc3283..666ab0e67 100644
+--- a/infrastructure/terraform/modules/ledgerd/variables.tf
++++ b/infrastructure/terraform/modules/ledgerd/variables.tf
+@@ -295,6 +295,47 @@ variable "fabric_partitions" {
+   }
+ }
+ 
++# The desk-operations stream the ledger also books from (R12-LEDGER-5018,
++# decisions 33.473 and 33.515). Until this pair existed the module never wrote
++# QIP_LEDGER_FABRIC_OPERATIONS_STREAM or _PARTITIONS, so a deployed ledger
++# read the P1 outcomes stream alone and the desk's operations, which ride a
++# stream of their own, never reached its books: no `inventory:<location>`
++# account ever took a debit. The binary reads the two as a pair or not at all
++# (`LedgerConfig::parse` refuses a stream with no count, a count with no
++# stream, and the outcomes stream named twice), so this module refuses the same
++# three at plan time instead of leaving a refusal to the machine's first boot.
++variable "fabric_operations_stream" {
++  description = "The desk-operations stream the ledger also books from (QIP_LEDGER_FABRIC_OPERATIONS_STREAM), or null to read the outcomes stream alone. Set it together with fabric_operations_partitions or not at all, and never to fabric_stream: two workers would read one partition under one consumer group."
++  type        = string
++  default     = null
++
++  validation {
++    condition     = var.fabric_operations_stream == null ? true : can(regex("^[a-z][a-z0-9.-]{0,62}$", var.fabric_operations_stream))
++    error_message = "fabric_operations_stream is null or a stream name of lower-case letters, digits, dots and hyphens; it is substituted into a root-run script."
++  }
++
++  validation {
++    condition     = var.fabric_operations_stream == null ? true : var.fabric_operations_stream != var.fabric_stream
++    error_message = "fabric_operations_stream names the outcomes stream, fabric_stream. Two workers would read one partition under one consumer group; name the desk-operations stream or leave this null."
++  }
++
++  validation {
++    condition     = (var.fabric_operations_stream == null) == (var.fabric_operations_partitions == null)
++    error_message = "fabric_operations_stream and fabric_operations_partitions are set together or not at all: a stream with no count is not guessed at, and a count with no stream reads as a stream."
++  }
++}
++
++variable "fabric_operations_partitions" {
++  description = "How many partitions the desk-operations stream is declared with (QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS), or null with the stream. Must equal the broker's own count for that stream."
++  type        = number
++  default     = null
++
++  validation {
++    condition     = var.fabric_operations_partitions == null ? true : (var.fabric_operations_partitions == floor(var.fabric_operations_partitions) && var.fabric_operations_partitions >= 1 && var.fabric_operations_partitions <= 1024)
++    error_message = "fabric_operations_partitions is null or a whole number from 1 to 1024, the range qip-ledgerd accepts."
++  }
++}
++
+ variable "fabric_token_secret_id" {
+   description = "The ledger's own broker-token secret, `qip-fabric-token-<name>`, created by modules/secrets. This module grants secretAccessor on it to the ledger's account and on nothing else, and the startup script fetches it to a 0400 file named to the binary as QIP_LEDGER_FABRIC_TOKEN_FILE. Its first version is a release act, never Terraform's."
+   type        = string
+diff --git a/infrastructure/terraform/tests/ledger-operations-stream.tftest.hcl b/infrastructure/terraform/tests/ledger-operations-stream.tftest.hcl
+new file mode 100644
+index 000000000..437400d1a
+--- /dev/null
++++ b/infrastructure/terraform/tests/ledger-operations-stream.tftest.hcl
+@@ -0,0 +1,211 @@
++# R12-LEDGER-5018 (decisions 33.473 and 33.515): the flag that turns the desk's
++# shippers on turns the ledger's consumer on with it, and no other combination
++# does.
++#
++# The failure this holds. Until 2026-12-20 the root never passed the ledger
++# module a desk-operations stream, so a release that set desk_ships_to_fabric
++# and desk_operations_stream filled a stream nothing read: the shippers wrote,
++# the broker held, the ledger booked only outcomes, and no inventory account
++# ever took a debit. Every run below plans a ledger and a broker; the premise
++# of each is stated by its shipper assertion, so the ledger's answer is not
++# read off a plan that planned nothing.
++#
++# The property: the ledger module is handed the desk-operations stream exactly
++# when `desk_operations_stream` and `desk_ships_to_fabric` are both true, with
++# the name and partition count of the catalogue fragment the broker is handed,
++# and is handed nothing in the other three combinations.
++#
++# Harness as desk-fabric-shipping.tftest.hcl's. Mocked providers,
++# `command = plan`.
++
++mock_provider "google" {}
++mock_provider "google-beta" {}
++
++override_module {
++  target = module.ai
++  outputs = {
++    training_bucket         = "harness-training"
++    metadata_store_id       = "projects/fabric-plan-harness/locations/us-east4/metadataStores/harness"
++    serving_endpoint_id     = null
++    reachable_by_this_build = false
++  }
++}
++
++override_module {
++  target = module.evidence
++  outputs = {
++    bucket_name       = "harness-evidence"
++    bucket_url        = "gs://harness-evidence"
++    encryption_key_id = "projects/fabric-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++  }
++}
++
++override_module {
++  target = module.registry
++  outputs = {
++    repository_id   = "projects/fabric-plan-harness/locations/us-east4/repositories/harness"
++    repository_name = "harness"
++    image_prefix    = "us-east4-docker.pkg.dev/fabric-plan-harness/harness"
++  }
++}
++
++# The ledger's database, as modules/data publishes it under enable_spanner.
++# Overridden for the reason tests/fabric.tftest.hcl gives: this harness keeps
++# the root's default region, where modules/data refuses a Spanner instance
++# (ADR 0393), and the ledger is declared here only because a broker refuses
++# to be placed with no client to admit.
++override_module {
++  target = module.data
++  outputs = {
++    spanner_instance            = "qip-dev-global"
++    spanner_database            = "positions"
++    spanner_fabric_log_database = "fabric_log"
++  }
++}
++
++variables {
++  # A declared qip-ledgerd needs Spanner on (ADR 0113); set here so each
++  # refusal below fails on its own check and not on that one.
++  enable_spanner = true
++
++  project_id        = "fabric-plan-harness"
++  project_number    = 123456789012
++  environment       = "dev"
++  owner             = "platform"
++  github_repository = "example/example"
++
++  trust_zones = {
++    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
++    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
++    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
++    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
++    "control-fabric"       = { region = "us-east4", subnet_cidr = "10.0.36.0/24" }
++    "ledger"               = { region = "us-east4", subnet_cidr = "10.0.38.0/24" }
++  }
++
++  # The pool, set for every run so the off run proves the switch and not the
++  # pool keeps the shippers out; nulled by the run refusing its absence.
++  certificate_authority = {
++    location     = "us-east4"
++    organization = "Algorik"
++  }
++  google_tls_roots_file = "infrastructure/terraform/tests/fixtures/harness-roots.pem"
++
++  # The broker and its one client, declared for every run so the off run's
++  # premise is that only the switch keeps the brains off the fabric; nulled
++  # by the run refusing a switch with no broker.
++  event_fabric_broker = {
++    zone             = "europe-west2-a"
++    boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++    internal_address = "10.0.36.10"
++    dns_domain       = "fabric.qip-dev.internal"
++  }
++  ledgerd = {
++    zone             = "us-east4-a"
++    boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++    internal_address = "10.0.38.10"
++    account_id       = "paper-book"
++  }
++}
++
++run "with_both_flags_the_shippers_and_the_ledger_consumer_come_on_together" {
++  command = plan
++
++  variables {
++    desk_operations_stream = true
++    desk_ships_to_fabric   = true
++  }
++
++  # Premise: the writers exist, and the stream they write is in the catalogue
++  # the broker is handed.
++  assert {
++    condition     = local.desk_shippers == tolist(["fastbrain", "deepbrain"])
++    error_message = "the desk shippers are not exactly the two brains: ${jsonencode(local.desk_shippers)}"
++  }
++
++  assert {
++    condition     = strcontains(local.qip_events_config, "\"name\":\"desk-operations.local\"")
++    error_message = "the catalogue the broker is handed does not declare the desk-operations stream, so there is nothing for the ledger to read"
++  }
++
++  assert {
++    condition     = module.ledgerd[0].fabric_operations == { stream = "desk-operations.local", partitions = 1 }
++    error_message = "the ledger is not told to book the desk-operations stream with the catalogue's partition count: ${jsonencode(module.ledgerd[0].fabric_operations)}"
++  }
++
++  # The catalogue's own entry, not a second copy: a partition count edited in
++  # the fragment reaches the ledger through the same local.
++  assert {
++    condition = (
++      module.ledgerd[0].fabric_operations.stream == local.desk_operations_fragment.stream.name
++      && module.ledgerd[0].fabric_operations.partitions == local.desk_operations_fragment.stream.partitions
++    )
++    error_message = "the ledger's operations stream is not the fragment's own entry"
++  }
++
++  # The outcomes consumer is untouched by adding the second stream.
++  assert {
++    condition     = local.ledger_fabric_stream == "reflex-outcomes.local" && local.ledger_fabric_stream != module.ledgerd[0].fabric_operations.stream
++    error_message = "the ledger's outcomes stream changed, or is the operations stream"
++  }
++}
++
++run "with_neither_flag_the_ledger_reads_the_outcomes_stream_alone" {
++  command = plan
++
++  assert {
++    condition     = length(local.desk_shippers) == 0
++    error_message = "premise: with the shipping switch off no desk shipper exists"
++  }
++
++  assert {
++    condition     = module.ledgerd[0].fabric_operations == null
++    error_message = "the ledger is told a desk-operations stream with both flags off: ${jsonencode(module.ledgerd[0].fabric_operations)}"
++  }
++}
++
++run "shippers_without_the_stream_leave_the_ledger_reading_outcomes_alone" {
++  command = plan
++
++  variables {
++    desk_ships_to_fabric = true
++  }
++
++  assert {
++    condition     = local.desk_shippers == tolist(["fastbrain", "deepbrain"])
++    error_message = "premise: the shippers are on"
++  }
++
++  assert {
++    condition     = !strcontains(local.qip_events_config, "desk-operations.local")
++    error_message = "premise: with desk_operations_stream off the broker's catalogue does not declare the stream"
++  }
++
++  assert {
++    condition     = module.ledgerd[0].fabric_operations == null
++    error_message = "the ledger is told to read a stream the broker's catalogue does not declare"
++  }
++}
++
++run "the_stream_without_the_shippers_leaves_the_ledger_reading_outcomes_alone" {
++  command = plan
++
++  variables {
++    desk_operations_stream = true
++  }
++
++  assert {
++    condition     = length(local.desk_shippers) == 0
++    error_message = "premise: with the shipping switch off no desk shipper exists"
++  }
++
++  assert {
++    condition     = strcontains(local.qip_events_config, "\"name\":\"desk-operations.local\"")
++    error_message = "premise: the stream is declared"
++  }
++
++  assert {
++    condition     = module.ledgerd[0].fabric_operations == null
++    error_message = "the ledger is told to read a stream nothing writes"
++  }
++}
