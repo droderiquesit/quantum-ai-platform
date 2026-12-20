@@ -2350,7 +2350,10 @@ applied, nothing here is deployed, and the order below is the safe one.
    rest:
    1. `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, which
       declares the broker and with it the control-fabric zone the spokes export
-      from. Before everything below.
+      from. Before everything below: the star patch is anchored on the three
+      `permitted_paths`, `external_egress` and `public_ingress` lines, which
+      this patch does not touch, and the order is held by a test that applies
+      the workflow sequence, then the machinery, then the star.
    2. `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
       supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
       second-region ADR is numbered. It is machinery only: nothing is joined
