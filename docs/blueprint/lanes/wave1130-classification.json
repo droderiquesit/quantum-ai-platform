@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "round 6 (r99): refuse-runner-build patch on the workflow sequence after 9112; build_pool_runner_refusal; ADR draft cites 33.147",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r109 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "the two remote repositories and the build reading through them (decision 33.466)",
@@ -1183,6 +1183,18 @@
      "deploy/workflow dispatch for first pool build",
      "REQUIRE=1 scripts/post-deploy/pool-crates-fetch.sh with BUILD_ID/PROJECT/REGION"
     ]
+   },
+   "reader_2026_12_19_r109": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "c14c4cb46",
+    "build_work": [
+     "Add google_artifact_registry_repository_iam_member (role roles/artifactregistry.reader, member the build SA, count = var.docker_hub_remote_enabled ? 1 : 0, repository google_artifact_registry_repository.docker_hub[0]) in infrastructure/terraform/modules/build-pool/remote.tf; narrow to that one repo, not project level.",
+     "Fix the build identity comment in modules/build-pool/main.tf (no registry access) to name this one read grant; update ADR draft wave1204-B131-adr-private-build-pool.md.",
+     "Add a module test in modules/build-pool/tests/pool.tftest.hcl asserting the reader binding exists when docker_hub_remote_enabled and is absent when not; add an acceptance assertion in qip-acceptance (build_pool_flip or terraform_contract) that every pool FROM remote has a reader grant for the build SA. Mutate: delete the grant, change the role to writer, point it at another repo; each must fail.",
+     "Re-cut the whole chain as patches against the new remote.tf (private-egress-switch carries remote.tf) and re-run git apply --check in order."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -5002,7 +5014,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "build lane (the reader_2026_12_19_r105 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r109 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -5063,6 +5075,18 @@
      "Make the `length(...) > 0` clause in variables.tf:272 reachable by a test, or delete the clause as dead and rely on the address-list validation; otherwise add a comment and a run proving which one fires.",
      "Record a mutation for event_fabric_partitions.rs::a_non_p1_stream_in_the_committed_catalogue_may_state_another_count_and_p1_keeps_its_own: replace `declaration.partitions.unwrap_or(self.partitions_per_stream)` with `self.partitions_per_stream` in service.rs and show it fails. Put it in the test doc comment.",
      "Record mutations in the doc comments of fabric_partitions.rs for the_p1_stream_declares_the_count_the_broker_and_ledger_share and broker_and_ledger_are_given_the_count_from_one_root_local."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_19_r109": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "c14c4cb46",
+    "build_work": [
+     "machine.tftest.hcl: add run partitions_past_the_ceiling_are_refused with partitions = 1025 and expect_failures = [var.partitions]",
+     "machine.tftest.hcl: add run a_fractional_partition_count_is_refused with partitions = 2.5 and expect_failures = [var.partitions]",
+     "machine.tftest.hcl: add run the_largest_accepted_partition_count_is_admitted with partitions = 1024 asserting the startup script contains \"\\nQIP_EVENT_FABRIC_PARTITIONS=1024\\n\"; name the three mutations (drop floor clause, <=1024 to <=2048, <=1024 to <1024) in the doc comment and fire each",
+     "fabric_partitions.rs: either delete headroom_holds or add a text assertion that variables.tf's headroom condition is exactly the shape the model encodes, so the Rust model cannot drift from the module"
     ],
     "release_step_acts": []
    }

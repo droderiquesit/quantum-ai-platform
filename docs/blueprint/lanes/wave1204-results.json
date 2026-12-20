@@ -6263,6 +6263,27 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 160,
+   "finished": "2026-12-19",
+   "lanes": [
+    {
+     "lane": "B25",
+     "head": "7cd474d"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4096",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }
