@@ -2467,3 +2467,104 @@ fn the_node_metrics_check_reads_the_series_names_the_drain_records() {
         );
     }
 }
+
+/// R12-FABRIC-10016 (decisions 33.125, 33.501): the SRV-source check reads the
+/// node's own `qip_fabric_address_source` gauge over IAP SSH and says whether
+/// the rung in force is the record. A stub `gcloud` records its argv and answers
+/// with a chosen scrape: srv=1 passes; configured or cached is UNMEASURED and a
+/// failure under `REQUIRE_SRV=1`; an absent series is UNMEASURED and a failure
+/// under it; an unreachable node fails. The stub asserts the command asks the
+/// node for `/metrics` through the IAP tunnel and nothing else.
+///
+/// Mutation: read `configured` as the srv value (the configured-rung case
+/// passes); drop the REQUIRE_SRV branch (the strict cases fail).
+#[test]
+fn the_srv_source_check_reads_the_rung_the_node_reports() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-srv-source-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {}\n[ \"$SCRAPE\" = UNREACHABLE ] && exit 1\nprintf '%b' \"$SCRAPE\"\n",
+            argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |scrape: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/fabric-srv-source.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ZONE", "us-east4-a")
+            .env("INSTANCE", "qip-dev-exec-newyork-1-ab12")
+            .env("SCRAPE", scrape)
+            .env("REQUIRE_SRV", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let gauge = |srv: u8, cached: u8, configured: u8| {
+        format!(
+            r#"qip_fabric_address_source{{source="srv"}} {srv}\nqip_fabric_address_source{{source="cached"}} {cached}\nqip_fabric_address_source{{source="configured"}} {configured}\n"#
+        )
+    };
+    for strict in ["0", "1"] {
+        let (code, text) = run(&gauge(1, 0, 0), strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("SRV record"), "{text}");
+    }
+    let (code, text) = run(&gauge(0, 0, 1), "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED") && text.contains("configured rung"),
+        "{text}"
+    );
+    let (code, text) = run(&gauge(0, 0, 1), "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("configured rung"), "{text}");
+    let (code, text) = run(&gauge(0, 1, 0), "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("cached rung"), "{text}");
+    let (code, text) = run("# TYPE x gauge\\nx 1\\n", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED: qip_fabric_address_source is absent"),
+        "{text}"
+    );
+    let (code, _) = run("# TYPE x gauge\\nx 1\\n", "1");
+    assert_eq!(code, Some(1), "an absent series passed under REQUIRE_SRV=1");
+    let (code, text) = run("UNREACHABLE", "0");
+    assert_eq!(code, Some(1), "{text}");
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    assert!(
+        recorded.lines().all(|l| l.contains("--tunnel-through-iap")
+            && l.contains("localhost:8080/metrics")
+            && l.starts_with("compute ssh qip-dev-exec-newyork-1-ab12")),
+        "the check asked the node for something other than its metrics over IAP: {recorded}"
+    );
+    // Series names must agree with the node's recording code.
+    let constants = std::fs::read_to_string(
+        root().join("backend/crates/libs/qip-observability/src/metrics.rs"),
+    )
+    .unwrap();
+    assert!(
+        constants
+            .contains("pub const FABRIC_ADDRESS_SOURCE: &str = \"qip_fabric_address_source\";"),
+        "the series the check reads is no longer the one the node records"
+    );
+}

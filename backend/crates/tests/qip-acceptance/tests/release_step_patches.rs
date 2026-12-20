@@ -3419,7 +3419,7 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
         "the four settings are not behind the zone condition: {block}"
     );
     for line in [
-        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254",
+        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53",
         "QIP_FABRIC_SRV_ZONE=${fabric_srv_zone}",
         "QIP_FABRIC_SRV_TIMEOUT_MS=1000",
         "QIP_FABRIC_SRV_ATTEMPTS=3",
@@ -3430,6 +3430,31 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
             "{line} is not written exactly once inside the one condition"
         );
     }
+    // Decision 33.501: the resolver is an ip:port (the node's parser refuses a
+    // bare address), the Fabric zone stays on the Fabric network alone, and the
+    // node resolves in a second zone, visible on Reflex alone, whose records
+    // are the broker's Reflex addresses. The patch also carries the apps test
+    // that feeds the template's four values to the node's own parser.
+    let fabric = release.read("infrastructure/terraform/fabric.tf");
+    let zone_start = fabric
+        .find("resource \"google_dns_managed_zone\" \"fabric\" {")
+        .expect("the Fabric zone");
+    let zone = &fabric[zone_start..zone_start + fabric[zone_start..].find("\n}\n").unwrap()];
+    assert!(
+        zone.contains("module.network.fabric_network_id") && !zone.contains("reflex_network_id"),
+        "the Fabric zone is visible on the Reflex network, which would answer a node with an address it cannot route to"
+    );
+    assert!(
+        fabric.contains("resource \"google_dns_managed_zone\" \"fabric_reflex\" {")
+            && fabric
+                .contains("rrdatas      = [for address in keys(local.fabric_reflex_addresses)"),
+        "the node's own zone, answering with Reflex addresses, is missing"
+    );
+    assert!(
+        qip_acceptance::read(patch)
+            .contains("the_values_the_startup_template_writes_are_the_ones_the_node_accepts"),
+        "the patch does not carry the test that feeds the template's values to the node's parser"
+    );
     let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
     assert!(
         !wiring.contains("\"QIP_FABRIC_SRV_"),

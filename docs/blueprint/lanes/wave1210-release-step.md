@@ -2449,13 +2449,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
    node-enable patch (and beside the collector-URL patch above, which it was
    applied after in the chain test). It writes the four `QIP_FABRIC_SRV_*`
    settings into the node's `node.env` together or not at all, behind the
-   broker's zone: resolver 169.254.169.254, the broker module's private zone
-   domain, 1000 ms, 3 attempts. It ends the four `read but not set` entries in
-   `manifest_wiring.rs` and flips ADR 0613 to Accepted, so a person reads the
-   guard hunk first. It also makes the fabric private zone visible on the Reflex
-   network so the node can resolve the record: names only, no firewall rule and
-   no route. Nothing renders until `event_fabric_broker` is declared and a node
-   is provisioned.
+   broker's zone: resolver 169.254.169.254:53 (with the port: the node's parser takes
+   an ip:port and refuses a bare address, which stopped a node holding every
+   setting), the broker module's private zone domain, 1000 ms, 3 attempts. It ends
+   the four `read but not set` entries in `manifest_wiring.rs` and flips ADR 0613 to
+   Accepted, so a person reads the guard hunk first. The node resolves in a second
+   private zone of the same name, visible on the Reflex network alone, whose records
+   are the broker's Reflex addresses (the one `local.fabric_url` names); the Fabric
+   zone stays on the Fabric network, because a node answered with the Fabric address
+   could not route to it (decision 33.501). Names only: no firewall rule and no
+   route. The patch carries the apps test that feeds the template's four values to
+   the node's own parser, and the root plan test for both zones. Nothing renders
+   until `event_fabric_broker` is declared with its Reflex interface and a node is
+   provisioned. After the node has started with it:
+   `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> scripts/post-deploy/fabric-srv-source.sh`
+   reads the node's `qip_fabric_address_source` over IAP SSH: ok when the rung in
+   force is the SRV record, UNMEASURED before a node has started (or while it is on
+   the configured rung from before the zone existed), and a failure under
+   `REQUIRE_SRV=1`.
 8. **R12-FABRIC-1027, R12-FABRIC-8092 (the broker's archive).** The broker
    module, the data module and `fabric.tf` already carry the build (no patch):
    the landing bucket and the retention-locked archive are rendered into the
