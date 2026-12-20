@@ -99,6 +99,13 @@ pub struct Observation {
     /// For a group route, the group and how far it trails the watermark.
     pub group: Option<String>,
     pub lag: Option<u64>,
+    /// The authenticated identity the request ran as, set once the caller is
+    /// known and absent for a request refused before that. It is a name the
+    /// deployment's committed identity table (or, with certificate
+    /// authorisation, its SAN-to-account table, decision 33.268) holds, so a
+    /// series labelled by it has the table's cardinality and never a caller's own
+    /// string: the per-producer count a post-deploy check reads is keyed on it.
+    pub identity: Option<String>,
 }
 
 /// One answered request: an HTTP status, a body, and what happened.
@@ -444,6 +451,7 @@ impl Service {
                 },
             }
         };
+        seen.identity = Some(identity.clone());
         let answered = decode_request(route, body)
             .and_then(|request| self.answer(&identity, request, &mut seen))
             .and_then(|response| {

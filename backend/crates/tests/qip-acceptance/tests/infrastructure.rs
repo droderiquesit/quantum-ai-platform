@@ -1995,6 +1995,9 @@ fn an_execution_node_may_reach_its_venues_and_the_central_plane_and_nothing_else
         // its one port, only while a fabric is named. The module holds the
         // address to the private network at plan.
         "fabric_egress".to_string(),
+        // Decision 33.523: the one ledger read address on its one port, so a
+        // node can run the GET-only ledger read; count 0 without an address.
+        "ledger_read_egress".to_string(),
     ];
     expected.sort();
     egress_allows.sort();
@@ -2018,6 +2021,15 @@ fn an_execution_node_may_reach_its_venues_and_the_central_plane_and_nothing_else
     assert!(
         peer_egress.contains("count = var.peer_mesh == null ? 0 : 1"),
         "the peer-mesh egress rule is not gated on a declared mesh; a node with no peers has a route out"
+    );
+    let (_, ledger_egress) = rules
+        .iter()
+        .find(|(name, _)| name == "ledger_read_egress")
+        .expect("the ledger-read egress rule exists");
+    assert!(
+        ledger_egress.contains("var.ledger_read_address == null ? 0 : 1")
+            && ledger_egress.contains("/32"),
+        "the ledger-read egress rule is not gated on a declared address or is wider than one host"
     );
     let node_variables = without_comments(&read(
         "infrastructure/terraform/modules/execution-node/variables.tf",

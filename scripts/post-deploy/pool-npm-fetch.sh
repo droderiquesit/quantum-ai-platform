@@ -23,7 +23,10 @@
 #               and no network error: exit 0.
 #   FAIL        the log shows a network error (npm ENOTFOUND, ETIMEDOUT,
 #               ECONNREFUSED, ECONNRESET, EAI_AGAIN, a failed request, could not
-#               resolve host): exit 1 always.
+#               resolve host) or an `apk` fetch failure ("network error",
+#               "temporary error", "unable to select packages": the portal's
+#               final stage runs `apk add` against dl-cdn.alpinelinux.org, which
+#               the same egress set names, decision 33.523): exit 1 always.
 #   UNMEASURED  the log shows neither (a layer-cached build needs no network and
 #               proves nothing): exit 0, or exit 1 under REQUIRE=1, the setting
 #               for after a first uncached build.
@@ -67,7 +70,7 @@ fi
 [ -f "$LOG_FILE" ] || { echo "FAIL: ${LOG_FILE} is not a file" >&2; exit 1; }
 [ -s "$LOG_FILE" ] || unmeasured "${LOG_FILE} is empty; the build wrote no log"
 
-errors='npm (ERR!|error) (code )?(ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ESOCKETTIMEDOUT|ENETUNREACH|EHOSTUNREACH)|network request to .* failed|request to https?://[^ ]+ failed|could not resolve host|couldn.t resolve host|getaddrinfo|connection (refused|timed out|reset)|operation timed out'
+errors='npm (ERR!|error) (code )?(ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ESOCKETTIMEDOUT|ENETUNREACH|EHOSTUNREACH)|network request to .* failed|request to https?://[^ ]+ failed|could not resolve host|couldn.t resolve host|getaddrinfo|connection (refused|timed out|reset)|operation timed out|(WARNING|ERROR): .*(temporary error|network error)|unable to select packages'
 if grep -Eiq "$errors" "$LOG_FILE"; then
   echo "FAIL: the build log shows a network error:" >&2
   grep -Ei -m3 "$errors" "$LOG_FILE" >&2

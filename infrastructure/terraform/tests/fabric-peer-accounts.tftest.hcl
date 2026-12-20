@@ -189,6 +189,21 @@ run "an_enabled_execution_node_is_mapped_to_the_cell_local_identity_and_no_two_e
   command = plan
 
   variables {
+    # The node harness's committed trust bundle names its key versions under
+    # this project and region, and the root refuses a bundle that does not
+    # publish the signers' versions; borrowed with the bundle.
+    project_id = "node-plan-harness"
+    region     = "us-east4"
+
+    # The broker in the same region, since a broker outside var.region is
+    # refused (ADR 0111); its control-fabric subnet is in us-east4 already.
+    event_fabric_broker = {
+      zone             = "us-east4-b"
+      boot_image       = "projects/node-plan-harness/global/images/qip-fabricd-20261011"
+      internal_address = "10.0.36.10"
+      dns_domain       = "fabric.qip-dev.internal"
+    }
+
     execution_nodes_enabled = true
     execution_nodes = {
       "newyork-1" = {
@@ -218,7 +233,7 @@ run "an_enabled_execution_node_is_mapped_to_the_cell_local_identity_and_no_two_e
   assert {
     condition = (
       contains(keys(local.fabric_peer_accounts), local.cas_san_of["edge-node-newyork-1"])
-      && local.fabric_peer_accounts[local.cas_san_of["edge-node-newyork-1"]].identity == "reflex:cell-local"
+      && try(local.fabric_peer_accounts[local.cas_san_of["edge-node-newyork-1"]].identity, "") == "reflex:cell-local"
     )
     error_message = "the execution node's certificate name is not mapped to `reflex:cell-local`: ${jsonencode(keys(local.fabric_peer_accounts))}"
   }
@@ -232,13 +247,18 @@ run "an_enabled_execution_node_is_mapped_to_the_cell_local_identity_and_no_two_e
   }
 }
 
-# NOT RUN by the lane that wrote this run (no Terraform binary here); mutations
-# to run: drop the edge-node `for` expression in `fabric.tf` (the second
-# assertion fails: the SAN is not in the table); set its identity to "ledger"
-# (the broker module's validation refuses the shared identity first, or the
-# second assertion fails). If `cas_san_of` is unknown at plan in this harness,
-# the keys cannot be read here and the branch must be asserted by a
-# release_step_patches chain test instead.
+# Run on the integration side on 2026-12-20, since the lane that wrote this
+# run had no Terraform binary. It first failed on the root's trust-bundle
+# validation, because the node harness's bundle names its key versions under
+# `node-plan-harness` in `us-east4`; this run now borrows that project and
+# region, and places the broker in the same region (ADR 0111). Mutations run
+# there, each restored byte for byte:
+# - drop the edge-node `for` expression from the table in `fabric.tf`: the
+#   run fails its cell-local assertion (the lookup is wrapped in `try` so the
+#   assertion fires rather than an index error);
+# - map the node to the identity `ledger`: the broker module's validation of
+#   `peer_accounts` refuses the shared identity first ("Invalid value for
+#   variable"), so that shape is refused before this run's assertions.
 
 # Last on purpose: a run that errors makes Terraform skip every run after it,
 # and the two admissions above must run whatever this one does.

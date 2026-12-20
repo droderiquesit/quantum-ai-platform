@@ -168,6 +168,50 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
 const LEDGERD_DEV: &str =
     "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
 
+/// The tail appenders of the root `variables.tf` and of dev's `terraform.tfvars`
+/// (decision 33.526). Each was cut against a tree without the others, so no
+/// order of them applied; they now apply in one canonical order, each re-cut on
+/// its predecessors with its added and removed lines unchanged and only the
+/// anchors moved. `variables.tf`: resource locations, notes flag, scout VPC,
+/// desk operations. Dev tfvars: the perimeter's first enable, notes flag, scout
+/// VPC. A test that names one of them gets the ones before it, because on any
+/// other tree its tail context is not there.
+const NOTES_FLAG: &str =
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
+
+fn tail_predecessors(patch: &str) -> &'static [&'static str] {
+    if patch == NOTES_FLAG {
+        &[RESOURCE_LOCATIONS, PERIMETER_FIRST]
+    } else if patch == SCOUT_VPC {
+        &[RESOURCE_LOCATIONS, NOTES_FLAG]
+    } else if patch.ends_with("wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch") {
+        &[PERIMETER_FIRST, NOTES_FLAG]
+    } else if patch == DESK_OPERATIONS_STREAM {
+        &[RESOURCE_LOCATIONS, NOTES_FLAG, SCOUT_VPC]
+    } else {
+        &[]
+    }
+}
+
+/// `patches` with every tail predecessor, transitively, placed before the
+/// patch that needs it and listed once.
+fn with_tail_predecessors<'a>(patches: &[&'a str]) -> Vec<&'a str> {
+    fn place<'a>(patch: &'a str, out: &mut Vec<&'a str>) {
+        if out.contains(&patch) {
+            return;
+        }
+        for before in tail_predecessors(patch) {
+            place(before, out);
+        }
+        out.push(patch);
+    }
+    let mut out = Vec::new();
+    for patch in patches {
+        place(patch, &mut out);
+    }
+    out
+}
+
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
 /// A scratch copy of the files some patches touch, with the patches applied.
@@ -179,6 +223,8 @@ impl Scratch {
     /// Copy every file the patches name and apply them in order. Each patch is
     /// skipped when the scratch copy (that is, the tree) already holds it.
     fn applying(patches: &[&str]) -> Scratch {
+        let expanded = with_tail_predecessors(patches);
+        let patches: &[&str] = &expanded;
         let root = repository_root();
         let dir = std::env::temp_dir().join(format!(
             "qip-release-step-{}-{}",
@@ -13200,6 +13246,8 @@ fn nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl() {
 
 const LEDGER_ACK_PEERS_APPS: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch";
+const POSTINGS_SERVE_OPERATIONS: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch";
 const LEDGER_READ_PEERS: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch";
 
@@ -13361,5 +13409,221 @@ fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
         )
         .exists(),
         "the 8053 patch the draft relies on is not in the tree"
+    );
+}
+
+const BROKER_PRODUCE_BY_IDENTITY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch";
+
+/// Decision 33.520. The broker records `qip_event_fabric_produce_total{identity,
+/// outcome}` from the identity the service authenticated, so the shippers' check
+/// reads the broker. The patch applies with the daemon's other held patches in
+/// either order (it touches the telemetry recorder and the one line in `record`),
+/// records from `seen.identity` and nothing a caller supplies, and the release step
+/// names it, its bounded label and the bake. The recording site in
+/// `qip-streaming` and the metric name are in the tree.
+///
+/// Mutation: record under `seen.stream` instead of the identity; add a label to the
+/// recorder; delete the release-step sentence.
+#[test]
+fn the_broker_produce_by_identity_patch_applies_with_the_daemon_patches_and_records_a_bounded_label()
+ {
+    if skipped_on_a_landed_release(
+        "the_broker_produce_by_identity_patch_applies_with_the_daemon_patches_and_records_a_bounded_label",
+    ) {
+        return;
+    }
+    for order in [
+        vec![
+            BROKER_PRODUCE_BY_IDENTITY,
+            DAEMON_SERVICE_LISTENER,
+            DAEMON_PARTITION_BOUNDARY,
+        ],
+        vec![
+            DAEMON_PARTITION_BOUNDARY,
+            DAEMON_SERVICE_LISTENER,
+            BROKER_PRODUCE_BY_IDENTITY,
+        ],
+    ] {
+        let release = Scratch::applying(&order);
+        let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
+        assert!(
+            lib.contains("if let Some(identity) = &seen.identity {\n            self.telemetry.produce(identity, seen.outcome);\n        }"),
+            "the broker does not record a produce under the authenticated identity"
+        );
+        let telemetry = release.read("backend/crates/apps/qip-fabricd/src/telemetry.rs");
+        assert!(
+            telemetry.contains("labels.insert(\"identity\".to_string(), identity.to_string());")
+                && telemetry
+                    .contains("labels.insert(\"outcome\".to_string(), outcome.to_string());")
+                && telemetry.contains("self.metrics.count(names::EVENT_FABRIC_PRODUCE, labels);"),
+            "the recorder is not identity and outcome"
+        );
+        assert_eq!(
+            telemetry
+                .matches("labels.insert(")
+                .count()
+                .saturating_sub(telemetry_label_inserts_without_the_patch()),
+            2,
+            "the recorder carries a label beyond identity and outcome"
+        );
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    for needed in [
+        "wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch",
+        "qip_event_fabric_produce_total{identity,outcome}",
+        "the broker image is baked again",
+        "which is not the same as nothing having shipped",
+    ] {
+        assert!(
+            step.contains(needed),
+            "the release step does not say `{needed}`"
+        );
+    }
+}
+
+/// How many `labels.insert(` the daemon's telemetry holds in the tree, so the test
+/// above counts what the patch adds and not what was there.
+fn telemetry_label_inserts_without_the_patch() -> usize {
+    qip_acceptance::read("backend/crates/apps/qip-fabricd/src/telemetry.rs")
+        .matches("labels.insert(")
+        .count()
+}
+
+/// Decision 33.523 (3). The whole ledger patch chain applies, in the release step's
+/// order, on a clean temporary tree, with `git apply --check` before each step: the
+/// two stream patches the root reads, the seven ledger apps patches (the metrics
+/// listener, the export job, cli-lineage, ledger-export, fill-events-route,
+/// journal-export-walk, the operations-stream consumer), the archive probe, the node's
+/// ledger-read, the acknowledgement split, the operations pair and the read peers.
+/// `Scratch::applying` checks each patch against the tree the ones before it leave,
+/// and names the one that stops, so a patch cut on a tree its predecessors do not
+/// leave fails here and not at the release.
+///
+/// This replaces the name-presence proof of item 14's order, which held that two names
+/// appeared in a paragraph and not that the patches apply in it. What this cannot
+/// prove is that the result compiles: textual application is independent of order for
+/// patches whose hunks do not touch, so the compile is held by a `cargo check` of
+/// the applied tree, which the lane records.
+///
+/// Mutation: drop B27 from the chain (the consumer's hunks no longer apply); put the
+/// probe before the walk (the walk's dispatch hunk is gone); drop the pair patch (the
+/// read-peers hunks anchor on it).
+#[test]
+fn the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked() {
+    if skipped_on_a_landed_release(
+        "the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked",
+    ) {
+        return;
+    }
+    let mut chain: Vec<&str> = vec![DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG];
+    chain.extend(LEDGER_APPS_CHAIN);
+    chain.extend([
+        NODE_PROBE_ARCHIVE,
+        NODE_LEDGER_READ,
+        LEDGER_ACK_PEERS_APPS,
+        POSTINGS_SERVE_OPERATIONS,
+        LEDGER_OPERATIONS_PAIR,
+        LEDGER_READ_PEERS,
+    ]);
+    assert_eq!(chain.len(), 15, "premise: fifteen patches in the chain");
+    let release = Scratch::applying(&chain);
+    // The end state names every step's work.
+    for (file, needed) in [
+        (
+            "backend/crates/apps/qip-ledgerd/src/config.rs",
+            "pub const ACK_PEERS",
+        ),
+        (
+            "backend/crates/apps/qip-ledgerd/src/config.rs",
+            "pub const FABRIC_OPERATIONS_STREAM",
+        ),
+        (
+            "backend/crates/apps/qip-ledgerd/src/read_api.rs",
+            "self.store.operation_events()?",
+        ),
+        (
+            "backend/crates/apps/qip-edge-node/src/ledger_read.rs",
+            "pub const ALLOWED_PATHS",
+        ),
+        (
+            "backend/crates/apps/qip-edge-node/src/probe.rs",
+            "ARCHIVE_BOUND",
+        ),
+        (
+            "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl",
+            "QIP_LEDGER_ACK_PEERS",
+        ),
+        (
+            "infrastructure/terraform/main.tf",
+            "ledger_read_address = local.ledger_read_address",
+        ),
+        (
+            "infrastructure/terraform/modules/trust-zones/main.tf",
+            "\"execution->ledger\"                    = [\"append\", \"read\"]",
+        ),
+    ] {
+        assert!(
+            release.read(file).contains(needed),
+            "{file} lacks `{needed}` after the chain"
+        );
+    }
+}
+
+/// The four `variables.tf` tail appenders land in one order, each after the one
+/// before it, and the chain a test builds from the last of them pulls in the
+/// rest (decision 33.526). Each was cut against a tree without the others, so
+/// three of the four failed on any tree holding the first; the failure was
+/// found by an audit and not by a test, because nothing named the order.
+///
+/// Mutation: drop the `RESOURCE_LOCATIONS` entry from `tail_predecessors` for
+/// the desk-operations patch, or put the notes flag after the scout VPC; the
+/// chain stops applying or the order assertion fails.
+#[test]
+fn the_variables_tail_appenders_apply_in_one_order_and_the_last_pulls_in_the_rest() {
+    let chain = with_tail_predecessors(&[DESK_OPERATIONS_STREAM]);
+    assert_eq!(
+        chain,
+        [
+            RESOURCE_LOCATIONS,
+            PERIMETER_FIRST,
+            NOTES_FLAG,
+            SCOUT_VPC,
+            DESK_OPERATIONS_STREAM
+        ],
+        "the desk-operations patch needs the tail appenders before it, in this order (the notes \
+         flag brings the perimeter's first enable for its dev tfvars hunk)"
+    );
+    let release = Scratch::applying(&[DESK_OPERATIONS_STREAM]);
+    let text = release.read("infrastructure/terraform/variables.tf");
+    let positions: Vec<usize> = [
+        "variable \"allowed_resource_locations\" {",
+        "variable \"provenance_notes_exist\" {",
+        "variable \"scout_vpc_enabled\" {",
+        "variable \"desk_operations_stream\" {",
+    ]
+    .iter()
+    .map(|declaration| {
+        text.find(declaration)
+            .unwrap_or_else(|| panic!("{declaration} is missing from the applied variables.tf"))
+    })
+    .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "the four declarations are out of order: {positions:?}"
+    );
+    // The dev tfvars tail: the perimeter's first enable, the notes flag and the
+    // scout VPC line, in that order.
+    let dev = Scratch::applying(&[SCOUT_VPC_TFVARS]);
+    let tfvars = dev.read("infrastructure/environments/dev/terraform.tfvars");
+    let first = tfvars
+        .find("vpc_service_controls = {")
+        .expect("the perimeter block");
+    let scout = tfvars
+        .find("scout_vpc_enabled")
+        .expect("the scout VPC line");
+    assert!(
+        first < scout,
+        "the scout VPC line must follow the perimeter block"
     );
 }

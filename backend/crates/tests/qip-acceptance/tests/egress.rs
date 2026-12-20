@@ -1857,6 +1857,9 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
         // /32, admitted on the same terms as a peer: the module refuses a
         // non-private fabric address at plan, asserted below.
         "[\"${local.fabric_host}/32\"]",
+        // The ledger read address (decision 33.523), one /32; the module
+        // refuses a non-private or prefixed address at plan, asserted below.
+        "[\"${var.ledger_read_address}/32\"]",
     ];
     let node_variables = without_comments(&read(
         "infrastructure/terraform/modules/execution-node/variables.tf",
@@ -1876,6 +1879,11 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
         "the execution-node module no longer refuses a public fabric address at plan, so the \
          fabric egress rule's destination shape is no longer bounded to the private network and \
          must come out of the permitted list"
+    );
+    assert!(
+        node_variables.contains("^(10\\\\.[0-9]{1,3}|192\\\\.168|172\\\\.(1[6-9]|2[0-9]|3[01]))\\\\.[0-9]{1,3}\\\\.[0-9]{1,3}$"),
+        "the execution-node module no longer refuses a public ledger read address at plan, so \
+         the ledger-read egress rule is no longer bounded to the private network"
     );
     let mut allows = 0usize;
     for path in [TRUST_ZONES_MODULE, NODE_MODULE] {

@@ -1,0 +1,177 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/read_api.rs b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+index 92de593a7..c12468c96 100644
+--- a/backend/crates/apps/qip-ledgerd/src/read_api.rs
++++ b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+@@ -116,6 +116,12 @@ fn error_response(error: &Error) -> Response {
+     )
+ }
+ 
++/// An operation id as lowercase hex: ids may hold spaces, and a posting line
++/// is split on them.
++fn hex_id(id: &str) -> String {
++    id.bytes().map(|b| format!("{b:02x}")).collect()
++}
++
+ fn parse_offset(request: &Request, name: &str, default: u64) -> Result<u64> {
+     match request.query_param(name) {
+         None => Ok(default),
+@@ -169,6 +175,16 @@ impl ReadApi {
+ 
+     /// The account's postings whose delivery offset is in `[from, to)`, one
+     /// per line as `<offset> <debit|credit> <amount> <unit>`.
++    ///
++    /// Operations booked by `record_operation` (a desk's receipt, ADR 0123) are
++    /// on no cell chain and so carry no delivery offset. They follow the
++    /// chain's lines as `operation:<hex operation id> <debit|credit> <amount>
++    /// <unit>` and are served only when the range is the whole of it
++    /// (`from` 0, `to` unbounded): an offset range cannot select something
++    /// that has no offset, and answering a bounded query with operations
++    /// anyway would report postings outside the range asked for. Before this
++    /// the route answered `no postings found` for a booked receipt, and the
++    /// receipt check could never leave UNMEASURED.
+     pub fn handle_postings(&self, account_str: &str, from: u64, to: u64) -> Result<String> {
+         let account = parse_account(account_str)?;
+         if from > to {
+@@ -196,6 +212,24 @@ impl ReadApi {
+                 }
+             }
+         }
++        if from == 0 && to == u64::MAX {
++            for (operation_id, event) in self.store.operation_events()? {
++                for posting in event.postings() {
++                    if posting.account == account {
++                        let side = match posting.direction {
++                            Direction::Debit => "debit",
++                            Direction::Credit => "credit",
++                        };
++                        postings.push(format!(
++                            "operation:{} {side} {} {}",
++                            hex_id(&operation_id),
++                            posting.amount,
++                            posting.unit
++                        ));
++                    }
++                }
++            }
++        }
+         if postings.is_empty() {
+             return Ok("no postings found".to_string());
+         }
+diff --git a/backend/crates/apps/qip-ledgerd/src/store.rs b/backend/crates/apps/qip-ledgerd/src/store.rs
+index 97ac98fb5..08911cf2e 100644
+--- a/backend/crates/apps/qip-ledgerd/src/store.rs
++++ b/backend/crates/apps/qip-ledgerd/src/store.rs
+@@ -1780,6 +1780,19 @@ impl LedgerStore {
+         Ok(events)
+     }
+ 
++    /// The events of the operations booked, each with its operation id, in
++    /// operation-id key order. An operation is on no cell's chain, so
++    /// [`Self::chain_records`] never returns one; this is the only read that
++    /// reaches the postings a desk's receipt booked (R12-LEDGER-5018).
++    pub fn operation_events(&self) -> Result<Vec<(String, LedgerEvent)>> {
++        let mut events = Vec::new();
++        for (_, value) in self.store.scan_prefix(PREFIX_OPERATION)? {
++            let record: OperationRecord = decode(value)?;
++            events.push((record.operation.operation_id.clone(), record.event));
++        }
++        Ok(events)
++    }
++
+     /// A cell's chain tail, if anything of it has been applied.
+     pub fn tail(&self, cell: &str) -> Result<Option<ChainTail>> {
+         match self.read(&tail_key(cell))? {
+diff --git a/backend/crates/tests/qip-acceptance/tests/commerce_receipt_ledger.rs b/backend/crates/tests/qip-acceptance/tests/commerce_receipt_ledger.rs
+index 390a6b28d..81ead9a1c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/commerce_receipt_ledger.rs
++++ b/backend/crates/tests/qip-acceptance/tests/commerce_receipt_ledger.rs
+@@ -1,7 +1,7 @@
+ //! R12-LEDGER-5018 (decisions 33.467, 33.523): the operation a desk emits for a
+ //! commerce receipt is booked by the ledger as a debit into the plan's warehouse
+-//! account. **Not proven here, and a known gap: the postings route the receipt
+-//! check reads does not serve operation postings** (second test below).
++//! account, and the postings route the receipt check reads serves it (second
++//! test below).
+ //!
+ //! Until this test the two halves were proven on their own: the kernel's
+ //! `breadth.rs` shows a commerce receipt queues one `PhysicalInventory` operation,
+@@ -176,38 +176,59 @@ fn a_commerce_receipt_the_desk_queues_is_booked_into_the_plans_warehouse_and_the
+     let _ = std::fs::remove_dir_all(&dir);
+ }
+ 
+-/// **A known gap, pinned so that closing it forces this test out** (the pattern
+-/// `fabric_broker_environment.rs`'s `KNOWN_GAPS` uses). The postings route reads
+-/// the cells' chain records and nothing else, and an operation is on no cell's
+-/// chain (`LedgerStore::apply_operation`'s own doc), so `GET /api/v1/ledger/postings
+-/// ?account=inventory:<warehouse>` answers `no postings found` for a warehouse the
+-/// ledger has just booked a receipt into. The commerce-receipt check
+-/// (`ledger-receipt-check.mjs`) reads exactly that route and reads that answer as
+-/// UNMEASURED, so on every configuration the check stays UNMEASURED however many
+-/// receipts the desk ships. R12-LEDGER-5018 is not deployable as a claim that the
+-/// check can pass until the route (or a route of its own for operations) serves
+-/// operation postings and the node's `ledger-read` is allowed to ask for it.
+-///
+-/// When the route serves them this fails: flip it to assert a `debit` line, delete
+-/// this paragraph, and remove the gap from the lane record.
++/// The postings route serves what the receipt check reads (R12-LEDGER-5018). Before
++/// the ledgerd patch it answered `no postings found` for every operation booked by
++/// `record_operation`, because operations are on no cell chain, and the check could
++/// never leave UNMEASURED. Each booked receipt now reads as an `operation:<hex id>
++/// debit <amount> <unit>` line, in the shape `scripts/game-day/ledger-receipt-check.mjs`
++/// parses; a bounded offset range, which an operation cannot be in, still answers none.
+ #[test]
+-fn known_gap_the_postings_route_serves_no_operation_postings() {
++fn the_postings_route_serves_the_operation_postings_of_a_booked_receipt() {
+     let (operations, warehouse) = desk_operations();
+     let (store, api, dir) = ledger();
+-    let mut booked = 0;
++    let mut ids = Vec::new();
+     for operation in &operations {
+         if matches!(operation.kind, OperationKind::PhysicalInventory { .. }) {
+             store.record_operation(operation).expect("books");
+-            booked += 1;
++            ids.push(operation.operation_id.clone());
+         }
+     }
+-    assert!(booked > 0, "premise: operations were booked");
++    assert!(!ids.is_empty(), "premise: operations were booked");
+     let text = api
+         .handle_postings(&format!("inventory:{warehouse}"), 0, u64::MAX)
+         .expect("the route answers");
++    assert_ne!(text, "no postings found", "a booked receipt is served");
++    let lines: Vec<&str> = text.lines().collect();
++    assert!(
++        lines.iter().any(|l| l.split(' ').nth(1) == Some("debit")),
++        "a receipt debits the warehouse: {text}"
++    );
++    for line in &lines {
++        let parts: Vec<&str> = line.split(' ').collect();
++        assert_eq!(parts.len(), 4, "one posting per line, four fields: {line}");
++        assert!(
++            parts[0].starts_with("operation:")
++                && parts[0]["operation:".len()..]
++                    .bytes()
++                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
++            "an operation posting names its operation as lowercase hex: {line}"
++        );
++    }
++    for id in &ids {
++        let hex: String = id.bytes().map(|b| format!("{b:02x}")).collect();
++        assert!(
++            lines
++                .iter()
++                .any(|l| l.starts_with(&format!("operation:{hex} "))),
++            "operation {id} is named in the route's answer: {text}"
++        );
++    }
++    let bounded = api
++        .handle_postings(&format!("inventory:{warehouse}"), 0, 1_000)
++        .expect("the route answers");
+     assert_eq!(
+-        text, "no postings found",
+-        "the postings route now serves operation postings: close the gap in this file and in the lane record"
++        bounded, "no postings found",
++        "an offset range cannot select an operation, which has no offset"
+     );
+     let _ = std::fs::remove_dir_all(&dir);
+ }

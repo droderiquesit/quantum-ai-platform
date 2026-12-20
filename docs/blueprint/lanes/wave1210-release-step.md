@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts, registry.npmjs.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
+      (crates.io's two hosts, registry.npmjs.org, dl-cdn.alpinelinux.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
@@ -1954,7 +1954,10 @@ fails if one is missing here.
       crates check never sees, so read the portal's pool build too:
       `REQUIRE=1 BUILD_ID=<the portal build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-npm-fetch.sh`
       (or `LOG_FILE=<saved log>`), which fails always on an npm network error
-      and under `REQUIRE=1` fails unless the log shows `added <n> packages`.
+      and under `REQUIRE=1` fails unless the log shows `added <n> packages`. It
+      also fails on an `apk` fetch failure in the same log ("network error",
+      "temporary error", "unable to select packages"): the portal's final stage
+      runs `apk add` against `dl-cdn.alpinelinux.org` (decision 33.523).
       An Artifact Registry npm remote would need a build-time credential and
       stays a later decision. Before the switch is applied the checks are not
       run.
@@ -2591,11 +2594,30 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `qip-fabric-token-desk-deepbrain` (Terraform creates the secrets and never their
    values), and replace the two `OWNER-FILLS-sha256-of-the-...-fabric-token` values in the
    broker's `identities` map with the sha256 of each seeded token; the broker module
-   refuses the plan until it does. After the apply and the services' next revision, run
-   `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/fabric-service-clients.sh`: it reads the
-   fast brain's and the deep brain's health bodies for a connected fabric link and says
-   UNMEASURED, exit 0, before they have shipped (`REQUIRE_CLIENTS=1` turns that into a
-   failure). It never reads qip-api, which has no sanctioned path to control-fabric.
+   refuses the plan until it does. **The check after the apply (decision 33.520).** It reads
+   the broker, not the brains: both brains are internal-ingress with no run.invoker an
+   operator holds, and this grants none and opens no ingress, so a request to their run.app
+   address is refused whether or not they ship. Run, from a machine that can reach IAP,
+   `PROJECT=<id> ZONE=<the broker's zone> INSTANCE=<the broker VM>
+   scripts/post-deploy/fabric-service-clients.sh`. It reads the broker's own `/metrics` on
+   the broker machine over IAP SSH, through the rule `modules/event-fabric-broker` now writes
+   (decision 33.524: `google_compute_firewall.iap_ssh`, tcp 22 from `35.235.240.0/20` alone,
+   target the module's own `event-fabric-broker` tag, one rule while the broker is enabled;
+   before it the tree held that door on the execution node only, so the read would have
+   timed out on the deployed configuration; `tests/iap-ssh.tftest.hcl` holds the port, the
+   exact source range and the tag) (loopback, the module's `health_port`, 9201 by default; a
+   test pins the script's default to the module's and the template's) and counts accepted
+   produce requests under the desk's two identities, `reflex:desk` and `reflex:desk-deep`
+   (the desk fragment's produce grants; a test holds the list to them), from
+   `qip_event_fabric_produce_total{identity,outcome}`. That series is new and the broker
+   must run the binary that records it: `wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch`
+   (an apps patch, decision 33.333; the identity label is a name the committed identity
+   table holds, never a caller's string, and the recording site in `qip-streaming` is in the
+   tree), after which the broker image is baked again. The check says UNMEASURED, exit 0,
+   for an identity the broker has accepted nothing from yet (`REQUIRE_CLIENTS=1` turns that
+   into a failure), fails when a shipper's produce was refused and never accepted, and fails
+   when the broker cannot be read at all, which is not the same as nothing having shipped.
+   It never reads qip-api, which has no sanctioned path to control-fabric.
 
 10. **R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe.**
    The topic, its body, the lock rows and the stream fragment
@@ -2733,6 +2755,21 @@ The other round-4 patches, applied with the rest of the B133 chain:
    carries today: until (b) the tree admits qip-api alone, and the fetch of item 13 is refused at
    the ledger's handshake. `ledger-read` sends GET only, to three paths held in a constant,
    and refuses anything else before a socket opens.
+   (c) Decision 33.523: the execution-node module opens one egress rule to the ledger's read
+   address on one port (a single /32, count 0 without an address), and (b) also passes that
+   address from the root and grants the execution zone `["append","read"]` on the ledger.
+   (d) Decision 33.525 (the postings defect found in 33.523): the ledger's `postings` route
+   scanned cell chains only, so a receipt booked through `record_operation` answered `no postings
+   found` and the receipt check of item 12 could never leave UNMEASURED.
+   `wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch` (ledgerd, decision
+   33.333, after (a) and before the pair patch) adds `LedgerStore::operation_events` and makes
+   the same route append `operation:<hex operation id> debit|credit <amount> <unit>` lines,
+   only for the whole range (`from` 0, `to` unbounded: an operation has no delivery offset, so
+   a bounded range still answers none). No new route, so the node's `ALLOWED_PATHS` stays three
+   and the fetch's URL is unchanged; `wave1204-B135-R12-LEDGER-5018-receipt-check.patch` now parses
+   the new line shape and states in `limits` that the route names the operation and not its kind.
+   Until (d) is applied the old `known_gap_...` test in `commerce_receipt_ledger.rs` holds the
+   gap; the patch replaces it with a test that a booked receipt is served.
    **The paper-trading boundary is intact, and this adds
    no order path:** the Terraform
    refusal of the three live autonomy values in `variables.tf`, `AutonomyLevel::deployable`

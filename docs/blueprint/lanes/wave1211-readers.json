@@ -14245,6 +14245,394 @@
      ]
     }
    ]
+  },
+  "callers:B130-r118": {
+   "tree": "06deab198",
+   "note": "Lane B130's round 187 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-5018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/main.tf:137-143 central_plane_ranges = subnets of Cloud Run catalogue trust zones + 199.36.153.4/30; the ledger zone (fabric.tf:364 ledger VM subnet) is not a Cloud Run workload zone",
+      "infrastructure/terraform/modules/execution-node/main.tf:667,717-734,774-789 deny_egress plus allows: google_apis, central_plane (tcp 443/8080 only), venue, fabric_egress (broker /32 only), peer_mesh; no rule to ledger port 8090 (ledgerd/variables.tf:141); grep of execution-node/*.tf and every lanes/*.patch finds no ledger egress rule",
+      "trust-zones/main.tf:119 only 'execution->ledger' = [append]; no read path for execution zone, yet ledger-read GETs trial-balance/postings from the node (release-step item 13 lines 2687-2713)",
+      "item 14 itself says the read is served by the admission list only; no network path is named; the read-peers patch (ledger-read-peers-protected.patch) adds admission and ack split, not a firewall",
+      "Producer on committed config: desk shippers need desk_ships_to_fabric/desk_operations_stream flags (patches exist: B130-FABRIC-1027-desk-ships-to-fabric-dev-protected, ledger-operations-pair-protected) but the post-deploy receipt check (receipt-check.patch lines 112) is UNMEASURED until a receipt debit exists, and the row claims only a debit",
+      "git apply --check of node-ledger-read-apps, ledger-ack-peers-apps, ledger-read-peers-protected, receipt-check each fail on a clean tree (config.rs:105, lib.rs:40, ledger_start.rs:279, blueprint_rules.rs:127); chain-dependent so not a standalone proof, and the row note admits the apps patches were compiled with predecessors only, not the whole chain",
+      "reader note: no deployed ledger so CA Service handshake and real route bodies untested"
+     ],
+     "build_work": [
+      "Add a node-to-ledger egress path: in infrastructure/terraform/modules/execution-node/main.tf add a google_compute_firewall 'ledger_read_egress' (tcp var.ledger_port 8090, destination = ledger address /32, target node_tag), count-gated on a ledger address variable, and wire it from infrastructure/terraform/fabric.tf; add a tftest in modules/execution-node/tests/ledger-read.tftest.hcl that admits a good plan, refuses a ledger range wider than /32, and fails when the rule is removed (mutation).",
+      "Reconcile trust-zones/main.tf:119 so 'execution->ledger' names read (or document why a GET from the node is within append); extend the trust-zones acceptance test that holds the matrix, with a mutation that drops read.",
+      "Prove the whole patch chain once: write an acceptance test (release_step_patches.rs) that applies the seven ledger apps patches, node-probe-archive, journal-export-walk, node-ledger-read, ack-peers in item order on a clean tree and runs git apply --check at each step; record the order for items 13/14 by patch dependency, not name presence.",
+      "Add a producer-to-receipt proof: a test in qip-acceptance that on the committed dev plan with desk_ships_to_fabric and desk_operations_stream true (patched), the deepbrain shipper emits an operations event that debits inventory:paper-warehouse in the ledger, so ledger-receipt-check can reach kind 'held' rather than only UNMEASURED."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-LEDGER-5014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same unreachable path: ledger-lineage-check.mjs --node reads fill events through qip-edge-node ledger-read (release-step item 13), but the execution node has no egress rule to the ledger's 8090 (execution-node/main.tf:667-789; central_plane tcp 443/8080 only) and trust-zones/main.tf:119 grants execution->ledger append only",
+      "Producer needs node-enable-newyork-1-protected.patch and a deployed node: dev tfvars execution_nodes_enabled = false (terraform.tfvars:305); release-step lines 2450 and 2458 say the claim stays 'no-fills-booked, exit 3' until node enable + node deploy; desk shipper path needs QIP_FABRIC_URL flags not set on committed config (desk_ships_to_fabric default false, desk-fabric-shipping.tf:34-37)",
+      "The check in the committed tree/patch is read-and-report only; the post-deploy check can run only after node deploy plus item 14 admission plus a network path that no patch adds",
+      "git apply --check fails standalone for node-ledger-read-apps and journal-export-walk (qip-cli/src/ledger_lineage.rs missing), chain-dependent; whole chain not compiled together per row note"
+     ],
+     "build_work": [
+      "Same egress fix as R12-LEDGER-5018: execution-node firewall to the ledger address on 8090 with tftest both ways (good plan admitted, wide range refused).",
+      "Add a one-chain compile/test acceptance: apply cli-lineage, ledger-export, fill-events-route, journal-export-walk, node-probe-archive, node-ledger-read in register order and assert git apply --check at each step, in release_step_patches.rs.",
+      "Add a test in qip-acceptance that the lineage check's spec (ledger-lineage-check.spec.mjs) mutations of adjacent behaviour fire: node-less fallback, route answering operations, and a second decoder of the ledger-read output (print of status/content-type/byte count) to close one-line/alias evasions of the GET-only constant in qip-edge-node ledger-read."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B131-r118": {
+   "tree": "06deab198",
+   "note": "Lane B131b's round 188 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/docker/portal.Dockerfile:152-153: `RUN set -eu; apk add --no-cache \"libcrypto3>=3.5.8-r0\" ... \"zlib>=1.3.2-r1\"` runs in the final stage of the image deploy.yml builds in the pool (deploy.yml:544-545 qip-portal -> portal.Dockerfile; pool submit at deploy.yml:917-930). apk fetches from the Alpine mirror (dl-cdn.alpinelinux.org), not a host the egress set holds.",
+      "infrastructure/terraform/modules/build-pool/egress.tf allowed_egress_hosts = index.crates.io, static.crates.io, <region>-docker.pkg.dev, gcr.io, registry.npmjs.org. No Alpine host; grep for dl-cdn/alpinelinux/apk add finds nothing in infrastructure/terraform, build_pool*.rs, owner decisions, the ADR draft or wave1210-release-step.md. The base-registry patch only routes FROM through the Docker Hub remote, not apk.",
+      "build_pool_guard.rs:837-889 install_hosts matches only `npm ci`, `npm install`, `npm i ` and `cargo fetch`. An `apk add` RUN is not scanned, so every_package_host_a_pooled_dockerfile_installs_from_is_allowed passes while the portal build would fail at apk add once private egress is on (recurring refutation shape 2/3). The main Dockerfile also uses `cargo build --release --locked` (Dockerfile:114), never `cargo fetch`, so its crates hosts are not derived by the scan either (allowed anyway).",
+      "Consequence for release step 8.8: pool-npm-fetch.sh (scripts/post-deploy/pool-npm-fetch.sh) reads the portal log. Under REQUIRE=1 it can show `added N packages` and still the build fails later at apk add, so item 8.5 (the dev deploy) would fail on the committed configuration.",
+      "Fine: build-pool-flip.patch passes `git apply --check`. The egress-on patch fails alone only because it needs the flip first (sequenced). The ADR draft wave1204-B131-adr-private-build-pool.md exists and is unnumbered. The npm allow rule, the lockfile guard and the post-deploy script otherwise look wired.",
+      "Landing is built by scripts/deploy-frontends.sh (gcloud builds submit, no --worker-pool found), not the pool. Its next/font/google fonts (frontend/landing/lib/font.js) are therefore not a pool blocker today."
+     ],
+     "build_work": [
+      "Decide how the portal's `apk add` reaches Alpine on a no-public-IP pool, and record it as a decision. Options: allow the Alpine mirror host by name in modules/build-pool/egress.tf allowed_egress_hosts and update pool.tftest.hcl's exact-set run; or remove the apk step (bake the patched base by digest in a reviewed image). Fold the choice into the ADR draft.",
+      "Extend build_pool_guard.rs install_hosts to scan `apk add`/`apk upgrade`/`apk update` RUNs (continuations joined, `--repository`/`-X` URLs taken as hosts, default `dl-cdn.alpinelinux.org`) and to scan `cargo build`/`cargo install` as crates fetches. Add a corpus test for one-line, split-line and `--repository` forms.",
+      "Mutation: delete the allowed Alpine host (or the apk allow-list entry) and confirm the package-host test fails. Also mutate the apk scan with an `apk add` in a second pooled Dockerfile.",
+      "Add scripts/post-deploy/pool-npm-fetch.sh (or a sibling check) a branch that fails on apk fetch errors (`fetch https://... : network error`, `temporary error`, `ERROR: unable to select packages`), with test cases in post_deploy_scripts.rs.",
+      "Update wave1210-release-step.md item 8.8 and decision 33.521 to name the apk host once decided."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "build_pool_guard",
+      "post_deploy_scripts",
+      "release_step_patches"
+     ]
+    }
+   ]
+  },
+  "callers:B135a-r119": {
+   "tree": "842428d9c",
+   "note": "Lane B135's round 190 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/src/price_inputs.rs:~560-575 price_history_writers: `borrowed` is true only when the text before price_history ends with `&mut self.` or `&mut`; `hand_to(&mut p.price_history)` / `&mut platform.price_history` / `&mut self\\n.price_history` is not flagged. MUTATING list (price_inputs.rs ~528-540) omits range_mut, first_entry, last_entry, pop_first, pop_last, split_off on a BTreeMap<String,Vec<f64>> (platform.rs:1498). A destructured alias (`let Self { price_history: ph, .. } = self; ph.insert(..)`) also finds no writer: after `price_history` comes `:`.",
+      "price_inputs.rs:608-640 public_functions_reaching: calls() matches only `.name(` or `Self::name(`; `Platform::absorb_records(self, ..)` and a path reference `.map(Self::absorb_records)` are not reach, so a new public door escapes the 'only observe*' assertion (grant_distribution_posture.rs:299-310) and the 33.508 qip-api call scan seeded from it.",
+      "grant_distribution_posture.rs:314-352 planted cases cover only .insert/.entry/assign/`&mut self.`/retain; none plants the shapes above, so mutating the scan to drop those forms leaves tests green (reader lens 2 and 4).",
+      "Posture itself is accepted (decision 33.441, owner-decisions:3405-3437); qip-survival confidence.rs:964 holds the OOD_FLOOR unmeasured arm; B25 patches 1-3 apply cleanly in order on a fresh archive of HEAD (checked in scratch copy)."
+     ],
+     "build_work": [
+      "price_inputs.rs price_history_writers: treat `&mut <ident>.price_history` for any receiver and `&mut` split by whitespace/newline as a borrow; add range_mut, first_entry, last_entry, pop_first, pop_last, split_off, and any other `&mut`-yielding BTreeMap method to MUTATING, or invert to an allow-list of read-only methods (len, get, keys, values, iter, contains_key, range, first_key_value, last_key_value, is_empty) and flag everything else.",
+      "price_inputs.rs price_history_writers: flag a destructuring of the field (`price_history:` in a pattern, `ref mut price_history`) as a write.",
+      "price_inputs.rs public_functions_reaching: count `<Type>::name(` for any path prefix (Platform::, Self::), and a bare path reference `::name` not followed by `(`, as calls; fix the stale doc comment saying four-space.",
+      "grant_distribution_posture.rs: add planted cases to the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read for `hand_to(&mut p.price_history)`, `self.price_history.range_mut(..)`, `self.price_history.first_entry()`, a destructured alias, and a newline-split `&mut self\\n.price_history`; add a public_functions_reaching planted case with `Platform::absorb_records(self,..)` and `.map(Self::absorb_records)`; mutation-verify by restoring the old `borrowed` rule and the old MUTATING list and the `.name(`-only reach."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-RISK-4112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same scan evasions as R12-RISK-4114 in price_inputs.rs price_history_writers (non-self &mut borrow, unlisted mutators, destructured alias) and public_functions_reaching (UFCS `Platform::absorb_records(`, path reference); none planted in grant_distribution_posture.rs:314-352 or terraform_contract.rs:1727.",
+      "Grant arm is reached only after release acts (decision 33.444, owner-decisions:3495-3510): patches wave1204-B25-R12-LEDGER-5010 funding route, GOV-6125 spent-nonce journal, GOV-6125 operator-presence wiring (each in scratch archive applies in order with git apply, no errors) plus 33.288 key enrolment; that part is release-step. Sizing half runs in the default cycle (stress.rs:1288; central.rs:8299)."
+     ],
+     "build_work": [
+      "Same four items as R12-RISK-4114 (price_inputs.rs scan hardening plus planted self-tests in grant_distribution_posture.rs, each mutation-verified).",
+      "Adjacent mutation for the reach scan: add a test that a new `pub fn warm(&mut self) { Platform::absorb_records(self, ..) }` planted in a copy of platform.rs source makes every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors fail."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-SEC-8100",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/tests/fabric-peer-accounts.tftest.hcl header and third run: enabled execution node asserts edge-node SAN maps to reflex:cell-local, identities distinct, ledger keeps ledger (fabric.tf:328-345 for-expression on startswith(key,\"edge-node-\")); HEAD commit message records 4 passed, 0 failed and both mutations.",
+      "docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch passes git apply --check on the tree, and in scratch archives applies cleanly both before and after the B133 mirror-objectives and B130 9182/1027 fabricd patches, and after the node-enable, 5075, broker-dev, token and reflex chain; chain held in release_step_patches.rs:10362-10392.",
+      "Broker template runs QIP_TLS_MODE=cas (startup.sh.tftpl:302); table is rendered from the root (fabric.tf:237, modules/event-fabric-broker/main.tf:159) with non-empty and distinct-identity validation (variables.tf:296-312); qip-streaming peer_accounts.rs and tests/event_fabric_peer_accounts.rs are in tree; qip-fabricd start-up refusal and its test ride in the patch."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "git apply wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch (apps protected change) after the node/broker/token/reflex chain",
+      "apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch and its token and reflex patches, build/sign image, terraform apply, deploy broker",
+      "post-deploy: wave1204 fabric-service-clients.sh (shippers shipping over the mapped SAN proves the table end to end)"
+     ],
+     "note": "Weakest point: no deployed check proves a bearer-only or unmapped caller is refused; that is covered by in-tree service and qip-fabricd tests only. Not a release blocker for the written requirement."
+    }
+   ]
+  },
+  "tests:B135a-r119": {
+   "tree": "842428d9c",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-SEC-8100",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/tests/fabric-peer-accounts.tftest.hcl: run 1 asserts premise (broker+ledger declared), non-empty table, keys == [ledgerd SAN] with identity ledger; run 2 asserts shippers map to desk_ship_identity, 3 entries, distinct identities; run 3 (enabled execution node, premise length(module.execution_node)==1) asserts edge-node-newyork-1 SAN -> reflex:cell-local via try() and distinct identities and ledger kept; last run expects failure of var.desk_ships_to_fabric with no broker",
+      "Mutations recorded in header and trailing comment (run on integration 2026-12-20): drop edge-node for-expression fails run 3; node mapped to ledger refused by broker peer_accounts validation; ledger identity rename fails run 1; shipper identity swap fails run 2; delete validation fails refusal run; empty table/shared identity caught by module validation",
+      "infrastructure/terraform/fabric.tf:328-348 table matches what the tests assert (ledger, desk_shippers, startswith(key,\"edge-node-\") -> reflex:cell-local)",
+      "backend/crates/services/qip-streaming/tests/event_fabric_peer_accounts.rs:320 and :377 assert premise without table first, then admin-route and admission_class behaviour under a table; mutations named in doc comments (:313-317, :374-376)",
+      ".github/workflows/ci.yml:642-679 runs terraform test over every harness under infrastructure/, so the tftest is gated",
+      "backend/crates/tests/qip-acceptance/tests/desk_fabric_shipping.rs:200-215 guards peer_accounts = local.fabric_peer_accounts wiring",
+      "Not run by me; mutation results are recorded claims on the integration side only"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cd infrastructure/terraform && terraform init -backend=false && terraform test -filter=tests/fabric-peer-accounts.tftest.hcl",
+      "cargo test -p qip-streaming --test event_fabric_peer_accounts",
+      "cargo test -p qip-acceptance --test desk_fabric_shipping",
+      "cd infrastructure/terraform/modules/event-fabric-broker && terraform test"
+     ],
+     "note": "Tests lens only: present, premise-first, mutation-recorded, adjacent behaviour (distinct identities, ledger kept, shipper identity, refusal) covered. Row traceability still says PARTIAL (CAS pool null in every committed environment, nothing fetching a leaf); that is a deployment-readiness question outside this lens."
+    }
+   ]
+  },
+  "callers:B135b-r119": {
+   "tree": "842428d9c",
+   "note": "Lane B135's rounds 189 and 190 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4115",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:23527 DECIDE reads market_regime(thesis.object_id) in production; :14422 LEARN grades the claim in market_regime(subject); :44861-44895 kernel test through stage_decide asserts RegimeMismatch contraction on budget and grant",
+      "backend/crates/apps/qip-api/tests/mesh.rs:4339 cycle-driven test, doc 4323-4331 records the two mutations (LEARN regime map fixed, decide_for_grant last=None)",
+      "qip-api runs cycles in-process (apps/qip-api/src/main.rs:1770, routes.rs:2613), so graded set and grant decision live in one binary",
+      "wave1210-release-step.md:1517-1550 and 2780-2793: patches 1-3 exist under docs/blueprint/lanes/ (LEDGER-5010 funding route, GOV-6125 spent-nonce journal, GOV-6125 operator-presence wiring); git apply --check clean standalone on three of the B25 patches I tried, the rest are chain-dependent and held by the_b25_api_patches_chain_in_order test",
+      "Grant arm dormant until operator presence exists; deployed posture accepted by decision 33.441 (OOD_FLOOR until a price input reaches qip-api)"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply B25 api chain in order: LEDGER-5010 funding-route, GOV-6125 spent-nonce-journal, GOV-6125 operator-presence-wiring-protected patches",
+      "Decision 33.288 operator key enrolment under infrastructure/operator-keys/capital/<subject>",
+      "Commit operator_webauthn_rp_id/origin tfvars, seed qip-operator-challenge-key, set operator_presence_enabled=true with the first key, terraform apply/deploy"
+     ],
+     "note": "Test limit stands (thesis regime stated via construct(); second-regime cycle not built) but production path reads it from the tape in DECIDE and a kernel test drives it. Weakest point: rp_id/origin tfvars and challenge-key seeding are owner-supplied values; treated as deploy config of the 33.288 enrolment step."
+    },
+    {
+     "id": "R12-RISK-4096",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Borrow input fed in production: platform.rs:14509 declare_paper_borrow, :14520 refresh_paper_borrow called per cycle at :18073, readings via observe_borrow (:28919) from catalogue liquidity (paper_borrow.rs:134 committed(), lendable) over data/datasets/universe.json",
+      "Exit cost fed: review_exit_costs (platform.rs:28612) called from stage at :27003 with catalogue profile, quote and borrow flags; qip-capital margin::estimate_exit reached via kernel exit_cost.rs:95",
+      "Quote gate predicates in tree (platform.rs:29026 order_without_quote, :29047 order_priced_on_a_bar_only); call site is patch wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch, git apply --check clean on this tree",
+      "Door test patch wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch applies after position 8 (check fails on this tree only because it needs quote_gate_refusal.rs from patch 8)",
+      "Roots patch wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch exists; fails apply --check alone (needs B25 api chain); held in chain by release_step_patches.rs:12482 the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B135-adr-paper-borrow-licence-record.md (number to be claimed; ADR 0157 is the parent)",
+      "Decision 33.514 rules the borrow source and 33.489 the quote-gate release acts; 33.441/33.489 accept that a deployed root with no price input refuses every order"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply B25 api chain patches 1-7, then quote-gate call-site kernel (8), fixture qip-api (9), composition-root-refusal qip-api (10)",
+      "Apply wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch directly after position 8",
+      "Apply wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch after B25 chain patch 7",
+      "Claim a number in docs/adr index, apply and accept wave1204-B135-adr-paper-borrow-licence-record.md (decision 33.287)",
+      "terraform apply / deploy of committed code"
+     ],
+     "note": "Caveat: on committed deployed config no price input exists, so the quote gate refuses every order and the borrow-admission path is never reached live; accepted by owner decisions 33.441/33.489, not a build gap. Each arm (quote, borrow, exit cost) has a shipped caller."
+    }
+   ]
+  },
+  "tests:B135b-r119": {
+   "tree": "842428d9c",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4115",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/apps/qip-api/tests/mesh.rs:4340 a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant: asserts graded set == {Quiet} and home grant > 0 first, then away == home * REGIME_MISMATCH and the record names 'regime'.",
+      "mesh.rs:4318-4338 doc comment records mutations: LEARN market_regime constant Trending fails the first assertion; decide_for_grant given None for last fails the narrowing. Also recorded in docs/blueprint/lanes/wave1204-B135.json:960.",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:44886 a_regime_no_claim_was_graded_in_narrows_the_construction_budget_and_the_next_grant: asserts premises, budget and grant narrowed by REGIME_MISMATCH, multiplier <= ONE, and a graded home regime leaves budget and grant unchanged. This covers the 'trigger removed leaves size unchanged' and 'never exceeds one' clauses.",
+      "Stated limit: the thesis's own regime comes from construct(), not a later cycle. Each input is driven, so this is adequate for the row's check."
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-api --test mesh a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant",
+      "cargo test -p qip-kernel --lib a_regime_no_claim_was_graded_in_narrows_the_construction_budget_and_the_next_grant",
+      "cargo test -p qip-kernel --lib confidence"
+     ],
+     "release_step_acts": [],
+     "note": "Tests adequate. The assessment's earlier objection still stands: Principal::presence is always Unattested, so the grant half runs on no committed configuration until the per-person credential exists (auth.rs:169-217). Whether that blocks release is outside this lens."
+    },
+    {
+     "id": "R12-RISK-4096",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/paper_borrow.rs:296 a_committed_catalogue_lends_to_every_listed_name_with_volume_and_to_none_without: loads data/datasets/universe.json, asserts the premise lent > 0, mutation recorded in the doc comment.",
+      "paper_borrow.rs:335 a_declared_platform_counts_a_zero_volume_name_as_not_lent_and_refuses_its_short: asserts instruments_lent==1, instruments_not_lent==1, 'no borrow availability' refusal, and the volume name's short admitted (adjacent control).",
+      "paper_borrow.rs:386 declaring_twice_keeps_the_latest_record_and_the_journal_says_which: asserts 2 refreshes, distinct declared_on values, and the second record's date is the one journaled.",
+      "src/paper_borrow.rs:~246 unit test the_borrow_is_one_session_of_permitted_participation_and_a_negotiated_name_has_none: rates 0.0, -0.1, 1.0000001 refused, 1.0 admitted, zero volume None, negotiated None. This covers the '<= 1.0' to '< 1.0' mutation.",
+      "Mutations recorded: rate bound < 1.0, lendable None for all, zero volume lent, constant declared_on (wave1204-B135.json:959; test doc comments).",
+      "Earlier borrow gate tests: learning.rs a_short_nobody_has_said_is_borrowable_is_refused_and_a_covered_one_is_admitted; paper_borrow.rs:187 a_platform_nothing_declared_on_refuses_every_short, :211, :246.",
+      "Quote-availability half: tests/quote_gate.rs is in the tree. release_step_patches.rs:12204-12414 holds quote_gate_placement and its displacement-evasion test (reflowed and commented forms) plus the door test. docs/blueprint/lanes/wave1210-release-step.md:2970 records mutations that fire on deleting or moving the call. The call-site, fixture and roots patches are protected release-step patches that are not yet applied."
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test paper_borrow",
+      "cargo test -p qip-kernel --lib paper_borrow",
+      "cargo test -p qip-kernel --test quote_gate",
+      "cargo test -p qip-acceptance --test release_step_patches quote_gate"
+     ],
+     "release_step_acts": [
+      "Apply the B25 quote-gate patches 8-10 in order (call-site kernel, fixture qip-api, composition-root refusal), then wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch.",
+      "Apply wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch after B25 patch 7. It adds paper_borrow_roots.rs, which has 13 tests.",
+      "Number and accept the ADR draft docs/blueprint/lanes/wave1204-B135-adr-paper-borrow-licence-record.md."
+     ],
+     "note": "Tests for the in-tree borrow half are adequate. After the patches apply, run paper_borrow_roots (13), api_boundary (10) and quote_gate_refusal (7). The quote-gate dynamic tests only exist once those patches are applied."
+    }
+   ]
+  },
+  "callers:B131-r120": {
+   "tree": "b4d511450",
+   "note": "Lane B131b's round 191 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "frontend/landing/lib/font.js:1 imports Barlow, Fira_Sans from 'next/font/google'; frontend/landing/app/layout.js:7 imports it. `next build` downloads those fonts from fonts.googleapis.com / fonts.gstatic.com at build time.",
+      "infrastructure/docker/landing.Dockerfile:20 runs `npm ci ... && npm run build` in the pool (build_pool_sources.rs:22 lists it in POOL_DOCKERFILES).",
+      "infrastructure/terraform/modules/build-pool/egress.tf allowed_egress_hosts holds six hosts (crates x2, region docker.pkg.dev, gcr.io, registry.npmjs.org, dl-cdn.alpinelinux.org); no Google Fonts host. grep for fonts.googleapis/fonts.gstatic/next/font/google in build_pool_*.rs and the build-pool module finds nothing, so no guard sees it.",
+      "build_pool_guard.rs fetch_scan (:855) reads Dockerfile RUN commands only; the font fetch is inside `next build`, so the scan evades it. Landing pool build fails once private egress is on (pool-npm-fetch.sh would also FAIL on the 'request to https://... failed' line).",
+      "What does hold: apk/npm/cargo hosts allowed; chain of switch, flip, egress-on patches under docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-* applies cleanly in release-step order via a scratch index (egress-on alone fails on dev tfvars, as expected before flip); ADR draft wave1204-B131-adr-private-build-pool.md exists; pool-npm-fetch.sh handles apk errors."
+     ],
+     "build_work": [
+      "Remove the build-time Google Fonts fetch: in frontend/landing/lib/font.js replace next/font/google with next/font/local using committed woff2 files under frontend/landing (add files; no new dependency), keep the CSS variables --fira-sans and --barlow; confirm `npm run build` in frontend/landing works offline.",
+      "Add guard test in build_pool_guard.rs, e.g. `a_pooled_build_reads_no_font_or_other_remote_fetch_from_its_source`: scan frontend/portal and frontend/landing source (.js/.jsx/.ts/.tsx, all import/require/dynamic forms and aliases) for `next/font/google` and http(s) URLs fetched at build, and fail unless the host is in allowed_egress_hosts. Add corpus of evading shapes (single-line, aliased import, `@next/font/google`, css @import url) and mutation: re-add next/font/google and confirm the test fails.",
+      "Alternative if fonts must stay remote: add fonts.googleapis.com and fonts.gstatic.com to local.allowed_egress_hosts in egress.tf, pool.tftest.hcl exact-set run, the reason comment, and wave1210-release-step.md item 8.2 list (eight hosts); still add the source scan above.",
+      "After the fix, extend pool-npm-fetch.sh coverage note so it states the landing log is read too (its error regex already catches 'request to https://... failed')."
+     ],
+     "release_step_acts": [
+      "Number and accept the private build pool ADR draft",
+      "Apply private-egress-switch, flip, private-egress-on patches in order; infra.yml up for dev",
+      "Dispatch deploy.yml on dev; run pool-crates-fetch.sh and pool-npm-fetch.sh on the first uncached builds"
+     ]
+    }
+   ]
+  },
+  "callers:B135-r120": {
+   "tree": "b4d511450",
+   "note": "Lane B135's round 192 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-GOV-6126",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Item 1 in tree: oms.rs:1998 crossing_drafts; called by submit_batch oms.rs:1372 and ACT platform.rs:26818; test platform.rs:36984 (control: two buys). OK",
+      "Item 4 kernel: platform.rs:30017 Platform::age_open_orders, OPEN_ORDER_AGEING_TICK platform.rs:2044; no non-test caller in tree (only fastbrain patch)",
+      "Patch docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch: git apply --check OK alone; covers only qip-fastbrain/src/node.rs",
+      "qip-deepbrain node.rs:218 run_cycle on same Platform; loop sleeps via wait() node.rs:1053, committed interval 300 s (config.rs:48, gitops deepbrain.yaml:66 QIP_CYCLE_INTERVAL_SECONDS) vs 60 s DESK_ORDER_TTL; no age_open_orders call there. Orders rest ~5x TTL between cycles on that root",
+      "Roots patch wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch fails git apply --check on this tree (qip-fastbrain/src/main.rs:251, deepbrain main.rs:358, api main.rs:309, api_boundary.rs:1585), so the 'applies after roots patch' claim is not checkable here; release_step_patches.rs:12535 builds it via B25_API_CHAIN[..7]",
+      "Fastbrain patch not compiled (no cargo allowed); it uses platform/feed/clock which are in scope at node.rs:252-260"
+     ],
+     "build_work": [
+      "Decide per 33.522 which roots hold a desk Platform that places orders. If deepbrain does, write docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch: in qip-deepbrain/src/node.rs slice the wait(config.cycle_interval - outcome.elapsed, stop, QUIESCE_POLL) at line ~1053 into OPEN_ORDER_AGEING_TICK slices and call platform.age_open_orders(now) after each; add unit test and root scan mirroring order_ageing_tick_root.rs; add a release_step_patches test and list it in wave1210-release-step.md.",
+      "If deepbrain places no orders on any committed configuration, record that with a path:line proof in decision 33.522 / wave1210-release-step.md R12-GOV-6126 section so the single-root scope is argued, not assumed.",
+      "Also state qip-api's timer-less cycle path (routes.rs:2613) as out of scope or add its tick.",
+      "Re-run git apply --check on the roots patch chain at head and fix or document why it fails alone, so the 'after roots patch' ordering claim is demonstrated."
+     ],
+     "release_step_acts": [
+      "apply wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch (applies cleanly alone)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test order_ageing",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "note": "Items 1 and 4 kernel side genuine. Row refuted only because the committed 300 s deepbrain loop has no ageing caller and no patch."
+    }
+   ]
+  },
+  "callers:B130-r120": {
+   "tree": "b4d511450",
+   "note": "Lane B130's round 193 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Post-deploy check cannot reach broker: scripts/post-deploy/fabric-service-clients.sh:~58 runs `gcloud compute ssh --tunnel-through-iap` to the broker VM, but the only IAP tcp:22 ingress rule from 35.235.240.0/20 in infrastructure/terraform is infrastructure/terraform/modules/execution-node/main.tf:921-933 (target_tags = execution node's tag). modules/event-fabric-broker/main.tf has only reflex_access_*/service_access_* firewalls (:418,:445,:521,:544), no port-22 rule; broker tags (main.tf:176) are var.network_tags + event-fabric-broker/internal-only. grep for tcp:22/\"22\" across infrastructure/terraform hits only execution-node. Fabric VPC ingress is deny-by-default, so the IAP SSH times out and the script FAILs ('broker could not be read') on the committed deployed config.",
+      "Other pieces fine: apps patch wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch passes git apply --check; qip-streaming service.rs:454 sets seen.identity, names::EVENT_FABRIC_PRODUCE exists (qip-observability metrics.rs:1441); /metrics served on loopback health port (startup.sh.tftpl:297, qip-fabricd health.rs); shippers wired (qip-fastbrain main.rs:320, qip-deepbrain main.rs:373); identities reflex:desk/reflex:desk-deep match desk-fabric-shipping.tf:64-65 and the stream grants.",
+      "Protected patches desk-ships-to-fabric-dev and service-interface do not apply to the bare tree (tfvars:172, variables.tf:1882) because they chain after other protected patches; expected, not the refuting point."
+     ],
+     "build_work": [
+      "Add an IAP SSH ingress rule to modules/event-fabric-broker/main.tf: tcp:22 from 35.235.240.0/20 targeting the 'event-fabric-broker' tag, on var.network_id (and gate it on a new variable so it is off by default); mirror execution-node's iap_ssh resource. Ship as a protected patch under docs/blueprint/lanes/ (variables/tfvars side) if the root variable is protected, add a machine.tftest.hcl assertion for the rule, and list it in wave1210-release-step.md item 9a.",
+      "Alternatively change scripts/post-deploy/fabric-service-clients.sh to a path that is reachable on committed config (e.g. Cloud Monitoring read of the Ops Agent-scraped series once the broker's scrape exists), and update post_deploy_scripts.rs::the_shippers_check_reads_the_broker_and_tells_unmeasured_from_failed.",
+      "Add a post_deploy_scripts / terraform_contract acceptance test that fails if a script uses --tunnel-through-iap to an instance whose module has no tcp:22 IAP-range firewall rule (guards the class of defect for fabric-archive-probe.sh and fabric-quorum.sh too; verify those against the broker/node tags).",
+      "Confirm the broker boot image has curl and OS Login/IAP tunnel user role is a named owner act in item 9a (curl is used in startup.sh.tftpl so likely present, but not tested for the ssh path)."
+     ],
+     "release_step_acts": [
+      "Apply wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch and re-bake broker image (9a) - only after the IAP ingress build work lands"
+     ],
+     "tests_to_run": [],
+     "note": "Series, recorder, patch and shippers exist; blocker is pattern 1: the check's IAP SSH path has no firewall allow on the broker."
+    }
+   ]
+  },
+  "callers:B130-r121": {
+   "tree": "2a132e852",
+   "note": "Lane B130's round 194 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/main.tf:139-175 broker instance-template metadata holds only startup-script and block-project-ssh-keys = \"true\"; no enable-oslogin anywhere in the module (grep enable-oslogin hits only modules/execution-node/main.tf:545,1165)",
+      "No project-level OS Login setting anywhere in infrastructure/ (grep -i oslogin over *.tf/*.tfvars/*.tftpl returns only execution-node), so gcloud compute ssh --tunnel-through-iap (scripts/post-deploy/fabric-service-clients.sh) has no accepted SSH credential path on the broker: project keys blocked, OS Login not enabled. The firewall rule iap_ssh (main.tf:424-441, 35.235.240.0/20 tcp 22, tag event-fabric-broker, count local.broker_count) opens the port but the login still fails; script exits FAIL 'broker could not be read'. Reader lens 1 (check cannot run on committed config), second layer behind the port.",
+      "main.tf:421-423 and wave1210-release-step.md:2603-2609 say the door is held for 'holders of roles/iap.tunnelResourceAccessor who also pass OS Login' but the broker never turns OS Login on; tests/iap-ssh.tftest.hcl asserts only the firewall (direction, network, tcp/22, source range, tag, disabled run), not login metadata",
+      "Present and fine: iap_ssh rule + tests/iap-ssh.tftest.hcl; patches under docs/blueprint/lanes/: wave1204-B130-R12-FABRIC-1027-{service-interface-protected,fabricd-service-listener-apps,broker-service-route-template,desk-ships-to-fabric-dev-protected,broker-produce-by-identity-apps}.patch; item 9a in wave1210-release-step.md:2582. I did not run git apply --check (read-only, no scratch tree)."
+     ],
+     "build_work": [
+      "In modules/event-fabric-broker/main.tf instance-template metadata (next to block-project-ssh-keys, ~line 177) add enable-oslogin = \"TRUE\" (mirror modules/execution-node/main.tf:545), so IAP SSH can authenticate by identity.",
+      "Extend modules/event-fabric-broker/tests/iap-ssh.tftest.hcl with a run asserting google_compute_instance_template metadata[\"enable-oslogin\"] == \"TRUE\" and block-project-ssh-keys == \"true\"; mutation: delete the enable-oslogin line, test must fail.",
+      "Add acceptance test in backend/crates/tests/qip-acceptance/tests/post_deploy_scripts.rs (or terraform_contract.rs): for every scripts/post-deploy/*.sh using --tunnel-through-iap, the target module has both a tcp:22 35.235.240.0/20 firewall rule on its own tag AND enable-oslogin = \"TRUE\" metadata; cover fabric-service-clients.sh, fabric-archive-probe.sh, fabric-quorum.sh; mutate by removing each half.",
+      "Name in wave1210-release-step.md item 9a the owner/operator IAM acts the read needs (roles/iap.tunnelResourceAccessor on the broker, roles/compute.osLogin or osAdminLogin plus serviceAccountUser if applicable) and that the broker machine is replaced (instance template change) before the check; also state the broker image already has curl or add a test that the baked image/startup template provides it.",
+      "After the fix, re-run infrastructure, event_fabric_scaling, terraform_plan, post_deploy_scripts, release_step_patches and the broker module tests, quoting test result lines."
+     ]
+    }
+   ]
+  },
+  "callers:B131-r121": {
+   "tree": "2a132e852",
+   "note": "Lane B131b's round 195 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/owner-decisions-2026-12-10.md:5128 decision 33.525 decided: remove dead import, scan remote CSS @import; spec note says it is 'built next'",
+      "frontend/portal/src/app/signalaix.css:12 still has @import url(\"https://fonts.googleapis.com/...\"), imported by globals.css:2",
+      "backend/crates/tests/qip-acceptance/tests/build_pool_frontends.rs:171-179 asserts the @import still exists as a premise; scan fn imports_a_google_font (:34) and corpus (:191) have no CSS @import form",
+      "frontend/landing/lib/font.js:1 still next/font/google (landing outside pool by design, held by test at :89)",
+      "R12-G3.json R12-CICD-10045 integrated=false, deployable=false; pool off in every tfvars (cloud_build_private_pool_enabled=false)"
+     ],
+     "build_work": [
+      "Delete the @import line at frontend/portal/src/app/signalaix.css:12; keep Rajdhani/Inter family names with explicit system fallback stacks wherever they are referenced.",
+      "In build_pool_frontends.rs, flip the premise at :171-179 (it now requires the @import to exist and will fail once removed): assert instead the portal CSS has no remote @import.",
+      "Extend the pooled-front-end scan to read .css under frontend/portal/src and the workspace packages, comments stripped, and refuse any @import url(...) / @import \"http...\" (single-quote, double-quote, unquoted url(), protocol-relative, uppercase @IMPORT, one-line and multi-line forms); add them to the corpus test the_google_font_scan_refuses_every_import_form_and_admits_the_local_one plus admitted forms (local ./x.css, tailwindcss).",
+      "Mutate adjacent behaviour too: re-add the @import to signalaix.css and to a second portal css file and confirm both fail; make the scan skip .css and confirm failure; report each mutation fired and restored.",
+      "Re-run and quote build_pool_frontends, build_pool_guard, documentation and release_step_patches suites; quote npm run lint/build outcome for frontend/portal incl. advisory exit-1 verbatim per 33.525.",
+      "Update the R12-G3.json R12-CICD-10045 gap text to record 33.525 built, then re-read."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test build_pool_frontends",
+      "cargo test -p qip-acceptance --test release_step_patches",
+      "cargo test -p qip-acceptance --test documentation"
+     ]
+    }
+   ]
   }
  }
 }

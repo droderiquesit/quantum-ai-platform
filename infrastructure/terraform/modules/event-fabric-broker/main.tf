@@ -410,6 +410,36 @@ resource "google_compute_address" "reflex_access" {
   }
 }
 
+# A shell reaches the broker only through Identity-Aware Proxy, the same door
+# the execution node has (decision 33.524). The post-deploy check of
+# FABRIC-1027 reads the broker's /metrics over `gcloud compute ssh
+# --tunnel-through-iap`, and the broker's loopback health port is not
+# reachable any other way; without this rule that read times out on the
+# deployed configuration and the check can only ever say UNMEASURED. IAP TCP
+# forwarding originates from one documented range, so admitting that range on
+# port 22 and nothing else leaves the door closed to the internet and open to
+# holders of roles/iap.tunnelResourceAccessor who also pass OS Login. The
+# target is the module's own tag, not the zone's, so no other machine in the
+# zone gains a shell door from this rule.
+resource "google_compute_firewall" "iap_ssh" {
+  count = local.broker_count
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-iap-ssh"
+  network = var.network_id
+
+  direction = "INGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges = ["35.235.240.0/20"]
+  target_tags   = ["event-fabric-broker"]
+}
+
 # The one admitted path: TCP on the broker port, inbound, from the execution
 # nodes' service accounts to the broker's. Google refuses a rule mixing
 # source service accounts with target tags, so the target is the broker's

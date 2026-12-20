@@ -1251,6 +1251,37 @@ variable "standby_subnet_cidr" {
   }
 }
 
+variable "ledger_read_address" {
+  description = <<-EOT
+    The ledger's read API address, or null for no path to it (decisions 33.517,
+    33.518 and 33.523). When set, one egress rule admits TCP to this single
+    address on `ledger_read_port` from this node's tag and nothing wider: the
+    node's `qip-edge-node ledger-read` is how a person reads the ledger without a
+    key on their machine, and the node's egress is otherwise denied, so without
+    this rule that read times out. A /32 by construction: the address is one
+    IPv4 address, and an address with a prefix length is refused.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.ledger_read_address == null ? true : can(regex("^(10\\.[0-9]{1,3}|192\\.168|172\\.(1[6-9]|2[0-9]|3[01]))\\.[0-9]{1,3}\\.[0-9]{1,3}$", var.ledger_read_address)) && !strcontains(var.ledger_read_address, "/")
+    error_message = "ledger_read_address is one private IPv4 address (10/8, 172.16/12 or 192.168/16) with no prefix length: the rule admits that machine alone, and a range would admit whatever else is in it."
+  }
+}
+
+variable "ledger_read_port" {
+  description = "The ledger read API's port (qip-ledgerd's listen_port, 8090 by default). Used only when ledger_read_address is set."
+  type        = number
+  default     = 8090
+  nullable    = false
+
+  validation {
+    condition     = var.ledger_read_port == floor(var.ledger_read_port) && var.ledger_read_port > 1024 && var.ledger_read_port < 65536
+    error_message = "ledger_read_port is a whole port from 1025 to 65535."
+  }
+}
+
 variable "fabric_token_secret_id" {
   description = <<-EOT
     The node's fabric token secret (R12-SEC-9128, decision 33.331),
