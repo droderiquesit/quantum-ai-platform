@@ -185,3 +185,17 @@ fn a_tick_alone_cancels_an_order_left_open_past_its_time_to_live() -> Result<()>
     );
     Ok(())
 }
+
+/// The tick callers use is half the desk's time to live, so no order outlives it
+/// by more than one tick. Mutation: make it the whole time to live and this fails.
+#[test]
+fn the_ageing_tick_is_half_the_desks_time_to_live() {
+    assert_eq!(
+        qip_kernel::platform::OPEN_ORDER_AGEING_TICK,
+        Duration::from_secs(30)
+    );
+    assert_eq!(
+        qip_kernel::platform::OPEN_ORDER_AGEING_TICK.as_nanos() * 2,
+        qip_execution_engine::conduct::DESK_ORDER_TTL.as_nanos()
+    );
+}

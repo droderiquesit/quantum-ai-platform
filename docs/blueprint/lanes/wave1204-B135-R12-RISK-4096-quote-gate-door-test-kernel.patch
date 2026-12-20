@@ -1,7 +1,7 @@
 diff --git a/backend/crates/runtime/qip-kernel/src/platform.rs b/backend/crates/runtime/qip-kernel/src/platform.rs
 --- a/backend/crates/runtime/qip-kernel/src/platform.rs
 +++ b/backend/crates/runtime/qip-kernel/src/platform.rs
-@@ -36705,6 +36705,93 @@ mod decide_tests {
+@@ -36962,6 +36962,93 @@ mod decide_tests {
          platform
      }
  
@@ -92,9 +92,9 @@ diff --git a/backend/crates/runtime/qip-kernel/src/platform.rs b/backend/crates/
 +        }
 +    }
 +
-     /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote
-     /// traces the platform observed and journals the fused state, read-only.
-     /// Every point fusion reads carries a spread somebody observed: a quote
+     /// R12-GOV-6126 item 1, decision 33.522: the ACT stage refuses two legs of
+     /// one cycle that would trade with or wash each other, before either
+     /// reaches an adapter, under the check `OrderManager::submit_batch` uses.
 diff --git a/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs b/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
 --- a/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs
 +++ b/backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs

@@ -1369,15 +1369,7 @@ impl OrderManager {
         risk_state: &RiskState,
         at: Timestamp,
     ) -> Vec<SubmissionResult> {
-        let mut crossed: BTreeMap<usize, usize> = BTreeMap::new();
-        for (i, a) in drafts.iter().enumerate() {
-            for (j, b) in drafts.iter().enumerate().skip(i + 1) {
-                if drafts_cross(&a.order, &b.order) {
-                    crossed.entry(i).or_insert(j);
-                    crossed.entry(j).or_insert(i);
-                }
-            }
-        }
+        let crossed = crossing_drafts(&drafts.iter().map(|draft| &draft.order).collect::<Vec<_>>());
         let mut results = Vec::with_capacity(drafts.len());
         for (index, draft) in drafts.into_iter().enumerate() {
             let Some(other) = crossed.get(&index).copied() else {
@@ -1996,6 +1988,24 @@ pub fn order_type_for(participation: f64, window_minutes: u32) -> Result<OrderTy
 /// would let a wash trade through.
 const fn rests_in_a_book(order_type: &OrderType) -> bool {
     !matches!(order_type, OrderType::Market)
+}
+
+/// Which orders of a batch would trade with or wash each other, by position:
+/// each crossing order maps to the first order it crosses. The one check
+/// [`OrderManager::submit_batch`] and the kernel's ACT stage both run (decision
+/// 33.522), so a pair the desk would refuse as a batch is a pair the cycle
+/// refuses as its own legs. Pure: it reads the orders and nothing else.
+pub fn crossing_drafts(orders: &[&Order]) -> BTreeMap<usize, usize> {
+    let mut crossed: BTreeMap<usize, usize> = BTreeMap::new();
+    for (i, a) in orders.iter().enumerate() {
+        for (j, b) in orders.iter().enumerate().skip(i + 1) {
+            if drafts_cross(a, b) {
+                crossed.entry(i).or_insert(j);
+                crossed.entry(j).or_insert(i);
+            }
+        }
+    }
+    crossed
 }
 
 /// Whether two drafts would trade with or wash each other: one instrument,
