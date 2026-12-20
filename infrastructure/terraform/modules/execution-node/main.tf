@@ -794,6 +794,36 @@ resource "google_compute_firewall" "fabric_egress" {
   }
 }
 
+# The ledger's read API (decisions 33.517, 33.518 and 33.523), for the node's own
+# `ledger-read`. One rule, one destination address as a /32, the ledger's port,
+# this node's tag alone, and none while `ledger_read_address` is null. The
+# node's egress is denied beyond what is listed here, and the trust-zone grant
+# `execution->ledger` alone does not open a port: without this rule the read
+# times out. The ledger admits the node's certificate name separately, and only
+# to read.
+resource "google_compute_firewall" "ledger_read_egress" {
+  count = var.ledger_read_address == null ? 0 : 1
+
+  project = var.project_id
+  name    = "${local.name}-ledger-read-egress"
+  network = var.network_id
+
+  direction = "EGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["${var.ledger_read_port}"]
+  }
+
+  destination_ranges = ["${var.ledger_read_address}/32"]
+  target_tags        = [local.node_tag]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
 # The peer mesh (ADR 0116), both ways and for the peers named alone.
 #
 # Egress to each peer's stable address on its port, and ingress from each

@@ -2600,7 +2600,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
    address is refused whether or not they ship. Run, from a machine that can reach IAP,
    `PROJECT=<id> ZONE=<the broker's zone> INSTANCE=<the broker VM>
    scripts/post-deploy/fabric-service-clients.sh`. It reads the broker's own `/metrics` on
-   the broker machine over IAP SSH (loopback, the module's `health_port`, 9201 by default; a
+   the broker machine over IAP SSH, through the rule `modules/event-fabric-broker` now writes
+   (decision 33.524: `google_compute_firewall.iap_ssh`, tcp 22 from `35.235.240.0/20` alone,
+   target the module's own `event-fabric-broker` tag, one rule while the broker is enabled;
+   before it the tree held that door on the execution node only, so the read would have
+   timed out on the deployed configuration; `tests/iap-ssh.tftest.hcl` holds the port, the
+   exact source range and the tag) (loopback, the module's `health_port`, 9201 by default; a
    test pins the script's default to the module's and the template's) and counts accepted
    produce requests under the desk's two identities, `reflex:desk` and `reflex:desk-deep`
    (the desk fragment's produce grants; a test holds the list to them), from
@@ -2750,6 +2755,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
    carries today: until (b) the tree admits qip-api alone, and the fetch of item 13 is refused at
    the ledger's handshake. `ledger-read` sends GET only, to three paths held in a constant,
    and refuses anything else before a socket opens.
+   (c) Decision 33.523: the execution-node module opens one egress rule to the ledger's read
+   address on one port (a single /32, count 0 without an address), and (b) also passes that
+   address from the root and grants the execution zone `["append","read"]` on the ledger. Open
+   defect: the ledger's `postings` route scans cell chains only, so operations booked through
+   `record_operation` are not served, and the receipt check of item 12 stays UNMEASURED until a
+   ledgerd apps patch serves them. R12-LEDGER-5018 stays BUILD.
    **The paper-trading boundary is intact, and this adds
    no order path:** the Terraform
    refusal of the three live autonomy values in `variables.tf`, `AutonomyLevel::deployable`

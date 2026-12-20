@@ -64,7 +64,7 @@ index 4f2cfde4f..0c2363587 100644
 +    );
 +}
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
-index a1e57cdaf..d62c58e2b 100644
+index a1e57cdaf..d0509527e 100644
 --- a/infrastructure/terraform/fabric.tf
 +++ b/infrastructure/terraform/fabric.tf
 @@ -67,12 +67,20 @@ locals {
@@ -94,7 +94,22 @@ index a1e57cdaf..d62c58e2b 100644
  }
  
  # The broker's own identity: logs, metrics and, once ADR 0111's managed log is
-@@ -413,6 +421,7 @@ module "ledgerd" {
+@@ -386,7 +394,13 @@ locals {
+   # and the ledger reads it exactly when both hold. The name and the partition
+   # count are the fragment's own entry, the one the broker is handed, so the
+   # catalogue and the consumer cannot be told different numbers.
+-  desk_operations_entry               = local.desk_operations_fragment.stream
++  desk_operations_entry = local.desk_operations_fragment.stream
++  # The ledger's read API, as the ledger module states it (`address:port`), split
++  # once here for the nodes that reach it. Null with no ledger declared.
++  ledger_read_endpoint = var.ledgerd == null ? null : module.ledgerd[0].read_api
++  ledger_read_address  = local.ledger_read_endpoint == null ? null : split(":", local.ledger_read_endpoint)[0]
++  ledger_read_port     = local.ledger_read_endpoint == null ? 8090 : tonumber(split(":", local.ledger_read_endpoint)[1])
++
+   ledger_reads_desk_operations        = var.desk_operations_stream && var.desk_ships_to_fabric
+   ledger_fabric_operations_stream     = local.ledger_reads_desk_operations ? local.desk_operations_entry.name : null
+   ledger_fabric_operations_partitions = local.ledger_reads_desk_operations ? local.desk_operations_entry.partitions : null
+@@ -413,6 +427,7 @@ module "ledgerd" {
    archive_disk_size_gb  = var.ledgerd.archive_disk_size_gb
    fabric_consumer_group = var.ledgerd.fabric_consumer_group
    admitted_peers        = local.ledger_admitted_peers
@@ -102,6 +117,25 @@ index a1e57cdaf..d62c58e2b 100644
  
    fabric_url             = local.ledger_fabric_url
    fabric_stream          = local.ledger_fabric_stream
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index c69cdae5b..44ec8a5bf 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -937,6 +937,14 @@ module "execution_node" {
+   # null everywhere").
+   peer_mesh = each.value.peer_mesh
+ 
++  # Decisions 33.517 and 33.523: the node's own read of the ledger (`qip-edge-node
++  # ledger-read`) needs one egress rule to the ledger's read API, one address as a
++  # /32, none while no ledger is declared. The address and port are the ledger
++  # module's own, so the rule and the machine cannot be told different ones. The
++  # ledger admits the node to read in the same patch, and only to read.
++  ledger_read_address = local.ledger_read_address
++  ledger_read_port    = local.ledger_read_port
++
+   # Per node and never defaulted; see the variable's own description.
+   region_allocation = each.value.region_allocation
+ 
 diff --git a/infrastructure/terraform/modules/ledgerd/main.tf b/infrastructure/terraform/modules/ledgerd/main.tf
 index 703bcb4f4..83d94eac9 100644
 --- a/infrastructure/terraform/modules/ledgerd/main.tf
@@ -261,11 +295,92 @@ index 666ab0e67..4ebbe217f 100644
  # The fabric the ledger books from (R12-LEDGER-5011/5013/5018). Until
  # 2026-12-18 this module wrote none of QIP_LEDGER_FABRIC_URL, _STREAM or
  # _PARTITIONS, all three required by LedgerConfig::parse, so a deployed
+diff --git a/infrastructure/terraform/modules/trust-zones/main.tf b/infrastructure/terraform/modules/trust-zones/main.tf
+index fe2b198b7..a6693fc43 100644
+--- a/infrastructure/terraform/modules/trust-zones/main.tf
++++ b/infrastructure/terraform/modules/trust-zones/main.tf
+@@ -116,7 +116,7 @@ locals {
+     "optimisation->ledger"                 = ["read"]
+     "control-fabric->execution"            = ["publish"]
+     "execution->control-fabric"            = ["publish"]
+-    "execution->ledger"                    = ["append"]
++    "execution->ledger"                    = ["append", "read"]
+     "treasury-write->ledger"               = ["append"]
+   }
+ 
+diff --git a/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl b/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl
+index 975f8f95f..7c393ef69 100644
+--- a/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl
++++ b/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl
+@@ -618,3 +618,63 @@ run "every_zone_subnet_has_private_google_access" {
+     error_message = "every zone's Google-API egress rule must admit exactly 199.36.153.4/30 on TCP 443"
+   }
+ }
++
++# Decision 33.523: the execution zone reads the ledger as well as appending to it
++# (its node's `ledger-read`). `read` is admitted on the pair, `append` still is,
++# and a mode the pair does not carry (`publish`) is refused, so widening the pair
++# did not widen the modes.
++# Mutations: take `read` back out of `execution->ledger` (the admitted run
++# fails); add `publish` (the refusal run is admitted and fails).
++run "the_execution_zone_may_read_the_ledger_beside_appending_to_it" {
++  command = plan
++
++  variables {
++    zones = {
++      "execution" = { region = "us-east4", subnet_cidr = "10.90.8.0/24" }
++      "ledger"    = { region = "us-east4", subnet_cidr = "10.90.9.0/24" }
++    }
++    permitted_paths = {
++      "execution-reads-ledger" = {
++        from  = "execution"
++        to    = "ledger"
++        mode  = "read"
++        ports = [8090]
++        note  = "the node reads the ledger's read API on a person's behalf (decisions 33.517 and 33.523)"
++      }
++      "execution-appends-ledger" = {
++        from  = "execution"
++        to    = "ledger"
++        mode  = "append"
++        ports = [9010]
++        note  = "the pair's existing path"
++      }
++    }
++  }
++
++  assert {
++    condition     = contains(keys(google_compute_firewall.path_egress), "execution-reads-ledger") && contains(keys(google_compute_firewall.path_egress), "execution-appends-ledger")
++    error_message = "A sanctioned mode on the execution-to-ledger pair was not planned."
++  }
++}
++
++run "the_execution_zone_may_not_publish_to_the_ledger" {
++  command = plan
++
++  variables {
++    zones = {
++      "execution" = { region = "us-east4", subnet_cidr = "10.90.8.0/24" }
++      "ledger"    = { region = "us-east4", subnet_cidr = "10.90.9.0/24" }
++    }
++    permitted_paths = {
++      "execution-publishes-ledger" = {
++        from  = "execution"
++        to    = "ledger"
++        mode  = "publish"
++        ports = [8090]
++        note  = "the pair is sanctioned, so only the mode check can refuse this"
++      }
++    }
++  }
++
++  expect_failures = [var.permitted_paths]
++}
 diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
-index f84ee612b..2d5a3223c 100644
+index f84ee612b..f1ef09e31 100644
 --- a/infrastructure/terraform/tests/fabric.tftest.hcl
 +++ b/infrastructure/terraform/tests/fabric.tftest.hcl
-@@ -477,14 +477,37 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
+@@ -477,14 +477,46 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
      error_message = "A requester may obtain a certificate for a SAN other than its own."
    }
  
@@ -274,20 +389,28 @@ index f84ee612b..2d5a3223c 100644
 -  # nodes join it only with the acknowledgement split (decision 33.519), in a
 -  # held patch that carries its own plan test.
 -  # Mutation: widen ledger_admitted_peers to every requester in fabric.tf.
--  assert {
--    condition     = local.ledger_admitted_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])
--    error_message = "The ledger's read API does not admit exactly qip-api: ${jsonencode(local.ledger_admitted_peers)}"
 +  # The ledger's read API serves qip-api (decision 33.315) and the execution
 +  # node (decisions 33.474 and 33.517): no other pool certificate reads the
 +  # ledger, so not the broker's, not the ledger's own, not a desk shipper's.
 +  # Mutation: widen ledger_admitted_peers to every requester in fabric.tf (the
 +  # broker and the ledger appear); drop the node (the node is missing).
-+  assert {
+   assert {
+-    condition     = local.ledger_admitted_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])
+-    error_message = "The ledger's read API does not admit exactly qip-api: ${jsonencode(local.ledger_admitted_peers)}"
 +    condition = local.ledger_admitted_peers == tolist([
 +      "qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com",
 +      "qip-exec-newyork-1-dev.fabric-plan-harness.iam.gserviceaccount.com",
 +    ])
 +    error_message = "The ledger's read API does not admit exactly qip-api and the node: ${jsonencode(local.ledger_admitted_peers)}"
++  }
++
++  # Decision 33.523: the node may reach the ledger's read API, at the address the
++  # ledger module holds and no other, and the admission above is what lets it in.
++  # Mutation: pass a literal address from the root; drop the argument (the
++  # destination is null); pass the broker's address.
++  assert {
++    condition     = module.execution_node["newyork-1"].ledger_read_destination == "${var.ledgerd.internal_address}/32"
++    error_message = "The node's ledger-read rule does not admit the ledger's address as a /32: ${jsonencode(module.execution_node["newyork-1"].ledger_read_destination)}"
 +  }
 +
 +  # The custody-halt acknowledgement, the read API's one write, is qip-api's
@@ -311,3 +434,16 @@ index f84ee612b..2d5a3223c 100644
    }
  
    assert {
+@@ -590,6 +622,12 @@ run "qip_api_may_request_a_certificate_only_when_a_ledger_is_declared" {
+     }
+   }
+ 
++  # Decision 33.523: with no ledger declared the node has no ledger-read rule.
++  assert {
++    condition     = module.execution_node["newyork-1"].ledger_read_destination == null
++    error_message = "A node is given an egress rule to a ledger that is not declared."
++  }
++
+   assert {
+     condition     = length(module.ledgerd) == 0 && contains(keys(google_privateca_ca_pool_iam_member.requesters), "fabricd") && contains(keys(google_privateca_ca_pool_iam_member.requesters), "edge-node-newyork-1")
+     error_message = "Premise: the broker and the node are requesters and no ledger is declared."

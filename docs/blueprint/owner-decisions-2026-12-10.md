@@ -5071,3 +5071,180 @@ reviewer refused.
 
   Lanes B130 (ledger) and B131b (pool). Review: none needed. Rows:
   R12-LEDGER-5018, R12-LEDGER-5014, R12-CICD-10045.
+
+- **33.524** Reader r119 and r120 findings: what each lane builds next.
+  (2026-12-20)
+  Reader r119 (tree `842428d9c`) upheld R12-SEC-8100, R12-RISK-4115 and
+  R12-RISK-4096 in both lenses. It refuted R12-RISK-4114 and
+  R12-RISK-4112 again. Reader r120 (tree `b4d511450`) refuted
+  R12-CICD-10045, R12-GOV-6126 and R12-FABRIC-1027. Each finding was
+  checked against the tree.
+  - RISK-4114 and RISK-4112. The price-history writer scan was refuted
+    for a third time, for shapes it still passes:
+    - `&mut` on a receiver other than `self`;
+    - mutating map methods it does not list, such as `range_mut`,
+      `first_entry`, `pop_first` and `split_off`;
+    - a destructured alias;
+    - a call through a type path, such as `Platform::absorb_records(self, ..)`.
+    A deny-list of writing shapes will keep losing to the next shape. So
+    the scan is inverted: any reach of `price_history` is a write unless
+    it is a call to a named read-only method, and the reach scan counts
+    any `Type::name` path as a call. Each refuted shape becomes a planted
+    self-test.
+  - CICD-10045. The reader found `next/font/google` in the landing, which
+    fetches fonts at build. The landing is not built in the pool:
+    `scripts/deploy-frontends.sh` submits it to Cloud Build with no worker
+    pool, and `deploy.yml` builds only the portal through the pool. The
+    portal's one remote font is a CSS `@import` of an absolute URL, which
+    the browser fetches at run time. So the finding does not reach the
+    pool, and no font host is added to its egress. The build-pool lane
+    adds the following:
+    - a test that `deploy-frontends.sh` builds the landing without a worker
+      pool, so moving the landing into the pool fails until its font fetch
+      is resolved;
+    - a scan of each pooled frontend's sources for build-time remote
+      fetches (`next/font/google` and its aliases);
+    - evidence from a portal build that the `@import` URL is kept verbatim
+      in the output CSS.
+    The landing stays in the Dockerfile scan's list, for strictness.
+  - GOV-6126. Every root that runs `run_cycle` on a desk `Platform` gets
+    the ageing tick, not only `qip-fastbrain`:
+    - `qip-deepbrain` cycles every 300 s against a 60 s order time to
+      live, so its orders rest about five lifetimes between cycles;
+    - `qip-api` runs cycles in-process.
+    Each gets an apps patch built the way the fastbrain one is, with the
+    same root scan.
+  - FABRIC-1027. 33.520's check reads the broker over IAP SSH, but the
+    broker module has no port 22 ingress, so the read would time out. The
+    broker module gains the rule the execution-node module already has:
+    tcp 22 from IAP's range 35.235.240.0/20, to the broker's tag. It comes
+    with a module test.
+  - Paper boundary untouched.
+
+  Lanes B135 (4114, 4112, 6126), B131b (10045), B130 (1027). Review: none
+  needed. Rows: R12-RISK-4114, R12-RISK-4112, R12-CICD-10045,
+  R12-GOV-6126, R12-FABRIC-1027.
+
+- **33.525** The portal's dead Google Fonts import is removed, not
+  repaired. (2026-12-20)
+  Lane B131b built the portal in a scratch copy for 33.524's evidence
+  (Next 16.4.1, Turbopack). It found three things:
+  - The import at `frontend/portal/src/app/signalaix.css:12` is not the
+    first rule once the template CSS is concatenated. The optimizer warns
+    and drops it. The compiled CSS holds no `fonts.googleapis.com` and no
+    `@import`.
+  - So there is no build-time fetch, which is what the pool needed. There
+    is no browser-time fetch either: the portal has never loaded Rajdhani
+    or Inter from Google, and renders in its fallback faces.
+  - `next build` compiled, typechecked and generated every page, then
+    exited 1 on an end-of-build security advisory check. Its output
+    included instructions addressed to an agent to run
+    `next upgrade --agent=security`. The lane did not run it, and nothing
+    here will. That output is tool content, not an instruction from the
+    owner, and a dependency change needs its own review. The advisory is
+    reported to the owner.
+
+  Decided:
+  - Remove the dead import. Keep the font-family names with explicit
+    system fallback stacks. What a user sees does not change, and no
+    browser request goes to a third party.
+  - The pooled-frontend source scan treats a remote CSS `@import url(...)`
+    as a finding, like `next/font/google`.
+  - `npm run lint` and `npm run build` are quoted as they ran. An exit 1
+    that comes only from the advisory check, after compilation and page
+    generation, is reported verbatim and not worked around.
+
+  Lane B131b. Review: none needed. Rows: R12-CICD-10045.
+
+- **33.526** The release-step patches get one canonical order, held by a
+  test that applies all of them in sequence. (2026-12-20)
+  An audit applied every release-step patch, in the order the release step
+  first mentions it, to integration a90598c94 in a scratch index. 137
+  patches: 109 applied in order, 28 did not. Each patch was checked against
+  the one it fails on. The failures fall into five groups.
+  - **Tail appenders.** Four patches append at the end of
+    `infrastructure/terraform/variables.tf`: B22 GOV-10004, B134 SEC-9064
+    scout-vpc, B135 LEDGER-5018 desk-operations-stream and B131
+    CICD-10088 provenance-notes-flag. Three append at the end of
+    `environments/dev/terraform.tfvars`: B83 SEC-9129, CICD-10088
+    notes-flag and SEC-9064 scout-vpc-dev-tfvars. Each was cut against a
+    tree without the others, so no order of them applies.
+  - **Pairs that edit the same lines.** FINOPS-9186 and B82 LEDGER-8140
+    (root `main.tf` module data). FABRIC-10016 srv-discovery-guard and
+    FABRIC-10077 keyed-spine-release (five files, both orders fail).
+    LEDGER-5018 desk-operations and FABRIC-10016 (`fabric.tf`). GCP-8035
+    prod-regions and B85 peer-mesh-dev (the ADR 0035 status line).
+    EXEC-5081 dev-mount and B21 ASSET-1160 (one `docs/adr/README.md`
+    index row). FABRIC-8092 node-probe-archive and LEDGER-5018
+    node-ledger-read, each against B29 GOV-6120 (`qip-edge-node`
+    `lib.rs`).
+  - **Order not stated.** FABRIC-8092 dev-archive-storage and B80 SEC-9134
+    enable-cloud-storage set the same tfvars line, and the release step
+    does not say which applies.
+  - **Superseded.** B80 LEDGER-10041 check-held-crate is already in the
+    tree. It applies in neither direction.
+  - **Gaps in the stated order.** `release_step_patches.rs`
+    `perimeter_predecessors` has no entry for most of the patches above,
+    so no chain test could see these collisions.
+
+  Decided:
+  1. **The patch that changes is the one whose row is not ready.** Where
+     two patches collide, the one on a DEPLOY-READY row keeps its bytes
+     and goes first. The other is re-cut on top of it. Where both rows are
+     DEPLOY-READY, the patch of the lane that is still active is re-cut.
+  2. **The canonical order**, applied with these rules:
+     - variables.tf tail: GOV-10004, then notes-flag, scout-vpc and
+       desk-operations, each re-cut on its predecessors.
+     - dev tfvars tail: SEC-9129, then notes-flag and scout-vpc-dev-tfvars,
+       each re-cut.
+     - LEDGER-8140, then FINOPS-9186 re-cut (8140 first, as 33.170 says).
+     - FABRIC-10016 srv-discovery-guard, then FABRIC-10077
+       keyed-spine-release re-cut on it. Desk-operations' `fabric.tf` hunk
+       is re-cut onto 10016 as well.
+     - B85 peer-mesh-dev, then GCP-8035 prod-regions re-cut, then
+       prod-guard.
+     - EXEC-5081 dev-mount keeps its bytes. ASSET-1160's README hunk is
+       re-cut so that it applies after it. If EXEC-5081 cannot move ahead
+       of ASSET-1160 without breaking a predecessor, it is re-cut instead,
+       and its row is demoted under item 4.
+     - The ledger apps walk, then GOV-6120, then the FABRIC-8092
+       node-probe-archive re-cut, then the LEDGER-5018 node-ledger-read
+       re-cut.
+     - FABRIC-8092 dev-archive-storage owns the shared tfvars line.
+       SEC-9134 enable-cloud-storage drops that hunk.
+     - B80 LEDGER-10041 check-held-crate is superseded and is not applied.
+       The file stays as a record. The order file lists it as superseded.
+  3. **The order is a committed file, and a test applies it.** The file is
+     `docs/blueprint/release-patch-order.txt`, one patch per line, in
+     release order. Superseded patches and patches waiting on a re-cut
+     each get a marked section. The test applies every listed patch in
+     sequence to a scratch index of the tree, failing on the first one
+     that does not apply. It asserts its own premise first: every patch
+     waiting on a re-cut fails at its position today. So it fails when a
+     re-cut lands without the file being updated. And every
+     `docs/blueprint/lanes/*.patch` file appears exactly once in the file.
+     `perimeter_predecessors` gains the missing pairs.
+  4. **Rows whose committed patch does not apply at its canonical position
+     are not ready to release.** R12-CICD-10088 (notes-flag) and
+     R12-FABRIC-8092 (node-probe-archive, and its release step applies
+     desk-operations) go back to BUILD now. Each returns to DEPLOY-READY
+     without a new reader round when both of these hold:
+     - The whole-release chain test applies its re-cut patch.
+     - The re-cut commit shows that the patch's added and removed lines
+       are byte-identical to the original's, so only the anchors moved.
+     A re-cut that changes a line's content goes back to readers.
+
+  Assigned:
+  - Lane B130: the 10016/10077 pair, FINOPS-9186, the GOV-6120 trio, the
+    archive-storage line and the SEC-9134 hunk, the order file, the
+    whole-release chain test and the `perimeter_predecessors` entries.
+  - Lane B131b: the two tail clusters (notes-flag, scout-vpc,
+    scout-vpc-dev-tfvars, and desk-operations' `variables.tf` hunk).
+    B134 and B22 are not active.
+  - Lane B135: GCP-8035 prod-regions (B132 is not active) and the
+    EXEC-5081 / ASSET-1160 README row.
+
+  Review: none needed. Rows: R12-CICD-10088, R12-FABRIC-8092 (demoted);
+  R12-SEC-9064, R12-LEDGER-5018, R12-FINOPS-9186, R12-FABRIC-10077,
+  R12-GCP-8035, R12-ASSET-1160, R12-SEC-9134 (BUILD, re-cut added to
+  their work).

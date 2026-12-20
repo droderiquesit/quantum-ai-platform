@@ -13441,3 +13441,78 @@ fn telemetry_label_inserts_without_the_patch() -> usize {
         .matches("labels.insert(")
         .count()
 }
+
+/// Decision 33.523 (3). The whole ledger patch chain applies, in the release step's
+/// order, on a clean temporary tree, with `git apply --check` before each step: the
+/// two stream patches the root reads, the seven ledger apps patches (the metrics
+/// listener, the export job, cli-lineage, ledger-export, fill-events-route,
+/// journal-export-walk, the operations-stream consumer), the archive probe, the node's
+/// ledger-read, the acknowledgement split, the operations pair and the read peers.
+/// `Scratch::applying` checks each patch against the tree the ones before it leave,
+/// and names the one that stops, so a patch cut on a tree its predecessors do not
+/// leave fails here and not at the release.
+///
+/// This replaces the name-presence proof of item 14's order, which held that two names
+/// appeared in a paragraph and not that the patches apply in it. What this cannot
+/// prove is that the result compiles: textual application is independent of order for
+/// patches whose hunks do not touch, so the compile is held by a `cargo check` of
+/// the applied tree, which the lane records.
+///
+/// Mutation: drop B27 from the chain (the consumer's hunks no longer apply); put the
+/// probe before the walk (the walk's dispatch hunk is gone); drop the pair patch (the
+/// read-peers hunks anchor on it).
+#[test]
+fn the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked() {
+    if skipped_on_a_landed_release(
+        "the_whole_ledger_patch_chain_applies_in_release_order_with_each_step_checked",
+    ) {
+        return;
+    }
+    let mut chain: Vec<&str> = vec![DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG];
+    chain.extend(LEDGER_APPS_CHAIN);
+    chain.extend([
+        NODE_PROBE_ARCHIVE,
+        NODE_LEDGER_READ,
+        LEDGER_ACK_PEERS_APPS,
+        LEDGER_OPERATIONS_PAIR,
+        LEDGER_READ_PEERS,
+    ]);
+    assert_eq!(chain.len(), 14, "premise: fourteen patches in the chain");
+    let release = Scratch::applying(&chain);
+    // The end state names every step's work.
+    for (file, needed) in [
+        (
+            "backend/crates/apps/qip-ledgerd/src/config.rs",
+            "pub const ACK_PEERS",
+        ),
+        (
+            "backend/crates/apps/qip-ledgerd/src/config.rs",
+            "pub const FABRIC_OPERATIONS_STREAM",
+        ),
+        (
+            "backend/crates/apps/qip-edge-node/src/ledger_read.rs",
+            "pub const ALLOWED_PATHS",
+        ),
+        (
+            "backend/crates/apps/qip-edge-node/src/probe.rs",
+            "ARCHIVE_BOUND",
+        ),
+        (
+            "infrastructure/terraform/modules/ledgerd/startup.sh.tftpl",
+            "QIP_LEDGER_ACK_PEERS",
+        ),
+        (
+            "infrastructure/terraform/main.tf",
+            "ledger_read_address = local.ledger_read_address",
+        ),
+        (
+            "infrastructure/terraform/modules/trust-zones/main.tf",
+            "\"execution->ledger\"                    = [\"append\", \"read\"]",
+        ),
+    ] {
+        assert!(
+            release.read(file).contains(needed),
+            "{file} lacks `{needed}` after the chain"
+        );
+    }
+}
