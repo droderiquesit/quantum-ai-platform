@@ -1,5 +1,5 @@
 diff --git a/infrastructure/terraform/build-pool.tf b/infrastructure/terraform/build-pool.tf
-index fb69e08f5..1baee2398 100644
+index fb69e08f5..19d2c34fe 100644
 --- a/infrastructure/terraform/build-pool.tf
 +++ b/infrastructure/terraform/build-pool.tf
 @@ -25,6 +25,29 @@ variable "cloud_build_private_pool_enabled" {
@@ -18,7 +18,7 @@ index fb69e08f5..1baee2398 100644
 +# the project, region and environment like every other name here, with the
 +# switch. The build reading from the remote is a release act, not this switch.
 +variable "cloud_build_private_pool_private_egress" {
-+  description = "Whether the build pool's workers have no public address and reach only the Docker Hub remote, crates.io's two hosts, the build step image host, Google APIs on the restricted VIP and the metadata server. False until the build reads its base image from the remote."
++  description = "Whether the build pool's workers have no public address and reach only the Docker Hub remote, crates.io's two hosts, the npm registry, the build step image host, Google APIs on the restricted VIP and the metadata server. False until the build reads its base image from the remote."
 +  type        = bool
 +  default     = false
 +  nullable    = false
@@ -41,7 +41,7 @@ index fb69e08f5..1baee2398 100644
 +  # The same switch writes the rest of private egress (decision 33.466): the
 +  # one Docker Hub remote repository (there is no Cargo remote, so crates.io
 +  # is reached by name) and the egress rules that let the pool's range reach
-+  # crates.io's two hosts, this region's Artifact Registry, the build step's
++  # crates.io's two hosts, the npm registry, this region's Artifact Registry, the build step's
 +  # image host, Google APIs on the restricted VIP and the metadata server, and
 +  # nothing else (egress.tf).
 +  docker_hub_remote_enabled = var.cloud_build_private_pool_private_egress

@@ -478,7 +478,9 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
   }
 
   # The ledger's read API serves qip-api alone (decision 33.315, the
-  # security read's follow-up): no other pool certificate reads the ledger.
+  # security read's follow-up): no other pool certificate reads the ledger. The
+  # nodes join it only with the acknowledgement split (decision 33.519), in a
+  # held patch that carries its own plan test.
   # Mutation: widen ledger_admitted_peers to every requester in fabric.tf.
   assert {
     condition     = local.ledger_admitted_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])

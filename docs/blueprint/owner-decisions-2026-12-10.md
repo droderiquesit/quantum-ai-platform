@@ -4970,3 +4970,26 @@ reviewer refused.
   - Release-step item 9a says what the check reads and where it runs from.
 
   Lane B130, after 33.519. Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.521** The build pool fetches npm packages from the public registry
+  by name. (2026-12-20)
+  Reader r117 (tree `c82cf9a9f`) refuted R12-CICD-10045 in the callers
+  lens.
+  - The portal and landing Dockerfiles run `npm ci`.
+  - `frontend/package-lock.json` resolves its packages from
+    registry.npmjs.org, and `deploy.yml` builds the portal through the
+    pool.
+  - 33.518's reviewed egress set held no npm host. So the first deploy
+    after private egress is switched on would fail at `npm ci`.
+
+  Decided:
+  - The pool allows registry.npmjs.org by name on 443. A reason comment
+    cites the lockfile.
+  - An Artifact Registry npm remote would need a build-time credential.
+    It stays a later decision, not part of this row.
+  - A guard test reads every `resolved` host in each lockfile a pooled
+    Dockerfile copies, and every fetch command in those Dockerfiles. It
+    fails on any host the egress set does not allow.
+  - A post-deploy check reads the portal build's log for npm fetches.
+
+  Lane B131b. Review: none needed. Rows: R12-CICD-10045.

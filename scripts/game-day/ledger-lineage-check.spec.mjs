@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { check, fullWalk, judgeEvent, main, readNodeMetrics, scaled, signalsRaised, DEFAULT_HEALTH_PORT, EXIT_NO_FILLS } from "./ledger-lineage-check.mjs";
+import { check, fullWalk, judgeEvent, main, nodeReadCommand, readLedgerViaNode, readNodeMetrics, scaled, signalsRaised, DEFAULT_HEALTH_PORT, EXIT_NO_FILLS, NODE_BINARY, NODE_ENV_FILE, NODE_USER } from "./ledger-lineage-check.mjs";
 
 const digest = "a".repeat(64);
 const event = (over = {}) => ({
@@ -223,4 +223,138 @@ test("a named node that cannot be read fails with its own record and says where 
   // Naming a node without where to find it is a usage error, not a quiet pass.
   assert.throws(() => main(["--events", "x", "--node", "n1"], read), /--node needs --zone and --project/);
   assert.throws(() => main([...argv, "--health-port", "nope"], read, () => ({ status: 0, stdout: "" })), /not a port/);
+});
+
+// ---- decisions 33.517 and 33.518: the ledger read made on the node -----------------------------------------
+
+const NODE_ARGS = ["--node", "qip-dev-exec-newyork-1-ab12", "--zone", "us-east4-a", "--project", "proj-x", "--ledger", "https://10.0.38.10:8090", "--server-name", "qip-dev-ledgerd.proj-x.iam.gserviceaccount.com"];
+const answer = (status, type, body) => `ledger-read: status ${status}\nledger-read: content-type ${type}\nledger-read: bytes ${Buffer.byteLength(body)}\n${body}`;
+const capture = (fn) => {
+  const chunks = [];
+  const original = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (c) => (chunks.push(String(c)), true);
+  let code;
+  try {
+    code = fn();
+  } finally {
+    process.stdout.write = original;
+  }
+  return { code, record: JSON.parse(chunks.join("")) };
+};
+/** A spawn that records every call and answers the ssh with `stdout`. */
+const ssh = (stdout, extra = {}) => {
+  const calls = [];
+  const spawn = (bin, args, options) => {
+    calls.push({ bin, args, options });
+    return { status: 0, stdout, stderr: "", ...extra };
+  };
+  return { spawn, calls };
+};
+
+// Mutation: point the read at another route (`trial-balance`), drop the server
+// name, or add a certificate flag, and the exact command below changes.
+test("the fill events are read on the node over IAP SSH, as the node, with no certificate flag", () => {
+  const { spawn, calls } = ssh(answer(200, "application/json; charset=utf-8", JSON.stringify([event()])));
+  const { code, record } = capture(() => main(NODE_ARGS, undefined, spawn));
+  assert.equal(code, 0);
+  assert.equal(record.held, true);
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  assert.equal(call.bin, "gcloud");
+  assert.deepEqual(call.args.slice(0, 9), ["compute", "ssh", "qip-dev-exec-newyork-1-ab12", "--zone", "us-east4-a", "--project", "proj-x", "--tunnel-through-iap", "--quiet"]);
+  const command = call.args[call.args.indexOf("--command") + 1];
+  assert.equal(
+    command,
+    `sudo systemd-run --quiet --pipe --wait --uid=${NODE_USER} -p EnvironmentFile=${NODE_ENV_FILE} ${NODE_BINARY} ledger-read --ledger https://10.0.38.10:8090 --server-name qip-dev-ledgerd.proj-x.iam.gserviceaccount.com --read fill-events`,
+  );
+  for (const forbidden of ["curl", "--cert", "--key", "client.pem", ".key", "/etc/qip/execution-node/tls"]) {
+    assert.ok(!command.includes(forbidden), `the command carries ${forbidden}: no certificate or key is a file the operator or curl reads`);
+  }
+});
+
+// Mutation: drop the timeout from the spawn options and the call has none.
+test("the ssh read has an explicit timeout", () => {
+  const { spawn, calls } = ssh(answer(200, "application/json", "[]"));
+  capture(() => main(NODE_ARGS, undefined, spawn));
+  assert.ok(Number.isInteger(calls[0].options.timeout) && calls[0].options.timeout > 0 && calls[0].options.timeout <= 120000, JSON.stringify(calls[0].options));
+});
+
+// The unit the command runs as, its environment file and its binary are the
+// ones the execution node's startup template writes; the certificate the
+// binary presents is the CA-issued one the template's node.env asks for, with
+// its trust roots at the path the template writes. Mutation: change a path in
+// the template (the conf dir, the user, the binary, the roots file) or a
+// constant here, and this fails.
+test("the node's unit, environment file, binary and trust path are the template's", () => {
+  const template = readFileSync(new URL("../../infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl", import.meta.url), "utf8");
+  const confDir = template.match(/^readonly CONF_DIR=(\S+)$/m)?.[1];
+  assert.ok(confDir, "the template names no CONF_DIR");
+  assert.equal(NODE_ENV_FILE, `${confDir}/node.env`);
+  assert.match(template, /cat >"\$CONF_DIR\/node\.env" <<EOF/);
+  assert.match(template, new RegExp(`useradd --system --no-create-home --shell /usr/sbin/nologin ${NODE_USER}\\b`));
+  assert.ok(template.includes(`[ -x ${NODE_BINARY} ]`), "the template does not check the binary this command runs");
+  assert.match(template, /^QIP_TLS_MODE=cas$/m, "the node's certificate is the CA-issued one");
+  assert.match(template, /^QIP_TLS_TRUST_ROOTS_PATH=\$CONF_DIR\/tls-trust-roots\.pem$/m);
+  assert.match(template, /echo '\$\{cas_trust_roots_base64\}' \| base64 -d >"\$CONF_DIR\/tls-trust-roots\.pem"/);
+  assert.match(template, /its key in memory only/, "the template no longer says the node's key is memory only; a certificate file would then exist and this decision is to be revisited");
+  assert.ok(!/\.key\b|private[-_]key|tls-client/i.test(template.replace(/^#.*$/gm, "")), "the template writes a key or a client certificate file");
+});
+
+// Mutation: drop the `status !== 200` arm (a 503 with a `[]` body becomes "no fills").
+test("a refused read is a failed check and never an empty array", () => {
+  const cases = {
+    "a 503": answer(503, "application/json", "[]"),
+    "a 404": answer(404, "text/plain", "no ledger route"),
+    "a 401": answer(401, "text/plain", ""),
+    "an html page": answer(200, "text/html", "<html></html>"),
+  };
+  for (const [label, stdout] of Object.entries(cases)) {
+    const { spawn } = ssh(stdout);
+    const { code, record } = capture(() => main(NODE_ARGS, undefined, spawn));
+    assert.equal(code, 1, label);
+    assert.equal(record.kind, "fetch-failed", label);
+    assert.notEqual(record.kind, "no-fills-booked", label);
+    assert.equal(record.held, false, label);
+  }
+  // The honest empty answer is still the empty answer: a 200 with [] and no node input is UNMEASURED.
+  const { spawn } = ssh(answer(200, "application/json", "[]"));
+  const { record } = capture(() => main(NODE_ARGS, undefined, spawn));
+  assert.equal(record.kind, "unmeasured");
+});
+
+// Mutation: treat a failed spawn, foreign output or a short body as an empty answer.
+test("a node that cannot be asked, foreign output and a cut body each fail", () => {
+  for (const [label, spawn] of Object.entries({
+    "ssh exits nonzero": () => ({ status: 255, stdout: "", stderr: "" }),
+    "ssh cannot start": () => ({ status: null, error: new Error("ENOENT"), stdout: "" }),
+    "foreign output": () => ({ status: 0, stdout: "Welcome to Debian\n[]" }),
+    "the answer is cut": () => ({ status: 0, stdout: "ledger-read: status 200\nledger-read: content-type application/json\nledger-read: bytes 400\n[]" }),
+    "no output": () => ({ status: 0, stdout: "" }),
+  })) {
+    const { code, record } = capture(() => main(NODE_ARGS, undefined, spawn));
+    assert.equal(code, 1, label);
+    assert.equal(record.kind, "fetch-failed", label);
+  }
+  assert.equal(readLedgerViaNode({ node: "n", zone: "z", project: "p", ledger: "https://10.0.38.10:8090", serverName: "a.example", read: "fill-events" }, () => ({ status: 255 })).ok, false);
+});
+
+test("the command refuses what it was not built to ask", () => {
+  const ok = { ledger: "https://10.0.38.10:8090", serverName: "a.example", read: "fill-events" };
+  assert.ok(nodeReadCommand(ok).endsWith("--read fill-events"));
+  assert.ok(nodeReadCommand({ ...ok, read: "postings", account: "inventory:paper-warehouse" }).endsWith("--read postings --account inventory:paper-warehouse"));
+  for (const bad of [
+    { ledger: "http://10.0.38.10:8090" },
+    { ledger: "https://10.0.38.10:8090/x" },
+    { ledger: "https://a b:8090" },
+    { serverName: "A.example" },
+    { serverName: "a;b.example" },
+    { read: "custody-halts/ack" },
+    { read: "postings" },
+    { account: "inventory:x" },
+    { read: "postings", account: "inventory:x;rm" },
+  ]) {
+    assert.throws(() => nodeReadCommand({ ...ok, ...bad }), undefined, JSON.stringify(bad));
+  }
+  assert.throws(() => main(["--ledger", "https://10.0.38.10:8090", "--node", "n"]), /needs --node, --zone, --project and --server-name/);
+  assert.throws(() => main(["--events", "x", ...NODE_ARGS]), /two sources/);
 });

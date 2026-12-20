@@ -10462,7 +10462,7 @@ fn the_receipt_check_patch_applies_after_the_sandbox_drill_patch_and_registers_i
     assert!(harness.contains("agent-sandbox-drill.spec.mjs"));
 
     // The specs, run on the applied files against the committed plan.
-    fill_from_tree(&release.dir, &["data/breadth"]);
+    fill_from_tree(&release.dir, &["data/breadth", "scripts/game-day"]);
     let run = Command::new("node")
         .args([
             "--test",
@@ -13030,6 +13030,222 @@ fn the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patche
             entry.contains(needed),
             "the release-step item does not name {needed}"
         );
+    }
+}
+
+// --- Lane B130, decisions 33.517 and 33.518: the one node-side ledger read ----------
+
+const NODE_LEDGER_READ: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch";
+const JOURNAL_EXPORT_WALK: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch";
+
+/// The node's read of the ledger applies after the journal-export walk and the
+/// archive probe, in that order, because both edit the node's dispatch and the
+/// read uses the probe's `fabric_link`. Applied, it adds three reads and no
+/// fourth: the command's routes are an enum, its server name is verified by the
+/// transport's own override, and it refuses a plaintext link. The release step
+/// registers it as item 13 after the two it follows.
+///
+/// Mutation: apply the probe before the walk (the walk's dispatch hunk no longer
+/// applies); delete the patch's test file; add a `Path(String)` read to the enum
+/// text and the three-routes assertion fails; drop the refusal of a link that is
+/// not mutual TLS.
+#[test]
+fn the_node_ledger_read_patch_follows_the_walk_and_the_probe_and_reads_three_routes_only() {
+    if skipped_on_a_landed_release(
+        "the_node_ledger_read_patch_follows_the_walk_and_the_probe_and_reads_three_routes_only",
+    ) {
+        return;
+    }
+    let mut chain: Vec<&str> = LEDGER_APPS_CHAIN[..6].to_vec();
+    assert_eq!(
+        chain[5], JOURNAL_EXPORT_WALK,
+        "premise: the walk is the sixth ledger apps patch"
+    );
+    chain.push(NODE_PROBE_ARCHIVE);
+    chain.push(NODE_LEDGER_READ);
+    let release = Scratch::applying(&chain);
+    let module = release.read("backend/crates/apps/qip-edge-node/src/ledger_read.rs");
+    for needed in [
+        "pub const TRIAL_BALANCE_PATH: &str = \"/api/v1/ledger/trial-balance\";",
+        "pub const FILL_EVENTS_PATH: &str = \"/api/v1/ledger/fill-events\";",
+        "pub const POSTINGS_PATH: &str = \"/api/v1/ledger/postings\";",
+        ".send_as(&request, server_name)",
+        "pub const READ_TIMEOUT: Duration = Duration::from_secs(10);",
+    ] {
+        assert!(module.contains(needed), "the read lost `{needed}`");
+    }
+    assert_eq!(
+        module.matches("    TrialBalance,").count()
+            + module.matches("    FillEvents,").count()
+            + module.matches("    Postings(String),").count(),
+        3,
+        "the read enum is not exactly the three routes"
+    );
+    assert!(
+        !module.contains("custody-halts") && !module.contains("Method::Post"),
+        "the read reaches a write"
+    );
+    let main = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+    assert!(main.contains("Some(\"ledger-read\") => ledger_read_command(&arguments[2..]),"));
+    assert!(
+        main.contains("the node's link is not mutual TLS, and the ledger is read over no other"),
+        "the command no longer refuses a plaintext link"
+    );
+    assert!(
+        main.contains("let (link, _issued) = fabric_link(config.deployment, &clock)?;"),
+        "the command does not take the node's own certificate through the probe's link"
+    );
+    assert!(
+        release
+            .read("backend/crates/apps/qip-edge-node/tests/ledger_read.rs")
+            .contains("fn nothing_else_can_be_read_and_the_write_route_is_unreachable")
+    );
+
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let at = step
+        .find("\n13. **R12-LEDGER-5018 and R12-LEDGER-5014")
+        .expect("the release step registers the node read as item 13");
+    let entry = &step[at..step[at..].find("\n## ").map_or(step.len(), |n| at + n)];
+    let walk = entry
+        .find("journal-export-walk.patch")
+        .expect("names the walk");
+    let probe = entry
+        .find("node-probe-archive-apps.patch")
+        .expect("names the probe");
+    assert!(walk < probe, "the entry lists the probe before the walk");
+    for needed in [
+        "wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch",
+        "ledger_admitted_peers",
+        "--uid=qip-node",
+    ] {
+        assert!(entry.contains(needed), "item 13 does not name {needed}");
+    }
+}
+
+/// 33.517 forbids a key on an operator's machine, and a node's key is in its
+/// memory: nothing the release asks a person to run may carry a certificate,
+/// a key or a trust file to `curl`. Held on the release step, on the lineage
+/// check's header and on both fetchers' text.
+///
+/// Mutation: put `curl --cert client.pem --key client.key` back in the lineage
+/// check's header or the release step; add `--cert` to the receipt fetcher.
+#[test]
+fn nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl() {
+    let receipt = qip_acceptance::read(
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
+    );
+    for (name, text) in [
+        (
+            "the release step",
+            qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md"),
+        ),
+        (
+            "the lineage check",
+            qip_acceptance::read("scripts/game-day/ledger-lineage-check.mjs"),
+        ),
+        ("the receipt-check patch", receipt),
+    ] {
+        for forbidden in [
+            "curl --cert",
+            "--cert client",
+            "client.pem",
+            "client.key",
+            "curl --cacert",
+        ] {
+            assert!(
+                !text.contains(forbidden),
+                "{name} still tells a person to hold a certificate: `{forbidden}`"
+            );
+        }
+    }
+}
+
+const LEDGER_ACK_PEERS_APPS: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch";
+const LEDGER_READ_PEERS: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch";
+
+/// Decision 33.519. The execution nodes are admitted to read the ledger only by a
+/// patch that also gives the custody-halt acknowledgement a list of its own, and
+/// only after the daemon patch that enforces the list. In the tree the read list
+/// is qip-api alone. Applied in order, the root admits qip-api and the node to
+/// read and names qip-api alone as the acknowledger, the module writes the
+/// acknowledgement list under its own condition, and the daemon hands the list to
+/// the read API; the release step orders the two patches and says the boundary is
+/// intact.
+///
+/// Mutation: admit the nodes in the tree's `fabric.tf` (the first assertion
+/// fails); name the node in `ledger_ack_peers` in the patch (the plan test and the
+/// assertion fail); apply the module patch before the daemon patch (the daemon
+/// patch's hunks no longer apply); delete the order sentence from the release step.
+#[test]
+fn the_nodes_join_the_ledger_read_list_only_with_the_acknowledgement_split() {
+    if skipped_on_a_landed_release(
+        "the_nodes_join_the_ledger_read_list_only_with_the_acknowledgement_split",
+    ) {
+        return;
+    }
+    let tree = qip_acceptance::read("infrastructure/terraform/fabric.tf");
+    assert!(
+        tree.contains(
+            "ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == \"api\"])"
+        ) && !tree.contains("ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == \"api\" || startswith(key, \"edge-node-\")])"),
+        "the tree admits the execution nodes to the ledger's read list with no acknowledgement list"
+    );
+    let mut chain: Vec<&str> = vec![DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG];
+    chain.extend(LEDGER_APPS_CHAIN);
+    chain.extend([
+        LEDGER_ACK_PEERS_APPS,
+        LEDGER_OPERATIONS_PAIR,
+        LEDGER_READ_PEERS,
+    ]);
+    let release = Scratch::applying(&chain);
+    let root = release.read("infrastructure/terraform/fabric.tf");
+    for needed in [
+        "ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == \"api\" || startswith(key, \"edge-node-\")])",
+        "ledger_ack_peers = sort([for key, san in local.cas_san_of : san if key == \"api\"])",
+        "ack_peers             = local.ledger_ack_peers",
+    ] {
+        assert!(root.contains(needed), "the root lost `{needed}`");
+    }
+    let template = release.read("infrastructure/terraform/modules/ledgerd/startup.sh.tftpl");
+    assert!(template.contains(
+        "QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}\n%{ if ack_enabled ~}\nQIP_LEDGER_ACK_PEERS=${ack_peers}\n%{ endif ~}\n"
+    ));
+    let daemon = release.read("backend/crates/apps/qip-ledgerd/src/lib.rs");
+    assert!(daemon.contains(".with_ack_peers(&config.ack_peers)"));
+    let api = release.read("backend/crates/apps/qip-ledgerd/src/read_api.rs");
+    assert!(api.contains("is admitted to read the ledger and not to acknowledge a custody halt"));
+    assert!(
+        release
+            .read("backend/crates/apps/qip-ledgerd/src/config.rs")
+            .contains("pub const ACK_PEERS: &str = \"QIP_LEDGER_ACK_PEERS\";")
+    );
+
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let at = step
+        .find("\n14. **Decision 33.519")
+        .expect("the release step registers the split as item 14");
+    let entry = &step[at..step[at..].find("\n## ").map_or(step.len(), |n| at + n)];
+    let apps = entry
+        .find("ledger-ack-peers-apps.patch")
+        .expect("names the daemon patch");
+    let module = entry
+        .find("ledger-read-peers-protected.patch")
+        .expect("names the module patch");
+    assert!(
+        apps < module,
+        "the module patch is listed before the daemon patch"
+    );
+    for needed in [
+        "paper-trading boundary is intact",
+        "AutonomyLevel::deployable",
+        "Determinism::Required",
+        "no order path",
+    ] {
+        assert!(entry.contains(needed), "item 14 does not say `{needed}`");
     }
 }
 

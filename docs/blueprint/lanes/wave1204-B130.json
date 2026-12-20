@@ -902,6 +902,38 @@
      "found": "dev's tfvars after the node plan-pricing patch is not terraform fmt clean (region_allocation alignment); that is the plan-pricing patch's, not this one's."
     },
     "R12-GCP-8056_adr": "Moved to B131b by decision 33.518. A first draft of the B85 item 6 edit and its test was committed in af1b1ad0a and withdrawn in the next commit; the draft is untouched by this lane."
+   },
+   "round_20": {
+    "decisions": "33.517 and 33.518: one node-side ledger read for the receipt fetch (R12-LEDGER-5018) and the fill-events fetch (R12-LEDGER-5014).",
+    "premises_that_did_not_hold": [
+     "The node's workload key is memory-only (ADR 0112): the startup template writes no certificate or key file, only tls-trust-roots.pem. So the read cannot be curl with the node's cert, key and CA paths; it is a node subcommand that uses the in-process certificate, the way the archive probe does.",
+     "The ledger did not admit the node: ledger_admitted_peers was qip-api only (33.474 was decided, not built). It now admits qip-api and the execution nodes and nobody else."
+    ],
+    "built": [
+     "qip-transport TlsHttpClient::send_as (committed): verifies the server against a stated name when the URL is an address. mtls.rs test with three arms (served, address refused without the override, wrong name refused); two mutations fired.",
+     "wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch: qip-edge-node ledger-read, three read-only routes as an enum, verified server name, 10 s timeouts, 1 MiB body bound, refuses a link that is not mutual TLS, prints status/content-type/bytes before the body. After the journal-export walk and the probe patches (in that order: the probe patch does not apply on the walk's tree the other way round). 6 behaviour tests, 8 mutations fired; clippy -D warnings clean in a scratch tree.",
+     "fabric.tf ledger_admitted_peers = api + edge-node-*; fabric.tftest.hcl asserts exactly those two; widen-to-all, node dropped and ledger added each fire.",
+     "ledger-lineage-check.mjs: header no longer tells an operator to hold a certificate; --node --zone --project --ledger --server-name reads the fill events on the node; any failed read or non-200 is kind fetch-failed exit 1, never the empty array. 7 new specs; mutations fired: other route, timeout dropped, non-200 swallowed, cut body accepted, template conf dir, template roots path, env constant.",
+     "ledger-receipt-fetch.mjs (in B135's receipt-check patch) now reads through the same function; limits[] states the no-operation-kind limit. 5 new specs; 6 mutations fired.",
+     "release step: lineage invocation replaced, receipt fetch paragraph rewritten, item 13 added. release_step_patches: the_node_ledger_read_patch_follows_the_walk_and_the_probe_and_reads_three_routes_only and nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl (5 mutations fired)."
+    ],
+    "not_proven": [
+     "No ledger exists to read: the handshake against a real CA Service certificate, the ledger's SAN as --server-name, and the route's real bodies are untested here. The TLS name check is proven on the in-tree fixture; the rest waits on a deployed ledger and a node.",
+     "(d) returns: the postings route carries no operation kind, so a return's debit counts. The record states it in limits; the row claims 'a debit exists', not 'a receipt exists'.",
+     "The apps patch was compiled and tested only against the edge-node crate with the walk and probe patches applied, not against the full chain."
+    ]
+   },
+   "round_21": {
+    "decision": "33.519: the execution nodes read the ledger and may not acknowledge a custody halt.",
+    "found": "41b4e7ce9 admitted the nodes to ledger_admitted_peers; the read API's one write (POST custody-halts/ack) was checked only against that list, so every node could acknowledge a halt. Reverted in 1b6c9c511 (tree admits qip-api alone again) before the split below.",
+    "patches": [
+     "wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch (ledgerd apps, after the seven ledger apps patches): QIP_LEDGER_ACK_PEERS, a subset of the read list, checked on the ack route only; 403 for a node, 200 on a read, the named peer acknowledges; unset leaves it to every admitted peer. Tests: read_api unit test, config subset test. Mutations fired: lists merged, stranger allowed, ack list ignored in the builder.",
+     "wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch (after the ack apps patch and the operations-pair patch): module ack_peers (subset of admitted_peers, written under its own condition), root ledger_admitted_peers = api + edge-node-*, ledger_ack_peers = api alone, plan tests both ways. Mutations fired: always write, no subset refusal, renamed variable, node in ack list, lists merged, ack argument dropped, ack list empty; ledger_start: unconditional line, renamed key, daemon ignoring the list.",
+     "wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch regenerated: GET-only guard (a constant of three paths, checked before any socket opens, wrapped around the real client), no Placer, no POST; 7 tests, 4 more mutations fired."
+    ],
+    "release_step": "item 14 (the split, its order, and the paper-trading statement); item 13 corrected to say the tree admits qip-api alone until item 14.",
+    "paper_trading_boundary": "intact, no order path added: Terraform's refusal of supervised_live, limited_autonomous_live and autonomous_live in variables.tf; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain; qip-edge's Cell with no constructor taking a ceiling other than paper trading and qip-cost-router's Determinism::Required arm. None touched.",
+    "not_proven": "the chain test for item 14's order proves the daemon patch is named before the module patch only by presence; the apps patches were compiled in scratch trees with their predecessors, not the whole chain."
    }
   }
  ],

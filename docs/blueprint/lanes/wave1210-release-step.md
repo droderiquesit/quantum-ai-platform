@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
+      (crates.io's two hosts, registry.npmjs.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
@@ -1948,8 +1948,16 @@ fails if one is missing here.
       (or `LOG_FILE=<saved log>`). It prints `UNMEASURED` and exits 0 before
       any pool build and for a fully cached one, fails always on a network
       error, and under `REQUIRE=1` (set it for the first uncached build) fails
-      unless the log shows the crates index updated and crates fetched. Before
-      the switch is applied the check is not run.
+      unless the log shows the crates index updated and crates fetched. The
+      front-end images run `npm ci` against `registry.npmjs.org` (decision
+      33.521; every package in both lockfiles resolves from it), which the
+      crates check never sees, so read the portal's pool build too:
+      `REQUIRE=1 BUILD_ID=<the portal build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-npm-fetch.sh`
+      (or `LOG_FILE=<saved log>`), which fails always on an npm network error
+      and under `REQUIRE=1` fails unless the log shows `added <n> packages`.
+      An Artifact Registry npm remote would need a build-time credential and
+      stays a later decision. Before the switch is applied the checks are not
+      run.
 9. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch`
    (decision 33.460; workflow sequence, after the 9112 patch): a deploy.yml step
    that fails an image built on the runner while dev's tfvars require the
@@ -2263,16 +2271,20 @@ separate from this row's per-instrument arm.
   printing "0 event(s) walked" and exiting 0 (a hunk of patch 6).
 - **New post-deploy check, registered:** `scripts/game-day/ledger-lineage-check.mjs`
   (with `.spec.mjs`, imported by `harness.test.mjs`, listed in
-  `blueprint_rules.rs`). Fetch the route's body from the ledger over its
-  workload certificate and run `node scripts/game-day/ledger-lineage-check.mjs
-  --events fill-events.json`. It runs the **ledger-only walk**: every event's
+  `blueprint_rules.rs`). Run `node scripts/game-day/ledger-lineage-check.mjs
+  --node <execution node name> --zone <its zone> --project <the environment's
+  project id> --ledger https://<ledger address>:8090 --server-name <the ledger's
+  certificate name>`: the check reads `/api/v1/ledger/fill-events` itself, **on the
+  node over IAP SSH, as the node**, with `qip-edge-node ledger-read` and the
+  workload certificate the node's own process holds (decisions 33.517 and 33.518;
+  item 13 below names the patch and the admission it needs). No certificate or key
+  is on an operator's machine, and there is no `curl` with one to run. A body
+  already in hand is read with `--events fill-events.json` instead. It runs the **ledger-only walk**: every event's
   lineage keys present and well-formed, the postings balanced per unit, the
   settlement state one the ledger writes; the record says `walk: "ledger-only"`
   and that the full walk was not run. Against a deployed node, so an empty export
   can be told from a quiet node (decision 33.497):
-  `node scripts/game-day/ledger-lineage-check.mjs --events fill-events.json
-  --node <execution node name> --zone <its zone> --project <the environment's
-  project id> --health-port 8080` (8080 is the default and the module's
+  the same invocation with `--health-port 8080` (8080 is the default and the module's
   `health_port`; pass it when the variable was changed). A node that cannot be
   read over IAP SSH exits 1 as `node-unreachable`, never as UNMEASURED; the record
   carries `node_input.node` and `node_input.port`. With `--journal entries.json` (and
@@ -2654,24 +2666,80 @@ The other round-4 patches, applied with the rest of the B133 chain:
    by it: the ledger reads the pair at its next start, an act that follows the owner's
    apply of the two flags.
 
-   **The receipt check's fetch (decision 33.515).** The same register entry's receipt
-   check, `wave1204-B135-R12-LEDGER-5018-receipt-check.patch` (after
-   `wave1204-B80-R12-SEC-10157-drill-held-crate.patch`, as before), now carries
-   `scripts/game-day/ledger-receipt-fetch.mjs`: `node scripts/game-day/ledger-receipt-fetch.mjs
-   --ledger https://<ledger address>:8090 --server-name <the ledger's certificate SAN>
-   --cert <pem> --key <pem> --ca <pem>`. It makes two reads, `/api/v1/ledger/postings?account=inventory:<location>`
-   and `/api/v1/ledger/trial-balance`, under the certificate it is given, and hands
-   them to the check. The location is the committed plan's `commerce.logistics.warehouse`
-   in `data/breadth/dev-commerce-paper.json` (the name the desk books a receipt into),
-   never a route city and never typed: `--location` only confirms it. A certificate
-   is admitted by its SAN in the ledger's `admitted_peers`, which today is qip-api's
-   alone (decision 33.315), so the fetch runs where that identity's certificate is
-   available or after the owner admits another; this patch does not choose who. Any
-   fault in reading is a failed check (exit 1) and never UNMEASURED: a refused
-   certificate, a timeout, a non-200, a cut or empty body, a wrong content type. An
-   empty postings body is now a failure in the check too, because the route answers
-   a sentence when it holds none. The specs add the one-line, aliased-account and
-   second-decoder body shapes, each refused rather than counted.
+   **The receipt check's fetch (decisions 33.515, 33.517 and 33.518).** The same register
+   entry's receipt check, `wave1204-B135-R12-LEDGER-5018-receipt-check.patch` (after
+   `wave1204-B80-R12-SEC-10157-drill-held-crate.patch`, as before), carries
+   `scripts/game-day/ledger-receipt-fetch.mjs`:
+   `node scripts/game-day/ledger-receipt-fetch.mjs --node <vm> --zone <zone> --project <project>
+   --ledger https://<ledger address>:8090 --server-name <the ledger's certificate name>`.
+   Its two reads, `/api/v1/ledger/postings?account=inventory:<location>` and
+   `/api/v1/ledger/trial-balance`, are made on the node by the same read as the lineage
+   check's (item 13), and handed to the check. The location is the committed plan's
+   `commerce.logistics.warehouse` in `data/breadth/dev-commerce-paper.json` (the name the
+   desk books a receipt into), never a route city and never typed: `--location` only
+   confirms it. Any fault in reading is a failed check (exit 1) and never UNMEASURED: a
+   node that cannot be reached, a refused certificate, a timeout, a non-200, a cut or
+   empty body, a wrong content type. The postings route carries no operation kind, so
+   the check counts every debit into the account and a returned unit counts as a
+   receipt; the record's `limits` says so, and the row claims a debit exists, not that
+   a receipt does.
+
+13. **R12-LEDGER-5018 and R12-LEDGER-5014 (decisions 33.517 and 33.518): the one node-side
+   ledger read.** The ledger's read API admits a caller by the name on its CA Service
+   workload certificate, and the node's certificate key exists only in the node's memory
+   (ADR 0112), so the read runs where the certificate is: on the node, over IAP SSH, as the
+   node. `wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch` (decision 33.333,
+   an apps patch) adds `qip-edge-node ledger-read --ledger https://<address>:<port>
+   --server-name <the certificate name> --read trial-balance|fill-events|postings
+   [--account inventory:<location>]`: three GETs and nothing else (it cannot be pointed at
+   the ledger's one write route), a verified server name (the certificate carries a DNS name
+   and the ledger is reached by address; `qip_transport::TlsHttpClient::send_as` checks the
+   stated name in full), explicit 10-second timeouts, a 1 MiB body bound, and an answer that
+   prints the status, the content type and the byte count before the body so that a refused
+   read cannot be mistaken for an empty one and a cut one can be seen. It applies after
+   `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch` and after
+   `wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch` (it uses that patch's
+   `fabric_link`; the walk patch goes before the probe patch, because both edit the same
+   dispatch). The node image is baked again after it. **Two things the node needs.** It must be
+   admitted to read, which item 14 does and the tree does not yet (it admits qip-api alone
+   until that patch), without being admitted to acknowledge a custody halt. And it must be
+   told nothing else: the ledger's address and certificate name are arguments of the check,
+   not node configuration. The node runs the command as its own unit (`sudo systemd-run --pipe --wait
+   --uid=qip-node -p EnvironmentFile=/etc/qip/execution-node/node.env
+   /usr/local/bin/qip-edge-node ledger-read ...`, the archive probe's shape); a test pins
+   that user, environment file, binary and the node's CA-issued certificate setting to the
+   execution-node startup template. The checks that use it are
+   `scripts/game-day/ledger-lineage-check.mjs` (item 5 of the lineage register; `--node
+   --zone --project --ledger --server-name`) and `scripts/game-day/ledger-receipt-fetch.mjs`
+   (item 12). Nothing here is applied or deployed.
+
+14. **Decision 33.519: the nodes read the ledger and do not acknowledge for it.** The read
+   API is not read-only for an admitted peer: `POST /api/v1/ledger/custody-halts/ack` is
+   checked only against the one admission list, so admitting the nodes to read would have let
+   every node acknowledge a custody halt. Two held patches split it, and the nodes are
+   admitted only by the second, so there is no tree in which they read on one list.
+   (a) `wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch` (decision 33.333, apps):
+   `QIP_LEDGER_ACK_PEERS`, an optional list that must be a subset of
+   `QIP_LEDGER_ADMITTED_PEERS` (the daemon refuses a name the read list lacks, naming it),
+   checked on the acknowledgement route alone; a node's identity gets 403 there and 200 on a
+   read, and unset leaves the acknowledgement to every admitted peer, as it was. It applies
+   after the seven ledger apps patches (item 12 lists their order).
+   (b) `wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch`, after (a) and after
+   `wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch`: the module's
+   `ack_peers` variable (a subset of `admitted_peers`, refused otherwise) written as the
+   environment line under its own condition, and the root's `ledger_admitted_peers` (qip-api
+   and the execution nodes) beside `ledger_ack_peers` (qip-api alone), with plan tests both
+   ways. The node's `ledger-read` (item 13) is served by that admission and by nothing the tree
+   carries today: until (b) the tree admits qip-api alone, and the fetch of item 13 is refused at
+   the ledger's handshake. `ledger-read` sends GET only, to three paths held in a constant,
+   and refuses anything else before a socket opens.
+   **The paper-trading boundary is intact, and this adds
+   no order path:** the Terraform
+   refusal of the three live autonomy values in `variables.tf`, `AutonomyLevel::deployable`
+   in `qip-api`, `qip-fastbrain` and `qip-deepbrain`, and `qip-edge`'s `Cell` (no constructor
+   taking a ceiling other than paper trading) with `qip-cost-router`'s `Determinism::Required`
+   arm are untouched; the ledger's read API holds no order and the node's read constructs no
+   `Placer`.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

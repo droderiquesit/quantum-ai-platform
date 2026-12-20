@@ -68,7 +68,10 @@ locals {
   fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-") || contains(local.desk_shippers, key)])
 
   # The ledger read API's readers, by allowlist: qip-api alone (decision
-  # 33.315). Without it the listener serves any pool certificate.
+  # 33.315). Without it the listener serves any pool certificate. The execution
+  # nodes are admitted to read, beside it, by a held patch that also splits the
+  # custody-halt acknowledgement off the list (decision 33.519): one list for
+  # both would let every node acknowledge a halt.
   ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
 }
 

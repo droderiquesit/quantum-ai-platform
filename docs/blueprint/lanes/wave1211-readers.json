@@ -13973,6 +13973,278 @@
      ]
     }
    ]
+  },
+  "callers:B131-r117": {
+   "tree": "c82cf9a9f",
+   "note": "Lane B131b's rounds 184 and 185 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/docker/portal.Dockerfile:32 `RUN npm ci --no-audit --no-fund` and landing.Dockerfile:27 `RUN npm ci`; frontend/package-lock.json has 444 `registry.npmjs.org` resolved URLs",
+      "infrastructure/terraform/modules/build-pool/egress.tf allowed_egress_hosts = index.crates.io, static.crates.io, <region>-docker.pkg.dev, gcr.io; plus 199.36.153.4/30:443 and 169.254.169.254:80; pool_egress_deny takes 0.0.0.0/0 from the pool range. registry.npmjs.org is in none of them",
+      "grep npmjs over modules/build-pool, wave1204-B131-adr-private-build-pool.md, build_pool*.rs finds nothing",
+      "deploy.yml matrix builds qip-portal (infrastructure/docker/portal.Dockerfile) in the same images job via the pool, so the first dev deploy after private-egress-on fails the portal and landing builds at npm ci",
+      "scripts/post-deploy/pool-crates-fetch.sh checks crates only; nothing reads npm fetches",
+      "Patch chain applies in order on a copy: refuse-runner-build, dockerfile-base-registry-arg, base-registry-substitution, private-egress-switch, flip, private-egress-on all pass apply --check sequentially; private-egress-on fails alone (expected ordering). ADR draft wave1204-B131-adr-private-build-pool.md exists; deploy brief states $650 ceiling (deploy-brief-2026-11-29.md:248+)"
+     ],
+     "build_work": [
+      "Decide the npm path for pool builds: either add `registry.npmjs.org` to local.allowed_egress_hosts in infrastructure/terraform/modules/build-pool/egress.tf with a reason comment, or add an Artifact Registry npm remote and point `npm ci` at it. Cite the docs for the choice.",
+      "Update modules/build-pool/tests/pool.tftest.hcl exact-set run and its 'a fourth host' mutation to the new reviewed set.",
+      "Extend build_pool_guard (or add build_pool_egress_hosts) to parse every `npm ci`/`npm install`/`cargo` fetch in the pool Dockerfiles and the lockfile `resolved` hosts in frontend/package-lock.json and fail unless each host is allowed or covered by a stated rule. Mutation: add a dependency resolved from another host (e.g. github.com tarball) and a second Dockerfile RUN npm install; both must fail.",
+      "Extend scripts/post-deploy/pool-crates-fetch.sh (or add pool-npm-fetch.sh with a stub-gcloud case in post_deploy_scripts) so REQUIRE=1 also fails unless the portal build log shows npm packages fetched.",
+      "Update ADR draft 'What would make it wrong' to name npm, then regenerate wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch and re-run apply --check in the full chain order; update wave1210-release-step.md step 8.2 host list.",
+      "Mutate adjacent behaviour too: drop the deny rule, and change the port on the host rule to 80; each must fail a test."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-GCP-8056",
+     "verdict": "UPHELD",
+     "evidence": [
+      "wave1204-B85-adr-second-execution-node.md:51-75 item 6 names the star (engineering centre, service and data edges), $73/spoke, $219, inside 33.478 $386, guard moves only via the 8053 patch, supersedes ADR 0711 d1-3 for the star",
+      "release_step_patches.rs:13049 the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on and :3796 the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order exist",
+      "Sequential apply --check on a copy: 9128 event-fabric-broker-dev, 8053 hubs-spokes, 8056 star-spokes-tfvars all apply",
+      "8053 patch names hubs qip-${environment}-services (STAR) and -latency (MESH) and groups center/edge, matching scripts/post-deploy/ncc-hubs.sh filter and checks; REQUIRE_NCC=1 runs on committed config after apply and is UNMEASURED before",
+      "Star networks (vpc, data_vpc, engineering_vpc) exist in modules/network/main.tf; machinery is gated by length(ncc_*_spokes) > 0"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch first",
+      "Number and accept the second-region ADR draft wave1204-B85-adr-second-execution-node.md (33.287)",
+      "Apply wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch (supersedes l6-ncc-hubs-parked.patch)",
+      "Apply wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch",
+      "infra.yml up for dev with plan shown, applied by owner",
+      "PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1 scripts/post-deploy/ncc-hubs.sh"
+     ]
+    }
+   ]
+  },
+  "tests:B131-r117": {
+   "tree": "c82cf9a9f",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-GCP-8056",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/tests/release_step_patches.rs:13049 the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on: asserts premises first (:13066-13081 brief has \"$0.10 per hour\", $73.00 per spoke, star $219 row; decision 33.478 states $386; 3*73==219), then 13 needles in whitespace-normalised item 6, then negative check for \"stay unapplied\"/\"does not move\" (:13100), then the 8053 patch file exists (:13108)",
+      "Draft item 6 at docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md:51-70 contains every needle, incl. 'moves only through the 8053 patch' and 'supersedes ADR 0711 decisions 1 to 3 for the star'",
+      "release_step_patches.rs:3724 the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes (3 spokes, filter on each, include >= /16, one centre, $219/$386 in release step) and :3785 the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order; both name mutations in doc comments",
+      "release_step_patches.rs:4310 the_ncc_patch_lands_the_hubs_with_their_guard asserts the guard moves with the 8053 patch",
+      "Mutation evidence: doc comment at :13043-13046 names the mutations; results.json round 185 (head a1fb91b78) and spec note claim seven fired. No per-mutation record for this test in wave1204-B131.json (grep for 'stay unapplied'/'$219'/'ncc' finds nothing), so firing is taken from the comment and spec note only",
+      "Gap, minor: draft's $365/$146 (latency mesh spokes) are not cross-checked by the test; the row's plan-based verification is covered by patch-apply tests, not a terraform plan"
+     ],
+     "build_work": [],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on",
+      "cargo test -p qip-acceptance --test release_step_patches ncc",
+      "cargo test -p qip-acceptance --test gcp_placement"
+     ],
+     "note": "Tests present and premise-first; mutation firing unrecorded in lane JSON, so the orchestrator should run the commands and optionally re-mutate by restoring 'stay unapplied' in item 6."
+    }
+   ]
+  },
+  "callers:B135-r117a": {
+   "tree": "c82cf9a9f",
+   "note": "Lane B135's round 186 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain applies: 11 patches (B25 funding route, nonce journal, presence wiring, joint-tail roots, 9047, 1067, api_boundary reviews, quote-gate x3, B135 paper-borrow roots) all applied in order to a scratch index at tree head, no error. None adds an observe/absorb_records/price-input line outside a cfg(test) mod.",
+      "Sizing arm runs in default cycle: platform.rs:23505-23560; fastbrain runs synthetic exchange in-process (infrastructure/workload-register.json:44).",
+      "Grant arm dormant on every committed config: presence off until patches + 33.288 enrolment; qip-api has no price input. Accepted in writing: owner-decisions 33.444/33.445, ceiling DEPLOY-READY. Cycle-driven tests exist in qip-api tests/mesh.rs.",
+      "r113 fix is in: price_inputs.rs code_above_the_tests blanks cfg(test) items; shipped_function_after_a_test_item; the_platform_has_no_submodule test (grant_distribution_posture.rs).",
+      "Evasion left (lens 2/4): price_inputs.rs:448 functions_of attributes a fn only when it opens at exactly four spaces. A writer in a column-0 free fn, or an 8-space fn in a nested mod/impl, placed right after the closing of absorb_records (platform.rs:15574) or apply_corporate_action (:17887) gets its body appended to that reviewed writer, so price_history_writers() still equals the reviewed list. shipped_function_after_a_test_item is 4-space only too. No self-test plants either shape; recorded mutations only moved a 4-space method.",
+      "price_inputs.rs calls_matching requires '(' right after the name, so a path alias like `let f = Platform::observe_fresh; f(r)` or `.map(Platform::observe)` in qip-api src is not seen by the dormancy scan (terraform_contract.rs:1520). Not planted in any self-test."
+     ],
+     "build_work": [
+      "price_inputs.rs functions_of and shipped_function_after_a_test_item: recognise `fn` declarations at any indent (and column 0) and track brace depth to end each body, instead of the exact four-space test.",
+      "grant_distribution_posture.rs: add a self-test planting (a) a column-0 `fn seed(p: &mut Platform) { p.price_history.insert(..) }` and (b) an 8-space fn in `mod seed { impl Platform {..} }` right after a reviewed writer's closing brace; assert price_history_writers finds the new name. Mutation: restore the four-space rule and confirm it fails.",
+      "price_inputs.rs calls_matching: also flag a bare path reference to any watched name (`Platform::observe_fresh` not followed by `(`, `.map(Platform::observe)`, `let f = Platform::observe`). Add planted cases to terraform_contract.rs the_observation_scan_sees_every_way_a_platform_is_fed_and_no_way_it_is_not; mutation-verify each."
+     ],
+     "release_step_acts": [
+      "Apply B25 patches 1-3 (funding route, spent-nonce journal, presence wiring protected) in order, then 4-7",
+      "33.288 operator key enrolment, rp_id/origin tfvars, challenge-key seeding, operator_presence_enabled=true"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test grant_distribution_posture",
+      "cargo test -p qip-acceptance --test terraform_contract the_per_instrument_disagreement"
+     ]
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Posture is accepted in writing (33.441): a qip-api with no price input issues every grant at OOD_FLOOR, shift marked unmeasured. Behaviour test qip-survival confidence.rs:964 exists; catalogue scan reads locals and the api entry and blanks only the two brains (price_inputs.rs outside_the_brains) with a locals-after-catalogue self-test; assignment_of reads the `name:` key forms.",
+      "Same patch chain as 4112 applies cleanly; no patch sets a price input.",
+      "The claim that qip-api holds no price input rests on the writer and call scans, and those still have the shapes found for 4112: functions_of four-space attribution (price_inputs.rs:448) lets a writer after a reviewed writer's closing brace hide; calls_matching misses a path reference without '('. A price history could reach qip-api's cycle while the posture test stays green."
+     ],
+     "build_work": [
+      "Same three items as R12-RISK-4112: indent-independent function scan in price_inputs.rs functions_of and shipped_function_after_a_test_item, with a planted column-0 and nested-mod writer self-test in grant_distribution_posture.rs.",
+      "calls_matching: flag path references to observe*/feed names without '(' and add planted cases; mutation-verify each."
+     ],
+     "release_step_acts": [
+      "Apply B25 patches 1-3 then 4-7 in order (grant arm presence wiring)",
+      "33.288 operator key enrolment"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test grant_distribution_posture",
+      "cargo test -p qip-survival a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured"
+     ]
+    }
+   ]
+  },
+  "callers:B135-r117b": {
+   "tree": "c82cf9a9f",
+   "note": "Lane B135's round 186 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4116",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:14577 set_joint_tail_reserve_applied exists",
+      "platform.rs:14639 journal_joint_tail_posture called from SIMULATE at platform.rs:25013 (shipped caller, first-read journal)",
+      "platform.rs:14660 replay_joint_tail_reserve_posture; record and replay in same crate, asserted in qip-kernel/tests/stress.rs:1660-1692",
+      "git apply --check OK on docs/blueprint/lanes/: wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch, wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch, wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch",
+      "ADR 0685 exists (docs/adr/0685-...md), already numbered; README row updated (docs/adr/README.md:351); revision patch keeps status Proposed",
+      "release_step_patches.rs:12428 the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay",
+      "wave1210-release-step.md:1567 and :2908-2921 list the roots patch (patch 4), api_boundary patch (7) and ADR revision in the chain"
+     ],
+     " build_work": [],
+     "release_step_acts": [
+      "apply wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch (chain patch 4)",
+      "apply wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch (chain patch 7)",
+      "apply wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch",
+      "owner accepts ADR 0685 revision (decision 33.287); deploy of roots"
+     ],
+     "note": "Posture replay is test-read only, but ADR claims only that the log can replay it; the journal write is reached on every deployed cycle once roots apply the setter. No post-deploy check is claimed that cannot run.",
+     "build_work": []
+    }
+   ]
+  },
+  "callers:B135-r117c": {
+   "tree": "c82cf9a9f",
+   "note": "Lane B135's round 186 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-SEC-8100",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch exists, git apply --check clean; carries config.rs, lib.rs, tests/peer_accounts.rs, startup.sh.tftpl setting line, machine.tftest.hcl",
+      "Broker deploy patch wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch exists, apply --check clean",
+      "service.rs:416 (table branch) and :504 (admission_class) reached via qip-fabricd handle; qip-streaming/tests/event_fabric_peer_accounts.rs:320 and :377 now cover admin routes and admission_class, mutations recorded in doc comments",
+      "infrastructure/terraform/fabric.tf:325-343 renders ledgerd, desk shippers and edge-node-* (reflex:cell-local) branches",
+      "infrastructure/terraform/tests/fabric-peer-accounts.tftest.hcl:12-14 does not assert the edge-node branch and says tests/execution-node-enable.tftest.hcl reads it, but grep for peer_accounts/cell-local in infrastructure/terraform/tests/*.hcl outside this file finds nothing; the comment is false and a mutant dropping or mis-identifying the edge-node-* branch in fabric.tf:337-342 survives every plan test",
+      "Prior reader r114 build item required edge-node-* to reflex:cell-local asserted by a root plan test; only the ledger and shipper rows are held (the file's own mutations list names none for the node branch)"
+     ],
+     "build_work": [
+      "Add a run to infrastructure/terraform/tests/fabric-peer-accounts.tftest.hcl (or a new tftest) with execution_nodes declared and enabled (as in execution-node-enable.tftest.hcl) asserting local.fabric_peer_accounts has an edge-node SAN key whose identity == \"reflex:cell-local\" and that no two entries share an identity; fix the header comment that wrongly cites execution-node-enable.tftest.hcl as covering it",
+      "Record mutations in that header and run them: drop the edge-node-* for-expression in fabric.tf:337-342; change its identity to \"ledger\"; each must fail the new run",
+      "If the harness cannot declare nodes without the node-enable protected patch, state that in the release-step register and assert the branch after that patch applies (chain test in release_step_patches.rs)"
+     ],
+     "release_step_acts": [
+      "git apply wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch (after B133 mirror-objectives/cicd patches, before B130 fabricd service-listener patch)",
+      "apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch, build/sign image, terraform apply, deploy broker"
+     ],
+     "tests_to_run": [
+      "terraform test in infrastructure/terraform (fabric-peer-accounts.tftest.hcl)",
+      "cargo test -p qip-streaming --test event_fabric_peer_accounts"
+     ],
+     "note": "Previous tests-lens gaps for service-side admin and admission_class are closed. Remaining gap is the edge-node plan row; adjacent mutation survives. Not run: terraform and cargo, per instructions."
+    }
+   ]
+  },
+  "callers:B135-r117d": {
+   "tree": "c82cf9a9f",
+   "note": "Lane B135's round 186 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-RISK-4096",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/src/platform.rs:14509 declare_paper_borrow; :14520 refresh_paper_borrow calls observe_borrow (:14543) per universe instrument; reached from stage_sense :18072 every cycle",
+      "platform.rs:27002 LEARN calls review_exit_costs -> exit_cost::review -> estimate_exit (:28611-28670), journals ExitCostFinding",
+      "paper_borrow.rs:134 committed() record; :155 lendable derives from catalogue; data/datasets/universe.json:21-26 has average_daily_volume/max_participation_rate/is_negotiated; QIP_UNIVERSE_PATH set from infrastructure/terraform/catalogue.tf:441 and refused-if-unset in qip-api main.rs load_universe, so universe feeds borrow on committed config",
+      "Scratch copy (outside repo) applied B25 patches 1-8 in order, then git apply --check of wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch: ok; door-test-kernel patch: ok. Both fail bare-tree check only because they stack on B25 chain, as documented",
+      "Chain held by release_step_patches.rs:12482 the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root (after reviews and after all ten); release-step doc wave1210-release-step.md:2939-2965 lists order",
+      "ADR draft exists: docs/blueprint/lanes/wave1204-B135-adr-paper-borrow-licence-record.md (Proposed, number to be claimed); ADR 0157 present in docs/adr"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply B25 api chain patches 1-8 (through quote-gate call-site kernel), then wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch (after patch 7; also valid after all ten)",
+      "Apply wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch directly after register position 8",
+      "Number and accept the ADR from wave1204-B135-adr-paper-borrow-licence-record.md (decision 33.287)",
+      "Deploy committed code (owner decision 33)"
+     ],
+     "note": "Roots patch is the only caller of declare_paper_borrow; without it every short stays refused, which is the stated release-step ordering. Dynamic claims (cargo counts) not rerun by this reader."
+    }
+   ]
+  },
+  "tests:B135-r117b": {
+   "tree": "c82cf9a9f",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4116",
+     "verdict": "UPHELD",
+     "evidence": [
+      "backend/crates/runtime/qip-kernel/tests/stress.rs:516 a_simulate_stage_over_a_short_and_a_hedged_book_reports_and_journals_the_generated_worlds: premise asserts book open and SIMULATE produced>0 (:545-551), then report loss>0 per synthetic world and one MonteCarlo journal episode with seed per world; mutations recorded in doc comment :505-514 (episodes.extend / survival_worlds call deleted)",
+      "stress.rs:2239 every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books: 4 books incl short and hedge; premise library_worst==0 for short, >0 otherwise; short asserted independently via worst_rise/worst_fall tape math, unit-loss ratio rise/fall (premise rise/fall differ >5%) and exposure x rise x amplification band; hedge bar = all-long pair worst; mutations recorded (sign flip, AMPLIFICATION (1.25,2.0), (2.22,2.97)) in doc comment ~:2170-2215",
+      "stress.rs:2125 joint world exceeds library worst on single and capped long, mutation recorded (drop pair terms)",
+      "docs/blueprint/lanes/wave1210-release-step.md:2902-2921 and wave1204-B135.json round17 list mutations fired and restored",
+      "ADR 0685 revision: git apply --check of wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch printed OK on tree; release_step_patches.rs:12428 the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay asserts premise (committed ADR still has 'the setter must be removed'), required strings, absent strings, and platform.rs symbols; mutations recorded in its doc comment; docs/adr/README.md:351 row updated; release-step.md:2908 lists accept-and-number as a release-step act",
+      "Only release-step acts remain: apply protected patch (exists, applies), accept and number ADR (decision 33.287)"
+     ],
+     " build_work": [],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch beside B25 roots patch (4) and api_boundary reviews patch (7)",
+      "Owner accepts and orchestrator numbers revised ADR 0685 in shared index (33.287)"
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test stress -- --no-fail-fast",
+      "cargo test -p qip-acceptance --test release_step_patches the_adr_0685_revision",
+      "cargo test -p qip-acceptance --test api_boundary",
+      "cargo test -p qip-survival"
+     ],
+     "note": "Residual weak spots, not blocking: hedged pair is held only to a lower bar (pair_bar 0.2414 vs worlds ~0.29-0.30) with no independent per-leg sign or upper-bound assertion, so a sign flip confined to the long leg of a hedge is caught only if it drops loss below the bar; README row text has no test of its own. Orchestrator should confirm stress.rs passes on the current head and that the qip-survival tail.rs mutations still fire."
+    }
+   ]
+  },
+  "tests:B135-r117d": {
+   "tree": "c82cf9a9f",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4096",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Present and premise-first: qip-kernel/tests/paper_borrow.rs:187 (undeclared refuses, asserts refreshes empty), :211 (asserts pre-cycle refusal then 10000 lent, 40000 refused, 5000 admitted, fill positive), :246 (ages out), :270 (journal, 2 cycles). Mutations named in doc comments per test; B135 note and wave1210-release-step.md:2939-2960 record 5+3 fired mutations.",
+      "src/paper_borrow.rs unit tests: constructor refusals (blank, URL, future date) and lendable(100000)=10000 / negotiated None / zero volume None.",
+      "tests/exit_cost.rs: 3 finding tests (inside day not a finding, aged-out borrow short, long over day capacity). tests/quote_gate.rs 337 lines; release_step_patches.rs:12204 quote_gate_placement + :12275 six displacements, :12388 door-test replacement, :12482 roots-patch chain test; roots patch adds paper_borrow_roots.rs with 13 tests (comment, string, alias, nested, shadow, cfg attribute).",
+      "Gap 1 (arm input): only fixture universes are used. No test loads data/datasets/universe.json (the catalogue the roots deploy; 4 of 6 records carry average_daily_volume 26423076, 2 carry 0, universe.json:21-131) and asserts lendable() is Some for the listed names. catalogue_hedge_candidates.rs:46 and market_exposure.rs:34 show the include_str pattern exists but neither touches paper_borrow.",
+      "Gap 2: no platform-level test that a zero-volume/negotiated instrument is counted in instruments_not_lent (paper_borrow.rs tests/ only asserts not_lent==0), nor that it stays refused; the problems path of refresh_paper_borrow (platform.rs:14546-14551, journal failure :14561) is untested.",
+      "Gap 3 (adjacent mutants): lendable's guard `rate > 0.0 && rate <= 1.0` (src/paper_borrow.rs:157) has no boundary test for rate 0, 1.0 or >1; flipping to `< 1.0` or dropping the upper bound survives. Duplicate declare_paper_borrow (second record replacing the first) is untested.",
+      "Gap 4 (record vs evaluate): ExitCostFinding reads borrow ageing in LEARN, but no test runs the roots' real statement (declare committed(), committed catalogue) through run_cycle and then an exit_cost finding; tests use hand-built Platform."
+     ],
+     "build_work": [
+      "Add test in backend/crates/runtime/qip-kernel/tests/paper_borrow.rs: a_committed_catalogue_lends_to_every_listed_name_with_volume_and_to_none_without (include_str!(data/datasets/universe.json), parse via the same loader catalogue_hedge_candidates.rs uses, assert lendable(&record.liquidity) is Some for each record with nonzero average_daily_volume and None for the zero-volume ones, and assert at least one is Some as premise).",
+      "Add test in same file: a_declared_platform_counts_a_zero_volume_name_as_not_lent_and_refuses_its_short (universe with one 0-volume instrument; refreshes()[0].instruments_not_lent==1 and short refused with 'no borrow availability').",
+      "Add unit test in src/paper_borrow.rs: lendable_refuses_a_participation_rate_of_zero_negative_or_above_one_and_admits_exactly_one (rate 0.0, -0.1, 1.0000001 -> None; 1.0 -> Some); mutate `<= 1.0` to `< 1.0` and the 1.0 case must fail.",
+      "Add test in tests/paper_borrow.rs: declaring twice keeps the latest record's source_id in the journal (or refuses), so a second declaration cannot silently swap provenance; then mutation-verify and record it in docs/blueprint/lanes/wave1204-B135.json."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-kernel --test paper_borrow --test exit_cost --test quote_gate",
+      "cargo test -p qip-kernel --lib paper_borrow",
+      "cargo test -p qip-acceptance --test release_step_patches paper_borrow_roots quote_gate",
+      "cargo test -p qip-acceptance --test paper_borrow_roots --test api_boundary (after the roots patch is applied on a scratch tree)"
+     ]
+    }
+   ]
   }
  }
 }
