@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts and the region's registry on 443, deny the rest) and
+      (crates.io's two hosts, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
@@ -2958,3 +2958,68 @@ already accepts for grants.
 ## Lane B135 round 16: the broker's refusal of a bad table
 
 - `wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` now also carries `qip-fabricd/tests/peer_accounts.rs`: a broker told to read the table does not start when the file is missing, malformed (a two-field row) or empty, and the same configuration with a good table starts. Mutation fired: `PeerAccounts::parse(..).ok()` in `start` (a bad table becomes no table). Not claimed: reading the file with `unwrap_or_default` still refuses (the empty text is an empty table), so that mutant is equivalent. B130's `qip-fabricd` service-listener patch still applies after it.
+
+## Lane B135 round 17 (R12-RISK-4116 tests; R12-RISK-4096 door test and placement check)
+
+- **R12-RISK-4116, in the tree:** `qip-kernel/tests/stress.rs` only. The hedged long-short pair is held to the library's worst on the all-long pair of the same gross exposure; the single short is asserted independently of qip-survival (exposure x tape rise x amplification, plus the same-draw unit-loss ratio); a new `run_cycle` test reports and journals `synthetic-1`, `synthetic-2` and `synthetic-joint` for a short and a hedged book. Mutations fired and restored: short-leg sign flip in `qip-survival/src/tail.rs`, `SYNTHETIC_AMPLIFICATION` at `(1.25, 2.0)`, the `generated_world_episodes` call, the `survival_worlds` call.
+- **R12-RISK-4096, kernel patch, applied directly after register position 8:** `wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch`. It adds the unit test `a_to_flat_unwind_on_an_instrument_nothing_has_priced_is_refused_at_the_shared_door` in `platform.rs` (a to-flat unwind of a held, unpriced lot through `submit_released`; the refusal must be the quote gate's) and deletes `a_cycle_over_instruments_nothing_has_priced_releases_no_order` from `quote_gate_refusal.rs`, which passed with the gate deleted. With patch 8 applied: the unit test passes; deleting the call in `submit_released` fails it; moving the call into `submit_order` fails it; `cargo test -p qip-kernel --test quote_gate_refusal` is 7 passed, 0 failed.
+- **Static check:** `release_step_patches::quote_gate_placement` replaces the one exact `CALL_SITE` string. It refuses a gate named in `submit_order` or `submit_reasoned` (call, alias, closure, reflow), a gate not called in `submit_released`, and any production mention beyond the definition and `submit_released` (a wrapper method), for `refuse_for_quote` as well. Six displacements are refused and two admissions held; the checker's own mutations (comment stripping off, `refuse_for_quote` left out of the door names) fail the test.
+
+### R12-RISK-4116: ADR 0685 revision (protected patch; accept and number)
+
+`docs/adr/0*.md` is add-only under agent-policy, so the revised ADR 0685 ships as
+`wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch` and the release
+step applies it beside the roots patch (patch 4) and the api_boundary reviews
+(patch 7) of the B25 chain: the roots call `set_joint_tail_reserve_applied(true)`
+and `api_boundary` names the setter, so the ADR describing them is revised in the
+same step. The revised text keeps status Proposed: the owner accepts it and the
+orchestrator numbers it in the shared index. It retitles the ADR, records
+decisions 33.361 and 33.451, the first-read `JointTailReservePostureEntry` and
+`replay_joint_tail_reserve_posture`, drops the "none does", "the setter must be
+removed" and "Nothing compiled or tested" lines, and cites the `stress.rs` tests by
+name. The `docs/adr/README.md` row is updated directly. Held by
+`release_step_patches::the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay`.
+
+### R12-RISK-4114/4112: the writer scan reads past a test seam
+
+`price_inputs::code_above_the_tests` cut `platform.rs` at the first
+`#[cfg(test)]`, and the test-only `desk_ledger_mut` stood among the shipped
+methods, so every writer below it was unscanned (reader r113). `desk_ledger_mut`
+moves into the test-seam block after every shipped method; the scan blanks
+`#[cfg(test)]` items and reads the rest; `shipped_function_after_a_test_item`
+refuses the placement; and no `platform/` directory or out-of-line `mod` hides a
+file from the scans. Mutations fired: the old cut restored (the planted writer
+below a seam is not found); `desk_ledger_mut` re-added above a shipped method
+(`no_shipped_function_follows_a_test_item_in_the_platform` names the method
+after it). The writer list stays `absorb_records`, `apply_corporate_action`: the
+newly read tail held no third writer. The B25 chain applies in order on a fresh
+scratch tree (`the_b25_api_patches_chain_in_order…`, ten patches, patches 8 to 10
+being the quote-gate three).
+
+### R12-RISK-4096: the paper borrow (decision 33.514)
+
+In the tree (kernel, not a patch): `qip_kernel::paper_borrow` (the typed
+platform-generated record, `committed()`, `lendable`), `Platform::declare_paper_borrow`,
+the per-cycle refresh at SENSE and its journal entry, and LEARN's exit-cost
+finding (`exit_cost`). A platform nothing declares on keeps refusing every short.
+
+Release step, **after the B25 api chain's patch 7** (the api_boundary reviews;
+it also applies after all ten): `wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch`
+adds `platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);` to the
+three deployed roots after the joint-tail-reserve call, adds `"declare_paper_borrow"` to
+`api_boundary`'s reviewed mutators, and adds `paper_borrow_roots.rs`, the scan that
+holds each call to the whole statement at the top level of `fn run()` (13 tests; the
+checker's refusals fire on a commented, quoted, aliased, nested, shadowed or
+attributed call). With it applied: `cargo check -p qip-api -p qip-fastbrain
+-p qip-deepbrain` clean; `paper_borrow_roots` 13 passed; `api_boundary` 10 passed.
+Mutations fired: the call commented out in the fast brain; the call nested in an
+`if true`; the `api_boundary` review dropped. Held in the chain by
+`release_step_patches::the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root`
+(drop the patch from the chain: fails).
+
+The ADR for the record's meaning is the lane draft
+`wave1204-B135-adr-paper-borrow-licence-record.md` (number to be claimed). Once the
+patch applies, a deployed root can admit a short on paper; the paper boundary is
+unchanged (the three layers: Terraform's `autonomy_ceiling` refusal,
+`AutonomyLevel::deployable` in the three roots, `qip-edge`'s `Cell` and
+`qip-cost-router`'s `Determinism::Required`).

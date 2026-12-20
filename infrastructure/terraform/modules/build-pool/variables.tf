@@ -156,7 +156,7 @@ variable "docker_hub_remote_enabled" {
     repositories for Docker, Go, Maven, npm, Python and Apt/Yum, and none for
     Cargo, so a worker with no public address reaches crates.io only through
     the egress rule `restrict_egress` writes, to `index.crates.io` and
-    `static.crates.io` and nothing else.
+    `static.crates.io`, beside the other members of the reviewed set.
   EOT
   type        = bool
   default     = false
@@ -172,10 +172,13 @@ variable "egress_firewall_policy" {
 variable "restrict_egress" {
   description = <<-EOT
     Whether the pool's reserved range may reach only `index.crates.io`,
-    `static.crates.io` and this region's Artifact Registry host
-    (`<region>-docker.pkg.dev`), on 443, and nothing else: one allow rule on
-    those three names and one deny rule on everything else from the range, in the
-    network firewall policy named by `egress_firewall_policy`. Off by default.
+    `static.crates.io`, this region's Artifact Registry host
+    (`<region>-docker.pkg.dev`) and `gcr.io` (the build step's own image), on
+    443; Google APIs on the restricted VIP (199.36.153.4/30), on 443; and the
+    metadata server (169.254.169.254), on 80; and nothing else: three allow
+    rules and one deny rule on everything else from the range, in the network
+    firewall policy named by `egress_firewall_policy`. See `egress.tf` for why
+    each is in the set and what the documentation does not say. Off by default.
 
     What this does not show: the rules govern traffic that reaches the
     Engineering VPC from the range. Whether a Cloud Build private pool's
@@ -194,13 +197,13 @@ variable "restrict_egress" {
 }
 
 variable "egress_rule_priority" {
-  description = "The priority of the allow rule; the deny rule takes the next number, so the allow is evaluated first. Lower numbers win."
+  description = "The priority of the first allow rule; the two address allows take the next two numbers and the deny rule the one after, so every allow is evaluated before it. Lower numbers win."
   type        = number
   default     = 2000
 
   validation {
     condition     = var.egress_rule_priority >= 100 && var.egress_rule_priority <= 65000 && floor(var.egress_rule_priority) == var.egress_rule_priority
-    error_message = "egress_rule_priority must be a whole number between 100 and 65000, so the deny rule after it is a valid priority."
+    error_message = "egress_rule_priority must be a whole number between 100 and 65000, so the deny rule three numbers after it is a valid priority."
   }
 }
 

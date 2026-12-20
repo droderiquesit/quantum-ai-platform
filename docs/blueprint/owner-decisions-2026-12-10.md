@@ -4941,3 +4941,32 @@ reviewer refused.
   paper-only `Cell`.
 
   Lane B130. Review: none needed. Rows: R12-LEDGER-5018, R12-LEDGER-5014.
+
+- **33.520** Where FABRIC-1027's post-deploy check reads its evidence.
+  (2026-12-20)
+  Reader r116 (tree `bd8222437`) refuted R12-FABRIC-1027 in the callers
+  lens.
+  - `scripts/post-deploy/fabric-service-clients.sh` curled each brain's
+    run.app URL from the operator's shell.
+  - Both brains are internal-only ingress in dev, and no principal holds
+    `run.invoker` on either.
+  - So the check would fail even when shipping worked.
+
+  Decided:
+  - No invoker grant on either brain, and no wider ingress, is added to
+    make a check runnable. A grant made for that reason is the kind
+    `.claude/rules/domains/infrastructure.md` forbids.
+  - The check reads the broker's own metrics on the broker machine over
+    IAP SSH, as the lineage check reads the node's. The evidence is
+    produce accepted under the two desk accounts in the committed
+    SAN-to-account table (33.268).
+  - If the broker has no per-account produce series, one is added at the
+    seam where the produce is accepted. Its label is bounded by the
+    committed account table, never a runtime string.
+  - The check reports:
+    - "broker unreachable" with exit 1;
+    - "no desk produce yet" as UNMEASURED with exit 0.
+  - A test pins the port the check reads to the broker module's template.
+  - Release-step item 9a says what the check reads and where it runs from.
+
+  Lane B130, after 33.519. Review: none needed. Rows: R12-FABRIC-1027.

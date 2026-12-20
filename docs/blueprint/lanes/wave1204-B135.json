@@ -924,5 +924,29 @@
       "exit-3 gating on the node having had an input",
       "inline-model plan"
     ]
+  },
+  "round17": {
+    "decisions": [
+      "33.514"
+    ],
+    "done": [
+      "R12-RISK-4116 tests: hedged bar, independent short assertion, cycle-level short+hedged test (stress.rs only)",
+      "R12-RISK-4096: quote-gate door test patch + quote_gate_placement static check; LEARN exit-cost finding (exit_cost); paper_borrow record + declare_paper_borrow + per-cycle refresh; roots patch + paper_borrow_roots scan; ADR draft",
+      "R12-RISK-4114/4112: writer scan reads past #[cfg(test)] items; desk_ledger_mut moved; placement and submodule checks",
+      "R12-RISK-4116 docs: ADR 0685 revision patch + README row + release-step step + test",
+      "R12-SEC-8100 tests: admin routes, admission class, mutation notes; fabric-peer-accounts.tftest.hcl (not run)"
+    ],
+    "mutations": [
+      "short sign flip; amplification (1.25,2.0); generated_world_episodes call; survival_worlds call",
+      "quote gate call deleted / moved into submit_order; checker comment-stripping off; refuse_for_quote left out",
+      "exit cost: borrow always available, journal dropped, LEARN call dropped, always a finding, never overlong",
+      "paper borrow: undeclared lends, whole-volume lend, observe dropped, fixed date, journal dropped",
+      "scan: old cut restored; seam re-added above a shipped fn",
+      "roots: call commented, nested in if, api_boundary review dropped",
+      "peer table: admission_class skips table, handle drops table, Err falls back to bearer"
+    ],
+    "not_run": [
+      "terraform test of fabric-peer-accounts.tftest.hcl (no binary here)"
+    ]
   }
 }

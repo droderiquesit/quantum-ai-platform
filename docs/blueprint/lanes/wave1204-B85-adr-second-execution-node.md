@@ -48,14 +48,28 @@ more node to close that, on terms that keep ADR 0035's lesson.
    binary's 5 ms default: no record states a cross-region figure, and the
    default only refuses, so the pair joins no epoch until the owner writes
    the bound measured on the deployed pair.
-6. **What this record does not decide.** The NCC hub and spokes stay
-   unapplied: ADR 0710 d2 and ADR 0711 d1–d3 require a named monthly cost
-   from a cited price and none is cited, so `l6-ncc-hubs-parked.patch` is not
-   part of this release and `gcp_placement.rs`'s
-   `no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region`
-   does not move. The fronting address and the qip-fabricd mirror are off by
-   default and priced in the deploy brief. No standby Cloud Run in the second
-   region. No node moves region by tfvars without a new record.
+6. **The NCC star, and what this record still does not decide.** The second
+   region is what ADR 0035 lacked and ADR 0710 d2 and ADR 0711 d1-d3 waited
+   for, so this record names the star's spokes and what they cost. The star hub
+   has one centre, `engineering`, and two edges, `service` and `data`: three VPC
+   spokes, each with an include range and no filterless spoke. A VPC spoke is
+   billed at "$0.10 per hour" (hubs are "No charge"), which is $73.00 a month at
+   730 hours, so the three are **$219 a month**; the price and its reading are in
+   `docs/blueprint/deploy-brief-2026-11-29.md`, section "Network Connectivity
+   Center". That is inside decision 33.478's combined ceiling of **$386 a
+   month**: with the latency mesh's two spokes ($146) the five are $365, which
+   leaves $21, about 1 TiB of the unmeasured spoke traffic at "$0.02 per GiB",
+   before the ceiling is reached; that traffic is not priced here and a measured
+   month decides it. The `gcp_placement` guard
+   (`no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region`)
+   moves only through the 8053 patch,
+   `docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`,
+   in the same change that applies the hubs, and nowhere else. This record
+   supersedes ADR 0711 decisions 1 to 3 for the star: they required a named
+   monthly cost from a cited price, and this record names one. Still not decided
+   here: the fronting address and the qip-fabricd mirror are off by default and
+   priced in the deploy brief; no standby Cloud Run in the second region; no node
+   moves region by tfvars without a new record.
 
 ## Cost
 

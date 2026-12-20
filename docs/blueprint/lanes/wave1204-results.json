@@ -6883,6 +6883,85 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 184,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "c3e382a9c"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 185,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "a1fb91b78"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GCP-8056",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 186,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "aa2917a97"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4112",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4116",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-SEC-8100",
+     "final_claim": "DEPLOY-READY"
+    },
+    {
+     "id": "R12-RISK-4096",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 5,
+    "complete": 0
+   }
   }
  ]
 }

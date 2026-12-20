@@ -4642,7 +4642,7 @@
    "reason": "33.512 corrects the client list to the two shippers.",
    "work": "Client ranges from the shipper set; shippers' QIP_FABRIC_URL to the service address; patch expectations 10.0.33/34.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r114 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r116 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B130 (9977684)",
    "reader_2026_12_20_r114": {
     "callers": "REFUTED",
@@ -4656,6 +4656,22 @@
      "Fix the stale note in docs/blueprint/lanes/wave1204-B130.json:888 (says the template never writes QIP_EVENT_FABRIC_PARTITIONS; startup.sh.tftpl:296 does)"
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r116": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "bd8222437",
+    "build_work": [
+     "Give the script a path that can run: add an in-VPC verify identity for fastbrain and deepbrain (new google_service_account like release-verify.tf, or reuse it) with roles/run.invoker on qip-dev-fastbrain and qip-dev-deepbrain in catalogue.tf invokers and mirrored infrastructure/gitops/envs/dev/invokers.yaml, plus a Kargo/Job or in-VPC runner that executes fabric-service-clients.sh; or change the script to read the evidence from something reachable (broker /metrics or ledgerd consumer series for the desk and desk-deep chains) instead of the brains' internal URLs.",
+     "Edit scripts/post-deploy/fabric-service-clients.sh so it distinguishes 'unreachable from here' (404/403 from ingress) from 'service unhealthy', and cover it in post_deploy_scripts.rs with a test that stubs curl returning 404 and asserts the new behaviour, plus a mutation test that dropping the invoker/ingress path fails.",
+     "Add an acceptance test (desk_fabric_shipping.rs) that holds: every service the script reads has an ingress/invoker pair that admits the identity the script runs as, so the check cannot be committed unrunnable again.",
+     "Correct docs/blueprint/lanes/wave1210-release-step.md item 9a: it reads /metrics, not health bodies, and name where the check runs from."
+    ],
+    "release_step_acts": [
+     "apply protected patch chain ending in wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch",
+     "seed qip-fabric-token-desk-fastbrain and qip-fabric-token-desk-deepbrain secret versions and replace the two OWNER-FILLS sha256 hashes (decision 33.288 style owner acts, item 9a)",
+     "terraform apply dev, rebuild broker machine, services' next revision"
+    ]
    }
   },
   {

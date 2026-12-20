@@ -13945,6 +13945,34 @@
      "note": "Adequate. Minor adjacent gap, not blocking: only read=403 and read=200 are exercised, so deleting the `401|` alternative in the read-refusal case would survive. Optional: add a Scene with read 401 expecting exit 0 and a stored version."
     }
    ]
+  },
+  "callers:B130-r116": {
+   "tree": "bd8222437",
+   "note": "Lane B130's round 183 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch exists, git apply --check rc=0; full chain (node-enable, 5075, workflow sequence, fabric-token, broker-reflex, service-interface, plan-pricing, shipper-hashes, desk-operations, desk-ships) applied cleanly on a scratch index and dev tfvars then has desk_ships_to_fabric = true and service_access.",
+      "Shippers are wired: backend/crates/apps/qip-fastbrain/src/main.rs:320 and qip-deepbrain/src/main.rs:373 call qip_desk_ship::build; fastbrain/src/node.rs:367 calls shipper.ship; infrastructure/terraform/desk-fabric-shipping.tf:90-115 writes QIP_FABRIC_URL, CAS env and catalogue file only when the flag is on.",
+      "Post-deploy check cannot run on the committed deployed config: scripts/post-deploy/fabric-service-clients.sh curls the service's run.app status.url /metrics with an identity token from the operator's shell, but infrastructure/gitops/envs/dev/fastbrain.yaml:27 and deepbrain.yaml:27 set ingress INGRESS_TRAFFIC_INTERNAL_ONLY, and catalogue.tf invokers = [] for fastbrain (~line 546) and deepbrain (~line 662); infrastructure/gitops/envs/dev/invokers.yaml names invokers only for api and portal. Outside the VPC the curl is refused, so the script hits `fail \"$service: /metrics did not answer 200\"` (exit 1) even when shipping works, and no principal holds run.invoker on either brain.",
+      "Contrast: qip-api's equivalent check has an in-VPC identity (infrastructure/terraform/release-verify.tf, invokers.yaml qip-dev-api-invoker-qip-dev-release-verify); nothing equivalent exists for the brains.",
+      "Stale text: wave1210-release-step.md:2583-2584 still says the script reads the brains' 'health bodies' while the script reads /metrics (script header says health bodies carry no fabric field)."
+     ],
+     "build_work": [
+      "Give the script a path that can run: add an in-VPC verify identity for fastbrain and deepbrain (new google_service_account like release-verify.tf, or reuse it) with roles/run.invoker on qip-dev-fastbrain and qip-dev-deepbrain in catalogue.tf invokers and mirrored infrastructure/gitops/envs/dev/invokers.yaml, plus a Kargo/Job or in-VPC runner that executes fabric-service-clients.sh; or change the script to read the evidence from something reachable (broker /metrics or ledgerd consumer series for the desk and desk-deep chains) instead of the brains' internal URLs.",
+      "Edit scripts/post-deploy/fabric-service-clients.sh so it distinguishes 'unreachable from here' (404/403 from ingress) from 'service unhealthy', and cover it in post_deploy_scripts.rs with a test that stubs curl returning 404 and asserts the new behaviour, plus a mutation test that dropping the invoker/ingress path fails.",
+      "Add an acceptance test (desk_fabric_shipping.rs) that holds: every service the script reads has an ingress/invoker pair that admits the identity the script runs as, so the check cannot be committed unrunnable again.",
+      "Correct docs/blueprint/lanes/wave1210-release-step.md item 9a: it reads /metrics, not health bodies, and name where the check runs from."
+     ],
+     "release_step_acts": [
+      "apply protected patch chain ending in wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch",
+      "seed qip-fabric-token-desk-fastbrain and qip-fabric-token-desk-deepbrain secret versions and replace the two OWNER-FILLS sha256 hashes (decision 33.288 style owner acts, item 9a)",
+      "terraform apply dev, rebuild broker machine, services' next revision"
+     ]
+    }
+   ]
   }
  }
 }
