@@ -1186,79 +1186,104 @@ esac
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// R12-GCP-8036 (decision 33.481). `openobserve-ingest-user.sh` creates one
-/// ingest-only user with the root user's credentials and stores its Authorization
-/// value, through stub `gcloud` and `curl`: a user the collector refuses to let read
-/// is stored (as `Basic base64(user:password)`, never printed); a user that CAN read
-/// is refused and nothing is stored; a failed create, an already provisioned secret
-/// and a bad origin all store nothing; the root's password never reaches the stored
-/// value or the output.
+/// R12-GCP-8036 (decision 33.481, reader r112). `openobserve-ingest-user.sh` runs
+/// on the committed configuration: the collector's ingress is internal and its one
+/// invoker is the node's account, so the two calls that touch it run ON THE NODE
+/// over IAP SSH with a token the node's own metadata server mints, and the
+/// operator is never asked to be an invoker. A stub `gcloud` plays Secret Manager
+/// and the node: it records every argument list and the standard input the node
+/// receives, and answers the node's three lines from the environment.
 ///
-/// Mutation: store before checking the read; drop the read check; print the stored
-/// value.
+/// Held: a user the collector refuses a read is stored as `Basic
+/// base64(user:password)` and printed nowhere; a user that CAN read, a create the
+/// collector refused, a token the node cannot mint, an unreachable node, an
+/// already provisioned secret and a bad origin each store nothing; no laptop-side
+/// identity token is minted (no `print-identity-token`); and the root's password
+/// and the new password reach the node on standard input and never an argument.
+///
+/// Mutation: restore the laptop-side mint (`gcloud auth print-identity-token`: the
+/// no-laptop-mint assertion fails); store before checking the read; put the root
+/// password in the ssh command.
 #[test]
-fn the_ingest_user_is_stored_only_when_the_collector_refuses_it_a_read() {
+fn the_ingest_user_is_made_on_the_node_and_stored_only_when_the_collector_refuses_it_a_read() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("qip-ingest-user-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("qip-ingest-user-node-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let stub = |name: &str, body: &str| {
-        let path = dir.join(name);
-        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    };
-    stub(
-        "gcloud",
-        r#"case "$*" in
+    let argv = dir.join("argv");
+    let stdin_seen = dir.join("stdin");
+    let stored_at = dir.join("stored");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$*" >> {argv}
+case "$*" in
   *"secrets versions list"*) printf '%s' "$EXISTING" ;;
-  *"auth print-identity-token"*) echo idtoken-xyz ;;
   *"secrets versions access"*"qip-openobserve-root-email"*) printf 'root@example.invalid' ;;
   *"secrets versions access"*"qip-openobserve-root-password"*) printf 'ROOT-PASSWORD-VALUE' ;;
-  *"secrets versions add"*) cat > "$CAPTURE" ;;
-esac"#,
-    );
-    // The collector: a POST to /users answers CREATE; a GET of the streams answers
-    // READ, whoever asks.
-    stub(
-        "curl",
-        r#"method=GET; url=""
-while [ $# -gt 0 ]; do case "$1" in -X) method="$2"; shift ;; http*) url="$1" ;; esac; shift; done
-case "$method $url" in
-  "POST "*"/users") printf '%s' "$CREATE" ;;
-  "GET "*"/streams") printf '%s' "$READ" ;;
-  *) printf '000' ;;
-esac"#,
-    );
-    let capture = dir.join("stored");
-    let run = |origin: &str, create: &str, read: &str, existing: &str| {
-        let _ = std::fs::remove_file(&capture);
-        let out = std::process::Command::new("bash")
-            .arg(root().join("scripts/post-deploy/openobserve-ingest-user.sh"))
-            .env(
-                "PATH",
-                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
-            )
-            .env("PROJECT", "proj-x")
-            .env("OPENOBSERVE_URL", origin)
-            .env("CREATE", create)
-            .env("READ", read)
-            .env("EXISTING", existing)
-            .env("CAPTURE", &capture)
-            .output()
-            .unwrap();
+  *"secrets versions add"*) cat > {stored} ;;
+  *"compute ssh"*)
+    [ "$SSH_FAILS" = 1 ] && exit 255
+    cat > {stdin}
+    printf 'TOKEN=%s\nCREATED=%s\nREAD=%s\n' "$TOKEN" "$CREATED" "$READ" ;;
+  *"auth print-identity-token"*) echo laptop-minted-token ;;
+esac
+"#,
+            argv = argv.display(),
+            stored = stored_at.display(),
+            stdin = stdin_seen.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    struct Scene<'a> {
+        origin: &'a str,
+        token: &'a str,
+        created: &'a str,
+        read: &'a str,
+        existing: &'a str,
+        ssh_fails: &'a str,
+    }
+    let run = |scene: &Scene| {
+        for file in [&argv, &stdin_seen, &stored_at] {
+            let _ = std::fs::remove_file(file);
+        }
+        let (code, text) = run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/openobserve-ingest-user.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ZONE", "us-east4-a"),
+                ("INSTANCE", "qip-dev-exec-newyork-1-ab12"),
+                ("OPENOBSERVE_URL", scene.origin),
+                ("TOKEN", scene.token),
+                ("CREATED", scene.created),
+                ("READ", scene.read),
+                ("EXISTING", scene.existing),
+                ("SSH_FAILS", scene.ssh_fails),
+            ],
+        );
         (
-            out.status.code(),
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            ),
-            std::fs::read_to_string(&capture).ok(),
+            code,
+            text,
+            std::fs::read_to_string(&stored_at).ok(),
+            std::fs::read_to_string(&argv).unwrap_or_default(),
+            std::fs::read_to_string(&stdin_seen).ok(),
         )
     };
     let origin = "https://qip-dev-openobserve-1.us-east4.run.app";
+    let good = Scene {
+        origin,
+        token: "ok",
+        created: "200",
+        read: "403",
+        existing: "",
+        ssh_fails: "0",
+    };
 
-    let (code, text, stored) = run(origin, "200", "403", "");
+    let (code, text, stored, args, node_stdin) = run(&good);
     assert_eq!(code, Some(0), "{text}");
     let stored = stored.expect("a version was stored");
     assert!(stored.starts_with("Basic "), "{stored}");
@@ -1269,6 +1294,28 @@ esac"#,
     assert!(
         !text.contains(&stored) && !text.contains("ROOT-PASSWORD-VALUE"),
         "a secret value reached the output: {text}"
+    );
+    assert!(
+        !args.contains("print-identity-token"),
+        "an identity token was minted on the laptop, which is not an invoker: {args}"
+    );
+    assert!(
+        !args.contains("ROOT-PASSWORD-VALUE") && !args.contains("root@example.invalid"),
+        "the root credentials reached an argument list: {args}"
+    );
+    let node_stdin = node_stdin.expect("the node received its inputs");
+    assert!(
+        node_stdin.contains("ROOT-PASSWORD-VALUE")
+            && node_stdin.contains("metadata.google.internal")
+            && !node_stdin.contains("print-identity-token"),
+        "the node's input does not carry the credentials and the metadata-server mint: {node_stdin}"
+    );
+    assert!(
+        args.lines()
+            .any(|l| l.contains("compute ssh qip-dev-exec-newyork-1-ab12")
+                && l.contains("--tunnel-through-iap")
+                && l.contains("--command bash -s")),
+        "the calls did not go to the node over IAP SSH: {args}"
     );
     // The stored value is the ingest user's, not the root's.
     use std::io::Write;
@@ -1288,29 +1335,93 @@ esac"#,
         String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
     };
     assert!(decoded.starts_with("node-ingest@qip.invalid:"), "{decoded}");
+    assert!(
+        node_stdin.contains(decoded.trim_start_matches("node-ingest@qip.invalid:")),
+        "the password stored is not the one the node created the user with"
+    );
 
-    for (create, read, existing, origin, why) in [
-        ("200", "200", "", origin, "a user that can read"),
-        ("403", "403", "", origin, "a create the collector refused"),
+    for (scene, why, expect_code, expect_text) in [
         (
-            "200",
-            "403",
-            "versions/1",
-            origin,
-            "an already provisioned secret",
+            Scene {
+                read: "200",
+                ..good_scene(origin)
+            },
+            "a user that can read",
+            1,
+            "not ingest-only",
         ),
-        ("200", "403", "", "https://example.com", "a bad origin"),
+        (
+            Scene {
+                created: "403",
+                read: "000",
+                ..good_scene(origin)
+            },
+            "a create the collector refused",
+            1,
+            "creating the ingest user answered 403",
+        ),
+        (
+            Scene {
+                token: "none",
+                created: "000",
+                read: "000",
+                ..good_scene(origin)
+            },
+            "a token the node cannot mint",
+            1,
+            "could not mint an identity token",
+        ),
+        (
+            Scene {
+                ssh_fails: "1",
+                ..good_scene(origin)
+            },
+            "an unreachable node",
+            1,
+            "could not be reached over IAP SSH",
+        ),
+        (
+            Scene {
+                existing: "versions/1",
+                ..good_scene(origin)
+            },
+            "an already provisioned secret",
+            0,
+            "already has a version",
+        ),
+        (
+            Scene {
+                origin: "https://example.com",
+                ..good_scene(origin)
+            },
+            "a bad origin",
+            1,
+            "not an https run.app origin",
+        ),
     ] {
-        let (code, text, stored) = run(origin, create, read, existing);
-        if why == "an already provisioned secret" {
-            assert_eq!(code, Some(0), "{why}: {text}");
-            assert!(text.contains("already has a version"), "{text}");
-        } else {
-            assert_eq!(code, Some(1), "{why}: {text}");
-        }
+        let (code, text, stored, args, _) = run(&scene);
+        assert_eq!(code, Some(expect_code), "{why}: {text}");
+        assert!(text.contains(expect_text), "{why}: {text}");
         assert!(stored.is_none(), "{why}: a version was stored");
+        if why == "an already provisioned secret" || why == "a bad origin" {
+            assert!(
+                !args.contains("compute ssh"),
+                "{why}: the node was asked anyway"
+            );
+        }
     }
     let _ = std::fs::remove_dir_all(&dir);
+
+    fn good_scene(origin: &str) -> Scene<'_> {
+        Scene {
+            origin,
+            token: "ok",
+            created: "200",
+            read: "403",
+            existing: "",
+            ssh_fails: "0",
+        }
+    }
 }
 
 #[test]

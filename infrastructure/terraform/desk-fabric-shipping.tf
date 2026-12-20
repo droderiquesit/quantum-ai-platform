@@ -9,8 +9,9 @@
 #
 # How: the pattern decision 33.315 gave qip-api to reach the ledger. Each
 # shipping service is a CA Service requester (security.tf), reaches the broker
-# over workload TLS, and is admitted by its certificate: no bearer token is
-# issued. The network hop is the Direct VPC egress the manifests already
+# over workload TLS, and is admitted by its certificate and by its producer
+# token, a mounted file beside the certificate (decision 33.490, 33.331). The
+# network hop is the Direct VPC egress the manifests already
 # declare; nothing here changes it. The stream catalogue the shipper checks its
 # produce grant against reaches the container as a configuration file, mounted
 # by the manifest's config-files secret volume, named by
@@ -68,14 +69,26 @@ locals {
   # requester set (security.tf), the broker's admitted peers (fabric.tf) and
   # the catalogue's environment below all read it, so the three cannot name
   # different services.
-  desk_shippers = var.desk_ships_to_fabric ? ["fastbrain", "deepbrain"] : []
+  desk_shipper_services = ["fastbrain", "deepbrain"]
+  desk_shippers         = var.desk_ships_to_fabric ? local.desk_shipper_services : []
+
+  # Where a shipper reaches the broker. Cloud Run cannot route to the broker's
+  # Fabric address, so once the broker has a service-network interface (decision
+  # 33.492, corrected by 33.512) the shippers are told that interface's address,
+  # the first broker's, which the broker module reserves; without it, the Fabric
+  # address the ledger's consumer uses.
+  desk_ship_fabric_url = (
+    local.fabric_service == null
+    ? local.ledger_fabric_url
+    : "https://${local.fabric_service_addresses[var.event_fabric_broker.internal_address]}:${local.fabric_broker_port}"
+  )
 
   # What a shipping service is told. The broker's address is the one the
   # ledger's own consumer is given (`ledger_fabric_url`), so the two cannot
   # disagree about where the broker is. QIP_DESK_SHIP_CATALOGUE_PATH is not written
   # here: the config file below names it through its `env_file_variable`.
   desk_ship_env = var.desk_ships_to_fabric ? {
-    QIP_FABRIC_URL               = local.ledger_fabric_url
+    QIP_FABRIC_URL               = local.desk_ship_fabric_url
     QIP_TLS_MODE                 = "cas"
     QIP_CAS_CA_POOL              = local.cas_runtime.ca_pool
     QIP_CAS_CERTIFICATE_TEMPLATE = local.cas_runtime.template

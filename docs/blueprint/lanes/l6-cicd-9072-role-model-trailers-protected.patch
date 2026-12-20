@@ -126,12 +126,35 @@ index dd6b95a53..a4ca3d37d 100644
              --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" \
              --files "$work/files.json" --commits "$work/commits.json" --reviews "$work/reviews.json" \
              --permissions "$work/permissions.json"
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 8806fbe59..8911e2e93 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -119,7 +119,9 @@ jobs:
+         with:
+           ref: ${{ github.event.repository.default_branch }}
+           path: .agent-guard
+-          sparse-checkout: scripts
++          sparse-checkout: |
++            scripts
++            .claude/agents
+           persist-credentials: false
+       - name: refuse an agent actor
+         env:
+@@ -448,6 +450,7 @@ jobs:
+             --repository "$THIS_REPOSITORY" --base "$base" --head "$DEPLOY_SHA" --out "$work/range.json"
+           node .agent-guard/scripts/agent-guard.mjs range \
+             --policy .agent-guard/scripts/agent-policy.json --range "$work/range.json" \
++            --agents .agent-guard/.claude/agents \
+             --environment "$TARGET_ENVIRONMENT"
+ 
+   # Named gates for the two claims a deployment most needs to be able to
 diff --git a/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs b/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs
 new file mode 100644
-index 000000000..91f4a71fc
+index 000000000..4e14a07e6
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,309 @@
 +//! The pull-request guard reads the agent definitions it judges reviewer
 +//! independence from (R12-CICD-9072, decision 33.486's companion 33.495).
 +//!
@@ -265,6 +288,182 @@ index 000000000..91f4a71fc
 +        "the old single-line checkout was not refused"
 +    );
 +}
++
++/// A workflow's non-comment lines with backslash continuations joined, so a
++/// command split over lines is read as the one command it is, and a command
++/// on one line is read the same way.
++fn logical_lines(workflow: &str) -> Vec<String> {
++    let mut out = Vec::new();
++    let mut open = String::new();
++    for raw in workflow.lines() {
++        if raw.trim_start().starts_with('#') {
++            continue;
++        }
++        match raw.trim_end().strip_suffix('\\') {
++            Some(head) => {
++                open.push_str(head);
++                open.push(' ');
++            }
++            None => {
++                open.push_str(raw);
++                out.push(std::mem::take(&mut open));
++            }
++        }
++    }
++    if !open.is_empty() {
++        out.push(open);
++    }
++    out
++}
++
++/// What is wrong with a workflow's range judgement of the agent boundary: the
++/// checkout of `.agent-guard` must name the definitions beside the scripts, and
++/// each `agent-guard.mjs range` it runs must be told where they are. The range
++/// path reads the definitions from the default branch's checkout and never from
++/// the commit being deployed, which is the commit being judged.
++fn range_problems(workflow: &str) -> Vec<String> {
++    let mut found = Vec::new();
++    let code: Vec<&str> = workflow
++        .lines()
++        .filter(|l| !l.trim_start().starts_with('#'))
++        .collect();
++    let ranges: Vec<String> = logical_lines(workflow)
++        .into_iter()
++        .filter(|l| l.contains("agent-guard.mjs range"))
++        .collect();
++    if ranges.is_empty() {
++        return found;
++    }
++    // The checkout that puts the guard at `.agent-guard`: its sparse list
++    // follows the `path:` line within the same step.
++    let path_at = code
++        .iter()
++        .position(|l| l.trim() == "path: .agent-guard")
++        .map_or_else(
++            || {
++                found.push("the workflow runs a range and checks out no .agent-guard".to_string());
++                None
++            },
++            Some,
++        );
++    if let Some(i) = path_at {
++        let mut entries: Vec<String> = Vec::new();
++        for (offset, line) in code[i + 1..].iter().enumerate() {
++            let trimmed = line.trim();
++            if trimmed.starts_with("- name:") || trimmed.starts_with("- uses:") {
++                break;
++            }
++            if let Some(inline) = trimmed.strip_prefix("sparse-checkout:") {
++                let inline = inline.trim();
++                if inline != "|" && !inline.is_empty() {
++                    entries.push(inline.to_string());
++                }
++                let indent = line.len() - line.trim_start().len();
++                for next in &code[i + 1 + offset + 1..] {
++                    let lead = next.len() - next.trim_start().len();
++                    if next.trim().is_empty() || lead <= indent {
++                        break;
++                    }
++                    entries.push(next.trim().to_string());
++                }
++                break;
++            }
++        }
++        for wanted in ["scripts", ".claude/agents"] {
++            if !entries.iter().any(|e| e == wanted) {
++                found.push(format!(
++                    "the .agent-guard sparse checkout does not name {wanted}: {entries:?}"
++                ));
++            }
++        }
++    }
++    for command in &ranges {
++        let tokens: Vec<&str> = command.split_whitespace().collect();
++        match tokens.iter().position(|t| *t == "--agents") {
++            None => found.push(format!("a range is run without --agents: {command}")),
++            Some(f) if tokens.get(f + 1) != Some(&".agent-guard/.claude/agents") => {
++                found.push(format!(
++                    "--agents names {:?}, not the default branch's checkout .agent-guard/.claude/agents",
++                    tokens.get(f + 1)
++                ));
++            }
++            _ => {}
++        }
++    }
++    found
++}
++
++/// The failure this prevents (reader r112): the range path judged reviewer
++/// independence from a directory the deploy gate never checked out, so every
++/// deployed range with a coder and a reviewer in one pull request was either
++/// refused for want of definitions or, with a stale default, read the
++/// definitions of the commit being judged.
++///
++/// Mutation: drop `.claude/agents` from the gate's sparse checkout; drop
++/// `--agents` from the range call; point it at another directory; each fails
++/// the real-file assertion, and the synthetic cases fail if the checker stops
++/// reading one-line or split-line forms.
++#[test]
++fn the_deploy_gate_checks_out_the_agent_definitions_and_every_range_is_told_where_they_are() {
++    let mut judged = 0;
++    for path in qip_acceptance::files_with_extension(".github/workflows", "yml") {
++        let text = std::fs::read_to_string(&path).unwrap_or_default();
++        if logical_lines(&text)
++            .iter()
++            .any(|l| l.contains("agent-guard.mjs range"))
++        {
++            judged += 1;
++            assert_eq!(
++                range_problems(&text),
++                Vec::<String>::new(),
++                "{}: the range judgement is not given the agent definitions",
++                path.display()
++            );
++        }
++    }
++    assert!(
++        judged >= 1,
++        "premise: some workflow runs the guard's range mode"
++    );
++
++    let real = read(".github/workflows/deploy.yml");
++    assert!(
++        real.contains("agent-guard.mjs range"),
++        "premise: the deploy gate runs a range"
++    );
++    let no_entry = real.replace("            .claude/agents\n", "");
++    assert!(
++        range_problems(&no_entry)
++            .iter()
++            .any(|p| p.contains("does not name .claude/agents")),
++        "a gate without the sparse entry was not refused"
++    );
++    let no_flag = real.replace("            --agents .agent-guard/.claude/agents \\\n", "");
++    assert!(
++        range_problems(&no_flag)
++            .iter()
++            .any(|p| p.contains("without --agents")),
++        "a range without the flag was not refused"
++    );
++    let elsewhere = real.replace(
++        "--agents .agent-guard/.claude/agents",
++        "--agents .claude/agents",
++    );
++    assert!(
++        range_problems(&elsewhere)
++            .iter()
++            .any(|p| p.contains("--agents names")),
++        "a flag naming the working directory's own definitions was not refused"
++    );
++    // The same command on one line is read the same way.
++    let one_line = "      - run: |\n          node .agent-guard/scripts/agent-guard.mjs range --policy p --range r\n";
++    assert!(
++        range_problems(one_line)
++            .iter()
++            .any(|p| p.contains("without --agents")),
++        "a one-line range without the flag was not refused"
++    );
++}
 diff --git a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs b/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
 index c7312bf30..5366a599c 100644
 --- a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
@@ -366,6 +565,27 @@ index c7312bf30..5366a599c 100644
  /// Verify that both review agents exist and are properly named.
  #[test]
  fn review_agent_files_exist_with_correct_names() {
+diff --git a/scripts/agent-guard-pins/deploy.yml.txt b/scripts/agent-guard-pins/deploy.yml.txt
+index f8e925b82..1fa2511bf 100644
+--- a/scripts/agent-guard-pins/deploy.yml.txt
++++ b/scripts/agent-guard-pins/deploy.yml.txt
+@@ -17,7 +17,9 @@
+         with:
+           ref: ${{ github.event.repository.default_branch }}
+           path: .agent-guard
+-          sparse-checkout: scripts
++          sparse-checkout: |
++            scripts
++            .claude/agents
+           persist-credentials: false
+       - name: refuse an agent actor
+         env:
+@@ -346,4 +348,5 @@
+             --repository "$THIS_REPOSITORY" --base "$base" --head "$DEPLOY_SHA" --out "$work/range.json"
+           node .agent-guard/scripts/agent-guard.mjs range \
+             --policy .agent-guard/scripts/agent-policy.json --range "$work/range.json" \
++            --agents .agent-guard/.claude/agents \
+             --environment "$TARGET_ENVIRONMENT"
 diff --git a/scripts/agent-guard.mjs b/scripts/agent-guard.mjs
 index d0d345351..33f9ceb15 100644
 --- a/scripts/agent-guard.mjs

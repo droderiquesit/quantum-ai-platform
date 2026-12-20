@@ -36,8 +36,18 @@ fn zone_of(catalogue: &str, workload: &str) -> String {
 #[test]
 fn the_shippers_are_exactly_the_services_whose_zone_may_publish_to_the_fabric() {
     let shipping = code(&read("infrastructure/terraform/desk-fabric-shipping.tf"));
+    // Since decision 33.512 the list is written once, as
+    // `desk_shipper_services`, so the broker's client ranges and the shipper
+    // set read the same two names; `desk_shippers` is that list behind the
+    // switch. Whitespace is collapsed because `terraform fmt` aligns the `=`.
+    // Until 2026-12-20 this matched the one-line literal form and failed when
+    // lane B130 split it. Mutations: add "api" to the list; drop the switch.
+    let flat = shipping.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        shipping.contains("var.desk_ships_to_fabric ? [\"fastbrain\", \"deepbrain\"] : []"),
+        flat.contains("desk_shipper_services = [\"fastbrain\", \"deepbrain\"]")
+            && flat.contains(
+                "desk_shippers = var.desk_ships_to_fabric ? local.desk_shipper_services : []"
+            ),
         "the shipper list is not exactly fastbrain and deepbrain behind the switch"
     );
     let catalogue = read("infrastructure/terraform/catalogue.tf");

@@ -850,7 +850,16 @@
       "qip-fabricd": "config.rs:642 `partitions > MAXIMUM_PARTITIONS` written as `>=`: FAILED: partitions = 1024 is in range: invalid: QIP_EVENT_FABRIC_PARTITIONS must be between 1 and 1024, not 1024 (test result: FAILED. 0 passed; 1 failed). Restored byte for byte (cmp), qip-fabricd lib tests: 29 passed.",
       "qip-ledgerd": "config.rs:347 `fabric_partitions > MAXIMUM_PARTITIONS` written as `>=`: FAILED: partitions = 1024 is in range: invalid: QIP_LEDGER_FABRIC_PARTITIONS must be between 1 and 1024, not 1024 (test result: FAILED. 0 passed; 1 failed). Restored byte for byte (cmp), qip-ledgerd lib tests: 23 passed."
      },
-     "chain_test": "the_daemon_partition_boundary_patch_applies_and_admits_both_edges: applies on the current tree alone and in both orders with the fabricd service-listener patch; mutations (one daemon's 1024 dropped; a hunk moved outside the two files) each fired."
+     "chain_test": "the_daemon_partition_boundary_patch_applies_and_admits_both_edges: applies on the current tree alone and in both orders with the fabricd service-listener patch; mutations (one daemon's 1024 dropped; a hunk moved outside the two files) each fired.",
+     "constants_equal_test": "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs::the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce (cited, not new; reader r113)",
+     "release_step": "item 11 of wave1210-release-step.md names the patch with 33.333/33.511 and the apply order; release_step_patches::the_release_step_names_the_daemon_partition_boundary_patch_with_its_decisions_and_order holds it (mutation: delete the entry: fired)"
+    },
+    "R12-FABRIC-1027_clients": "Decision 33.512: the clients are qip-fastbrain (intelligence) and qip-deepbrain (cognition), read from desk_shipper_services; qip-api is not one. fabric_service_client_ranges derives from that list; the shippers' QIP_FABRIC_URL is the broker's service address when service_access is set (root plan test: admission and refusal; three mutations fired). Token and certificate wiring stay desk_ships_to_fabric's (33.331, 33.490).",
+    "R12-FABRIC-8092_r113": {
+     "entitlement": "probe_stream.rs::the_probe_streams_entitlement_is_an_internal_research_dataset_of_its_own: qip-archive-probe, usage research, qip- convention, shared with no committed stream; qip-data-finder's licensing posture is for external sources and is not asked. Mutations fired: renamed to probe, usage trade, dataset shared with qip-reflex-journal.",
+     "lock_row": "probe_stream.rs::the_locked_probe_row_is_the_hash_of_the_body_the_node_writes recomputes SchemaId from a real ProbeRecord. Mutations fired: a field added to ProbeRecord without relocking; the row's schema_id changed by one character.",
+     "node_patch_tests": "release_step_patches::the_node_probe_patch_holds_its_named_behaviour_tests_including_the_refused_arm scratch-applies the apps patch and requires five #[test] fns including the REFUSED arm (Resend::Append and Verdict::Refused) and a recorded mutation above each. Mutations fired: the arm's note renamed, #[test] removed from the REFUSED test. In the node's own tests: the duplicate comparison disabled (REFUSED test fails), archive test >=, retry as a different batch, init message changed (each fails).",
+     "not_added": "No acceptance test that the release step invokes the probe with REQUIRE_PROBE=1 and says UNMEASURED: it would prove nothing, as the reader says."
     }
    }
   }

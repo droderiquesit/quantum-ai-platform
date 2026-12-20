@@ -1985,7 +1985,7 @@ fails if one is missing here.
     (R12-CICD-9072, decisions 17, 33.480 and 33.495; on the workflow sequence
     right after `l6-sec-9068-credential-workflows-protected.patch`, which
     follows `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those
-    leave in `scripts/agent-guard.test.mjs`). Fourteen files: `scripts/agent-guard.mjs`
+    leave in `scripts/agent-guard.test.mjs`). Sixteen files: `scripts/agent-guard.mjs`
     (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
     a model with a coding role in it; there is no model trailer; step 1d requires
@@ -1997,7 +1997,13 @@ fails if one is missing here.
     (and the old distinct-models test, now asserting the two reviewing roles pin
     the same model) and `agent_boundary_agents` (the pull-request guard's
     workflow checks out `.claude/agents` and passes `--agents`; refused when
-    either is missing), `agent-boundary.yml` itself, and the `.claude/agents`
+    either is missing), `agent-boundary.yml` itself, `deploy.yml`'s gate job (reader r112: its
+    `.agent-guard` checkout also takes `.claude/agents` from the default branch, and
+    `agent-guard.mjs range` is told `--agents .agent-guard/.claude/agents`, so the
+    range path judges reviewer independence from definitions the commit being
+    deployed cannot change) with its verbatim pin `scripts/agent-guard-pins/deploy.yml.txt`,
+    the second `agent_boundary_agents` test that holds both halves for every
+    workflow that runs a range, and the `.claude/agents`
     hunk, which the owner applies: the eight coder agents pin a model and
     `code-reviewer` pins the one `security-engineer` already uses.
     Decision 33.495 names the two preconditions: the owner applies the
@@ -2350,7 +2356,10 @@ applied, nothing here is deployed, and the order below is the safe one.
    rest:
    1. `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, which
       declares the broker and with it the control-fabric zone the spokes export
-      from. Before everything below.
+      from. Before everything below: the star patch is anchored on the three
+      `permitted_paths`, `external_egress` and `public_ingress` lines, which
+      this patch does not touch, and the order is held by a test that applies
+      the workflow sequence, then the machinery, then the star.
    2. `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
       supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
       second-region ADR is numbered. It is machinery only: nothing is joined
@@ -2453,13 +2462,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
       `_ORG`, `_AUDIENCE` and `_AUTHORIZATION_FILE` behind `metrics_push != null`,
       and only when the ingest credential's file arrived. It amends the ADR
       0156 5.4 guard in that one place, which a person reads first.
-   3. `PROJECT=<id> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
-      (once; the operator must be an invoker of the service for the length of
-      the call): creates one ingest-only user with the root user's credentials,
-      refuses to store it unless the collector refuses it a read, and stores its
-      Authorization value as a version of `qip-openobserve-node-ingest`. The
-      root user is never used for ingest. The node fetches it into tmpfs at its
-      next boot (or restart), so the push starts then.
+   3. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
+      (once, by a person from their own gcloud login). **Who, where, under which
+      identity:** the two calls that touch the collector (create one ingest-only
+      user with the root user's credentials; ask, as that user, to read the
+      stream list) run ON THE NODE over IAP SSH, as the node's own account, with
+      an identity token the node's own metadata server mints, because the
+      service's ingress is internal and its one invoker is the node's account in
+      the committed configuration. The person is NOT an invoker and mints no token
+      on their laptop. Their login needs Secret Manager read on the root user's
+      two secrets, version-add on `qip-openobserve-node-ingest`, and IAP SSH to
+      the node; the root credentials and the new password reach the node on the
+      ssh session's standard input and never an argument. It refuses to store the
+      credential unless the collector refuses the new user a read, and stores
+      nothing when the token cannot be minted, the create is refused or the node
+      cannot be reached. The root user is never used for ingest. The node fetches
+      the stored value into tmpfs at its next boot (or restart), so the push
+      starts then. The node must therefore exist and have booted once before this
+      step.
    4. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=... scripts/post-deploy/node-metrics-arrive.sh`,
       which runs on the node over IAP SSH and decides from the node's own count
       of pushes the collector accepted (UNMEASURED until it has counted one;
@@ -2509,17 +2529,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    port that refuses construction, and naming it would stop every central
    service. That is the owner's call.
 
-9. **R12-FABRIC-1027, decision 33.492 (the broker's third interface, for qip-api and
-   qip-deepbrain).** The module half is in the tree and off while its variable is null:
+9. **R12-FABRIC-1027, decisions 33.492 and 33.512 (the broker's third interface, for
+   qip-fastbrain and qip-deepbrain, the services that ship).** The module half is in the tree and off while its variable is null:
    a subnet the broker module owns on the service network, one reserved address per
-   broker, an ingress rule from the two clients' zone subnets only (application-identity
-   and cognition), a deny-egress rule above every allow, no forwarding, and a refusal of
+   broker, an ingress rule from the two clients' zone subnets only (intelligence
+   and cognition, read from the shipper list; qip-api has no path to control-fabric), a deny-egress rule above every allow, no forwarding, and a refusal of
    a machine type with fewer vCPUs than interfaces. The protected half is
    `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
    Reflex patch: the root variable's `service_access` field and dev's value,
-   `10.0.40.0/28`, a range no other file or patch names. Not in it, and not yet built:
-   the clients' mutual TLS and token and `QIP_FABRIC_URL` for the two services. The
-   daemon half is
+   `10.0.40.0/28`, a range no other file or patch names. Nothing further is built for the clients: with `desk_ships_to_fabric` on, the shippers carry
+   their certificate and token (decisions 33.331, 33.490) and, once the interface exists,
+   `QIP_FABRIC_URL` is the broker's service address and not the Fabric one (a root plan
+   test holds both). The daemon half is
    `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` (decision 33.333),
    standalone: `QIP_EVENT_FABRIC_LISTEN_SERVICE` names a third address, parsed like the
    Reflex one (an IP socket address, never a wildcard, never a repeat of another
@@ -2560,6 +2581,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    producer's retry is on the wire; the SDK's own retry loop is not exercised, because a
    second `FabricTransport` implementation to lose an acknowledgement is refused by a
    guard.
+
+11. **R12-FABRIC-9182 (decisions 33.333 and 33.511, reader r111): the daemons' partition
+   ceiling.** `wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`, an apps
+   patch (33.333): qip-fabricd's and qip-ledgerd's config tests parse 1 and 1024 and
+   require them admitted before the refusals, so `>=` written for the `>` that refuses
+   a count past the ceiling fails. It touches only those two `config.rs` files, applies
+   on its own and in either order with `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch`
+   (the same file), and changes no behaviour of either daemon. That the two constants
+   are the module's ceiling is held separately by
+   `fabric_partitions.rs::the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce`.
+   The daemons' binaries are rebuilt from the tree with it applied; nothing is deployed
+   by it.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

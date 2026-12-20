@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "lane B131b",
+   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1193,6 +1193,17 @@
      "Fix the build identity comment in modules/build-pool/main.tf (no registry access) to name this one read grant; update ADR draft wave1204-B131-adr-private-build-pool.md.",
      "Add a module test in modules/build-pool/tests/pool.tftest.hcl asserting the reader binding exists when docker_hub_remote_enabled and is absent when not; add an acceptance assertion in qip-acceptance (build_pool_flip or terraform_contract) that every pool FROM remote has a reader grant for the build SA. Mutate: delete the grant, change the role to writer, point it at another repo; each must fail.",
      "Re-cut the whole chain as patches against the new remote.tf (private-egress-switch carries remote.tf) and re-run git apply --check in order."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r113": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "a0cdeae5b",
+    "build_work": [
+     "In build_pool_guard.rs the_build_identity_holds_a_reader_grant...: count occurrences of any iam resource kind (google_artifact_registry_repository_iam_*, google_project_iam_*, google_artifact_registry_repository_iam_binding/policy) across modules/build-pool/*.tf and assert exactly one, google_artifact_registry_repository_iam_member.build_reads_docker_hub; drop the equal-line allowance in the roles/artifactregistry scan so the reader string may appear only inside that resource block.",
+     "Add a second test in build_pool_guard.rs with a mutation corpus: feed the scan function a module text with a project-level reader line in identical spacing, an images-repo reader grant, and a one-line form; assert each is refused. Record the mutations that fired in wave1204-B131.json reader_r109_grant.",
+     "Record in the lane json the mutations actually run against pool.tftest.hcl (delete grant, writer role, other repository, drop count) and that each failed the named run."
     ],
     "release_step_acts": []
    }
@@ -1416,13 +1427,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "Central records RegionWentDark, RegionSpokeAgain, RetirementDisposition and DispositionRefused locked; seven mutations fired (B131b 899696fba).",
-   "work": "The four *Issue records through their producers, then the kernel EventBody impls outside central.",
+   "reason": "Every kernel body the fabric catalogue carries is locked: the four central Issue records on policy.distributed and eight platform.rs wrappers on ledger.operation_recorded; eleven serde-rename mutations fired (B131b c618d9b63, 0a13c3440, 006a8769d).",
+   "work": "About seventy journal-only kernel bodies.",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
    "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
    "waits_on": "lane B131b",
-   "reclassified": "2026-12-20, wave 1204 lane B131 (026f38e)"
+   "reclassified": "2026-12-20, wave 1204 lane B131 (3e7ebe6)"
   },
   {
    "id": "R12-CICD-7116",
@@ -4949,7 +4960,7 @@
    "id": "R12-FABRIC-8092",
    "class": "BUILD",
    "reason": "Decision 33.499's condition fails: telemetry.local is not archived. Lane B130 drafted a dedicated probe stream instead, now ADR 0764, accepted under decision 33.503.",
-   "waits_on": "build lane B130, then readers, then deployment",
+   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
    "work": "probe.local in both catalogues, the body lock and the ACL tables, and the 8092 check mode on the node per decision 33.494, polling to a bound and reporting UNMEASURED past it. Then readers and deployment.",
@@ -4963,7 +4974,21 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)"
+   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)",
+   "reader_2026_12_20_r113": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "a0cdeae5b",
+    "build_work": [
+     "Add a probe_stream.rs test that the fragment's entitlement_dataset (qip-archive-probe) is accepted by qip-data-finder licensing posture (or is declared in the catalogue entitlement list); mutation: rename the dataset.",
+     "Add a qip-acceptance test that scripts/post-deploy/fabric-archive-probe.sh is invoked with REQUIRE_PROBE=1 in the release-step instructions (wave1210-release-step.md ~2556) and that the doc states UNMEASURED(0) on a missing node proves nothing; mutation: delete REQUIRE_PROBE from the doc.",
+     "Add an acceptance assertion that schemas.lock.json's probe.recorded row hash equals the ProbeRecord body (qip-contracts/src/probe.rs) beyond substring presence (event_fabric_schema_lock.rs); mutation: add a field to ProbeRecord without relocking.",
+     "Probe suite tests lie in held apps patch; add an in-tree guard in release_step_patches.rs that the patch contains all four named behaviour tests (counts of #[test] and the transport.call(request) == 2 mutation already at 3416) and mutation-verify the REFUSED arm via a recorded run on the applied tree."
+    ],
+    "release_step_acts": [
+     "apply probe-stream flag patch after desk-operations patch; set probe_stream true for one apply; apply node probe-archive apps patch and re-bake node image; run fabric-archive-probe.sh with REQUIRE_PROBE=1 (only after a node exists)"
+    ]
+   }
   },
   {
    "id": "R12-FABRIC-8093",
@@ -5042,7 +5067,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "build lane (the reader_2026_12_20_r111 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -5138,6 +5163,19 @@
      "Doc-comment both tests with the fired mutations, as the module tftest does."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r113": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "a0cdeae5b",
+    "build_work": [
+     "Add the patch name wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch to docs/blueprint/lanes/wave1210-release-step.md under the FABRIC-9182 entry with its decision 33.333/33.511 and the apply-check order (either order with the fabricd service-listener patch).",
+     "In release_step_patches.rs, extend the_release_step_names_every_patch_lane_b131_lists-style coverage (or add the_release_step_names_the_daemon_partition_boundary_patch) asserting the release step text contains DAEMON_PARTITION_BOUNDARY; mutation: delete the line from the doc.",
+     "Add a qip-acceptance assertion that the fabricd and ledgerd MAXIMUM_PARTITIONS constants are equal (both 1024) so the two daemons cannot drift apart while each passes its own boundary test; mutation: set ledgerd's to 1023."
+    ],
+    "release_step_acts": [
+     "apply the held daemon-partition-boundary apps patch, then run cargo test -p qip-fabricd -p qip-ledgerd config tests"
+    ]
    }
   },
   {
@@ -6725,11 +6763,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "Item (e) built under 33.490 and 33.491: per-service token secrets mounted as QIP_FABRIC_TOKEN_FILE, shippers present reflex:<chain> on both streams. The root plan harness still asserted 33.475 (3) and went red; restated for 33.490 in 8f036b0d6 with two mutations fired.",
+   "reason": "Receipt check moved into its own patch behind B80's drill patch (acd51585e). Reader r113 refuted the callers on 3d2d35c: the ledgerd module never writes QIP_LEDGER_FABRIC_OPERATIONS_STREAM/PARTITIONS, so a deployed ledger never reads desk-operations and the receipt check stays UNMEASURED forever.",
    "waits_on": "lane B135",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Readers on the whole row once B135 says the row has nothing else open.",
+   "work": "Ledger module variable pair wired from the root on desk_operations_stream, its tftest and root plan test, a chain test for the consumer patches, and a committed fetcher for the receipt check (sent to B135).",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6741,7 +6779,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
+   "reclassified": "2026-12-20, wave 1204 lane B135 (acd5158)",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6766,6 +6804,19 @@
      "Finish the shipper's stream binding: qip-desk-ship/src/lib.rs:266 still uses REFLEX_OUTCOMES_STREAM. Either bind to the desk-operations stream (with the qip-events bindings change and the ledgerd second-stream consumer) or record a ruling that operations ride the P1 stream. Then draft the ADR text to match the chosen binding.",
      "Add a post-deploy check that can run on the committed dev configuration: a dev commerce receipt appears as a PhysicalInventory operation in qip-ledgerd and the trial balance closes. It needs a committed config where the shipper has a fabric URL and the ledger consumes the stream. Until then keep the row PARTIAL, not DEPLOY-READY.",
      "Add mutation tests for adjacent behaviour: url unset must ship nowhere with no catalogue; catalogue path that is whitespace-only must be refused; a catalogue lacking the produce grant must still be refused."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r113": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "a0cdeae5b",
+    "build_work": [
+     "Add ledgerd module variables fabric_operations_stream and fabric_operations_partitions (infrastructure/terraform/modules/ledgerd/variables.tf), written as QIP_LEDGER_FABRIC_OPERATIONS_STREAM/PARTITIONS in startup.sh.tftpl, set as a pair or neither, with a validation refusing the outcomes stream name. Wire from the root, gated on var.desk_operations_stream, as a protected patch under docs/blueprint/lanes/ that passes git apply --check in sequence after the 5018 desk-operations patch.",
+     "Add a tftest (infrastructure/terraform/tests/) proving the ledger env carries the pair exactly when desk_operations_stream and desk_ships_to_fabric are true, and neither otherwise. Mutate both the pair and the gating.",
+     "Add a root-plan test and mutation proving the shippers (qip-fastbrain, qip-deepbrain) and the ledger consumer are enabled together by one flag, so the consumer cannot be absent while operations are shipped.",
+     "Prove the patch chain in order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk, then the 5018 consumer) applies cleanly in sequence. Add or extend a release_step_patches test that applies them in order, because stand-alone --check fails.",
+     "Make ledger-receipt-check.mjs runnable post-deploy: add a committed fetcher or step that pulls /api/v1/ledger/trial-balance and /postings?account=inventory:<location> under a workload certificate, with the location taken from data/breadth/dev-commerce-paper.json. Add a spec for the one-line, aliased-account and second-decoder shapes that evade the debit counter."
     ],
     "release_step_acts": []
    }
@@ -10396,7 +10447,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "lane B25",
+   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B25 (4b32cbb)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
@@ -10458,6 +10509,21 @@
      "Also consider non-observe* feeds (ingest*, observe-free price setters) by enumerating Platform pub &mut methods that write price_history, as api_boundary does for mutators."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r113": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "a0cdeae5b",
+    "build_work": [
+     "Fix the cfg(test) truncation as listed under R12-RISK-4114 (single shared fix in price_inputs.rs and platform.rs)",
+     "Before re-claiming, run git apply --check of the three patches in order on a fresh worktree and record the result in wave1210-release-step.md"
+    ],
+    "release_step_acts": [
+     "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+     "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+     "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+     "decision 33.288 operator key enrolment"
+    ]
    }
   },
   {
@@ -10478,7 +10544,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_20_r111 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r113 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10566,6 +10632,19 @@
      "Add a self-test planting a new `pub fn seed_history(&mut self, ..) { self.price_history.insert(..) }` text and assert the scan fails; mutation-verify by removing the insert-site match and record failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114",
      "Scan qip-api src for calls to any pub &mut Platform method in that writer set (not only observe*), with the same any-receiver rule as observing_calls; add alias/second-line self-test cases",
      "Record adjacent mutations (allow-list entry removed; apply_corporate_action rename) in wave1204-B25.json, then re-read by a fresh reader"
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r113": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "a0cdeae5b",
+    "build_work": [
+     "Move the #[cfg(test)] fn desk_ledger_mut (platform.rs:32329) into the test-seam block at ~:36064 (or make it a separate #[cfg(test)] impl Platform there), so no #[cfg(test)] precedes the last shipped method",
+     "Add an acceptance test in qip-acceptance (grant_distribution_posture.rs) asserting the first #[cfg(test)] in platform.rs sits after the last shipped fn: e.g. find the test-seam block marker and assert no 'fn ' at 4-space indent that is not under a cfg(test) item lies after the cut",
+     "Make code_above_the_tests cut at the first #[cfg(test)] that opens a mod or a top-level impl (or skip only the next item) instead of the first occurrence; add self-test: planted source with a #[cfg(test)] method followed by a pub fn seeding self.price_history.insert(..) must still be found by price_history_writers and public_functions_reaching",
+     "Mutation to record: re-add a #[cfg(test)] method above a shipped fn in platform.rs; the new test must fail",
+     "Also scan non-platform.rs files under qip-kernel/src that are submodules of platform for price_history writes, or assert none exists"
     ],
     "release_step_acts": []
    }
