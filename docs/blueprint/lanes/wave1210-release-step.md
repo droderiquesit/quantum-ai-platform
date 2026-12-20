@@ -1989,7 +1989,10 @@ fails if one is missing here.
     (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
     a model with a coding role in it; there is no model trailer; step 1d requires
-    `Agent-Role` once `lane_manifest.trailer_required_after` is set), its test,
+    `Agent-Role` once `lane_manifest.trailer_required_after` is set, and a
+    commit naming more than one role is refused; in range mode the commits that
+    arrived through one pull request are compared as one change, which the
+    per-commit judgement could never do), its test,
     the acceptance tests `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
     (and the old distinct-models test, now asserting the two reviewing roles pin
     the same model) and `agent_boundary_agents` (the pull-request guard's

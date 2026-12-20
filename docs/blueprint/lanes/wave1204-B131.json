@@ -1184,6 +1184,16 @@
    ],
    "mutations": [
     {
+     "change": "round 10, reader r108 (guard tests). judgeRange's per-commit call passed models to a judgement that could never compare two commits, so the range path never refused a shared model; the comparison is now independentReviewRefusals, called once per pull request over its commits (same head commit). Mutations in agent-guard.mjs, each failing the named node tests and restored: drop models from the group call, group by commit instead of pull request, skip the group pass (each: 'a range holding a coder's and a reviewer's commits from one pull request compares their models' and 'change and range read --agents, and .claude/agents when it is absent'); ignore --agents at the range call site, at the change call site, change the default directory at either site (each: 'change and range read --agents, and .claude/agents when it is absent'); drop the doubled-Agent-Role refusal, lower-case the role before the policy lookup (each: 'after the trailer instant a commit's role must be one the policy defines, spelled so and named once'); make the trailer key case-sensitive (fails 15 tests including both new ones)",
+     "failed": "the node tests named in the change",
+     "restored": true
+    },
+    {
+     "change": "agent definitions, each failing cicd_gates and restored: a coder's model pin removed; the code reviewer pinned to the coders' model; the security engineer pinned to the coders' model",
+     "failed": "a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on (all three); code_reviewer_and_security_engineer_pin_the_same_model (the last two)",
+     "restored": true
+    },
+    {
      "change": "guard: shared-model refusal, unresolved-role refusal, no-definitions refusal each disabled; frontmatter terminator ignored; noRole refusal disabled; boundary > for >=",
      "failed": "agent-guard.test.mjs: the matching new test (6 of 6)",
      "restored": true
