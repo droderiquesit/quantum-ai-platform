@@ -5071,3 +5071,56 @@ reviewer refused.
 
   Lanes B130 (ledger) and B131b (pool). Review: none needed. Rows:
   R12-LEDGER-5018, R12-LEDGER-5014, R12-CICD-10045.
+
+- **33.524** Reader r119 and r120 findings: what each lane builds next.
+  (2026-12-20)
+  Reader r119 (tree `842428d9c`) upheld R12-SEC-8100, R12-RISK-4115 and
+  R12-RISK-4096 in both lenses. It refuted R12-RISK-4114 and
+  R12-RISK-4112 again. Reader r120 (tree `b4d511450`) refuted
+  R12-CICD-10045, R12-GOV-6126 and R12-FABRIC-1027. Each finding was
+  checked against the tree.
+  - RISK-4114 and RISK-4112. The price-history writer scan was refuted
+    for a third time, for shapes it still passes:
+    - `&mut` on a receiver other than `self`;
+    - mutating map methods it does not list, such as `range_mut`,
+      `first_entry`, `pop_first` and `split_off`;
+    - a destructured alias;
+    - a call through a type path, such as `Platform::absorb_records(self, ..)`.
+    A deny-list of writing shapes will keep losing to the next shape. So
+    the scan is inverted: any reach of `price_history` is a write unless
+    it is a call to a named read-only method, and the reach scan counts
+    any `Type::name` path as a call. Each refuted shape becomes a planted
+    self-test.
+  - CICD-10045. The reader found `next/font/google` in the landing, which
+    fetches fonts at build. The landing is not built in the pool:
+    `scripts/deploy-frontends.sh` submits it to Cloud Build with no worker
+    pool, and `deploy.yml` builds only the portal through the pool. The
+    portal's one remote font is a CSS `@import` of an absolute URL, which
+    the browser fetches at run time. So the finding does not reach the
+    pool, and no font host is added to its egress. The build-pool lane
+    adds the following:
+    - a test that `deploy-frontends.sh` builds the landing without a worker
+      pool, so moving the landing into the pool fails until its font fetch
+      is resolved;
+    - a scan of each pooled frontend's sources for build-time remote
+      fetches (`next/font/google` and its aliases);
+    - evidence from a portal build that the `@import` URL is kept verbatim
+      in the output CSS.
+    The landing stays in the Dockerfile scan's list, for strictness.
+  - GOV-6126. Every root that runs `run_cycle` on a desk `Platform` gets
+    the ageing tick, not only `qip-fastbrain`:
+    - `qip-deepbrain` cycles every 300 s against a 60 s order time to
+      live, so its orders rest about five lifetimes between cycles;
+    - `qip-api` runs cycles in-process.
+    Each gets an apps patch built the way the fastbrain one is, with the
+    same root scan.
+  - FABRIC-1027. 33.520's check reads the broker over IAP SSH, but the
+    broker module has no port 22 ingress, so the read would time out. The
+    broker module gains the rule the execution-node module already has:
+    tcp 22 from IAP's range 35.235.240.0/20, to the broker's tag. It comes
+    with a module test.
+  - Paper boundary untouched.
+
+  Lanes B135 (4114, 4112, 6126), B131b (10045), B130 (1027). Review: none
+  needed. Rows: R12-RISK-4114, R12-RISK-4112, R12-CICD-10045,
+  R12-GOV-6126, R12-FABRIC-1027.

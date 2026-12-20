@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 601,
-  "DEPLOY-READY": 61,
+  "BUILD": 598,
+  "DEPLOY-READY": 64,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "build lane (the reader_2026_12_20_r118 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r120 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1245,6 +1245,22 @@
      "Update wave1210-release-step.md item 8.8 and decision 33.521 to name the apk host once decided."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r120": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b4d511450",
+    "build_work": [
+     "Remove the build-time Google Fonts fetch: in frontend/landing/lib/font.js replace next/font/google with next/font/local using committed woff2 files under frontend/landing (add files; no new dependency), keep the CSS variables --fira-sans and --barlow; confirm `npm run build` in frontend/landing works offline.",
+     "Add guard test in build_pool_guard.rs, e.g. `a_pooled_build_reads_no_font_or_other_remote_fetch_from_its_source`: scan frontend/portal and frontend/landing source (.js/.jsx/.ts/.tsx, all import/require/dynamic forms and aliases) for `next/font/google` and http(s) URLs fetched at build, and fail unless the host is in allowed_egress_hosts. Add corpus of evading shapes (single-line, aliased import, `@next/font/google`, css @import url) and mutation: re-add next/font/google and confirm the test fails.",
+     "Alternative if fonts must stay remote: add fonts.googleapis.com and fonts.gstatic.com to local.allowed_egress_hosts in egress.tf, pool.tftest.hcl exact-set run, the reason comment, and wave1210-release-step.md item 8.2 list (eight hosts); still add the source scan above.",
+     "After the fix, extend pool-npm-fetch.sh coverage note so it states the landing log is read too (its error regex already catches 'request to https://... failed')."
+    ],
+    "release_step_acts": [
+     "Number and accept the private build pool ADR draft",
+     "Apply private-egress-switch, flip, private-egress-on patches in order; infra.yml up for dev",
+     "Dispatch deploy.yml on dev; run pool-crates-fetch.sh and pool-npm-fetch.sh on the first uncached builds"
+    ]
    }
   },
   {
@@ -4669,7 +4685,7 @@
    "reason": "33.512 corrects the client list to the two shippers.",
    "work": "Client ranges from the shipper set; shippers' QIP_FABRIC_URL to the service address; patch expectations 10.0.33/34.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r116 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r120 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B130 (9977684)",
    "reader_2026_12_20_r114": {
     "callers": "REFUTED",
@@ -4698,6 +4714,20 @@
      "apply protected patch chain ending in wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch",
      "seed qip-fabric-token-desk-fastbrain and qip-fabric-token-desk-deepbrain secret versions and replace the two OWNER-FILLS sha256 hashes (decision 33.288 style owner acts, item 9a)",
      "terraform apply dev, rebuild broker machine, services' next revision"
+    ]
+   },
+   "reader_2026_12_20_r120": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b4d511450",
+    "build_work": [
+     "Add an IAP SSH ingress rule to modules/event-fabric-broker/main.tf: tcp:22 from 35.235.240.0/20 targeting the 'event-fabric-broker' tag, on var.network_id (and gate it on a new variable so it is off by default); mirror execution-node's iap_ssh resource. Ship as a protected patch under docs/blueprint/lanes/ (variables/tfvars side) if the root variable is protected, add a machine.tftest.hcl assertion for the rule, and list it in wave1210-release-step.md item 9a.",
+     "Alternatively change scripts/post-deploy/fabric-service-clients.sh to a path that is reachable on committed config (e.g. Cloud Monitoring read of the Ops Agent-scraped series once the broker's scrape exists), and update post_deploy_scripts.rs::the_shippers_check_reads_the_broker_and_tells_unmeasured_from_failed.",
+     "Add a post_deploy_scripts / terraform_contract acceptance test that fails if a script uses --tunnel-through-iap to an instance whose module has no tcp:22 IAP-range firewall rule (guards the class of defect for fabric-archive-probe.sh and fabric-quorum.sh too; verify those against the broker/node tags).",
+     "Confirm the broker boot image has curl and OS Login/IAP tunnel user role is a named owner act in item 9a (curl is used in startup.sh.tftpl so likely present, but not tested for the ssh path)."
+    ],
+    "release_step_acts": [
+     "Apply wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch and re-bake broker image (9a) - only after the IAP ingress build work lands"
     ]
    }
   },
@@ -6561,8 +6591,22 @@
    "reason": "All five pieces named for this round are built in qip-execution-engine and mutation-verified, three with a production caller and two without one this lane may supply. (a) Unfilled expiry: DESK_ORDER_TTL = 60 s (decision 33.433); OrderManager::expire_unfilled cancels through OrderManager::cancel, called at the top of OrderManager::submit and of work_sales (which qip-kernel calls each pass, platform.rs:29412), inclusive at the boundary, clock from acceptance and never reset by a fill, with_order_ttl refusing a longer value naming the decision. (b) Quote stuffing: DeskRateLimits, refused at step 6e before risk and the broker under gates desk_message_rate and desk_order_to_fill. (c) Coordinated drafts: OrderManager::submit_batch refuses both drafts of a crossing pair under gate coordinated_drafts. (d) Marking the close: Broker::close_window (default None) and OrderManager::close_check returning NotApplicable (not Clear) for a venue with no close; step 6f refuses inside a declared window. (e) A limit order that traded on arrival now counts in the ignition run. Paper boundary untouched: the Terraform layer (infrastructure/terraform/variables.tf refusing supervised_live, limited_autonomous_live and autonomous_live), the composition roots' AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and qip-edge's Cell constructors.",
    "work": "(1) qip-kernel does not call submit_batch, so the coordinated-draft check has no production caller (qip-kernel not mine this round); (2) no venue in the tree declares a close, so marking the close fires on no deployed path; (3) the desk's message allowance is the ceiling until the kernel states per-venue schedules; (4) a kernel tick that ages orders when no submit or work_sales runs.",
    "size": "L",
-   "waits_on": "A lane in qip-kernel (1, 3, 4); a venue with a close (2).",
-   "reclassified": "2026-12-19, wave 1204 lane B83 (3d9f385)"
+   "waits_on": "build lane (the reader_2026_12_20_r120 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-19, wave 1204 lane B83 (3d9f385)",
+   "reader_2026_12_20_r120": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "b4d511450",
+    "build_work": [
+     "Decide per 33.522 which roots hold a desk Platform that places orders. If deepbrain does, write docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch: in qip-deepbrain/src/node.rs slice the wait(config.cycle_interval - outcome.elapsed, stop, QUIESCE_POLL) at line ~1053 into OPEN_ORDER_AGEING_TICK slices and call platform.age_open_orders(now) after each; add unit test and root scan mirroring order_ageing_tick_root.rs; add a release_step_patches test and list it in wave1210-release-step.md.",
+     "If deepbrain places no orders on any committed configuration, record that with a path:line proof in decision 33.522 / wave1210-release-step.md R12-GOV-6126 section so the single-root scope is argued, not assumed.",
+     "Also state qip-api's timer-less cycle path (routes.rs:2613) as out of scope or add its tick.",
+     "Re-run git apply --check on the roots patch chain at head and fix or document why it fails alone, so the 'after roots patch' ordering claim is demonstrated."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch (applies cleanly alone)"
+    ]
+   }
   },
   {
    "id": "R12-GOV-6127",
@@ -10416,12 +10460,12 @@
   },
   {
    "id": "R12-RISK-4096",
-   "class": "BUILD",
-   "reason": "round 5: not advanced",
-   "work": "sweep",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B135's rounds 189 and 190, callers and tests lenses both upheld). callers and tests",
+   "work": "Apply the B25 quote-gate patches 8-10 in order (call-site kernel, fixture qip-api, composition-root refusal), then wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch.; Apply wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch after B25 patch 7. It adds paper_borrow_roots.rs, which has 13 tests.; Number and accept the ADR draft docs/blueprint/lanes/wave1204-B135-adr-paper-borrow-licence-record.md.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)",
+   "waits_on": "deployment: Apply the B25 quote-gate patches 8-10 in order (call-site kernel, fixture qip-api, composition-root refusal), then wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch.; Apply wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch after B25 patch 7. It adds paper_borrow_roots.rs, which has 13 tests.; Number and accept the ADR draft docs/blueprint/lanes/wave1204-B135-adr-paper-borrow-licence-record.md.",
+   "reclassified": "2026-12-20, reader pass on lane B135's rounds 189 and 190 (callers and tests lenses upheld)",
    "reader_2026_12_19_r105": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -10477,6 +10521,11 @@
      "Add test in tests/paper_borrow.rs: declaring twice keeps the latest record's source_id in the journal (or refuses), so a second declaration cannot silently swap provenance; then mutation-verify and record it in docs/blueprint/lanes/wave1204-B135.json."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r119": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "842428d9c"
    }
   },
   {
@@ -10629,7 +10678,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r119 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B25 (4b32cbb)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
@@ -10720,6 +10769,16 @@
      "Apply B25 patches 1-3 (funding route, spent-nonce journal, presence wiring protected) in order, then 4-7",
      "33.288 operator key enrolment, rp_id/origin tfvars, challenge-key seeding, operator_presence_enabled=true"
     ]
+   },
+   "reader_2026_12_20_r119": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "842428d9c",
+    "build_work": [
+     "Same four items as R12-RISK-4114 (price_inputs.rs scan hardening plus planted self-tests in grant_distribution_posture.rs, each mutation-verified).",
+     "Adjacent mutation for the reach scan: add a test that a new `pub fn warm(&mut self) { Platform::absorb_records(self, ..) }` planted in a copy of platform.rs source makes every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors fail."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10740,7 +10799,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r119 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10856,13 +10915,25 @@
      "Apply B25 patches 1-3 then 4-7 in order (grant arm presence wiring)",
      "33.288 operator key enrolment"
     ]
+   },
+   "reader_2026_12_20_r119": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "842428d9c",
+    "build_work": [
+     "price_inputs.rs price_history_writers: treat `&mut <ident>.price_history` for any receiver and `&mut` split by whitespace/newline as a borrow; add range_mut, first_entry, last_entry, pop_first, pop_last, split_off, and any other `&mut`-yielding BTreeMap method to MUTATING, or invert to an allow-list of read-only methods (len, get, keys, values, iter, contains_key, range, first_key_value, last_key_value, is_empty) and flag everything else.",
+     "price_inputs.rs price_history_writers: flag a destructuring of the field (`price_history:` in a pattern, `ref mut price_history`) as a write.",
+     "price_inputs.rs public_functions_reaching: count `<Type>::name(` for any path prefix (Platform::, Self::), and a bare path reference `::name` not followed by `(`, as calls; fix the stale doc comment saying four-space.",
+     "grant_distribution_posture.rs: add planted cases to the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read for `hand_to(&mut p.price_history)`, `self.price_history.range_mut(..)`, `self.price_history.first_entry()`, a destructured alias, and a newline-split `&mut self\\n.price_history`; add a public_functions_reaching planted case with `Platform::absorb_records(self,..)` and `.map(Self::absorb_records)`; mutation-verify by restoring the old `borrowed` rule and the old MUTATING list and the `.name(`-only reach."
+    ],
+    "release_step_acts": []
    }
   },
   {
    "id": "R12-RISK-4115",
-   "class": "BUILD",
-   "reason": "round 5: route half built",
-   "work": "cycle-driven half",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B135's rounds 189 and 190, callers and tests lenses both upheld). callers and tests",
+   "work": "Apply B25 api chain in order: LEDGER-5010 funding-route, GOV-6125 spent-nonce-journal, GOV-6125 operator-presence-wiring-protected patches; Decision 33.288 operator key enrolment under infrastructure/operator-keys/capital/<subject>; Commit operator_webauthn_rp_id/origin tfvars, seed qip-operator-challenge-key, set operator_presence_enabled=true with the first key, terraform apply/deploy",
    "size": "L",
    "reader_2026_12_18_r74": {
     "callers": "REFUTED",
@@ -10876,8 +10947,13 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "lane B25",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)"
+   "waits_on": "deployment: Apply B25 api chain in order: LEDGER-5010 funding-route, GOV-6125 spent-nonce-journal, GOV-6125 operator-presence-wiring-protected patches; Decision 33.288 operator key enrolment under infrastructure/operator-keys/capital/<subject>; Commit operator_webauthn_rp_id/origin tfvars, seed qip-operator-challenge-key, set operator_presence_enabled=true with the first key, terraform apply/deploy",
+   "reclassified": "2026-12-20, reader pass on lane B135's rounds 189 and 190 (callers and tests lenses upheld)",
+   "reader_2026_12_20_r119": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "842428d9c"
+   }
   },
   {
    "id": "R12-RISK-4116",
@@ -11411,12 +11487,12 @@
   },
   {
    "id": "R12-SEC-8100",
-   "class": "BUILD",
-   "reason": "Peer table parsed in tree, rendered by the broker module and root, carried to qip-fabricd by an apps patch (B135 baae5a15e). Orchestrator ran the module suites the lane could not: event-fabric-broker 79 passed 0 failed, execution-node 87 passed 0 failed.",
-   "waits_on": "build lane (the reader_2026_12_20_r117 build_work), then reader lane; then deployment (ready to release)",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B135's round 190, callers and tests lenses both upheld). callers and tests",
+   "waits_on": "deployment: git apply wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch (apps protected change) after the node/broker/token/reflex chain; apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch and its token and reflex patches, build/sign image, terraform apply, deploy broker; post-deploy: wave1204 fabric-service-clients.sh (shippers shipping over the mapped SAN proves the table end to end)",
    "class_before_decision_33": "OWNER",
-   "work": "A qip-fabricd test that an unreadable peer table stops the start (lane names it not done); then readers.",
-   "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
+   "work": "git apply wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch (apps protected change) after the node/broker/token/reflex chain; apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch and its token and reflex patches, build/sign image, terraform apply, deploy broker; post-deploy: wave1204 fabric-service-clients.sh (shippers shipping over the mapped SAN proves the table end to end)",
+   "reclassified": "2026-12-20, reader pass on lane B135's round 190 (callers and tests lenses upheld)",
    "reader_2026_12_20_r114": {
     "callers": "UPHELD",
     "tests": "REFUTED",
@@ -11442,6 +11518,11 @@
      "git apply wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch (after B133 mirror-objectives/cicd patches, before B130 fabricd service-listener patch)",
      "apply wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch, build/sign image, terraform apply, deploy broker"
     ]
+   },
+   "reader_2026_12_20_r119": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "842428d9c"
    }
   },
   {
