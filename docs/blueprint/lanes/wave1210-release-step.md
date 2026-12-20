@@ -2660,3 +2660,10 @@ green; with 8 alone the qip-api bin test fails. A deployed qip-api with no
 price input refuses every order once 8 lands: the posture decision 33.441
 already accepts for grants.
 
+
+## Lane B135 round 14 (decisions 33.497, 33.498; the chain test)
+
+- **33.497, the lineage check's exit 3.** An empty fill export now exits 3 only when the node raised a signal: the check reads the node's own `/metrics` (over IAP SSH with `--node <name> --zone <zone> --project <project>`, port `--health-port`, default 9094; or a captured copy with `--node-metrics <file>`), sums `qip_edge_signals_raised_total` across every kind, and fails the release only above zero. Zero, absent or unreadable is `unmeasured`, exit 0, with `node_input` in the record. A `--node-env` copy is not the input. Mutations fired: always exit 3, last kind only, ssh exit status ignored.
+- **33.498:** the slice fixture is the committed paper plan for R12-LEDGER-5014; the inline-model plan swaps in under R12-MODEL-9009.
+- **Chain test:** `release_step_patches::the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree` applies node-enable, 5075, broker, token, reflex, node-plan and shipper-hash patches in order on the current tree and names the patch that stops; the plan-content `main.tf` line sits above 5075's anchor and the shipper-token secrets entry above the mesh-token patch's, so neither stales them. The shipper-hash patch is registered after the node-plan patch. Whole binary on the merged tree: 109 passed, 0 failed.
+- **Not run by this lane:** Terraform 1.9.8 (no binary here; the earlier download was refused by the sandbox). The execution-node `deployment.tftest.hcl` runs and the broker module's new runs are for the orchestrator to run and quote.
