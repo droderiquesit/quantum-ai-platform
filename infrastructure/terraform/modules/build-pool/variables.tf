@@ -172,9 +172,9 @@ variable "egress_firewall_policy" {
 variable "restrict_egress" {
   description = <<-EOT
     Whether the pool's reserved range may reach only `index.crates.io`,
-    `static.crates.io`, this region's Artifact Registry host
-    (`<region>-docker.pkg.dev`) and `gcr.io` (the build step's own image), on
-    443; Google APIs on the restricted VIP (199.36.153.4/30), on 443; and the
+    `static.crates.io`, `registry.npmjs.org` (the front-end builds' `npm ci`),
+    this region's Artifact Registry host (`<region>-docker.pkg.dev`) and
+    `gcr.io` (the build step's own image), on 443; Google APIs on the restricted VIP (199.36.153.4/30), on 443; and the
     metadata server (169.254.169.254), on 80; and nothing else: three allow
     rules and one deny rule on everything else from the range, in the network
     firewall policy named by `egress_firewall_policy`. See `egress.tf` for why

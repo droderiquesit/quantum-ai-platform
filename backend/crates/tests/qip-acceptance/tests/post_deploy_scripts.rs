@@ -2558,6 +2558,183 @@ fn the_release_step_names_the_pool_fetch_check_beside_the_egress_patch() {
     );
 }
 
+// --- R12-CICD-10045, decision 33.521: the pool's npm fetch --------------------
+
+/// Run `pool-npm-fetch.sh` against a saved log, as `pool_check` runs the crates
+/// check.
+fn npm_check(tag: &str, log: Option<&str>, require: bool) -> (Option<i32>, String) {
+    let dir = std::env::temp_dir().join(format!("qip-npm-check-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut command = std::process::Command::new("bash");
+    command
+        .arg(root().join("scripts/post-deploy/pool-npm-fetch.sh"))
+        .current_dir(&dir)
+        .env_remove("LOG_FILE")
+        .env_remove("BUILD_ID")
+        .env_remove("REQUIRE");
+    if let Some(text) = log {
+        let path = dir.join("build.log");
+        std::fs::write(&path, text).unwrap();
+        command.env("LOG_FILE", &path);
+    }
+    if require {
+        command.env("REQUIRE", "1");
+    }
+    let out = command.output().unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+const NPM_ADDED: &str = "Step #0: #9 12.3 added 444 packages in 19s\nStep #0: #9 DONE 19.4s\n";
+
+/// Before any pool build, a cached build and an empty log are UNMEASURED and
+/// exit 0, and fail under `REQUIRE=1`: absent is not a pass. The failure this
+/// prevents: a check that reads nothing and exits 0 reads, in a run summary, as
+/// a measured pool.
+///
+/// Mutation: make the no-input branch or the cached branch `exit 0` under
+/// REQUIRE; accept `added 0 packages` as a fetch.
+#[test]
+fn the_pool_npm_check_is_unmeasured_before_a_build_and_fails_under_require() {
+    let (code, out) = npm_check("none", None, false);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = npm_check("none-required", None, true);
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with nothing read");
+    for (tag, log) in [
+        ("cached", "Step #0: #9 CACHED\n"),
+        ("empty", ""),
+        (
+            "zero",
+            "Step #0: #9 up to date, audited 1 package\nStep #0: #9 added 0 packages in 1s\n",
+        ),
+    ] {
+        let (code, out) = npm_check(tag, Some(log), false);
+        assert_eq!(code, Some(0), "{tag}: {out}");
+        assert!(out.contains("UNMEASURED"), "{tag}: {out}");
+        let (code, _) = npm_check(tag, Some(log), true);
+        assert_eq!(code, Some(1), "{tag} satisfied REQUIRE=1");
+    }
+}
+
+/// A log that shows npm adding packages passes with or without REQUIRE; a
+/// network error fails always, even beside the added line.
+///
+/// Mutation: drop the network-error branch (the error assertions fail), or
+/// match the word `added` without a count.
+#[test]
+fn the_pool_npm_check_passes_a_fetch_and_fails_a_network_error() {
+    for require in [false, true] {
+        let (code, out) = npm_check("added", Some(NPM_ADDED), require);
+        assert_eq!(code, Some(0), "a fetch through the pool was refused: {out}");
+        assert!(out.starts_with("ok:"), "{out}");
+    }
+    for error in [
+        "npm error code ENOTFOUND",
+        "npm ERR! code ETIMEDOUT",
+        "npm error network request to https://registry.npmjs.org/next failed, reason: connect ECONNREFUSED",
+        "npm error code EAI_AGAIN",
+        "curl: Could not resolve host: registry.npmjs.org",
+    ] {
+        let log = format!("{NPM_ADDED}Step #0: {error}\n");
+        let (code, out) = npm_check("error", Some(&log), false);
+        assert_eq!(code, Some(1), "`{error}` passed: {out}");
+        assert!(out.contains("network error"), "{out}");
+    }
+    let (code, out) = npm_check("word", Some("Step #0: added some things\n"), true);
+    assert_eq!(
+        code,
+        Some(1),
+        "the word added alone satisfied REQUIRE=1: {out}"
+    );
+}
+
+/// Reading a build by id goes through `gcloud builds log <id> --project <p>
+/// --region <r>`, which a stub answers; a log that cannot be read fails, and so
+/// does a bad id, a bad project or a bad region before gcloud is asked at all.
+///
+/// Mutation: ignore gcloud's exit status (the unreadable case passes), or drop
+/// the argument checks (the bad-id cases pass).
+#[test]
+fn the_pool_npm_check_reads_a_build_by_id_through_gcloud_and_refuses_what_it_cannot_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-npm-gcloud-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let stub = dir.join("gcloud");
+    std::fs::write(
+        &stub,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {argv}\n[ \"$LOG_FAILS\" = 1 ] && exit 1\nprintf '%s' \"$LOG_TEXT\"\n",
+            argv = argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = root().join("scripts/post-deploy/pool-npm-fetch.sh");
+    let run = |build: &str, project: &str, region: &str, fails: &str, text: &str| {
+        let _ = std::fs::remove_file(&argv);
+        let (code, out) = run_with_stub_gcloud(
+            &script,
+            &dir,
+            &[
+                ("BUILD_ID", build),
+                ("PROJECT", project),
+                ("REGION", region),
+                ("REQUIRE", "1"),
+                ("LOG_FAILS", fails),
+                ("LOG_TEXT", text),
+            ],
+        );
+        (
+            code,
+            out,
+            std::fs::read_to_string(&argv).unwrap_or_default(),
+        )
+    };
+    let id = "0a1b2c3d-4e5f-6789-abcd-ef0123456789";
+    let (code, out, args) = run(id, "proj-x", "us-east4", "0", NPM_ADDED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("ok:"), "{out}");
+    assert!(
+        args.contains(&format!(
+            "builds log {id} --project proj-x --region us-east4"
+        )),
+        "gcloud was not asked for that build: {args}"
+    );
+    let (code, out, _) = run(id, "proj-x", "us-east4", "1", "");
+    assert_eq!(code, Some(1), "an unreadable log passed: {out}");
+    assert!(out.contains("could not be read"), "{out}");
+    for (build, project, region) in [
+        ("not an id", "proj-x", "us-east4"),
+        (id, "Proj X", "us-east4"),
+        (id, "proj-x", "us east"),
+    ] {
+        let (code, out, args) = run(build, project, region, "0", NPM_ADDED);
+        assert_eq!(code, Some(1), "{build}/{project}/{region}: {out}");
+        assert!(args.is_empty(), "gcloud was asked anyway: {args}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The release step names the npm check beside the crates one.
+#[test]
+fn the_release_step_names_the_pool_npm_check_beside_the_crates_check() {
+    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        step.contains("scripts/post-deploy/pool-npm-fetch.sh"),
+        "the release step does not name the pool npm check"
+    );
+}
+
 // --- R12-CICD-9115, decision 33.486: the canary-revert drill ------------------
 
 /// A scratch checkout with an api manifest holding `traffic` percentages and,
