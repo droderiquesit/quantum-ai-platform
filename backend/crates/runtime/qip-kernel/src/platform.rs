@@ -29953,6 +29953,27 @@ impl Platform {
         }
     }
 
+    /// Age the desk's open orders to `now` and cancel those unfilled past
+    /// their time to live (decision 33.433), without a submission or a pass of
+    /// [`Self::work_open_sales`] to carry the clock (R12-GOV-6126, item 4).
+    ///
+    /// The cycle already ages orders, because the ACT stage's
+    /// `work_open_sales` calls the manager's `expire_unfilled` first; what it
+    /// cannot do is age them *between* cycles, and an order that rests across a
+    /// quiet interval was held past its time to live for as long as nothing
+    /// ran. A composition root's timer, or any caller holding the platform,
+    /// calls this on its own tick. Returns how many orders it cancelled; an
+    /// order the venue refused to cancel is counted as not cancelled and stays
+    /// open for the next tick, which is the manager's own answer and not one
+    /// this method overrides.
+    pub fn age_open_orders(&mut self, now: Timestamp) -> usize {
+        self.orders
+            .expire_unfilled(self.broker.as_mut(), now)
+            .iter()
+            .filter(|expired| expired.cancelled.is_ok())
+            .count()
+    }
+
     /// Work the remainder of every open desk sale down to the long the desk
     /// holds (ADR 0424), booking what fills through [`Self::book_venue_fills`]
     /// like any other desk fill. Returns the number of orders that filled.
