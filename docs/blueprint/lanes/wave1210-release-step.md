@@ -2350,7 +2350,10 @@ applied, nothing here is deployed, and the order below is the safe one.
    rest:
    1. `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, which
       declares the broker and with it the control-fabric zone the spokes export
-      from. Before everything below.
+      from. Before everything below: the star patch is anchored on the three
+      `permitted_paths`, `external_egress` and `public_ingress` lines, which
+      this patch does not touch, and the order is held by a test that applies
+      the workflow sequence, then the machinery, then the star.
    2. `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
       supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
       second-region ADR is numbered. It is machinery only: nothing is joined
@@ -2509,17 +2512,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    port that refuses construction, and naming it would stop every central
    service. That is the owner's call.
 
-9. **R12-FABRIC-1027, decision 33.492 (the broker's third interface, for qip-api and
-   qip-deepbrain).** The module half is in the tree and off while its variable is null:
+9. **R12-FABRIC-1027, decisions 33.492 and 33.512 (the broker's third interface, for
+   qip-fastbrain and qip-deepbrain, the services that ship).** The module half is in the tree and off while its variable is null:
    a subnet the broker module owns on the service network, one reserved address per
-   broker, an ingress rule from the two clients' zone subnets only (application-identity
-   and cognition), a deny-egress rule above every allow, no forwarding, and a refusal of
+   broker, an ingress rule from the two clients' zone subnets only (intelligence
+   and cognition, read from the shipper list; qip-api has no path to control-fabric), a deny-egress rule above every allow, no forwarding, and a refusal of
    a machine type with fewer vCPUs than interfaces. The protected half is
    `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
    Reflex patch: the root variable's `service_access` field and dev's value,
-   `10.0.40.0/28`, a range no other file or patch names. Not in it, and not yet built:
-   the clients' mutual TLS and token and `QIP_FABRIC_URL` for the two services. The
-   daemon half is
+   `10.0.40.0/28`, a range no other file or patch names. Nothing further is built for the clients: with `desk_ships_to_fabric` on, the shippers carry
+   their certificate and token (decisions 33.331, 33.490) and, once the interface exists,
+   `QIP_FABRIC_URL` is the broker's service address and not the Fabric one (a root plan
+   test holds both). The daemon half is
    `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` (decision 33.333),
    standalone: `QIP_EVENT_FABRIC_LISTEN_SERVICE` names a third address, parsed like the
    Reflex one (an IP socket address, never a wildcard, never a repeat of another

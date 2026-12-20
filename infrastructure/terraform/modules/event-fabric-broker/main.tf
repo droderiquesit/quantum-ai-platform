@@ -114,7 +114,7 @@ resource "google_compute_instance_template" "event_fabric_broker" {
   }
 
   # The broker's service-network interface (decision 33.492), only when
-  # `service_access` is set: the third, through which qip-api and
+  # `service_access` is set: the third, through which qip-fastbrain and
   # qip-deepbrain reach the broker. No access_config.
   dynamic "network_interface" {
     for_each = var.service_access == null ? [] : [var.service_access]
@@ -466,7 +466,7 @@ resource "google_compute_firewall" "reflex_access_deny_egress" {
 
 # --- The service-network interface (decision 33.492) ---------------------------
 #
-# qip-api and qip-deepbrain publish to the broker (R12-FABRIC-1027). They run on
+# qip-fastbrain and qip-deepbrain publish to the broker (R12-FABRIC-1027). They run on
 # Cloud Run behind the service network's zone subnets, and nothing joins that
 # network to the Fabric one, so the broker gets a third interface in a small
 # subnet this module owns on the service network, in the pattern of the Reflex
@@ -502,7 +502,7 @@ resource "google_compute_address" "service_access" {
   address_type = "INTERNAL"
   purpose      = "GCE_ENDPOINT"
   address      = var.service_access.addresses[each.value]
-  description  = "An event-fabric broker's service-network interface; qip-api and qip-deepbrain's fabric URL names it (decision 33.492)."
+  description  = "An event-fabric broker's service-network interface; qip-fastbrain and qip-deepbrain's fabric URL names it (decision 33.492)."
 
   lifecycle {
     precondition {

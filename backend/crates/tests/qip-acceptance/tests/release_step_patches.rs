@@ -3697,6 +3697,47 @@ fn the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes() {
     );
 }
 
+/// R12-GCP-8056 (decision 33.500, reader r112): the star spokes patch applies
+/// after the broker's dev patch, which inserts the `event_fabric_broker` block
+/// into the same dev tfvars the star patch edits, in the order the release step
+/// lists them (the workflow sequence, then the NCC machinery, then the star). It
+/// is anchored on the three `permitted_paths`/`external_egress`/`public_ingress`
+/// lines both states of the file share, and the three star spokes are in the
+/// applied tfvars.
+///
+/// Mutation: anchor the hunk on the broker block's own closing lines (the chain
+/// stops applying); delete a star spoke from the patch (the entry count fails).
+#[test]
+fn the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order() {
+    if skipped_on_a_landed_release(
+        "the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order",
+    ) {
+        return;
+    }
+    let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    paths.extend(release_workflow_sequence());
+    assert!(
+        paths.iter().any(|p| p == FABRIC_BROKER),
+        "premise: the release sequence holds the broker's dev patch"
+    );
+    paths.push(NCC_MACHINERY.to_string());
+    paths.push(NCC_STAR.to_string());
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let release = Scratch::applying(&refs);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nevent_fabric_broker = {"),
+        "premise: the broker's block is in the applied tfvars"
+    );
+    let star = tfvars_block_entries(&tfvars, "ncc_star_spokes");
+    assert_eq!(star.len(), 3, "the three star spokes: {star:?}");
+    let patch = qip_acceptance::read(NCC_STAR);
+    assert!(
+        patch.contains("\n public_ingress  = {}\n"),
+        "the star patch is not anchored on the lines both states share"
+    );
+}
+
 /// R12-GCP-8057 (decisions 33.488, 33.500). The LATENCY patch applies only after
 /// the star patch, names two spokes but not the second region's control-fabric subnet
 /// (which the second-region fabric patch declares), and exports no prefix inside 10.0.36.0/28, the GKE control plane's
