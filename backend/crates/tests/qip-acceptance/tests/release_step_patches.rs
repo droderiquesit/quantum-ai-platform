@@ -12466,6 +12466,59 @@ fn the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay() {
     }
 }
 
+/// The paper-borrow roots patch (R12-RISK-4096, decision 33.514) applies after
+/// the api_boundary reviews of the B25 chain, and again after the whole chain,
+/// and leaves each deployed root declaring the one committed record, the guard
+/// suite naming the mutator, and the scan that holds the three calls. The
+/// dynamic half is in the lane file: with it applied the scan's 13 tests and
+/// `api_boundary`'s 10 pass, `cargo check` of the three roots is clean, and
+/// removing a root's call, nesting it in an `if`, or dropping the
+/// `api_boundary` review each fails one of them.
+///
+/// Mutations: drop the patch from the chain (the call assertions fail); put it
+/// before the reviews patch (the apply is refused and the scratch tree names
+/// it).
+#[test]
+fn the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root() {
+    const PATCH: &str =
+        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch";
+    const CALL: &str = "platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);";
+    let mut after_reviews: Vec<&str> = B25_API_CHAIN[..7].to_vec();
+    after_reviews.push(PATCH);
+    let mut after_all: Vec<&str> = B25_API_CHAIN.to_vec();
+    after_all.push(PATCH);
+    for chain in [after_reviews, after_all] {
+        let release = Scratch::applying(&chain);
+        for root in [
+            "backend/crates/apps/qip-api/src/main.rs",
+            "backend/crates/apps/qip-fastbrain/src/main.rs",
+            "backend/crates/apps/qip-deepbrain/src/main.rs",
+        ] {
+            assert!(
+                release.read(root).contains(CALL),
+                "{root} does not declare the paper borrow after the patch"
+            );
+        }
+        assert!(
+            release
+                .read("backend/crates/tests/qip-acceptance/tests/api_boundary.rs")
+                .contains("\"declare_paper_borrow\","),
+            "api_boundary does not review the mutator the roots now call"
+        );
+        release.read("backend/crates/tests/qip-acceptance/tests/paper_borrow_roots.rs");
+    }
+    let tree = qip_acceptance::read("backend/crates/apps/qip-api/src/main.rs");
+    assert!(
+        !tree.contains("declare_paper_borrow"),
+        "the tree already declares it: the patch would be a no-op"
+    );
+    assert!(
+        qip_acceptance::read("backend/crates/runtime/qip-kernel/src/paper_borrow.rs")
+            .contains("pub fn committed()"),
+        "premise: the committed record is in the tree the roots call into"
+    );
+}
+
 /// What the quote gate's two release patches leave, and what each leaves
 /// alone (decision 33.489). The tree holds the predicates and no call site, so
 /// qip-api's own test passes with nothing applied. The kernel patch adds the

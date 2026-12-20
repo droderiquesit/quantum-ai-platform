@@ -2935,3 +2935,31 @@ after it). The writer list stays `absorb_records`, `apply_corporate_action`: the
 newly read tail held no third writer. The B25 chain applies in order on a fresh
 scratch tree (`the_b25_api_patches_chain_in_order…`, ten patches, patches 8 to 10
 being the quote-gate three).
+
+### R12-RISK-4096: the paper borrow (decision 33.514)
+
+In the tree (kernel, not a patch): `qip_kernel::paper_borrow` (the typed
+platform-generated record, `committed()`, `lendable`), `Platform::declare_paper_borrow`,
+the per-cycle refresh at SENSE and its journal entry, and LEARN's exit-cost
+finding (`exit_cost`). A platform nothing declares on keeps refusing every short.
+
+Release step, **after the B25 api chain's patch 7** (the api_boundary reviews;
+it also applies after all ten): `wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch`
+adds `platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);` to the
+three deployed roots after the joint-tail-reserve call, adds `"declare_paper_borrow"` to
+`api_boundary`'s reviewed mutators, and adds `paper_borrow_roots.rs`, the scan that
+holds each call to the whole statement at the top level of `fn run()` (13 tests; the
+checker's refusals fire on a commented, quoted, aliased, nested, shadowed or
+attributed call). With it applied: `cargo check -p qip-api -p qip-fastbrain
+-p qip-deepbrain` clean; `paper_borrow_roots` 13 passed; `api_boundary` 10 passed.
+Mutations fired: the call commented out in the fast brain; the call nested in an
+`if true`; the `api_boundary` review dropped. Held in the chain by
+`release_step_patches::the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root`
+(drop the patch from the chain: fails).
+
+The ADR for the record's meaning is the lane draft
+`wave1204-B135-adr-paper-borrow-licence-record.md` (number to be claimed). Once the
+patch applies, a deployed root can admit a short on paper; the paper boundary is
+unchanged (the three layers: Terraform's `autonomy_ceiling` refusal,
+`AutonomyLevel::deployable` in the three roots, `qip-edge`'s `Cell` and
+`qip-cost-router`'s `Determinism::Required`).
