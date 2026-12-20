@@ -3232,6 +3232,32 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
             "{reason}: the file changed"
         );
     }
+    // Reader r106: a block holding two boot_image lines is refused whole, and a
+    // commented-out line is not one. The file is a synthetic one, so the case
+    // does not depend on what the chain leaves in dev's tfvars.
+    let two = "ledgerd = {\n  zone       = \"us-east4-a\"\n  boot_image = null\n  boot_image = null\n}\n\nevent_fabric_broker = {\n  # boot_image = \"projects/p/global/images/old\"\n  boot_image = null\n}\n";
+    std::fs::write(&file, two).unwrap();
+    let (code, text) = run("ledgerd", image);
+    assert_eq!(code, Some(1), "two boot_image lines in one block: {text}");
+    assert!(text.contains("exactly one boot_image line"), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        two,
+        "a block with two boot_image lines was partly rewritten"
+    );
+    let (code, text) = run("event_fabric_broker", image);
+    assert_eq!(code, Some(0), "a comment is not a boot_image line: {text}");
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        after.contains("# boot_image = \"projects/p/global/images/old\"")
+            && after.contains(&format!("boot_image = \"{image}\"")),
+        "the comment was rewritten or the line was not: {after}"
+    );
+    assert_eq!(
+        after.matches("boot_image = null").count(),
+        2,
+        "the other block's lines moved: {after}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

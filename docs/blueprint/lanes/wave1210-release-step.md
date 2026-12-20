@@ -2333,6 +2333,15 @@ applied, nothing here is deployed, and the order below is the safe one.
    (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
+   What is proven at plan and what is not (decision 33.149): the plan tests
+   `tests/connectivity-tests.tftest.hcl` record that the broker's and the ledger's
+   `-to-internet` tests are declared, named for their machine and labelled
+   `expect=unreachable`, and `tests/connectivity-probes.tftest.hcl` that the API
+   has none. They say nothing about what Google's analysis will answer: that is
+   observed only at the owner's plan and apply, by the reader above, which the
+   `post_deploy_scripts` suite exercises against a stub `gcloud` for each wrong
+   state (the API test missing or wrong, the API's forbidden test present, a label
+   the analysis contradicts, a machine with no governed test read, no machine).
 5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482).**
    `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
    supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
