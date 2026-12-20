@@ -2863,3 +2863,98 @@ esac
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("REQUIRE_NCC=1"), "{text}");
 }
+
+/// R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the probe script runs
+/// the node's `probe-archive` over IAP SSH as the node's own unit environment and
+/// maps its last verdict line to an exit status: PROVEN passes, REFUSED fails,
+/// UNMEASURED passes unless `REQUIRE_PROBE=1`, a node that cannot be asked is
+/// UNMEASURED and a failure under the switch, and an answer with no verdict
+/// fails. The stub records its argv, which must be one IAP SSH command running
+/// the one subcommand and nothing else.
+///
+/// Mutation: treat UNMEASURED as a failure without the switch (the second case
+/// fails); drop the REFUSED arm (the third); run another command (the argv
+/// assertion).
+#[test]
+fn the_archive_probe_script_maps_the_nodes_verdict_to_its_exit_status() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-archive-probe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {}\nprintf '%b' \"$ANSWER\"\nexit \"${{EXIT:-0}}\"\n",
+            argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |answer: &str, exit: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/fabric-archive-probe.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ZONE", "us-east4-a"),
+                ("INSTANCE", "qip-dev-exec-newyork-1-ab12"),
+                ("ANSWER", answer),
+                ("EXIT", exit),
+                ("REQUIRE_PROBE", strict),
+            ],
+        )
+    };
+    let facts = "probe: epoch 7\\nprobe: first produce at offset 0 (high watermark 1)\\n";
+    let (code, text) = run(
+        &format!("{facts}PROVEN: the retry was kept once\\n"),
+        "0",
+        "0",
+    );
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("ok: the broker kept the retry once"),
+        "{text}"
+    );
+    for strict in ["0", "1"] {
+        let (code, text) = run(&format!("{facts}PROVEN: x\\n"), "0", strict);
+        assert_eq!(code, Some(0), "{text}");
+    }
+    let unmeasured = format!("{facts}UNMEASURED: the archive covers offsets below 0\\n");
+    let (code, text) = run(&unmeasured, "0", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run(&unmeasured, "0", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_PROBE=1"), "{text}");
+    // The node's own refusal exits 1 and prints REFUSED last.
+    let (code, text) = run(
+        &format!("{facts}REFUSED: the retry was not kept\\n"),
+        "1",
+        "0",
+    );
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("retry or archive path is wrong"), "{text}");
+    // A node that cannot be asked: UNMEASURED, a failure under the switch.
+    let (code, text) = run("ssh: connect failed\\n", "255", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("could not be asked to probe"), "{text}");
+    let (code, _) = run("ssh: connect failed\\n", "255", "1");
+    assert_eq!(code, Some(1));
+    // Success with no verdict is not a pass.
+    let (code, text) = run("hello\\n", "0", "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no verdict"), "{text}");
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    assert!(
+        recorded
+            .lines()
+            .all(|l| l.starts_with("compute ssh qip-dev-exec-newyork-1-ab12")
+                && l.contains("--tunnel-through-iap")
+                && l.contains("/usr/local/bin/qip-edge-node probe-archive --quiet")
+                && l.contains("-p EnvironmentFile=/etc/qip/execution-node/node.env")
+                && l.contains("--uid=qip-node")),
+        "the probe ran something other than the node's subcommand under the node's identity: {recorded}"
+    );
+}

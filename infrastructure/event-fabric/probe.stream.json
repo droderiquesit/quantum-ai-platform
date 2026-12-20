@@ -1,0 +1,38 @@
+{
+  "stream": {
+    "name": "probe.local",
+    "partitions": 1,
+    "qos_class": "p3_research",
+    "partition_key": "cell",
+    "ordering": "per_partition",
+    "retention": "episodic",
+    "replication_factor": 1,
+    "mirroring": "none",
+    "overload_policy": "throttle_with_gap",
+    "ack_profile": "leader_only",
+    "byte_quota_per_producer": 4096,
+    "message_quota_per_producer": 8,
+    "lag_limit": 64,
+    "entitlement_dataset": "qip-archive-probe",
+    "entitlement_usage": "research",
+    "seal_age_ms": 1000,
+    "peak_bytes_per_second": 4096,
+    "topics": [
+      "probe.recorded"
+    ]
+  },
+  "grants": [
+    {
+      "identity": "reflex:cell-local",
+      "stream": "probe.local",
+      "permission": "produce",
+      "key_scope": "own_key"
+    },
+    {
+      "identity": "operator",
+      "stream": "probe.local",
+      "permission": "admin",
+      "key_scope": "any"
+    }
+  ]
+}

@@ -346,12 +346,20 @@ pub enum Topic {
     /// declared the gap knows where it fell. Only the event fabric writes
     /// this.
     EventFabricGap,
+    /// The archive probe's one record (`qip_contracts::probe::ProbeRecord`,
+    /// ADR 0764, R12-FABRIC-8092): written by an execution node to the
+    /// broker's `probe.local` stream, sent twice as one batch, and looked for
+    /// in the archive. P3 research class, because that is the one class that is
+    /// archived without being a record a decision rests on (P0 to P2 are, and
+    /// the probe never rides them); episodic retention for the same reason, so
+    /// the archive copy is owed and the check has something to find.
+    ProbeRecorded,
 }
 
 impl Topic {
     /// Every topic, in declaration order. Used by the registry, the
     /// documentation-drift test and the observability bootstrap.
-    pub const ALL: [Self; 95] = [
+    pub const ALL: [Self; 96] = [
         Self::MarketTick,
         Self::MarketQuote,
         Self::MarketTrade,
@@ -447,6 +455,7 @@ impl Topic {
         Self::ReflexChainSpan,
         Self::LedgerOperationRecorded,
         Self::EventFabricGap,
+        Self::ProbeRecorded,
     ];
 
     /// The wire name, e.g. `market.tick`. Stable across releases — changing one
@@ -548,6 +557,7 @@ impl Topic {
             Self::ReflexChainSpan => "reflex.chain_span",
             Self::LedgerOperationRecorded => "ledger.operation_recorded",
             Self::EventFabricGap => "reflex.fabric_gap",
+            Self::ProbeRecorded => "probe.recorded",
         }
     }
 
@@ -660,7 +670,8 @@ impl Topic {
             | Self::ReflexOutcomeRecorded
             | Self::ReflexChainSpan
             | Self::LedgerOperationRecorded
-            | Self::EventFabricGap => TopicGroup::System,
+            | Self::EventFabricGap
+            | Self::ProbeRecorded => TopicGroup::System,
         }
     }
 
@@ -793,7 +804,8 @@ impl Topic {
             | Self::RiskRuleDefended
             | Self::RiskRuleDormant
             | Self::SizingReviewed
-            | Self::FamilyAllocationReviewed => RetentionClass::Episodic,
+            | Self::FamilyAllocationReviewed
+            | Self::ProbeRecorded => RetentionClass::Episodic,
             // The platform's own lifecycle and control record: only this
             // platform has these, permanently.
             Self::ServiceStarted
@@ -881,7 +893,8 @@ impl Topic {
             | Self::OutcomeObserved
             | Self::HypothesisScored
             | Self::ModelEvaluated
-            | Self::LearningCompleted => Some(QosClass::P3Research),
+            | Self::LearningCompleted
+            | Self::ProbeRecorded => Some(QosClass::P3Research),
 
             // Topics not on the event fabric: market data (replaceable), discovery,
             // reasoning, simulation, platform control (not yet published on fabric)

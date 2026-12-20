@@ -609,6 +609,17 @@
           "mutation": "SYNTHETIC_AMPLIFICATION (2.23,2.98) -> (1.25,2.0): single position, capped pair AND single short fail ('inside the bar'); the hedged pair does not (its bar is 0.0065), so it constrains almost nothing, said in the test's doc comment.",
           "finding": "the shipped scenario library has no up-shock world, so it prices no loss on a pure short; only the generated worlds do."
         }
+      },
+      "R12-RISK-4114_r111_33_508": {
+        "claim": "DEPLOY-READY (posture held)",
+        "evidence": "grant_distribution_posture: every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors reads every price_history write off platform.rs (price_inputs::price_history_writers: insert/entry/get_mut/remove/clear/retain/extend/push/drain/truncate/append/iter_mut, assignment, &mut handoff) and asserts the enclosing functions == {absorb_records, apply_corporate_action}; public reach of absorb_records == observe* (observe, observe_with_lineage); public reach of apply_corporate_action == {run_cycle} (it rewrites history a bar already holds, via apply_due_corporate_actions). Self-test the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read plants seed_history/insert, entry, assignment, &mut handoff, retain and asserts each found; reads, comments, strings, == and keys() not. terraform_contract dormancy test now watches observe* PLUS the public functions the kernel's reach names (calls_matching, any receiver); self-test a_call_to_a_renamed_feed_is_seen_on_any_receiver_alias_and_line covers receiver, alias, second-line dot and associated call, and not a declaration/comment/string. grant_distribution_posture 8 passed; terraform_contract 23 passed.",
+        "mutations": [
+          "allow-list entry apply_corporate_action dropped: the writer-set test FAILS (left != right)",
+          "apply_corporate_action renamed in platform.rs: the writer-set test FAILS",
+          "insert-site match removed from the scan (.insert( -> .insertx( ): the seeder self-test AND the writer-set test FAIL",
+          "calls_matching ignoring its matcher: the renamed-feed self-test FAILS"
+        ],
+        "limits": "name-based: a public fn is reported if its body calls the writer by name; a writer through a trait object or a macro is not seen."
       }
     }
   }
