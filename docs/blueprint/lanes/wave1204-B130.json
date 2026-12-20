@@ -901,10 +901,7 @@
      "stale_note_fixed": "the note that the broker template never writes QIP_EVENT_FABRIC_PARTITIONS is marked closed with the recount command (startup.sh.tftpl writes it; decision 33.429).",
      "found": "dev's tfvars after the node plan-pricing patch is not terraform fmt clean (region_allocation alignment); that is the plan-pricing patch's, not this one's."
     },
-    "R12-GCP-8056_adr": {
-     "change": "item 6 of wave1204-B85-adr-second-execution-node.md now names the star's three spokes: $0.10 per hour, $73.00 a month each, $219 for three, plus $0.02 per GiB; star plus 1 TiB is $239.48, inside 33.478's $386; supersedes ADR 0711 decisions 1 to 3 for the star; the guard moves only through the 8053 patch. Figures checked against the deploy brief's NCC section, not copied.",
-     "test": "release_step_patches::the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on, which also reads the brief for the same figures. Mutations fired: the 'stay unapplied' sentence restored; 219 changed to 199; guard sentence changed; supersede sentence changed; the brief's price changed."
-    }
+    "R12-GCP-8056_adr": "Moved to B131b by decision 33.518. A first draft of the B85 item 6 edit and its test was committed in af1b1ad0a and withdrawn in the next commit; the draft is untouched by this lane."
    }
   }
  ],
