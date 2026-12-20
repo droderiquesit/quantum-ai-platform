@@ -90,6 +90,10 @@ fn status(service: &Service, bearer: bool, peer: Option<&str>) -> u16 {
         .status
 }
 
+/// Mutations, run and restored (reader r114): drop the `peer_accounts` branch
+/// in `Service::handle` (the `if let Some(accounts) = &self.peer_accounts`
+/// arm) and the mapped certificate's 200 becomes a 401, so this fails, as do
+/// the bearer and admin-route tests; the table is what authorises here.
 #[test]
 fn a_certificate_mapped_to_a_service_account_is_authorised_with_no_token() {
     // Premise: the same request is refused with neither credential, so the
@@ -98,6 +102,10 @@ fn a_certificate_mapped_to_a_service_account_is_authorised_with_no_token() {
     assert_eq!(status(&service(Some(table())), false, Some(SAN)), 200);
 }
 
+/// Mutations, run and restored (reader r114): make `resolve`'s `Err` fall back
+/// to the bearer in `Service::handle` and the 403 for a bearer beside an
+/// unmapped certificate becomes a 200, so this fails; drop the table branch
+/// altogether and the bearer is accepted on a strict listener.
 #[test]
 fn a_valid_bearer_token_authorises_nothing_where_certificates_are_required() {
     // Premise: the token is genuine — without a table it is accepted.
@@ -170,13 +178,13 @@ const OPERATOR: &str = "operator:desk";
 const OPERATOR_TOKEN: &str = "fixture-token-for-the-operator-0000000000000000000";
 const OPERATOR_SAN: &str = "operator.fabric.internal";
 const OPERATOR_ACCOUNT: &str = "operator@qip-dev.iam.gserviceaccount.com";
-const PRIORITY: &str = "agent:ledger-1";
+const PRIORITY: &str = "ledger";
 const PRIORITY_TOKEN: &str = "fixture-token-for-the-ledger-000000000000000000000";
 const PRIORITY_SAN: &str = "ledger-1.fabric.internal";
 const PRIORITY_ACCOUNT: &str = "ledger-1@qip-dev.iam.gserviceaccount.com";
 
 /// A service with an admin grant for the operator on the telemetry stream, a
-/// produce grant for the agent on it (no Admin), and a produce grant for a
+/// produce grant for the agent on it (no Admin), and a consume grant for a
 /// third identity on a P1 stream, which is what earns `Priority`.
 fn admin_service(accounts: Option<PeerAccounts>) -> Service {
     let unique = DIRECTORIES.fetch_add(1, Ordering::Relaxed);
@@ -193,14 +201,14 @@ fn admin_service(accounts: Option<PeerAccounts>) -> Service {
             "seal_age_ms":5000,"peak_bytes_per_second":262144,"topics":[]}},
             {{"name":"{OUTCOMES}","qos_class":"p1_outcomes","partition_key":"cell",
             "ordering":"per_partition","retention":"derived_state","replication_factor":1,
-            "mirroring":"none","overload_policy":"refuse_producer","ack_profile":"none",
+            "mirroring":"none","overload_policy":"refuse_producer","ack_profile":"archived",
             "byte_quota_per_producer":262144,"message_quota_per_producer":4096,
             "lag_limit":4096,"entitlement_dataset":"qip-test","entitlement_usage":"research",
             "seal_age_ms":5000,"peak_bytes_per_second":262144,"topics":[]}}],
             "grants":[
             {{"identity":"{AGENT}","stream":"{STREAM}","permission":"produce","key_scope":"any"}},
             {{"identity":"{OPERATOR}","stream":"{STREAM}","permission":"admin","key_scope":"any"}},
-            {{"identity":"{PRIORITY}","stream":"{OUTCOMES}","permission":"produce","key_scope":"any"}}]}}"#
+            {{"identity":"{PRIORITY}","stream":"{OUTCOMES}","permission":"consume","key_scope":"any"}}]}}"#
     );
     let catalogue = Catalogue::parse(json.as_bytes()).unwrap();
     let identities = IdentityTable::parse(&format!(
@@ -247,7 +255,12 @@ fn three_accounts() -> PeerAccounts {
     .unwrap()
 }
 
-fn admin_status(service: &Service, bearer: Option<&str>, peer: Option<&str>, isolate: bool) -> u16 {
+fn admin_status(
+    service: &Service,
+    bearer: Option<&str>,
+    peer: Option<&str>,
+    isolate: bool,
+) -> (u16, &'static str) {
     let (route, body) = if isolate {
         (
             Route::AdminIsolate,
@@ -275,9 +288,8 @@ fn admin_status(service: &Service, bearer: Option<&str>, peer: Option<&str>, iso
         )
     };
     let header = bearer.map(|token| format!("Bearer {token}"));
-    service
-        .handle(header.as_deref(), peer, route.path(), &body)
-        .status
+    let handled = service.handle(header.as_deref(), peer, route.path(), &body);
+    (handled.status, handled.observation.outcome)
 }
 
 /// The identity a SAN maps to in [`three_accounts`], which an operator action
@@ -309,18 +321,18 @@ fn a_peer_table_authorises_the_admin_routes_by_certificate_and_refuses_a_bearer(
     let open = admin_service(None);
     assert_eq!(
         admin_status(&open, Some(OPERATOR_TOKEN), None, true),
-        200,
+        (200, "success"),
         "premise: the operator's bearer isolates with no table"
     );
     assert_eq!(
         admin_status(&open, Some(OPERATOR_TOKEN), None, false),
-        200,
+        (200, "success"),
         "premise: and releases"
     );
     let strict = admin_service(Some(three_accounts()));
     for isolate in [true, false] {
         assert_eq!(
-            admin_status(&strict, Some(OPERATOR_TOKEN), None, isolate),
+            admin_status(&strict, Some(OPERATOR_TOKEN), None, isolate).0,
             403,
             "a bearer alone authorised an admin route under a peer table (isolate={isolate})"
         );
@@ -330,24 +342,25 @@ fn a_peer_table_authorises_the_admin_routes_by_certificate_and_refuses_a_bearer(
                 Some(OPERATOR_TOKEN),
                 Some("other.fabric.internal"),
                 isolate
-            ),
+            )
+            .0,
             403,
             "a bearer beside an unmapped certificate authorised an admin route"
         );
         let without_grant = admin_status(&strict, None, Some(SAN), isolate);
-        assert_ne!(
-            without_grant, 200,
+        assert_eq!(
+            without_grant.1, "refused",
             "a mapped SAN without the Admin grant exercised an admin route (isolate={isolate})"
         );
     }
     assert_eq!(
         admin_status(&strict, None, Some(OPERATOR_SAN), true),
-        200,
+        (200, "success"),
         "a mapped SAN with the Admin grant could not isolate"
     );
     assert_eq!(
         admin_status(&strict, None, Some(OPERATOR_SAN), false),
-        200,
+        (200, "success"),
         "and could not release"
     );
 }
