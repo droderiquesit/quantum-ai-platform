@@ -3979,11 +3979,11 @@
   {
    "id": "R12-EXEC-1169",
    "class": "BUILD",
-   "reason": "Slice 3: submit_released now calls MarketFactory::route_fills, so a buy filled on a created product debits its inventory once and a sale debits nothing (breadth.rs test; two mutations fired).",
-   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "At f6e337430, deepbrain tests/breadth.rs runs the node's own loop on the committed plan for 80 cycles. The factory is installed and seeded but no cycle order is placed, so the test pins that finding. An operator buy on NWSC then fills, lowers inventory and records MarketFactoryRecorded. Mutation (route_created_product_fills removed) fails it.",
+   "waits_on": "build lane B25, then readers, then deployment",
    "class_before_decision_33": "OWNER",
-   "work": "Per 33.112: the market_factory release patch writing at most one market, one simulated venue and one product from listed instruments into data/breadth/dev-commerce-paper.json, with the created product in the catalogue, and a chain test that applies it; until then the arm receives no input on any committed configuration.",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (eab82ab)",
+   "work": "Decision 33.506: a committed tape with a planted NWSC claim, read through QIP_DEEPBRAIN_TAPE_PATH set in dev's deep-brain manifest. A test where a cycle-originated order debits the inventory, and the post-deploy health-body check as a scripts patch.",
+   "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
    "reader_2026_12_19_r107": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4578,11 +4578,11 @@
   {
    "id": "R12-FABRIC-1027",
    "class": "BUILD",
-   "reason": "Decision 33.492, module half built at f26316f70. The broker takes a third network interface on a service-access subnet. The module refuses a subnet that overlaps a client or occupied range, client ranges wider than /24, and more interfaces than the machine has vCPUs. An ingress firewall admits only the api and deepbrain zone subnets on the broker port, and an egress deny sits at priority 900. fabric.tf derives the client ranges from the workload catalogue. The protected patch wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch adds the root variable field, dev's 10.0.40.0/28 and a root test (release-step item 9). On the merged tree at 61de0e520 the broker module suite printed 72 passed, 0 failed and the root suite 193 passed, 0 failed. The lane reports eight mutations fired and restored.",
-   "work": "The apps half: qip-fabricd listening on the third interface, client mutual TLS and the fabric token, and QIP_FABRIC_URL for api and deepbrain, as an apps patch under decision 33.333. Then readers, then the release-step apply.",
+   "reason": "Decision 33.492. The daemon half is now an apps patch, wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch, adding QIP_EVENT_FABRIC_LISTEN_SERVICE. It is a third listener: an IP and port only, never a wildcard or a repeat of the other listeners. It is bound before the daemon reports ready, it stops with the data plane, and its stop alone turns health to 503. In a scratch tree with the patch applied, qip-fabricd's tests passed (lib 30, broker 28) and four mutations fired. The chain test the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable passes in release_step_patches, which printed 108 passed on 5d715eb6e.",
+   "work": "The broker template's policy routing and its LISTEN_SERVICE line for the third interface, shipped after the daemon patch. Then mutual TLS and the token for api and deepbrain as clients, and QIP_FABRIC_URL for both. Then readers and the release-step apply.",
    "size": "M",
-   "waits_on": "build lane B130 (apps patch), then readers, then deployment",
-   "reclassified": "2026-12-20, wave 1204 lane B130 (f26316f)"
+   "waits_on": "build lane B130, then readers, then deployment",
+   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)"
   },
   {
    "id": "R12-FABRIC-7011",
@@ -4920,11 +4920,11 @@
   {
    "id": "R12-FABRIC-8092",
    "class": "BUILD",
-   "reason": "Data module grants the broker's own account object creator and viewer on the archive, and nothing on the warehouse or the key. Held patch wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch sets enable_cloud_storage = true; the 7-year lock is irreversible. scripts/post-deploy/fabric-archive-objects.sh is committed: before a segment seals it reports UNMEASURED; with REQUIRE_ARCHIVED=1 it requires the same key in both buckets. Tests: broker module 53 passed, data module 54, post_deploy_scripts 24, release_step_patches 100. Mutations fired. 33.493: storage_target is not this row's (33.382).",
-   "waits_on": "build",
+   "reason": "Decision 33.499's condition fails: telemetry.local is not archived. Lane B130 drafted a dedicated probe stream instead, now ADR 0764, accepted under decision 33.503.",
+   "waits_on": "build lane B130, then readers, then deployment",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "The retry-one-batch check on the execution node, run over IAP SSH as the node's identity, arriving as an apps patch (33.494).",
+   "work": "probe.local in both catalogues, the body lock and the ACL tables, and the 8092 check mode on the node per decision 33.494, polling to a bound and reporting UNMEASURED past it. Then readers and deployment.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4935,7 +4935,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (cce62e9)"
+   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)"
   },
   {
    "id": "R12-FABRIC-8093",
@@ -5457,13 +5457,13 @@
   {
    "id": "R12-GCP-8036",
    "class": "BUILD",
-   "reason": "round 12 (33.462, 33.468): qip-telemetry-drain gains metrics-only entry points that take a registry and no tracer, logger or Telemetry; the node apps patch re-exports only spawn_metrics; envoy.yaml carries the collector listener and cluster between markers, filled by modules/egress-proxy from module.openobserve's uri, with a null rendering byte-identical to the old file; egress-proxy module 7 passed, egress 37, root 189",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "Reader r106 refuted the series names. At f51fddce0 the node-metrics script, its fixture and the drain doc read qip_observability_export_*, the names the drain records. A new post_deploy_scripts test ties the script's names to the TELEMETRY_EXPORT_* constants, and renaming one constant fails it (fired and restored). post_deploy_scripts printed 29 passed on integration 5d715eb6e.",
+   "waits_on": "build lane B130, then readers, then deployment",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
-   "work": "QIP_OPENOBSERVE_URL on the node and a collector that exists; the lane's remaining build items in round_12",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)",
+   "work": "r106 item 6: the bake order, plus a chain test that the collector patch renders the QIP_OPENOBSERVE_* lines. Then readers, then deployment.",
+   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)",
    "reader_2026_12_19_r104": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10289,8 +10289,8 @@
   {
    "id": "R12-RISK-4112",
    "class": "BUILD",
-   "reason": "Decision 33.424 built. A grant's forecast disagreement is the widest spread over propositions about the instruments the grant's cell may trade (the universe's priced instruments at the venue of the strategies the cell runs); a tradable instrument with no proposition counts as total disagreement, so the grant is withheld (unmeasured is never calm). Kernel tests: central.rs a_grant_is_narrowed_by_the_disagreement_on_its_own_cells_instruments_and_only_those shows disagreement on the cell's instrument narrows by the complement, total disagreement only on another cell's instrument does not, and an unmeasured tradable instrument withholds. Mutations: scoping back to every proposition fails the other-cell case (the grant is withheld); a missing proposition read as calm fails the unmeasured case (it issues at 93750). Cycle-driven: mesh.rs a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments. Design choice stated: 'tradable' means listed at the strategy's venue AND priced, so an instrument nobody has priced is not unmeasured (nothing can be sized on it, R12-RISK-4096); without that filter five kernel tests that run a cycle then a grant on an untaped universe were withheld. Not built: dissent through REASON driven by the cycle.",
-   "work": "Wire ADR 0120's attested approval (qip_compliance::attestation) into qip-api so Principal::presence can be Attested for an enrolled key. Add a mutation-verified qip-api test that the capital-grant route issues a disagreement-narrowed grant through Platform::issue_capital.",
+   "reason": "At 2dcd6c9c2, ALLOWED_OBSERVATIONS gains a receiver column read off the scan, and allowed_observation compares it. A self-test plants platform.observe in an allowed file and function and is refused. Mutation `|| true` on the receiver fails it. terraform_contract printed 20 passed on 5d715eb6e.",
+   "work": "Reader r107's third item: enumerate the Platform pub &mut methods other than observe* that write price_history, and scan them too.",
    "size": "L",
    "reader_2026_12_18_r74": {
     "callers": "REFUTED",
@@ -10305,8 +10305,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)",
+   "waits_on": "build lane B25, then readers, then deployment",
+   "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10491,11 +10491,11 @@
   {
    "id": "R12-RISK-4116",
    "class": "BUILD",
-   "reason": "round 5 r98 additions: api_boundary failed 3 tests with patches 1-6 applied; new patch 7 reviews the funding route, four mutators and three mutable handoffs, and api_boundary passes 10 on the patched tree; joint_tail_reserve_roots holds the last binding and refuses an attribute above the call, 13 passed; seven mutations",
-   "work": "the 33.451 posture journal and its kernel replay test, the hedge-reads-applied-world test, the short and hedged book extension, and two stale kernel comments, held behind decision 33.457's door",
+   "reason": "At 839ae8e26, stress.rs a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world shows the applied platform's hedge survey reads synthetic-joint and the default does not. Mutation (joint world routed to advisory_worlds) fails it.",
+   "work": "Decision 33.505: the synthetic-world test measures a short book (with a declared borrow) and a hedged book, not only the two long books.",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (8aa17d8)",
+   "waits_on": "build lane B25, then readers, then deployment",
+   "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
     "tests": "not reached",
