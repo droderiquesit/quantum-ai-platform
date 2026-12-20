@@ -7070,6 +7070,69 @@
     "rows": 4,
     "complete": 0
    }
+  },
+  {
+   "round": 191,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "fe327b86a"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 192,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "bd20c0a54"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-GOV-6126",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
+  },
+  {
+   "round": 193,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B130",
+     "head": "42fc9cd48"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-FABRIC-1027",
+     "final_claim": "DEPLOY-READY"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 1,
+    "complete": 0
+   }
   }
  ]
 }
