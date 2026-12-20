@@ -12814,3 +12814,90 @@ fn nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl() {
         }
     }
 }
+
+const LEDGER_ACK_PEERS_APPS: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch";
+const LEDGER_READ_PEERS: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch";
+
+/// Decision 33.519. The execution nodes are admitted to read the ledger only by a
+/// patch that also gives the custody-halt acknowledgement a list of its own, and
+/// only after the daemon patch that enforces the list. In the tree the read list
+/// is qip-api alone. Applied in order, the root admits qip-api and the node to
+/// read and names qip-api alone as the acknowledger, the module writes the
+/// acknowledgement list under its own condition, and the daemon hands the list to
+/// the read API; the release step orders the two patches and says the boundary is
+/// intact.
+///
+/// Mutation: admit the nodes in the tree's `fabric.tf` (the first assertion
+/// fails); name the node in `ledger_ack_peers` in the patch (the plan test and the
+/// assertion fail); apply the module patch before the daemon patch (the daemon
+/// patch's hunks no longer apply); delete the order sentence from the release step.
+#[test]
+fn the_nodes_join_the_ledger_read_list_only_with_the_acknowledgement_split() {
+    if skipped_on_a_landed_release(
+        "the_nodes_join_the_ledger_read_list_only_with_the_acknowledgement_split",
+    ) {
+        return;
+    }
+    let tree = qip_acceptance::read("infrastructure/terraform/fabric.tf");
+    assert!(
+        tree.contains(
+            "ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == \"api\"])"
+        ) && !tree.contains("ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == \"api\" || startswith(key, \"edge-node-\")])"),
+        "the tree admits the execution nodes to the ledger's read list with no acknowledgement list"
+    );
+    let mut chain: Vec<&str> = vec![DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG];
+    chain.extend(LEDGER_APPS_CHAIN);
+    chain.extend([
+        LEDGER_ACK_PEERS_APPS,
+        LEDGER_OPERATIONS_PAIR,
+        LEDGER_READ_PEERS,
+    ]);
+    let release = Scratch::applying(&chain);
+    let root = release.read("infrastructure/terraform/fabric.tf");
+    for needed in [
+        "ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == \"api\" || startswith(key, \"edge-node-\")])",
+        "ledger_ack_peers = sort([for key, san in local.cas_san_of : san if key == \"api\"])",
+        "ack_peers             = local.ledger_ack_peers",
+    ] {
+        assert!(root.contains(needed), "the root lost `{needed}`");
+    }
+    let template = release.read("infrastructure/terraform/modules/ledgerd/startup.sh.tftpl");
+    assert!(template.contains(
+        "QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}\n%{ if ack_enabled ~}\nQIP_LEDGER_ACK_PEERS=${ack_peers}\n%{ endif ~}\n"
+    ));
+    let daemon = release.read("backend/crates/apps/qip-ledgerd/src/lib.rs");
+    assert!(daemon.contains(".with_ack_peers(&config.ack_peers)"));
+    let api = release.read("backend/crates/apps/qip-ledgerd/src/read_api.rs");
+    assert!(api.contains("is admitted to read the ledger and not to acknowledge a custody halt"));
+    assert!(
+        release
+            .read("backend/crates/apps/qip-ledgerd/src/config.rs")
+            .contains("pub const ACK_PEERS: &str = \"QIP_LEDGER_ACK_PEERS\";")
+    );
+
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let at = step
+        .find("\n14. **Decision 33.519")
+        .expect("the release step registers the split as item 14");
+    let entry = &step[at..step[at..].find("\n## ").map_or(step.len(), |n| at + n)];
+    let apps = entry
+        .find("ledger-ack-peers-apps.patch")
+        .expect("names the daemon patch");
+    let module = entry
+        .find("ledger-read-peers-protected.patch")
+        .expect("names the module patch");
+    assert!(
+        apps < module,
+        "the module patch is listed before the daemon patch"
+    );
+    for needed in [
+        "paper-trading boundary is intact",
+        "AutonomyLevel::deployable",
+        "Determinism::Required",
+        "no order path",
+    ] {
+        assert!(entry.contains(needed), "item 14 does not say `{needed}`");
+    }
+}

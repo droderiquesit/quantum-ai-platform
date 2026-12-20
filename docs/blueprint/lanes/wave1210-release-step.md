@@ -2693,10 +2693,10 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch` (it uses that patch's
    `fabric_link`; the walk patch goes before the probe patch, because both edit the same
    dispatch). The node image is baked again after it. **Two things the node needs.** It must be
-   admitted: `ledger_admitted_peers` in `fabric.tf` now names the execution nodes beside
-   qip-api, nobody else, and a plan test holds exactly that. And it must be told nothing
-   else: the ledger's address and certificate name are arguments of the check, not node
-   configuration. The node runs the command as its own unit (`sudo systemd-run --pipe --wait
+   admitted to read, which item 14 does and the tree does not yet (it admits qip-api alone
+   until that patch), without being admitted to acknowledge a custody halt. And it must be
+   told nothing else: the ledger's address and certificate name are arguments of the check,
+   not node configuration. The node runs the command as its own unit (`sudo systemd-run --pipe --wait
    --uid=qip-node -p EnvironmentFile=/etc/qip/execution-node/node.env
    /usr/local/bin/qip-edge-node ledger-read ...`, the archive probe's shape); a test pins
    that user, environment file, binary and the node's CA-issued certificate setting to the
@@ -2704,6 +2704,34 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `scripts/game-day/ledger-lineage-check.mjs` (item 5 of the lineage register; `--node
    --zone --project --ledger --server-name`) and `scripts/game-day/ledger-receipt-fetch.mjs`
    (item 12). Nothing here is applied or deployed.
+
+14. **Decision 33.519: the nodes read the ledger and do not acknowledge for it.** The read
+   API is not read-only for an admitted peer: `POST /api/v1/ledger/custody-halts/ack` is
+   checked only against the one admission list, so admitting the nodes to read would have let
+   every node acknowledge a custody halt. Two held patches split it, and the nodes are
+   admitted only by the second, so there is no tree in which they read on one list.
+   (a) `wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch` (decision 33.333, apps):
+   `QIP_LEDGER_ACK_PEERS`, an optional list that must be a subset of
+   `QIP_LEDGER_ADMITTED_PEERS` (the daemon refuses a name the read list lacks, naming it),
+   checked on the acknowledgement route alone; a node's identity gets 403 there and 200 on a
+   read, and unset leaves the acknowledgement to every admitted peer, as it was. It applies
+   after the seven ledger apps patches (item 12 lists their order).
+   (b) `wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch`, after (a) and after
+   `wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch`: the module's
+   `ack_peers` variable (a subset of `admitted_peers`, refused otherwise) written as the
+   environment line under its own condition, and the root's `ledger_admitted_peers` (qip-api
+   and the execution nodes) beside `ledger_ack_peers` (qip-api alone), with plan tests both
+   ways. The node's `ledger-read` (item 13) is served by that admission and by nothing the tree
+   carries today: until (b) the tree admits qip-api alone, and the fetch of item 13 is refused at
+   the ledger's handshake. `ledger-read` sends GET only, to three paths held in a constant,
+   and refuses anything else before a socket opens.
+   **The paper-trading boundary is intact, and this adds
+   no order path:** the Terraform
+   refusal of the three live autonomy values in `variables.tf`, `AutonomyLevel::deployable`
+   in `qip-api`, `qip-fastbrain` and `qip-deepbrain`, and `qip-edge`'s `Cell` (no constructor
+   taking a ceiling other than paper trading) with `qip-cost-router`'s `Determinism::Required`
+   arm are untouched; the ledger's read API holds no order and the node's read constructs no
+   `Placer`.
 
 ## Lane B133, round 4 addendum (reader round r97)
 

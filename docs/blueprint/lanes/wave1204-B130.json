@@ -922,6 +922,18 @@
      "(d) returns: the postings route carries no operation kind, so a return's debit counts. The record states it in limits; the row claims 'a debit exists', not 'a receipt exists'.",
      "The apps patch was compiled and tested only against the edge-node crate with the walk and probe patches applied, not against the full chain."
     ]
+   },
+   "round_21": {
+    "decision": "33.519: the execution nodes read the ledger and may not acknowledge a custody halt.",
+    "found": "41b4e7ce9 admitted the nodes to ledger_admitted_peers; the read API's one write (POST custody-halts/ack) was checked only against that list, so every node could acknowledge a halt. Reverted in 1b6c9c511 (tree admits qip-api alone again) before the split below.",
+    "patches": [
+     "wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch (ledgerd apps, after the seven ledger apps patches): QIP_LEDGER_ACK_PEERS, a subset of the read list, checked on the ack route only; 403 for a node, 200 on a read, the named peer acknowledges; unset leaves it to every admitted peer. Tests: read_api unit test, config subset test. Mutations fired: lists merged, stranger allowed, ack list ignored in the builder.",
+     "wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch (after the ack apps patch and the operations-pair patch): module ack_peers (subset of admitted_peers, written under its own condition), root ledger_admitted_peers = api + edge-node-*, ledger_ack_peers = api alone, plan tests both ways. Mutations fired: always write, no subset refusal, renamed variable, node in ack list, lists merged, ack argument dropped, ack list empty; ledger_start: unconditional line, renamed key, daemon ignoring the list.",
+     "wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch regenerated: GET-only guard (a constant of three paths, checked before any socket opens, wrapped around the real client), no Placer, no POST; 7 tests, 4 more mutations fired."
+    ],
+    "release_step": "item 14 (the split, its order, and the paper-trading statement); item 13 corrected to say the tree admits qip-api alone until item 14.",
+    "paper_trading_boundary": "intact, no order path added: Terraform's refusal of supervised_live, limited_autonomous_live and autonomous_live in variables.tf; AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain; qip-edge's Cell with no constructor taking a ceiling other than paper trading and qip-cost-router's Determinism::Required arm. None touched.",
+    "not_proven": "the chain test for item 14's order proves the daemon patch is named before the module patch only by presence; the apps patches were compiled in scratch trees with their predecessors, not the whole chain."
    }
   }
  ],
