@@ -14245,6 +14245,79 @@
      ]
     }
    ]
+  },
+  "callers:B130-r118": {
+   "tree": "06deab198",
+   "note": "Lane B130's round 187 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-LEDGER-5018",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/main.tf:137-143 central_plane_ranges = subnets of Cloud Run catalogue trust zones + 199.36.153.4/30; the ledger zone (fabric.tf:364 ledger VM subnet) is not a Cloud Run workload zone",
+      "infrastructure/terraform/modules/execution-node/main.tf:667,717-734,774-789 deny_egress plus allows: google_apis, central_plane (tcp 443/8080 only), venue, fabric_egress (broker /32 only), peer_mesh; no rule to ledger port 8090 (ledgerd/variables.tf:141); grep of execution-node/*.tf and every lanes/*.patch finds no ledger egress rule",
+      "trust-zones/main.tf:119 only 'execution->ledger' = [append]; no read path for execution zone, yet ledger-read GETs trial-balance/postings from the node (release-step item 13 lines 2687-2713)",
+      "item 14 itself says the read is served by the admission list only; no network path is named; the read-peers patch (ledger-read-peers-protected.patch) adds admission and ack split, not a firewall",
+      "Producer on committed config: desk shippers need desk_ships_to_fabric/desk_operations_stream flags (patches exist: B130-FABRIC-1027-desk-ships-to-fabric-dev-protected, ledger-operations-pair-protected) but the post-deploy receipt check (receipt-check.patch lines 112) is UNMEASURED until a receipt debit exists, and the row claims only a debit",
+      "git apply --check of node-ledger-read-apps, ledger-ack-peers-apps, ledger-read-peers-protected, receipt-check each fail on a clean tree (config.rs:105, lib.rs:40, ledger_start.rs:279, blueprint_rules.rs:127); chain-dependent so not a standalone proof, and the row note admits the apps patches were compiled with predecessors only, not the whole chain",
+      "reader note: no deployed ledger so CA Service handshake and real route bodies untested"
+     ],
+     "build_work": [
+      "Add a node-to-ledger egress path: in infrastructure/terraform/modules/execution-node/main.tf add a google_compute_firewall 'ledger_read_egress' (tcp var.ledger_port 8090, destination = ledger address /32, target node_tag), count-gated on a ledger address variable, and wire it from infrastructure/terraform/fabric.tf; add a tftest in modules/execution-node/tests/ledger-read.tftest.hcl that admits a good plan, refuses a ledger range wider than /32, and fails when the rule is removed (mutation).",
+      "Reconcile trust-zones/main.tf:119 so 'execution->ledger' names read (or document why a GET from the node is within append); extend the trust-zones acceptance test that holds the matrix, with a mutation that drops read.",
+      "Prove the whole patch chain once: write an acceptance test (release_step_patches.rs) that applies the seven ledger apps patches, node-probe-archive, journal-export-walk, node-ledger-read, ack-peers in item order on a clean tree and runs git apply --check at each step; record the order for items 13/14 by patch dependency, not name presence.",
+      "Add a producer-to-receipt proof: a test in qip-acceptance that on the committed dev plan with desk_ships_to_fabric and desk_operations_stream true (patched), the deepbrain shipper emits an operations event that debits inventory:paper-warehouse in the ledger, so ledger-receipt-check can reach kind 'held' rather than only UNMEASURED."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-LEDGER-5014",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Same unreachable path: ledger-lineage-check.mjs --node reads fill events through qip-edge-node ledger-read (release-step item 13), but the execution node has no egress rule to the ledger's 8090 (execution-node/main.tf:667-789; central_plane tcp 443/8080 only) and trust-zones/main.tf:119 grants execution->ledger append only",
+      "Producer needs node-enable-newyork-1-protected.patch and a deployed node: dev tfvars execution_nodes_enabled = false (terraform.tfvars:305); release-step lines 2450 and 2458 say the claim stays 'no-fills-booked, exit 3' until node enable + node deploy; desk shipper path needs QIP_FABRIC_URL flags not set on committed config (desk_ships_to_fabric default false, desk-fabric-shipping.tf:34-37)",
+      "The check in the committed tree/patch is read-and-report only; the post-deploy check can run only after node deploy plus item 14 admission plus a network path that no patch adds",
+      "git apply --check fails standalone for node-ledger-read-apps and journal-export-walk (qip-cli/src/ledger_lineage.rs missing), chain-dependent; whole chain not compiled together per row note"
+     ],
+     "build_work": [
+      "Same egress fix as R12-LEDGER-5018: execution-node firewall to the ledger address on 8090 with tftest both ways (good plan admitted, wide range refused).",
+      "Add a one-chain compile/test acceptance: apply cli-lineage, ledger-export, fill-events-route, journal-export-walk, node-probe-archive, node-ledger-read in register order and assert git apply --check at each step, in release_step_patches.rs.",
+      "Add a test in qip-acceptance that the lineage check's spec (ledger-lineage-check.spec.mjs) mutations of adjacent behaviour fire: node-less fallback, route answering operations, and a second decoder of the ledger-read output (print of status/content-type/byte count) to close one-line/alias evasions of the GET-only constant in qip-edge-node ledger-read."
+     ],
+     "release_step_acts": []
+    }
+   ]
+  },
+  "callers:B131-r118": {
+   "tree": "06deab198",
+   "note": "Lane B131b's round 188 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/docker/portal.Dockerfile:152-153: `RUN set -eu; apk add --no-cache \"libcrypto3>=3.5.8-r0\" ... \"zlib>=1.3.2-r1\"` runs in the final stage of the image deploy.yml builds in the pool (deploy.yml:544-545 qip-portal -> portal.Dockerfile; pool submit at deploy.yml:917-930). apk fetches from the Alpine mirror (dl-cdn.alpinelinux.org), not a host the egress set holds.",
+      "infrastructure/terraform/modules/build-pool/egress.tf allowed_egress_hosts = index.crates.io, static.crates.io, <region>-docker.pkg.dev, gcr.io, registry.npmjs.org. No Alpine host; grep for dl-cdn/alpinelinux/apk add finds nothing in infrastructure/terraform, build_pool*.rs, owner decisions, the ADR draft or wave1210-release-step.md. The base-registry patch only routes FROM through the Docker Hub remote, not apk.",
+      "build_pool_guard.rs:837-889 install_hosts matches only `npm ci`, `npm install`, `npm i ` and `cargo fetch`. An `apk add` RUN is not scanned, so every_package_host_a_pooled_dockerfile_installs_from_is_allowed passes while the portal build would fail at apk add once private egress is on (recurring refutation shape 2/3). The main Dockerfile also uses `cargo build --release --locked` (Dockerfile:114), never `cargo fetch`, so its crates hosts are not derived by the scan either (allowed anyway).",
+      "Consequence for release step 8.8: pool-npm-fetch.sh (scripts/post-deploy/pool-npm-fetch.sh) reads the portal log. Under REQUIRE=1 it can show `added N packages` and still the build fails later at apk add, so item 8.5 (the dev deploy) would fail on the committed configuration.",
+      "Fine: build-pool-flip.patch passes `git apply --check`. The egress-on patch fails alone only because it needs the flip first (sequenced). The ADR draft wave1204-B131-adr-private-build-pool.md exists and is unnumbered. The npm allow rule, the lockfile guard and the post-deploy script otherwise look wired.",
+      "Landing is built by scripts/deploy-frontends.sh (gcloud builds submit, no --worker-pool found), not the pool. Its next/font/google fonts (frontend/landing/lib/font.js) are therefore not a pool blocker today."
+     ],
+     "build_work": [
+      "Decide how the portal's `apk add` reaches Alpine on a no-public-IP pool, and record it as a decision. Options: allow the Alpine mirror host by name in modules/build-pool/egress.tf allowed_egress_hosts and update pool.tftest.hcl's exact-set run; or remove the apk step (bake the patched base by digest in a reviewed image). Fold the choice into the ADR draft.",
+      "Extend build_pool_guard.rs install_hosts to scan `apk add`/`apk upgrade`/`apk update` RUNs (continuations joined, `--repository`/`-X` URLs taken as hosts, default `dl-cdn.alpinelinux.org`) and to scan `cargo build`/`cargo install` as crates fetches. Add a corpus test for one-line, split-line and `--repository` forms.",
+      "Mutation: delete the allowed Alpine host (or the apk allow-list entry) and confirm the package-host test fails. Also mutate the apk scan with an `apk add` in a second pooled Dockerfile.",
+      "Add scripts/post-deploy/pool-npm-fetch.sh (or a sibling check) a branch that fails on apk fetch errors (`fetch https://... : network error`, `temporary error`, `ERROR: unable to select packages`), with test cases in post_deploy_scripts.rs.",
+      "Update wave1210-release-step.md item 8.8 and decision 33.521 to name the apk host once decided."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "build_pool_guard",
+      "post_deploy_scripts",
+      "release_step_patches"
+     ]
+    }
+   ]
   }
  }
 }
