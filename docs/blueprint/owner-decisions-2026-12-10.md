@@ -4790,3 +4790,65 @@ reviewer refused.
     `qip-survival`.
 
   Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.516** Reader r114's refuted rows, and which lane builds each.
+  (2026-12-20)
+  Reader r114 (tree `a0057bdc9`) upheld FABRIC-10016, FABRIC-9182,
+  FABRIC-8092 and CICD-9072 in both lenses. It refuted GCP-8056, GCP-8036,
+  FABRIC-1027, LEDGER-5014 and RISK-4116 in the callers lens, and SEC-8100
+  in the tests lens.
+
+  Decided:
+  - LEDGER-5014 moves from B135 to B131b. GCP-8036 moves from B130 to
+    B131b. Each is one script and its test, and B131b's own queue is a
+    long tail of journal-only bodies (CICD-10203) that can wait. B135
+    and B130 were told to stay off those files.
+  - B135 takes RISK-4116 and SEC-8100's tests, after the RISK-4114/4112
+    fix already in flight, and before RISK-4096.
+  - RISK-4116's ADR 0685 revision is a protected patch under
+    `docs/blueprint/lanes/`, with an accept-and-number step in the
+    release step. `scripts/agent-policy.json` makes `docs/adr/0*.md`
+    add-only, so an existing ADR is never edited in place by a lane.
+  - B130 takes FABRIC-1027, then GCP-8056, after LEDGER-5018.
+  - GCP-8056's second-region ADR draft names the NCC star spokes and
+    their monthly cost from the deploy brief's cited price, inside
+    33.478's ceiling. The placement guard moves only through the 8053
+    patch.
+
+  Review: none needed. Rows: R12-GCP-8056, R12-GCP-8036, R12-FABRIC-1027,
+  R12-LEDGER-5014, R12-RISK-4116, R12-SEC-8100.
+- **33.517** Who runs the commerce receipt fetch, and what it counts as a
+  receipt. (2026-12-20)
+  Lane B130 built the receipt fetcher for R12-LEDGER-5018 and left three
+  points open.
+
+  First, which identity fetches. The ledger admits peers by SAN (33.268).
+  Today it admits qip-api (33.315) and, for reads, the execution node
+  (33.474).
+
+  Decided:
+  - The fetch runs on the execution node over IAP SSH, as the lineage
+    check does (33.497, R12-LEDGER-5014). It uses the node's own CA
+    Service workload certificate, which 33.474 already admits for reads.
+  - No new identity is created. No certificate or key leaves the node.
+    No key is downloaded to an operator's machine.
+  - The fetcher sends the read as the ssh command and parses the body it
+    gets back. A node that cannot be reached exits 1, never UNMEASURED.
+  - The release step names `--node`, `--zone`, `--project` and the
+    node's certificate paths, taken from the execution-node template.
+  - A test pins those paths to the template, so the two cannot drift.
+
+  Second, what counts as a receipt. The check counted every debit into
+  inventory, so a returned move would also count.
+  - If a posting carries its operation kind, only receipt-kind debits
+    count. A return must not satisfy the check, and a test must prove it.
+  - If postings do not carry a kind, the check's record states that
+    limit. The row's remaining text names it, and it is not claimed.
+
+  Third, `QIP_LEDGER_EXPORT_KEY`. B27's direct form, which the binary
+  refuses, was in neither list of `ledger_arms.rs` on the landed chain.
+  B130 added it to `UNARMED_AFTER_PATCHES`, with its reason, inside the
+  ledger operations pair patch. That patch applies last in the chain, so
+  the applied tree is green. That is accepted.
+
+  Lane B130. Review: none needed. Rows: R12-LEDGER-5018.

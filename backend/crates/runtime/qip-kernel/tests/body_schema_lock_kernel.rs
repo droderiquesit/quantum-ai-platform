@@ -20,11 +20,15 @@ use qip_contracts::validated::Validated;
 use qip_contracts::venue::VenueId;
 use qip_core::Decimal;
 use qip_core::Timestamp;
+use qip_data_finder::legal::Legality;
+use qip_data_finder::source_alpha::SourceAlpha;
 use qip_data_finder::{LifecycleAction, LifecycleTransition, RoutingClass};
 use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
 use qip_kernel::decision_record::DecisionVersions;
 use qip_kernel::executable_scope::OpportunityShadowed;
+use qip_kernel::fill_bias_installation::FillBiasInstallationRecord;
+use qip_kernel::limit_narrowing::{LimitsNarrowed, NarrowedLimit};
 use qip_kernel::platform::{
     CapitalGrantFunded, CapitalGrantRecalled, CommerceInventoryQueued, CorporateActionBooked,
     DeskTreasuryFunded, MandateSubscribed, PrivateCommitmentMade, RepoMatured,
@@ -32,7 +36,12 @@ use qip_kernel::platform::{
 use qip_kernel::queue_discipline::{EvidenceStamp, QueueAction, QueueDiscipline};
 use qip_kernel::reconciliation_breaks::ReconciliationBreakRecord;
 use qip_kernel::saga_outcomes::SagaOutcomeRecord;
+use qip_kernel::scout_record::{AccessRights, ScoutVerdict, SourceScouted};
+use qip_kernel::source_alpha_record::{ScoredSource, SourceAlphaScored};
+use qip_kernel::source_decision_attribution::DecisionContribution;
 use qip_kernel::source_lifecycle::SourceLifecycleChanged;
+use qip_kernel::world_snapshot::WorldModelSnapshot;
+use std::collections::BTreeMap;
 
 /// (type, version, schema id) as committed. Bump the version with the id.
 const LOCKED: &[(&str, u32, &str)] = &[
@@ -105,6 +114,36 @@ const LOCKED: &[(&str, u32, &str)] = &[
         "DeskTreasuryFunded",
         1,
         "9dc7c741339c9c2ce800d0bb724c89556e751684e3d1b236d77215a207c3ca72",
+    ),
+    (
+        "FillBiasInstallationRecord",
+        1,
+        "4a75861b571d330ffec42790aa1c5bdad1e5900d1f92f5547c764cb65d45f410",
+    ),
+    (
+        "WorldModelSnapshot",
+        1,
+        "460b005f928c72cc83a2486326f3bff3d6846d2375057a9a69ad1146a3cf6315",
+    ),
+    (
+        "LimitsNarrowed",
+        1,
+        "c5f12d52818a535389d98807e0afabd815f49ba984215d1dc30770bbbe750d4d",
+    ),
+    (
+        "SourceAlphaScored/Ok",
+        1,
+        "60d9cf68b2c675b8cdc541da5fcdd019a6d3f2383f2c8ccb49058b89d07acc29",
+    ),
+    (
+        "SourceAlphaScored/Err",
+        1,
+        "f79c60b5be50536bc07f93e57c50939f383865b36a0104ff92e3ac34be8aca8e",
+    ),
+    (
+        "SourceScouted",
+        1,
+        "7df97d57a7faa21e5b8c1fd95e097156f9938cbccf414872ce239552d2c8d538",
     ),
 ];
 
@@ -279,7 +318,110 @@ fn ledger_bodies() -> Vec<(&'static str, u32, String)> {
 }
 
 fn computed() -> Vec<(&'static str, u32, String)> {
-    batch_a().into_iter().chain(ledger_bodies()).collect()
+    batch_a()
+        .into_iter()
+        .chain(ledger_bodies())
+        .chain(batch_c())
+        .collect()
+}
+
+/// Batch C: records the kernel journals about its inputs and its limits.
+fn batch_c() -> Vec<(&'static str, u32, String)> {
+    let scored = |outcome| SourceAlphaScored {
+        cycle: 3,
+        at: at(),
+        scores: vec![ScoredSource {
+            source: "src-1".to_string(),
+            subject: "AAA".to_string(),
+            samples: 30,
+            outcome,
+        }],
+        attributed: BTreeMap::from([(
+            "src-1".to_string(),
+            DecisionContribution {
+                pnl: Decimal::from_int(2),
+                positions: 3,
+            },
+        )]),
+    };
+    let permitted = || Legality::Permitted {
+        basis: "licence".to_string(),
+    };
+    vec![
+        (
+            "FillBiasInstallationRecord",
+            FillBiasInstallationRecord::SCHEMA_VERSION,
+            id_of(&FillBiasInstallationRecord {
+                venue: "XNYS".to_string(),
+                bias_bps: 1.5,
+                campaign: "camp-1".to_string(),
+                installed: true,
+                at: at(),
+            }),
+        ),
+        (
+            "WorldModelSnapshot",
+            WorldModelSnapshot::SCHEMA_VERSION,
+            id_of(&WorldModelSnapshot {
+                domain: "causal".to_string(),
+                version: 4,
+                at: at(),
+                counts: BTreeMap::from([("edges".to_string(), 12)]),
+                digest: "d".repeat(64),
+            }),
+        ),
+        (
+            "LimitsNarrowed",
+            LimitsNarrowed::SCHEMA_VERSION,
+            id_of(&LimitsNarrowed {
+                ceiling_set: "ceilings-1".to_string(),
+                tolerance: Decimal::from_int(1),
+                limits: vec![NarrowedLimit {
+                    name: "max-position".to_string(),
+                    kind: "notional".to_string(),
+                    is_minimum: false,
+                    ceiling: 10.0,
+                    in_force: 8.0,
+                }],
+                at: at(),
+            }),
+        ),
+        (
+            "SourceAlphaScored/Ok",
+            SourceAlphaScored::SCHEMA_VERSION,
+            id_of(&scored(Ok(SourceAlpha {
+                at: at(),
+                incremental_gain: 0.1,
+                realised_contribution: 0.2,
+            }))),
+        ),
+        (
+            "SourceAlphaScored/Err",
+            SourceAlphaScored::SCHEMA_VERSION,
+            id_of(&scored(Err("too few samples".to_string()))),
+        ),
+        (
+            "SourceScouted",
+            SourceScouted::SCHEMA_VERSION,
+            id_of(&SourceScouted {
+                at: at(),
+                checks_access_rights: true,
+                checks_novelty: true,
+                verdicts: vec![ScoutVerdict {
+                    source_id: "src-1".to_string(),
+                    first_pass: true,
+                    access: Some(AccessRights {
+                        host: permitted(),
+                        robots: permitted(),
+                        licensing: permitted(),
+                        overall: permitted(),
+                        permitted: true,
+                    }),
+                    novelty: Some(0.4),
+                }],
+            }),
+        ),
+    ]
 }
 
 fn batch_a() -> Vec<(&'static str, u32, String)> {

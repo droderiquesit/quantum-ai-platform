@@ -74,7 +74,7 @@ root_password="$(gcloud secrets versions access latest --secret "$ROOT_PASSWORD_
 password="$(openssl rand -base64 33 | tr -d '\n=+/' | cut -c1-40)"
 [ "${#password}" -ge 32 ] || fail "a random password could not be generated"
 
-# The node's side: nothing but the two calls, reading its inputs from standard input.
+# The node's side: nothing but the two calls, reading its seven inputs from standard input.
 # It prints three lines and nothing else: TOKEN=ok|none, CREATED=<code>, READ=<code>.
 read -r -d '' remote <<'REMOTE' || true
 read -r root_email; read -r root_password; read -r ingest_user; read -r ingest_password
@@ -96,11 +96,15 @@ case "$created" in 200|201) ;; *) echo "READ=000"; exit 0 ;; esac
 echo "READ=$(api GET "/api/${org}/streams" "$(basic "$ingest_user" "$ingest_password")")"
 REMOTE
 
-answer="$({
-  printf '%s\n' "$root_email" "$root_password" "$INGEST_USER" "$password" "$INGEST_ROLE" "$ORG" "$OPENOBSERVE_URL"
-  printf '%s\n' "$remote"
-} | gcloud compute ssh "$INSTANCE" --project "$PROJECT" --zone "$ZONE" --tunnel-through-iap \
-  --command 'bash -s' --quiet 2>/dev/null)" || fail "the node ${INSTANCE} could not be reached over IAP SSH; nothing was stored"
+# The remote script travels as the ssh command, base64 so that no quoting of it can go
+# wrong, decoded and handed to `bash -c` ON the node; it holds no secret. Standard
+# input carries only the seven data lines the script reads, root credentials and the
+# new password among them, so nothing the node's shell is told to run is ever a
+# credential, and a credential is never read as a command.
+script_b64="$(printf '%s' "$remote" | base64 | tr -d '\n')"
+answer="$(printf '%s\n' "$root_email" "$root_password" "$INGEST_USER" "$password" "$INGEST_ROLE" "$ORG" "$OPENOBSERVE_URL" \
+  | gcloud compute ssh "$INSTANCE" --project "$PROJECT" --zone "$ZONE" --tunnel-through-iap \
+  --command "bash -c \"\$(printf %s '${script_b64}' | base64 -d)\"" --quiet 2>/dev/null)" || fail "the node ${INSTANCE} could not be reached over IAP SSH; nothing was stored"
 
 field() { printf '%s\n' "$answer" | sed -n "s/^$1=//p" | tail -1; }
 token="$(field TOKEN)"

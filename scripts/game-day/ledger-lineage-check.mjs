@@ -34,16 +34,21 @@
  * with no fills is a failed release only if the node had a signal to trade on;
  * a node that raised none has nothing for the ledger to book, and the check
  * cannot tell that from a broken pipe. So on an empty export the check reads
- * the node's own `/metrics` (over IAP SSH with `--node/--zone/--project`, or
- * from a captured copy with `--node-metrics <file>`), sums
+ * the node's own `/metrics` (over IAP SSH with `--node/--zone/--project` and
+ * `--health-port`, default 8080, the execution node's `health_port`; or from a
+ * captured copy with `--node-metrics <file>`), sums
  * `qip_edge_signals_raised_total` across every kind, and exits 3 only when
- * that sum is above zero. Zero, absent or unreadable `/metrics` is UNMEASURED:
- * the record says so and the exit is 0, because a check that fails on a
- * measurement it could not take blames the pipeline for the weather. A
+ * that sum is above zero. Zero or absent signals, or no node named, is
+ * UNMEASURED: the record says so and the exit is 0, because a check that fails
+ * on a measurement it could not take blames the pipeline for the weather. But
+ * when `--node` IS given and the node cannot be read over SSH (a wrong port, an
+ * unreachable node, a refused tunnel) the exit is 1 with its own record: a
+ * check told where to look that cannot look has not measured anything, and
+ * passing it would let a wrong port stand for a quiet node. A
  * `--node-env` copy is not the input: it names a plan, not a signal.
  *
  * Exit codes: 0 held, or unmeasured; 1 an event is malformed, the body is not
- * fill events, or the full walk failed; 2 usage; 3 the node raised signals and
+ * fill events, the full walk failed, or a named node could not be read; 2 usage; 3 the node raised signals and
  * the ledger booked no fills, distinct from every malformed case.
  */
 import { spawnSync } from "node:child_process";
@@ -120,8 +125,16 @@ export function signalsRaised(text) {
   return seen ? total : null;
 }
 
+/**
+ * The port `qip-edge-node` serves `/metrics` on: the execution-node module's
+ * `health_port` default (`variables.tf`, which the unit's `QIP_HEALTH_PORT`
+ * is rendered from). A spec test reads the variable and holds the two equal;
+ * this was 9094 until the check read nothing on a real node and passed.
+ */
+export const DEFAULT_HEALTH_PORT = 8080;
+
 /** The node's own /metrics over IAP SSH, or null when it could not be read. */
-export function readNodeMetrics({ node, zone, project, port = 9094 }, spawn = spawnSync) {
+export function readNodeMetrics({ node, zone, project, port = DEFAULT_HEALTH_PORT }, spawn = spawnSync) {
   const result = spawn(
     "gcloud",
     ["compute", "ssh", node, "--zone", zone, "--project", project, "--tunnel-through-iap", "--command", `curl -sf --max-time 10 http://127.0.0.1:${port}/metrics`],
@@ -178,18 +191,30 @@ export function main(argv, read = (path) => readFileSync(path, "utf8"), spawn = 
   if (record.kind === "no-fills-booked") {
     // Decision 33.497: no fills fail the release only if the node had a signal.
     let text = null;
+    let sshPort;
     if (args.nodeMetrics) {
       try {
         text = read(args.nodeMetrics);
       } catch {
         text = null;
       }
-    } else if (args.node && args.zone && args.project) {
-      text = readNodeMetrics({ node: args.node, zone: args.zone, project: args.project, port: args.port }, spawn);
+    } else if (args.node) {
+      if (!args.zone || !args.project) throw new Error("--node needs --zone and --project");
+      sshPort = Number.isInteger(args.port) && args.port > 0 && args.port <= 65535 ? args.port : args.port === undefined ? DEFAULT_HEALTH_PORT : NaN;
+      if (Number.isNaN(sshPort)) throw new Error("--health-port is not a port");
+      text = readNodeMetrics({ node: args.node, zone: args.zone, project: args.project, port: sshPort }, spawn);
     }
     const signals = signalsRaised(text);
-    record.node_input = { signals_raised: signals, source: args.nodeMetrics ? "captured /metrics" : args.node ? "IAP SSH /metrics" : "none given" };
-    if (!(signals > 0)) {
+    record.node_input = {
+      signals_raised: signals,
+      source: args.nodeMetrics ? "captured /metrics" : args.node ? "IAP SSH /metrics" : "none given",
+      ...(args.node && !args.nodeMetrics ? { node: args.node, port: sshPort } : {}),
+    };
+    if (args.node && !args.nodeMetrics && text === null) {
+      record.kind = "node-unreachable";
+      record.problems = [`the ledger booked no fills and the node ${args.node} could not be read over IAP SSH at port ${sshPort}; a wrong port or an unreachable node is a failure, not UNMEASURED`];
+      code = 1;
+    } else if (!(signals > 0)) {
       record.kind = "unmeasured";
       record.problems = [`the ledger booked no fills and the node's input could not be shown (signals raised: ${signals === null ? "unreadable" : signals}); UNMEASURED, not failed`];
       code = 0;
