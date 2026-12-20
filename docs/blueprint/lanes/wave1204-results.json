@@ -7221,6 +7221,31 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 198,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B131",
+     "head": "2a5c49d"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CICD-10088",
+     "final_claim": "BUILD"
+    },
+    {
+     "id": "R12-SEC-9064",
+     "final_claim": "BUILD"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }
