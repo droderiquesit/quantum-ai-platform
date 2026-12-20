@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
     ".claude/hooks/format-rust-after-edit.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
@@ -203,6 +203,8 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
     // `harness.test.mjs`.
     "scripts/game-day/ledger-lineage-check.mjs",
     "scripts/game-day/ledger-lineage-check.spec.mjs",
+    "scripts/game-day/ledger-receipt-check.mjs",
+    "scripts/game-day/ledger-receipt-check.spec.mjs",
     // The reflex node's independent-deployment check (R12-COVERAGE-7149), the
     // ambient-storm drill (R12-COVERAGE-7184) and the journal-disk check
     // (R12-FINOPS-8040, a shell script over `gcloud` and `jq`): post-deploy
