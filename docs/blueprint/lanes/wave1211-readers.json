@@ -12668,6 +12668,99 @@
      "note": "Core tests exist and assert premises, but range/main wiring of models/--agents is untested (mutations survive), no recorded mutation evidence in the lanes JSON, and trailer_required_after stays a null placeholder (release act 33.320). Not UNVERIFIED: patch fully read, nothing run."
     }
    ]
+  },
+  "callers:B131-r109": {
+   "tree": "c14c4cb46",
+   "note": "Lane B131b's round 159 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain applies cleanly in order (git apply --cached on a throwaway index): refuse-runner-build, base-registry-substitution, private-egress-switch, flip, dockerfile-base-registry-arg, private-egress-on. flip and egress-on fail alone (need switch first), as wave1210-release-step.md:1903-1940 orders them.",
+      "After the chain: deploy.yml identity step echoes base_registry=<region>-docker.pkg.dev/<build_project>/qip-<env>-docker-hub/library/ when pool on; pool submit passes _BASE_REGISTRY; infrastructure/cloudbuild/build-image.yaml:48-64 refuses empty or foreign value and passes --build-arg BASE_REGISTRY; Dockerfile, landing.Dockerfile, portal.Dockerfile all FROM ${BASE_REGISTRY}. Plumbing complete. ADR draft exists: docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md.",
+      "GAP: nothing grants the pool build identity (google_service_account.build, infrastructure/terraform/modules/build-pool/main.tf:~88) read on the new remote repo qip-<env>-docker-hub. main.tf grants only logging.logWriter (:97) and bucket objectViewer/objectCreator (:184-194). remote.tf's only IAM is the KMS key grant for the AR service agent. No google_artifact_registry_repository_iam_* exists in build-pool module or build-pool.tf. main.tf comment says build identity has no registry access. A private AR remote refuses an unauthorised pull, so the first dev pool build fails on its base FROM (403).",
+      "Consequence: REQUIRE=1 scripts/post-deploy/pool-crates-fetch.sh cannot pass, because the build never reaches cargo fetch.",
+      "build_pool_base_registry suite arrives only with the patch; it is a text/decision check and would not catch the missing IAM grant."
+     ],
+     "build_work": [
+      "Add google_artifact_registry_repository_iam_member (role roles/artifactregistry.reader, member the build SA, count = var.docker_hub_remote_enabled ? 1 : 0, repository google_artifact_registry_repository.docker_hub[0]) in infrastructure/terraform/modules/build-pool/remote.tf; narrow to that one repo, not project level.",
+      "Fix the build identity comment in modules/build-pool/main.tf (no registry access) to name this one read grant; update ADR draft wave1204-B131-adr-private-build-pool.md.",
+      "Add a module test in modules/build-pool/tests/pool.tftest.hcl asserting the reader binding exists when docker_hub_remote_enabled and is absent when not; add an acceptance assertion in qip-acceptance (build_pool_flip or terraform_contract) that every pool FROM remote has a reader grant for the build SA. Mutate: delete the grant, change the role to writer, point it at another repo; each must fail.",
+      "Re-cut the whole chain as patches against the new remote.tf (private-egress-switch carries remote.tf) and re-run git apply --check in order."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "terraform test in modules/build-pool",
+      "cargo test -p qip-acceptance --test build_pool_flip --test build_pool_base_registry"
+     ]
+    }
+   ]
+  },
+  "callers:ORCH-r109": {
+   "tree": "c14c4cb46",
+   "note": "Lane orchestrator's commit fcddda7c7 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/variables.tf:252-284 headroom validation (peak>0 and peak*2 <= throughput*1048576), no broker term; 299-307 partitions var 1..1024",
+      "infrastructure/terraform/modules/event-fabric-broker/main.tf:132 partitions = var.partitions; startup.sh.tftpl:290 QIP_EVENT_FABRIC_PARTITIONS=${partitions}",
+      "infrastructure/terraform/fabric.tf:227,230 root passes local.fabric_partitions and local.fabric_sustained_peak_bytes_per_second; fabric.tf:296-303 derive from committed streams.local.json (sum 1,638,400 B/s, all partitions 1, vs 73.4M ceiling at default 140 MiB/s, so committed config is admitted)",
+      "fabric.tf:331 + modules/ledgerd/startup.sh.tftpl:133 ledger gets same local (33.394/33.395)",
+      "machine.tftest.hcl:605 partitions=4 run, 623 zero refused, 638-660 boundary admit/refuse/zero, 680-725 one vs three brokers, 784 empty address list; mutations in comments",
+      "qip-fabricd/src/lib.rs:725 production caller of Service::apply_catalogue; service.rs:330 declaration.partitions.unwrap_or(default) gives per-stream counts; tests/event_fabric_partitions.rs:109",
+      "fabric_partitions.rs:45-90 P1 filter read inside fabric_partitions block; :248 whole-expression sum pin; :294 block walk refusing broker mentions in any spelling",
+      "git apply --check passes for docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch; wave1204-B28-R12-FABRIC-8076-quorum-protected.patch fails alone only because it is documented to apply after the B23/node-enable patches (wave1210-release-step.md:109)",
+      "scripts/post-deploy/fabric-quorum.sh exists (33.121 post-deploy check)",
+      "wave1210-release-step.md:109 lists R12-FABRIC-9182 under 33.121; cost ceiling row at :266"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply protected dev patch docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch (33.14), then the B28 quorum patch in the documented order if three brokers are wanted (33.121)",
+      "terraform apply of dev with the plan shown (broker consumes partitions and sustained peak from committed catalogue; no environment declares event_fabric_broker today, so the module is not instantiated until this)",
+      "Run scripts/post-deploy/fabric-quorum.sh after deploy"
+     ],
+     "note": "Capability (configurable broker count, partitions, 50% single-broker headroom) is built and reached from the root on committed config once an environment declares event_fabric_broker, which is a listed release act. Residual weaknesses are not blockers: root-to-module wiring is pinned by string scans plus a block walk, not a root tftest; per-stream non-P1 counts are exercised only in tests since the committed catalogue is all 1. B28's managed_log.spanner_database OWNER-FILLS and R12-FABRIC-7136 belong to other rows.",
+     "tests_to_run": [
+      "cd infrastructure/terraform/modules/event-fabric-broker && terraform init -backend=false && terraform test",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-streaming --test event_fabric_partitions"
+     ]
+    }
+   ]
+  },
+  "tests:ORCH-r109": {
+   "tree": "c14c4cb46",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl:589-630: runs for default partitions=1, partitions=4 (asserts =4 present and =1 absent), partitions=0 refused; mutation named in doc comment at :600-604",
+      "machine.tftest.hcl:~640-670: sustained-peak boundary runs 73400320 admitted / 73400321 refused / 0 refused; :784 and bootstrap.tftest.hcl:116 refuse zero brokers",
+      "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs:40-85: P1 filter read inside fabric_partitions block with premise assertions; :237-330 whole-expression sum pin plus any-spelling broker-count guard, mutations named in doc comments",
+      "backend/crates/services/qip-streaming/tests/event_fabric_partitions.rs:75,108: per-stream count vs process default; qip-events/tests/event_fabric_policy.rs:1024 refuses 0 and 1025 in catalogue",
+      "GAP infrastructure/terraform/modules/event-fabric-broker/variables.tf:303-306: var.partitions validation has three clauses (whole number, >=1, <=1024); only partitions=0 is exercised (machine.tftest.hcl:623). Mutations dropping the floor() clause or widening 1024 survive",
+      "GAP: no run admits partitions=1024 (upper boundary), so tightening to <1024 survives",
+      "GAP: headroom_holds in fabric_partitions.rs:~95 is a local Rust model, not the module; real coverage rests on the tftest boundary runs only"
+     ],
+     "build_work": [
+      "machine.tftest.hcl: add run partitions_past_the_ceiling_are_refused with partitions = 1025 and expect_failures = [var.partitions]",
+      "machine.tftest.hcl: add run a_fractional_partition_count_is_refused with partitions = 2.5 and expect_failures = [var.partitions]",
+      "machine.tftest.hcl: add run the_largest_accepted_partition_count_is_admitted with partitions = 1024 asserting the startup script contains \"\\nQIP_EVENT_FABRIC_PARTITIONS=1024\\n\"; name the three mutations (drop floor clause, <=1024 to <=2048, <=1024 to <1024) in the doc comment and fire each",
+      "fabric_partitions.rs: either delete headroom_holds or add a text assertion that variables.tf's headroom condition is exactly the shape the model encodes, so the Rust model cannot drift from the module"
+     ],
+     "tests_to_run": [
+      "terraform -chdir=infrastructure/terraform/modules/event-fabric-broker test",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-streaming --test event_fabric_partitions",
+      "cargo test -p qip-events --test event_fabric_policy partition"
+     ]
+    }
+   ]
   }
  }
 }

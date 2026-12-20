@@ -1,0 +1,77 @@
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -1942,6 +1942,73 @@
+         Ok(())
+     }
+ 
++    /// R12-RISK-4096 at the composition root (decision 33.489): the platform
++    /// this binary assembles has no price input, so an order on a catalogue
++    /// instrument is refused under the `quote-availability` control and
++    /// counted there. It is the posture decision 33.441 accepts for grants,
++    /// stated for orders: a deployed api with no feed trades nothing, and
++    /// says why in words naming the instrument.
++    ///
++    /// Mutations: remove the `order_without_quote` call from the kernel's
++    /// `submit_released` and the refusal assertion fails; seed a close as the
++    /// sibling test does and the same assertion fails.
++    #[test]
++    fn a_platform_assembled_with_no_price_input_refuses_an_order_on_a_catalogue_instrument_under_quote_availability()
++    -> Result<()> {
++        let now = Timestamp::from_civil(2026, 9, 2);
++        let text = std::fs::read_to_string(COMMITTED).expect("the committed catalogue is readable");
++        let catalogue = qip_financial::catalogue::load(&text, now)?;
++        let first = catalogue
++            .universe
++            .iter()
++            .find(|object| object.is_decision_grade())
++            .expect("the committed catalogue carries a decision-grade instrument")
++            .clone();
++        let config = PlatformConfig::default();
++        let (context, _clock) = Context::deterministic(now, config.seed);
++        let mut platform = Platform::new(
++            config,
++            context,
++            Telemetry::silent(),
++            catalogue.universe,
++            LimitSet::conservative_default(),
++        )?;
++        for _ in 0..3 {
++            platform.run_cycle(now);
++        }
++        let quote_refusals = |platform: &Platform| {
++            platform.telemetry().metrics.snapshot().counter(
++                qip_observability::metrics::names::ORDERS_REFUSED,
++                &qip_observability::metrics::labels([("control", "quote-availability")]),
++            )
++        };
++        assert_eq!(quote_refusals(&platform), 0, "premise: nothing refused yet");
++        let side = serde_json::from_str("\"buy\"")?;
++        let order = platform.order_from(
++            first.object_id.clone(),
++            side,
++            dec!("10"),
++            first.price,
++            "prop-adr-0027",
++            vec!["hyp-adr-0027".to_string()],
++            now,
++        );
++        let refusal = platform
++            .submit_order(order, now)
++            .expect_err("an order on an instrument nothing had priced was admitted");
++        assert!(
++            refusal.message().contains(&format!(
++                "no quote, trade or bar for {}",
++                first.object_id.as_str()
++            )),
++            "the refusal does not name the instrument nobody priced: {}",
++            refusal.message()
++        );
++        assert_eq!(quote_refusals(&platform), 1);
++        assert_eq!(platform.risk_figures().fills(), 0);
++        Ok(())
++    }
++
+     /// R12-CAPITAL-4089 at the composition root: an unset survival
+     /// configuration runs the shipped reserves, not the library's zero; a
+     /// figure below the shipped floor, or one that is not readable, stops the
