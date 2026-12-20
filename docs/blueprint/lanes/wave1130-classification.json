@@ -1134,11 +1134,11 @@
   {
    "id": "R12-CICD-10045",
    "class": "BUILD",
-   "reason": "round 6 (r99): refuse-runner-build patch on the workflow sequence after 9112; build_pool_runner_refusal; ADR draft cites 33.147",
-   "waits_on": "build lane (the reader_2026_12_19_r109 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
+   "waits_on": "lane B131b",
    "size": "L",
    "class_before_decision_33": "OWNER",
-   "work": "the two remote repositories and the build reading through them (decision 33.466)",
+   "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
    "reader_2026_12_19_r99": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1152,7 +1152,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B131 (ae3b379)",
+   "reclassified": "2026-12-20, wave 1204 lane B131 (bac89af)",
    "reader_2026_12_19_r102": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -1416,13 +1416,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "body_schema_lock holds five filled CycleJournalEntry samples at 2b29500dd. The last locks experience, risk_discovery and self_model (the uncertainty map holds a reading and a withdrawn one). Every optional sub-journal except solver_routing.compute is locked. Seven serde renames with no version bump, across four crates, each failed the lock and were restored. body_schema_lock 1 passed; clippy -D warnings on qip-kernel tests is clean.",
-   "work": "solver_routing.compute (it nests the optimisation engine's compiled task and information-value types), and about 86 other kernel EventBody impls.",
+   "reason": "solver_routing.compute locked by body_schema_lock; ten serde-rename mutations fired (B131b 68996a0ef).",
+   "work": "The qip-kernel central EventBody impls.",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
    "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
-   "waits_on": "build",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (2b29500)"
+   "waits_on": "lane B131b",
+   "reclassified": "2026-12-20, wave 1204 lane B131 (bac89af)"
   },
   {
    "id": "R12-CICD-7116",
@@ -3979,11 +3979,11 @@
   {
    "id": "R12-EXEC-1169",
    "class": "BUILD",
-   "reason": "At f6e337430, deepbrain tests/breadth.rs runs the node's own loop on the committed plan for 80 cycles. The factory is installed and seeded but no cycle order is placed, so the test pins that finding. An operator buy on NWSC then fills, lowers inventory and records MarketFactoryRecorded. Mutation (route_created_product_fills removed) fails it.",
-   "waits_on": "build lane B25, then readers, then deployment",
+   "reason": "The committed tape of 33.506 is a multi-hour build with an uncertain outcome.",
+   "waits_on": "decision 33.508",
    "class_before_decision_33": "OWNER",
-   "work": "Decision 33.506: a committed tape with a planted NWSC claim, read through QIP_DEEPBRAIN_TAPE_PATH set in dev's deep-brain manifest. A test where a cycle-originated order debits the inventory, and the post-deploy health-body check as a scripts patch.",
-   "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
+   "work": "Deferred under 33.508.",
+   "reclassified": "2026-12-20, wave 1204 lane B25 (4b32cbb)",
    "reader_2026_12_19_r107": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -4578,11 +4578,11 @@
   {
    "id": "R12-FABRIC-1027",
    "class": "BUILD",
-   "reason": "Decision 33.492. The daemon half is now an apps patch, wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch, adding QIP_EVENT_FABRIC_LISTEN_SERVICE. It is a third listener: an IP and port only, never a wildcard or a repeat of the other listeners. It is bound before the daemon reports ready, it stops with the data plane, and its stop alone turns health to 503. In a scratch tree with the patch applied, qip-fabricd's tests passed (lib 30, broker 28) and four mutations fired. The chain test the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable passes in release_step_patches, which printed 108 passed on 5d715eb6e.",
-   "work": "The broker template's policy routing and its LISTEN_SERVICE line for the third interface, shipped after the daemon patch. Then mutual TLS and the token for api and deepbrain as clients, and QIP_FABRIC_URL for both. Then readers and the release-step apply.",
+   "reason": "Daemon half (b061cce5c) and the broker's service-route template half (c43a978f1) held as ordered patches; broker module 78 passed with both applied in scratch.",
+   "work": "Clients' mTLS, token and QIP_FABRIC_URL half.",
    "size": "M",
-   "waits_on": "build lane B130, then readers, then deployment",
-   "reclassified": "2026-12-20, wave 1204 lane B130 (b061cce)"
+   "waits_on": "lane B130",
+   "reclassified": "2026-12-20, wave 1204 lane B130 (c43a978)"
   },
   {
    "id": "R12-FABRIC-7011",
@@ -5014,7 +5014,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "build lane (the reader_2026_12_20_r110 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r111 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -5097,6 +5097,17 @@
     "build_work": [
      "fabric_partitions.rs: add test the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce that extracts the upper bound from the partitions validation condition in modules/event-fabric-broker/variables.tf (assert premise: text contains var.partitions) and requires it equal MAXIMUM_PARTITIONS parsed from backend/crates/apps/qip-fabricd/src/config.rs and from qip-ledgerd/src/config.rs; replace the hardcoded 1..=1024 at :58 with that parsed value; mutation-verify by changing each of the three 1024 literals in turn.",
      "Re-fire and record the > 0 to >= 0 mutation honestly in the commit/doc comment: state that a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom and the Rust pin both fail, or explain why the tftest run does not."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r111": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "228527725",
+    "build_work": [
+     "In backend/crates/apps/qip-fabricd/src/config.rs tests (near :815) add `Config::parse` with PARTITIONS=\"1024\" asserting Ok, and PARTITIONS=\"1\" Ok, before the bad loop; record mutation `partitions > MAXIMUM_PARTITIONS` -> `>=` at :642 fails it.",
+     "In backend/crates/apps/qip-ledgerd/src/config.rs tests (near :534) add `LedgerConfig::parse` with FABRIC_PARTITIONS=\"1024\" asserting Ok and \"1\" Ok; record mutation `>` -> `>=` at :347 fails it.",
+     "Doc-comment both tests with the fired mutations, as the module tftest does."
     ],
     "release_step_acts": []
    }
@@ -5662,12 +5673,12 @@
   {
    "id": "R12-GCP-8057",
    "class": "BUILD",
-   "reason": "Decision 33 (33.174), 2026-12-10: Land the MESH latency hub exporting only narrow control-fabric prefixes, with the wide-prefix refusal validation.",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
+   "reason": "The latency spokes patch applies only after a second-region fabric patch that declares the region's subnet.",
+   "waits_on": "decision 33.510",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
-   "work": "Land the MESH latency hub exporting only narrow control-fabric prefixes, with the wide-prefix refusal validation.",
+   "work": "The second-region fabric patch, deferred under 33.510 behind the owner's foundation apply.",
    "reader_2026_12_19_r104": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -5687,7 +5698,8 @@
      "Same as 8056 options (a) and (b). Mutate the adjacent behaviour too: a test that the root plan fails when a latency spoke's region has no declared fabric subnet, so a spoke pointing at a nonexistent network is refused at plan and not at apply."
     ],
     "release_step_acts": []
-   }
+   },
+   "reclassified": "2026-12-20, wave 1204 lane B130 (c43a978)"
   },
   {
    "id": "R12-GCP-8058",
@@ -6583,11 +6595,11 @@
   {
    "id": "R12-LEDGER-5014",
    "class": "BUILD",
-   "reason": "Decision 33.487 built at 1c9e55c10. modules/execution-node takes strategy_plan_content (refused without strategy_plan_path; at most 64 KiB) and writes it before the node starts. The root reads a committed file named by the node's strategy_plan_source. Protected patch wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch comes after node-enable-newyork-1 and gives the dev node marketable pricing and the slice plan. release_step_patches the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing: 1 passed (it loads the plan through StrategyPlan::from_bytes). qip-edge-node features.rs the_committed_plan_under_marketable_pricing_fills_on_the_simulated_feed reads the fixture from disk, runs run_pass on SimulatedFeed and asserts a confirmed fill. Mutations fired: pricing emptied, an absent source file, rest-at-mid pricing, no offer on the book, zero size. Decision 33.498: the slice fixture is the committed paper plan.",
-   "work": "The lineage check's exit 3, gated on signals raised (33.497). The lane wrote three runs in modules/execution-node/tests/deployment.tftest.hcl but has not run them.",
+   "reason": "33.497 lineage gate: an empty export exits 3 only when the node's own /metrics sums qip_edge_signals_raised_total above zero; otherwise kind unmeasured, exit 0. harness.test.mjs 112 passed; three mutations fired.",
+   "work": "Lane to state whether the row has anything left before readers.",
    "size": "L",
-   "waits_on": "build",
-   "reclassified": "2026-12-19, wave 1204 lane B135 (1c9e55c)",
+   "waits_on": "lane B135",
+   "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
    "reader_2026_12_18_r81": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6648,11 +6660,11 @@
   {
    "id": "R12-LEDGER-5018",
    "class": "BUILD",
-   "reason": "Item (c) built at d0d4c7474: qip-desk-ship opens a second producer on desk-operations.local when its catalogue declares that stream, and refuses to start ungranted. operations_batch is the P2 schema id and DESK_OPERATION_RECORDED is bound to P2. The fragment holds two produce grants and the ledger's consume grant. Apps patch wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch is seventh in the ledger order; chain test vertical_slice_operations_stream 1 passed. Many mutations fired. 3139b739a renamed the variable to QIP_DESK_SHIP_CATALOGUE_PATH under 33.485; the new acceptance test holds it to the cloudrun module's _PATH rule (mutation fired). Lane gates: clippy 0 warnings, 355 binaries 2547 passed 2 failed, both from integration and not from this lane's files.",
-   "waits_on": "build",
+   "reason": "Item (e) built under 33.490 and 33.491: per-service token secrets mounted as QIP_FABRIC_TOKEN_FILE, shippers present reflex:<chain> on both streams. The root plan harness still asserted 33.475 (3) and went red; restated for 33.490 in 8f036b0d6 with two mutations fired.",
+   "waits_on": "lane B135",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "Item (e): peer table and identity under 33.490 (shipper token as a file) and 33.491 (SAN maps to the reflex identity, plus produce on desk-operations). Item 5: commerce-receipt check, once a dev producer reaches the ledger.",
+   "work": "Readers on the whole row once B135 says the row has nothing else open.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -6664,7 +6676,7 @@
     ],
     "release_step_acts": []
    },
-   "reclassified": "2026-12-19, wave 1204 lane B135 (1c9e55c)",
+   "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10289,8 +10301,8 @@
   {
    "id": "R12-RISK-4112",
    "class": "BUILD",
-   "reason": "At 2dcd6c9c2, ALLOWED_OBSERVATIONS gains a receiver column read off the scan, and allowed_observation compares it. A self-test plants platform.observe in an allowed file and function and is refused. Mutation `|| true` on the receiver fails it. terraform_contract printed 20 passed on 5d715eb6e.",
-   "work": "Reader r107's third item: enumerate the Platform pub &mut methods other than observe* that write price_history, and scan them too.",
+   "reason": "terraform_contract now enumerates the public functions reaching absorb_records (B25 ce3c24a00). Reader r111 found apply_corporate_action writes price_history outside that set and unscanned.",
+   "work": "The writer scan B25 is building for R12-RISK-4114 (33.508).",
    "size": "L",
    "reader_2026_12_18_r74": {
     "callers": "REFUTED",
@@ -10305,8 +10317,8 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane B25, then readers, then deployment",
-   "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
+   "waits_on": "lane B25",
+   "reclassified": "2026-12-20, wave 1204 lane B25 (4b32cbb)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10387,7 +10399,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r111 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10463,6 +10475,18 @@
      "Edit price_inputs.rs assignment_of: strip a trailing `#`/`//` comment and trailing `,`/`}`/`]` from the name: value before comparing, and also match `{ name: X, ...}` flow form (search each `name:` occurrence in the line, not only the line prefix).",
      "Add assigned cases to grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: `      - name: QIP_API_TAPE_PATH # tape`, `  - { name: QIP_CONNECTOR_SOURCE, value: x }`, `env: [{name: QIP_API_TAPE_PATH, value: x}]`; keep `name: QIP_API_TAPE_PATH_FALLBACK # x` as harmless.",
      "Record the two new mutations (comment-tail strip removed, flow-form branch removed) with failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r111": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "228527725",
+    "build_work": [
+     "Add a test in backend/crates/tests/qip-acceptance/tests/grant_distribution_posture.rs (e.g. every_platform_writer_of_price_history_is_named_and_unreachable_from_qip_api) that scans platform.rs code_above_the_tests for every `self.price_history.insert|entry|get_mut|remove|clear|retain|extend` site, maps each to its enclosing fn, and asserts the set equals an allow-list (absorb_records, apply_corporate_action, plus any other found) with each reaching only through observe*/apply_due_corporate_actions",
+     "Add a self-test planting a new `pub fn seed_history(&mut self, ..) { self.price_history.insert(..) }` text and assert the scan fails; mutation-verify by removing the insert-site match and record failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114",
+     "Scan qip-api src for calls to any pub &mut Platform method in that writer set (not only observe*), with the same any-receiver rule as observing_calls; add alias/second-line self-test cases",
+     "Record adjacent mutations (allow-list entry removed; apply_corporate_action rename) in wave1204-B25.json, then re-read by a fresh reader"
     ],
     "release_step_acts": []
    }
@@ -10989,10 +11013,11 @@
   {
    "id": "R12-SEC-8100",
    "class": "BUILD",
-   "reason": "Decision 33 (33.268), 2026-12-10: Wire the committed SAN-to-account table into qip-fabricd on every mTLS listener (mtls and cas): refuse start-up without it, refuse unmapped SAN, refuse a bearer naming another identity; with_peer_accounts gets a production caller; mutation-verify each refusal.",
-   "waits_on": "build lane, then reader lane",
+   "reason": "Peer table parsed in tree, rendered by the broker module and root, carried to qip-fabricd by an apps patch (B135 baae5a15e). Orchestrator ran the module suites the lane could not: event-fabric-broker 79 passed 0 failed, execution-node 87 passed 0 failed.",
+   "waits_on": "lane B135",
    "class_before_decision_33": "OWNER",
-   "work": "Wire the committed SAN-to-account table into qip-fabricd on every mTLS listener (mtls and cas): refuse start-up without it, refuse unmapped SAN, refuse a bearer naming another identity; with_peer_accounts gets a production caller; mutation-verify each refusal."
+   "work": "A qip-fabricd test that an unreadable peer table stops the start (lane names it not done); then readers.",
+   "reclassified": "2026-12-20, wave 1204 lane B135 (baae5a1)"
   },
   {
    "id": "R12-SEC-9060",
