@@ -32,6 +32,12 @@ variables {
   deployment                      = "dev"
   google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
   admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  peer_accounts = {
+    "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+      service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+      identity        = "ledger"
+    }
+  }
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
@@ -630,6 +636,52 @@ run "zero_partitions_are_refused" {
   expect_failures = [var.partitions]
 }
 
+# Reader r109 (R12-FABRIC-9182): zero_partitions_are_refused holds only the
+# floor of the partitions validation. The three runs below hold its other two
+# clauses and the edge of the range, so a validation narrowed or widened at
+# either end fails here rather than reaching qip-fabricd, which refuses a
+# count outside 1 to 1024 at start-up and leaves the region with no broker.
+# Mutations, each fired on 2026-12-20 against variables.tf's partitions
+# condition and restored byte for byte:
+#   - the `var.partitions == floor(var.partitions)` clause dropped fails
+#     a_fractional_partition_count_is_refused;
+#   - `var.partitions <= 1024` widened to `<= 2048` fails
+#     partitions_past_the_ceiling_are_refused;
+#   - `var.partitions <= 1024` narrowed to `< 1024` fails
+#     the_largest_accepted_partition_count_is_admitted.
+run "partitions_past_the_ceiling_are_refused" {
+  command = plan
+
+  variables {
+    partitions = 1025
+  }
+
+  expect_failures = [var.partitions]
+}
+
+run "a_fractional_partition_count_is_refused" {
+  command = plan
+
+  variables {
+    partitions = 2.5
+  }
+
+  expect_failures = [var.partitions]
+}
+
+run "the_largest_accepted_partition_count_is_admitted" {
+  command = plan
+
+  variables {
+    partitions = 1024
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=1024\n")
+    error_message = "A partition count of 1024, the largest qip-fabricd accepts, did not reach the broker's environment file."
+  }
+}
+
 # Decision 33.137: any single broker carries the region's full sustained peak
 # at or below 50% utilisation. The catalogue's four streams sum to 1,638,400
 # B/s; the default journal throughput of 140 MiB/s is 146,800,640 B/s, so the
@@ -798,4 +850,64 @@ run "no_broker_with_a_declared_catalogue_is_refused" {
   # the address list's `length(var.broker_internal_addresses) > 0`
   # validation fails this run.
   expect_failures = [var.broker_internal_addresses]
+}
+
+# Decision 33.268 (R12-SEC-8100): the broker is given the committed
+# SAN-to-account table and told where it is; an empty table, a malformed name
+# and two names for one identity are each refused at plan, where the broker
+# would refuse them at start.
+run "the_peer_table_is_written_and_named_to_the_broker" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),
+      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], base64encode("qip-dev-ledgerd.test-project.iam.gserviceaccount.com qip-dev-ledgerd@test-project.iam.gserviceaccount.com ledger\n")),
+    ])
+    error_message = "The broker is not given the committed SAN-to-account table."
+  }
+}
+
+run "an_empty_peer_table_is_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {}
+  }
+
+  expect_failures = [var.peer_accounts]
+}
+
+run "two_certificate_names_for_one_identity_are_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {
+      "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+        service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+      "qip-dev-fastbrain.test-project.iam.gserviceaccount.com" = {
+        service_account = "qip-dev-fastbrain@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+    }
+  }
+
+  expect_failures = [var.peer_accounts]
+}
+
+run "a_certificate_name_carrying_a_newline_is_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {
+      "qip-dev-ledgerd.test-project.iam.gserviceaccount.com\nsecond-row" = {
+        service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+    }
+  }
+
+  expect_failures = [var.peer_accounts]
 }

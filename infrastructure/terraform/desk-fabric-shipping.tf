@@ -9,8 +9,9 @@
 #
 # How: the pattern decision 33.315 gave qip-api to reach the ledger. Each
 # shipping service is a CA Service requester (security.tf), reaches the broker
-# over workload TLS, and is admitted by its certificate: no bearer token is
-# issued. The network hop is the Direct VPC egress the manifests already
+# over workload TLS, and is admitted by its certificate and by its producer
+# token, a mounted file beside the certificate (decision 33.490, 33.331). The
+# network hop is the Direct VPC egress the manifests already
 # declare; nothing here changes it. The stream catalogue the shipper checks its
 # produce grant against reaches the container as a configuration file, mounted
 # by the manifest's config-files secret volume, named by
@@ -37,18 +38,57 @@ variable "desk_ships_to_fabric" {
 }
 
 locals {
+  # Each shipping service's own broker token (decision 33.490): one Secret
+  # Manager secret per service, mounted as a file the shipper reads through the
+  # `_FILE` indirection, its sha256 in the broker's token map under the
+  # identity the service already holds (`reflex:desk`, `reflex:desk-deep`).
+  # Seeded at release, never a value in a committed file.
+  desk_ship_token_secret_names = { for name in local.desk_shippers : name => "qip-fabric-token-desk-${name}" }
+
+  # The mount, per service, in the shape `modules/cloudrun` takes.
+  desk_ship_secret_mounts = {
+    for name in local.desk_shippers : name => {
+      fabric-token = {
+        secret_id         = module.secrets.secret_ids[local.desk_ship_token_secret_names[name]]
+        file_name         = "fabric-token"
+        env_file_variable = "QIP_FABRIC_TOKEN_FILE"
+      }
+    }
+  }
+
+  # The grant identity each shipping service presents (decision 33.491): the one
+  # it already holds on the outcomes stream, now also produce on the operations
+  # stream. `qip-fastbrain`'s chain is `desk` and `qip-deepbrain`'s is
+  # `desk-deep`; an acceptance test holds these to the binaries' constants.
+  desk_ship_identity = {
+    fastbrain = "reflex:desk"
+    deepbrain = "reflex:desk-deep"
+  }
+
   # The services that run a DeskShipper, and only those. Written once: the
   # requester set (security.tf), the broker's admitted peers (fabric.tf) and
   # the catalogue's environment below all read it, so the three cannot name
   # different services.
-  desk_shippers = var.desk_ships_to_fabric ? ["fastbrain", "deepbrain"] : []
+  desk_shipper_services = ["fastbrain", "deepbrain"]
+  desk_shippers         = var.desk_ships_to_fabric ? local.desk_shipper_services : []
+
+  # Where a shipper reaches the broker. Cloud Run cannot route to the broker's
+  # Fabric address, so once the broker has a service-network interface (decision
+  # 33.492, corrected by 33.512) the shippers are told that interface's address,
+  # the first broker's, which the broker module reserves; without it, the Fabric
+  # address the ledger's consumer uses.
+  desk_ship_fabric_url = (
+    local.fabric_service == null
+    ? local.ledger_fabric_url
+    : "https://${local.fabric_service_addresses[var.event_fabric_broker.internal_address]}:${local.fabric_broker_port}"
+  )
 
   # What a shipping service is told. The broker's address is the one the
   # ledger's own consumer is given (`ledger_fabric_url`), so the two cannot
   # disagree about where the broker is. QIP_DESK_SHIP_CATALOGUE_PATH is not written
   # here: the config file below names it through its `env_file_variable`.
   desk_ship_env = var.desk_ships_to_fabric ? {
-    QIP_FABRIC_URL               = local.ledger_fabric_url
+    QIP_FABRIC_URL               = local.desk_ship_fabric_url
     QIP_TLS_MODE                 = "cas"
     QIP_CAS_CA_POOL              = local.cas_runtime.ca_pool
     QIP_CAS_CERTIFICATE_TEMPLATE = local.cas_runtime.template

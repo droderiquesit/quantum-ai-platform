@@ -2342,21 +2342,48 @@ applied, nothing here is deployed, and the order below is the safe one.
    (decisions 33.463, 33.467). The
    API and node probes are advisory and reachable-only (decision 33.452): no
    forbidden path is claimed from an address no firewall tag governs.
-5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482).**
-   `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
-   supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
-   second-region ADR is numbered. Then
-   `wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch`, which names
-   the five dev spokes: latency mesh us-east4 and us-central1 (the root derives
-   each network from the region), star centre `engineering`, edges `service`
-   and `data`. Naming them is what starts the charge: five spokes are $365 a
-   month at $0.10 an hour plus 1 TiB of transfer at $0.02 a GiB ($20.48), so
-   $386, which is decision 33.478's combined ceiling and no more; a subset costs
-   $73 a spoke (three star spokes alone are $219). The costs and their cited
-   prices are in `deploy-brief-2026-11-29.md`, "Network Connectivity Center".
-   After the owner's apply: `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/ncc-hubs.sh`
-   (UNMEASURED before the apply, a failure under `REQUIRE_NCC=1` after it,
-   decision 33.467).
+   What is proven at plan and what is not (decision 33.149): the plan tests
+   `tests/connectivity-tests.tftest.hcl` record that the broker's and the ledger's
+   `-to-internet` tests are declared, named for their machine and labelled
+   `expect=unreachable`, and `tests/connectivity-probes.tftest.hcl` that the API
+   has none. They say nothing about what Google's analysis will answer: that is
+   observed only at the owner's plan and apply, by the reader above, which the
+   `post_deploy_scripts` suite exercises against a stub `gcloud` for each wrong
+   state (the API test missing or wrong, the API's forbidden test present, a label
+   the analysis contradicts, a machine with no governed test read, no machine).
+5. **R12-GCP-8053, 8056, 8057, 8058, 10009 (decisions 33.174, 33.478, 33.482,
+   33.488, 33.500).** In this order, and the star can be released without the
+   rest:
+   1. `wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`, which
+      declares the broker and with it the control-fabric zone the spokes export
+      from. Before everything below: the star patch is anchored on the three
+      `permitted_paths`, `external_egress` and `public_ingress` lines, which
+      this patch does not touch, and the order is held by a test that applies
+      the workflow sequence, then the machinery, then the star.
+   2. `wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`, which
+      supersedes `l6-ncc-hubs-parked.patch` (apply one, never both), after the
+      second-region ADR is numbered. It is machinery only: nothing is joined
+      until a tfvars names a spoke. The root refuses at plan a latency spoke for
+      a region that declares no control-fabric subnet, an export outside that
+      subnet, and an export inside the GKE control plane's range.
+   3. `wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch`,
+      releasable now because each network exists: star centre `engineering`,
+      edges `service` and `data`. Naming them starts the charge, $73 a spoke:
+      three star spokes alone are $219 a month at $0.10 an hour, inside decision
+      33.478's combined ceiling of $386. The costs and their cited prices are in
+      `deploy-brief-2026-11-29.md`, "Network Connectivity Center". After the
+      owner's apply:
+      `PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1 scripts/post-deploy/ncc-hubs.sh`
+      accepts the star alone (UNMEASURED before the apply, a failure under
+      `REQUIRE_NCC=1` when no hub exists, decision 33.467).
+   4. The held second-region fabric patch (NOT BUILT: it creates
+      `<project>-us-central1`, its `qip-dev-fabric` network and the 10.1.36.0/24
+      control-fabric subnet, decision 33.488; creating the project is the owner's
+      release act and the patch that does it is build work).
+   5. `wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch`,
+      only after 4: the two region spokes (us-east4, us-central1) and the second
+      region's declared subnet. The two latency spokes are $146 of the $386 and
+      neither exports 10.0.36.0/28.
 
 ## Lane B133, round 4: the release-standing verification, the Monitoring route and the mirror objectives
 
@@ -2422,6 +2449,12 @@ The other round-4 patches, applied with the rest of the B133 chain:
       the tree. The ADR amendment is
       `wave1204-B130-adr-0121-amendment-node-and-openobserve.md`, numbered at
       the release step (33.287).
+      **Bake after it.** The patch changes `qip-edge-node`, which the node's boot
+      image carries, so the image must be baked again from the tree with the patch
+      applied (`image-node.yml`) and the node's `boot_image` replaced with the new
+      self-link through `scripts/release-step/write-boot-image.sh` (decision 33.483),
+      before step 2's lines can start a push: an image baked earlier has no push
+      code and reads none of the four variables.
    2. `wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch`: the node's
       account becomes the sole `run.invoker` of the OpenObserve service
       (`catalogue.tf` and `gitops/envs/dev/invokers.yaml`, held equal by the
@@ -2429,13 +2462,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
       `_ORG`, `_AUDIENCE` and `_AUTHORIZATION_FILE` behind `metrics_push != null`,
       and only when the ingest credential's file arrived. It amends the ADR
       0156 5.4 guard in that one place, which a person reads first.
-   3. `PROJECT=<id> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
-      (once; the operator must be an invoker of the service for the length of
-      the call): creates one ingest-only user with the root user's credentials,
-      refuses to store it unless the collector refuses it a read, and stores its
-      Authorization value as a version of `qip-openobserve-node-ingest`. The
-      root user is never used for ingest. The node fetches it into tmpfs at its
-      next boot (or restart), so the push starts then.
+   3. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=https://<collector>.run.app scripts/post-deploy/openobserve-ingest-user.sh`
+      (once, by a person from their own gcloud login). **Who, where, under which
+      identity:** the two calls that touch the collector (create one ingest-only
+      user with the root user's credentials; ask, as that user, to read the
+      stream list) run ON THE NODE over IAP SSH, as the node's own account, with
+      an identity token the node's own metadata server mints, because the
+      service's ingress is internal and its one invoker is the node's account in
+      the committed configuration. The person is NOT an invoker and mints no token
+      on their laptop. Their login needs Secret Manager read on the root user's
+      two secrets, version-add on `qip-openobserve-node-ingest`, and IAP SSH to
+      the node; the root credentials and the new password reach the node on the
+      ssh session's standard input and never an argument. It refuses to store the
+      credential unless the collector refuses the new user a read, and stores
+      nothing when the token cannot be minted, the create is refused or the node
+      cannot be reached. The root user is never used for ingest. The node fetches
+      the stored value into tmpfs at its next boot (or restart), so the push
+      starts then. The node must therefore exist and have booted once before this
+      step.
    4. `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> OPENOBSERVE_URL=... scripts/post-deploy/node-metrics-arrive.sh`,
       which runs on the node over IAP SSH and decides from the node's own count
       of pushes the collector accepted (UNMEASURED until it has counted one;
@@ -2452,13 +2496,24 @@ The other round-4 patches, applied with the rest of the B133 chain:
    node-enable patch (and beside the collector-URL patch above, which it was
    applied after in the chain test). It writes the four `QIP_FABRIC_SRV_*`
    settings into the node's `node.env` together or not at all, behind the
-   broker's zone: resolver 169.254.169.254, the broker module's private zone
-   domain, 1000 ms, 3 attempts. It ends the four `read but not set` entries in
-   `manifest_wiring.rs` and flips ADR 0613 to Accepted, so a person reads the
-   guard hunk first. It also makes the fabric private zone visible on the Reflex
-   network so the node can resolve the record: names only, no firewall rule and
-   no route. Nothing renders until `event_fabric_broker` is declared and a node
-   is provisioned.
+   broker's zone: resolver 169.254.169.254:53 (with the port: the node's parser takes
+   an ip:port and refuses a bare address, which stopped a node holding every
+   setting), the broker module's private zone domain, 1000 ms, 3 attempts. It ends
+   the four `read but not set` entries in `manifest_wiring.rs` and flips ADR 0613 to
+   Accepted, so a person reads the guard hunk first. The node resolves in a second
+   private zone of the same name, visible on the Reflex network alone, whose records
+   are the broker's Reflex addresses (the one `local.fabric_url` names); the Fabric
+   zone stays on the Fabric network, because a node answered with the Fabric address
+   could not route to it (decision 33.501). Names only: no firewall rule and no
+   route. The patch carries the apps test that feeds the template's four values to
+   the node's own parser, and the root plan test for both zones. Nothing renders
+   until `event_fabric_broker` is declared with its Reflex interface and a node is
+   provisioned. After the node has started with it:
+   `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> scripts/post-deploy/fabric-srv-source.sh`
+   reads the node's `qip_fabric_address_source` over IAP SSH: ok when the rung in
+   force is the SRV record, UNMEASURED before a node has started (or while it is on
+   the configured rung from before the zone existed), and a failure under
+   `REQUIRE_SRV=1`.
 8. **R12-FABRIC-1027, R12-FABRIC-8092 (the broker's archive).** The broker
    module, the data module and `fabric.tf` already carry the build (no patch):
    the landing bucket and the retention-locked archive are rendered into the
@@ -2473,6 +2528,71 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `storage_target` is not changed by that patch: `cloud_storage` is a managed
    port that refuses construction, and naming it would stop every central
    service. That is the owner's call.
+
+9. **R12-FABRIC-1027, decisions 33.492 and 33.512 (the broker's third interface, for
+   qip-fastbrain and qip-deepbrain, the services that ship).** The module half is in the tree and off while its variable is null:
+   a subnet the broker module owns on the service network, one reserved address per
+   broker, an ingress rule from the two clients' zone subnets only (intelligence
+   and cognition, read from the shipper list; qip-api has no path to control-fabric), a deny-egress rule above every allow, no forwarding, and a refusal of
+   a machine type with fewer vCPUs than interfaces. The protected half is
+   `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch`, after the broker's
+   Reflex patch: the root variable's `service_access` field and dev's value,
+   `10.0.40.0/28`, a range no other file or patch names. Nothing further is built for the clients: with `desk_ships_to_fabric` on, the shippers carry
+   their certificate and token (decisions 33.331, 33.490) and, once the interface exists,
+   `QIP_FABRIC_URL` is the broker's service address and not the Fabric one (a root plan
+   test holds both). The daemon half is
+   `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` (decision 33.333),
+   standalone: `QIP_EVENT_FABRIC_LISTEN_SERVICE` names a third address, parsed like the
+   Reflex one (an IP socket address, never a wildcard, never a repeat of another
+   listener's), bound before the broker reports ready, stopped with the data plane, and
+   its stopping alone ends `wait` and turns health to 503. Nothing writes the variable
+   until the template half lands, so applying this patch alone changes nothing a
+   running broker does. The template half is
+   `wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch`, applied after
+   it and never before (a guard refuses a written fabric variable the daemon does not
+   read): the broker's startup script reads the interface's address, gateway and MAC at
+   its index (2 beside the Reflex interface, 1 without), installs the reply route out of
+   it through table 492 at rule priority 492 with a timer that re-checks it every 15
+   seconds, and writes `QIP_EVENT_FABRIC_LISTEN_SERVICE`, all only when the interface
+   is declared. The broker's boot image is not touched, but a broker machine already
+   running keeps its old startup script until it is replaced.
+
+10. **R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe.**
+   The topic, its body, the lock rows and the stream fragment
+   (`infrastructure/event-fabric/probe.stream.json`) are in the tree and change no
+   deployment: the fragment is in the broker's catalogue only while `probe_stream`
+   is true. `wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch` declares
+   that flag (false everywhere) and layers it on the desk-operations merge, so it
+   applies after `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`.
+   With both flags false the broker's catalogue is the committed file byte for byte.
+   The probe is a person's act, not a pipeline's: turn the flag on for one apply, run
+   the node's probe mode, read the archive, turn it off. The probe mode is
+   `wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch` (decision 33.333): the
+   subcommand `qip-edge-node probe-archive` sends one marked record to `probe.local`,
+   sends the identical request again as a retry, requires the broker to answer the
+   second at the same offset with the high watermark unmoved, and reads the archive
+   watermark every 500 ms for at most 20 s. Its three answers are PROVEN, UNMEASURED
+   (the bound passed; not a failure) and REFUSED (the broker kept the retry twice, or
+   refused the probe). The node image must be baked again after the patch. Then
+   `PROJECT=<id> ZONE=<zone> INSTANCE=<node vm> scripts/post-deploy/fabric-archive-probe.sh`
+   runs it over IAP SSH as the node's own unit environment and identity (no operator
+   identity is admitted by name, decision 33.494); `REQUIRE_PROBE=1` turns UNMEASURED
+   into a failure. The retry here is the identical request resent, which is what a
+   producer's retry is on the wire; the SDK's own retry loop is not exercised, because a
+   second `FabricTransport` implementation to lose an acknowledgement is refused by a
+   guard.
+
+11. **R12-FABRIC-9182 (decisions 33.333 and 33.511, reader r111): the daemons' partition
+   ceiling.** `wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`, an apps
+   patch (33.333): qip-fabricd's and qip-ledgerd's config tests parse 1 and 1024 and
+   require them admitted before the refusals, so `>=` written for the `>` that refuses
+   a count past the ceiling fails. It touches only those two `config.rs` files, applies
+   on its own and in either order with `wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch`
+   (the same file), and changes no behaviour of either daemon. That the two constants
+   are the module's ceiling is held separately by
+   `fabric_partitions.rs::the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce`.
+   The daemons' binaries are rebuilt from the tree with it applied; nothing is deployed
+   by it.
 
 ## Lane B133, round 4 addendum (reader round r97)
 
@@ -2617,9 +2737,10 @@ map merged into the api entry now fails; before, it passed.
   and fails if the exporter's failure counter has points. It is the only evidence
   that a point arrived; nothing in the tree can show that without an apply.
 
+
 ## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
 
-- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `desk-operations-<service>` (`operations_identity`) produce there; a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (fastbrain, deepbrain) and the ledger's one consume grant.
+- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `reflex:<chain>` produce there (decision 33.491 retired the `desk-operations-<service>` identities); a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (`reflex:desk`, `reflex:desk-deep`) and the ledger's one consume grant.
 - **Apps patch, register position 7 of the ledger apps patches:** `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`, after the six in round 3/4's order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk). It adds `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS` (a pair or nothing; never the outcomes stream), a second worker set opened as P2 with its own status map (`Running::operations_statuses`), a decoder that reads operations under their P2 binding and refuses anything else arriving on that stream, and the chain test `vertical_slice_operations_stream`. The module does not set the two variables yet: reading the stream is a release act that follows `desk_operations_stream`.
 - **Finding, unresolved:** the shipper's settings still require a bearer token (`BearerToken::resolve`; the transport has no constructor without one), and `desk_ships_to_fabric` issues none (33.473). A deployed shipper therefore stops at start-up for want of `QIP_FABRIC_TOKEN`. Either the transport and settings admit no token on a mutual-TLS link (the broker already ignores it for a mapped SAN) or a token is issued; this lane has not chosen.
 
@@ -2629,6 +2750,13 @@ map merged into the api entry now fails; before, it passed.
 - **33.487, in the tree:** `modules/execution-node` takes `strategy_plan_content` and writes it base64 to `strategy_plan_path` before the node starts (refused without a path); the root reads the committed file a node's `strategy_plan_source` names, `try`-guarded until the protected patch adds the attribute. `qip-edge-node`'s `features` suite runs the committed plan through `run_pass` on the simulated feed under marketable pricing and asserts the fill.
 - **33.487, protected patch, applies after `node-enable-newyork-1-protected.patch`:** `wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` sets dev's node `default_pricing = "marketable"`, `strategy_plan_path = "/etc/qip/strategy-plan.json"` and `strategy_plan_source` to `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`, and adds `strategy_plan_source` to the root `execution_nodes` object. Held by `release_step_patches::the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing`, which also loads the plan through the node's own parser as one strategy.
 - **Open:** the plan is the slice fixture (one strategy, one subject, microprice rule, no inline model); the plan with an inline model that 33.191 describes (R12-MODEL-9009) is not committed. The lineage check's "exit 3 only when the node had an input" is not built: it needs a statement of what the check reads to know the node had one.
+
+## Lane B135 round 13 (decisions 33.268, 33.490, 33.491): tokens, identities, the broker's table
+
+- **33.491 (identity):** the shippers present `reflex:desk` (qip-fastbrain) and `reflex:desk-deep` (qip-deepbrain), the identities they already hold on the outcomes stream; the fragment grants those two produce on `desk-operations.local` and the ledger its one consume grant. The `desk-operations-<service>` identities are retired. The shipper checks `reflex:<chain>` on both streams.
+- **33.490 (token):** `desk_ships_to_fabric` creates `qip-fabric-token-desk-fastbrain` and `qip-fabric-token-desk-deepbrain`, mounts each as `QIP_FABRIC_TOKEN_FILE` on its service alone (merged at the `module "cloud_run"` call), and a protected patch, `wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` (after the B23 token patch), files OWNER-FILLS placeholders for their hashes in dev's broker `identities` map. The release seeds each secret and replaces each placeholder with the sha256 of the seeded token; the broker module refuses the plan until it does.
+- **33.268 (the table), apps patch:** `wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` (qip-fabricd `config.rs` and `lib.rs`, plus the broker template's one setting line; applies on a clean tree and after the B133 mirror-objectives and B133 cicd manifest patches) adds `QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH`, refuses a deployed mutual-TLS listener without it and a plaintext one with it, reads it with `PeerAccounts::parse` (in the tree) and hands it to the service. In the tree, `modules/event-fabric-broker` takes `peer_accounts` (refused empty, malformed or one identity for two names) and writes `/etc/qip/fabricd-peer-accounts`; the root renders ledger, shippers and execution nodes from the requesters' account ids. **The setting that names the file is in the patch, not the tree:** `infrastructure.rs`'s guard (every setting the template writes is one qip-fabricd reads) refuses a template naming a setting the committed binary does not read, so the setting, the reader and the broker's start-up refusal arrive in one change and an image that has the reader is never started without the file.
+- **Known limit:** every execution node is filed under `reflex:cell-local`, the one cell grant the committed catalogue names; a second node needs its own grant in the catalogue first and the module's uniqueness validation says so at plan.
 
 ## wave1204-B25 round 5, decision 33.489: the quote gate's call site is a kernel patch
 
@@ -2662,3 +2790,32 @@ green; with 8 alone the qip-api bin test fails. A deployed qip-api with no
 price input refuses every order once 8 lands: the posture decision 33.441
 already accepts for grants.
 
+
+## Lane B135 round 14 (decisions 33.497, 33.498; the chain test)
+
+- **33.497, the lineage check's exit 3.** An empty fill export now exits 3 only when the node raised a signal: the check reads the node's own `/metrics` (over IAP SSH with `--node <name> --zone <zone> --project <project>`, port `--health-port`, default 9094; or a captured copy with `--node-metrics <file>`), sums `qip_edge_signals_raised_total` across every kind, and fails the release only above zero. Zero, absent or unreadable is `unmeasured`, exit 0, with `node_input` in the record. A `--node-env` copy is not the input. Mutations fired: always exit 3, last kind only, ssh exit status ignored.
+- **33.498:** the slice fixture is the committed paper plan for R12-LEDGER-5014; the inline-model plan swaps in under R12-MODEL-9009.
+- **Chain test:** `release_step_patches::the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree` applies node-enable, 5075, broker, token, reflex, node-plan and shipper-hash patches in order on the current tree and names the patch that stops; the plan-content `main.tf` line sits above 5075's anchor and the shipper-token secrets entry above the mesh-token patch's, so neither stales them. The shipper-hash patch is registered after the node-plan patch. Whole binary on the merged tree: 109 passed, 0 failed.
+- **Not run by this lane:** Terraform 1.9.8 (no binary here; the earlier download was refused by the sandbox). The execution-node `deployment.tftest.hcl` runs and the broker module's new runs are for the orchestrator to run and quote.
+
+## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
+
+- **In the tree:** `qip-desk-ship` now ships the desk's ledger operations on a producer of their own, bound to `desk-operations.local`, whenever the catalogue it was handed declares that stream. It refuses to start unless that catalogue grants `desk-operations-<service>` (`operations_identity`) produce there; a catalogue that does not declare the stream leaves the operations on the P1 stream, which is every environment while `desk_operations_stream` is false. `qip-kernel`'s `operations_batch` stamps the P2 schema id the broker registers for that stream, and `qip-events` carries `DESK_OPERATION_RECORDED`, the same topic bound to P2: a topic is opened under one class, so the P1 constant refuses it on a P2 stream. The fragment gives the stream two produce grants (fastbrain, deepbrain) and the ledger's one consume grant.
+- **Apps patch, register position 7 of the ledger apps patches:** `wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch`, after the six in round 3/4's order (B133 metrics-listener, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk). It adds `QIP_LEDGER_FABRIC_OPERATIONS_STREAM` and `QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS` (a pair or nothing; never the outcomes stream), a second worker set opened as P2 with its own status map (`Running::operations_statuses`), a decoder that reads operations under their P2 binding and refuses anything else arriving on that stream, and the chain test `vertical_slice_operations_stream`. The module does not set the two variables yet: reading the stream is a release act that follows `desk_operations_stream`.
+- **Finding, unresolved:** the shipper's settings still require a bearer token (`BearerToken::resolve`; the transport has no constructor without one), and `desk_ships_to_fabric` issues none (33.473). A deployed shipper therefore stops at start-up for want of `QIP_FABRIC_TOKEN`. Either the transport and settings admit no token on a mutual-TLS link (the broker already ignores it for a mapped SAN) or a token is issued; this lane has not chosen.
+
+## Lane B135 round 12 (decisions 33.485, 33.487): the node's plan, and the catalogue variable's name
+
+- **33.485:** the shipper's catalogue file variable is `QIP_DESK_SHIP_CATALOGUE_PATH` everywhere (the module accepts a file variable only as `^QIP_[A-Z0-9_]*_PATH$`); an acceptance test reads the module's own rule.
+- **33.487, in the tree:** `modules/execution-node` takes `strategy_plan_content` and writes it base64 to `strategy_plan_path` before the node starts (refused without a path); the root reads the committed file a node's `strategy_plan_source` names, `try`-guarded until the protected patch adds the attribute. `qip-edge-node`'s `features` suite runs the committed plan through `run_pass` on the simulated feed under marketable pricing and asserts the fill.
+- **33.487, protected patch, applies after `node-enable-newyork-1-protected.patch`:** `wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` sets dev's node `default_pricing = "marketable"`, `strategy_plan_path = "/etc/qip/strategy-plan.json"` and `strategy_plan_source` to `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`, and adds `strategy_plan_source` to the root `execution_nodes` object. Held by `release_step_patches::the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing`, which also loads the plan through the node's own parser as one strategy.
+- **Open:** the plan is the slice fixture (one strategy, one subject, microprice rule, no inline model); the plan with an inline model that 33.191 describes (R12-MODEL-9009) is not committed. The lineage check's "exit 3 only when the node had an input" is not built: it needs a statement of what the check reads to know the node had one.
+
+
+## Lane B135 round 15 (decision 33.467): the commerce-receipt check
+
+- **Ships as a patch, `wave1204-B135-R12-LEDGER-5018-receipt-check.patch`, applied after the sandbox drill's `wave1204-B80-R12-SEC-10157-drill-held-crate.patch`** (both grow the accepted-tooling list to a new length and add an import to the same harness file, so in the tree the B80 patch's context stops applying). `scripts/game-day/ledger-receipt-check.mjs --trial-balance tb.json --postings postings.txt [--location <name>]` reads two answers of the deployed ledger's read API (`/api/v1/ledger/trial-balance` and `/api/v1/ledger/postings?account=inventory:<location>`, fetched under the caller's certificate). **UNMEASURED, exit 0,** while the inventory account holds no debit (no receipt booked yet); **held** with a debit and every unit of the trial balance zero; **failed, exit 1,** when a unit does not close, a posting line cannot be read, or a receipt exists and the trial balance is unreadable or empty. It runs after the operations stream is read by the ledger (round 11's patch) and a dev commerce receipt has been booked on the desk; it does not itself produce one. Spec 5 pass; mutations fired: credits counted as receipts, open units passing, an unreadable trial balance passing, the unmeasured arm removed.
+
+## Lane B135 round 16: the broker's refusal of a bad table
+
+- `wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` now also carries `qip-fabricd/tests/peer_accounts.rs`: a broker told to read the table does not start when the file is missing, malformed (a two-field row) or empty, and the same configuration with a good table starts. Mutation fired: `PeerAccounts::parse(..).ok()` in `start` (a bad table becomes no table). Not claimed: reading the file with `unwrap_or_default` still refuses (the empty text is an empty table), so that mutant is equivalent. B130's `qip-fabricd` service-listener patch still applies after it.

@@ -2513,7 +2513,15 @@ fn every_schema_id_a_stream_admits_is_in_the_lock() {
 
     // And the other direction: a locked body no slice stream admits is a lock
     // row guarding nothing the slice carries.
-    let locked_topics: BTreeSet<String> = locked.keys().cloned().collect();
+    let mut locked_topics: BTreeSet<String> = locked.keys().cloned().collect();
+    // The archive probe's body is locked and carried by a stream that is not in
+    // the committed catalogue: it is in `probe.stream.json`, present only while a
+    // deployment asks for it (ADR 0764), and `probe_stream.rs` holds that stream
+    // to admitting exactly this topic. Named here, not skipped silently.
+    assert!(
+        locked_topics.remove("probe.recorded"),
+        "premise: the lock holds the archive probe's row"
+    );
     assert_eq!(
         admitted_anywhere, locked_topics,
         "the slice streams and the schema lock disagree about which bodies the slice carries"

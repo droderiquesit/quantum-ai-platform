@@ -76,6 +76,21 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
         }
+        // R12-LEDGER-5014 (decision 33.487): the node's plan and pricing sit on
+        // the two lines the quote-limits patch writes beside, so it follows it.
+        "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075])
+        }
+        // Decision 33.490: the shippers' token hashes sit in the broker's
+        // identities map the token patch adds.
+        "wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch" => Some(&[
+            NODE_ENABLE,
+            EXEC_5075,
+            FABRIC_BROKER,
+            FABRIC_TOKEN,
+            BROKER_REFLEX,
+            "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        ]),
         // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
         // node, quote-limit and broker patches leave, in that order.
         "wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch" => {
@@ -2532,8 +2547,28 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
             git(&probe.dir, &["apply", "--check", &patch])
                 || git(&probe.dir, &["apply", "--check", "-R", &patch])
         };
+        let owned_chain: Vec<String>;
         let chain: Vec<&str> = if alone {
             vec![relative.as_str()]
+        } else if name == "wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch" {
+            // Decision 33.492: the service interface is the third the broker
+            // takes, after the node, the release sequence, the fabric token and
+            // the Reflex interface it sits beside.
+            owned_chain = [NODE_ENABLE.to_string(), EXEC_5075.to_string()]
+                .into_iter()
+                .chain(release_workflow_sequence())
+                .chain([FABRIC_TOKEN.to_string(), BROKER_REFLEX.to_string()])
+                .chain([relative.clone()])
+                .collect();
+            owned_chain.iter().map(String::as_str).collect()
+        } else if name == "wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch" {
+            // Anchored on the end of the star patch's block, so it applies only
+            // after it.
+            vec![NCC_STAR, relative.as_str()]
+        } else if name == "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" {
+            // It rewrites the node's lines in dev's tfvars, which exist only
+            // once the node-enable patch has written the node's declaration.
+            vec![NODE_ENABLE, relative.as_str()]
         } else if let Some(before) = perimeter_predecessors(&name) {
             // The dev perimeter's hunks apply in their own order (33.296,
             // 33.298): each later one only on the tree the earlier left.
@@ -3216,57 +3251,500 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
             "{reason}: the file changed"
         );
     }
+    // Reader r106: a block holding two boot_image lines is refused whole, and a
+    // commented-out line is not one. The file is a synthetic one, so the case
+    // does not depend on what the chain leaves in dev's tfvars.
+    let two = "ledgerd = {\n  zone       = \"us-east4-a\"\n  boot_image = null\n  boot_image = null\n}\n\nevent_fabric_broker = {\n  # boot_image = \"projects/p/global/images/old\"\n  boot_image = null\n}\n";
+    std::fs::write(&file, two).unwrap();
+    let (code, text) = run("ledgerd", image);
+    assert_eq!(code, Some(1), "two boot_image lines in one block: {text}");
+    assert!(text.contains("exactly one boot_image line"), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        two,
+        "a block with two boot_image lines was partly rewritten"
+    );
+    let (code, text) = run("event_fabric_broker", image);
+    assert_eq!(code, Some(0), "a comment is not a boot_image line: {text}");
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        after.contains("# boot_image = \"projects/p/global/images/old\"")
+            && after.contains(&format!("boot_image = \"{image}\"")),
+        "the comment was rewritten or the line was not: {after}"
+    );
+    assert_eq!(
+        after.matches("boot_image = null").count(),
+        2,
+        "the other block's lines moved: {after}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// R12-GCP-8056, 8057, 8058 (decisions 33.478, 33.482). The dev spokes patch
-/// applies after the NCC patch, names five spokes (two latency, three star), and
-/// every star spoke carries a filter no wider than a /16 or an exclusion. The
-/// release step states the cost of that set against the $386 ceiling.
+const DAEMON_SERVICE_LISTENER: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+const BROKER_SERVICE_ROUTE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
+
+const DESK_OPERATIONS_STREAM: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
+const PROBE_STREAM_FLAG: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch";
+
+const NODE_PROBE_ARCHIVE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch";
+
+const DAEMON_PARTITION_BOUNDARY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch";
+
+/// R12-FABRIC-9182 (decision 33.511, reader r111). Each daemon's config test
+/// parses the partition ceiling and one, and requires them admitted, so a `>=`
+/// written for the `>` that refuses a count past the ceiling fails. The patch
+/// touches only the two daemons' config.rs, and applies on the current tree
+/// both without and with the fabricd service-listener patch, which edits the
+/// same file.
 ///
-/// Mutation: drop a star filter in the patch; name a sixth spoke; widen an
-/// include to a /8.
+/// Mutation: drop 1024 from one daemon's admitted list; add a hunk outside the
+/// two config files.
 #[test]
-fn the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling() {
+fn the_daemon_partition_boundary_patch_applies_and_admits_both_edges() {
     if skipped_on_a_landed_release(
-        "the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling",
+        "the_daemon_partition_boundary_patch_applies_and_admits_both_edges",
     ) {
         return;
     }
-    let ncc = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
-    let spokes =
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-spokes-tfvars-protected.patch";
-    let release = Scratch::applying(&[ncc, spokes]);
-    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
-    let block = |name: &str| -> String {
-        let at = tfvars
-            .find(&format!("\n{name} = {{"))
-            .unwrap_or_else(|| panic!("dev names no {name}"));
-        let rest = &tfvars[at + 1..];
-        rest[..rest.find("\n}\n").expect("closed")].to_string()
-    };
-    let latency = block("ncc_latency_spokes");
-    let star = block("ncc_star_spokes");
-    let entries = |text: &str| -> Vec<String> {
-        text.lines()
-            .skip(1)
-            .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
-            .map(str::to_string)
-            .collect()
-    };
-    let (latency, star) = (entries(&latency), entries(&star));
-    assert_eq!(latency.len(), 2, "latency spokes: {latency:?}");
-    assert_eq!(star.len(), 3, "star spokes: {star:?}");
-    for line in &latency {
-        assert!(line.contains("export = [\"10."), "{line}");
-        let width: u32 = line
-            .split('/')
-            .nth(1)
-            .and_then(|r| r.split('"').next())
-            .and_then(|w| w.parse().ok())
-            .unwrap_or(0);
-        assert!(width >= 24, "a latency export wider than a /24: {line}");
+    let text = qip_acceptance::read(DAEMON_PARTITION_BOUNDARY);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert_eq!(
+        touched,
+        [
+            "backend/crates/apps/qip-fabricd/src/config.rs",
+            "backend/crates/apps/qip-ledgerd/src/config.rs"
+        ],
+        "the patch touches something other than the two daemons' config files"
+    );
+    // The same edge twice, once per daemon: the ceiling and one are admitted.
+    assert_eq!(
+        text.matches("for good in [\"1\", \"1024\"] {").count(),
+        2,
+        "each daemon's test does not parse both edges"
+    );
+    for order in [
+        vec![DAEMON_PARTITION_BOUNDARY],
+        vec![DAEMON_PARTITION_BOUNDARY, DAEMON_SERVICE_LISTENER],
+        vec![DAEMON_SERVICE_LISTENER, DAEMON_PARTITION_BOUNDARY],
+    ] {
+        let release = Scratch::applying(&order);
+        for daemon in ["qip-fabricd", "qip-ledgerd"] {
+            let config = release.read(&format!("backend/crates/apps/{daemon}/src/config.rs"));
+            assert!(
+                config.contains("for good in [\"1\", \"1024\"] {")
+                    && config.contains("is in range"),
+                "{daemon}: the edge parse is missing after {order:?}"
+            );
+        }
     }
+}
+
+/// R12-FABRIC-9182 (decisions 33.333, 33.511, reader r113): the release step
+/// names the partition-boundary patch, with the decisions and the apply order, and
+/// the test that the module's ceiling is the daemons' lives where the lane JSON
+/// cites it.
+///
+/// Mutation: delete the patch's line from the release step; delete the cited test.
+#[test]
+fn the_release_step_names_the_daemon_partition_boundary_patch_with_its_decisions_and_order() {
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let at = step
+        .find("`wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`")
+        .expect("the release step does not name the daemon partition-boundary patch");
+    let entry = &step[at..];
+    let entry = &entry[..entry.find("\n\n").unwrap_or(entry.len())];
+    for needle in [
+        "33.333",
+        "33.511",
+        "either order",
+        "wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch",
+        "the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce",
+    ] {
+        assert!(
+            entry.contains(needle) || step[at.saturating_sub(700)..at].contains(needle),
+            "the 9182 entry does not say {needle}"
+        );
+    }
+    let ceiling =
+        qip_acceptance::read("backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs");
+    assert!(
+        ceiling.contains(
+            "#[test]\nfn the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce()"
+        ),
+        "the test the release step cites does not exist as a #[test] fn"
+    );
+}
+
+/// R12-FABRIC-8092 (ADR 0764, reader r113): the node apps patch holds the named
+/// behaviour tests, each a `#[test]` on the line above its fn, the REFUSED arm among
+/// them, and each carries a recorded mutation. Read from the scratch-applied file,
+/// not from a substring of the patch.
+///
+/// Mutation: delete the REFUSED arm's test from the patch; remove the `#[test]` above
+/// one; remove a recorded mutation note.
+#[test]
+fn the_node_probe_patch_holds_its_named_behaviour_tests_including_the_refused_arm() {
+    if skipped_on_a_landed_release(
+        "the_node_probe_patch_holds_its_named_behaviour_tests_including_the_refused_arm",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[NODE_PROBE_ARCHIVE]);
+    let tests = release.read("backend/crates/apps/qip-edge-node/tests/probe_archive.rs");
+    for name in [
+        "a_retry_kept_once_and_an_archive_that_catches_up_is_proven",
+        "a_broker_that_appends_the_retry_again_is_refused_not_proven",
+        "an_archive_that_never_covers_the_record_is_unmeasured_at_the_bound_and_never_a_hang",
+        "a_refused_producer_init_is_an_error_naming_the_two_causes",
+        "the_batch_is_one_marked_record_stamped_for_the_probe_producer",
+    ] {
+        assert!(
+            tests.contains(&format!("#[test]\nfn {name}()")),
+            "{name} is not a #[test] fn in the patched node tests"
+        );
+    }
+    // The REFUSED arm: the test builds a broker that appends the retry again and
+    // requires the verdict `Refused`, so a probe that called it proven would fail.
+    let refused = &tests[tests
+        .find("fn a_broker_that_appends_the_retry_again_is_refused_not_proven()")
+        .unwrap()..];
+    let refused = &refused[..refused.find("\n}\n").unwrap()];
+    assert!(
+        refused.contains("Resend::Append") && refused.contains("Verdict::Refused"),
+        "the REFUSED arm's test does not drive a double append and require Refused"
+    );
+    // Four recorded mutations, one above each behaviour test, run and restored.
+    assert!(
+        tests
+            .matches("/// Mutation, run and restored byte for byte")
+            .count()
+            >= 3
+            && tests.contains("/// The REFUSED arm. Mutation, run and restored byte for byte"),
+        "a behaviour test carries no recorded mutation"
+    );
+}
+
+/// R12-FABRIC-8092 (ADR 0764), the node's half. The `probe-archive` subcommand is
+/// an apps patch (decision 33.333): it touches only `qip-edge-node`, adds no
+/// dependency and no `impl FabricTransport` (a guard holds the list to
+/// `HttpTransport`), applies with and without the node's metrics-push apps
+/// patch, which edits the same `main.rs`, sends exactly one record twice, and
+/// reads the archive to a stated bound.
+///
+/// Mutation: add a hunk outside qip-edge-node; add a second transport
+/// implementation; remove the archive bound; touch Cargo.toml.
+#[test]
+fn the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push() {
+    if skipped_on_a_landed_release(
+        "the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push",
+    ) {
+        return;
+    }
+    let text = qip_acceptance::read(NODE_PROBE_ARCHIVE);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-edge-node/src/probe.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    for file in &touched {
+        assert!(
+            file.starts_with("backend/crates/apps/qip-edge-node/")
+                && !file.ends_with("Cargo.toml")
+                && !file.contains("qip-acceptance"),
+            "the patch reaches {file}, outside the node's sources and tests or into a manifest"
+        );
+    }
+    // In the node's sources, not its tests: the guard that holds the list to
+    // `HttpTransport` reads `src/` only, and the test's scripted broker is one.
+    for file_diff in text.split("diff --git a/").skip(1) {
+        let path = file_diff.lines().next().unwrap_or_default();
+        if path.contains("/src/") {
+            assert!(
+                !file_diff
+                    .lines()
+                    .any(|l| l.starts_with('+') && l.contains("FabricTransport for ")),
+                "{path} adds an implementation of FabricTransport, which a guard holds to HttpTransport"
+            );
+        }
+    }
+    // Composes with the metrics push either way round: both edit main.rs.
+    let metrics =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+    for order in [[metrics, NODE_PROBE_ARCHIVE], [NODE_PROBE_ARCHIVE, metrics]] {
+        let release = Scratch::applying(&order);
+        let main = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+        assert!(
+            main.contains("Some(\"probe-archive\") => probe_archive_command()")
+                && main.contains("metrics_push"),
+            "{order:?}: the probe subcommand or the metrics push is missing after both patches"
+        );
+    }
+    let probe = Scratch::applying(&[NODE_PROBE_ARCHIVE])
+        .read("backend/crates/apps/qip-edge-node/src/probe.rs");
+    assert!(
+        probe.contains("pub const ARCHIVE_BOUND: Duration = Duration::from_secs(20);")
+            && probe.matches("transport.call(request").count() == 2,
+        "the probe's wait is unbounded, or it does not send the one request exactly twice"
+    );
+}
+
+/// R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499). The probe-stream
+/// flag applies after the desk-operations patch whose merge it layers on, leaves
+/// `variables.tf` with both variables closed and both defaulting to false, takes
+/// each fragment only under its own flag, and no tfvars sets either. The
+/// desk-operations patch itself is held to a `variables.tf` it leaves
+/// well-formed: its hunk header once counted one line too few, so the applied
+/// file ended inside the variable, and every later patch on it failed.
+///
+/// Mutation: let the flag default to true; set it in dev's tfvars; list the
+/// probe patch before the desk-operations patch in the release step; cut a line
+/// from the desk-operations patch's variables hunk.
+#[test]
+fn the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_well_formed() {
+    if skipped_on_a_landed_release(
+        "the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_well_formed",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    for name in ["desk_operations_stream", "probe_stream"] {
+        let at = variables
+            .find(&format!("variable \"{name}\" {{"))
+            .unwrap_or_else(|| panic!("variables.tf declares no {name}"));
+        let block = &variables[at..];
+        let block = &block[..block.find("\n}\n").unwrap_or_else(|| {
+            panic!("the {name} variable is not closed: the patch left the file ending inside it")
+        })];
+        assert!(
+            block.contains("default     = false") && block.contains("type        = bool"),
+            "{name} is not a bool defaulting to false"
+        );
+    }
+    assert!(
+        variables.trim_end().ends_with('}'),
+        "variables.tf ends inside a block"
+    );
+    let fabric = release.read("infrastructure/terraform/fabric.tf");
+    for needle in [
+        "var.desk_operations_stream ? [local.desk_operations_fragment.stream] : []",
+        "var.probe_stream ? [local.probe_fragment.stream] : []",
+        "var.desk_operations_stream || var.probe_stream",
+    ] {
+        assert!(
+            fabric.contains(needle),
+            "fabric.tf does not take each fragment under its own flag: missing {needle}"
+        );
+    }
+    for tfvars in ["dev", "test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{tfvars}/terraform.tfvars"
+        ));
+        assert!(
+            !text.contains("probe_stream") && !text.contains("desk_operations_stream"),
+            "{tfvars}'s tfvars sets a stream flag, which no environment does"
+        );
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let desk = step
+        .find("wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch")
+        .expect("the release step names the desk-operations patch");
+    let probe = step
+        .find("wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch")
+        .expect("the release step names the probe flag patch");
+    assert!(
+        desk < probe,
+        "the probe flag patch is listed before the desk-operations patch"
+    );
+}
+
+/// R12-FABRIC-1027 (decision 33.492), the broker's template half. It applies
+/// after the daemon's listener patch and not before: the template writes
+/// QIP_EVENT_FABRIC_LISTEN_SERVICE, which the daemon patch makes the daemon read,
+/// and an infrastructure guard refuses a written name nothing reads. The route
+/// gets a table and priority of its own, in range, that are not the Reflex
+/// route's, and the release step lists the daemon patch first.
+///
+/// Mutation: write the Reflex table (338) on the service route; list the template
+/// patch before the daemon patch in the release step; name another variable.
+#[test]
+fn the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table_of_its_own() {
+    if skipped_on_a_landed_release(
+        "the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table_of_its_own",
+    ) {
+        return;
+    }
+    let both = Scratch::applying(&[DAEMON_SERVICE_LISTENER, BROKER_SERVICE_ROUTE]);
+    let template =
+        both.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    let config = both.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        template.contains("\nQIP_EVENT_FABRIC_LISTEN_SERVICE=$service_ip:${broker_port}\n")
+            && config
+                .contains("pub const LISTEN_SERVICE: &str = \"QIP_EVENT_FABRIC_LISTEN_SERVICE\";"),
+        "the template writes a variable the patched daemon does not read, or the reverse"
+    );
+    // A table and priority of its own: 492, in 1-32765, never 338.
+    let rule = template
+        .lines()
+        .find(|l| l.starts_with("ip -4 rule add from \"$service_ip/32\" table "))
+        .expect("the service route's one rule");
+    let numbers: Vec<u32> = rule
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    assert_eq!(
+        numbers.len(),
+        2,
+        "table and priority are two plain numbers: {rule}"
+    );
+    assert!(
+        numbers[0] != 338 && numbers[1] != 338 && (1..=32765).contains(&numbers[1]),
+        "the service route shares the Reflex route's table or priority, or leaves 1-32765: {rule}"
+    );
+    // The template alone, without the daemon, is the shape the guard refuses:
+    // it names a variable the committed daemon does not read.
+    let committed = qip_acceptance::read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        !committed.contains("QIP_EVENT_FABRIC_LISTEN_SERVICE"),
+        "the daemon already reads the variable, so the template no longer has to wait for its patch"
+    );
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let daemon_at = step
+        .find("wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch")
+        .expect("the release step names the daemon patch");
+    let template_at = step
+        .find("wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch")
+        .expect("the release step names the template patch");
+    assert!(
+        daemon_at < template_at,
+        "the release step lists the template patch before the daemon patch"
+    );
+}
+
+/// R12-FABRIC-1027 (decision 33.492). The service-interface patch applies on the
+/// chain the broker's Reflex interface sits at the end of, adds the root field and
+/// dev's value, and the range it names, 10.0.40.0/28, is named by no other file in
+/// the tree and no other patch: an address plan nobody else uses is the whole claim.
+///
+/// Mutation: name 10.0.36.0/28 (the GKE control plane's range); name a /24.
+#[test]
+fn the_service_interface_patch_names_one_range_nothing_else_uses() {
+    if skipped_on_a_landed_release("the_service_interface_patch_names_one_range_nothing_else_uses")
+    {
+        return;
+    }
+    let patch =
+        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
+    let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    paths.extend(release_workflow_sequence());
+    paths.push(FABRIC_TOKEN.to_string());
+    paths.push(BROKER_REFLEX.to_string());
+    paths.push(patch.to_string());
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let applied = Scratch::applying(&refs);
+    let variables = applied.read("infrastructure/terraform/variables.tf");
+    assert!(
+        variables
+            .contains("service_access = optional(object({\n      subnet_cidr = string\n    }))"),
+        "the root variable carries no service_access field"
+    );
+    let tfvars = applied.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("service_access = {\n    subnet_cidr = \"10.0.40.0/28\"\n  }"),
+        "dev names no service_access range"
+    );
+    // The range is wholly the patch's own: no committed file and no other held
+    // patch names an address in 10.0.40.
+    let mut users: Vec<String> = Vec::new();
+    for dir in [
+        "infrastructure",
+        "docs/blueprint/lanes",
+        "backend/crates/tests",
+    ] {
+        for ext in ["tf", "tfvars", "tftpl", "yaml", "patch", "rs"] {
+            for file in qip_acceptance::files_with_extension(dir, ext) {
+                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                if text.contains("10.0.40.") {
+                    users.push(file.display().to_string());
+                }
+            }
+        }
+    }
+    users.retain(|f| {
+        !f.ends_with("wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch")
+            && !f.ends_with("tests/release_step_patches.rs")
+            && !f.contains("event-fabric-broker/tests/service-access.tftest.hcl")
+    });
+    assert!(
+        users.is_empty(),
+        "10.0.40.0/28 is named elsewhere, so it is not a range nothing else uses: {users:?}"
+    );
+}
+
+const NCC_MACHINERY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+const NCC_STAR: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch";
+const NCC_LATENCY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch";
+
+/// The entries of one top-level block of dev's tfvars after the patches are
+/// applied: the lines between `name = {` and its closing brace, comments and
+/// blanks dropped.
+fn tfvars_block_entries(tfvars: &str, name: &str) -> Vec<String> {
+    let Some(at) = tfvars.find(&format!("\n{name} = {{")) else {
+        return Vec::new();
+    };
+    let rest = &tfvars[at + 1..];
+    rest[..rest.find("\n}\n").expect("closed")]
+        .lines()
+        .skip(1)
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// R12-GCP-8056, 8058 (decisions 33.478, 33.482, 33.500). The STAR patch is
+/// releasable alone: after the machinery it names three star spokes, no latency
+/// spoke and no second-region subnet, every one filtered no wider than a /16 or
+/// an exclusion, with exactly one centre; and it costs $219, inside the $386
+/// ceiling the release step states.
+///
+/// Mutation: drop a star filter in the patch; name a fourth spoke; widen an
+/// include to a /8; add a latency spoke to the star patch.
+#[test]
+fn the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes() {
+    if skipped_on_a_landed_release(
+        "the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[NCC_MACHINERY, NCC_STAR]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let star = tfvars_block_entries(&tfvars, "ncc_star_spokes");
+    assert_eq!(star.len(), 3, "star spokes: {star:?}");
+    assert!(
+        tfvars_block_entries(&tfvars, "ncc_latency_spokes").is_empty()
+            && !tfvars.contains("ncc_region_fabric_subnets"),
+        "the star patch names a latency spoke or a second region, which it cannot stand on"
+    );
     for line in &star {
         assert!(
             line.contains("include_export = [") || line.contains("exclude_export = ["),
@@ -3293,16 +3771,125 @@ fn the_dev_ncc_spokes_patch_names_five_filtered_spokes_inside_the_ceiling() {
         1,
         "the star has not exactly one centre"
     );
-    // Cost: five spokes inside decision 33.478's ceiling, and the release step
-    // says so.
     let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
     assert!(
-        step.contains("$386") && step.contains("five spokes are $365 a\n   month"),
-        "the release step does not state the five-spoke cost against the $386 ceiling"
+        step.contains("$386") && step.contains("three star spokes alone are $219"),
+        "the release step does not state the star's cost against the $386 ceiling"
     );
     assert!(
-        step.contains("scripts/post-deploy/ncc-hubs.sh"),
-        "the release step omits the reader"
+        step.contains("scripts/post-deploy/ncc-hubs.sh") && step.contains("REQUIRE_NCC=1"),
+        "the release step omits the reader or its strict mode"
+    );
+}
+
+/// R12-GCP-8056 (decision 33.500, reader r112): the star spokes patch applies
+/// after the broker's dev patch, which inserts the `event_fabric_broker` block
+/// into the same dev tfvars the star patch edits, in the order the release step
+/// lists them (the workflow sequence, then the NCC machinery, then the star). It
+/// is anchored on the three `permitted_paths`/`external_egress`/`public_ingress`
+/// lines both states of the file share, and the three star spokes are in the
+/// applied tfvars.
+///
+/// Mutation: anchor the hunk on the broker block's own closing lines (the chain
+/// stops applying); delete a star spoke from the patch (the entry count fails).
+#[test]
+fn the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order() {
+    if skipped_on_a_landed_release(
+        "the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order",
+    ) {
+        return;
+    }
+    let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
+    paths.extend(release_workflow_sequence());
+    assert!(
+        paths.iter().any(|p| p == FABRIC_BROKER),
+        "premise: the release sequence holds the broker's dev patch"
+    );
+    paths.push(NCC_MACHINERY.to_string());
+    paths.push(NCC_STAR.to_string());
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let release = Scratch::applying(&refs);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        tfvars.contains("\nevent_fabric_broker = {"),
+        "premise: the broker's block is in the applied tfvars"
+    );
+    let star = tfvars_block_entries(&tfvars, "ncc_star_spokes");
+    assert_eq!(star.len(), 3, "the three star spokes: {star:?}");
+    let patch = qip_acceptance::read(NCC_STAR);
+    assert!(
+        patch.contains("\n public_ingress  = {}\n"),
+        "the star patch is not anchored on the lines both states share"
+    );
+}
+
+/// R12-GCP-8057 (decisions 33.488, 33.500). The LATENCY patch applies only after
+/// the star patch, names two spokes but not the second region's control-fabric subnet
+/// (which the second-region fabric patch declares), and exports no prefix inside 10.0.36.0/28, the GKE control plane's
+/// range on a different VPC. The release step lists the held second-region
+/// fabric patch before it, and the broker's dev patch, which creates the
+/// control-fabric zone, before both.
+///
+/// Mutation: export 10.0.36.0/28 from either spoke; drop the region's declared
+/// subnet; reorder the release step so the latency patch precedes the star.
+#[test]
+fn the_ncc_latency_patch_follows_the_star_declares_its_region_and_never_exports_the_control_plane_range()
+ {
+    if skipped_on_a_landed_release(
+        "the_ncc_latency_patch_follows_the_star_declares_its_region_and_never_exports_the_control_plane_range",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[NCC_MACHINERY, NCC_STAR, NCC_LATENCY]);
+    let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+    let latency = tfvars_block_entries(&tfvars, "ncc_latency_spokes");
+    assert_eq!(latency.len(), 2, "latency spokes: {latency:?}");
+    // The region's subnet is declared by the second-region fabric patch and by
+    // nothing here: applied without it the root refuses the plan, which is the
+    // point (decision 33.500).
+    assert!(
+        !tfvars.contains("ncc_region_fabric_subnets ="),
+        "the latency patch declares the second region's subnet itself, so nothing forces the network to exist first"
+    );
+    // Decision 33.488: no spoke of either patch exports the GKE master range or
+    // anything inside it. A /24 that contains it is the fabric subnet itself and
+    // is fine: the endpoint is on another VPC and the fabric network advertises
+    // nothing of it.
+    let master = [10u8, 0, 36, 0];
+    for line in latency
+        .iter()
+        .chain(tfvars_block_entries(&tfvars, "ncc_star_spokes").iter())
+    {
+        for prefix in line
+            .split('"')
+            .filter(|t| t.contains('/') && t.starts_with(char::is_numeric))
+        {
+            let (address, width) = prefix.split_once('/').unwrap();
+            let octets: Vec<u8> = address.split('.').map(|o| o.parse().unwrap()).collect();
+            let width: u32 = width.parse().unwrap();
+            let inside_master = width >= 28 && octets == master;
+            assert!(
+                !inside_master,
+                "a spoke exports {prefix}, inside the GKE control plane's range 10.0.36.0/28: {line}"
+            );
+        }
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let start = step.find("5. **R12-GCP-8053").expect("item 5");
+    let item = &step[start..];
+    let item = &item[..item.find("\n## ").unwrap_or(item.len())];
+    let at = |needle: &str| {
+        item.find(needle)
+            .unwrap_or_else(|| panic!("item 5 does not name {needle}"))
+    };
+    let broker = at("wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch");
+    let machinery = at("wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch");
+    let star_at = at("wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch");
+    let region = at("second-region fabric patch");
+    let latency_at = at("wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch");
+    assert!(
+        broker < machinery && machinery < star_at && star_at < region && region < latency_at,
+        "item 5 does not list the broker's dev patch, the machinery, the star, the second-region fabric patch, then the latency patch, in that order"
     );
 }
 
@@ -3343,7 +3930,7 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
         "the four settings are not behind the zone condition: {block}"
     );
     for line in [
-        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254",
+        "QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53",
         "QIP_FABRIC_SRV_ZONE=${fabric_srv_zone}",
         "QIP_FABRIC_SRV_TIMEOUT_MS=1000",
         "QIP_FABRIC_SRV_ATTEMPTS=3",
@@ -3354,6 +3941,56 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
             "{line} is not written exactly once inside the one condition"
         );
     }
+    // Decision 33.501: the resolver is an ip:port (the node's parser refuses a
+    // bare address), the Fabric zone stays on the Fabric network alone, and the
+    // node resolves in a second zone, visible on Reflex alone, whose records
+    // are the broker's Reflex addresses. The patch also carries the apps test
+    // that feeds the template's four values to the node's own parser.
+    let fabric = release.read("infrastructure/terraform/fabric.tf");
+    let zone_start = fabric
+        .find("resource \"google_dns_managed_zone\" \"fabric\" {")
+        .expect("the Fabric zone");
+    let zone = &fabric[zone_start..zone_start + fabric[zone_start..].find("\n}\n").unwrap()];
+    assert!(
+        zone.contains("module.network.fabric_network_id") && !zone.contains("reflex_network_id"),
+        "the Fabric zone is visible on the Reflex network, which would answer a node with an address it cannot route to"
+    );
+    assert!(
+        fabric.contains("resource \"google_dns_managed_zone\" \"fabric_reflex\" {")
+            && fabric
+                .contains("rrdatas      = [for address in keys(local.fabric_reflex_addresses)"),
+        "the node's own zone, answering with Reflex addresses, is missing"
+    );
+    // Scratch-applied and read from the applied file, with `#[test]` on the line
+    // directly above the fn: a name that appears in a comment, or on a fn that is
+    // not a test, would satisfy a substring check on the patch and run nothing.
+    let discovery = release.read("backend/crates/apps/qip-edge-node/tests/fabric_discovery.rs");
+    assert!(
+        discovery.contains(
+            "#[test]\nfn the_values_the_startup_template_writes_are_the_ones_the_node_accepts()"
+        ),
+        "the apps test that feeds the template's values to the node's parser is not a #[test] fn"
+    );
+    // The records the node resolves are asserted by owner name and target, and
+    // the node's zone input is read back from the module, not from the root.
+    let root_test = release.read("infrastructure/terraform/tests/fabric.tftest.hcl");
+    for needle in [
+        "google_dns_record_set.fabric_reflex_srv[0].type == \"SRV\"",
+        "\"_qip-event-fabric._tcp.${local.fabric_srv_zone}.\"",
+        "module.execution_node[\"newyork-1\"].fabric_srv_zone == var.event_fabric_broker.dns_domain",
+    ] {
+        assert!(
+            root_test.contains(needle),
+            "the root plan test does not assert {needle}"
+        );
+    }
+    let module_test = release
+        .read("infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl");
+    assert!(
+        module_test.contains("google_compute_instance_template.standby[0].metadata")
+            && module_test.contains("QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53"),
+        "the module test does not cover the standby template, or lost the resolver's port"
+    );
     let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
     assert!(
         !wiring.contains("\"QIP_FABRIC_SRV_"),
@@ -3459,6 +4096,31 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
         .find(|l| l.starts_with("%{ if "))
         .expect("a condition above the line");
     assert_eq!(guard.trim(), "%{ if metrics_push != null ~}");
+    // Reader r106: the three variables the node's push reads are all rendered,
+    // each once, inside that one condition and before it closes. The URL line
+    // alone used to be asserted, so a patch that dropped the audience or the
+    // credential file would still have passed and the node would have started
+    // a push that could not authenticate.
+    let block_end = template[at..]
+        .find("%{ endif ~}")
+        .map(|n| at + n)
+        .expect("the guarded block closes");
+    let block = &template[at..block_end];
+    for variable in [
+        "QIP_OPENOBSERVE_URL=",
+        "QIP_OPENOBSERVE_AUDIENCE=",
+        "QIP_OPENOBSERVE_AUTHORIZATION_FILE=",
+    ] {
+        assert_eq!(
+            template.matches(variable).count(),
+            1,
+            "{variable} is not written exactly once by the patched node template"
+        );
+        assert!(
+            block.contains(variable),
+            "{variable} is written outside the metrics_push condition"
+        );
+    }
     let wiring = release.read("backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs");
     assert!(
         wiring.contains("modules/execution-node/templates/startup.sh.tftpl")
@@ -3486,6 +4148,54 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
         step.find("node-enable-newyork-1-protected.patch")
             .is_some_and(|n| n < entry),
         "the release step lists the collector URL patch before the node-enable patch"
+    );
+}
+
+/// Decision 33.492, the broker half of the service interface: the fabric
+/// daemon serves the protocol on a third address. The patch is held under
+/// decision 33.333 (nothing edits an apps source). It must touch only
+/// `qip-fabricd`, change no guard and no dependency, and, applied, name the
+/// one variable the broker's template will write and nothing wider than an
+/// address.
+///
+/// Mutation: add a hunk to a qip-acceptance file; change the variable name
+/// in the patch's config.rs; make the listener a wildcard parse.
+#[test]
+fn the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable() {
+    if skipped_on_a_landed_release(
+        "the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_variable",
+    ) {
+        return;
+    }
+    let patch =
+        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+    let text = qip_acceptance::read(patch);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-fabricd/src/config.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    for file in &touched {
+        assert!(
+            file.starts_with("backend/crates/apps/qip-fabricd/"),
+            "the patch reaches {file}, outside the daemon it is for"
+        );
+    }
+    let release = Scratch::applying(&[patch]);
+    let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(
+        config.contains("pub const LISTEN_SERVICE: &str = \"QIP_EVENT_FABRIC_LISTEN_SERVICE\";"),
+        "the patched daemon does not read QIP_EVENT_FABRIC_LISTEN_SERVICE"
+    );
+    assert!(
+        config.contains("binds every interface"),
+        "the patched daemon no longer refuses a wildcard address"
     );
 }
 
@@ -5938,11 +6648,32 @@ fn reflex_listener_findings(
         .lines()
         .filter(|line| *line == "network_interface {" || *line == "dynamic \"network_interface\" {")
         .collect();
-    if interfaces != ["network_interface {", "dynamic \"network_interface\" {"] {
+    // The Reflex interface stays the second. Decision 33.492 adds the service
+    // network's as a third, after it, so the nodes' URL (which names the second)
+    // is unmoved; a fourth, or a service interface before Reflex, is refused.
+    let two = ["network_interface {", "dynamic \"network_interface\" {"];
+    let three = [
+        "network_interface {",
+        "dynamic \"network_interface\" {",
+        "dynamic \"network_interface\" {",
+    ];
+    if interfaces != two && interfaces != three {
         return Err(format!(
             "the broker's Reflex interface is not its second (network-interfaces/1): \
              {interfaces:?}"
         ));
+    }
+    if interfaces.len() == 3 {
+        let third = instance
+            .match_indices("dynamic \"network_interface\" {")
+            .nth(1)
+            .map(|(at, _)| &instance[at..])
+            .unwrap_or("");
+        if !third.contains("google_compute_subnetwork.service_access[0].id") {
+            return Err(
+                "the broker's third interface is not the service network's subnet".to_string(),
+            );
+        }
     }
     let second = tfvars_block(&instance, "dynamic \"network_interface\" {")
         .ok_or("premise: the instance's dynamic interface has a body")?;
@@ -9554,6 +10285,7 @@ fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_regi
 fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pricing() {
     let release = Scratch::applying(&[
         NODE_ENABLE,
+        EXEC_5075,
         "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -9587,6 +10319,136 @@ fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pric
         variables.contains("strategy_plan_source = optional(string, \"\")"),
         "the root accepts no source attribute for the plan"
     );
+}
+
+/// R12-LEDGER-5018, decision 33.490: the broker's token map names each desk
+/// shipper under the identity that shipper presents (`reflex:<chain>`), as an
+/// owner-fills placeholder the broker module refuses until a real hash
+/// replaces it. A hash filed under another name would admit a token under an
+/// identity with no grant, or the wrong one with a grant.
+///
+/// Mutation: rename `reflex:desk` in the patch and the first assertion fails;
+/// replace a placeholder with 64 hex characters and the placeholder assertion
+/// fails.
+#[test]
+fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present() {
+    let release = Scratch::applying(&[
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    for chain in [
+        qip_fastbrain::ship::PRODUCER_ID,
+        qip_deepbrain::node::DESK_CHAIN,
+    ] {
+        let key = format!("\"reflex:{chain}\"");
+        let line = dev
+            .lines()
+            .find(|line| line.trim_start().starts_with(&key))
+            .unwrap_or_else(|| panic!("dev's token map has no entry for {key}"));
+        let value = line.split('=').nth(1).unwrap().trim().trim_matches('"');
+        assert!(
+            value.starts_with("OWNER-FILLS-sha256-of-the-"),
+            "{key} carries {value}, which is neither the placeholder nor a reviewed hash"
+        );
+    }
+}
+
+/// R12-SEC-8100, decision 33.268: the broker's apps patch reads the committed
+/// SAN-to-account table, starts only with it on a deployed mutual-TLS listener,
+/// and hands it to the service, so a bearer alone never authorises there.
+///
+/// Mutation: drop the `with_peer_accounts` hunk and the last assertion fails;
+/// drop the config hunk and the first fails.
+#[test]
+fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch",
+    ]);
+    let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
+    assert!(config.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH"));
+    assert!(config.contains("without the committed SAN-to-account table"));
+    let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
+    assert!(lib.contains("PeerAccounts::parse(&text)"));
+    assert!(lib.contains("service.with_peer_accounts(accounts)"));
+    assert!(
+        release
+            .read("backend/crates/apps/qip-fabricd/tests/peer_accounts.rs")
+            .contains("fn a_broker_told_to_read_a_table_it_cannot_read_or_parse_does_not_start"),
+        "the patch lost the test that an unreadable table stops the start"
+    );
+    // The broker is told to read the table in the same change that ships the
+    // image that reads it, and not before: the template's own setting arrives
+    // with the reader.
+    let template =
+        release.read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        template.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH=/etc/qip/fabricd-peer-accounts")
+    );
+}
+
+/// The node and broker patch chain applies whole, in the release step's
+/// order, on the tree as it is now. A tree edit that moves a line one of these
+/// patches anchors on (as a plan-content line once did beside the quote-limits
+/// patch's context in `main.tf`, which staled B82 and failed 22 chain tests at
+/// once) fails here by naming the patch, before any chain test downstream
+/// reports a symptom.
+///
+/// Mutation: insert a line between `strategy_plan_path = each.value...` and the
+/// blank line after it in `main.tf` and this names the 5075 patch.
+#[test]
+fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() {
+    let chain = [
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+    ];
+    let release = Scratch::applying(&chain);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    for needle in [
+        "venue_quote_limits",
+        "reflex_access",
+        "\"reflex:desk-deep\"",
+        "default_pricing      = \"marketable\"",
+    ] {
+        assert!(dev.contains(needle), "the chained tfvars lost {needle}");
+    }
+}
+
+/// R12-LEDGER-5018, decision 33.467: the commerce-receipt check ships as a patch
+/// that applies after the sandbox drill's (B80), because both grow the accepted
+/// tooling list and add one import line to the same harness file; in the tree
+/// the drill patch's own context would stop applying.
+///
+/// Mutation: drop the drill patch from the sequence and this patch no longer
+/// applies, naming it; remove the spec import from the patch and the last
+/// assertion fails.
+#[test]
+fn the_receipt_check_patch_applies_after_the_sandbox_drill_patch_and_registers_its_files() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
+    ]);
+    let rules = release.read("backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs");
+    for file in [
+        "scripts/game-day/ledger-receipt-check.mjs",
+        "scripts/game-day/ledger-receipt-check.spec.mjs",
+        "scripts/game-day/agent-sandbox-drill.mjs",
+    ] {
+        assert!(rules.contains(file), "the tooling list lost {file}");
+    }
+    let harness = release.read("scripts/game-day/harness.test.mjs");
+    assert!(harness.contains("import \"./ledger-receipt-check.spec.mjs\";"));
+    assert!(harness.contains("agent-sandbox-drill.spec.mjs"));
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
@@ -11289,6 +12151,34 @@ fn the_quote_gate_call_site_is_a_kernel_patch_that_needs_the_qip_api_fixture_bes
         "premise: the kernel patch alone leaves qip-api's test unseeded, the state that fails"
     );
     kernel_only.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
+    // The call stands inside `submit_released`, the door `submit_order` and the
+    // ACT stage's `submit_reasoned` both pass through, and in neither of those
+    // two: a gate in `submit_order` alone would leave every cycle-released
+    // order past it.
+    let body = |name: &str| -> String {
+        let marker = format!("fn {name}(");
+        let at = platform
+            .find(&marker)
+            .expect("the function is in platform.rs");
+        let rest = &platform[at..];
+        let end = rest[marker.len()..]
+            .find("\n    fn ")
+            .into_iter()
+            .chain(rest[marker.len()..].find("\n    pub fn "))
+            .min()
+            .expect("the function has a successor");
+        rest[..marker.len() + end].to_string()
+    };
+    assert!(
+        body("submit_released").contains(CALL_SITE),
+        "the quote gate is not inside submit_released"
+    );
+    for door in ["submit_order", "submit_reasoned"] {
+        assert!(
+            !body(door).contains(CALL_SITE),
+            "the quote gate is placed in {door}, which not every order passes through"
+        );
+    }
     let both = Scratch::applying(&B25_API_CHAIN);
     assert!(
         both.read("backend/crates/apps/qip-api/src/main.rs")

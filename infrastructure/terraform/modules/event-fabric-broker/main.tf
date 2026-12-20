@@ -113,6 +113,19 @@ resource "google_compute_instance_template" "event_fabric_broker" {
     }
   }
 
+  # The broker's service-network interface (decision 33.492), only when
+  # `service_access` is set: the third, through which qip-fastbrain and
+  # qip-deepbrain reach the broker. No access_config.
+  dynamic "network_interface" {
+    for_each = var.service_access == null ? [] : [var.service_access]
+
+    content {
+      network    = network_interface.value.network_id
+      subnetwork = google_compute_subnetwork.service_access[0].id
+      stack_type = "IPV4_ONLY"
+    }
+  }
+
   # Never a router (decision 33.338). With two interfaces on two VPCs, a
   # broker that forwarded would be the peering GCP-009's partition refuses;
   # with forwarding off, a packet that arrives on Reflex for a Fabric address
@@ -143,6 +156,7 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       admitted_peers             = join(",", var.admitted_peers)
       identities_base64          = base64encode(join("", [for identity in sort(keys(var.identities)) : "${identity} ${var.identities[identity]}\n"]))
       has_identities             = length(var.identities) > 0
+      peer_accounts_base64       = base64encode(join("", [for san in sort(keys(var.peer_accounts)) : "${san} ${var.peer_accounts[san].service_account} ${var.peer_accounts[san].identity}\n"]))
       uses_proxy                 = var.managed_log != null || var.archive != null
       archive_bucket             = var.archive == null ? "" : var.archive.bucket
       archive_prefix             = var.archive == null ? "" : var.archive.prefix
@@ -269,6 +283,17 @@ resource "google_compute_instance_from_template" "event_fabric_broker" {
     }
   }
 
+  dynamic "network_interface" {
+    for_each = var.service_access == null ? [] : [var.service_access]
+
+    content {
+      network    = network_interface.value.network_id
+      subnetwork = google_compute_subnetwork.service_access[0].id
+      network_ip = google_compute_address.service_access[each.value].address
+      stack_type = "IPV4_ONLY"
+    }
+  }
+
   lifecycle {
     precondition {
       condition     = length(distinct([for address in local.brokers : local.broker_zone[address]])) == length(local.brokers)
@@ -278,6 +303,18 @@ resource "google_compute_instance_from_template" "event_fabric_broker" {
     precondition {
       condition     = (var.managed_log == null && var.archive == null) || (var.egress_bootstrap != null && var.egress_endpoint != null)
       error_message = "managed_log or archive is set and the broker has no egress path: it would reach Spanner or the archive bucket through a client with no TLS and no route. Pass egress_bootstrap (infrastructure/egress/envoy.yaml) and egress_endpoint (the proxy's gcp listener)."
+    }
+
+    # A Compute Engine machine has at most as many interfaces as vCPUs. Three
+    # interfaces (Fabric, Reflex, service) need three vCPUs, and the shapes
+    # this module admits come in 4, 8 and 16; a name that does not end in a
+    # vCPU count is refused rather than guessed (decision 33.492).
+    precondition {
+      condition = (
+        (var.reflex_access == null ? 0 : 1) + (var.service_access == null ? 0 : 1) + 1 <= 2
+        || (can(regex("-[0-9]+$", var.machine_type)) && tonumber(regex("[0-9]+$", var.machine_type)) >= (var.reflex_access == null ? 0 : 1) + (var.service_access == null ? 0 : 1) + 1)
+      )
+      error_message = "The broker has ${(var.reflex_access == null ? 0 : 1) + (var.service_access == null ? 0 : 1) + 1} network interfaces and machine type ${var.machine_type} has too few vCPUs for them: a machine has at most one interface per vCPU. Use a shape of at least that many vCPUs, such as c4-standard-4."
     }
 
     precondition {
@@ -411,6 +448,105 @@ resource "google_compute_firewall" "reflex_access_deny_egress" {
   project = var.project_id
   name    = "qip-event-fabric-broker-reflex-deny-out"
   network = var.reflex_access.network_id
+
+  direction = "EGRESS"
+  priority  = 900
+
+  deny {
+    protocol = "all"
+  }
+
+  destination_ranges      = ["0.0.0.0/0"]
+  target_service_accounts = [var.service_account_email]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# --- The service-network interface (decision 33.492) ---------------------------
+#
+# qip-fastbrain and qip-deepbrain publish to the broker (R12-FABRIC-1027). They run on
+# Cloud Run behind the service network's zone subnets, and nothing joins that
+# network to the Fabric one, so the broker gets a third interface in a small
+# subnet this module owns on the service network, in the pattern of the Reflex
+# interface above: no forwarding, no NCC, no peering. It admits TCP on the broker
+# port from the two clients' egress ranges only, and originates nothing there.
+
+resource "google_compute_subnetwork" "service_access" {
+  count = var.enabled && var.service_access != null ? 1 : 0
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-service-access"
+  region  = var.region
+  network = var.service_access.network_id
+
+  ip_cidr_range = var.service_access.subnet_cidr
+
+  private_ip_google_access = true
+
+  log_config {
+    aggregation_interval = "INTERVAL_5_SEC"
+    flow_sampling        = 1.0
+    metadata             = "INCLUDE_ALL_METADATA"
+  }
+}
+
+resource "google_compute_address" "service_access" {
+  for_each = var.service_access == null ? toset([]) : local.brokers
+
+  name         = "qip-event-fabric-broker-service-${replace(each.value, ".", "-")}"
+  project      = var.project_id
+  region       = var.region
+  subnetwork   = google_compute_subnetwork.service_access[0].id
+  address_type = "INTERNAL"
+  purpose      = "GCE_ENDPOINT"
+  address      = var.service_access.addresses[each.value]
+  description  = "An event-fabric broker's service-network interface; qip-fastbrain and qip-deepbrain's fabric URL names it (decision 33.492)."
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(var.service_access.addresses), each.value)
+      error_message = "Broker ${each.value} has no service-network address in service_access.addresses; every broker with this interface needs its own."
+    }
+  }
+}
+
+# TCP on the broker port, inbound, from the two clients' egress ranges, to the
+# broker's own account (which on this network only this interface carries). The
+# clients are Cloud Run services and have no account a firewall can name here,
+# which is why this one rule is by range; the ranges are the zone subnets the
+# two services' direct VPC egress uses, validated to be small and passed by the
+# root from the committed trust zones.
+resource "google_compute_firewall" "service_access_ingress" {
+  count = length(google_compute_subnetwork.service_access)
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-service-in"
+  network = var.service_access.network_id
+
+  direction = "INGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["${var.broker_port}"]
+  }
+
+  source_ranges           = var.service_access.client_ranges
+  target_service_accounts = [var.service_account_email]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+resource "google_compute_firewall" "service_access_deny_egress" {
+  count = length(google_compute_subnetwork.service_access)
+
+  project = var.project_id
+  name    = "qip-event-fabric-broker-service-deny-out"
+  network = var.service_access.network_id
 
   direction = "EGRESS"
   priority  = 900

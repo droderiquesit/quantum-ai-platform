@@ -21,6 +21,8 @@ const BROKER_VARIABLES: &str = "infrastructure/terraform/modules/event-fabric-br
 const BROKER_MACHINE_TESTS: &str =
     "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl";
 const BROKER_MODULE: &str = "infrastructure/terraform/modules/event-fabric-broker/main.tf";
+const FABRICD_CONFIG: &str = "backend/crates/apps/qip-fabricd/src/config.rs";
+const LEDGERD_CONFIG: &str = "backend/crates/apps/qip-ledgerd/src/config.rs";
 
 fn read(relative: &str) -> String {
     fs::read_to_string(qip_acceptance::repository_root().join(relative))
@@ -54,9 +56,10 @@ fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
     let count = p1[0]["partitions"]
         .as_u64()
         .expect("the P1 stream declares its partitions");
+    let ceiling = daemon_partition_ceiling(FABRICD_CONFIG);
     assert!(
-        (1..=1024).contains(&count),
-        "{count} is outside what qip-fabricd and qip-ledgerd accept"
+        (1..=ceiling).contains(&count),
+        "{count} is outside 1 to {ceiling}, what qip-fabricd and qip-ledgerd accept"
     );
     // Only the P1 stream's count is shared with the ledger. Every other
     // stream's count is its own (decision 33.429: the broker opens each stream
@@ -84,6 +87,79 @@ fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
     );
 }
 
+/// `MAXIMUM_PARTITIONS` as a daemon's configuration declares it. Read from
+/// the source text because the acceptance suite does not link the apps.
+fn daemon_partition_ceiling(relative: &str) -> u64 {
+    let source = read(relative);
+    let line = source
+        .lines()
+        .find(|line| {
+            line.trim_start()
+                .starts_with("pub const MAXIMUM_PARTITIONS: u32 =")
+        })
+        .unwrap_or_else(|| panic!("{relative} declares no MAXIMUM_PARTITIONS"));
+    line.split('=')
+        .nth(1)
+        .and_then(|value| value.trim().trim_end_matches(';').trim().parse().ok())
+        .unwrap_or_else(|| panic!("{relative}'s MAXIMUM_PARTITIONS is not a number: {line}"))
+}
+
+/// The upper bound of the broker module's `partitions` validation: the `N` in
+/// `var.partitions <= N`.
+fn module_partition_ceiling() -> u64 {
+    let variables = read(BROKER_VARIABLES);
+    let start = variables
+        .find("variable \"partitions\" {")
+        .expect("the partitions variable");
+    let block = &variables[start..];
+    let block = &block[..block
+        .find("\n}\n")
+        .expect("the end of the partitions block")];
+    let condition = block
+        .lines()
+        .find(|line| line.trim_start().starts_with("condition"))
+        .expect("the partitions validation's condition");
+    assert!(
+        condition.contains("var.partitions"),
+        "premise: the condition read is the partitions validation: {condition}"
+    );
+    let bound = condition
+        .split("var.partitions <=")
+        .nth(1)
+        .unwrap_or_else(|| panic!("the partitions condition states no upper bound: {condition}"));
+    bound
+        .trim()
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|digits| digits.parse().ok())
+        .unwrap_or_else(|| panic!("the partitions upper bound is not a number: {condition}"))
+}
+
+/// Reader r110: the module refused counts past 1024 and both daemons refuse
+/// them too, but nothing held the three figures together. A module ceiling
+/// above the daemons' admits a plan whose broker or ledger then refuses to
+/// start; one below them refuses a count the daemons would run. Both are
+/// silent until the release plan, so the three are read and compared here.
+///
+/// Mutations (fired 2026-12-20, reader r110): the module's `<= 1024` changed
+/// to `<= 2048`, qip-fabricd's `MAXIMUM_PARTITIONS` changed to 2048, and
+/// qip-ledgerd's changed to 2048, each fail this test.
+#[test]
+fn the_module_partition_ceiling_is_the_one_fabricd_and_ledgerd_enforce() {
+    let module = module_partition_ceiling();
+    let fabricd = daemon_partition_ceiling(FABRICD_CONFIG);
+    let ledgerd = daemon_partition_ceiling(LEDGERD_CONFIG);
+    assert!(module > 0, "premise: the module states a positive ceiling");
+    assert_eq!(
+        module, fabricd,
+        "the broker module admits up to {module} partitions and qip-fabricd up to {fabricd}"
+    );
+    assert_eq!(
+        fabricd, ledgerd,
+        "qip-fabricd admits up to {fabricd} partitions and qip-ledgerd up to {ledgerd}"
+    );
+}
+
 /// Decision 33.137 as the broker module states it: any single broker carries
 /// the region's full sustained peak at or below 50% utilisation, the ceiling
 /// being the journal's provisioned throughput. The broker count is not an
@@ -91,8 +167,63 @@ fn the_p1_stream_declares_the_count_the_broker_and_ledger_share() {
 /// maintenance leaves one broker carrying everything (decision 33.479), and
 /// zero brokers are refused by the address list's own validation, which
 /// Terraform evaluates instead of this one (reader r105).
+///
+/// This is a transcription of `HEADROOM_CONDITION`, and
+/// `the_rust_headroom_model_is_the_condition_the_broker_module_carries` pins
+/// the module to that exact text. Without the pin the two could drift: a
+/// module that admitted a zero peak, or used a different factor, would still
+/// pass every assertion below, because they test this function and not the
+/// module (reader r109).
 fn headroom_holds(peak_bytes_per_second: u64, throughput_mibps: u64) -> bool {
     peak_bytes_per_second > 0 && peak_bytes_per_second * 2 <= throughput_mibps * 1_048_576
+}
+
+/// The broker module's headroom condition, whitespace collapsed, as
+/// `headroom_holds` encodes it clause for clause.
+const HEADROOM_CONDITION: &str = "var.sustained_peak_bytes_per_second > 0 && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576";
+
+/// The `condition` of the `sustained_peak_bytes_per_second` validation in the
+/// broker module's variables, with the surrounding parentheses removed and
+/// whitespace collapsed to single spaces.
+fn module_headroom_condition() -> String {
+    let variables = read(BROKER_VARIABLES);
+    let start = variables
+        .find("variable \"sustained_peak_bytes_per_second\" {")
+        .expect("the sustained peak variable");
+    let block = &variables[start..];
+    let end = block.find("\n}\n").expect("the end of the variable block");
+    let block = &block[..end];
+    let opening = block
+        .find("condition = (")
+        .expect("a parenthesised headroom condition");
+    let body = &block[opening + "condition = (".len()..];
+    let closing = body
+        .find("\n    )\n")
+        .expect("the closing parenthesis of the headroom condition");
+    body[..closing]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Mutations (fired 2026-12-20, reader r109): `> 0` changed to `>= 0` in the
+/// module's headroom condition, and `* 2 <=` changed to `* 3 <=`, each fail
+/// the equality below. The first is also caught by the broker module's
+/// `a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom` run
+/// (re-fired for reader r110: "Missing expected failure"). Commit 4733e8c3a
+/// said this pin was the only check on that clause, which was wrong; the
+/// Terraform run was not executed under the mutation then.
+#[test]
+fn the_rust_headroom_model_is_the_condition_the_broker_module_carries() {
+    let condition = module_headroom_condition();
+    assert!(
+        condition.contains("var.sustained_peak_bytes_per_second"),
+        "premise: the extracted text is the headroom condition, not something else: {condition}"
+    );
+    assert_eq!(
+        condition, HEADROOM_CONDITION,
+        "the broker module's headroom condition is no longer the one headroom_holds models; change both together"
+    );
 }
 
 fn catalogue_peak() -> u64 {

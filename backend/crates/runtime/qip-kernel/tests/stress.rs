@@ -155,6 +155,19 @@ fn buy(platform: &mut Platform, symbol: &str, quantity: Decimal, at: Timestamp) 
     platform.submit_order(order, at)
 }
 
+fn sell(platform: &mut Platform, symbol: &str, quantity: Decimal, at: Timestamp) -> Result<()> {
+    let order = platform.order_from(
+        object(symbol),
+        Side::Sell,
+        quantity,
+        dec!("100"),
+        "prop-stress",
+        vec!["hyp-stress".to_string()],
+        at,
+    );
+    platform.submit_order(order, at)
+}
+
 // --- the wire ---------------------------------------------------------------
 
 #[test]
@@ -481,6 +494,129 @@ fn the_survival_tail_worlds_reach_the_stress_report_a_cycle_produces() -> Result
             "{name} priced a two-position book at {}",
             world.loss_fraction
         );
+    }
+    Ok(())
+}
+
+/// R12-RISK-4116 (reader r112, "callers upheld, tests refuted"): the
+/// generated worlds were proven on the long book through a real cycle and on
+/// the short and hedged books only by the unit-level harness, so a cycle that
+/// stopped generating, or stopped journaling, worlds for a book with a short
+/// leg passed every test. This runs a real SIMULATE stage on each, through
+/// `run_cycle`, and asserts the generated worlds are in the stage's stress
+/// report (applied or advisory, priced above zero) and, separately, on the
+/// event log as Monte Carlo episodes carrying the cycle's seed, which is what
+/// lets a replay regenerate them.
+///
+/// Mutations, restored: delete the
+/// `episodes.extend(generated_world_episodes(..))` call in `stress_the_book`
+/// and the journal assertions fail for both books; delete the
+/// `tail::survival_worlds` call and the report assertions fail.
+#[test]
+fn a_simulate_stage_over_a_short_and_a_hedged_book_reports_and_journals_the_generated_worlds()
+-> Result<()> {
+    use qip_kernel::platform::SyntheticEpisodeRecord;
+    use qip_streaming::envelope::StreamEnvelope;
+
+    let books: [(&str, Book); 2] = [
+        ("single short", |p| {
+            p.observe_borrow("obj-AAA", dec!("1000000"), start(), start())?;
+            sell(p, "AAA", dec!("40000"), start())
+        }),
+        ("hedged long-short pair", |p| {
+            p.observe_borrow("obj-BBB", dec!("1000000"), start(), start())?;
+            buy(p, "AAA", dec!("40000"), start())?;
+            sell(p, "BBB", dec!("40000"), start())
+        }),
+    ];
+    for (label, build) in books {
+        let mut platform = platform()?;
+        platform.observe(observations("AAA", 120, 0.0));
+        platform.observe(observations("BBB", 120, 0.31));
+        build(&mut platform)?;
+        let held: Vec<_> = platform
+            .orders()
+            .fills()
+            .iter()
+            .map(|f| f.quantity)
+            .collect();
+        assert!(!held.is_empty(), "{label}: premise: the book is open");
+        let report = platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+        let simulate = report
+            .stage(Stage::Simulate)
+            .expect("the cycle ran its SIMULATE stage");
+        assert!(
+            simulate.produced > 0,
+            "{label}: premise: SIMULATE produced something: {}",
+            simulate.detail
+        );
+        let stress = platform
+            .stress_report()
+            .unwrap_or_else(|| panic!("{label}: an open book with history is stressed"));
+
+        // The report: both seeded draws applied, and the joint world applied
+        // or advisory, each priced above zero on this book.
+        for name in qip_kernel::tail::SYNTHETIC_WORLDS {
+            let world = stress
+                .tail_worlds
+                .iter()
+                .find(|world| world.scenario == name)
+                .unwrap_or_else(|| panic!("{label}: {name} missing from the stage's report"));
+            assert!(
+                world.loss_fraction.is_finite() && world.loss_fraction > 0.0,
+                "{label}: {name} priced the book at {}",
+                world.loss_fraction
+            );
+        }
+        let joint = stress
+            .tail_worlds
+            .iter()
+            .chain(&stress.advisory_worlds)
+            .find(|world| world.scenario == qip_kernel::tail::SYNTHETIC_JOINT)
+            .unwrap_or_else(|| panic!("{label}: the joint world is in neither list"));
+        assert!(
+            joint.loss_fraction > 0.0,
+            "{label}: {}",
+            joint.loss_fraction
+        );
+
+        // The journal: one Monte Carlo episode per generated world, naming
+        // the cycle's seed.
+        let records: Vec<SyntheticEpisodeRecord> = platform
+            .event_log()
+            .by_topic(qip_events::Topic::ScenarioEvaluated)
+            .into_iter()
+            .filter_map(|frame| {
+                StreamEnvelope::from_frame(frame)
+                    .and_then(|envelope| envelope.decode::<SyntheticEpisodeRecord>())
+                    .ok()
+                    .map(|envelope| envelope.body)
+            })
+            .collect();
+        for name in qip_kernel::tail::SYNTHETIC_WORLDS
+            .into_iter()
+            .chain([qip_kernel::tail::SYNTHETIC_JOINT])
+        {
+            let found: Vec<_> = records
+                .iter()
+                .filter(|record| record.episode.scenario() == name)
+                .collect();
+            assert_eq!(
+                found.len(),
+                1,
+                "{label}: {name} must be journaled once, found {}",
+                found.len()
+            );
+            assert_eq!(
+                found[0].episode.generator(),
+                qip_contracts::expansion::SyntheticGenerator::MonteCarlo,
+                "{label}: {name}"
+            );
+            assert!(
+                found[0].episode.seed().is_some(),
+                "{label}: {name} carries no seed, so a replay cannot draw it again"
+            );
+        }
     }
     Ok(())
 }
@@ -1391,6 +1527,97 @@ fn a_default_cycle_reports_the_joint_tail_reserve_and_applies_the_one_it_applied
     Ok(())
 }
 
+/// R12-RISK-4116, reader r107: the hedge brain selects against the worlds the
+/// platform *applied*. It reads the stress report's `tail_worlds` and nothing
+/// else (`run_hedge_brain`), and the generated joint world is pushed into them
+/// only where the root has set the switch, so a platform at the shipped
+/// default hedges a book without having seen its worst generated world and one
+/// with the switch on hedges against it.
+///
+/// Both books are the same, and each declares one hedge candidate the
+/// catalogue does not list, so the brain journals its record every cycle
+/// (an unresolved candidate is a finding) whatever else it finds. The record's
+/// survey holds the loss in every world the brain read: the joint world is in
+/// the applied platform's and not the default's.
+///
+/// Mutation: remove the `tail_worlds.push(joint)` arm in `stress_report`'s
+/// construction and the applied platform's survey loses the world, so the
+/// first assertion fails.
+#[test]
+fn a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world()
+-> Result<()> {
+    use qip_events::Topic;
+    use qip_kernel::hedge::{HedgeCandidateDeclaration, HedgePlanned};
+    use qip_risk::hedge_search::{Greeks, InstrumentClass};
+    use qip_streaming::envelope::StreamEnvelope;
+    let candidate = HedgeCandidateDeclaration {
+        instrument: object("NOT-LISTED"),
+        venue: "SIM-XNYS".to_string(),
+        class: InstrumentClass::Future,
+        greeks: Greeks::linear(),
+        carry_bps_per_day: 0.5,
+        spread_bps: 2.0,
+        average_daily_volume: dec!("1000000"),
+        counterparty_loss_rate: 0.0,
+        basis_volatility: 0.004,
+        factor_loadings: std::collections::BTreeMap::from([("equity".to_string(), 1.0)]),
+    };
+    let run = |applied: bool| -> Result<Platform> {
+        let config = PlatformConfig::default().with_hedge_candidates(vec![candidate.clone()]);
+        let (context, _clock) = Context::deterministic(start(), config.seed);
+        let mut platform =
+            Platform::new(config, context, Telemetry::silent(), universe(), limits())?;
+        platform.observe_listed_closes(start());
+        if applied {
+            platform.set_joint_tail_reserve_applied(true);
+        }
+        for (symbol, phase) in [("AAA", 0.0), ("BBB", 0.31)] {
+            platform.observe(
+                bars_with_noise(symbol, 120, phase, 0.10)
+                    .into_iter()
+                    .map(|bar| SensedRecord::Bar(Box::new(bar)))
+                    .collect(),
+            );
+        }
+        buy(&mut platform, "AAA", dec!("40000"), start())?;
+        buy(&mut platform, "BBB", dec!("40000"), start())?;
+        platform.run_cycle(start().saturating_add(Duration::from_days(1)));
+        Ok(platform)
+    };
+    let surveyed = |platform: &Platform| -> Result<Vec<String>> {
+        let mut worlds = Vec::new();
+        for event in platform.event_log().by_topic(Topic::RiskEvaluated) {
+            if event.lineage.producer != "kernel/hedge-brain" {
+                continue;
+            }
+            let record = StreamEnvelope::from_frame(event)?
+                .decode::<HedgePlanned>()?
+                .body;
+            worlds = record.survey.tail.keys().cloned().collect();
+        }
+        Ok(worlds)
+    };
+    let applied = surveyed(&run(true)?)?;
+    let shipped = surveyed(&run(false)?)?;
+    assert!(
+        !shipped.is_empty(),
+        "premise: the brain read stressed worlds and journaled them on the default platform"
+    );
+    assert!(
+        applied
+            .iter()
+            .any(|world| world == qip_survival::tail::SYNTHETIC_JOINT),
+        "the hedge brain did not read the joint world on a platform that applies it: {applied:?}"
+    );
+    assert!(
+        shipped
+            .iter()
+            .all(|world| world != qip_survival::tail::SYNTHETIC_JOINT),
+        "the hedge brain read the joint world on the shipped default: {shipped:?}"
+    );
+    Ok(())
+}
+
 /// R12-RISK-4116, decision 33.451: the posture a cycle read is in the log, and a
 /// replay of that log reproduces the reserve. The roots set the switch with
 /// `true` and it only tightens, so no operator stands behind it; the record is
@@ -1838,6 +2065,14 @@ type Book = fn(&mut Platform) -> Result<()>;
 fn stressed(
     build: impl FnOnce(&mut Platform) -> Result<()>,
 ) -> Result<qip_kernel::platform::StressReport> {
+    stressed_with_equity(build).map(|(report, _, _)| report)
+}
+
+/// [`stressed`], also returning the platform's equity when the cycle ran, which
+/// is what a loss fraction is a fraction of.
+fn stressed_with_equity(
+    build: impl FnOnce(&mut Platform) -> Result<()>,
+) -> Result<(qip_kernel::platform::StressReport, f64, f64)> {
     let mut platform = platform()?;
     for (symbol, phase) in [("AAA", 0.0), ("BBB", 0.31)] {
         platform.observe(
@@ -1849,10 +2084,23 @@ fn stressed(
     }
     build(&mut platform)?;
     platform.run_cycle(start().saturating_add(Duration::from_days(1)));
-    Ok(platform
-        .stress_report()
-        .expect("premise: an open book with history is stressed")
-        .clone())
+    let equity = platform.equity().to_f64();
+    // What the book's fills paid, quantity times price: for a one-fill book
+    // the notional the generated worlds charge.
+    let notional = platform
+        .orders()
+        .fills()
+        .iter()
+        .map(|fill| (fill.quantity * fill.price).to_f64())
+        .sum();
+    Ok((
+        platform
+            .stress_report()
+            .expect("premise: an open book with history is stressed")
+            .clone(),
+        equity,
+        notional,
+    ))
 }
 
 /// R12-RISK-4116, "outside the library's bounds", not only on a hedged pair:
@@ -1913,13 +2161,54 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
     Ok(())
 }
 
+/// The deepest peak-to-trough fall of `prices` as a fraction of the peak: what
+/// a long loses at worst over the tape. Independent of `qip-survival`'s own.
+fn worst_fall(prices: &[f64]) -> f64 {
+    let mut worst = 0.0_f64;
+    for (i, peak) in prices.iter().enumerate() {
+        for trough in &prices[i + 1..] {
+            worst = worst.max(1.0 - trough / peak);
+        }
+    }
+    worst
+}
+
+/// The highest trough-to-peak rise of `prices` as a fraction of the trough:
+/// what a short loses at worst over the tape, written here independently of
+/// `qip-survival`'s own `adverse_excursion` so the test does not agree with the
+/// code merely because it shares it.
+fn worst_rise(prices: &[f64]) -> f64 {
+    let mut worst = 0.0_f64;
+    for (i, trough) in prices.iter().enumerate() {
+        for peak in &prices[i + 1..] {
+            worst = worst.max(peak / trough - 1.0);
+        }
+    }
+    worst
+}
+
 /// R12-RISK-4116 (decision 33.361): every generated synthetic world loses more
 /// of equity than the worst scenario the standard library produces on the same
 /// book, on a single position and on a capped long pair. A generated world
 /// inside the library's range duplicates a world already priced and stresses
 /// nothing new.
 ///
-/// Measured on these two books (equity fractions, the shipped seed): at the
+/// Measured on the short and the hedged book as well (this test's two added
+/// books, decision 33.505): the library's worst on a single short is 0.0000
+/// because every library scenario is a down-shock and a short gains from each,
+/// and the synthetic worlds lose 0.1633 and 0.1461 of equity on it; on a long
+/// and a short of equal notional the library's worst is 0.0065 and the worlds
+/// lose 0.2907 and 0.3043. So on the books where the library says nothing, the
+/// generated worlds are the only ones saying anything.
+///
+/// The bar on the short is the library's worst on the mirror long (0.1226),
+/// because "more than the library's worst" on a book the library cannot hurt
+/// would be "more than zero". The hedged book's bar is the library's 0.0065,
+/// so it guards almost nothing: lowering the bound to 1.25 leaves it passing,
+/// and only the three other books fail. It is here because a long-short book is
+/// the shape a desk holds, not because it constrains the bound.
+///
+/// Measured on the two long books (equity fractions, the shipped seed): at the
 /// former lower bound 1.25 the worlds lost 0.0892, 0.0750 (single position,
 /// library worst 0.1209) and 0.1747, 0.1879 (capped pair, 0.2414), inside on
 /// all four; at 2.22 synthetic-2 on the single position lost 0.1207, still
@@ -1930,26 +2219,71 @@ fn the_generated_joint_world_loses_more_than_the_worst_library_scenario_for_a_si
 /// Mutations, restored: `SYNTHETIC_AMPLIFICATION` set back to `(1.25, 2.0)`
 /// fails with all four worlds inside; set to `(2.22, 2.97)` fails with
 /// synthetic-2 on the single position inside (0.1207 against 0.1209).
+///
+/// R12-RISK-4116 (reader r112): the hedged long-short pair is held to the
+/// library's worst on the all-long pair of the same gross exposure (0.2414),
+/// not to the unconstrained library figure the book never suffers, so the
+/// weaker amplification now fails the hedged rows too. The single short is
+/// no longer held to a mirror of the long: its loss must sit inside
+/// exposure x worst rise x amplification, computed here from the tape and
+/// the fills and independent of qip-survival, and its per-unit loss must
+/// stand to the long's on the same draw as the tape's rise stands to its
+/// fall. Mutations on `qip-survival/src/tail.rs`, restored: flipping the
+/// `position.notional > 0.0` side test in the synthetic loop fails the ratio
+/// assertion ("charges the short 0.6209 per unit against the long's 0.6804",
+/// where the tape's rise over fall is 1.0959); the band alone let that flip
+/// survive, which is why the ratio exists. `SYNTHETIC_AMPLIFICATION` at
+/// `(1.25, 2.0)` fails with all eight rows, both hedged ones included, inside
+/// the bar.
 #[test]
 fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books() -> Result<()> {
-    let books: [(&str, Book); 2] = [
+    let books: [(&str, Book); 4] = [
         ("single position", |p| buy(p, "AAA", dec!("40000"), start())),
         ("capped long pair", |p| {
             buy(p, "AAA", dec!("40000"), start())?;
             buy(p, "BBB", dec!("40000"), start())
         }),
+        // A short, with the borrow the shipped platform refuses a short
+        // without: a fresh reading that covers the sale.
+        ("single short", |p| {
+            p.observe_borrow("obj-AAA", dec!("1000000"), start(), start())?;
+            sell(p, "AAA", dec!("40000"), start())
+        }),
+        // Long one name against short another, equal notionals: the book the
+        // library's worst scenario is least able to hurt, so the bound the
+        // generated worlds must clear is at its smallest.
+        ("hedged long-short pair", |p| {
+            p.observe_borrow("obj-BBB", dec!("1000000"), start(), start())?;
+            buy(p, "AAA", dec!("40000"), start())?;
+            sell(p, "BBB", dec!("40000"), start())
+        }),
     ];
     let mut table = Vec::new();
     let mut inside = Vec::new();
+    // The worst the library does to the single long, which is the bar a
+    // generated world on the mirror short must clear: the library cannot hurt
+    // a short, so "more than its worst" alone would be "more than nothing".
+    let mut mirror_bar = None;
+    let mut pair_bar = None;
+    let mut long_unit_losses: std::collections::BTreeMap<&str, f64> = Default::default();
     for (label, build) in books {
-        let stress = stressed(build)?;
+        let (stress, equity, notional) = stressed_with_equity(build)?;
         let library_worst = stress
             .scenarios
             .iter()
             .map(|result| result.loss_fraction)
             .fold(f64::NEG_INFINITY, f64::max);
+        // A pure short is the one book the library cannot hurt: its scenarios
+        // are all down-shocks and a short gains from each, so its worst is
+        // zero, and the premise is that fact rather than a positive loss.
+        // The generated worlds below must still lose on it.
         assert!(
-            library_worst.is_finite() && library_worst > 0.0,
+            library_worst.is_finite()
+                && if label == "single short" {
+                    library_worst == 0.0
+                } else {
+                    library_worst > 0.0
+                },
             "premise ({label}): the library priced the book: {:?}",
             stress.scenarios
         );
@@ -1964,9 +2298,98 @@ fn every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_book
                 "{label}: {name} {:.4} against the library's worst {library_worst:.4}",
                 world.loss_fraction
             ));
-            if world.loss_fraction <= library_worst {
-                inside.push(format!("{label}: {name} is inside the library's worst"));
+            let bar = match label {
+                "single short" => {
+                    mirror_bar.expect("premise: the single long is measured before its mirror")
+                }
+                // The hedged book holds the capped pair's gross exposure in
+                // the same two names, long one and short the other. The
+                // library's worst is nearly nothing on it (a short gains from
+                // every down-shock), so "more than the library's worst" would
+                // be "more than 0.0065". The bar is the library's worst on the
+                // all-long book of the same gross exposure: the generated
+                // worlds must lose at least as much on the hedge as the
+                // library's worst does on the same gross held long, which a
+                // lowered amplification bound does not clear.
+                "hedged long-short pair" => {
+                    pair_bar.expect("premise: the capped pair is measured before its hedge")
+                }
+                _ => library_worst,
+            };
+            if world.loss_fraction <= bar {
+                inside.push(format!("{label}: {name} is inside the bar {bar:.4}"));
             }
+            // The short's loss, independently of the library and of the
+            // mirror long: the world charges a short its worst retained
+            // trough-to-peak RISE, amplified by a draw in the bound, on its
+            // notional. So the loss as a fraction of equity must be the
+            // exposure share times that rise times an amplification inside
+            // the bound; a world that charged the short a fall (the sign flip
+            // that makes a short gain) cannot land in this band.
+            if label == "single short" {
+                let (low, high) = qip_kernel::tail::SYNTHETIC_AMPLIFICATION;
+                // The platform's tape for AAA: the catalogue price (100) the
+                // fixture observes as a close first, then the 120 bars fed.
+                let closes: Vec<f64> = std::iter::once(100.0)
+                    .chain(
+                        bars_with_noise("AAA", 120, 0.0, 0.10)
+                            .iter()
+                            .map(|bar| bar.close.to_f64()),
+                    )
+                    .collect();
+                let rise = worst_rise(&closes);
+                let exposure = notional / equity;
+                // The sign, which a band cannot show: the tape's worst rise
+                // (what a short loses) and worst fall (what a long loses)
+                // differ, and on the same draw the short's loss per unit of
+                // notional is the long's times rise over fall. A world that
+                // charged each leg the other's excursion would land the ratio
+                // at fall over rise instead.
+                let fall = worst_fall(&closes);
+                assert!(
+                    (rise / fall - 1.0).abs() > 0.05,
+                    "premise: the tape's rise {rise:.4} and fall {fall:.4} differ enough to \
+                     tell the sign of a leg from the other"
+                );
+                let unit_loss = world.loss / notional;
+                let long_unit_loss = long_unit_losses
+                    .get(name)
+                    .copied()
+                    .expect("premise: the single long is measured before its mirror");
+                assert!(
+                    (unit_loss / long_unit_loss - rise / fall).abs() < 0.01 * rise / fall,
+                    "{label}: {name} charges the short {unit_loss:.4} per unit against the \
+                     long's {long_unit_loss:.4}; the tape's rise over fall is {:.4}, so the \
+                     short and the long are not charged their own sides' excursions",
+                    rise / fall
+                );
+                let (floor, ceiling) = (exposure * rise * low, exposure * rise * high);
+                let tolerance = 0.02 * ceiling;
+                assert!(
+                    rise > 0.0
+                        && world.loss_fraction >= floor - tolerance
+                        && world.loss_fraction <= ceiling + tolerance,
+                    "{label}: {name} loses {:.4} of equity; exposure {exposure:.4} times the \
+                     tape's worst rise {rise:.4} times an amplification in [{low}, {high}] is \
+                     [{floor:.4}, {ceiling:.4}]",
+                    world.loss_fraction
+                );
+            }
+        }
+        if label == "single position" {
+            mirror_bar = Some(library_worst);
+            for name in qip_kernel::tail::SYNTHETIC_WORLDS {
+                let world = stress
+                    .tail_worlds
+                    .iter()
+                    .chain(stress.advisory_worlds.iter())
+                    .find(|world| world.scenario == name)
+                    .expect("premise: the single long's worlds were computed");
+                long_unit_losses.insert(name, world.loss / notional);
+            }
+        }
+        if label == "capped long pair" {
+            pair_bar = Some(library_worst);
         }
     }
     eprintln!("{table:#?}");

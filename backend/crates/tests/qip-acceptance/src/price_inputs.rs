@@ -73,19 +73,13 @@ pub fn assignment_of(text: &str, names: &[String]) -> Option<(String, String)> {
         names.iter().find_map(|name| {
             // A name given as the *value* of a `name:` key, the way a container
             // env list or a manifest names a variable: `- name: X`,
-            // `name: "X"`, `"name": "X"`. The assignment's own value is on the
-            // next line, so the name is the whole of this one.
-            let item = trimmed.trim_start_matches("- ").trim_start();
-            for key in ["name", "\"name\"", "'name'"] {
-                if let Some(rest) = item.strip_prefix(key) {
-                    let value = rest
-                        .trim_start()
-                        .strip_prefix(':')
-                        .map(|v| v.trim().trim_end_matches(',').trim_matches(['"', '\'']));
-                    if value == Some(name.as_str()) {
-                        return Some((line.trim().to_string(), name.clone()));
-                    }
-                }
+            // `name: "X"`, `"name": "X"`, and the flow forms
+            // `{ name: X, value: y }` and `[{name: X}]`. Every `name:` in the
+            // line is read, not only the one a line starts with, and the value
+            // stops at a trailing comment or a closing `,`/`}`/`]`, so a
+            // commented or flow-style assignment is the same assignment.
+            if names_value_of_a_name_key(line, name) {
+                return Some((line.trim().to_string(), name.clone()));
             }
             let mut from = 0;
             while let Some(found) = line[from..].find(name.as_str()) {
@@ -239,25 +233,35 @@ pub struct ObservingCall {
 /// `observe_chain` and a method added tomorrow are covered the day they exist.
 /// Which calls are acceptable is the caller's allow-list, by file and function.
 pub fn observing_calls(source: &str) -> Vec<ObservingCall> {
+    calls_matching(source, &|name| name.starts_with("observe"))
+}
+
+/// [`observing_calls`] for any set of names: every call in `source`'s non-test
+/// code to a function `matches` accepts, on any receiver (decision 33.450),
+/// with the same receiver, function and preceding-text fields. The scan over
+/// the platform's writers uses it with the names of the public functions that
+/// reach the price history, whatever they are called (decision 33.508).
+pub fn calls_matching(source: &str, matches: &dyn Fn(&str) -> bool) -> Vec<ObservingCall> {
     let code = code_above_the_tests(source);
     let mut found = Vec::new();
-    let mut from = 0;
-    while let Some(at) = code[from..].find("observe") {
-        let start = from + at;
-        from = start + "observe".len();
-        // The name must begin here: `parse_observed(` and `unobserved(` are
-        // other names.
-        if code[..start]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_')
-        {
-            continue;
-        }
+    let mut at = 0;
+    while at < code.len() {
+        let rest = &code[at..];
+        let Some(offset) = rest.find(|c: char| c.is_alphabetic() || c == '_') else {
+            break;
+        };
+        let start = at + offset;
         let name: String = code[start..]
             .chars()
             .take_while(|c| c.is_alphanumeric() || *c == '_')
             .collect();
+        at = start + name.len();
+        // The name must begin here: `parse_observed(` and `unobserved(` are
+        // other names, and `at` has moved past each whole identifier so a
+        // name is never read from the middle of one.
+        if !matches(&name) {
+            continue;
+        }
         let after = &code[start + name.len()..];
         if !after.trim_start().starts_with('(') {
             continue;
@@ -320,5 +324,170 @@ pub fn rust_sources_under(root: &std::path::Path) -> Vec<std::path::PathBuf> {
         }
     }
     found.sort();
+    found
+}
+
+/// Whether any `name:` key in `line` has `wanted` as its whole value.
+fn names_value_of_a_name_key(line: &str, wanted: &str) -> bool {
+    for key in ["name", "\"name\"", "'name'"] {
+        let mut from = 0;
+        while let Some(found) = line[from..].find(key) {
+            let at = from + found;
+            let end = at + key.len();
+            from = end;
+            // `rename:` or `hostname:` is another key, not this one.
+            if line[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-')
+            {
+                continue;
+            }
+            let Some(rest) = line[end..].trim_start().strip_prefix(':') else {
+                continue;
+            };
+            let value_end = rest.find([',', '}', ']', '#']).unwrap_or(rest.len());
+            let mut value = &rest[..value_end];
+            if let Some(slashes) = value.find("//") {
+                value = &value[..slashes];
+            }
+            if value.trim().trim_matches(['"', '\'']) == wanted {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The functions of `source`'s non-test code that open at four spaces with
+/// `fn`, `pub fn` or `pub(crate) fn`: name, whether it is public, and its body
+/// text up to the next such function, comments and strings blanked.
+fn functions_of(source: &str) -> Vec<(String, bool, String)> {
+    let code = code_above_the_tests(source);
+    let mut functions: Vec<(String, bool, String)> = Vec::new();
+    for line in code.lines() {
+        let rest = line.strip_prefix("    ");
+        let declared = rest.filter(|r| !r.starts_with(' ')).and_then(|r| {
+            let public = r.starts_with("pub fn ") || r.starts_with("pub(crate) fn ");
+            let after = r
+                .strip_prefix("pub fn ")
+                .or_else(|| r.strip_prefix("pub(crate) fn "))
+                .or_else(|| r.strip_prefix("fn "))?;
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some((name, public))
+        });
+        match declared {
+            Some((name, public)) => functions.push((name, public, String::new())),
+            None => {
+                if let Some(last) = functions.last_mut() {
+                    last.2.push_str(line);
+                    last.2.push('\n');
+                }
+            }
+        }
+    }
+    functions
+}
+
+/// The functions in `source`'s non-test code whose body writes the price
+/// history: `price_history` followed by a mutating call (`.insert(`, `.entry(`,
+/// `.get_mut(`, `.remove(`, `.clear(`, `.retain(`, `.extend(`, `.push(`,
+/// `.drain(`, `.truncate(`, `.append(`, `.iter_mut(`, `.values_mut(`), an
+/// assignment, or a `&mut` borrow handed on. Decision 33.508: the set the
+/// reach scan and the qip-api call scan start from is read off the source, not
+/// named by hand.
+pub fn price_history_writers(source: &str) -> std::collections::BTreeSet<String> {
+    const MUTATING: [&str; 12] = [
+        ".insert(",
+        ".entry(",
+        ".get_mut(",
+        ".remove(",
+        ".clear(",
+        ".retain(",
+        ".extend(",
+        ".push(",
+        ".drain(",
+        ".truncate(",
+        ".append(",
+        ".iter_mut(",
+    ];
+    let writes = |body: &str| {
+        let mut from = 0;
+        while let Some(at) = body[from..].find("price_history") {
+            let start = from + at;
+            let end = start + "price_history".len();
+            from = end;
+            let after = body[end..].trim_start();
+            let compact: String = after
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .take(14)
+                .collect();
+            let assigns = after.starts_with('=') && !after.starts_with("==");
+            let borrowed = body[..start].trim_end().ends_with("&mut self.")
+                || body[..start].trim_end().ends_with("&mut");
+            if assigns
+                || borrowed
+                || MUTATING.iter().any(|m| compact.starts_with(m))
+                || compact.starts_with(".values_mut(")
+            {
+                return true;
+            }
+        }
+        false
+    };
+    functions_of(source)
+        .into_iter()
+        .filter(|(_, _, body)| writes(body))
+        .map(|(name, _, _)| name)
+        .collect()
+}
+
+/// The public functions in `source`'s non-test code that reach `root` through
+/// calls, transitively, by name. A function is a line that opens at four
+/// spaces with `fn`, `pub fn` or `pub(crate) fn`; a call is `.name(` or
+/// `Self::name(`; its body runs to the next such function. Comments and
+/// strings are blanked first, so prose naming a function is not a call.
+///
+/// Used to enumerate every public way into a private writer, so a method that
+/// feeds the platform a price without carrying `observe` in its name is found
+/// the day it is added (R12-RISK-4112, decision 33.505). The reach passes
+/// through private helpers only, so a public function is reported when it
+/// reaches the root, and a function that calls that public one is not. It
+/// still matches by name: a method calling an unrelated one of the same name
+/// is reported, and a reported method is then reviewed, not assumed guilty.
+pub fn public_functions_reaching(source: &str, root: &str) -> std::collections::BTreeSet<String> {
+    let functions = functions_of(source);
+    let calls = |body: &str, name: &str| {
+        body.contains(&format!(".{name}(")) || body.contains(&format!("Self::{name}("))
+    };
+    // Only the root and private helpers carry the reach onward: a public
+    // function that reaches it is itself the finding, and letting it carry the
+    // reach on would report every function that merely calls it by a name
+    // another type shares (`.observe(` on a metrics registry, say).
+    let mut carrying: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    carrying.insert(root.to_string());
+    let mut found = std::collections::BTreeSet::new();
+    loop {
+        let before = (carrying.len(), found.len());
+        for (name, public, body) in &functions {
+            if !carrying.contains(name)
+                && !found.contains(name)
+                && carrying.iter().any(|known| calls(body, known))
+            {
+                if *public {
+                    found.insert(name.clone());
+                } else {
+                    carrying.insert(name.clone());
+                }
+            }
+        }
+        if (carrying.len(), found.len()) == before {
+            break;
+        }
+    }
     found
 }

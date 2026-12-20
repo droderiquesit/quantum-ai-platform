@@ -1,0 +1,80 @@
+# R12-FABRIC-9182 (decision 33.511, reader r111): the partition ceiling's boundary
+# was never parsed. qip-fabricd's config.rs (`partitions > MAXIMUM_PARTITIONS`) and
+# qip-ledgerd's (`fabric_partitions > MAXIMUM_PARTITIONS`) were tested with 1025,
+# 0 and "four" refused and nothing admitted at the edges, so writing `>=` for `>`
+# survived: it refuses 1024, the ceiling both documents name. Each daemon's config
+# test now parses 1 and 1024 and requires Ok before it runs the refusals.
+#
+# Held as an apps patch (decision 33.333). Mutation, run in a throwaway worktree on
+# 2026-12-20 and restored byte for byte, each daemon in turn: `>` written as `>=`
+# failed "partitions = 1024 is in range: invalid: QIP_EVENT_FABRIC_PARTITIONS must
+# be between 1 and 1024, not 1024" (fabricd) and "... QIP_LEDGER_FABRIC_PARTITIONS
+# ... not 1024" (ledgerd); restored, qip-fabricd 29 and qip-ledgerd 23 library
+# tests passed. Applies on the tree with or without the fabricd service-listener
+# patch (release_step_patches holds both orders).
+diff --git a/backend/crates/apps/qip-fabricd/src/config.rs b/backend/crates/apps/qip-fabricd/src/config.rs
+index 4972152ca..eace57119 100644
+--- a/backend/crates/apps/qip-fabricd/src/config.rs
++++ b/backend/crates/apps/qip-fabricd/src/config.rs
+@@ -791,6 +791,9 @@ mod tests {
+         }
+     }
+ 
++    /// Mutation, run on 2026-12-20 and restored byte for byte: `partitions >
++    /// MAXIMUM_PARTITIONS` written as `>=` refuses 1024, the ceiling, and this
++    /// fails at "partitions = 1024 is in range".
+     #[test]
+     fn a_broker_refuses_health_on_the_protocol_listener_an_archive_inside_its_data_and_no_partitions()
+      {
+@@ -812,6 +815,16 @@ mod tests {
+         let error = Config::parse(&nested).expect_err("a nested archive is refused");
+         assert!(error.to_string().contains("is inside"), "{error}");
+ 
++        // Both edges of the admitted range parse, before the refusals: a test
++        // that only parses 1025 passes with `partitions > MAXIMUM_PARTITIONS`
++        // turned into `>=`, which refuses the ceiling itself (R12-FABRIC-9182).
++        for good in ["1", "1024"] {
++            let mut variables = complete();
++            variables.insert(PARTITIONS.to_string(), good.to_string());
++            let config = Config::parse(&variables)
++                .unwrap_or_else(|error| panic!("partitions = {good} is in range: {error}"));
++            assert_eq!(config.partitions.to_string(), good);
++        }
+         for bad in ["0", "1025", "four"] {
+             let mut variables = complete();
+             variables.insert(PARTITIONS.to_string(), bad.to_string());
+diff --git a/backend/crates/apps/qip-ledgerd/src/config.rs b/backend/crates/apps/qip-ledgerd/src/config.rs
+index b46f621ab..a99fe305d 100644
+--- a/backend/crates/apps/qip-ledgerd/src/config.rs
++++ b/backend/crates/apps/qip-ledgerd/src/config.rs
+@@ -518,7 +518,11 @@ mod tests {
+ 
+     /// A broker address with TLS or a path, a partition count of zero or past
+     /// the broker's own ceiling, and a zero poll interval are refused rather
+-    /// than corrected.
++    /// than corrected. The ceiling itself and one are admitted.
++    ///
++    /// Mutation, run on 2026-12-20 and restored byte for byte:
++    /// `fabric_partitions > MAXIMUM_PARTITIONS` written as `>=` refuses 1024
++    /// and this fails at "partitions = 1024 is in range".
+     #[test]
+     fn a_ledger_refuses_an_https_or_pathed_broker_and_an_impossible_partition_count() {
+         for bad in [
+@@ -531,6 +535,17 @@ mod tests {
+             variables.insert(FABRIC_URL.to_string(), bad.to_string());
+             assert!(LedgerConfig::parse(&variables).is_err(), "url = {bad}");
+         }
++        // Both edges of the admitted range parse, before the refusals: a test
++        // that only parses 1025 passes with `fabric_partitions >
++        // MAXIMUM_PARTITIONS` turned into `>=`, which refuses the ceiling itself
++        // (R12-FABRIC-9182).
++        for good in ["1", "1024"] {
++            let mut variables = complete();
++            variables.insert(FABRIC_PARTITIONS.to_string(), good.to_string());
++            let config = LedgerConfig::parse(&variables)
++                .unwrap_or_else(|error| panic!("partitions = {good} is in range: {error}"));
++            assert_eq!(config.fabric_partitions.to_string(), good);
++        }
+         for bad in ["0", "1025", "four"] {
+             let mut variables = complete();
+             variables.insert(FABRIC_PARTITIONS.to_string(), bad.to_string());

@@ -125,6 +125,23 @@ pub const EVENT_FABRIC_GAP: TopicBinding = TopicBinding {
     qos_class: QosClass::P1Outcomes,
 };
 
+/// The archive probe's own stream (ADR 0764, R12-FABRIC-8092): the one stream
+/// `probe.recorded` rides. Defined once, here, for the reason
+/// [`REFLEX_OUTCOMES_STREAM`] is. Declared in
+/// `infrastructure/event-fabric/probe.stream.json` and present in the broker's
+/// catalogue only while `probe_stream` is set, which no environment does.
+pub const PROBE_STREAM: &str = "probe.local";
+
+/// `Topic::ProbeRecorded` on the P3 research class, the one class that is
+/// archived without being a record a decision rests on. Not in [`ALL`]: it is
+/// not one of ADR 0100 §1's reflex topics, and no cell's pass writes it; only
+/// the node's probe mode does.
+pub const PROBE_RECORDED: TopicBinding = TopicBinding {
+    topic: Topic::ProbeRecorded,
+    schema_version: 1,
+    qos_class: QosClass::P3Research,
+};
+
 /// Every reflex binding, in declaration order.
 pub const ALL: [TopicBinding; 7] = [
     REFLEX_PASS_MARKED,

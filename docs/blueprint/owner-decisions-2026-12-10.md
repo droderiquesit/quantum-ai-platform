@@ -4609,3 +4609,184 @@ reviewer refused.
     once r107's items report.
 
   Review: none needed. Rows: none.
+
+- **33.503** ADR 0764 is lane B130's probe-stream draft, accepted under
+  decision 33. (2026-12-20)
+  - Decision 33.499 put FABRIC-8092's archive probe on `telemetry.local`,
+    if P4 is archived. It is not: the stream is `derived_state`,
+    `archive_required` is false, its ack profile is `none`, and nothing may
+    produce to it. A probe there would find nothing for a reason unrelated
+    to the broker.
+  - The draft declares `probe.local` (P3, episodic, archived, seal 1000 ms,
+    one topic, one record a minute). Only the cell's own identity may
+    produce to it.
+  - It adds no dependency, no billed resource and no order path, and keeps
+    ADR 0100 and ADR 0112. Its Status line changes to Accepted in the
+    release patch, as 33.287 sets out for drafts.
+  - The number was claimed in the index in its own commit (b62d798ff), after
+    re-reading the branch and `origin/main`. The highest was 0763.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.504** Lane B131b's commit refused by the command guard is held for the
+  owner. (2026-12-20)
+  - The guard refuses any command holding both `gcloud ` and ` delete `. The
+    lane's commit message described the registry's delete cleanup policy, so
+    a commit-and-push of CICD-9107's cleanup work was refused as "a cloud
+    resource deletion". No resource is deleted by that command.
+  - The rule says a guard refusal is a person's to decide and is not routed
+    around, so the message is not reworded and the commit is not re-sent
+    another way. The lane stashes the work (`9107-cleanup-held-for-owner`),
+    discarding nothing, and continues with CICD-10045 and CICD-9072.
+  - The owner is asked in the status. This is the one decision taken out of
+    decision 33's delegation, because the rule names a person.
+
+  Review: the owner. Rows: R12-CICD-9107.
+
+- **33.505** R12-RISK-4116's synthetic-world test covers a short book and a
+  hedged book. Their absence is not written down as a scope limit.
+  (2026-12-20)
+  - Reader r107 asked for both. Lane B25 stated a two-long-book scope
+    instead, because the fixture declares no borrow.
+  - The row says risk stresses "the book", and a short book is where a tail
+    world bites differently. So the fixture declares a borrow, and the test
+    measures all four books.
+
+  Review: none needed. Rows: R12-RISK-4116.
+
+- **33.506** R12-EXEC-1169 is fed a committed tape with a planted NWSC
+  claim. (2026-12-20)
+  - Lane B25 found that the deep brain's own loop on the committed plan
+    seeds the market factory and places no order, because no feed it reads
+    carries an NWSC claim. Today an operator order is the only thing that
+    debits the factory's inventory, which the row does not accept.
+  - The tape is committed outside `data/**` and the apps' `src`. It is read
+    through `QIP_DEEPBRAIN_TAPE_PATH`, which dev's deep-brain manifest sets.
+  - A test in which a cycle-originated order debits the inventory replaces
+    the operator leg. The post-deploy health-body check goes in a scripts
+    patch.
+
+  Review: none needed. Rows: R12-EXEC-1169.
+
+- **33.507** Lane B25 keeps running under 33.502's cap of four, for reader
+  r110's RISK-4096 tests and the rest of r107's items. (2026-12-20)
+  - Weekly usage stood at 81% at 00:50Z.
+  - The owner's instruction of 2026-12-13 is to run until the limit stops
+    work. These are the rows readers have read twice.
+
+  Review: none needed. Rows: R12-RISK-4096, R12-RISK-4112, R12-RISK-4116,
+  R12-EXEC-1169.
+
+- **33.508** R12-EXEC-1169's tape is deferred. Lane B25 builds reader
+  r111's RISK-4114 work, then stands down. (2026-12-20)
+  - Lane B25 measured the tape of 33.506 as a multi-hour build with an
+    uncertain outcome. The test-only demonstration tape needs about 600
+    periods. Nothing guarantees that a planted NWSC claim yields a cycle
+    order through the panel and the gates.
+  - Weekly usage stood at 85% at 01:54Z. Above 70% the cap is three lanes,
+    and B25's stand-down brings the count back to three.
+  - Reader r111 refuted RISK-4114's code-path lens. `apply_corporate_action`
+    writes the price history outside any `observe*` name, and no scan reads
+    it. That work is small, and it is the lane's own row.
+
+  Review: none needed. Rows: R12-EXEC-1169, R12-RISK-4114.
+
+- **33.509** The 8092 probe writes to a new topic, `probe.recorded`, as
+  ADR 0764 says. (2026-12-20)
+  - Lane B130 found that a deployed broker refuses every produce on a
+    stream that names no topic (ADR 0215).
+  - Reusing an existing P3 research topic would file a probe record under
+    a research schema, which the ADR set out to avoid. A probe record that
+    a consumer of that topic reads as research is a wrong fact in the log.
+  - The cost is a new `Topic` variant and its lock rows, all in libraries,
+    with no apps patch except the node's check mode.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.510** The second-region fabric patch that 33.500 holds the latency
+  spokes behind is deferred. (2026-12-20)
+  - It needs a second network instance in another project, so a provider
+    alias in the foundation root. Only the owner's foundation apply creates
+    it.
+  - It closes no row before a deployment. Lane B130's time goes first to
+    rows that can reach DEPLOY-READY. Revisit it after the 8092 probe and
+    the clients' half of 1027.
+
+  Review: none needed. Rows: R12-GCP-8057.
+
+- **33.511** R12-FABRIC-9182's daemon boundary is proved by a held apps
+  patch. (2026-12-20)
+  - Reader r111 upheld the code paths and refuted the tests.
+    `qip-fabricd` and `qip-ledgerd` both refuse
+    `partitions > MAXIMUM_PARTITIONS`, but neither daemon's tests parse
+    1024. A `>` to `>=` mutation survives in both.
+  - The acceptance test compares the three constants, not the comparisons.
+  - The apps' `src` changes only through a patch (33.333). Lane B130 builds
+    the patch with a test that parses 1024 and 1 in each daemon, fires the
+    mutation in a throwaway worktree, and adds a check that the patch
+    applies.
+
+  Review: none needed. Rows: R12-FABRIC-9182.
+
+- **33.512** The broker's service-interface clients are the two services
+  that ship, `qip-fastbrain` and `qip-deepbrain`. This corrects 33.492, which
+  named `qip-api` and `qip-deepbrain`. (2026-12-20)
+  - Lane B130 found that `modules/trust-zones` gives a `publish` path to
+    `control-fabric` from `intelligence` and `cognition` only.
+    `application-identity`, where `qip-api` runs, has none.
+  - `desk-fabric-shipping.tf` names the shippers as the fast brain and the
+    deep brain. `qip-api` keeps its NOT SHIPPED start-up line.
+  - With 33.492's list, the firewall would have refused the fast brain's
+    subnet and admitted the API's, which has no path and no shipper.
+  - The client ranges are derived from the shipper set, so the firewall
+    and the shippers cannot name different services. A shipper's
+    `QIP_FABRIC_URL` is the broker's service address when the service
+    interface is declared.
+  - Giving `qip-api` a path would need a trust-zone change. That is not
+    taken, because no row needs the API to publish.
+
+  Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.513** Lane B135 takes reader r112's RISK-4116 and RISK-4096 work
+  while lane B131b stays in `qip-kernel`. (2026-12-20)
+  - Lanes that run together do not share a library or app crate, because
+    two lanes editing one crate collide on merge.
+  - B131b edits only its own `body_schema_lock` test files in `qip-kernel`,
+    never the crate's source. B135 works in `tests/stress.rs`,
+    `qip-survival` and the kernel source the borrow input needs. No file is
+    shared, so the reason for the rule does not apply.
+  - B135's own rows have nothing left but release-step acts, and the RISK
+    rows are tier 1. Leaving them for a free slot would idle a lane.
+
+  Review: none needed. Rows: R12-RISK-4116, R12-RISK-4096.
+
+- **33.514** RISK-4096's borrow half reads the simulated broker's own borrow
+  availability. It is declared platform-generated in a committed licence
+  record under ADR 0157. (2026-12-20)
+  - Reader r112 found that `Platform::observe_borrow` has no production
+    caller, so the row's measurement arm receives nothing, and every short
+    is refused for want of an input rather than on a reading.
+  - The platform only paper-trades, and the simulated broker is its only
+    execution target. The borrow a paper short can get is the simulated
+    broker's, so that is the honest reading.
+  - A licensed vendor source stays an owner decision for any later
+    real-money posture. It is not taken here, and nothing here creates a
+    live path.
+  - `margin::estimate_exit` gets a production caller, or its time-to-exit
+    finding is journalled from the kernel. Either way the row's arm is fed.
+
+  Review: none needed. Rows: R12-RISK-4096.
+
+- **33.515** R12-LEDGER-5018's consumer wiring moves from lane B135 to
+  lane B130. (2026-12-20)
+  - Reader r113 refuted the row's callers. The `ledgerd` module never
+    writes the operations-stream pair, so a deployed ledger never reads
+    desk-operations, and the receipt check stays UNMEASURED on every
+    committed configuration.
+  - The work is broker, ledger module and patch-chain wiring, which is
+    B130's ground. B130's queue was empty. B135 holds three RISK rows.
+  - No two lanes share a crate. B130 works in Terraform, the ledger apps
+    patch and the receipt-check patch. B135 works in `qip-kernel` and
+    `qip-survival`.
+
+  Review: none needed. Rows: R12-LEDGER-5018.

@@ -550,6 +550,77 @@
         "dynamic_chain_proof": "scratch worktree, patches applied in order. tree: cargo test -p qip-api --no-fail-fast every target ok (bin: 10 passed); qip-kernel quote_gate 4 passed. Patches 1-8 (kernel call site, no fixture): quote_gate 4 passed, quote_gate_refusal 4 passed, qip-api bin FAILED the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused (10 passed, 1 failed). Patches 1-9: quote_gate 4, quote_gate_refusal 4, qip-api bin 11 passed 0 failed, all targets ok. Patch 10 added: both qip-api bin tests ok; api_boundary 10, joint_tail_reserve_roots 13, operator_presence 3 passed. The acceptance chain test is static: a nested cargo build is not something that suite runs.",
         "remaining": "none for this row; the call site reaches a deployed process only when the release step applies the chain"
       }
+    },
+    "additions_r107": {
+      "decision": "33.502 (reader r107 refuted round 156's four claims); order: 4114, 4112, 4116, 1169",
+      "R12-RISK-4114": {
+        "claim": "DEPLOY-READY (posture held)",
+        "evidence": "price_inputs.rs assignment_of reads every `name:` key in a line (any of name, \"name\", 'name'), stops the value at a trailing # or // comment or a closing , } ], so `- name: QIP_API_TAPE_PATH # tape`, `- { name: QIP_CONNECTOR_SOURCE, value: x }` and `env: [{name: QIP_API_TAPE_PATH, value: x}]` are assignments; `name: QIP_API_TAPE_PATH_FALLBACK # x` and a name as another key's value stay harmless (grant_distribution_posture: 6 passed).",
+        "mutations": [
+          "comment strip removed (the '#' dropped from the value terminators): the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not FAILS 'an assignment was not recognised:       - name: QIP_API_TAPE_PATH # tape'",
+          "flow-form branch removed (only a line-leading name: key read): FAILS 'an assignment was not recognised:   - { name: QIP_CONNECTOR_SOURCE, value: x }'"
+        ]
+      },
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY",
+        "evidence": "ALLOWED_OBSERVATIONS has a receiver column (platform / statement / '' where the call leads with a dot / &qip_core::deployment::DeploymentMarkers / self.pulse, read off the scan, not guessed); allowed_observation compares call.receiver. New self-test an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused asserts the reviewed receivers are admitted in main.rs run and stream.rs since and that platform.observe planted in each is refused. The dormancy test still passes (3 passed).",
+        "mutations": [
+          "receiver comparison replaced by `|| true`: the self-test FAILS 'a feed of the platform was admitted by the file and function alone: fn run() { platform.observe(r); }'"
+        ],
+        "not_done": "the third build_work item (enumerate Platform pub &mut methods that write price_history other than observe*) is not built; the scan is still by the observe prefix."
+      },
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY",
+        "evidence": "stress.rs a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world: same book, default vs switch on, each declaring one hedge candidate the catalogue does not list so the brain journals HedgePlanned each cycle (topic RiskEvaluated); the applied platform's survey.tail holds synthetic-joint, the default's does not.",
+        "mutations": [
+          "joint world routed to advisory_worlds instead of tail_worlds: FAILS 'the hedge brain did not read the joint world on a platform that applies it: [...]' (list without synthetic-joint)"
+        ],
+        "scope_stated": "every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books now says in its doc comment that it measures two long books only; a short book needs a borrow the fixture does not declare, and a hedged book is not measured. The traceability-matrix row text was not edited by this lane."
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY, NO cycle-originated order exists",
+        "finding": "the node's own run loop (node::run_with, committed plan via PermissionWatch, the node's synthetic exchange over the committed catalogue, 80 cycles) installs the factory and leaves the NWSC market 'seeded' but places NO order: orders().fills() is empty. The loop cannot run much past ~100 cycles on that feed (the campaign sketch refuses: 'declares an error of up to 0.1 bar(s) at 101 counted'), and the synthetic exchange carries no NWSC claim. So the factory's inventory is debited only by an operator order today.",
+        "test": "qip-deepbrain tests/breadth.rs the_nodes_run_loop_on_the_committed_plan_seeds_the_factory_and_an_order_on_its_product_debits_it: pins 'no fill from the loop' (fails the day a cycle trades, naming the row), then an operator buy on NWSC through that platform fills, lowers the market's inventory (1 -> less) and adds a MarketFactoryRecorded record.",
+        "mutation": "route_created_product_fills call in submit_released commented out: FAILS 'a fill on the created product did not debit its inventory (1 -> 1)'; restored (cmp).",
+        "proposed_input": "a committed tape with a planted NWSC claim read through QIP_DEEPBRAIN_TAPE_PATH (the demonstration tape is cfg(test) inside qip-market-ingestion, unreachable to a node); with it a cycle-originated order test can replace the operator leg.",
+        "not_built": "the post-deploy check reading the deep brain health body for market_factory installed (scripts/ is protected; needs a patch)."
+      },
+      "r110_and_33_505": {
+        "R12-RISK-4096 tests (reader r110)": {
+          "claim": "DEPLOY-READY",
+          "evidence": "kernel patch tests (quote_gate_refusal.rs, 8 tests): registry holds no order object after a refusal; a sale on an unpriced instrument is refused and the unwind of a priced position admitted (stated intent: the gate is side-blind, a held position is never unpriced because the snapshot keeps its last price); the gate follows the borrow gate and the refusal names the first failing control (captured gate borrow-availability, quote-availability counter unmoved); a cycle over unpriced instruments releases no order. Tree: a trade at price 0 does not price (quote_gate.rs, 5 tests). Static check in release_step_patches: the call stands in submit_released and in neither submit_order nor submit_reasoned.",
+          "mutations": [
+            "sell exempt: sale + first-control tests FAIL",
+            "gate moved after orders.submit: registry + admit-once tests FAIL",
+            "gate above borrow gate: first-control test FAILS",
+            "zero-trade: old reference_price().is_some() -> a_trade_at_price_zero FAILS",
+            "static check not-in-other-doors assertion exercised by pointing it at submit_released: FAILS (relocating the call into submit_order was NOT run)"
+          ],
+          "not_buildable": "(a) a cycle-driven ACT order on an unpriced instrument: a cycle's orders come from a thesis, a thesis from a price history, so an unpriced instrument never reaches the gate through submit_reasoned. The test file says so; the 'gate only in submit_order' mutation therefore cannot be shown by a cycle, and the static check holds the placement instead.",
+          "dynamic_chain": "scratch worktree, all ten patches applied in order, qip-kernel quote_gate 5 passed + quote_gate_refusal 8 passed; cargo test -p qip-api --no-fail-fast: every target ok, bin 12 passed 0 failed."
+        },
+        "R12-RISK-4112 third item": {
+          "claim": "DEPLOY-READY",
+          "evidence": "terraform_contract the_only_public_ways_into_the_platforms_price_history_are_observe_methods: public_functions_reaching(platform.rs, absorb_records) = observe... only (premise: observe, observe_with_lineage found). Reach passes through private helpers only. Self-test plants a feed under another name behind a private helper. Mutation: pub fn feed_prices calling absorb_records fails the naming assertion."
+        },
+        "R12-RISK-4116 short/hedged book (33.505)": {
+          "claim": "DEPLOY-READY",
+          "evidence": "every_synthetic_world_loses_more_than_the_worst_library_scenario now runs four books. Measured: single short library worst 0.0000 (all library scenarios are down-shocks, a short gains), synthetic-1/2 lose 0.1633/0.1461; the bar on the short is the library's worst on the mirror long (0.1226). Hedged long-short pair library worst 0.0065, synthetic worlds 0.2907/0.3043.",
+          "mutation": "SYNTHETIC_AMPLIFICATION (2.23,2.98) -> (1.25,2.0): single position, capped pair AND single short fail ('inside the bar'); the hedged pair does not (its bar is 0.0065), so it constrains almost nothing, said in the test's doc comment.",
+          "finding": "the shipped scenario library has no up-shock world, so it prices no loss on a pure short; only the generated worlds do."
+        }
+      },
+      "R12-RISK-4114_r111_33_508": {
+        "claim": "DEPLOY-READY (posture held)",
+        "evidence": "grant_distribution_posture: every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors reads every price_history write off platform.rs (price_inputs::price_history_writers: insert/entry/get_mut/remove/clear/retain/extend/push/drain/truncate/append/iter_mut, assignment, &mut handoff) and asserts the enclosing functions == {absorb_records, apply_corporate_action}; public reach of absorb_records == observe* (observe, observe_with_lineage); public reach of apply_corporate_action == {run_cycle} (it rewrites history a bar already holds, via apply_due_corporate_actions). Self-test the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read plants seed_history/insert, entry, assignment, &mut handoff, retain and asserts each found; reads, comments, strings, == and keys() not. terraform_contract dormancy test now watches observe* PLUS the public functions the kernel's reach names (calls_matching, any receiver); self-test a_call_to_a_renamed_feed_is_seen_on_any_receiver_alias_and_line covers receiver, alias, second-line dot and associated call, and not a declaration/comment/string. grant_distribution_posture 8 passed; terraform_contract 23 passed.",
+        "mutations": [
+          "allow-list entry apply_corporate_action dropped: the writer-set test FAILS (left != right)",
+          "apply_corporate_action renamed in platform.rs: the writer-set test FAILS",
+          "insert-site match removed from the scan (.insert( -> .insertx( ): the seeder self-test AND the writer-set test FAIL",
+          "calls_matching ignoring its matcher: the renamed-feed self-test FAILS"
+        ],
+        "limits": "name-based: a public fn is reported if its body calls the writer by name; a writer through a trait object or a macro is not seen."
+      }
     }
   }
 }

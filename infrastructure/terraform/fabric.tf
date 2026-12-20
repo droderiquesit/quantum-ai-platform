@@ -228,6 +228,10 @@ module "event_fabric_broker" {
   # Decision 33.137's headroom check reads the region's sustained peak: the
   # sum of every catalogued stream's own peak_bytes_per_second.
   sustained_peak_bytes_per_second = local.fabric_sustained_peak_bytes_per_second
+  # Decision 33.268: the committed SAN-to-account table the broker reads at
+  # start, rendered from the same account ids the requesters and the admitted
+  # peers are (`local.fabric_peer_accounts` below).
+  peer_accounts = local.fabric_peer_accounts
   # The sha256 of each producer's token, by identity (decision 33.331). The
   # hash lines are written at release; absent, the broker admits no token.
   identities = try(var.event_fabric_broker.identities, {})
@@ -239,6 +243,17 @@ module "event_fabric_broker" {
     addresses             = local.fabric_reflex_addresses
     node_service_accounts = [for node in values(module.execution_node) : node.service_account_email]
     node_subnet_cidrs     = [for node in values(var.execution_nodes) : node.subnet_cidr]
+  }
+  # Decision 33.492: the broker's third interface, on the service network,
+  # admitting the broker port from qip-fastbrain's and qip-deepbrain's egress ranges
+  # alone. Null by default; read through try() until the protected patch admits
+  # the field.
+  service_access = local.fabric_service == null ? null : {
+    network_id     = module.network.service_network_id
+    subnet_cidr    = local.fabric_service.subnet_cidr
+    addresses      = local.fabric_service_addresses
+    client_ranges  = local.fabric_service_client_ranges
+    occupied_cidrs = local.fabric_service_occupied_cidrs
   }
   workload_certificates = {
     ca_pool              = local.cas_runtime.ca_pool
@@ -300,6 +315,33 @@ locals {
   fabric_sustained_peak_bytes_per_second = sum([
     for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.peak_bytes_per_second
   ])
+  # The table, by certificate name (decision 33.268, R12-SEC-8100): the ledger
+  # (`ledger`, the identity its consume grant is written against), each desk
+  # shipper under the identity it already holds on the outcomes stream
+  # (decision 33.491) and each execution node under the one grant the committed
+  # catalogue names for a cell. One identity per workload: the broker refuses a
+  # table that maps two names to one, so a second node needs its own grant in
+  # the catalogue first, and the module's validation says so at plan.
+  fabric_peer_accounts = merge(
+    var.ledgerd == null ? {} : {
+      (local.cas_san_of["ledgerd"]) = {
+        service_account = local.cas_requester_emails["ledgerd"]
+        identity        = "ledger"
+      }
+    },
+    {
+      for key, san in local.cas_san_of : san => {
+        service_account = local.cas_requester_emails[key]
+        identity        = local.desk_ship_identity[key]
+      } if contains(local.desk_shippers, key)
+    },
+    {
+      for key, san in local.cas_san_of : san => {
+        service_account = local.cas_requester_emails[key]
+        identity        = "reflex:cell-local"
+      } if startswith(key, "edge-node-")
+    },
+  )
   ledger_fabric_partitions        = local.fabric_partitions
   ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
 }
@@ -373,6 +415,39 @@ locals {
     for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
     address => cidrhost(local.fabric_reflex.subnet_cidr, 10 + index)
   }
+
+  # The broker's service-network interface (decision 33.492): the subnet the
+  # environment names, read through try() so this file plans before the
+  # protected patch admits the field. Null in every environment today.
+  fabric_service = var.event_fabric_broker == null ? null : try(var.event_fabric_broker.service_access, null)
+
+  # Each broker's address on it: host 2 for the first, 3 for the next (the first
+  # host of a subnet is Google's). Computed once, here; the broker reserves
+  # exactly these and the clients' fabric URL names the first.
+  fabric_service_addresses = local.fabric_service == null ? {} : {
+    for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
+    address => cidrhost(local.fabric_service.subnet_cidr, 2 + index)
+  }
+
+  # The clients' egress ranges: the zone subnets of the services that ship to
+  # the fabric (decision 33.512: qip-fastbrain in `intelligence`, qip-deepbrain
+  # in `cognition`), read from the shipper list the requester set and the
+  # broker's admitted peers read, so the firewall and the shippers cannot name
+  # different services. qip-api has no sanctioned path to the control-fabric
+  # zone and is not among them. Nothing wider reaches the broker's port.
+  fabric_service_client_ranges = local.fabric_service == null ? [] : [
+    for zone in distinct([for name in local.desk_shipper_services : local.cloud_run_catalogue[name].trust_zone]) :
+    var.trust_zones[zone].subnet_cidr
+  ]
+
+  # Every other range the environment commits on its networks, so the subnet
+  # above cannot land on one: the trust zones, the console's subnet, the control
+  # plane's endpoint, the image bake's subnet and the execution nodes'.
+  fabric_service_occupied_cidrs = local.fabric_service == null ? [] : compact(concat(
+    [for zone in values(var.trust_zones) : zone.subnet_cidr],
+    [var.console_egress_cidr, var.gitops_master_ipv4_cidr_block, var.image_bake_subnet_cidr],
+    [for node in values(var.execution_nodes) : node.subnet_cidr],
+  ))
 
   # What each node produces to. Null unless the broker's Reflex interface is
   # enabled and nodes are provisioned: the node is on the Reflex VPC and the

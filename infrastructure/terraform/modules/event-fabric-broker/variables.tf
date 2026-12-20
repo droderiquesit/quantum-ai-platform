@@ -284,6 +284,35 @@ variable "sustained_peak_bytes_per_second" {
   }
 }
 
+variable "peer_accounts" {
+  type = map(object({
+    service_account = string
+    identity        = string
+  }))
+  description = "The committed SAN-to-account table (decision 33.268, R12-SEC-8100), keyed by the certificate name a workload presents: the service account it was issued to and the grant identity the catalogue's ACLs are written against. Rendered to the file qip-fabricd reads at start; a broker on a mutual-TLS listener starts only with it."
+  nullable    = false
+
+  validation {
+    condition     = length(var.peer_accounts) > 0
+    error_message = "peer_accounts is empty. qip-fabricd on a mutual-TLS listener refuses to start without the SAN-to-account table (decision 33.268), and an empty table would refuse every workload."
+  }
+
+  validation {
+    condition = alltrue([
+      for san, account in var.peer_accounts :
+      can(regex("^[a-z0-9][a-z0-9.-]*\\.iam\\.gserviceaccount\\.com$", san))
+      && can(regex("^[a-z][a-z0-9-]*@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$", account.service_account))
+      && can(regex("^[a-z0-9][a-z0-9:._-]*$", account.identity))
+    ])
+    error_message = "peer_accounts keys are certificate names ending .iam.gserviceaccount.com, each mapped to a service account email and a grant identity (lowercase letters, digits and : . _ -); a value with a space or newline would write a second row nobody reviewed."
+  }
+
+  validation {
+    condition     = length(distinct([for san, account in var.peer_accounts : account.identity])) == length(var.peer_accounts)
+    error_message = "peer_accounts maps two certificate names to one grant identity. The broker refuses it at start (one identity, one workload) because its log could not say which workload acted; give each workload its own identity."
+  }
+}
+
 variable "broker_port" {
   type        = number
   description = "Port for event fabric broker protocol (TCP, ADR 0100 §1)"
@@ -640,5 +669,73 @@ variable "archive" {
   validation {
     condition     = var.archive == null ? true : can(regex("^[A-Za-z0-9._/-]{0,128}$", var.archive.prefix))
     error_message = "archive.prefix is an object-key prefix of letters, digits, dots, dashes, underscores and slashes."
+  }
+}
+
+variable "service_access" {
+  description = <<-EOT
+    The broker's third interface, on the service network, through which
+    qip-fastbrain and qip-deepbrain reach it (decisions 33.492, 33.512), or null for none: the
+    default, and the state of every environment until a person enables it.
+
+    The pattern of `reflex_access`: a small subnet this module owns, one
+    reserved address per broker, no forwarding, no peering and no hub, and a
+    deny-egress rule above every allow. It admits TCP on `broker_port` inbound
+    from `client_ranges` only. The clients are Cloud Run services, which have no
+    service account a firewall rule can name on this network, so this one rule
+    names the zone subnets their direct VPC egress uses.
+
+    * `network_id`: the service VPC.
+    * `subnet_cidr`: the broker's subnet, a /28 or /29, overlapping none of
+      `occupied_cidrs`.
+    * `addresses`: each broker's address, keyed by its Fabric address, every one
+      inside `subnet_cidr`.
+    * `client_ranges`: the two clients' egress ranges, each a /24 or narrower.
+    * `occupied_cidrs`: every other range on the service network and the ones
+      that must not be reused, passed by the root from the committed plan.
+  EOT
+
+  type = object({
+    network_id     = string
+    subnet_cidr    = string
+    addresses      = map(string)
+    client_ranges  = list(string)
+    occupied_cidrs = list(string)
+  })
+  default = null
+
+  validation {
+    condition = var.service_access == null ? true : (
+      can(cidrhost(var.service_access.subnet_cidr, 0))
+      && tonumber(split("/", var.service_access.subnet_cidr)[1]) >= 28
+      && tonumber(split("/", var.service_access.subnet_cidr)[1]) <= 29
+    )
+    error_message = "service_access.subnet_cidr is a /28 or /29: one small range holding the brokers' service-network interfaces and nothing else."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : alltrue([
+      for other in concat(var.service_access.client_ranges, var.service_access.occupied_cidrs) : (
+        cidrhost("${split("/", var.service_access.subnet_cidr)[0]}/${min(tonumber(split("/", var.service_access.subnet_cidr)[1]), tonumber(split("/", other)[1]))}", 0)
+        != cidrhost("${split("/", other)[0]}/${min(tonumber(split("/", var.service_access.subnet_cidr)[1]), tonumber(split("/", other)[1]))}", 0)
+      )
+    ])
+    error_message = "service_access.subnet_cidr overlaps a client range or an occupied range on the service network. Choose a range outside every one."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : alltrue([
+      for address in values(var.service_access.addresses) : can(cidrhost("${address}/32", 0))
+      && cidrhost("${address}/${split("/", var.service_access.subnet_cidr)[1]}", 0) == cidrhost(var.service_access.subnet_cidr, 0)
+    ])
+    error_message = "Every service_access address is an IPv4 address inside service_access.subnet_cidr."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : (
+      length(var.service_access.client_ranges) > 0
+      && alltrue([for r in var.service_access.client_ranges : can(cidrhost(r, 0)) && tonumber(split("/", r)[1]) >= 24])
+    )
+    error_message = "service_access.client_ranges names at least one client range, each a /24 or narrower: the broker's port is not open to a wide range, and never to 0.0.0.0/0."
   }
 }
