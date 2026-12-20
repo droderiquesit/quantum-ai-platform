@@ -7267,6 +7267,31 @@
     "rows": 1,
     "complete": 0
    }
+  },
+  {
+   "round": 200,
+   "finished": "2026-12-20",
+   "lanes": [
+    {
+     "lane": "B135",
+     "head": "4cab445"
+    }
+   ],
+   "rows": [
+    {
+     "id": "R12-CAPITAL-7204",
+     "final_claim": "BUILD"
+    },
+    {
+     "id": "R12-CAPITAL-9047",
+     "final_claim": "BUILD"
+    }
+   ],
+   "not_attempted": [],
+   "counts": {
+    "rows": 2,
+    "complete": 0
+   }
   }
  ]
 }

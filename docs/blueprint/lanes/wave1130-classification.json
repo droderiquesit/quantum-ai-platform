@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "The reader grant is in remote.tf (B131b bd72be903), but tests/registry-grant.tftest.hcl fails in teardown on terraform 1.9.8 (prevent_destroy keys) and terraform_plan refuses it as a harness with no refusal.",
-   "waits_on": "build lane (the reader_2026_12_20_r121 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r122 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "Convert the run to plan, pin the member in build_pool_guard, give the harness a refusal (sent to B131b).",
@@ -1275,6 +1275,23 @@
      "Update the R12-G3.json R12-CICD-10045 gap text to record 33.525 built, then re-read."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r122": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "217adf05c",
+    "build_work": [
+     "In build_pool_frontends.rs imports_a_google_font(): stop truncating at the first double slash. Strip comments with a scanner that tracks string literals, or match font/google on the whole line and drop only a trailing comment that starts outside quotes.",
+     "Add corpus cases to the_google_font_scan_refuses_every_import_form_and_admits_the_local_one: a double slash inside an earlier string on the same line (const u = 'https://x'; import {Inter} from 'next/font/google'), and a block comment closed on the same line before the import. Keep the admitted cases (line comment, block comment, next/font/local).",
+     "Add mts and cts to SOURCE_EXTENSIONS. Mutate by restoring split on two slashes and confirm the new case fails; mutate by dropping mts and cts and confirm a planted .mts import fails."
+    ],
+    "release_step_acts": [
+     "After the build work: 33.287 number and accept the ADR draft wave1204-B131-adr-private-build-pool.md",
+     "Apply private-egress-switch, flip, dockerfile-base-registry-arg, refuse-runner-build, base-registry-substitution and private-egress-on patches in the wave1210-release-step.md step 8 and 9 order",
+     "infra.yml up for dev with the plan shown",
+     "Dispatch deploy.yml on dev and Kargo promotion of the digest",
+     "Post-deploy: scripts/post-deploy/pool-crates-fetch.sh and pool-npm-fetch.sh with REQUIRE=1 on the first uncached pool build"
+    ]
    }
   },
   {

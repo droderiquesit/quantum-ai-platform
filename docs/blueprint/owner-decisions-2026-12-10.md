@@ -5285,3 +5285,81 @@ reviewer refused.
 
   Lanes B130 (items 1 to 3) and B131b (item 4). Review: none needed.
   Rows: R12-FABRIC-1027, R12-CICD-10045.
+
+- **33.528** The pooled-front-end font scan reads past a URL in a string,
+  and reads every module extension. (2026-12-20)
+  Reader r122 refuted R12-CICD-10045 on integration 217adf05c. The
+  orchestrator checked both findings in `build_pool_frontends.rs`:
+  - `imports_a_google_font` drops a line's comment by cutting it at the
+    first `//`. A line such as
+    `const u = 'https://x'; import { Inter } from 'next/font/google'` is
+    cut inside the string, before the import, and the scan admits it.
+  - `SOURCE_EXTENSIONS` reads `ts`, `tsx`, `js`, `jsx`, `mjs` and `cjs`.
+    It does not read `mts` or `cts`, which Next compiles all the same.
+
+  The stylesheet scan (33.525, 33.527) was read and found sound.
+
+  Decided:
+  1. Comments are dropped by a scanner that tracks string and template
+     literals, or the match runs on the whole line and drops only a
+     comment that starts outside quotes. Either way, a `//` inside a
+     string does not end the code.
+  2. The corpus adds three cases: a double slash in an earlier string on
+     the same line, and a block comment closed on the same line before the
+     import, both refused; a trailing line comment after a local import,
+     admitted.
+  3. `mts` and `cts` join `SOURCE_EXTENSIONS`.
+  4. Mutations: restore the cut at the first `//`, and drop the two
+     extensions with an import planted in an `.mts` file. Each must fail.
+
+  Lane B131b. Review: none needed. Rows: R12-CICD-10045.
+
+- **33.529** The Hedge Brain becomes a module of the Risk Brain, recorded
+  as ADR 0765. (2026-12-20)
+  Lane B135 handed `hedge.rs` its stress and its causal graph as data
+  (R12-CAPITAL-7204 (a) and (b)), so the hedge now reads no alpha path. One
+  question was left: where `hedge.rs` lives once it leaves the kernel. ADR
+  0127 decision 3 sent it to `qip-survival`. ADR 0464 later made
+  `qip-survival` the Capital Brain's second crate, which may reach no other
+  brain. The hedge still reads two kernel types, `cycle::ExposureFinding`
+  and `AssetClassRegistry`. Lane B30 set out three homes:
+  - **A**: a module of the Risk Brain, in `qip-risk-engine`.
+  - **B**: a crate of its own, `services/qip-hedge`, as a seventh brain
+    that depends on `qip-risk`.
+  - **C**: `qip-survival` with its `qip-risk` allowance restored.
+
+  Decided: **A.**
+  - C makes the Capital Brain reach the Risk Brain, which ADR 0464 closed
+    on purpose.
+  - B breaks ADR 0127 decision 5, which says no brain's crate depends on
+    another brain except through `qip-contracts`. A seventh brain that
+    depends on `qip-risk` is exactly that dependency. It also adds a
+    seventh closure test and a seventh brain to a list the register cites.
+  - A keeps six brains and decision 5 intact. The Risk Brain's closure is
+    already checked by `brain_closure.rs`, so the hedge's independence
+    from alpha becomes a dependency-graph fact the day it moves, and the
+    source scan in `hedge_independence.rs` is replaced in the same commit.
+  - What A costs: the brain that measures risk also proposes its hedge, so
+    a defect in `qip-risk-engine` can reach both. The hedge reads its
+    inputs as data (`StressedBook`, `CausalGraphData`), keeps its own
+    tests, and the kernel still composes the decision.
+
+  How:
+  1. `ExposureFinding` and `AssetClassRegistry` move to `qip-contracts`
+     if they are data. If either carries behaviour, it moves to
+     `qip-risk-engine`. The kernel re-exports both, so no caller's path
+     changes.
+  2. `hedge.rs`, `shared_cause.rs` and the types they read move to
+     `qip-risk-engine`. `shared_cause_feed.rs`, the one adapter that reads
+     the world model, stays in the kernel. `qip_kernel::hedge` stays as a
+     re-export.
+  3. `hedge_independence.rs` checks the closure, not the source. The
+     hedge's modules may not reappear in `qip-kernel/src`.
+  4. ADR 0765 records the move and amends ADR 0127 decision 3 for
+     `hedge.rs`. Lane B135 drafts it at
+     `docs/blueprint/lanes/wave1204-B135-adr-hedge-brain-placement.md`
+     under the number claimed in 9139d52db, Status Proposed. It has a
+     "What it costs" section, and it names B and C and why each was not
+     chosen.
+
+  Lane B135. Review: none needed. Rows: R12-CAPITAL-7204.

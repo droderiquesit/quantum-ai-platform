@@ -14633,6 +14633,42 @@
      ]
     }
    ]
+  },
+  "callers:B131-r122": {
+   "tree": "217adf05c",
+   "note": "Lane B131b's round 199 DEPLOY-READY and COMPLETE claims, read on 2026-12-20.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "217adf05c:backend/crates/tests/qip-acceptance/tests/build_pool_frontends.rs imports_a_google_font() cuts each line at the first double slash (split on two slashes, then next). A line such as: const u = 'https://x'; import {Inter} from 'next/font/google' is truncated before font/google and the scan admits it. The corpus test the_google_font_scan_refuses_every_import_form_and_admits_the_local_one has no case with a double slash earlier on the same line. Evasion shape 2.",
+      "build_pool_frontends.rs SOURCE_EXTENSIONS lists ts,tsx,js,jsx,mjs,cjs only; .mts and .cts are not read.",
+      "The pooled stylesheet scan remote_css_imports() is sound: it folds ASCII case, strips comments, reads multi-line statements, and covers quote, url() and protocol-relative forms. frontend/portal/src/app/signalaix.css has no @import. globals.css:1-2 imports only tailwindcss and ./signalaix.css. signalaix.css:71 and :106 keep Rajdhani and Inter with system stacks. No font/google import exists under frontend/portal or frontend/packages; the only one is frontend/landing/lib/font.js:1.",
+      "The landing is held out of the pool: scripts/deploy-frontends.sh has no --worker-pool and builds algorik-landing at :274-292. The deploy.yml matrix has only portal.Dockerfile (:545); --worker-pool appears at :924.",
+      "Release patches exist and git apply --check passes in order against a temporary index of 217adf05c: private-egress-switch, flip, private-egress-on, dockerfile-base-registry-arg, refuse-runner-build, base-registry-substitution. ADR draft docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md exists. The deploy brief states the 33.147 ceiling at docs/blueprint/deploy-brief-2026-11-29.md:248.",
+      "Post-deploy checks scripts/post-deploy/pool-npm-fetch.sh and pool-crates-fetch.sh can run on committed config. The portal Dockerfile runs npm ci --no-audit --no-fund at :25, so the log carries 'added N packages'."
+     ],
+     "build_work": [
+      "In build_pool_frontends.rs imports_a_google_font(): stop truncating at the first double slash. Strip comments with a scanner that tracks string literals, or match font/google on the whole line and drop only a trailing comment that starts outside quotes.",
+      "Add corpus cases to the_google_font_scan_refuses_every_import_form_and_admits_the_local_one: a double slash inside an earlier string on the same line (const u = 'https://x'; import {Inter} from 'next/font/google'), and a block comment closed on the same line before the import. Keep the admitted cases (line comment, block comment, next/font/local).",
+      "Add mts and cts to SOURCE_EXTENSIONS. Mutate by restoring split on two slashes and confirm the new case fails; mutate by dropping mts and cts and confirm a planted .mts import fails."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test build_pool_frontends",
+      "cargo test -p qip-acceptance --test build_pool_guard",
+      "cargo test -p qip-acceptance --test documentation",
+      "cargo test -p qip-acceptance --test release_step_patches"
+     ],
+     "release_step_acts": [
+      "After the build work: 33.287 number and accept the ADR draft wave1204-B131-adr-private-build-pool.md",
+      "Apply private-egress-switch, flip, dockerfile-base-registry-arg, refuse-runner-build, base-registry-substitution and private-egress-on patches in the wave1210-release-step.md step 8 and 9 order",
+      "infra.yml up for dev with the plan shown",
+      "Dispatch deploy.yml on dev and Kargo promotion of the digest",
+      "Post-deploy: scripts/post-deploy/pool-crates-fetch.sh and pool-npm-fetch.sh with REQUIRE=1 on the first uncached pool build"
+     ]
+    }
+   ]
   }
  }
 }
