@@ -1,8 +1,8 @@
 diff --git a/infrastructure/terraform/build-pool.tf b/infrastructure/terraform/build-pool.tf
-index fb69e08f5..607935474 100644
+index fb69e08f5..1baee2398 100644
 --- a/infrastructure/terraform/build-pool.tf
 +++ b/infrastructure/terraform/build-pool.tf
-@@ -25,6 +25,28 @@ variable "cloud_build_private_pool_enabled" {
+@@ -25,6 +25,29 @@ variable "cloud_build_private_pool_enabled" {
    }
  }
  
@@ -10,14 +10,15 @@ index fb69e08f5..607935474 100644
 +#
 +# False everywhere, and a separate switch from the pool itself on purpose:
 +# a worker with no address reaches its base image only through the one
-+# Artifact Registry remote for Docker Hub, and reaches crates.io only through
-+# the egress rule that names its two hosts (Artifact Registry has no Cargo
-+# remote). The module refuses `no_external_ip` unless it is handed that remote
++# Artifact Registry remote for Docker Hub, and reaches crates.io and the rest of
++# what a build pulls only through the egress rules that name them (Artifact
++# Registry has no Cargo remote); `modules/build-pool/egress.tf` holds the
++# reviewed set and why each member is in it. The module refuses `no_external_ip` unless it is handed that remote
 +# and `restrict_egress` is on, and this passes the remote's name, derived from
 +# the project, region and environment like every other name here, with the
 +# switch. The build reading from the remote is a release act, not this switch.
 +variable "cloud_build_private_pool_private_egress" {
-+  description = "Whether the build pool's workers have no public address and reach only the Docker Hub remote and crates.io's two hosts. False until the build reads its base image from the remote."
++  description = "Whether the build pool's workers have no public address and reach only the Docker Hub remote, crates.io's two hosts, the build step image host, Google APIs on the restricted VIP and the metadata server. False until the build reads its base image from the remote."
 +  type        = bool
 +  default     = false
 +  nullable    = false
@@ -31,7 +32,7 @@ index fb69e08f5..607935474 100644
  module "build_pool" {
    source = "./modules/build-pool"
    count  = var.cloud_build_private_pool_enabled ? 1 : 0
-@@ -46,6 +68,18 @@ module "build_pool" {
+@@ -46,6 +69,20 @@ module "build_pool" {
  
    ci_service_account = module.cicd.service_account_email
  
@@ -40,7 +41,9 @@ index fb69e08f5..607935474 100644
 +  # The same switch writes the rest of private egress (decision 33.466): the
 +  # one Docker Hub remote repository (there is no Cargo remote, so crates.io
 +  # is reached by name) and the egress rules that let the pool's range reach
-+  # crates.io's two hosts and this region's Artifact Registry and nothing else.
++  # crates.io's two hosts, this region's Artifact Registry, the build step's
++  # image host, Google APIs on the restricted VIP and the metadata server, and
++  # nothing else (egress.tf).
 +  docker_hub_remote_enabled = var.cloud_build_private_pool_private_egress
 +  project_number            = var.cloud_build_private_pool_private_egress ? local.project_number : null
 +  restrict_egress           = var.cloud_build_private_pool_private_egress

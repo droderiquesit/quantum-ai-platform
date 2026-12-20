@@ -343,7 +343,7 @@ run "no_egress_rule_is_written_unless_restrict_egress_is_on" {
   command = plan
 
   assert {
-    condition     = length(google_compute_network_firewall_policy_rule.pool_egress_allow) == 0 && length(google_compute_network_firewall_policy_rule.pool_egress_deny) == 0
+    condition     = length(google_compute_network_firewall_policy_rule.pool_egress_allow) == 0 && length(google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis) == 0 && length(google_compute_network_firewall_policy_rule.pool_egress_allow_metadata) == 0 && length(google_compute_network_firewall_policy_rule.pool_egress_deny) == 0
     error_message = "Egress rules were planned with restrict_egress false."
   }
 }
@@ -359,12 +359,16 @@ run "restrict_egress_without_a_firewall_policy_is_refused" {
   expect_failures = [var.restrict_egress]
 }
 
-# The allow rule names exactly crates.io's two hosts and this region's Artifact
-# Registry host, on 443, from the pool's range; the deny rule takes every other
-# destination from the same range and is evaluated after it. Mutations: add a
-# host (a wildcard), drop a host, allow instead of deny, give both the same
-# priority, widen the port, change either rule's source.
-run "the_egress_rules_allow_three_hosts_on_443_and_deny_everything_else_from_the_pools_range" {
+# The reviewed egress set, exactly (reader r115): the host allow names crates.io's
+# two hosts, this region's Artifact Registry host and gcr.io (the build step's
+# image), on 443; one rule allows the restricted Google APIs VIP on 443 and one
+# the metadata server on 80; the deny takes every other destination from the same
+# range and is evaluated after all three. No wildcard host is admitted: Google
+# APIs are reached by address range. Mutations: add a fifth host (a wildcard, or
+# ghcr.io), drop a host, widen the VIP to the private one or to a wider range,
+# widen either address rule's port, allow instead of deny, give the deny a
+# priority before an allow, change any rule's source.
+run "the_egress_rules_allow_the_reviewed_set_on_their_ports_and_deny_everything_else_from_the_pools_range" {
   command = plan
 
   variables {
@@ -373,13 +377,23 @@ run "the_egress_rules_allow_three_hosts_on_443_and_deny_everything_else_from_the
   }
 
   assert {
-    condition     = toset(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == toset(["index.crates.io", "static.crates.io", "us-east4-docker.pkg.dev"]) && length(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == 3
-    error_message = "The allow rule does not name exactly crates.io's two hosts and the region's Artifact Registry host."
+    condition     = toset(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == toset(["index.crates.io", "static.crates.io", "us-east4-docker.pkg.dev", "gcr.io"]) && length(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].dest_fqdns) == 4
+    error_message = "The host allow does not name exactly crates.io's two hosts, the region's Artifact Registry host and gcr.io."
   }
 
   assert {
     condition     = google_compute_network_firewall_policy_rule.pool_egress_allow[0].action == "allow" && google_compute_network_firewall_policy_rule.pool_egress_allow[0].direction == "EGRESS" && google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].layer4_configs[0].ip_protocol == "tcp" && toset(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].layer4_configs[0].ports) == toset(["443"])
-    error_message = "The allow rule is not an egress allow on tcp 443."
+    error_message = "The host allow is not an egress allow on tcp 443."
+  }
+
+  assert {
+    condition     = google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].action == "allow" && toset(google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].match[0].dest_ip_ranges) == toset(["199.36.153.4/30"]) && toset(google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].match[0].layer4_configs[0].ports) == toset(["443"]) && google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].match[0].layer4_configs[0].ip_protocol == "tcp"
+    error_message = "The Google APIs allow is not exactly the restricted VIP on tcp 443."
+  }
+
+  assert {
+    condition     = google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].action == "allow" && toset(google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].match[0].dest_ip_ranges) == toset(["169.254.169.254/32"]) && toset(google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].match[0].layer4_configs[0].ports) == toset(["80"]) && google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].match[0].layer4_configs[0].ip_protocol == "tcp"
+    error_message = "The metadata allow is not exactly the metadata server on tcp 80."
   }
 
   assert {
@@ -388,13 +402,18 @@ run "the_egress_rules_allow_three_hosts_on_443_and_deny_everything_else_from_the
   }
 
   assert {
-    condition     = google_compute_network_firewall_policy_rule.pool_egress_deny[0].priority == google_compute_network_firewall_policy_rule.pool_egress_allow[0].priority + 1
-    error_message = "The deny rule is not evaluated immediately after the allow rule."
+    condition     = google_compute_network_firewall_policy_rule.pool_egress_deny[0].priority > google_compute_network_firewall_policy_rule.pool_egress_allow[0].priority && google_compute_network_firewall_policy_rule.pool_egress_deny[0].priority > google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].priority && google_compute_network_firewall_policy_rule.pool_egress_deny[0].priority > google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].priority
+    error_message = "The deny rule is not evaluated after every allow rule."
   }
 
   assert {
-    condition     = length(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].src_ip_ranges) == 1 && length(google_compute_network_firewall_policy_rule.pool_egress_deny[0].match[0].src_ip_ranges) == 1
-    error_message = "Each rule must have exactly one source, the pool's reserved range (its address is known only after apply, so the two cannot be compared here)."
+    condition     = length(toset([google_compute_network_firewall_policy_rule.pool_egress_allow[0].priority, google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].priority, google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].priority, google_compute_network_firewall_policy_rule.pool_egress_deny[0].priority])) == 4
+    error_message = "Two egress rules share a priority."
+  }
+
+  assert {
+    condition     = length(google_compute_network_firewall_policy_rule.pool_egress_allow[0].match[0].src_ip_ranges) == 1 && length(google_compute_network_firewall_policy_rule.pool_egress_allow_google_apis[0].match[0].src_ip_ranges) == 1 && length(google_compute_network_firewall_policy_rule.pool_egress_allow_metadata[0].match[0].src_ip_ranges) == 1 && length(google_compute_network_firewall_policy_rule.pool_egress_deny[0].match[0].src_ip_ranges) == 1
+    error_message = "Each rule must have exactly one source, the pool's reserved range (its address is known only after apply, so the four cannot be compared here)."
   }
 }
 

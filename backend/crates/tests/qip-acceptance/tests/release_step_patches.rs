@@ -12685,3 +12685,82 @@ fn the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patche
         );
     }
 }
+
+/// R12-GCP-8056 (reader r114). The second-region ADR draft's item 6 once said
+/// the hub and spokes "stay unapplied" and the guard "does not move", which was
+/// true while no record named a cost and false once the 8053 patch and the star
+/// spokes exist. It must name the star's spokes, what they cost from the deploy
+/// brief's cited price, that the cost fits decision 33.478's ceiling, that the
+/// placement guard moves only through the 8053 patch, and that it supersedes
+/// ADR 0711 decisions 1 to 3 for the star. The figures are checked against the
+/// brief and the decision, so a changed price breaks this, not a reader.
+///
+/// Mutation: restore "The NCC hub and spokes stay unapplied" (or any "stay
+/// unapplied" in item 6); change $219 or $386 in the draft; drop the 8053
+/// patch's name or the supersession sentence; each fails.
+#[test]
+fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
+    let root = repository_root();
+    let read = |relative: &str| std::fs::read_to_string(root.join(relative)).unwrap_or_default();
+    let draft = read("docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md");
+    let start = draft
+        .find("6. **")
+        .expect("premise: the draft has an item 6");
+    let end = draft[start..]
+        .find("\n## ")
+        .map_or(draft.len(), |at| start + at);
+    let item = draft[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    // The numbers the draft quotes are the brief's and the decision's.
+    let brief = read("docs/blueprint/deploy-brief-2026-11-29.md");
+    assert!(
+        brief.contains("\"$0.10 per hour\"")
+            && brief.contains("$73.00 per spoke")
+            && brief.contains(
+                "| Star hub: one center (engineering) and two edges (service, data) | 3 | $219 |"
+            ),
+        "premise: the brief's price line and the star's $219 are as the draft cites them"
+    );
+    let decisions = read("docs/blueprint/owner-decisions-2026-12-10.md");
+    assert!(
+        decisions.contains("The combined Network Connectivity Center ceiling is $386 a month"),
+        "premise: decision 33.478 states the $386 ceiling"
+    );
+    assert_eq!(3 * 73, 219, "premise: three spokes at $73");
+
+    for needle in [
+        "$0.10 per hour",
+        "$73.00 a month",
+        "$219 a month",
+        "deploy-brief-2026-11-29.md",
+        "Network Connectivity Center",
+        "33.478",
+        "$386",
+        "wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch",
+        "moves only through the 8053 patch",
+        "supersedes ADR 0711 decisions 1 to 3 for the star",
+        "`engineering`",
+        "`service`",
+        "`data`",
+    ] {
+        assert!(
+            item.contains(needle),
+            "the second-region draft's item 6 does not say {needle:?}: {item}"
+        );
+    }
+    assert!(
+        !item.contains("stay unapplied") && !item.contains("does not move"),
+        "item 6 still says the hub stays unapplied or the guard does not move: {item}"
+    );
+    // The patch it names exists, so the sentence points at something.
+    assert!(
+        root.join(
+            "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch"
+        )
+        .exists(),
+        "the 8053 patch the draft relies on is not in the tree"
+    );
+}

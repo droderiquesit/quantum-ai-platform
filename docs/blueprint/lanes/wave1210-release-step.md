@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts and the region's registry on 443, deny the rest) and
+      (crates.io's two hosts, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
