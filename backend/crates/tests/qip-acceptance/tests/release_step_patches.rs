@@ -3278,6 +3278,62 @@ const PROBE_STREAM_FLAG: &str =
 const NODE_PROBE_ARCHIVE: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch";
 
+const DAEMON_PARTITION_BOUNDARY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch";
+
+/// R12-FABRIC-9182 (decision 33.511, reader r111). Each daemon's config test
+/// parses the partition ceiling and one, and requires them admitted, so a `>=`
+/// written for the `>` that refuses a count past the ceiling fails. The patch
+/// touches only the two daemons' config.rs, and applies on the current tree
+/// both without and with the fabricd service-listener patch, which edits the
+/// same file.
+///
+/// Mutation: drop 1024 from one daemon's admitted list; add a hunk outside the
+/// two config files.
+#[test]
+fn the_daemon_partition_boundary_patch_applies_and_admits_both_edges() {
+    if skipped_on_a_landed_release(
+        "the_daemon_partition_boundary_patch_applies_and_admits_both_edges",
+    ) {
+        return;
+    }
+    let text = qip_acceptance::read(DAEMON_PARTITION_BOUNDARY);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert_eq!(
+        touched,
+        [
+            "backend/crates/apps/qip-fabricd/src/config.rs",
+            "backend/crates/apps/qip-ledgerd/src/config.rs"
+        ],
+        "the patch touches something other than the two daemons' config files"
+    );
+    // The same edge twice, once per daemon: the ceiling and one are admitted.
+    assert_eq!(
+        text.matches("for good in [\"1\", \"1024\"] {").count(),
+        2,
+        "each daemon's test does not parse both edges"
+    );
+    for order in [
+        vec![DAEMON_PARTITION_BOUNDARY],
+        vec![DAEMON_PARTITION_BOUNDARY, DAEMON_SERVICE_LISTENER],
+        vec![DAEMON_SERVICE_LISTENER, DAEMON_PARTITION_BOUNDARY],
+    ] {
+        let release = Scratch::applying(&order);
+        for daemon in ["qip-fabricd", "qip-ledgerd"] {
+            let config = release.read(&format!("backend/crates/apps/{daemon}/src/config.rs"));
+            assert!(
+                config.contains("for good in [\"1\", \"1024\"] {")
+                    && config.contains("is in range"),
+                "{daemon}: the edge parse is missing after {order:?}"
+            );
+        }
+    }
+}
+
 /// R12-FABRIC-8092 (ADR 0764), the node's half. The `probe-archive` subcommand is
 /// an apps patch (decision 33.333): it touches only `qip-edge-node`, adds no
 /// dependency and no `impl FabricTransport` (a guard holds the list to
