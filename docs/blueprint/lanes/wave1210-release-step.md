@@ -1985,7 +1985,7 @@ fails if one is missing here.
     (R12-CICD-9072, decisions 17, 33.480 and 33.495; on the workflow sequence
     right after `l6-sec-9068-credential-workflows-protected.patch`, which
     follows `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those
-    leave in `scripts/agent-guard.test.mjs`). Fourteen files: `scripts/agent-guard.mjs`
+    leave in `scripts/agent-guard.test.mjs`). Sixteen files: `scripts/agent-guard.mjs`
     (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
     a model with a coding role in it; there is no model trailer; step 1d requires
@@ -1997,7 +1997,13 @@ fails if one is missing here.
     (and the old distinct-models test, now asserting the two reviewing roles pin
     the same model) and `agent_boundary_agents` (the pull-request guard's
     workflow checks out `.claude/agents` and passes `--agents`; refused when
-    either is missing), `agent-boundary.yml` itself, and the `.claude/agents`
+    either is missing), `agent-boundary.yml` itself, `deploy.yml`'s gate job (reader r112: its
+    `.agent-guard` checkout also takes `.claude/agents` from the default branch, and
+    `agent-guard.mjs range` is told `--agents .agent-guard/.claude/agents`, so the
+    range path judges reviewer independence from definitions the commit being
+    deployed cannot change) with its verbatim pin `scripts/agent-guard-pins/deploy.yml.txt`,
+    the second `agent_boundary_agents` test that holds both halves for every
+    workflow that runs a range, and the `.claude/agents`
     hunk, which the owner applies: the eight coder agents pin a model and
     `code-reviewer` pins the one `security-engineer` already uses.
     Decision 33.495 names the two preconditions: the owner applies the
