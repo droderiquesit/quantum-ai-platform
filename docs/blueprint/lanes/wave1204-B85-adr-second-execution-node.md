@@ -48,12 +48,29 @@ more node to close that, on terms that keep ADR 0035's lesson.
    binary's 5 ms default: no record states a cross-region figure, and the
    default only refuses, so the pair joins no epoch until the owner writes
    the bound measured on the deployed pair.
-6. **What this record does not decide.** The NCC hub and spokes stay
-   unapplied: ADR 0710 d2 and ADR 0711 d1–d3 require a named monthly cost
-   from a cited price and none is cited, so `l6-ncc-hubs-parked.patch` is not
-   part of this release and `gcp_placement.rs`'s
-   `no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region`
-   does not move. The fronting address and the qip-fabricd mirror are off by
+6. **The star hub and its three spokes.** This record names the star: one
+   centre (engineering) and two edges (service, data), three VPC spokes. The
+   price is cited and the cost named, as ADR 0710 d2 and ADR 0711 d1–d3
+   required: the deploy brief's "Network Connectivity Center" section
+   (`docs/blueprint/deploy-brief-2026-11-29.md`, read from Google's pricing page
+   on 2026-12-19) gives the hub as no charge and a VPC spoke as $0.10 per hour,
+   $73.00 a month at 730 hours, so **$219 a month for the three star spokes**
+   ($146 for the two latency spokes, which this record does not name, and $365
+   for all five), plus $0.02 per GiB of spoke traffic ($20.48 per TiB). The star
+   alone, with 1 TiB a month of traffic, is $239.48, inside decision 33.478's
+   $386 ceiling for the five spokes and a TiB; naming only the star carries that
+   ceiling with it. This record supersedes ADR 0711 decisions 1 to 3 for the
+   star, as 0711's "What would make this wrong" says a second-region record
+   must: it names the hub's cost and moves the guard. The guard,
+   `gcp_placement.rs`'s
+   `no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region`,
+   moves only through the 8053 patch
+   (`wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch`), which replaces
+   the test with one that holds the machinery's refusals, and not by an edit
+   anywhere else; `l6-ncc-hubs-parked.patch` stays superseded and is not applied
+   beside it. Nothing is deployed by this record: the spokes are named in tfvars by
+   the 8056 patch and applied by the owner. The latency mesh waits on a second
+   region's fabric (decision 33.510). The fronting address and the qip-fabricd mirror are off by
    default and priced in the deploy brief. No standby Cloud Run in the second
    region. No node moves region by tfvars without a new record.
 

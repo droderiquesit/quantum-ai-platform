@@ -2557,6 +2557,27 @@ The other round-4 patches, applied with the rest of the B133 chain:
    is declared. The broker's boot image is not touched, but a broker machine already
    running keeps its old startup script until it is replaced.
 
+9a. **R12-FABRIC-1027 (decisions 33.475, 33.490, 33.492, 33.512): turn the shippers on in
+   dev.** `wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch` sets
+   `desk_ships_to_fabric = true` in dev's tfvars and nothing else; test, stage and prod
+   set neither it nor `service_access`. (Numbered 9a, not 10, so that the items after it
+   keep the numbers other documents cite.) **Order.** It applies after
+   `wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch` (item 9, which gives dev
+   `service_access` and so the service address the shippers are told), the B23 broker dev patch (`wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`),
+   `wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` (the two hashes) and
+   `wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch`. The broker must
+   already run the daemon and template halves of item 9 on a rebuilt machine, or
+   there is nothing listening on the service address. **Two owner acts precede the apply
+   that carries it:** seed the first version of `qip-fabric-token-desk-fastbrain` and
+   `qip-fabric-token-desk-deepbrain` (Terraform creates the secrets and never their
+   values), and replace the two `OWNER-FILLS-sha256-of-the-...-fabric-token` values in the
+   broker's `identities` map with the sha256 of each seeded token; the broker module
+   refuses the plan until it does. After the apply and the services' next revision, run
+   `PROJECT=<id> ENVIRONMENT=dev scripts/post-deploy/fabric-service-clients.sh`: it reads the
+   fast brain's and the deep brain's health bodies for a connected fabric link and says
+   UNMEASURED, exit 0, before they have shipped (`REQUIRE_CLIENTS=1` turns that into a
+   failure). It never reads qip-api, which has no sanctioned path to control-fabric.
+
 10. **R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe.**
    The topic, its body, the lock rows and the stream fragment
    (`infrastructure/event-fabric/probe.stream.json`) are in the tree and change no
