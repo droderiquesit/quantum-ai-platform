@@ -1625,10 +1625,18 @@ pub struct Platform {
     /// Whether the generated joint tail world ([`crate::tail::joint_world`])
     /// is applied — read by the survival reserve and hedge selection — or
     /// only reported as advisory. Off unless set: applying it raises the
-    /// capital the survival governor withholds, which is a change to a
-    /// financial risk control, and that needs the owner's authorisation
-    /// (R12-RISK-4116, decision pending). No composition root sets it.
+    /// capital the survival governor withholds, a change to a financial risk
+    /// control that the owner authorised (R12-RISK-4116, decisions 33.361 and
+    /// 33.451). The three deployed roots set it with `true` at start-up
+    /// through the roots patch; every test build and the CLI's local tools
+    /// stay advisory. The posture a cycle read is journaled
+    /// ([`JointTailReservePostureEntry`]).
     apply_joint_tail_reserve: bool,
+    /// The posture last journaled by the SIMULATE stage that read it, so a
+    /// replay of the log can say whether the reserve the platform withheld
+    /// included the joint tail world (decision 33.451). `None` until a cycle
+    /// that reads it has run.
+    joint_tail_posture_journaled: Option<bool>,
     /// The ledger of record's margin, collateral and unsettled cash, as last
     /// observed (R12-CAPITAL-4087). `None` until a reading arrives; see
     /// [`Self::observe_ledger_obligations`].
@@ -5793,6 +5801,31 @@ impl EventBody for JointTailReserveAuthorisation {
 /// The producer a joint-tail authorisation is journalled under.
 const JOINT_TAIL_ORIGIN: &str = "kernel/joint-tail-reserve";
 
+/// Whether the generated joint tail world was applied to the survival reserve
+/// when a cycle read it (R12-RISK-4116, decision 33.451). The three deployed
+/// roots set the switch with `true` at start-up and it only tightens, so the
+/// roots' call needs no operator; what a reader of the log needs is the
+/// posture the reserve was computed under, journaled by the cycle that first
+/// read it, so a replay reproduces the reserve rather than assuming it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JointTailReservePostureEntry {
+    /// Whether the joint world was applied (`true`) or advisory (`false`).
+    pub applied: bool,
+    /// The cycle that read it.
+    pub cycle: u64,
+}
+
+impl EventBody for JointTailReservePostureEntry {
+    /// A decision about what a reserve was computed from, in the Decide group
+    /// the log never evicts; told apart from its neighbours by
+    /// [`JOINT_TAIL_POSTURE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// The producer a joint-tail posture record is journaled under.
+const JOINT_TAIL_POSTURE_ORIGIN: &str = "kernel/joint-tail-posture";
+
 /// How recently an operator authenticated to authorise the joint tail reserve.
 /// PROVISIONAL (ADR 0685): no figure was given, so the shortest age the
 /// platform already uses for an operator act is reused rather than a new one.
@@ -7867,6 +7900,7 @@ impl Platform {
             leg_quantities: BTreeMap::new(),
             governor: crate::survival::SurvivalGovernor::default(),
             apply_joint_tail_reserve: false,
+            joint_tail_posture_journaled: None,
             ledger_obligations: None,
             ledger_obligations_source: None,
             central_treasury_reading: None,
@@ -14514,6 +14548,52 @@ impl Platform {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Journal the joint-tail posture the first cycle that reads it finds, and
+    /// again whenever it has changed since (decision 33.451). Called by the
+    /// SIMULATE stage before it builds the worlds, so the record names the
+    /// posture that stage then used. A journal that will not take it is said
+    /// on the cycle; the cycle goes on, because this is a record of a
+    /// posture, not a control.
+    fn journal_joint_tail_posture(&mut self, now: Timestamp) {
+        if self.joint_tail_posture_journaled == Some(self.apply_joint_tail_reserve) {
+            return;
+        }
+        let entry = JointTailReservePostureEntry {
+            applied: self.apply_joint_tail_reserve,
+            cycle: self.cycle,
+        };
+        match self.journal_record(entry, JOINT_TAIL_POSTURE_ORIGIN, now) {
+            Ok(()) => self.joint_tail_posture_journaled = Some(self.apply_joint_tail_reserve),
+            Err(error) => self.capture_problems.push(format!(
+                "the joint tail reserve posture was not journalled: {}",
+                error.message()
+            )),
+        }
+    }
+
+    /// The joint-tail posture the log last says a cycle read: the switch the
+    /// reserve was computed under, rebuilt from the log alone. `None` when no
+    /// cycle that reads it has run. Applying the posture a log holds to a
+    /// platform given the same inputs reproduces the reserve it withheld.
+    pub fn replay_joint_tail_reserve_posture(&self) -> Result<Option<bool>> {
+        let mut posture = None;
+        for record in self.event_log.records() {
+            if record.event.topic != JointTailReservePostureEntry::TOPIC
+                || record.event.lineage.producer != JOINT_TAIL_POSTURE_ORIGIN
+            {
+                continue;
+            }
+            let envelope = StreamEnvelope::from_frame(&record.event)?;
+            posture = Some(
+                envelope
+                    .decode::<JointTailReservePostureEntry>()?
+                    .body
+                    .applied,
+            );
+        }
+        Ok(posture)
     }
 
     /// The stressed-liquidity reserve the current stress demands at the
@@ -24836,6 +24916,9 @@ impl Platform {
             );
         }
         let mut detail = format!("{longest} observation(s) available to resample");
+        // The posture the worlds below are built under, journaled by the first
+        // cycle that reads it (decision 33.451).
+        self.journal_joint_tail_posture(now);
 
         // `with_agents` was calibrated and tested entirely inside
         // `qip-simulation-engine`'s own tests and reached no production
@@ -25365,10 +25448,11 @@ impl Platform {
             seed: self.cycle,
         };
         tail_worlds.extend(crate::tail::survival_worlds(&tail_book, now));
-        // R12-RISK-4116's generated joint world: applied only where a
-        // composition root has set `apply_joint_tail_reserve`, which none
-        // does; otherwise reported as advisory, with the reserve it would
-        // demand, and read by nothing that sizes or hedges.
+        // R12-RISK-4116's generated joint world: applied where a composition
+        // root has set `apply_joint_tail_reserve` (the three deployed roots
+        // do, through the roots patch); otherwise reported as advisory, with
+        // the reserve it would demand, and read by nothing that sizes or
+        // hedges. The posture is journaled by `stage_simulate` before this.
         let mut advisory_worlds = Vec::new();
         if let Some(joint) = crate::tail::joint_world(&tail_book, now) {
             if self.apply_joint_tail_reserve {
@@ -28742,7 +28826,9 @@ impl Platform {
     /// 2026-10-31). **Presence only**: a freshness bound would be a new
     /// threshold needing its own argued record. A price is a quote, a trade
     /// or a bar: the snapshot's own `reference_price`, or the close of the
-    /// last bar a bar-fed tape holds. Nothing is defaulted: an instrument
+    /// last bar a bar-fed tape holds, and only a positive close: a close of
+    /// zero is the shape a feed gap or a halted print takes, not a price, and
+    /// is refused rather than clamped. Nothing is defaulted: an instrument
     /// with none is refused rather than priced at its arrival price.
     pub fn order_without_quote(&self, order: &Order) -> Option<String> {
         let object_id = ObjectId::from_string(order.object_id.as_str());
@@ -28751,10 +28837,10 @@ impl Platform {
         // gate's refusal, and it names the cause that matters: nobody could
         // have priced what was never listed.
         market.universe.get(&object_id)?;
-        let priced = market
-            .snapshot
-            .get(&object_id)
-            .is_some_and(|state| state.reference_price().is_some() || !state.bars.is_empty());
+        let priced = market.snapshot.get(&object_id).is_some_and(|state| {
+            state.reference_price().is_some()
+                || state.bars.last().is_some_and(|bar| bar.close.is_positive())
+        });
         if priced {
             return None;
         }
@@ -28777,7 +28863,11 @@ impl Platform {
         if state.reference_price().is_some() {
             return None;
         }
-        state.bars.last().map(|bar| bar.close)
+        state
+            .bars
+            .last()
+            .map(|bar| bar.close)
+            .filter(|close| close.is_positive())
     }
 
     /// [`Self::observe_close`] for every listed instrument, at the price its
@@ -29260,11 +29350,6 @@ impl Platform {
         if let Some(reason) = self.short_without_borrow(&order, now) {
             return self.refuse_for_borrow(&order, reason, now);
         }
-        // R12-RISK-4096: an order on an instrument nothing has priced is
-        // sized, limited and filled against a number nobody observed.
-        if let Some(reason) = self.order_without_quote(&order) {
-            return self.refuse_for_quote(&order, reason, now);
-        }
         // Decision 33.360: a bar close admits the order but is not a quote.
         // Journaled as a finding, so an order priced on a bar is never
         // mistaken for one priced on the market's own quote, and the record is
@@ -29534,6 +29619,14 @@ impl Platform {
 
     /// Refuse an order for want of any observed price, counted and journaled
     /// under [`QUOTE_CONTROL`] exactly as the borrow refusal is.
+    ///
+    /// Its call site in `submit_released` ships in the kernel patch
+    /// `wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch` (decision
+    /// 33.489), so until that patch is applied nothing calls it.
+    #[allow(
+        dead_code,
+        reason = "the call site is a release-step patch (decision 33.489); the patch removes this allow"
+    )]
     fn refuse_for_quote(&mut self, order: &Order, reason: String, now: Timestamp) -> Result<()> {
         let correlation = self.correlation_for(now);
         self.telemetry

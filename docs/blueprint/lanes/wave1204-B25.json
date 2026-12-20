@@ -482,9 +482,9 @@
       ],
       "R12-RISK-4096": {
         "claim": "DEPLOY-READY",
-        "reason": "gate + 114 fixtures + quote_gate.rs (4 mutations) in the tree; the qip-api main.rs fixture is patch 8 (apps source). A deployed qip-api with no price input refuses every order, the posture 33.441 accepts for grants.",
+        "reason": "decision 33.489: the call site of the gate in submit_released is a kernel patch, not in the tree (integration gate g93: qip-api's own bin test failed with the call site in the tree and its fixture a patch). The tree holds the predicates (order_without_quote, positive-close rule, order_priced_on_a_bar_only), the bar finding, refuse_for_quote (allow(dead_code) with reason, removed by the kernel patch), the 114 fixture seeds and quote_gate.rs (4 predicate tests). A deployed qip-api with no price input refuses every order once the call site lands, the posture 33.441 accepts for grants.",
         "release_step_acts": [
-          "apply patches 1 to 8 in order (8 is wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch)"
+          "apply the B25 api chain in order, now ten patches; patch 8 is wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch (kernel call site + quote_gate_refusal.rs), patch 9 the qip-api fixture, patch 10 wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch"
         ]
       },
       "R12-EXEC-1169": {
@@ -501,6 +501,55 @@
         "cargo test --workspace --no-fail-fast on the merged tree before the repairs: 12666 passed 5 failed (event_fabric_harness: my own future-dated mtime; order_placement_paths: stale row after B83's door; qip-api bin main.rs: needs patch 8; tick_desk: unseeded; breadth overfill test: made impossible by slice 2)",
         "after repairs: cargo test -p qip-kernel --no-fail-fast 1539 passed 0 failed; tick_desk, event_fabric_harness, order_placement_paths, terraform_contract, grant_distribution_posture pass"
       ]
+    },
+    "additions_r102": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY",
+        "evidence": "scanner now flags every call to anything named observe* under qip-api/src at any depth and on any receiver (alias, lock chain, UFCS, nested module, sub/mod.rs), with an explicit file/function/method allow-list (7 reviewed rows, each re-checked as still matched) and the feed route's feed.sense( required BEFORE the call in the same function. Mutations, each restored (cmp), each failing the named test: receiver-word restored (self-test + real test), fixed method list instead of prefix (both), :: calls skipped (both), feed guard seeing the whole function (self-test), non-recursive walk (the_scan_walks_every_directory...), deepbrain end marker -> text.len() (a_price_input_planted_in_a_locals_after_the_catalogue_is_found)."
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against 33.441",
+        "evidence": "assignment_of matches a name given as the value of a name: key (- name: X, name: X, \"name\": \"X\") and export X=, keeps the longer-identifier and comment exclusions; self-test cases and harmless name: QIP_API_TAPE_PATH_FALLBACK added. Mutation: the name: branch removed fails the_scan_recognises_every_way...; the deepbrain end marker as text.len() fails a_price_input_planted_in_a_locals_after_the_catalogue_is_found."
+      },
+      "patch_chain": "release_step_patches.rs the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_they_add applies patches 1 to 8 in order through the Scratch chain and reads api_boundary after it. Mutations: dropping patch 7 fails (reviews missing); the fixture before the reviews fails (order); swapping 7 with 6 survives and is stated: 6 adds nothing the boundary reviews."
+    },
+    "additions_r148": {
+      "R12-RISK-4116 (33.451 posture journal)": {
+        "claim": "DEPLOY-READY",
+        "evidence": "SIMULATE journals JointTailReservePostureEntry {applied, cycle} the first time a cycle reads the switch and again when it changes (origin kernel/joint-tail-posture); Platform::replay_joint_tail_reserve_posture rebuilds it from the log. stress.rs the_joint_tail_posture_a_cycle_read_is_journaled_and_a_replay_reproduces_the_reserve: platform A (applied) journals Some(true); platform B at the default is at the lower advisory reserve and journals Some(false); B given only the posture A's log holds reproduces A's reserve exactly. Mutations, each restored (cmp): journal call dropped -> fails 'did not journal it'; journaling false instead of the switch -> fails the same assertion. Stale comments at platform.rs (field doc, the 'which none does' line) corrected. NOT built from r98: the test that hedge selection reads the applied world, and the short/hedged-book extension of every_synthetic_world_loses_more_than_the_worst_library_scenario."
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY",
+        "evidence": "release_step_patches.rs a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills: applies the factory mount patch (the release patch for the dev plan), reads the plan its tfvars name, loads it against the committed catalogue (exactly 1 market, the simulated venue, a product the catalogue lists), buys on it and proves the inventory falls and the log holds a Debited record, i.e. route_fills received the fill. A copy of the plan naming an unlisted instrument is refused with 'not in the universe' and debits nothing. Mutations: naming an unlisted instrument fails the listing premise; dropping the kernel's route call fails 'did not reach route_fills' (inventory 1 of 1). The plan data file already exists in the tree and the existing mount patch carries it to dev, so no new data patch was written.",
+        "release_step_acts": [
+          "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch (already in the release sequence); number the ADR NNNN; infra.yml dev apply and deploy of the deep brain"
+        ]
+      }
+    },
+    "additions_r105": {
+      "decision": "33.489 (move the quote gate's call site into a kernel patch chained before the fixture) and reader r105 test work; 33.496 usage cap: finish, push, stand down",
+      "commits": [
+        "Refuse a zero close as a price and prove the quote gate's predicates and refusals",
+        "Move the quote gate's call site out of the tree and into a kernel release patch (revert-style, no history rewrite)",
+        "Ship the quote gate's call site as a kernel patch and chain it before the qip-api fixture"
+      ],
+      "R12-RISK-4096": {
+        "claim": "DEPLOY-READY",
+        "tree_tests": "quote_gate.rs: a_trade_alone_prices_an_instrument_and_is_no_bar_finding, a_one_sided_quote_with_no_mid_and_no_bar_is_refused (premise reference_price()==None and no bars read off the snapshot), a_bar_with_a_zero_close_does_not_price_an_instrument, plus the bar-finding test",
+        "patch_tests": "quote_gate_refusal.rs (in the kernel patch): refused and counted under orders_refused{control=quote-availability} (counter 0 -> 1 through the platform's Telemetry), an unlisted instrument is refused by the universe gate in other words and not counted under quote-availability, one-sided quote refused, zero close refused where a positive one admits. Composition-root patch 10: qip-api's platform with no price input refuses a catalogue instrument under quote-availability.",
+        "predicate_change": "order_without_quote requires a positive close of the last bar (was: any bar); refused, not clamped. order_priced_on_a_bar_only filters the same.",
+        "mutations": [
+          "bars accepted whatever their close: a_bar_with_a_zero_close_does_not_price_an_instrument and a_bar_with_a_zero_close_is_refused_where_a_positive_one_admits FAIL",
+          "universe pass-through dropped (market.universe.get(&object_id)?): an_unlisted_instrument_is_refused_by_the_universe_gate_not_the_quote_gate FAILS",
+          "quote mid only (trade ignored): a_trade_alone_prices_an_instrument_and_is_no_bar_finding FAILS",
+          "quote presence instead of reference_price: a_one_sided_quote_with_no_mid_and_no_bar_is_refused (both files) and the trade test FAIL",
+          "refusal counted under another control: three refusal tests FAIL",
+          "chain test: fixture before the kernel patch: both chain tests FAIL; tree holding the call site: the_quote_gate_call_site_is_a_kernel_patch... FAILS at its first assertion",
+          "composition-root test: call site replaced by None::<String> in the kernel: FAILS (expect_err on an admitted order); a close seeded in the test: FAILS"
+        ],
+        "dynamic_chain_proof": "scratch worktree, patches applied in order. tree: cargo test -p qip-api --no-fail-fast every target ok (bin: 10 passed); qip-kernel quote_gate 4 passed. Patches 1-8 (kernel call site, no fixture): quote_gate 4 passed, quote_gate_refusal 4 passed, qip-api bin FAILED the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused (10 passed, 1 failed). Patches 1-9: quote_gate 4, quote_gate_refusal 4, qip-api bin 11 passed 0 failed, all targets ok. Patch 10 added: both qip-api bin tests ok; api_boundary 10, joint_tail_reserve_roots 13, operator_presence 3 passed. The acceptance chain test is static: a nested cargo build is not something that suite runs.",
+        "remaining": "none for this row; the call site reaches a deployed process only when the release step applies the chain"
+      }
     }
   }
 }

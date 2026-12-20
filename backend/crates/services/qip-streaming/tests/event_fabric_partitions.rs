@@ -100,6 +100,11 @@ const COMMITTED: &str = concat!(
 /// proved only on a synthetic catalogue, and an `apply_catalogue` that ignored
 /// `declaration.partitions` would pass every test against the real file
 /// because every committed stream states 1.
+///
+/// Mutation (fired 2026-12-19, reader r105 asked for it written down):
+/// `self.partitions_per_stream` in place of
+/// `declaration.partitions.unwrap_or(self.partitions_per_stream)` in
+/// `event_fabric/service.rs` fails this test.
 #[test]
 fn a_non_p1_stream_in_the_committed_catalogue_may_state_another_count_and_p1_keeps_its_own() {
     let mut document: serde_json::Value =

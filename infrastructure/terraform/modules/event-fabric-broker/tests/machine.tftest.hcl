@@ -603,6 +603,29 @@ run "the_broker_is_told_how_many_partitions_each_stream_has" {
   }
 }
 
+# Reader r105 (R12-FABRIC-9182): the run above pins only the default count of
+# one, which a template that hard-coded 1 would also render. A count other
+# than one shows the value reaches the broker's environment from the
+# variable. Mutation (fired 2026-12-19): `QIP_EVENT_FABRIC_PARTITIONS=1` in
+# place of `${partitions}` in startup.sh.tftpl fails this run.
+run "the_broker_is_told_a_partition_count_other_than_one" {
+  command = plan
+
+  variables {
+    partitions = 4
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=4\n")
+    error_message = "The broker's environment file does not carry the partition count it was given."
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=1\n")
+    error_message = "The broker's environment file states a partition count other than the one it was given."
+  }
+}
+
 run "zero_partitions_are_refused" {
   command = plan
 
@@ -775,6 +798,11 @@ run "no_broker_with_a_declared_catalogue_is_refused" {
   # headroom check is evaluated: Terraform skips a validation whose other
   # variable is itself invalid. So the refusal a person sees, and the one
   # this run holds, is the empty list's, whatever the catalogue declares.
+  # This run is the whole of the zero-broker guarantee since reader r105:
+  # the headroom check no longer carries a clause for it, because that
+  # clause could never be evaluated. Mutation (fired 2026-12-19): deleting
+  # the address list's `length(var.broker_internal_addresses) > 0`
+  # validation fails this run.
   expect_failures = [var.broker_internal_addresses]
 }
 

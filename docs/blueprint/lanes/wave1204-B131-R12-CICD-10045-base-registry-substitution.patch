@@ -1,0 +1,269 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 795d7243d..c9997d26a 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -765,6 +765,18 @@ jobs:
+             echo "pool_account=projects/${build_project}/serviceAccounts/qip-build-${BUILD_ENVIRONMENT}@${build_project}.iam.gserviceaccount.com"
+             echo "pool_staging=gs://${build_project}-qip-${BUILD_ENVIRONMENT}-build-source/source"
+             echo "pool_output=gs://${build_project}-qip-${BUILD_ENVIRONMENT}-build-source/out"
++            # The prefix the pool's build pulls its base images through: the
++            # Docker Hub remote repository `modules/build-pool` creates, named
++            # by the same build project, region and environment as the pool.
++            # A worker with no public address has no route to Docker Hub, so a
++            # pool build with this empty has no base image to start from
++            # (R12-CICD-10045, reader r106). Empty on the runner path, which
++            # reaches Docker Hub itself.
++            if [ "${pool_enabled}" = "true" ]; then
++              echo "base_registry=${build_region}-docker.pkg.dev/${build_project}/qip-${BUILD_ENVIRONMENT}-docker-hub/library/"
++            else
++              echo "base_registry="
++            fi
+           } >> "$GITHUB_OUTPUT"
+ 
+       - name: authenticate without a key
+@@ -913,6 +925,7 @@ jobs:
+           POOL_ID: ${{ steps.identity.outputs.pool_id }}
+           POOL_PROJECT: ${{ steps.identity.outputs.pool_project }}
+           POOL_REGION: ${{ steps.identity.outputs.pool_region }}
++          BASE_REGISTRY: ${{ steps.identity.outputs.base_registry }}
+           POOL_ACCOUNT: ${{ steps.identity.outputs.pool_account }}
+           POOL_STAGING: ${{ steps.identity.outputs.pool_staging }}
+           POOL_OUTPUT: ${{ steps.identity.outputs.pool_output }}
+@@ -964,7 +977,7 @@ jobs:
+                 --service-account "${POOL_ACCOUNT}" \
+                 --gcs-source-staging-dir "${POOL_STAGING}" \
+                 --config infrastructure/cloudbuild/build-image.yaml \
+-                --substitutions "_IMAGE=${prefix}/${BINARY}:${DEPLOY_SHA},_BINARY=${BINARY},_DOCKERFILE=${dockerfile},_CONTEXT=${context},_EPOCH=${epoch},_REVISION=${DEPLOY_SHA},_SOURCE=${SOURCE_URL},_REPRODUCIBLE=${reproducible},_OUTPUT=${out}"; then
++                --substitutions "_IMAGE=${prefix}/${BINARY}:${DEPLOY_SHA},_BINARY=${BINARY},_DOCKERFILE=${dockerfile},_CONTEXT=${context},_EPOCH=${epoch},_REVISION=${DEPLOY_SHA},_SOURCE=${SOURCE_URL},_REPRODUCIBLE=${reproducible},_BASE_REGISTRY=${BASE_REGISTRY},_OUTPUT=${out}"; then
+               echo "the private-pool build of ${BINARY} failed; nothing was built on the runner instead." >&2
+               echo "If ${POOL_ID} does not exist yet, apply the plan that creates module.build_pool, or set cloud_build_private_pool_enabled = false." >&2
+               exit 1
+diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_base_registry.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_base_registry.rs
+new file mode 100644
+index 000000000..2430cea7d
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/build_pool_base_registry.rs
+@@ -0,0 +1,190 @@
++//! The private pool's build is told where its base images are (R12-CICD-10045,
++//! reader r106).
++//!
++//! A pool worker has no public address, so it cannot reach Docker Hub. The
++//! Dockerfiles take their base through `ARG BASE_REGISTRY`; this suite holds
++//! the callers: `deploy.yml` derives the prefix from the committed build
++//! tfvars, passes it to the pool submit as `_BASE_REGISTRY`, and the Cloud
++//! Build recipe hands it on as the build argument and refuses an empty one.
++//! The failure this prevents is the one the reader found: the argument
++//! existed, nothing set it, and with private egress on every pool build would
++//! have timed out pulling its first `FROM`.
++
++use qip_acceptance::read;
++use std::process::Command;
++
++const DEPLOY: &str = ".github/workflows/deploy.yml";
++const RECIPE: &str = "infrastructure/cloudbuild/build-image.yaml";
++
++/// The shell the identity step runs to decide `base_registry`: from the
++/// `if [ "${pool_enabled}" = "true" ]` line that writes it to the matching
++/// `fi`.
++fn base_registry_block(deploy: &str) -> String {
++    let Some(start) = deploy
++        .find("if [ \"${pool_enabled}\" = \"true\" ]; then\n              echo \"base_registry=")
++    else {
++        panic!("premise: the identity step decides base_registry");
++    };
++    let rest = &deploy[start..];
++    let Some(end) = rest.find("\n            fi\n") else {
++        panic!("the block closes");
++    };
++    rest[..end + "\n            fi".len()].to_string()
++}
++
++/// Runs the identity step's decision for one pool setting and returns the
++/// `base_registry=` line it writes.
++fn base_registry_for(block: &str, pool_enabled: &str) -> String {
++    let script = format!(
++        "pool_enabled={pool_enabled}\nbuild_region=europe-west2\nbuild_project=qip-build\nBUILD_ENVIRONMENT=dev\n{block}\n"
++    );
++    let Ok(out) = Command::new("bash").arg("-c").arg(&script).output() else {
++        panic!("bash runs");
++    };
++    assert!(out.status.success(), "the block failed: {out:?}");
++    String::from_utf8_lossy(&out.stdout).trim().to_string()
++}
++
++/// Mutation: make the pool branch write an empty value; drop the repository
++/// name's `-docker-hub`; drop the trailing `library/`; write the prefix on the
++/// runner path too. Each fails.
++#[test]
++fn the_identity_step_gives_the_pool_the_docker_hub_remote_and_the_runner_nothing() {
++    let deploy = read(DEPLOY);
++    let block = base_registry_block(&deploy);
++    assert_eq!(
++        base_registry_for(&block, "true"),
++        "base_registry=europe-west2-docker.pkg.dev/qip-build/qip-dev-docker-hub/library/",
++        "with the pool on, the prefix is the remote repository the build-pool module creates"
++    );
++    assert_eq!(
++        base_registry_for(&block, "false"),
++        "base_registry=",
++        "the runner reaches Docker Hub itself and takes no prefix"
++    );
++}
++
++/// The remote's name here must be the name the module creates, or the prefix
++/// points at a repository that does not exist.
++///
++/// Mutation: rename the repository in either file. Fails.
++#[test]
++fn the_prefix_names_the_repository_the_build_pool_module_creates() {
++    let remote = read("infrastructure/terraform/modules/build-pool/remote.tf");
++    assert!(
++        remote.contains("repository_id = \"qip-${var.environment}-docker-hub\""),
++        "premise: the module names its Docker Hub remote qip-<env>-docker-hub"
++    );
++    let deploy = read(DEPLOY);
++    assert!(
++        deploy.contains("qip-${BUILD_ENVIRONMENT}-docker-hub/library/"),
++        "deploy.yml does not name the module's remote repository"
++    );
++}
++
++/// The pool submit carries the prefix, from the identity step, and only the
++/// pool submit does.
++///
++/// Mutation: drop `_BASE_REGISTRY` from the substitutions; map the step's
++/// environment from another output; add the argument to the runner recipe.
++/// Each fails.
++#[test]
++fn the_pool_submit_passes_the_prefix_and_the_runner_recipe_never_does() {
++    let deploy = read(DEPLOY);
++    assert!(
++        deploy.contains("BASE_REGISTRY: ${{ steps.identity.outputs.base_registry }}"),
++        "the build step does not read the identity step's base_registry"
++    );
++    let submit = deploy
++        .lines()
++        .find(|l| l.contains("--substitutions") && l.contains("_IMAGE="))
++        .expect("premise: the pool submit has its substitutions line");
++    assert!(
++        submit.contains(",_BASE_REGISTRY=${BASE_REGISTRY},"),
++        "the pool submit does not pass _BASE_REGISTRY: {submit}"
++    );
++    let runner: Vec<&str> = deploy
++        .lines()
++        .filter(|l| l.contains("--build-arg") && l.contains("BASE_REGISTRY"))
++        .collect();
++    assert!(
++        runner.is_empty(),
++        "the runner recipe passes a base registry it has no use for: {runner:?}"
++    );
++}
++
++/// The recipe hands the substitution on as the build argument for every
++/// Dockerfile it builds, and refuses a value that is not the remote's prefix.
++///
++/// Mutation: drop the `--build-arg`; move it into only the workspace
++/// Dockerfile's branch; drop the emptiness refusal. Each fails.
++#[test]
++fn the_cloud_build_recipe_passes_the_argument_to_every_dockerfile_and_refuses_an_empty_prefix() {
++    let recipe = read(RECIPE);
++    let recipe_line = recipe
++        .lines()
++        .find(|l| l.trim_start().starts_with("recipe=("))
++        .expect("premise: the recipe array is declared");
++    assert!(
++        recipe_line.contains("--build-arg \"BASE_REGISTRY=${_BASE_REGISTRY}\""),
++        "the shared recipe does not carry the build argument: {recipe_line}"
++    );
++    assert!(
++        recipe.contains("*-docker.pkg.dev/*/library/) ;;"),
++        "the recipe does not name the shape it accepts"
++    );
++    let refusal = recipe
++        .lines()
++        .position(|l| l.contains("_BASE_REGISTRY is not an Artifact Registry"))
++        .expect("the recipe refuses a prefix of the wrong shape");
++    let first_build = recipe
++        .lines()
++        .position(|l| l.contains("docker buildx build"))
++        .expect("premise: the recipe builds");
++    assert!(
++        refusal < first_build,
++        "the refusal comes after the first build"
++    );
++}
++
++/// The refusal is real shell: an empty or foreign prefix exits nonzero and a
++/// remote prefix passes. Run the recipe's own `case` blocks.
++///
++/// Mutation: make the first `case` accept an empty string; drop the character
++/// check. Each fails.
++#[test]
++fn the_recipes_prefix_check_refuses_empty_and_foreign_values_and_admits_the_remote() {
++    let recipe = read(RECIPE);
++    let start = recipe
++        .find("case \"${_BASE_REGISTRY}\" in\n        *-docker.pkg.dev")
++        .expect("premise: the first case is present");
++    let tail = &recipe[start..];
++    let end = tail.find("\n\n").expect("the checks end at a blank line");
++    let checks: String = tail[..end]
++        .lines()
++        .map(|l| l.trim_start())
++        .collect::<Vec<_>>()
++        .join("\n");
++    let run = |value: &str| {
++        Command::new("bash")
++            .arg("-c")
++            .arg(format!("_BASE_REGISTRY='{value}'\n{checks}\n"))
++            .output()
++            .expect("bash runs")
++            .status
++            .success()
++    };
++    assert!(run(
++        "europe-west2-docker.pkg.dev/qip-build/qip-dev-docker-hub/library/"
++    ));
++    assert!(!run(""), "an empty prefix is admitted");
++    assert!(!run("docker.io/library/"), "Docker Hub itself is admitted");
++    assert!(
++        !run("europe-west2-docker.pkg.dev/p/r/library/;x"),
++        "a character a path cannot hold is admitted"
++    );
++    assert!(
++        !run("europe-west2-docker.pkg.dev/p/r/"),
++        "a prefix without library/ is admitted"
++    );
++}
+diff --git a/infrastructure/cloudbuild/build-image.yaml b/infrastructure/cloudbuild/build-image.yaml
+index 0e935704e..0ae406f2b 100644
+--- a/infrastructure/cloudbuild/build-image.yaml
++++ b/infrastructure/cloudbuild/build-image.yaml
+@@ -40,6 +40,19 @@ steps:
+       if [ "${#_REVISION}" -ne 40 ]; then echo "_REVISION is not a full commit sha" >&2; exit 1; fi
+       case "${_REPRODUCIBLE}" in true|false|tree) ;; *) echo "_REPRODUCIBLE must be true, false or tree" >&2; exit 1 ;; esac
+ 
++      # The base images come through the Docker Hub remote repository the
++      # pool's own project holds: the worker has no public address and so no
++      # route to Docker Hub. An empty prefix would send every `FROM` to a
++      # host the egress rule refuses, so it is refused here, naming the cause,
++      # rather than left to a pull that times out (R12-CICD-10045).
++      case "${_BASE_REGISTRY}" in
++        *-docker.pkg.dev/*/library/) ;;
++        *) echo "_BASE_REGISTRY is not an Artifact Registry Docker Hub remote prefix ending in /library/; the private pool cannot reach Docker Hub itself." >&2; exit 1 ;;
++      esac
++      case "${_BASE_REGISTRY}" in
++        *[!a-z0-9./-]*) echo "_BASE_REGISTRY holds a character a registry path cannot" >&2; exit 1 ;;
++      esac
++
+       # rewrite-timestamp needs buildx. A builder without it would build
+       # different bytes from the runner path and the comparison below would
+       # compare two of those — so refuse rather than fall back.
+@@ -48,7 +61,7 @@ steps:
+         exit 1
+       fi
+ 
+-      recipe=(--build-arg "SOURCE_DATE_EPOCH=${_EPOCH}")
++      recipe=(--build-arg "SOURCE_DATE_EPOCH=${_EPOCH}" --build-arg "BASE_REGISTRY=${_BASE_REGISTRY}")
+       if [ -n "${_DOCKERFILE}" ]; then
+         recipe+=(--file "${_DOCKERFILE}")
+       else

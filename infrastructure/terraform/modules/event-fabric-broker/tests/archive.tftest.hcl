@@ -20,11 +20,14 @@ variables {
   broker_internal_addresses = ["10.0.1.10"]
   qip_events_config         = "base64encodedconfig"
   partitions                = 1
-  zone                      = "us-central1-a"
-  qip_fabricd_config        = "base64encodedconfig"
-  deployment                = "dev"
-  google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
-  admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  # Required since the FABRIC-9182 zone-loss headroom check: the archive
+  # suite was written before it and planned nothing at all without it.
+  sustained_peak_bytes_per_second = 1638400
+  zone                            = "us-central1-a"
+  qip_fabricd_config              = "base64encodedconfig"
+  deployment                      = "dev"
+  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
+  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
   peer_accounts = {
     "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
       service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"

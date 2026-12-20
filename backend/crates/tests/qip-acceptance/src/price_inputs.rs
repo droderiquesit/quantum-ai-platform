@@ -71,6 +71,22 @@ pub fn assignment_of(text: &str, names: &[String]) -> Option<(String, String)> {
             return None;
         }
         names.iter().find_map(|name| {
+            // A name given as the *value* of a `name:` key, the way a container
+            // env list or a manifest names a variable: `- name: X`,
+            // `name: "X"`, `"name": "X"`. The assignment's own value is on the
+            // next line, so the name is the whole of this one.
+            let item = trimmed.trim_start_matches("- ").trim_start();
+            for key in ["name", "\"name\"", "'name'"] {
+                if let Some(rest) = item.strip_prefix(key) {
+                    let value = rest
+                        .trim_start()
+                        .strip_prefix(':')
+                        .map(|v| v.trim().trim_end_matches(',').trim_matches(['"', '\'']));
+                    if value == Some(name.as_str()) {
+                        return Some((line.trim().to_string(), name.clone()));
+                    }
+                }
+            }
             let mut from = 0;
             while let Some(found) = line[from..].find(name.as_str()) {
                 let at = from + found;
@@ -199,83 +215,110 @@ pub fn code_above_the_tests(source: &str) -> String {
     out
 }
 
-/// The methods that put records into a platform's price history.
-pub const OBSERVING_METHODS: [&str; 5] = [
-    "observe",
-    "observe_fresh",
-    "observe_with_lineage",
-    "observe_admitted",
-    "observe_into",
-];
-
-/// One call that observes records into something named `platform`.
+/// One call to something named `observe...`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObservingCall {
+    /// The method or function name, `observe` and everything that continues it.
     pub method: String,
+    /// The text immediately before the call's name: the receiver of a method
+    /// call, or the path of an associated call (`Platform::`).
+    pub receiver: String,
     /// The function the call sits in, the nearest `fn` above it.
     pub function: String,
     /// The text of the function above the call, comments and strings blanked.
     pub before: String,
 }
 
-/// Every call in `source`'s non-test code to one of [`OBSERVING_METHODS`] whose
-/// receiver chain ends in the word `platform`: `platform.observe(`,
-/// `state.platform.observe_fresh(`, and the same with the dot on the next
-/// line. A receiver under another name (`pulse.observe(`) is a different
-/// object. An alias (`let p = &mut platform; p.observe(`) is not seen, which
-/// is stated here rather than discovered.
-pub fn platform_observations(source: &str) -> Vec<ObservingCall> {
+/// Every call in `source`'s non-test code to anything whose name begins
+/// `observe`, **whatever its receiver** (decision 33.450: every call). A
+/// method call (`platform.observe(`, `self.platform.lock().unwrap().observe_fresh(`,
+/// a dot on the next line), an associated call (`Platform::observe(&mut p, r)`),
+/// and a bare call all count, so an alias (`let p = &mut platform; p.observe(r)`)
+/// is seen; a function *declaration* (`fn observe_into(`) is not a call. The
+/// prefix rather than a list of methods means `observe_statement`,
+/// `observe_chain` and a method added tomorrow are covered the day they exist.
+/// Which calls are acceptable is the caller's allow-list, by file and function.
+pub fn observing_calls(source: &str) -> Vec<ObservingCall> {
     let code = code_above_the_tests(source);
     let mut found = Vec::new();
-    let bytes = code.as_bytes();
-    for method in OBSERVING_METHODS {
-        let needle = format!(".{method}");
-        let mut from = 0;
-        while let Some(at) = code[from..].find(&needle) {
-            let dot = from + at;
-            from = dot + needle.len();
-            let after = &code[dot + needle.len()..];
-            // A longer method (`observe_fresh` for `observe`) is its own entry.
-            if after
+    let mut from = 0;
+    while let Some(at) = code[from..].find("observe") {
+        let start = from + at;
+        from = start + "observe".len();
+        // The name must begin here: `parse_observed(` and `unobserved(` are
+        // other names.
+        if code[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            continue;
+        }
+        let name: String = code[start..]
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        let after = &code[start + name.len()..];
+        if !after.trim_start().starts_with('(') {
+            continue;
+        }
+        let head = code[..start].trim_end();
+        if head.ends_with("fn")
+            && head[..head.len() - 2]
                 .chars()
-                .next()
-                .is_some_and(|c| c.is_alphanumeric() || c == '_')
-            {
-                continue;
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric() && c != '_')
+        {
+            continue; // a declaration
+        }
+        // The receiver: what stands before the `.` or `::` that leads to this
+        // name, to the start of its expression, capped to a readable length.
+        let lead = head.trim_end_matches('.').trim_end_matches(':');
+        let receiver: String = lead
+            .chars()
+            .rev()
+            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '(' | ')' | ':' | '&'))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        let function_at = code[..start].rfind("fn ");
+        let function = function_at
+            .map(|f| {
+                code[f + 3..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
+        found.push(ObservingCall {
+            method: name,
+            receiver,
+            function,
+            before: code[function_at.unwrap_or(0)..start].to_string(),
+        });
+    }
+    found
+}
+
+/// Every `.rs` file under `root`, recursively: a call in `src/sub/mod.rs` or a
+/// nested module is as much qip-api as one in `src/routes.rs`.
+pub fn rust_sources_under(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(directory) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                found.push(path);
             }
-            if !after.trim_start().starts_with('(') {
-                continue;
-            }
-            let receiver = code[..dot].trim_end();
-            let word: String = receiver
-                .chars()
-                .rev()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            if word != "platform" {
-                continue;
-            }
-            let _ = bytes;
-            let head = &code[..dot];
-            let function = head
-                .rfind("fn ")
-                .map(|start| {
-                    head[start + 3..]
-                        .chars()
-                        .take_while(|c| c.is_alphanumeric() || *c == '_')
-                        .collect::<String>()
-                })
-                .unwrap_or_default();
-            let function_start = head.rfind("fn ").unwrap_or(0);
-            found.push(ObservingCall {
-                method: method.to_string(),
-                function,
-                before: head[function_start..].to_string(),
-            });
         }
     }
+    found.sort();
     found
 }

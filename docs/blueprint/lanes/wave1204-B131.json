@@ -660,6 +660,23 @@
      "result": "19 `test result: ok`, none FAILED"
     }
    ]
+  },
+  "round9_recuts": {
+   "R12-SEC-10157_sandbox_rule": {
+    "found": "in a hand-landed tree (all 29 listed workflow patches) the guard's test 'the committed agent sandbox workflow passes the sandbox rule' failed: wave1204-B80-R12-SEC-10157-protected.patch moved the lane's setpriv confinement into scripts/game-day/as-lane.sh and left agent-sandbox.yml without the --no-new-privs and --regid lines judgeSandboxWorkflow reads",
+    "recut": "the workflow now states the confinement (lane_gid and export AS_LANE_CONFINEMENT='--regid=$lane_gid --no-new-privs', in the lane's step and the drill's) and as-lane.sh, in the held-crate patch, refuses to run unless the caller declared exactly the confinement it enforces (a different group, a missing flag or an extra one is refused with exit 64)",
+    "tests": [
+     "release_step_patches::the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule (chain: sequence to the drill patch, the held crate, the drill patch; runs the guard's own `sandbox` command on the result)",
+     "agent-sandbox-drill.spec: as-lane.sh refuses a lane whose caller did not declare the confinement it enforces"
+    ],
+    "mutations": [
+     "the original two patches: the new release_step test fails",
+     "declaration without --no-new-privs: fails",
+     "declaration with another group: fails",
+     "as-lane.sh comparison removed; comparison of the flag only: the as-lane test fails (2)"
+    ],
+    "gates": "release_step_patches 101 passed; agent-sandbox-drill.spec pass 9 fail 0 (held crate applied)"
+   }
   }
  },
  "round_2026_12_19e": {
@@ -979,6 +996,8 @@
     "infrastructure/terraform/modules/build-pool/variables.tf: no_external_ip, pull_through_remotes",
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
     "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch",
+    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch",
     "docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md"
    ],
    "caller": "deploy.yml images job reads cloud_build_private_pool_enabled from dev's tfvars and submits to qip-dev-build; infra.yml up creates module.build_pool from the root's build-pool.tf",
@@ -987,11 +1006,12 @@
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch, then wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
     "apply wave1204-B131-R12-CICD-10045-refuse-runner-build.patch (workflow sequence, after the 9112 patch) with the flip",
     "infra.yml up for dev with the plan shown, then dispatch deploy.yml on dev (the pool-build run) and let Kargo promote that digest",
-    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (Dockerfile ARG BASE_REGISTRY, empty by default), then set it in the build environment once a build shows the image id agrees",
+    "apply wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch (the three pool Dockerfiles take their base through ARG BASE_REGISTRY, empty by default) together with wave1204-B131-R12-CICD-10045-base-registry-substitution.patch (workflow sequence, after the refuse-runner patch: deploy.yml derives the prefix and the pool submit passes _BASE_REGISTRY; the recipe hands it on and refuses an empty one), once the dev deploy shows the image id agrees; nothing is set by hand in the build environment (r106)",
     "apply wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch after the flip (decision 33.469), infra.yml up, then a pool build read with scripts/post-deploy/pool-crates-fetch.sh (release step 8.8)"
    ],
    "remaining": "A deploy run that builds in qip-dev-build, and Kargo promoting its digest. Private egress (no public worker addresses) waits on two Artifact Registry remotes that nothing here creates, on the build reading from them, and on whether Artifact Registry can mirror crates.io at all.",
    "waits_on": "the owner's ceiling and release step",
+   "reader_r106_callers": "Reader r106 refuted this row on callers: nothing passed BASE_REGISTRY, and portal and landing still pulled node:22-alpine from Docker Hub, so with private egress on the pool had no route to any base. Fixed in two patches. The Dockerfile patch moves all three pool Dockerfiles onto ARG BASE_REGISTRY (empty default) and build_pool_sources now refuses a pool FROM without the prefix, a Hub host anywhere (split lines and --platform flags read as one instruction), a non-empty default, an undeclared argument, and another variable as the base; its checker has ten refusal cases and two admitted ones. The substitution patch has deploy.yml's identity step write base_registry (the build-pool remote, `<region>-docker.pkg.dev/<project>/qip-<env>-docker-hub/library/` when the pool is on, empty off it), the pool submit pass _BASE_REGISTRY, and the recipe pass it as the build argument and refuse a value that is not that shape; build_pool_base_registry runs the identity step's block and the recipe's check in bash. Mutations: 9 on the callers (empty prefix, wrong repository name, no library/, prefix on the runner path, substitution dropped, wrong output mapped, build-arg dropped, recipe accepts anything, weak character check) and 11 on the Dockerfiles and checker (each of the five FROM lines bare, a Hub host, a Hub default, the declaration removed, Hub named in the recipe, continuation joining removed, flag skipping removed) all failed and were restored byte for byte. Not shown: a real pool build pulling through the remote.",
    "round9_followup": {
     "fix": "the runner-build refusal no longer fires when steps.build was skipped (promotion to a later environment, rerun of an existing digest); new test evaluates the build and refusal conditions together; three mutations failed and were restored",
     "private_egress_on": "protected dev tfvars patch ordered after the flip, build_pool_flip's second test now holds dev true and the rest false; four mutations failed and were restored",
@@ -1109,7 +1129,7 @@
   {
    "id": "R12-CICD-10203",
    "claim": "STILL-PARTIAL",
-   "reason": "body_schema_lock.rs now locks four filled CycleJournalEntry samples: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, and horizon_arming+pre_positioning+second_order+solver_routing (quantum dispatch fully filled). Still unlocked: the experience, risk_discovery and self_model sub-journals, solver_routing's compute decision, and about 86 other hash-chained EventBody impls.",
+   "reason": "body_schema_lock.rs now locks five filled CycleJournalEntry samples covering every optional sub-journal: calibration+counterfactuals (with cost_by), rule_review+strategy_review+family_structure, horizon_arming+pre_positioning+second_order+solver_routing, and experience+risk_discovery+self_model (the self model's uncertainty map holds a reading and a withdrawn one). Still unlocked: solver_routing's compute decision (it nests the optimisation engine's compiled task and information-value types) and about 86 other hash-chained EventBody impls in the kernel.",
    "code": [
     "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs"
    ],
@@ -1136,9 +1156,14 @@
      "change": "serde rename, no version bump, on HorizonArming.liability, HorizonStanding.treatment (qip-lifecycle), PrePositioningJournal.bias_stat, SecondOrderJournal.edges_considered, SolverRoutingJournal.ran and QuantumDispatch.cost_micros (qip-optimization-engine)",
      "failed": "the lock test: new schema id for CycleJournalEntry/horizon_arming+pre_positioning+second_order+solver_routing (6 of 6)",
      "restored": true
+    },
+    {
+     "change": "serde rename, no version bump, on ExperienceReport.episodes_examined, RegimeExperience.traded (qip-ai), CrowdedPosition.cells_disagree (qip-capital), EmergingRisk.bucket and PrincipalRisk.variance_share (qip-kernel), UncertaintyReading.below_minimum_sample and OperationalHealth.halted (qip-learning-engine)",
+     "failed": "the lock test: new schema id for CycleJournalEntry/experience+risk_discovery+self_model (7 of 7)",
+     "restored": true
     }
    ],
-   "remaining": "experience, risk_discovery, self_model, solver_routing.compute and the other kernel EventBody types are not locked.",
+   "remaining": "solver_routing.compute and the other kernel EventBody types are not locked.",
    "waits_on": "",
    "release_step_acts": [],
    "post_deploy_check": "",
@@ -1149,7 +1174,7 @@
    "claim": "STILL-PARTIAL",
    "reason": "Reworked to decision 33.480. No model trailer exists: the guard (step 1a) resolves each coder and reviewer role's model from its committed .claude/agents definition and refuses a change whose reviewing role shares a model with a coding role in it; a role it cannot resolve, or no definitions, is refused. Step 1d requires Agent-Role after trailer_required_after. The eight coders pin one model and code-reviewer pins the one security-engineer uses. The switch (trailer_required_after) is still 9083's placeholder, decision 16's preconditions have not landed, and the workflow that runs `change` does not yet check .claude/agents out.",
    "code": [
-    "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (12 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, nine .claude/agents files)"
+    "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch (14 files: agent-guard.mjs, agent-guard.test.mjs, cicd_gates.rs, agent_boundary_agents.rs, agent-boundary.yml, nine .claude/agents files)"
    ],
    "tests": [
     "agent-guard.test.mjs (9083 under it, instant set, stand-in manifest): pass 45, fail 1 (the sequence test re-applying 9083 on a tree that holds it)",
@@ -1168,15 +1193,19 @@
      "restored": true
     }
    ],
-   "remaining": "Set trailer_required_after and decision 16's preconditions; the workflow that runs `agent-guard.mjs change` must check .claude/agents out and pass --agents (pinned job, not in this patch); the owner applies the .claude/agents hunk.",
+   "remaining": "Decision 33.495: the owner applies the .claude/agents hunk (precondition 1); trailer_required_after keeps 9083's placeholder until the apply commit's instant is written, with the committed round manifest (decision 33.320, release acts); the row closes once both preconditions have landed and that instant is set.",
    "waits_on": "the release step and decision 16",
    "release_step_acts": [
-    "apply l6-cicd-9072-role-model-trailers-protected.patch after l6-cicd-9083-lane-manifest.patch"
+    "apply l6-cicd-9072-role-model-trailers-protected.patch where the workflow sequence lists it, right after l6-sec-9068-credential-workflows-protected.patch (it now changes agent-boundary.yml, so it is a workflow patch)"
    ],
    "post_deploy_check": "",
    "decisions_proposed": [
     "The old CICD-021 test asserted code-reviewer and security-engineer pin distinct models; decision 33.480 pins them the same, so that test now asserts equality and independence is held between reviewers and coders."
-   ]
+   ],
+   "round9_followup": {
+    "red_test_root_cause": "the node failure (the sequence test re-applying 9083) was a real defect in how the pieces fit, found by reproducing it: scripts/agent-guard.test.mjs is edited by 9083, 9068 and 9072, and 9072 (not a workflow patch, so not on the list) was built on 9083 alone. The sequence test unwinds the longest prefix of the listed patches the tree holds; with 9072's hunks on top, 9083 could not be reversed, so the test failed on any tree that held 9072. Putting 9072 on the list was refused by release_step_patches (the list holds workflow patches only). Fix: the sequence test reverses the non-workflow companion (9072) first when the tree holds it; 9072 is rebuilt on the stacked tree through 9068 and its loadRoleModels import moved inside its test so it adds no line other patches read as context; the Rust chain test applies the sequence through 9068 and then 9072. Checked in the landed state: all 29 listed patches then 9072 applied to the tree, the sequence test passes (pass 1, fail 0), and unwinds back to the tree.",
+    "workflow_33_495": "agent-boundary.yml (the workflow that runs `agent-guard.mjs change`) now sparse-checks-out scripts and .claude/agents from the default branch and passes --agents .claude/agents; the acceptance test agent_boundary_agents refuses a workflow lacking the checkout, lacking the flag, naming another directory, or keeping the old single-line checkout; four mutations (drop the checkout, drop the flag, wrong directory, the checker's own token) each failed it; the patch moved onto the workflow sequence (it changes a workflow), so the companion hack in the sequence test is removed and the sequence test replays it"
+   }
   },
   {
    "id": "R12-CICD-8030",

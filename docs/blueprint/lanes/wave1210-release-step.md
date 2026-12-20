@@ -709,6 +709,7 @@ docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch
 docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch
 docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
 docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
+docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch
 docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
 docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
 docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
@@ -724,6 +725,7 @@ docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch
 docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
 docs/blueprint/lanes/cicd-9107-protected.patch
 <!-- workflow-sequence:end -->
@@ -1917,12 +1919,24 @@ fails if one is missing here.
       stages once the control plane is resumed (ADR 0093 suspension, decision
       33.43). R12-CICD-8008 and R12-CICD-10160 close on that promotion, not on
       the patches.
-   7. Not a lane act, after the dev deploy of step 5 shows the image id still
-      agrees: moving the build's base image onto the remote is
+   7. Base images through the remote (R12-CICD-10045, reader r106). Two
+      patches, applied together and after the dev deploy of step 5 shows the
+      image id still agrees:
       `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch`
-      (the Dockerfile gains `ARG BASE_REGISTRY`, empty by default, and the
-      `build_pool_sources` ratchet drops its entry), then setting that argument
-      in the build environment.
+      (all three pool Dockerfiles take their base through `ARG BASE_REGISTRY`,
+      empty by default so the runner path is unchanged; `build_pool_sources`
+      drops its list of implicit Docker Hub bases and refuses any pool `FROM`
+      without the prefix, a Hub host anywhere, or a non-empty default, including
+      the split-line and flagged forms) and, on the workflow sequence right
+      after the refuse-runner patch,
+      `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch`
+      (the identity step derives `base_registry` from the committed build
+      project, region and environment, empty off the pool; the pool submit
+      passes it as `_BASE_REGISTRY`; the Cloud Build recipe hands it on as the
+      build argument and refuses an empty or foreign value; the
+      `build_pool_base_registry` suite runs the identity step's decision and the
+      recipe's own check). With both applied nothing is set by hand in the
+      build environment.
    8. Private egress (decision 33.469), ordered after the flip of step 3:
       apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch`
       (dev's `cloud_build_private_pool_private_egress = true`, and the
@@ -1968,27 +1982,28 @@ fails if one is missing here.
     sits behind; the other order fails to apply. The history scan needs
     `fetch-depth: 0`, which `ci.yml`'s secrets job already sets.
 13. `docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch`
-    (R12-CICD-9072, decisions 17 and 33.480), after
-    `l6-cicd-9083-lane-manifest.patch` and not before it: its hunks sit on that
-    patch's text. Twelve files in four groups: `scripts/agent-guard.mjs` (step
-    1a resolves each coder and reviewer role's model from its committed
+    (R12-CICD-9072, decisions 17, 33.480 and 33.495; on the workflow sequence
+    right after `l6-sec-9068-credential-workflows-protected.patch`, which
+    follows `l6-cicd-9083-lane-manifest.patch`: its hunks sit on the text those
+    leave in `scripts/agent-guard.test.mjs`). Fourteen files: `scripts/agent-guard.mjs`
+    (step 1a resolves each coder and reviewer role's model from its committed
     `.claude/agents/<role>.md` and refuses a change whose reviewing role shares
-    a model with a coding role in it; there is no model trailer; step 1d
-    requires `Agent-Role` once `lane_manifest.trailer_required_after` is set),
-    its test, the acceptance test
-    `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
+    a model with a coding role in it; there is no model trailer; step 1d requires
+    `Agent-Role` once `lane_manifest.trailer_required_after` is set), its test,
+    the acceptance tests `cicd_gates::a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on`
     (and the old distinct-models test, now asserting the two reviewing roles pin
-    the same model), and the `.claude/agents` hunk, which the owner applies:
-    the eight coder agents pin a model and `code-reviewer` pins the one
-    `security-engineer` already uses. The guard reads the definitions from
-    `--agents <dir>` (default `.claude/agents` in the working directory); the
-    workflows' trusted checkout is `sparse-checkout: scripts`, so a workflow
-    that runs `change` must also check `.claude/agents` out and pass it, or the
-    guard refuses a change carrying both kinds of role ("no agent definitions
-    were given"). That workflow edit is a pinned-job change and is not in this
-    patch. The row closes only once decision 16's two preconditions land and
-    the switch is set; the instant is 9083's placeholder, replaced at that
-    apply.
+    the same model) and `agent_boundary_agents` (the pull-request guard's
+    workflow checks out `.claude/agents` and passes `--agents`; refused when
+    either is missing), `agent-boundary.yml` itself, and the `.claude/agents`
+    hunk, which the owner applies: the eight coder agents pin a model and
+    `code-reviewer` pins the one `security-engineer` already uses.
+    Decision 33.495 names the two preconditions: the owner applies the
+    `.claude/agents` hunk, and the workflow that runs the guard's `change` mode
+    checks the definitions out and passes `--agents` (this patch). Two things
+    stay release acts and are left as they are: `trailer_required_after` keeps
+    9083's placeholder until the apply commit's instant is written in the apply
+    commit, together with the committed round manifest (decision 33.320); and the
+    row closes only once both preconditions have landed and that instant is set.
 14. `docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch`
     (R12-CICD-8030, TO-PIN ruling; also the last line of the workflow sequence
     above): `infra.yml`'s `apps` action runs
@@ -2612,3 +2627,36 @@ map merged into the api entry now fails; before, it passed.
 - **33.490 (token):** `desk_ships_to_fabric` creates `qip-fabric-token-desk-fastbrain` and `qip-fabric-token-desk-deepbrain`, mounts each as `QIP_FABRIC_TOKEN_FILE` on its service alone (merged at the `module "cloud_run"` call), and a protected patch, `wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` (after the B23 token patch), files OWNER-FILLS placeholders for their hashes in dev's broker `identities` map. The release seeds each secret and replaces each placeholder with the sha256 of the seeded token; the broker module refuses the plan until it does.
 - **33.268 (the table), apps patch:** `wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` (qip-fabricd `config.rs` and `lib.rs`; applies on a clean tree and after the B133 mirror-objectives and B133 cicd manifest patches) adds `QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH`, refuses a deployed mutual-TLS listener without it and a plaintext one with it, reads it with `PeerAccounts::parse` (in the tree) and hands it to the service. In the tree, `modules/event-fabric-broker` takes `peer_accounts` (refused empty, malformed or one identity for two names) and writes `/etc/qip/fabricd-peer-accounts`; the root renders ledger, shippers and execution nodes from the requesters' account ids. **Order:** apply the apps patch with the binary that carries it; the module change alone stops a broker image that does not know the variable from reading the file, and an image carrying the patch refuses to start without the module's file, so the two ship in one image/apply.
 - **Known limit:** every execution node is filed under `reflex:cell-local`, the one cell grant the committed catalogue names; a second node needs its own grant in the catalogue first and the module's uniqueness validation says so at plan.
+
+## wave1204-B25 round 5, decision 33.489: the quote gate's call site is a kernel patch
+
+Integration gate g93 failed qip-api's own test
+`the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused`
+("no quote, trade or bar for ..."): the call site in `submit_released` was in
+the tree and the fixture that seeds a close in qip-api's `main.rs` was a patch
+(apps source is patch-only, decision 33.333). The call site is now out of the
+tree. What stays: the predicates (`order_without_quote`, which now needs a
+positive close of the last bar and refuses a zero close rather than clamping it;
+`order_priced_on_a_bar_only`), the bar finding, `refuse_for_quote`, the 114
+fixture seeds and `quote_gate.rs`.
+
+The release step applies, after the six patches listed under R12-RISK-4112 and
+the api_boundary reviews (the B25 api chain, ten patches in all):
+
+8. `wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch`: the call in
+   `submit_released`, the refusal tests `tests/quote_gate_refusal.rs`, and the
+   removal of the `allow(dead_code)` on `refuse_for_quote`. It must come
+   before 9. Applied without 9, qip-api's catalogue-admission test fails: that
+   is the state g93 found.
+9. `wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch`: seeds the
+   close in that test.
+10. `wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch`: a
+    qip-api test that its platform, assembled with no price input, refuses an
+    order on a catalogue instrument under `quote-availability` and counts it.
+
+Applying 8, 9 and 10 to the tree, `cargo test -p qip-api --no-fail-fast` and
+`cargo test -p qip-kernel --test quote_gate --test quote_gate_refusal` are
+green; with 8 alone the qip-api bin test fails. A deployed qip-api with no
+price input refuses every order once 8 lands: the posture decision 33.441
+already accepts for grants.
+
