@@ -9,6 +9,15 @@
 //! A body not listed here is not locked, and this list is the record of which.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
+use qip_contracts::capital::{CapitalGrant, CapitalGrantFields, CollateralClass, GrantMode};
+use qip_contracts::ledger::Settlement;
+use qip_contracts::ledger_operation::{
+    Book, CapitalRecallCause, CommitmentStage, LedgerOperation, LedgerOperationFields,
+    OperationKind, Phase,
+};
+use qip_contracts::signal::StrategyId;
+use qip_contracts::validated::Validated;
+use qip_contracts::venue::VenueId;
 use qip_core::Decimal;
 use qip_core::Timestamp;
 use qip_data_finder::{LifecycleAction, LifecycleTransition, RoutingClass};
@@ -16,6 +25,10 @@ use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
 use qip_kernel::decision_record::DecisionVersions;
 use qip_kernel::executable_scope::OpportunityShadowed;
+use qip_kernel::platform::{
+    CapitalGrantFunded, CapitalGrantRecalled, CommerceInventoryQueued, CorporateActionBooked,
+    DeskTreasuryFunded, MandateSubscribed, PrivateCommitmentMade, RepoMatured,
+};
 use qip_kernel::queue_discipline::{EvidenceStamp, QueueAction, QueueDiscipline};
 use qip_kernel::reconciliation_breaks::ReconciliationBreakRecord;
 use qip_kernel::saga_outcomes::SagaOutcomeRecord;
@@ -53,6 +66,46 @@ const LOCKED: &[(&str, u32, &str)] = &[
         1,
         "01b65d167ef7cefeb7865090363b2404063b9bc95dd3afcc331c928f6806afcb",
     ),
+    (
+        "CapitalGrantFunded",
+        1,
+        "df0a3e561aefe3f58b7c512d6d15042db9c4a572149c3c0178c29d0382eb126a",
+    ),
+    (
+        "CapitalGrantRecalled",
+        1,
+        "2b9d1d9906e8c1377c0475d5618ba9d8ab61d0d549a7ae599444571811665ecf",
+    ),
+    (
+        "PrivateCommitmentMade",
+        1,
+        "0cdf3f033bba9eecf7b663bc8604347007799010ee5c0e825693d6b07190f80a",
+    ),
+    (
+        "MandateSubscribed",
+        1,
+        "80a679c2b52c1eb7a206e83e4d6d660887489bc6caea4ea19dc8428eff34acca",
+    ),
+    (
+        "CommerceInventoryQueued",
+        1,
+        "cdd0baf5e97326ac9c5b0f0cfd1460574124b22ef4b276f08690516d95c36b66",
+    ),
+    (
+        "CorporateActionBooked",
+        1,
+        "2af849c7cb7da228dae169a25b09bc86c59e1535d04653c6df4261bbadc81711",
+    ),
+    (
+        "RepoMatured",
+        1,
+        "8ad501aec651e3dae0c48e8f187cf04622215cece3be1ce9dd83bacc27beb721",
+    ),
+    (
+        "DeskTreasuryFunded",
+        1,
+        "9dc7c741339c9c2ce800d0bb724c89556e751684e3d1b236d77215a207c3ca72",
+    ),
 ];
 
 fn id_of<T: EventBody>(sample: &T) -> String {
@@ -66,7 +119,170 @@ fn at() -> Timestamp {
     Timestamp::from_secs(1_700_000_000)
 }
 
+/// A ledger operation of the kind a body carries, valid by construction:
+/// every body below wraps one, and its shape is that of the kind the kernel
+/// writes into it.
+fn operation(kind: OperationKind) -> LedgerOperation {
+    Validated::new(LedgerOperationFields {
+        schema_version: 1,
+        operation_id: "op-1".to_string(),
+        origin: "kernel/lock".to_string(),
+        sequence: 1,
+        recorded_at: at(),
+        settlement: Settlement::Simulated,
+        kind,
+    })
+    .expect("a valid operation")
+}
+
+fn book() -> Book {
+    Book {
+        cell: "newyork-1".to_string(),
+        strategy: "alpha".to_string(),
+    }
+}
+
+fn grant() -> CapitalGrant {
+    Validated::new(CapitalGrantFields {
+        schema_version: 1,
+        grant_id: "cg-1".to_string(),
+        mode: GrantMode::Paper,
+        owner: "research-desk".to_string(),
+        mandate: "mandate-paper".to_string(),
+        strategy: StrategyId::new("alpha"),
+        region: "us-east4".to_string(),
+        venue: VenueId::new("SIM-XNYS"),
+        amount: Decimal::from_int(100_000),
+        collateral: CollateralClass::Cash,
+        max_leverage: Decimal::from_int(2),
+        risk_budget: Decimal::from_int(5_000),
+        max_drawdown_bp: 800,
+        liquidity_reserve: Decimal::from_int(10_000),
+        max_adv_share_bp: 100,
+        granted_at: Timestamp::from_secs(1_699_000_000),
+        expires_at: Timestamp::from_secs(1_700_086_400),
+    })
+    .expect("a valid grant")
+}
+
+/// The bodies on the fabric's `ledger.operation_recorded` topic, which cross
+/// a wire: each wraps the operation of the kind the kernel writes into it.
+fn ledger_bodies() -> Vec<(&'static str, u32, String)> {
+    let amount = Decimal::from_int(10);
+    vec![
+        (
+            "CapitalGrantFunded",
+            CapitalGrantFunded::SCHEMA_VERSION,
+            id_of(&CapitalGrantFunded {
+                operation: operation(OperationKind::CapitalGrantFunded {
+                    treasury: "desk".to_string(),
+                    cell: "newyork-1".to_string(),
+                    unit: "USD".to_string(),
+                    grant: grant(),
+                }),
+            }),
+        ),
+        (
+            "CapitalGrantRecalled",
+            CapitalGrantRecalled::SCHEMA_VERSION,
+            id_of(&CapitalGrantRecalled {
+                operation: operation(OperationKind::CapitalGrantRecalled {
+                    treasury: "desk".to_string(),
+                    cell: "newyork-1".to_string(),
+                    unit: "USD".to_string(),
+                    grant: grant(),
+                    cause: CapitalRecallCause::Revoked,
+                }),
+            }),
+        ),
+        (
+            "PrivateCommitmentMade",
+            PrivateCommitmentMade::SCHEMA_VERSION,
+            id_of(&PrivateCommitmentMade {
+                operation: operation(OperationKind::Commitment {
+                    commitment: "fund-1".to_string(),
+                    counterparty: "gp-1".to_string(),
+                    book: book(),
+                    unit: "USD".to_string(),
+                    amount,
+                    stage: CommitmentStage::Commit,
+                }),
+            }),
+        ),
+        (
+            "MandateSubscribed",
+            MandateSubscribed::SCHEMA_VERSION,
+            id_of(&MandateSubscribed {
+                operation: operation(OperationKind::MandateSubscription {
+                    mandate: "mandate-paper".to_string(),
+                    treasury: "desk".to_string(),
+                    unit: "USD".to_string(),
+                    amount,
+                    phase: Phase::Establish,
+                }),
+            }),
+        ),
+        (
+            "CommerceInventoryQueued",
+            CommerceInventoryQueued::SCHEMA_VERSION,
+            id_of(&CommerceInventoryQueued {
+                operation: operation(OperationKind::InventoryReservation {
+                    book: book(),
+                    unit: "SKU-1".to_string(),
+                    amount,
+                    phase: Phase::Establish,
+                }),
+            }),
+        ),
+        (
+            "CorporateActionBooked",
+            CorporateActionBooked::SCHEMA_VERSION,
+            id_of(&CorporateActionBooked {
+                operation: operation(OperationKind::CorporateAction {
+                    book: book(),
+                    venue: "XNYS".to_string(),
+                    action: "dividend".to_string(),
+                    unit: "USD".to_string(),
+                    amount,
+                    phase: Phase::Establish,
+                }),
+            }),
+        ),
+        (
+            "RepoMatured",
+            RepoMatured::SCHEMA_VERSION,
+            id_of(&RepoMatured {
+                operation: operation(OperationKind::RepoMaturity {
+                    book: book(),
+                    venue: "XNYS".to_string(),
+                    counterparty: "dealer-1".to_string(),
+                    repo: "repo-1".to_string(),
+                    units: Decimal::from_int(5),
+                    cash_unit: "USD".to_string(),
+                    principal: Decimal::from_int(100),
+                    interest: Decimal::from_int(1),
+                }),
+                repurchase_price: Decimal::from_int(101),
+                at: at(),
+            }),
+        ),
+        (
+            "DeskTreasuryFunded",
+            DeskTreasuryFunded::SCHEMA_VERSION,
+            id_of(&DeskTreasuryFunded {
+                amount,
+                unit: "USD".to_string(),
+                at: at(),
+            }),
+        ),
+    ]
+}
+
 fn computed() -> Vec<(&'static str, u32, String)> {
+    batch_a().into_iter().chain(ledger_bodies()).collect()
+}
+
+fn batch_a() -> Vec<(&'static str, u32, String)> {
     vec![
         (
             "OpportunityShadowed",
