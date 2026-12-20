@@ -482,9 +482,9 @@
       ],
       "R12-RISK-4096": {
         "claim": "DEPLOY-READY",
-        "reason": "gate + 114 fixtures + quote_gate.rs (4 mutations) in the tree; the qip-api main.rs fixture is patch 8 (apps source). A deployed qip-api with no price input refuses every order, the posture 33.441 accepts for grants.",
+        "reason": "decision 33.489: the call site of the gate in submit_released is a kernel patch, not in the tree (integration gate g93: qip-api's own bin test failed with the call site in the tree and its fixture a patch). The tree holds the predicates (order_without_quote, positive-close rule, order_priced_on_a_bar_only), the bar finding, refuse_for_quote (allow(dead_code) with reason, removed by the kernel patch), the 114 fixture seeds and quote_gate.rs (4 predicate tests). A deployed qip-api with no price input refuses every order once the call site lands, the posture 33.441 accepts for grants.",
         "release_step_acts": [
-          "apply patches 1 to 8 in order (8 is wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch)"
+          "apply the B25 api chain in order, now ten patches; patch 8 is wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch (kernel call site + quote_gate_refusal.rs), patch 9 the qip-api fixture, patch 10 wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch"
         ]
       },
       "R12-EXEC-1169": {
@@ -524,6 +524,31 @@
         "release_step_acts": [
           "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch (already in the release sequence); number the ADR NNNN; infra.yml dev apply and deploy of the deep brain"
         ]
+      }
+    },
+    "additions_r105": {
+      "decision": "33.489 (move the quote gate's call site into a kernel patch chained before the fixture) and reader r105 test work; 33.496 usage cap: finish, push, stand down",
+      "commits": [
+        "Refuse a zero close as a price and prove the quote gate's predicates and refusals",
+        "Move the quote gate's call site out of the tree and into a kernel release patch (revert-style, no history rewrite)",
+        "Ship the quote gate's call site as a kernel patch and chain it before the qip-api fixture"
+      ],
+      "R12-RISK-4096": {
+        "claim": "DEPLOY-READY",
+        "tree_tests": "quote_gate.rs: a_trade_alone_prices_an_instrument_and_is_no_bar_finding, a_one_sided_quote_with_no_mid_and_no_bar_is_refused (premise reference_price()==None and no bars read off the snapshot), a_bar_with_a_zero_close_does_not_price_an_instrument, plus the bar-finding test",
+        "patch_tests": "quote_gate_refusal.rs (in the kernel patch): refused and counted under orders_refused{control=quote-availability} (counter 0 -> 1 through the platform's Telemetry), an unlisted instrument is refused by the universe gate in other words and not counted under quote-availability, one-sided quote refused, zero close refused where a positive one admits. Composition-root patch 10: qip-api's platform with no price input refuses a catalogue instrument under quote-availability.",
+        "predicate_change": "order_without_quote requires a positive close of the last bar (was: any bar); refused, not clamped. order_priced_on_a_bar_only filters the same.",
+        "mutations": [
+          "bars accepted whatever their close: a_bar_with_a_zero_close_does_not_price_an_instrument and a_bar_with_a_zero_close_is_refused_where_a_positive_one_admits FAIL",
+          "universe pass-through dropped (market.universe.get(&object_id)?): an_unlisted_instrument_is_refused_by_the_universe_gate_not_the_quote_gate FAILS",
+          "quote mid only (trade ignored): a_trade_alone_prices_an_instrument_and_is_no_bar_finding FAILS",
+          "quote presence instead of reference_price: a_one_sided_quote_with_no_mid_and_no_bar_is_refused (both files) and the trade test FAIL",
+          "refusal counted under another control: three refusal tests FAIL",
+          "chain test: fixture before the kernel patch: both chain tests FAIL; tree holding the call site: the_quote_gate_call_site_is_a_kernel_patch... FAILS at its first assertion",
+          "composition-root test: call site replaced by None::<String> in the kernel: FAILS (expect_err on an admitted order); a close seeded in the test: FAILS"
+        ],
+        "dynamic_chain_proof": "scratch worktree, patches applied in order. tree: cargo test -p qip-api --no-fail-fast every target ok (bin: 10 passed); qip-kernel quote_gate 4 passed. Patches 1-8 (kernel call site, no fixture): quote_gate 4 passed, quote_gate_refusal 4 passed, qip-api bin FAILED the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused (10 passed, 1 failed). Patches 1-9: quote_gate 4, quote_gate_refusal 4, qip-api bin 11 passed 0 failed, all targets ok. Patch 10 added: both qip-api bin tests ok; api_boundary 10, joint_tail_reserve_roots 13, operator_presence 3 passed. The acceptance chain test is static: a nested cargo build is not something that suite runs.",
+        "remaining": "none for this row; the call site reaches a deployed process only when the release step applies the chain"
       }
     }
   }

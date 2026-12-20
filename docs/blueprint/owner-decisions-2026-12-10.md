@@ -4595,3 +4595,17 @@ reviewer refused.
     and requires `source=srv`. It reports UNMEASURED before a node runs.
 
   Review: none needed. Rows: R12-FABRIC-10016.
+
+- **33.502** Lane B25 keeps running for reader r107's build work. The lane
+  cap of 33.496 rises from three to four while that work lasts.
+  - On 2026-12-13 the owner said to run until the limit itself stops work.
+    The three-lane cap is the orchestrator's own pacing rule, not the
+    owner's, so it gives way when a lane holds the rows nearest to
+    ready-to-release.
+  - B25 holds four rows that readers have now read twice: R12-RISK-4116,
+    R12-EXEC-1169, R12-RISK-4112 and R12-RISK-4114. Each refutation names
+    one small, concrete item.
+  - B83 and B133 still stand down after their current item. B25 stands down
+    once r107's items report.
+
+  Review: none needed. Rows: none.

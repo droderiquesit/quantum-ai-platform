@@ -12506,6 +12506,261 @@
      "note": "Tests exist and cover the chain, boot-image writer and reader stub happy/UNMEASURED/strict paths. Reader checks 2, 3 and the advisory refusal are string-asserted only (evadable shape), filters are unrun, and no plan covers the chain-applied tfvars. Not adequate yet."
     }
    ]
+  },
+  "callers:B25-r107": {
+   "tree": "4dbc62188",
+   "note": "Lane B25's round 156 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-RISK-4116",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Posture journal built: backend/crates/runtime/qip-kernel/src/platform.rs:5811 JointTailReservePostureEntry, :14559 journal_joint_tail_posture (called from stage_simulate at :24921), :14580 replay_joint_tail_reserve_posture; test stress.rs:1410 the_joint_tail_posture_a_cycle_read_is_journaled_and_a_replay_reproduces_the_reserve.",
+      "Patch chain applies: patches 1-6 then wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch (7/8) passed git apply --check in order on a scratch copy; ADR 0685 draft exists. 33.451 conditions are met.",
+      "r98 build_work not built: no test that hedge selection reads the applied joint world. grep hedge in qip-kernel/tests/stress.rs finds only the survival hedge-capacity test (:1238-1267), none toggling set_joint_tail_reserve_applied. platform.rs:1625 and :25452 still state the world is read by hedge selection.",
+      "r98 build_work not built: every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books (stress.rs:1934) still covers only two long books. The row text does not state the two-book scope as the alternative r98 allowed; stress.rs:1858-1870 still says the row stays partial on the two synthetic worlds.",
+      "B25 lane file (wave1204-B25.json) and the spec note both state these two items are not built."
+     ],
+     "build_work": [
+      "backend/crates/runtime/qip-kernel/tests/stress.rs: add a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world. Run one book with set_joint_tail_reserve_applied(true) and a control at the default. Assert the hedge selection or hedge capacity differs, and that the control equals the advisory reserve. Mutation: remove the tail_worlds.push(joint) arm at platform.rs:~25458 and confirm the test fails.",
+      "Extend every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books to a short book and a hedged book, or edit the row text in docs/blueprint/traceability-matrix.md to state the two-long-book scope.",
+      "Mutation-verify the new test and record it in wave1204-B25.json."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-EXEC-1169",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Release patch exists and applies: docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch passes git apply --check. It carries the NNNN ADR placeholder (33.287). The plan data/breadth/dev-commerce-and-factory-paper.json is in the tree, unmounted until the patch.",
+      "Kernel call exists: backend/crates/runtime/qip-kernel/src/breadth.rs:719 route_created_product_fills, reached from platform.rs:29477 (submission path).",
+      "Test release_step_patches.rs:11291 a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills applies the mount patch and checks the universe gate. But trade_the_factory_product (~:11200-11260) hand-builds a Platform and hand-installs the plan with install_breadth_deferring_factory. It then places the buy by direct platform.submit_order(order_from(...)) after a manual observe_close. No deep-brain cycle or run loop produces the order.",
+      "Nothing in the tree shows the deployed dev deep brain's ACT stage ever submits an order on OBJ00000000000000000NWSC. The only buy is an operator-style direct order, so the Debited arm is exercised in test only. This is the 'production arm with no input on any committed configuration' shape. The mutation covers only the kernel call and the instrument name."
+     ],
+     "build_work": [
+      "backend/crates/apps/qip-deepbrain/tests/breadth.rs: add a test that loads the committed plan data/breadth/dev-commerce-and-factory-paper.json and runs the node's own run loop and cycles on the committed synthetic feed until the factory is installed. Assert that a cycle-originated order (not submit_order called directly) is placed and filled on NWSC and a Debited MarketFactoryRecorded record is journaled.",
+      "If no cycle ever trades NWSC on the committed feed, either state that in the row and the release doc (the debit fires only on an operator order), or build the input. Mutation: drop the route_created_product_fills call at platform.rs:29477 and confirm the new test fails.",
+      "Add a post-deploy check that reads the deep brain health body for market_factory installed, and note that a Debited record needs a filled buy."
+     ],
+     "release_step_acts": [
+      "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch",
+      "number the ADR NNNN (33.287)",
+      "infra.yml dev apply and deep brain deploy"
+     ]
+    },
+    {
+     "id": "R12-RISK-4112",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Patch chain applies: LEDGER-5010, GOV-6125 nonce journal, GOV-6125 presence wiring, RISK-4116 roots, CAPITAL-9047, EXEC-1067, RISK-4096 fixture, then the api_boundary reviews patch all passed git apply --check in order on a scratch copy.",
+      "The scanner is recursive and prefix-based (qip-acceptance/src/price_inputs.rs observing_calls). But the allow-list match ignores the receiver. terraform_contract.rs:1650-1660 allowed_observation matches only file, function and method. Rows (\"main.rs\",\"run\",\"observe\") at :1623-1627 and (\"stream.rs\",\"since\",\"observe\") at :1629-1633 therefore admit platform.observe(records) planted in main.rs fn run or stream.rs fn since. The observe_into rows likewise admit any receiver.",
+      "Self-test the_observation_scan_sees_every_way... (:1660+) plants only calls that must be seen. It never plants platform.observe in an allowed file and function and expects refusal. The receiver field is computed but never compared. Mutating only the written code (the scan) would not surface this."
+     ],
+     "build_work": [
+      "terraform_contract.rs: add a receiver column to ALLOWED_OBSERVATIONS. Use the receiver text DeploymentMarkers::observe / markers for main.rs run, and the pulse monitor receiver for stream.rs since. Make allowed_observation compare call.receiver, and the observe_into rows their receivers.",
+      "Add self-test an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused. Plant fn run() { platform.observe(r); } as main.rs and fn since() { platform.observe(r); } as stream.rs, and assert allowed_observation returns None. Mutation: drop the receiver comparison and confirm the test fails.",
+      "Also consider non-observe* feeds (ingest*, observe-free price setters) by enumerating Platform pub &mut methods that write price_history, as api_boundary does for mutators."
+     ],
+     "release_step_acts": []
+    },
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Complete against 33.441. price_inputs.rs assignment_of (:57-100) reads name: X (also - name:, \"name\":, 'name':) and bare X= / X: / quoted X, with the longer-identifier exclusion. export X= falls to the generic = branch.",
+      "grant_distribution_posture.rs:122 scans every file under infrastructure/ and .github/. catalogue.tf is read through outside_the_brains (:139-142), no longer skipped. Self-tests at :161-200 cover each form, and :217 and :247 cover a locals plant and a post-catalogue plant.",
+      "Behaviour: qip-api tests/mesh.rs:4420 a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured; qip-survival confidence.rs:964 a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured; mesh.rs:3845 and :4379 the OOD route tests.",
+      "The observe-call dormancy gap found in 4112 is that row's guard. This row's tests concern settings, and the deployed grant is narrowed to the floor whatever the code path."
+     ],
+     "build_work": [],
+     "release_step_acts": [],
+     "note": "Met in the tree today. The observe-receiver evasion is carried by R12-RISK-4112."
+    }
+   ]
+  },
+  "tests:B25-r107": {
+   "tree": "4dbc62188",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-RISK-4114",
+     "verdict": "REFUTED",
+     "evidence": [
+      "backend/crates/tests/qip-acceptance/src/price_inputs.rs:78-89 name: branch compares the whole trimmed value to the name, so a trailing comment (`- name: QIP_API_TAPE_PATH # x`) gives value `QIP_API_TAPE_PATH # x`, no match; fallthrough loop at :90-111 needs `:`/`=` or quotes after the name, so it evades",
+      "price_inputs.rs:78 strips only a leading `- `; flow-style `{ name: QIP_CONNECTOR_SOURCE, value: x }` or `[{name: X}]` evades both branches (after-char is `,`)",
+      "grant_distribution_posture.rs:160-214 self-test covers `- name: X`, `name: X`, `\"name\": \"X\"`, `export X=`, harmless `_FALLBACK`; no case for trailing comment, flow form, or tab/extra-space variants",
+      "Tests present and premise-asserting: price_inputs() asserts 3 names (:32-41), files scan asserts scanned>=50 (:150), planted-locals tests at :216 and :246",
+      "Mutation evidence recorded: wave1204-B25.json:512 (name: branch removed fails the_scan_recognises...; deepbrain end marker as text.len() fails a_price_input_planted_in_a_locals_after_the_catalogue_is_found); adjacent mutations (comment-tail, flow form) not recorded and would survive",
+      "Sizing half of the row has only unit test confidence.rs::tests::an_out_of_distribution_instrument_shrinks_the_size; assessment R12-M4.json notes grant half never runs in a shipped binary (accepted by 33.441), so COMPLETE is only for the scan posture"
+     ],
+     "build_work": [
+      "Edit price_inputs.rs assignment_of: strip a trailing `#`/`//` comment and trailing `,`/`}`/`]` from the name: value before comparing, and also match `{ name: X, ...}` flow form (search each `name:` occurrence in the line, not only the line prefix).",
+      "Add assigned cases to grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: `      - name: QIP_API_TAPE_PATH # tape`, `  - { name: QIP_CONNECTOR_SOURCE, value: x }`, `env: [{name: QIP_API_TAPE_PATH, value: x}]`; keep `name: QIP_API_TAPE_PATH_FALLBACK # x` as harmless.",
+      "Record the two new mutations (comment-tail strip removed, flow-form branch removed) with failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test grant_distribution_posture",
+      "cargo test -p qip-acceptance --test grant_distribution_posture the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not",
+      "cargo test -p qip-kernel --test mesh a_grant_issued_with_no_price_history_is_narrowed_and_says_the_shift_is_unmeasured",
+      "cargo test -p qip-survival a_governor_with_no_distribution_reading_narrows_a_grant_to_the_floor_and_says_unmeasured"
+     ]
+    }
+   ]
+  },
+  "callers:B131-r108": {
+   "tree": "0b818cff2",
+   "note": "Lane B131b's round 158 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "verdict": "UPHELD",
+     "evidence": [
+      "Patch alone fails apply --check (scripts/agent-guard.test.mjs:1530), as designed: it sits on 9083/9068 text. Replayed the 30-line workflow sequence from wave1210-release-step.md in a scratch git-archive copy: steps 1-13 (through l6-cicd-9072) all apply, 14-30 apply too.",
+      "Guard step 1d (scripts/agent-guard.mjs:~405-425) refuses agent commits at/after trailer_required_after with no Agent-Role. Agent-Model is deliberately not required: decision 33.480 (owner-decisions-2026-12-10.md:4213) supersedes the 11-29 ruling (owner-decisions-2026-11-29.md:662) because the working agreement forbids a model id in a commit.",
+      "Step 1a (agent-guard.mjs:~318-346) reads each role's model: from .claude/agents/<role>.md and refuses a reviewer role sharing a model with a coder role in the change; refuses when definitions are missing or unpinned. Applied tree: 8 coders claude-opus-5-5, code-reviewer and security-engineer claude-sonnet-5-5 (so code-reviewer shares security-engineer's model, per 33.480, not the 11-29 wording).",
+      "Caller: agent-boundary.yml (only `change` caller) gets sparse-checkout `.claude/agents` and `--agents .claude/agents` (patch lines 101-128, final chain agent-boundary.yml:64,96); guarded by agent_boundary_agents.rs with 3 mutations. deploy.yml calls `range`, where judgeRange passes commits:[entry] (one commit per entry), so 1a cannot fire there and no definitions are needed; 1d works without them.",
+      "Scratch-tree runs: node --test --test-name-pattern 'no role trailer|reviewing role must resolve' => # pass 2 # fail 0. Full agent-guard.test.mjs on the chain => 48 pass, 1 fail, the committed-policy test refusing the REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT placeholder, which is the 33.320/33.495 release act by design (the sequence test substitutes an instant).",
+      "Not re-run (no cargo): cicd_gates reviewer-model tests and release_step_patches::the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before; their asserts match the applied tree I inspected. The 22 failing integration chain tests were not examined (EXEC-5075, unrelated per the note)."
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply l6-cicd-9072-role-model-trailers-protected.patch in workflow-sequence order (position 13, after l6-sec-9068 and l6-cicd-9083), including the nine .claude/agents model-pin hunks the owner must apply (decision 33.495 precondition 1) and the agent-boundary.yml checkout and --agents hunk (precondition 2, in the patch).",
+      "In the apply commit write lane_manifest.trailer_required_after (replacing the placeholder) and commit the generated round manifest via scripts/lanes/generate-round.mjs --apply (decisions 33.320, 33.328, 33.495).",
+      "Tell lanes to emit an Agent-Role trailer before the instant (33.320). Nothing in the tree writes it, so this is an instruction to agents and not code."
+     ],
+     "tests_to_run": [
+      "node --test scripts/agent-guard.test.mjs (after the instant is set)",
+      "cargo test -p qip-acceptance --test agent_boundary_agents --test cicd_gates --test release_step_patches the_role_and_model_patch",
+      "cargo test -p qip-acceptance --test release_step_patches every_workflow_patch_in_the_release_sequence_keeps_the_pins_true"
+     ],
+     "note": "Residual, not blocking: 33.480 departs from the 11-29 ruling in two ways (no Agent-Model trailer; code-reviewer shares security-engineer's model) and was recorded by the lane under delegation 33, so a reader who treats 11-29 as controlling would see a conflict. Independence is enforced on pull requests carrying both roles in one change. At deploy the range judges one commit per entry, so 1a never fires there; only 1d (Agent-Role presence) does."
+    }
+   ]
+  },
+  "tests:B131-r108": {
+   "tree": "0b818cff2",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-CICD-9072",
+     "verdict": "REFUTED",
+     "evidence": [
+      "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch:548-675 guard tests exist (role/model resolution, 1d no-role refusal) with premises asserted first and mutation notes in comments; :129-267 agent_boundary_agents asserts premise and four synthetic evasions (no checkout, no flag, wrong dir, single-line); cicd_gates hunk (patch:300-366) asserts premise coders>=2 and reviewers non-empty",
+      "git apply --check of the patch on the bare tree fails (scripts/agent-guard.test.mjs:1530 hunk); it only applies after l6-cicd-9083-lane-manifest.patch, sequence listed at wave1210-release-step.md:699-730 and held by release_step_patches.rs:10741-10850 (not run by me)",
+      "patch adds 'models' to judgeRange (patch:523-530) and range-mode main wiring with --agents (patch:531-539), but no added test calls judgeRange with models or main() with --agents; existing judgeRange tests (agent-guard.test.mjs:243-271,1028-1045) pass no models",
+      "scripts/agent-policy.json:80 trailer_required_after is null (placeholder), so 1d is inert until the release act; no mutation record for 9072 found in wave1204-B131.json (grep for mutation near 9072 returned nothing); only doc-comment mutation notes",
+      "Agent-Model trailer no longer required (guard now reads pinned model from definitions, patch:232-258); row note's 'carry Agent-Role and Agent-Model' is only half true: Agent-Role required after instant, Agent-Model replaced by definition lookup",
+      "release_step_patches.rs 9072 test shells out to node on scratch tree with name-pattern 'no role trailer|reviewing role must resolve' and requires '# pass 2'; fragile but present"
+     ],
+     "build_work": [
+      "Add a node test in scripts/agent-guard.test.mjs (in the 9072 patch) that calls judgeRange with entries carrying a coder and a reviewer role and a models Map: shared model refused, distinct admitted, models omitted refused; mutation: delete 'models,' in judgeRange.",
+      "Add a main() test in scripts/agent-guard.test.mjs for both change and range modes proving --agents <dir> is read (and default .claude/agents when absent): scratch dir with same-model coder/reviewer yields exit 1; mutation: drop the option(argv,'agents') argument in either call site.",
+      "Record mutation results for 9072 (each named mutation in the patch comments, plus the cicd_gates coder-without-pin and reviewer-on-coder-model mutations) in docs/blueprint/lanes/wave1204-B131.json, with the failing test name per mutation.",
+      "Add a 1d test case for an Agent-Role naming a role absent from policy.roles after the instant (existing line-283 unknown-role refusal) so the omit-or-misname evasion is shown closed, and a case where Agent-Role differs in case/duplicated trailer.",
+      "Confirm the release_workflow_sequence chain through ROLE_MODEL applies on the committed tree (release_step_patches 22 failing chain tests are stated unrelated; show the 9072 test itself passes)."
+     ],
+     "tests_to_run": [
+      "cargo test -p qip-acceptance --test release_step_patches the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before",
+      "cargo test -p qip-acceptance --test release_step_patches every_workflow_patch_in_the_release_sequence_keeps_the_pins_true",
+      "git apply --check docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch on a scratch tree after the workflow-sequence chain through it (then cargo test -p qip-acceptance --test agent_boundary_agents and --test cicd_gates; node --test scripts/agent-guard.test.mjs)",
+      "cargo test -p qip-acceptance --test cicd_gates"
+     ],
+     "note": "Core tests exist and assert premises, but range/main wiring of models/--agents is untested (mutations survive), no recorded mutation evidence in the lanes JSON, and trailer_required_after stays a null placeholder (release act 33.320). Not UNVERIFIED: patch fully read, nothing run."
+    }
+   ]
+  },
+  "callers:B131-r109": {
+   "tree": "c14c4cb46",
+   "note": "Lane B131b's round 159 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-CICD-10045",
+     "verdict": "REFUTED",
+     "evidence": [
+      "Chain applies cleanly in order (git apply --cached on a throwaway index): refuse-runner-build, base-registry-substitution, private-egress-switch, flip, dockerfile-base-registry-arg, private-egress-on. flip and egress-on fail alone (need switch first), as wave1210-release-step.md:1903-1940 orders them.",
+      "After the chain: deploy.yml identity step echoes base_registry=<region>-docker.pkg.dev/<build_project>/qip-<env>-docker-hub/library/ when pool on; pool submit passes _BASE_REGISTRY; infrastructure/cloudbuild/build-image.yaml:48-64 refuses empty or foreign value and passes --build-arg BASE_REGISTRY; Dockerfile, landing.Dockerfile, portal.Dockerfile all FROM ${BASE_REGISTRY}. Plumbing complete. ADR draft exists: docs/blueprint/lanes/wave1204-B131-adr-private-build-pool.md.",
+      "GAP: nothing grants the pool build identity (google_service_account.build, infrastructure/terraform/modules/build-pool/main.tf:~88) read on the new remote repo qip-<env>-docker-hub. main.tf grants only logging.logWriter (:97) and bucket objectViewer/objectCreator (:184-194). remote.tf's only IAM is the KMS key grant for the AR service agent. No google_artifact_registry_repository_iam_* exists in build-pool module or build-pool.tf. main.tf comment says build identity has no registry access. A private AR remote refuses an unauthorised pull, so the first dev pool build fails on its base FROM (403).",
+      "Consequence: REQUIRE=1 scripts/post-deploy/pool-crates-fetch.sh cannot pass, because the build never reaches cargo fetch.",
+      "build_pool_base_registry suite arrives only with the patch; it is a text/decision check and would not catch the missing IAM grant."
+     ],
+     "build_work": [
+      "Add google_artifact_registry_repository_iam_member (role roles/artifactregistry.reader, member the build SA, count = var.docker_hub_remote_enabled ? 1 : 0, repository google_artifact_registry_repository.docker_hub[0]) in infrastructure/terraform/modules/build-pool/remote.tf; narrow to that one repo, not project level.",
+      "Fix the build identity comment in modules/build-pool/main.tf (no registry access) to name this one read grant; update ADR draft wave1204-B131-adr-private-build-pool.md.",
+      "Add a module test in modules/build-pool/tests/pool.tftest.hcl asserting the reader binding exists when docker_hub_remote_enabled and is absent when not; add an acceptance assertion in qip-acceptance (build_pool_flip or terraform_contract) that every pool FROM remote has a reader grant for the build SA. Mutate: delete the grant, change the role to writer, point it at another repo; each must fail.",
+      "Re-cut the whole chain as patches against the new remote.tf (private-egress-switch carries remote.tf) and re-run git apply --check in order."
+     ],
+     "release_step_acts": [],
+     "tests_to_run": [
+      "terraform test in modules/build-pool",
+      "cargo test -p qip-acceptance --test build_pool_flip --test build_pool_base_registry"
+     ]
+    }
+   ]
+  },
+  "callers:ORCH-r109": {
+   "tree": "c14c4cb46",
+   "note": "Lane orchestrator's commit fcddda7c7 DEPLOY-READY and COMPLETE claims, read on 2026-12-19.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "UPHELD",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/variables.tf:252-284 headroom validation (peak>0 and peak*2 <= throughput*1048576), no broker term; 299-307 partitions var 1..1024",
+      "infrastructure/terraform/modules/event-fabric-broker/main.tf:132 partitions = var.partitions; startup.sh.tftpl:290 QIP_EVENT_FABRIC_PARTITIONS=${partitions}",
+      "infrastructure/terraform/fabric.tf:227,230 root passes local.fabric_partitions and local.fabric_sustained_peak_bytes_per_second; fabric.tf:296-303 derive from committed streams.local.json (sum 1,638,400 B/s, all partitions 1, vs 73.4M ceiling at default 140 MiB/s, so committed config is admitted)",
+      "fabric.tf:331 + modules/ledgerd/startup.sh.tftpl:133 ledger gets same local (33.394/33.395)",
+      "machine.tftest.hcl:605 partitions=4 run, 623 zero refused, 638-660 boundary admit/refuse/zero, 680-725 one vs three brokers, 784 empty address list; mutations in comments",
+      "qip-fabricd/src/lib.rs:725 production caller of Service::apply_catalogue; service.rs:330 declaration.partitions.unwrap_or(default) gives per-stream counts; tests/event_fabric_partitions.rs:109",
+      "fabric_partitions.rs:45-90 P1 filter read inside fabric_partitions block; :248 whole-expression sum pin; :294 block walk refusing broker mentions in any spelling",
+      "git apply --check passes for docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch; wave1204-B28-R12-FABRIC-8076-quorum-protected.patch fails alone only because it is documented to apply after the B23/node-enable patches (wave1210-release-step.md:109)",
+      "scripts/post-deploy/fabric-quorum.sh exists (33.121 post-deploy check)",
+      "wave1210-release-step.md:109 lists R12-FABRIC-9182 under 33.121; cost ceiling row at :266"
+     ],
+     "build_work": [],
+     "release_step_acts": [
+      "Apply protected dev patch docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch (33.14), then the B28 quorum patch in the documented order if three brokers are wanted (33.121)",
+      "terraform apply of dev with the plan shown (broker consumes partitions and sustained peak from committed catalogue; no environment declares event_fabric_broker today, so the module is not instantiated until this)",
+      "Run scripts/post-deploy/fabric-quorum.sh after deploy"
+     ],
+     "note": "Capability (configurable broker count, partitions, 50% single-broker headroom) is built and reached from the root on committed config once an environment declares event_fabric_broker, which is a listed release act. Residual weaknesses are not blockers: root-to-module wiring is pinned by string scans plus a block walk, not a root tftest; per-stream non-P1 counts are exercised only in tests since the committed catalogue is all 1. B28's managed_log.spanner_database OWNER-FILLS and R12-FABRIC-7136 belong to other rows.",
+     "tests_to_run": [
+      "cd infrastructure/terraform/modules/event-fabric-broker && terraform init -backend=false && terraform test",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-streaming --test event_fabric_partitions"
+     ]
+    }
+   ]
+  },
+  "tests:ORCH-r109": {
+   "tree": "c14c4cb46",
+   "note": "Tests lens on the rows the callers lens upheld.",
+   "rows": [
+    {
+     "id": "R12-FABRIC-9182",
+     "verdict": "REFUTED",
+     "evidence": [
+      "infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl:589-630: runs for default partitions=1, partitions=4 (asserts =4 present and =1 absent), partitions=0 refused; mutation named in doc comment at :600-604",
+      "machine.tftest.hcl:~640-670: sustained-peak boundary runs 73400320 admitted / 73400321 refused / 0 refused; :784 and bootstrap.tftest.hcl:116 refuse zero brokers",
+      "backend/crates/tests/qip-acceptance/tests/fabric_partitions.rs:40-85: P1 filter read inside fabric_partitions block with premise assertions; :237-330 whole-expression sum pin plus any-spelling broker-count guard, mutations named in doc comments",
+      "backend/crates/services/qip-streaming/tests/event_fabric_partitions.rs:75,108: per-stream count vs process default; qip-events/tests/event_fabric_policy.rs:1024 refuses 0 and 1025 in catalogue",
+      "GAP infrastructure/terraform/modules/event-fabric-broker/variables.tf:303-306: var.partitions validation has three clauses (whole number, >=1, <=1024); only partitions=0 is exercised (machine.tftest.hcl:623). Mutations dropping the floor() clause or widening 1024 survive",
+      "GAP: no run admits partitions=1024 (upper boundary), so tightening to <1024 survives",
+      "GAP: headroom_holds in fabric_partitions.rs:~95 is a local Rust model, not the module; real coverage rests on the tftest boundary runs only"
+     ],
+     "build_work": [
+      "machine.tftest.hcl: add run partitions_past_the_ceiling_are_refused with partitions = 1025 and expect_failures = [var.partitions]",
+      "machine.tftest.hcl: add run a_fractional_partition_count_is_refused with partitions = 2.5 and expect_failures = [var.partitions]",
+      "machine.tftest.hcl: add run the_largest_accepted_partition_count_is_admitted with partitions = 1024 asserting the startup script contains \"\\nQIP_EVENT_FABRIC_PARTITIONS=1024\\n\"; name the three mutations (drop floor clause, <=1024 to <=2048, <=1024 to <1024) in the doc comment and fire each",
+      "fabric_partitions.rs: either delete headroom_holds or add a text assertion that variables.tf's headroom condition is exactly the shape the model encodes, so the Rust model cannot drift from the module"
+     ],
+     "tests_to_run": [
+      "terraform -chdir=infrastructure/terraform/modules/event-fabric-broker test",
+      "cargo test -p qip-acceptance --test fabric_partitions",
+      "cargo test -p qip-streaming --test event_fabric_partitions",
+      "cargo test -p qip-events --test event_fabric_policy partition"
+     ]
+    }
+   ]
   }
  }
 }

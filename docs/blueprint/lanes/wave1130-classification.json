@@ -1135,7 +1135,7 @@
    "id": "R12-CICD-10045",
    "class": "BUILD",
    "reason": "round 6 (r99): refuse-runner-build patch on the workflow sequence after 9112; build_pool_runner_refusal; ADR draft cites 33.147",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r109 build_work), then reader lane; then deployment (ready to release)",
    "size": "L",
    "class_before_decision_33": "OWNER",
    "work": "the two remote repositories and the build reading through them (decision 33.466)",
@@ -1183,6 +1183,18 @@
      "deploy/workflow dispatch for first pool build",
      "REQUIRE=1 scripts/post-deploy/pool-crates-fetch.sh with BUILD_ID/PROJECT/REGION"
     ]
+   },
+   "reader_2026_12_19_r109": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "c14c4cb46",
+    "build_work": [
+     "Add google_artifact_registry_repository_iam_member (role roles/artifactregistry.reader, member the build SA, count = var.docker_hub_remote_enabled ? 1 : 0, repository google_artifact_registry_repository.docker_hub[0]) in infrastructure/terraform/modules/build-pool/remote.tf; narrow to that one repo, not project level.",
+     "Fix the build identity comment in modules/build-pool/main.tf (no registry access) to name this one read grant; update ADR draft wave1204-B131-adr-private-build-pool.md.",
+     "Add a module test in modules/build-pool/tests/pool.tftest.hcl asserting the reader binding exists when docker_hub_remote_enabled and is absent when not; add an acceptance assertion in qip-acceptance (build_pool_flip or terraform_contract) that every pool FROM remote has a reader grant for the build SA. Mutate: delete the grant, change the role to writer, point it at another repo; each must fail.",
+     "Re-cut the whole chain as patches against the new remote.tf (private-egress-switch carries remote.tf) and re-run git apply --check in order."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -1648,8 +1660,21 @@
    "code": "scripts/agent-guard.mjs step 1a",
    "caller": ".github/workflows/agent-boundary.yml",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models",
-   "waits_on": "build",
-   "reclassified": "2026-12-19, wave 1204 lane B131 (c088c3b)"
+   "waits_on": "build lane (the reader_2026_12_19_r108 build_work), then reader lane; then deployment (ready to release)",
+   "reclassified": "2026-12-19, wave 1204 lane B131 (c088c3b)",
+   "reader_2026_12_19_r108": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "0b818cff2",
+    "build_work": [
+     "Add a node test in scripts/agent-guard.test.mjs (in the 9072 patch) that calls judgeRange with entries carrying a coder and a reviewer role and a models Map: shared model refused, distinct admitted, models omitted refused; mutation: delete 'models,' in judgeRange.",
+     "Add a main() test in scripts/agent-guard.test.mjs for both change and range modes proving --agents <dir> is read (and default .claude/agents when absent): scratch dir with same-model coder/reviewer yields exit 1; mutation: drop the option(argv,'agents') argument in either call site.",
+     "Record mutation results for 9072 (each named mutation in the patch comments, plus the cicd_gates coder-without-pin and reviewer-on-coder-model mutations) in docs/blueprint/lanes/wave1204-B131.json, with the failing test name per mutation.",
+     "Add a 1d test case for an Agent-Role naming a role absent from policy.roles after the instant (existing line-283 unknown-role refusal) so the omit-or-misname evasion is shown closed, and a case where Agent-Role differs in case/duplicated trailer.",
+     "Confirm the release_workflow_sequence chain through ROLE_MODEL applies on the committed tree (release_step_patches 22 failing chain tests are stated unrelated; show the 9072 test itself passes)."
+    ],
+    "release_step_acts": []
+   }
   },
   {
    "id": "R12-CICD-9076",
@@ -3955,10 +3980,25 @@
    "id": "R12-EXEC-1169",
    "class": "BUILD",
    "reason": "Slice 3: submit_released now calls MarketFactory::route_fills, so a buy filled on a created product debits its inventory once and a sale debits nothing (breadth.rs test; two mutations fired).",
-   "waits_on": "B25",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "class_before_decision_33": "OWNER",
    "work": "Per 33.112: the market_factory release patch writing at most one market, one simulated venue and one product from listed instruments into data/breadth/dev-commerce-paper.json, with the created product in the catalogue, and a chain test that applies it; until then the arm receives no input on any committed configuration.",
-   "reclassified": "2026-12-19, wave 1204 lane B25 (eab82ab)"
+   "reclassified": "2026-12-19, wave 1204 lane B25 (eab82ab)",
+   "reader_2026_12_19_r107": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4dbc62188",
+    "build_work": [
+     "backend/crates/apps/qip-deepbrain/tests/breadth.rs: add a test that loads the committed plan data/breadth/dev-commerce-and-factory-paper.json and runs the node's own run loop and cycles on the committed synthetic feed until the factory is installed. Assert that a cycle-originated order (not submit_order called directly) is placed and filled on NWSC and a Debited MarketFactoryRecorded record is journaled.",
+     "If no cycle ever trades NWSC on the committed feed, either state that in the row and the release doc (the debit fires only on an operator order), or build the input. Mutation: drop the route_created_product_fills call at platform.rs:29477 and confirm the new test fails.",
+     "Add a post-deploy check that reads the deep brain health body for market_factory installed, and note that a Debited record needs a filled buy."
+    ],
+    "release_step_acts": [
+     "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch",
+     "number the ADR NNNN (33.287)",
+     "infra.yml dev apply and deep brain deploy"
+    ]
+   }
   },
   {
    "id": "R12-EXEC-5045",
@@ -4974,7 +5014,7 @@
    "id": "R12-FABRIC-9182",
    "class": "BUILD",
    "reason": "round 6 (33.137, 33.429): the broker module takes sustained_peak_bytes_per_second, which the root sums from the catalogue's peaks, and refuses more than half a journal's throughput; tftest runs over, zero and good; a qip-streaming test opens a non-P1 stream of the committed catalogue with its own count; four mutations",
-   "waits_on": "build lane (the reader_2026_12_19_r105 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r109 build_work), then reader lane; then deployment (ready to release)",
    "size": "XL",
    "class_before_decision_33": "OWNER",
    "work": "decision 33.471: divide by the declared broker count, refuse zero brokers while streams exist, and a tftest that refuses at one broker and admits at three; Terraform not yet run by the lane",
@@ -5035,6 +5075,18 @@
      "Make the `length(...) > 0` clause in variables.tf:272 reachable by a test, or delete the clause as dead and rely on the address-list validation; otherwise add a comment and a run proving which one fires.",
      "Record a mutation for event_fabric_partitions.rs::a_non_p1_stream_in_the_committed_catalogue_may_state_another_count_and_p1_keeps_its_own: replace `declaration.partitions.unwrap_or(self.partitions_per_stream)` with `self.partitions_per_stream` in service.rs and show it fails. Put it in the test doc comment.",
      "Record mutations in the doc comments of fabric_partitions.rs for the_p1_stream_declares_the_count_the_broker_and_ledger_share and broker_and_ledger_are_given_the_count_from_one_root_local."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_19_r109": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "c14c4cb46",
+    "build_work": [
+     "machine.tftest.hcl: add run partitions_past_the_ceiling_are_refused with partitions = 1025 and expect_failures = [var.partitions]",
+     "machine.tftest.hcl: add run a_fractional_partition_count_is_refused with partitions = 2.5 and expect_failures = [var.partitions]",
+     "machine.tftest.hcl: add run the_largest_accepted_partition_count_is_admitted with partitions = 1024 asserting the startup script contains \"\\nQIP_EVENT_FABRIC_PARTITIONS=1024\\n\"; name the three mutations (drop floor clause, <=1024 to <=2048, <=1024 to <1024) in the doc comment and fire each",
+     "fabric_partitions.rs: either delete headroom_holds or add a text assertion that variables.tf's headroom condition is exactly the shape the model encodes, so the Rust model cannot drift from the module"
     ],
     "release_step_acts": []
    }
@@ -10228,7 +10280,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (05e0528)",
    "reader_2026_12_19_r97": {
     "callers": "REFUTED",
@@ -10279,6 +10331,17 @@
      "After build work: apply patches 1-7 in register order",
      "decision 33.288 operator key enrolment"
     ]
+   },
+   "reader_2026_12_19_r107": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4dbc62188",
+    "build_work": [
+     "terraform_contract.rs: add a receiver column to ALLOWED_OBSERVATIONS. Use the receiver text DeploymentMarkers::observe / markers for main.rs run, and the pulse monitor receiver for stream.rs since. Make allowed_observation compare call.receiver, and the observe_into rows their receivers.",
+     "Add self-test an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused. Plant fn run() { platform.observe(r); } as main.rs and fn since() { platform.observe(r); } as stream.rs, and assert allowed_observation returns None. Mutation: drop the receiver comparison and confirm the test fails.",
+     "Also consider non-observe* feeds (ingest*, observe-free price setters) by enumerating Platform pub &mut methods that write price_history, as api_boundary does for mutators."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10299,7 +10362,7 @@
     ],
     "release_step_acts": []
    },
-   "waits_on": "build lane (the reader_2026_12_19_r102 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "reader_2026_12_18_r77": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10366,6 +10429,17 @@
      "Record the two new mutations (unquoted YAML name evading, end-marker widening) in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114 with output."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_19_r107": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "4dbc62188",
+    "build_work": [
+     "Edit price_inputs.rs assignment_of: strip a trailing `#`/`//` comment and trailing `,`/`}`/`]` from the name: value before comparing, and also match `{ name: X, ...}` flow form (search each `name:` occurrence in the line, not only the line prefix).",
+     "Add assigned cases to grant_distribution_posture.rs the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not: `      - name: QIP_API_TAPE_PATH # tape`, `  - { name: QIP_CONNECTOR_SOURCE, value: x }`, `env: [{name: QIP_API_TAPE_PATH, value: x}]`; keep `name: QIP_API_TAPE_PATH_FALLBACK # x` as harmless.",
+     "Record the two new mutations (comment-tail strip removed, flow-form branch removed) with failing output in docs/blueprint/lanes/wave1204-B25.json under R12-RISK-4114."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10395,7 +10469,7 @@
    "reason": "round 5 r98 additions: api_boundary failed 3 tests with patches 1-6 applied; new patch 7 reviews the funding route, four mutators and three mutable handoffs, and api_boundary passes 10 on the patched tree; joint_tail_reserve_roots holds the last binding and refuses an attribute above the call, 13 passed; seven mutations",
    "work": "the 33.451 posture journal and its kernel replay test, the hedge-reads-applied-world test, the short and hedged book extension, and two stale kernel comments, held behind decision 33.457's door",
    "size": "M",
-   "waits_on": "lane B25 (kernel work after merging 2605dae58)",
+   "waits_on": "build lane (the reader_2026_12_19_r107 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (8aa17d8)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
@@ -10441,6 +10515,17 @@
     "release_step_acts": [
      "Apply patches 1-6 in order (only after the api_boundary conflict above is resolved)"
     ]
+   },
+   "reader_2026_12_19_r107": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "4dbc62188",
+    "build_work": [
+     "backend/crates/runtime/qip-kernel/tests/stress.rs: add a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world. Run one book with set_joint_tail_reserve_applied(true) and a control at the default. Assert the hedge selection or hedge capacity differs, and that the control equals the advisory reserve. Mutation: remove the tail_worlds.push(joint) arm at platform.rs:~25458 and confirm the test fails.",
+     "Extend every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books to a short book and a hedged book, or edit the row text in docs/blueprint/traceability-matrix.md to state the two-long-book scope.",
+     "Mutation-verify the new test and record it in wave1204-B25.json."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -10802,11 +10887,11 @@
   {
    "id": "R12-SEC-10157",
    "class": "BUILD",
-   "reason": "round 7-8: both held patches regenerated and apply; drill ordering test mutation-verified",
-   "waits_on": "release step",
+   "reason": "Re-cut at 2e6a1679b. The B80 protected patch had left .github/workflows/agent-sandbox.yml with neither of the --no-new-privs and --regid lines the guard's sandbox rule requires. It now keeps both, through AS_LANE_CONFINEMENT, and as-lane.sh refuses a mismatch with exit 64. New release_step test the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule fails on the old patch and on two variants.",
+   "waits_on": "build",
    "class_before_decision_33": "OWNER",
    "candidate": "release",
-   "work": "the patches are applied at the release step and a hosted run is observed",
+   "work": "The row's other open items stand as recorded by lane B80; the lane did not claim this row.",
    "reader_2026_12_11": {
     "callers": "REFUTED",
     "tests": "not reached",
@@ -10823,7 +10908,7 @@
      "commit the resulting record under docs/ops/game-days/agent-escalation/"
     ]
    },
-   "reclassified": "2026-12-19, wave 1204 lane B130 (a37426b)"
+   "reclassified": "2026-12-19, wave 1204 lane B131 (3a284a8)"
   },
   {
    "id": "R12-SEC-10201",
