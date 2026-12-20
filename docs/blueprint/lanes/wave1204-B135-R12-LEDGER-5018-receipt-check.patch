@@ -1,0 +1,210 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
+index 80088392..ff14c3a4 100644
+--- a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
++++ b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
+@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
+ /// Sorted, repository-relative, and exactly what the walk reports, so that a
+ /// diff to this array is a diff a reviewer can read against the failure
+ /// message.
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 62] = [
+     ".claude/hooks/format-rust-after-edit.py",
+     ".claude/hooks/guard-dangerous-command.py",
+     // Tests the guard above, the hook the harness runs before every Bash
+@@ -212,6 +212,8 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
+     // `harness.test.mjs`.
+     "scripts/game-day/ledger-lineage-check.mjs",
+     "scripts/game-day/ledger-lineage-check.spec.mjs",
++    "scripts/game-day/ledger-receipt-check.mjs",
++    "scripts/game-day/ledger-receipt-check.spec.mjs",
+     // The reflex node's independent-deployment check (R12-COVERAGE-7149), the
+     // ambient-storm drill (R12-COVERAGE-7184) and the journal-disk check
+     // (R12-FINOPS-8040, a shell script over `gcloud` and `jq`): post-deploy
+diff --git a/scripts/game-day/harness.test.mjs b/scripts/game-day/harness.test.mjs
+index f22227c3..16924d3c 100644
+--- a/scripts/game-day/harness.test.mjs
++++ b/scripts/game-day/harness.test.mjs
+@@ -22,6 +22,7 @@ import "./gitops-plane-loss.spec.mjs";
+ // the same reason.
+ import "./ledger-spanner-check.spec.mjs";
+ import "./ledger-lineage-check.spec.mjs";
++import "./ledger-receipt-check.spec.mjs";
+ // R12-SEC-10157: the sandbox drill judge agent-sandbox.yml runs.
+ import "./agent-sandbox-drill.spec.mjs";
+ // R12-COVERAGE-7149: the reflex node needs no cognitive-lane endpoint, and
+diff --git a/scripts/game-day/ledger-receipt-check.mjs b/scripts/game-day/ledger-receipt-check.mjs
+new file mode 100644
+index 00000000..53373d03
+--- /dev/null
++++ b/scripts/game-day/ledger-receipt-check.mjs
+@@ -0,0 +1,107 @@
++#!/usr/bin/env node
++/**
++ * The dev commerce receipt's post-deploy check (R12-LEDGER-5018, decision
++ * 33.467): after the desk's operations ride their own stream to the ledger, a
++ * commerce receipt booked on the desk appears in the deployed ledger as a
++ * PhysicalInventory movement into an inventory account, and the books close.
++ *
++ *   node scripts/game-day/ledger-receipt-check.mjs --trial-balance tb.json --postings postings.txt [--location <name>]
++ *
++ * Both files are what the ledger's read API answers, fetched under the
++ * caller's own workload certificate:
++ *
++ *   curl ... https://<ledger>:8090/api/v1/ledger/trial-balance > tb.json
++ *   curl ... "https://<ledger>:8090/api/v1/ledger/postings?account=inventory:<location>" > postings.txt
++ *
++ * It reads; it changes nothing. The postings body is the route's own text:
++ * one `<offset> debit|credit <amount> <unit>` line per posting, or the
++ * sentence `no postings found`.
++ *
++ * Three answers, and the first is not a failure: **UNMEASURED** (exit 0) when
++ * the inventory account holds no posting yet, because no receipt has been
++ * booked and a check that fails before the first receipt blames the pipeline
++ * for the calendar; **held** (exit 0) when at least one inventory debit exists
++ * (a receipt into the location) and every unit of the trial balance is zero;
++ * **failed** (exit 1) when the trial balance does not close, when a posting
++ * line cannot be read, or when the trial balance cannot be read at all. A
++ * receipt with an unreadable trial balance is a failed check, not an
++ * unmeasured one: the receipt is there and the books were not shown to close.
++ */
++import { readFileSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++
++const SCHEMA = "qip.post-deploy.ledger-receipt/v1";
++
++/** A decimal string as an integer count of 1e-18 units, or null. */
++export function scaled(text) {
++  if (typeof text !== "string" || !/^-?\d+(\.\d+)?$/.test(text)) return null;
++  const negative = text.startsWith("-");
++  const [whole, fraction = ""] = text.replace("-", "").split(".");
++  if (fraction.length > 18) return null;
++  const value = BigInt(whole) * 10n ** 18n + BigInt(fraction.padEnd(18, "0"));
++  return negative ? -value : value;
++}
++
++/** The postings text as rows, or `{ error }` for a line that is not a posting. */
++export function parsePostings(text) {
++  const body = String(text ?? "").trim();
++  if (body === "" || body === "no postings found") return { rows: [] };
++  const rows = [];
++  for (const line of body.split("\n")) {
++    const match = line.trim().match(/^(\d+) (debit|credit) (-?\d+(?:\.\d+)?) (\S+)$/);
++    if (!match || scaled(match[3]) === null) return { error: `not a posting line: ${JSON.stringify(line)}` };
++    rows.push({ offset: Number(match[1]), side: match[2], amount: match[3], unit: match[4] });
++  }
++  return { rows };
++}
++
++/** The record for a trial balance (an object of unit to decimal text) and postings text. */
++export function check(trialBalance, postingsText) {
++  const base = { schema: SCHEMA };
++  const parsed = parsePostings(postingsText);
++  if (parsed.error) return { ...base, kind: "malformed", held: false, problems: [parsed.error] };
++  const debits = parsed.rows.filter((row) => row.side === "debit" && scaled(row.amount) > 0n);
++  if (debits.length === 0) {
++    return { ...base, kind: "unmeasured", held: false, receipts: 0, problems: ["no receipt has been booked into the inventory account yet; UNMEASURED, not failed"] };
++  }
++  if (trialBalance === null || typeof trialBalance !== "object" || Array.isArray(trialBalance) || Object.keys(trialBalance).length === 0) {
++    return { ...base, kind: "malformed", held: false, receipts: debits.length, problems: ["the trial balance could not be read or is empty, so the books were not shown to close"] };
++  }
++  const open = Object.entries(trialBalance).filter(([, total]) => scaled(String(total)) !== 0n);
++  if (open.length > 0) {
++    return { ...base, kind: "books-open", held: false, receipts: debits.length, problems: open.map(([unit, total]) => `${unit} does not close: ${total}`) };
++  }
++  return { ...base, kind: "held", held: true, receipts: debits.length, units: Object.keys(trialBalance).length, problems: [] };
++}
++
++export function main(argv, read = (path) => readFileSync(path, "utf8")) {
++  const args = {};
++  for (let i = 0; i < argv.length; i += 1) {
++    const [key, inline] = argv[i].split("=", 2);
++    const value = inline ?? argv[(i += 1)];
++    if (key === "--trial-balance") args.trialBalance = value;
++    else if (key === "--postings") args.postings = value;
++    else if (key === "--location") args.location = value;
++    else throw new Error(`unknown argument ${key}`);
++  }
++  if (!args.trialBalance || !args.postings) throw new Error("--trial-balance <file> and --postings <file> are required");
++  let trial = null;
++  try {
++    trial = JSON.parse(read(args.trialBalance));
++  } catch {
++    trial = null;
++  }
++  const record = check(trial, read(args.postings));
++  if (args.location) record.location = args.location;
++  process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
++  return record.held || record.kind === "unmeasured" ? 0 : 1;
++}
++
++if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
++  try {
++    process.exitCode = main(process.argv.slice(2));
++  } catch (error) {
++    process.stderr.write(`ledger-receipt-check: ${error.message}\n`);
++    process.exitCode = 2;
++  }
++}
+diff --git a/scripts/game-day/ledger-receipt-check.spec.mjs b/scripts/game-day/ledger-receipt-check.spec.mjs
+new file mode 100644
+index 00000000..1faf1a6a
+--- /dev/null
++++ b/scripts/game-day/ledger-receipt-check.spec.mjs
+@@ -0,0 +1,57 @@
++/**
++ * The commerce-receipt check's tests. Registered by `harness.test.mjs`.
++ * Each test names the mutation of `ledger-receipt-check.mjs` that should fail it.
++ */
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { check, main, parsePostings, scaled } from "./ledger-receipt-check.mjs";
++
++const closed = { USD: "0", "unit-widget": "0.000" };
++const receipt = "7 debit 100 unit-widget\n";
++
++// Mutation: fail (return held false and kind other than unmeasured) when no postings exist and the first test breaks.
++test("before any receipt the check is UNMEASURED and exits 0", () => {
++  assert.equal(check(closed, "no postings found").kind, "unmeasured");
++  assert.equal(check(closed, "").kind, "unmeasured");
++  assert.equal(check({}, "no postings found").kind, "unmeasured", "an unreadable books is not asked before a receipt");
++  const files = { t: JSON.stringify(closed), p: "no postings found" };
++  assert.equal(main(["--trial-balance", "t", "--postings", "p"], (f) => files[f]), 0);
++});
++
++// Mutation: count credits as receipts and the credit-only arm holds.
++test("a debit into the inventory account with closed books holds", () => {
++  const record = check(closed, receipt);
++  assert.equal(record.held, true);
++  assert.equal(record.receipts, 1);
++  assert.equal(check(closed, "7 credit 100 unit-widget").kind, "unmeasured");
++  assert.equal(check(closed, "7 debit 0 unit-widget").kind, "unmeasured", "a zero debit is not a receipt");
++});
++
++// Mutation: skip the per-unit zero test in check() and an open unit passes.
++test("books that do not close in any unit fail, naming the unit", () => {
++  const record = check({ USD: "0", "unit-widget": "5" }, receipt);
++  assert.equal(record.kind, "books-open");
++  assert.equal(record.held, false);
++  assert.match(record.problems[0], /unit-widget does not close: 5/);
++  const files = { t: JSON.stringify({ USD: "1" }), p: receipt };
++  assert.equal(main(["--trial-balance", "t", "--postings", "p"], (f) => files[f]), 1);
++});
++
++// Mutation: treat an unreadable trial balance as closed.
++test("a receipt with an unreadable or empty trial balance fails rather than passing", () => {
++  assert.equal(check(null, receipt).kind, "malformed");
++  assert.equal(check({}, receipt).kind, "malformed");
++  const files = { p: receipt };
++  const read = (f) => {
++    if (!(f in files)) throw new Error("no such file");
++    return files[f];
++  };
++  assert.equal(main(["--trial-balance", "missing", "--postings", "p"], read), 1);
++});
++
++// Mutation: skip the line pattern and a garbled line is read as no postings.
++test("a posting line that is not a posting fails", () => {
++  assert.equal(parsePostings("7 debit abc unit").error !== undefined, true);
++  assert.equal(check(closed, "garbage").kind, "malformed");
++  assert.equal(scaled("1e3"), null);
++});

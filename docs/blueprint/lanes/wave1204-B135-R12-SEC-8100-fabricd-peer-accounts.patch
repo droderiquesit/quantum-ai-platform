@@ -178,6 +178,139 @@ index de5d49a4..0f01b639 100644
      // Before anything is served: a partition on a replaced disk is rebuilt
      // from the archive, so it continues the offsets the archive holds rather
      // than reusing them (RES-9170).
+diff --git a/backend/crates/apps/qip-fabricd/tests/peer_accounts.rs b/backend/crates/apps/qip-fabricd/tests/peer_accounts.rs
+new file mode 100644
+index 00000000..551131a0
+--- /dev/null
++++ b/backend/crates/apps/qip-fabricd/tests/peer_accounts.rs
+@@ -0,0 +1,127 @@
++//! R12-SEC-8100, decision 33.268: a broker told to authorise by the committed
++//! SAN-to-account table stops at start when the table cannot be read or is
++//! malformed. The failure this prevents: a broker that logged the problem and
++//! came up serving every certificate its pool chains, or serving bearer
++//! tokens, which is the state the table exists to end.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use std::collections::BTreeMap;
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++use std::sync::atomic::{AtomicU64, Ordering};
++
++use qip_core::SystemClock;
++use qip_fabricd::config::Config;
++use qip_fabricd::start;
++
++static DIRECTORIES: AtomicU64 = AtomicU64::new(0);
++
++fn workspace(label: &str) -> PathBuf {
++    let unique = DIRECTORIES.fetch_add(1, Ordering::Relaxed);
++    let root = std::env::temp_dir().join(format!(
++        "qip-fabricd-peers-{label}-{}-{unique}",
++        std::process::id()
++    ));
++    let _ = std::fs::remove_dir_all(&root);
++    std::fs::create_dir_all(&root).unwrap();
++    root
++}
++
++/// A local plaintext broker over the committed catalogue, with the table's path
++/// then set on the parsed configuration: `Config::parse` refuses a table on a
++/// plaintext listener (a table nothing can check reads as a control), and what
++/// is under test is `start`, which must refuse a bad table wherever it is told
++/// to read one.
++fn configured(root: &Path, table: Option<&Path>) -> Config {
++    let catalogue = Path::new(env!("CARGO_MANIFEST_DIR"))
++        .join("../../../../infrastructure/event-fabric/streams.local.json");
++    std::fs::write(
++        root.join("identities"),
++        format!(
++            "ledger {}\n",
++            qip_core::hash::sha256_hex(b"fixture-ledger-token-0000000000000000")
++        ),
++    )
++    .unwrap();
++    let variables: BTreeMap<String, String> = [
++        (
++            qip_fabricd::config::DATA_DIR,
++            root.join("data").display().to_string(),
++        ),
++        (
++            qip_fabricd::config::CATALOGUE,
++            catalogue.display().to_string(),
++        ),
++        (
++            qip_fabricd::config::IDENTITIES_FILE,
++            root.join("identities").display().to_string(),
++        ),
++        (
++            qip_fabricd::config::ARCHIVE_DIR,
++            root.join("archive").display().to_string(),
++        ),
++        (qip_fabricd::config::LISTEN, "127.0.0.1:0".to_string()),
++        (
++            qip_fabricd::config::HEALTH_LISTEN,
++            "127.0.0.1:0".to_string(),
++        ),
++        (qip_fabricd::config::PARTITIONS, "1".to_string()),
++        (qip_fabricd::config::DEPLOYMENT, "local".to_string()),
++        (
++            qip_transport::tls::TLS_MODE_VARIABLE,
++            "plaintext".to_string(),
++        ),
++    ]
++    .into_iter()
++    .map(|(name, value)| (name.to_string(), value))
++    .collect();
++    let mut config = Config::parse(&variables).expect("the local plaintext fixture parses");
++    config.peer_accounts_path = table.map(Path::to_path_buf);
++    config
++}
++
++/// Mutation: make `start` read the table with `.ok()` (an unreadable file
++/// becomes no table) and the first two assertions fail; read it with
++/// `unwrap_or_default` on the parse and the malformed case does.
++#[test]
++fn a_broker_told_to_read_a_table_it_cannot_read_or_parse_does_not_start() {
++    let root = workspace("refuse");
++    let missing = root.join("no-such-table");
++    let error = start(&configured(&root, Some(&missing)), Arc::new(SystemClock))
++        .expect_err("a broker started with an unreadable table");
++    assert!(
++        error.to_string().contains("peer-account table"),
++        "the refusal does not name the table: {error}"
++    );
++
++    let malformed = root.join("malformed");
++    std::fs::write(&malformed, "only-two fields\n").unwrap();
++    let error = start(&configured(&root, Some(&malformed)), Arc::new(SystemClock))
++        .expect_err("a broker started with a malformed table");
++    assert!(error.to_string().contains("line 1"), "{error}");
++
++    let empty = root.join("empty");
++    std::fs::write(&empty, "# nothing here\n").unwrap();
++    assert!(
++        start(&configured(&root, Some(&empty)), Arc::new(SystemClock)).is_err(),
++        "a broker started with an empty table, which would refuse every workload"
++    );
++    let _ = std::fs::remove_dir_all(&root);
++}
++
++/// The premise: the same configuration with a good table starts, so the
++/// refusals above are the table's and not the fixture's.
++#[test]
++fn the_same_broker_starts_with_a_well_formed_table() {
++    let root = workspace("accept");
++    let good = root.join("table");
++    std::fs::write(
++        &good,
++        "ledgerd.p.iam.gserviceaccount.com ledgerd@p.iam.gserviceaccount.com ledger\n",
++    )
++    .unwrap();
++    let running = start(&configured(&root, Some(&good)), Arc::new(SystemClock))
++        .expect("a broker with a well-formed table starts");
++    drop(running);
++    let _ = std::fs::remove_dir_all(&root);
++}
 diff --git a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
 index 12d530e4..9c0b6a45 100644
 --- a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
@@ -191,10 +324,10 @@ index 12d530e4..9c0b6a45 100644
  QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
  %{ endif ~}
 diff --git a/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl b/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
-index c3eb8dcd..cfb0a3c1 100644
+index 34056e60..ec5edfdd 100644
 --- a/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
 +++ b/infrastructure/terraform/modules/event-fabric-broker/tests/machine.tftest.hcl
-@@ -816,6 +816,7 @@ run "the_peer_table_is_written_and_named_to_the_broker" {
+@@ -862,6 +862,7 @@ run "the_peer_table_is_written_and_named_to_the_broker" {
    assert {
      condition = alltrue([
        strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),

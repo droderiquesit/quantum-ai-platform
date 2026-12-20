@@ -10225,6 +10225,12 @@ fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service(
     let lib = release.read("backend/crates/apps/qip-fabricd/src/lib.rs");
     assert!(lib.contains("PeerAccounts::parse(&text)"));
     assert!(lib.contains("service.with_peer_accounts(accounts)"));
+    assert!(
+        release
+            .read("backend/crates/apps/qip-fabricd/tests/peer_accounts.rs")
+            .contains("fn a_broker_told_to_read_a_table_it_cannot_read_or_parse_does_not_start"),
+        "the patch lost the test that an unreadable table stops the start"
+    );
     // The broker is told to read the table in the same change that ships the
     // image that reads it, and not before: the template's own setting arrives
     // with the reader.
@@ -10265,6 +10271,33 @@ fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() 
     ] {
         assert!(dev.contains(needle), "the chained tfvars lost {needle}");
     }
+}
+
+/// R12-LEDGER-5018, decision 33.467: the commerce-receipt check ships as a patch
+/// that applies after the sandbox drill's (B80), because both grow the accepted
+/// tooling list and add one import line to the same harness file; in the tree
+/// the drill patch's own context would stop applying.
+///
+/// Mutation: drop the drill patch from the sequence and this patch no longer
+/// applies, naming it; remove the spec import from the patch and the last
+/// assertion fails.
+#[test]
+fn the_receipt_check_patch_applies_after_the_sandbox_drill_patch_and_registers_its_files() {
+    let release = Scratch::applying(&[
+        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
+        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
+    ]);
+    let rules = release.read("backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs");
+    for file in [
+        "scripts/game-day/ledger-receipt-check.mjs",
+        "scripts/game-day/ledger-receipt-check.spec.mjs",
+        "scripts/game-day/agent-sandbox-drill.mjs",
+    ] {
+        assert!(rules.contains(file), "the tooling list lost {file}");
+    }
+    let harness = release.read("scripts/game-day/harness.test.mjs");
+    assert!(harness.contains("import \"./ledger-receipt-check.spec.mjs\";"));
+    assert!(harness.contains("agent-sandbox-drill.spec.mjs"));
 }
 
 /// The fabric log patch, on the tree the broker patches leave (the node
