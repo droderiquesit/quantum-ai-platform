@@ -292,15 +292,28 @@ run "with_the_switch_on_exactly_the_two_brains_ship_by_certificate" {
     error_message = "a brain is not mounted the stream catalogue and the pool's roots as configuration files"
   }
 
-  # 33.475 (3): no bearer token, by value or by mounted file.
+  # 33.490, which replaced 33.475 (3): each shipper holds a bearer token
+  # beside its certificate, because 33.331 keeps both on every fabric client.
+  # The token reaches the process only as a mounted file named in
+  # QIP_FABRIC_TOKEN_FILE, never as an environment value, and each brain
+  # mounts its own secret, so one leaked token is not both shippers' token.
+  # Until 2026-12-20 this asserted 33.475 (3) -- no token at all -- and failed
+  # once lane B135 wired 33.490.
+  # Mutations that fail this assertion: drop deepbrain's mount; give both
+  # brains one secret name. Two more fail this run earlier, in
+  # modules/cloudrun's own validations, before the assertion is read: a
+  # QIP_FABRIC_TOKEN value in the shipper's environment ("That name reads
+  # like a credential", variables.tf:165), and a mount whose variable is
+  # QIP_FABRIC_TOKEN rather than ..._FILE (variables.tf:264). The first
+  # clause below is kept so the test states the rule even if those move.
   assert {
-    condition = alltrue(flatten([
-      for service in ["fastbrain", "deepbrain"] : [
-        for name in keys(output.cloud_run_services[service].environment) :
-        !startswith(name, "QIP_FABRIC_TOKEN")
-      ]
-    ]))
-    error_message = "a desk shipper is given a fabric bearer token; its identity is its certificate"
+    condition = alltrue([
+      for service in ["fastbrain", "deepbrain"] :
+      !contains(keys(output.cloud_run_services[service].environment), "QIP_FABRIC_TOKEN")
+      && lookup(output.cloud_run_services[service].environment, "QIP_FABRIC_TOKEN_FILE", "") == lookup(output.cloud_run_services[service].secret_file_paths, "fabric-token", "absent")
+      && local.desk_ship_token_secret_names[service] == "qip-fabric-token-desk-${service}"
+    ])
+    error_message = "a desk shipper is not given its own fabric token as a mounted file, or is given one by value (33.490)"
   }
 
   # 33.475 (1): qip-api never ships. It keeps its NOT SHIPPED line.
