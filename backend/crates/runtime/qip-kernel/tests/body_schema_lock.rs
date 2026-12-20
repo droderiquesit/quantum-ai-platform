@@ -27,8 +27,12 @@
 //! `compute` decision (the compiled task, a verdict, both information-value
 //! estimates, a measurement, an ensemble feature, the research domain and the
 //! advantage standing), and a fifth fills `experience`, `risk_discovery` and
-//! `self_model`. Still not locked here, and that is stated rather than
-//! implied: the other hash-chained `EventBody` types in the kernel.
+//! `self_model`. The central plane's four plain records are locked beside them:
+//! `RegionWentDark`, `RegionSpokeAgain`, `RetirementDisposition` and
+//! `DispositionRefused`. Still not locked here, and that is stated rather than
+//! implied: the four `*Issue` records of `central/` (episodic, whitelist,
+//! causal, belief), whose digest sits in a private field only their producer
+//! sets, and the other hash-chained `EventBody` types in the kernel.
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
 
 use qip_ai::memory::{ExperienceReport, RegimeExperience};
@@ -44,7 +48,12 @@ use qip_events::EventBody;
 use qip_events::event_fabric::schema_id::{SchemaId, Shape};
 use qip_execution_engine::order::Side;
 use qip_kernel::attribution::AttributionRecorded;
+use qip_kernel::central::darkness::{RegionSpokeAgain, RegionWentDark};
 use qip_kernel::central::horizon::HorizonArming;
+use qip_kernel::central::learning::{
+    DispositionInstruction, DispositionRefused, DispositionedPosition, PositionDiscrepancy,
+    RetirementDisposition,
+};
 use qip_kernel::central::structure::FamilyStructureJournal;
 use qip_kernel::cycle::{EmergingRisk, ExposureFinding, RiskDiscovery};
 use qip_kernel::platform::SelfModelJournal;
@@ -139,7 +148,88 @@ const LOCKED: &[(&str, u32, &str)] = &[
         3,
         "339a07d3f608518cd174a51bdb6bf4cb0718f02f39e8fcc33d152bd00d9ec6dd",
     ),
+    (
+        "RegionWentDark",
+        1,
+        "ca0f192f0a46a2dbc17d87f4a45a15a4ddda15248bd7fa5f160755d1bb759473",
+    ),
+    (
+        "RegionSpokeAgain",
+        1,
+        "43e58f7f8f9e085ab972fa089697b1192c7fb70eb2c9d2d6f4f6f5e9f49e658d",
+    ),
+    (
+        "RetirementDisposition",
+        1,
+        "3721eb4c3b2917183420d7b7a32d1ee19b271aaee7483c3d4e0023ae24f227cc",
+    ),
+    (
+        "DispositionRefused",
+        1,
+        "55d2dd16d6d38d5b3dcaad80074a8d3fcd1b7e29616d744af3a2a37cf493ad06",
+    ),
 ];
+
+/// The central plane's own records, every field filled and every collection
+/// non-empty, so a rename or a retyped field is part of the id. The four
+/// `*Issue` records of the same directory are not here: each holds its
+/// digest in a private field set only by its producer, so a sample needs the
+/// producer's inputs and is a lock of its own.
+fn region_went_dark() -> RegionWentDark {
+    RegionWentDark {
+        region: "emea".to_string(),
+        last_heard_from: "london-1".to_string(),
+        last_heard_at: at(),
+        window: Duration::from_secs(300),
+        dark_since: at(),
+        cycle: 7,
+    }
+}
+
+fn region_spoke_again() -> RegionSpokeAgain {
+    RegionSpokeAgain {
+        region: "emea".to_string(),
+        cell: "london-1".to_string(),
+        heard_at: at(),
+        cycle: 8,
+    }
+}
+
+fn retirement_disposition() -> RetirementDisposition {
+    RetirementDisposition {
+        strategy: strategy(),
+        retired_at: at(),
+        rationale: "decayed edge".to_string(),
+        positions: BTreeMap::from([(
+            "london-1/AAA".to_string(),
+            DispositionedPosition {
+                cell: "london-1".to_string(),
+                instrument: "AAA".to_string(),
+                quantity: Decimal::from_int(3),
+                average_price: Decimal::from_int(10),
+                instruction: DispositionInstruction::Unwind {
+                    flatten_by: Decimal::from_int(-3),
+                },
+            },
+        )]),
+    }
+}
+
+fn disposition_refused() -> DispositionRefused {
+    DispositionRefused {
+        strategy: strategy(),
+        retired_at: at(),
+        discrepancies: BTreeMap::from([(
+            "london-1/AAA".to_string(),
+            PositionDiscrepancy {
+                cell: "london-1".to_string(),
+                instrument: "AAA".to_string(),
+                attributed: Decimal::from_int(3),
+                reported: Decimal::from_int(2),
+            },
+        )]),
+    }
+}
 
 fn id_of<T: EventBody>(sample: &T) -> String {
     let shape = Shape::of(sample).expect("a sample serialises to a shape");
@@ -696,6 +786,26 @@ fn computed() -> Vec<(&'static str, u32, String)> {
             "CycleJournalEntry/experience+risk_discovery+self_model",
             CycleJournalEntry::SCHEMA_VERSION,
             id_of(&cycle_journal_judgement()),
+        ),
+        (
+            "RegionWentDark",
+            RegionWentDark::SCHEMA_VERSION,
+            id_of(&region_went_dark()),
+        ),
+        (
+            "RegionSpokeAgain",
+            RegionSpokeAgain::SCHEMA_VERSION,
+            id_of(&region_spoke_again()),
+        ),
+        (
+            "RetirementDisposition",
+            RetirementDisposition::SCHEMA_VERSION,
+            id_of(&retirement_disposition()),
+        ),
+        (
+            "DispositionRefused",
+            DispositionRefused::SCHEMA_VERSION,
+            id_of(&disposition_refused()),
         ),
     ])
     .collect()
