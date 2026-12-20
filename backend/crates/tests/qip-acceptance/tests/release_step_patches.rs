@@ -3285,6 +3285,210 @@ const DAEMON_SERVICE_LISTENER: &str =
 const BROKER_SERVICE_ROUTE: &str =
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
 
+const DESK_OPERATIONS_STREAM: &str =
+    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
+const PROBE_STREAM_FLAG: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch";
+
+const NODE_PROBE_ARCHIVE: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch";
+
+const DAEMON_PARTITION_BOUNDARY: &str =
+    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch";
+
+/// R12-FABRIC-9182 (decision 33.511, reader r111). Each daemon's config test
+/// parses the partition ceiling and one, and requires them admitted, so a `>=`
+/// written for the `>` that refuses a count past the ceiling fails. The patch
+/// touches only the two daemons' config.rs, and applies on the current tree
+/// both without and with the fabricd service-listener patch, which edits the
+/// same file.
+///
+/// Mutation: drop 1024 from one daemon's admitted list; add a hunk outside the
+/// two config files.
+#[test]
+fn the_daemon_partition_boundary_patch_applies_and_admits_both_edges() {
+    if skipped_on_a_landed_release(
+        "the_daemon_partition_boundary_patch_applies_and_admits_both_edges",
+    ) {
+        return;
+    }
+    let text = qip_acceptance::read(DAEMON_PARTITION_BOUNDARY);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert_eq!(
+        touched,
+        [
+            "backend/crates/apps/qip-fabricd/src/config.rs",
+            "backend/crates/apps/qip-ledgerd/src/config.rs"
+        ],
+        "the patch touches something other than the two daemons' config files"
+    );
+    // The same edge twice, once per daemon: the ceiling and one are admitted.
+    assert_eq!(
+        text.matches("for good in [\"1\", \"1024\"] {").count(),
+        2,
+        "each daemon's test does not parse both edges"
+    );
+    for order in [
+        vec![DAEMON_PARTITION_BOUNDARY],
+        vec![DAEMON_PARTITION_BOUNDARY, DAEMON_SERVICE_LISTENER],
+        vec![DAEMON_SERVICE_LISTENER, DAEMON_PARTITION_BOUNDARY],
+    ] {
+        let release = Scratch::applying(&order);
+        for daemon in ["qip-fabricd", "qip-ledgerd"] {
+            let config = release.read(&format!("backend/crates/apps/{daemon}/src/config.rs"));
+            assert!(
+                config.contains("for good in [\"1\", \"1024\"] {")
+                    && config.contains("is in range"),
+                "{daemon}: the edge parse is missing after {order:?}"
+            );
+        }
+    }
+}
+
+/// R12-FABRIC-8092 (ADR 0764), the node's half. The `probe-archive` subcommand is
+/// an apps patch (decision 33.333): it touches only `qip-edge-node`, adds no
+/// dependency and no `impl FabricTransport` (a guard holds the list to
+/// `HttpTransport`), applies with and without the node's metrics-push apps
+/// patch, which edits the same `main.rs`, sends exactly one record twice, and
+/// reads the archive to a stated bound.
+///
+/// Mutation: add a hunk outside qip-edge-node; add a second transport
+/// implementation; remove the archive bound; touch Cargo.toml.
+#[test]
+fn the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push() {
+    if skipped_on_a_landed_release(
+        "the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push",
+    ) {
+        return;
+    }
+    let text = qip_acceptance::read(NODE_PROBE_ARCHIVE);
+    let touched: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("diff --git a/"))
+        .map(|l| l.split(' ').next().unwrap_or(l))
+        .collect();
+    assert!(
+        touched
+            .iter()
+            .any(|f| f.ends_with("qip-edge-node/src/probe.rs")),
+        "premise: the patch's files were not read: {touched:?}"
+    );
+    for file in &touched {
+        assert!(
+            file.starts_with("backend/crates/apps/qip-edge-node/")
+                && !file.ends_with("Cargo.toml")
+                && !file.contains("qip-acceptance"),
+            "the patch reaches {file}, outside the node's sources and tests or into a manifest"
+        );
+    }
+    // In the node's sources, not its tests: the guard that holds the list to
+    // `HttpTransport` reads `src/` only, and the test's scripted broker is one.
+    for file_diff in text.split("diff --git a/").skip(1) {
+        let path = file_diff.lines().next().unwrap_or_default();
+        if path.contains("/src/") {
+            assert!(
+                !file_diff
+                    .lines()
+                    .any(|l| l.starts_with('+') && l.contains("FabricTransport for ")),
+                "{path} adds an implementation of FabricTransport, which a guard holds to HttpTransport"
+            );
+        }
+    }
+    // Composes with the metrics push either way round: both edit main.rs.
+    let metrics =
+        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+    for order in [[metrics, NODE_PROBE_ARCHIVE], [NODE_PROBE_ARCHIVE, metrics]] {
+        let release = Scratch::applying(&order);
+        let main = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
+        assert!(
+            main.contains("Some(\"probe-archive\") => probe_archive_command()")
+                && main.contains("metrics_push"),
+            "{order:?}: the probe subcommand or the metrics push is missing after both patches"
+        );
+    }
+    let probe = Scratch::applying(&[NODE_PROBE_ARCHIVE])
+        .read("backend/crates/apps/qip-edge-node/src/probe.rs");
+    assert!(
+        probe.contains("pub const ARCHIVE_BOUND: Duration = Duration::from_secs(20);")
+            && probe.matches("transport.call(request").count() == 2,
+        "the probe's wait is unbounded, or it does not send the one request exactly twice"
+    );
+}
+
+/// R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499). The probe-stream
+/// flag applies after the desk-operations patch whose merge it layers on, leaves
+/// `variables.tf` with both variables closed and both defaulting to false, takes
+/// each fragment only under its own flag, and no tfvars sets either. The
+/// desk-operations patch itself is held to a `variables.tf` it leaves
+/// well-formed: its hunk header once counted one line too few, so the applied
+/// file ended inside the variable, and every later patch on it failed.
+///
+/// Mutation: let the flag default to true; set it in dev's tfvars; list the
+/// probe patch before the desk-operations patch in the release step; cut a line
+/// from the desk-operations patch's variables hunk.
+#[test]
+fn the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_well_formed() {
+    if skipped_on_a_landed_release(
+        "the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_well_formed",
+    ) {
+        return;
+    }
+    let release = Scratch::applying(&[DESK_OPERATIONS_STREAM, PROBE_STREAM_FLAG]);
+    let variables = release.read("infrastructure/terraform/variables.tf");
+    for name in ["desk_operations_stream", "probe_stream"] {
+        let at = variables
+            .find(&format!("variable \"{name}\" {{"))
+            .unwrap_or_else(|| panic!("variables.tf declares no {name}"));
+        let block = &variables[at..];
+        let block = &block[..block.find("\n}\n").unwrap_or_else(|| {
+            panic!("the {name} variable is not closed: the patch left the file ending inside it")
+        })];
+        assert!(
+            block.contains("default     = false") && block.contains("type        = bool"),
+            "{name} is not a bool defaulting to false"
+        );
+    }
+    assert!(
+        variables.trim_end().ends_with('}'),
+        "variables.tf ends inside a block"
+    );
+    let fabric = release.read("infrastructure/terraform/fabric.tf");
+    for needle in [
+        "var.desk_operations_stream ? [local.desk_operations_fragment.stream] : []",
+        "var.probe_stream ? [local.probe_fragment.stream] : []",
+        "var.desk_operations_stream || var.probe_stream",
+    ] {
+        assert!(
+            fabric.contains(needle),
+            "fabric.tf does not take each fragment under its own flag: missing {needle}"
+        );
+    }
+    for tfvars in ["dev", "test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{tfvars}/terraform.tfvars"
+        ));
+        assert!(
+            !text.contains("probe_stream") && !text.contains("desk_operations_stream"),
+            "{tfvars}'s tfvars sets a stream flag, which no environment does"
+        );
+    }
+    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let desk = step
+        .find("wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch")
+        .expect("the release step names the desk-operations patch");
+    let probe = step
+        .find("wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch")
+        .expect("the release step names the probe flag patch");
+    assert!(
+        desk < probe,
+        "the probe flag patch is listed before the desk-operations patch"
+    );
+}
+
 /// R12-FABRIC-1027 (decision 33.492), the broker's template half. It applies
 /// after the daemon's listener patch and not before: the template writes
 /// QIP_EVENT_FABRIC_LISTEN_SERVICE, which the daemon patch makes the daemon read,

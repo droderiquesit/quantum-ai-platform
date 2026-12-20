@@ -40,6 +40,26 @@
     ]
   },
   {
+    "topic": "probe.recorded",
+    "version": 1,
+    "consumers": [
+      {
+        "name": "qip-contracts",
+        "kind": "crate",
+        "type": "ProbeRecord",
+        "role": "names",
+        "migrated": false
+      },
+      {
+        "name": "qip-events",
+        "kind": "crate",
+        "type": "ProbeRecord",
+        "role": "names",
+        "migrated": false
+      }
+    ]
+  },
+  {
     "topic": "reflex.chain_span",
     "version": 1,
     "consumers": [

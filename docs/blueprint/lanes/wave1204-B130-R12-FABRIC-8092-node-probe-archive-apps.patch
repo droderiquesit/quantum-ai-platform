@@ -1,0 +1,733 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 16b9a3438..b8849ce05 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -48,6 +48,8 @@ pub mod mirror;
+ pub mod outbox;
+ /// One pass of the node: feed, decide, act, reconcile.
+ pub mod pass;
++/// The archive probe: one marked record, sent twice, found in the archive.
++pub mod probe;
+ /// Each venue's own message limits, as the deployment states them.
+ pub mod quote_limits;
+ /// The node's one reader of the peer link's rebalancing tasks.
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index a567ac119..e3a3e0f46 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -194,6 +194,10 @@ fn main() {
+                 std::process::exit(EX_CONFIG);
+             }
+         },
++        // `qip-edge-node probe-archive`: the archive probe (ADR 0764). Read from
++        // the node's own environment, as the node is, and it runs for seconds
++        // and exits; it starts no cell, binds no port and trades nothing.
++        Some("probe-archive") => probe_archive_command(),
+         _ => run(),
+     };
+     match outcome {
+@@ -877,6 +881,107 @@ fn assembled(
+     )
+ }
+ 
++/// The fabric link's security (ADR 0112), and the issued certificate that backs
++/// it under `cas`, which the caller holds for as long as the link is used because
++/// dropping it stops its renewal loop. Shared by the node's run and the archive
++/// probe, so the probe speaks over exactly the link the node's own sink does.
++fn fabric_link(
++    deployment: Deployment,
++    clock: &Arc<dyn Clock>,
++) -> Result<(
++    qip_transport::tls::LinkSecurity,
++    Option<qip_transport::cas::CasIdentity>,
++)> {
++    use qip_transport::tls::{LinkSecurity, TlsSource, WorkloadIdentity};
++    let mut issued: Option<qip_transport::cas::CasIdentity> = None;
++    let source = qip_transport::tls::link_source(deployment, &|name| std::env::var(name).ok())
++        .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
++    let link = match &source {
++        Some(TlsSource::Files(paths)) => {
++            LinkSecurity::MutualTls(Arc::new(WorkloadIdentity::from_files(paths)?))
++        }
++        Some(TlsSource::Issued(settings)) => {
++            let started = qip_storage::gcp::workload_certificate::workload_certificate(
++                settings,
++                "qip-edge-node",
++                Arc::clone(clock),
++            )?;
++            if let Some(error) = started.status().last_error() {
++                eprintln!(
++                    "qip-edge-node: no workload certificate yet; the fabric link refuses \
++                     until one arrives. The CA said: {error}"
++                );
++            }
++            let link = LinkSecurity::issued(started.identity());
++            issued = Some(started);
++            link
++        }
++        None => LinkSecurity::Plaintext,
++    };
++    Ok((link, issued))
++}
++
++/// `qip-edge-node probe-archive` (ADR 0764, decisions 33.494 and 33.499): one
++/// marked record to the broker's probe stream, sent twice, then the archive
++/// watermark read to a bound. Prints one fact a line and the verdict last; exits
++/// 0 for PROVEN and UNMEASURED and 1 for REFUSED, so a person's script can tell
++/// "not yet" from "the broker is wrong". Runs as the node's own identity over
++/// the node's own link, because that is the path the claim is about.
++fn probe_archive_command() -> Result<()> {
++    use qip_contracts::probe::ProbeRecord;
++    use qip_edge_node::probe::{Verdict, lines, run};
++    let mut config = NodeConfig::from_env()?;
++    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
++    let mut fabric = config.fabric.take().ok_or_else(|| {
++        Error::invalid(format!(
++            "configuration: {FABRIC_URL_VARIABLE} is not set, so there is no broker to probe"
++        ))
++    })?;
++    if let Some(discovery) =
++        qip_edge_node::fabric_discovery::FabricDiscovery::read(&|name| std::env::var(name).ok())?
++    {
++        let found = discovery.resolve(&fabric.url, Arc::clone(&clock))?;
++        println!(
++            "probe: fabric endpoint {} from {}",
++            found.url,
++            found.source.as_label()
++        );
++        fabric.url = found.url;
++    }
++    // Held for the whole run: dropping the issued identity stops its renewal.
++    let (link, _issued) = fabric_link(config.deployment, &clock)?;
++    println!("probe: fabric at {} over {}", fabric.url, link.describe());
++    let (mut transport, partition) = fabric.probe_transport(&link)?;
++    let nonce = qip_core::sha256_hex(
++        format!(
++            "{}:{}:{}",
++            config.cell_id,
++            clock.now().as_nanos(),
++            std::process::id()
++        )
++        .as_bytes(),
++    )
++    .chars()
++    .take(32)
++    .collect::<String>();
++    let record = ProbeRecord::new(&config.cell_id.to_ascii_lowercase(), &nonce)?;
++    let report = run(
++        &mut transport,
++        partition,
++        &record,
++        &|| clock.now(),
++        &std::thread::sleep,
++        qip_transport::event_fabric::transport::Timeouts::default(),
++    )?;
++    for line in lines(&report) {
++        println!("{line}");
++    }
++    if matches!(report.verdict, Verdict::Refused(_)) {
++        std::process::exit(1);
++    }
++    Ok(())
++}
++
+ fn run() -> Result<()> {
+     let mut config = NodeConfig::from_env()?;
+ 
+@@ -1415,33 +1520,10 @@ fn run() -> Result<()> {
+             // here and renewed on its own thread, off the decision thread,
+             // and a CA that cannot be reached leaves the sink's handshakes
+             // refused — outcomes wait in the spool — never a plaintext link.
+-            use qip_transport::tls::{LinkSecurity, TlsSource, WorkloadIdentity};
+-            let source = qip_transport::tls::link_source(config.deployment, &|name| {
+-                std::env::var(name).ok()
+-            })
+-            .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+-            let link = match &source {
+-                Some(TlsSource::Files(paths)) => {
+-                    LinkSecurity::MutualTls(Arc::new(WorkloadIdentity::from_files(paths)?))
+-                }
+-                Some(TlsSource::Issued(settings)) => {
+-                    let started = qip_storage::gcp::workload_certificate::workload_certificate(
+-                        settings,
+-                        "qip-edge-node",
+-                        Arc::clone(&clock),
+-                    )?;
+-                    if let Some(error) = started.status().last_error() {
+-                        eprintln!(
+-                            "qip-edge-node: no workload certificate yet; the fabric link refuses \
+-                             until one arrives. The CA said: {error}"
+-                        );
+-                    }
+-                    let link = LinkSecurity::issued(started.identity());
+-                    issued = Some(started);
+-                    link
+-                }
+-                None => LinkSecurity::Plaintext,
+-            };
++            let (link, started) = fabric_link(config.deployment, &clock)?;
++            if started.is_some() {
++                issued = started;
++            }
+             println!(
+                 "qip-edge-node: fabric at {} over {}",
+                 fabric.url,
+diff --git a/backend/crates/apps/qip-edge-node/src/outbox.rs b/backend/crates/apps/qip-edge-node/src/outbox.rs
+index 47900f565..311591076 100644
+--- a/backend/crates/apps/qip-edge-node/src/outbox.rs
++++ b/backend/crates/apps/qip-edge-node/src/outbox.rs
+@@ -142,6 +142,26 @@ impl FabricSettings {
+         })
+     }
+ 
++    /// The transport the archive probe sends over (ADR 0764): this node's own
++    /// link and token, the partition it is configured for, and the same scheme
++    /// check the sink makes, so the probe never speaks plaintext on a TLS link
++    /// or the reverse.
++    pub fn probe_transport(self, link: &LinkSecurity) -> Result<(HttpTransport, u32)> {
++        let scheme = format!("{}://", link.scheme());
++        let Some(authority) = self.url.strip_prefix(&scheme) else {
++            return Err(Error::invalid(format!(
++                "configuration: {FABRIC_URL_VARIABLE}={} and the fabric link is {}; the \
++                 endpoint's scheme must be `{scheme}` for this link",
++                self.url,
++                link.describe()
++            )));
++        };
++        Ok((
++            HttpTransport::over(link, authority, self.outcomes_token)?,
++            self.partition,
++        ))
++    }
++
+     /// The sink: a P1 producer at the quorum acknowledgement its class
+     /// requires, and a P2 producer at leader-only, each with this cell as
+     /// its producer id so the broker fences a second incarnation of it.
+diff --git a/backend/crates/apps/qip-edge-node/src/probe.rs b/backend/crates/apps/qip-edge-node/src/probe.rs
+new file mode 100644
+index 000000000..d5cb082dc
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/probe.rs
+@@ -0,0 +1,281 @@
++//! The archive probe (ADR 0764, decisions 33.494 and 33.499, row R12-FABRIC-8092).
++//!
++//! `qip-edge-node probe-archive`, run on the node by a person over IAP SSH as the
++//! node's own identity, proves two things about the deployed broker that nothing
++//! else in the tree can: that a batch sent twice is kept once, and that a kept
++//! record reaches the archive.
++//!
++//! It sends ONE marked record (`qip_contracts::probe::ProbeRecord`) to the
++//! broker's `probe.local` stream and then sends the identical request again,
++//! which is what a producer's retry after a lost acknowledgement does. The broker
++//! must answer the second as a duplicate: the same base offset and a high
++//! watermark that did not move. It then asks the broker's metadata for the
++//! archive watermark at a fixed cadence, to a stated bound, and says whether the
++//! archive covers the record.
++//!
++//! The answer is one of three, and none is a hang. `Proven`: the duplicate was
++//! kept once and the archive covers the record. `Unmeasured`: the bound passed
++//! with the archive not yet covering it (a seal age and an archive write take
++//! time; this says so and does not call it a failure). `Refused`: the broker
++//! appended the retry as a second record, or refused something it should not
++//! have; that is the finding the probe exists to produce.
++//!
++//! Nothing here places, amends or cancels an order, and the record it sends is
++//! marked and rides a stream no decision rests on.
++
++use qip_contracts::probe::ProbeRecord;
++use qip_core::canonical::canonical_json;
++use qip_core::error::{Error, Result};
++use qip_core::{CorrelationId, EventId, Lineage, Timestamp, TraceId, sha256_hex};
++use qip_events::AnyEvent;
++use qip_events::event_fabric::bindings::{PROBE_RECORDED, PROBE_STREAM};
++use qip_events::event_fabric::codec::{
++    Batch, MessageType, PayloadCodec, Provenance, Record, stamp_drain,
++};
++use qip_events::event_fabric::policy::BATCH_SCHEMA_VERSION;
++use qip_transport::event_fabric::protocol::{
++    MetadataRequest, ProduceRequest, ProducerInitRequest, Request, Response,
++};
++use qip_transport::event_fabric::transport::{FabricTransport, Timeouts};
++use std::time::Duration;
++
++/// How often the archive watermark is asked for. A seal age of one second and an
++/// archive write each take time; asking more often than this is noise.
++pub const POLL_INTERVAL: Duration = Duration::from_millis(500);
++
++/// The most the probe waits for the archive, in total. Three seal ages and the
++/// archive's own write deadline, stated here and not configurable, so a probe
++/// cannot be turned into a wait with no end.
++pub const ARCHIVE_BOUND: Duration = Duration::from_secs(20);
++
++/// What the probe found.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum Verdict {
++    /// The retry was a duplicate and the archive covers the record.
++    Proven,
++    /// The bound passed with the archive not yet covering the record.
++    Unmeasured(String),
++    /// The broker did something it must not: appended the retry, or refused the
++    /// probe.
++    Refused(String),
++}
++
++/// The numbers behind a [`Verdict`], printed so a reader can check them.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Report {
++    pub epoch: u64,
++    pub first_base_offset: u64,
++    pub first_high_watermark: u64,
++    pub retry_base_offset: u64,
++    pub retry_high_watermark: u64,
++    pub archived_through: u64,
++    pub waited: Duration,
++    pub verdict: Verdict,
++}
++
++fn to_hex(bytes: &[u8]) -> String {
++    bytes.iter().map(|b| format!("{b:02x}")).collect()
++}
++
++/// The one record's event: marked in its own body, so nobody reading the archive
++/// could take it for a decision.
++fn event(record: &ProbeRecord, at: Timestamp) -> Result<AnyEvent> {
++    let payload = serde_json::to_value(record)
++        .map_err(|e| Error::invalid(format!("the probe record does not serialise: {e}")))?;
++    let id = format!("{}-probe-{}", record.cell, record.nonce);
++    Ok(AnyEvent {
++        event_id: EventId::from_string(id.clone()),
++        topic: PROBE_RECORDED.topic,
++        schema_version: PROBE_RECORDED.schema_version,
++        occurred_at: at,
++        recorded_at: at,
++        sequence: 0,
++        lineage: Lineage {
++            correlation_id: CorrelationId::from_string(format!("archive-probe-{}", record.nonce)),
++            causation_id: None,
++            trace_id: Some(TraceId::new(format!("archive-probe-{id}"))),
++            producer: probe_producer_id(&record.cell),
++        },
++        idempotency_key: Some(id),
++        payload_hash: sha256_hex(canonical_json(&payload).as_bytes()),
++        payload,
++    })
++}
++
++/// The producer id the probe uses: the cell's own name with a suffix, so the
++/// broker's fence never touches the cell's real producers.
++#[must_use]
++pub fn probe_producer_id(cell: &str) -> String {
++    format!("{cell}-probe")
++}
++
++/// Build the one batch the probe sends: a single `ProbeRecorded` record on the
++/// P3 class, stamped with the producer's id, epoch and sequence.
++pub fn batch(record: &ProbeRecord, at: Timestamp, epoch: u64, sequence: u64) -> Result<Batch> {
++    let mut batch = Batch::new(
++        MessageType::Data,
++        PROBE_RECORDED.qos_class.batch_schema_id(),
++        BATCH_SCHEMA_VERSION,
++        PayloadCodec::CanonicalJson,
++        vec![Record::from_any_event(
++            &event(record, at)?,
++            PayloadCodec::CanonicalJson,
++        )?],
++    )?
++    .with_provenance(Provenance::EdgeNode);
++    stamp_drain(
++        &mut batch,
++        &probe_producer_id(&record.cell),
++        epoch,
++        sequence,
++    );
++    Ok(batch)
++}
++
++fn expect_produce(response: Response, which: &str) -> Result<(u64, u64)> {
++    match response {
++        Response::Produce(ack) => Ok((ack.base_offset(), ack.high_watermark())),
++        Response::Refused(refusal) => Err(Error::denied(format!(
++            "the broker refused the probe's {which} produce: {refusal:?}"
++        ))),
++        other => Err(Error::invalid(format!(
++            "the broker answered the probe's {which} produce with {other:?}"
++        ))),
++    }
++}
++
++/// Run the probe against `transport`, sleeping with `sleep` between archive
++/// polls and reading the time from `now`. Both are parameters so a test drives
++/// the whole run without waiting; the node passes a real sleep and the system
++/// clock.
++pub fn run(
++    transport: &mut dyn FabricTransport,
++    partition: u32,
++    record: &ProbeRecord,
++    now: &dyn Fn() -> Timestamp,
++    sleep: &dyn Fn(Duration),
++    timeouts: Timeouts,
++) -> Result<Report> {
++    if !record.is_probe() {
++        return Err(Error::invalid(
++            "the probe was handed a record that is not a probe",
++        ));
++    }
++    let producer_id = probe_producer_id(&record.cell);
++    let init = match transport.call(
++        Request::ProducerInit(ProducerInitRequest {
++            stream: PROBE_STREAM.to_string(),
++            partition,
++            producer_id,
++        }),
++        timeouts,
++    )? {
++        Response::ProducerInit(init) => init,
++        Response::Refused(refusal) => {
++            return Err(Error::denied(format!(
++                "the broker refused the probe's producer init: {refusal:?}; the stream is not \
++                 declared (probe_stream is off) or the node's identity holds no produce grant"
++            )));
++        }
++        other => {
++            return Err(Error::invalid(format!(
++                "the broker answered the probe's producer init with {other:?}"
++            )));
++        }
++    };
++    let encoded = batch(record, now(), init.producer_epoch, init.next_sequence)?.encode()?;
++    let request = Request::Produce(ProduceRequest::new(
++        PROBE_STREAM.to_string(),
++        partition,
++        to_hex(&encoded),
++    )?);
++    let (first_base, first_high) =
++        expect_produce(transport.call(request.clone(), timeouts)?, "first")?;
++    // The retry: the identical request, bytes and all, as a producer resends
++    // after an acknowledgement it never saw.
++    let (retry_base, retry_high) = expect_produce(transport.call(request, timeouts)?, "retry")?;
++    let mut report = Report {
++        epoch: init.producer_epoch,
++        first_base_offset: first_base,
++        first_high_watermark: first_high,
++        retry_base_offset: retry_base,
++        retry_high_watermark: retry_high,
++        archived_through: 0,
++        waited: Duration::ZERO,
++        verdict: Verdict::Proven,
++    };
++    if retry_base != first_base || retry_high != first_high {
++        report.verdict = Verdict::Refused(format!(
++            "the retry was not kept as a duplicate: the first produce landed at offset \
++             {first_base} with the high watermark at {first_high}, the retry answered offset \
++             {retry_base} and a high watermark of {retry_high}"
++        ));
++        return Ok(report);
++    }
++    // The record is at `first_base`; it is archived once the watermark passes it.
++    let mut waited = Duration::ZERO;
++    loop {
++        let metadata = match transport.call(
++            Request::Metadata(MetadataRequest {
++                stream: PROBE_STREAM.to_string(),
++                partition,
++            }),
++            timeouts,
++        )? {
++            Response::Metadata(metadata) => metadata,
++            other => {
++                return Err(Error::invalid(format!(
++                    "the broker answered the probe's metadata read with {other:?}"
++                )));
++            }
++        };
++        report.archived_through = metadata.archived_through();
++        report.waited = waited;
++        if report.archived_through > first_base {
++            return Ok(report);
++        }
++        if waited >= ARCHIVE_BOUND {
++            report.verdict = Verdict::Unmeasured(format!(
++                "the archive covers offsets below {} after {} s, and the probe record is at \
++                 {first_base}: a seal age and an archive write take time, so this is not a \
++                 failure; ask again, or read the archive bucket for the nonce {}",
++                report.archived_through,
++                waited.as_secs(),
++                record.nonce
++            ));
++            return Ok(report);
++        }
++        sleep(POLL_INTERVAL);
++        waited += POLL_INTERVAL;
++    }
++}
++
++/// The report as the lines the node prints, one fact each, the verdict last and
++/// as its own line so a script reads it with `tail -1`.
++#[must_use]
++pub fn lines(report: &Report) -> Vec<String> {
++    let verdict = match &report.verdict {
++        Verdict::Proven => {
++            "PROVEN: the retry was kept once and the archive covers the record".to_string()
++        }
++        Verdict::Unmeasured(why) => format!("UNMEASURED: {why}"),
++        Verdict::Refused(why) => format!("REFUSED: {why}"),
++    };
++    vec![
++        format!("probe: epoch {}", report.epoch),
++        format!(
++            "probe: first produce at offset {} (high watermark {})",
++            report.first_base_offset, report.first_high_watermark
++        ),
++        format!(
++            "probe: retry answered offset {} (high watermark {})",
++            report.retry_base_offset, report.retry_high_watermark
++        ),
++        format!(
++            "probe: archived through {} after {} s",
++            report.archived_through,
++            report.waited.as_secs()
++        ),
++        verdict,
++    ]
++}
+diff --git a/backend/crates/apps/qip-edge-node/tests/probe_archive.rs b/backend/crates/apps/qip-edge-node/tests/probe_archive.rs
+new file mode 100644
+index 000000000..236479188
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/probe_archive.rs
+@@ -0,0 +1,235 @@
++//! The archive probe (ADR 0764, row R12-FABRIC-8092): one marked record sent
++//! twice, the retry required to be kept once, the archive read to a bound.
++//!
++//! A scripted broker stands in for the deployed one, with the semantics the
++//! probe's claims turn on: an identical request resent is acknowledged at the
++//! same offset without growing the high watermark; a different one appends; the
++//! archive watermark moves only after a number of reads the test chooses.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_contracts::probe::ProbeRecord;
++use qip_core::Timestamp;
++use qip_core::error::{Error, Result};
++use qip_edge_node::probe::{
++    ARCHIVE_BOUND, POLL_INTERVAL, Verdict, batch, lines, probe_producer_id, run,
++};
++use qip_events::event_fabric::bindings::PROBE_STREAM;
++use qip_transport::event_fabric::protocol::{
++    Metadata, ProduceAck, ProducerInitResponse, Refusal, Request, Response,
++};
++use qip_transport::event_fabric::transport::{FabricTransport, Timeouts};
++use std::cell::Cell;
++use std::time::Duration;
++
++const CELL: &str = "newyork-1";
++const NONCE: &str = "0123456789abcdef0123456789abcdef";
++
++fn at() -> Timestamp {
++    Timestamp::from_secs(1_800_000_000)
++}
++
++/// What the broker does with an identical resend.
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Resend {
++    /// Acknowledge at the same offset, appending nothing (a correct broker).
++    Duplicate,
++    /// Append it again (the finding the probe exists to produce).
++    Append,
++}
++
++struct Broker {
++    resend: Resend,
++    /// The archive covers the record only after this many metadata reads.
++    archive_after_reads: u64,
++    refuse_init: bool,
++    seen: Vec<String>,
++    high: u64,
++    reads: u64,
++    produced_calls: Vec<Request>,
++}
++
++impl Broker {
++    fn new(resend: Resend, archive_after_reads: u64) -> Self {
++        Self {
++            resend,
++            archive_after_reads,
++            refuse_init: false,
++            seen: Vec::new(),
++            high: 0,
++            reads: 0,
++            produced_calls: Vec::new(),
++        }
++    }
++}
++
++impl FabricTransport for Broker {
++    fn call(&mut self, request: Request, _timeouts: Timeouts) -> Result<Response> {
++        match &request {
++            Request::ProducerInit(init) => {
++                if init.stream != PROBE_STREAM {
++                    return Err(Error::invalid("the probe addressed another stream"));
++                }
++                if init.producer_id != probe_producer_id(CELL) {
++                    return Err(Error::invalid(
++                        "the probe used the cell's own producer id, which would fence its real producer",
++                    ));
++                }
++                if self.refuse_init {
++                    return Ok(Response::Refused(Refusal::Fenced));
++                }
++                Ok(Response::ProducerInit(ProducerInitResponse {
++                    producer_epoch: 7,
++                    next_sequence: 0,
++                }))
++            }
++            Request::Produce(produce) => {
++                self.produced_calls.push(request.clone());
++                let body = produce_body(produce);
++                let (base, high) = if self.seen.contains(&body) && self.resend == Resend::Duplicate
++                {
++                    (
++                        self.seen.iter().position(|s| *s == body).unwrap() as u64,
++                        self.high,
++                    )
++                } else {
++                    let base = self.high;
++                    self.seen.push(body);
++                    self.high += 1;
++                    (base, self.high)
++                };
++                Ok(Response::Produce(
++                    ProduceAck::new(PROBE_STREAM, 0, base, high, 0).unwrap(),
++                ))
++            }
++            Request::Metadata(_) => {
++                self.reads += 1;
++                let archived = if self.reads > self.archive_after_reads {
++                    self.high
++                } else {
++                    0
++                };
++                Ok(Response::Metadata(
++                    Metadata::new(PROBE_STREAM, 0, 1, self.high, archived).unwrap(),
++                ))
++            }
++            other => Err(Error::invalid(format!("the probe sent {other:?}"))),
++        }
++    }
++}
++
++fn produce_body(request: &qip_transport::event_fabric::protocol::ProduceRequest) -> String {
++    serde_json::to_string(request).unwrap()
++}
++
++fn record() -> ProbeRecord {
++    ProbeRecord::new(CELL, NONCE).unwrap()
++}
++
++fn drive(broker: &mut Broker) -> (qip_edge_node::probe::Report, Duration) {
++    let slept = Cell::new(Duration::ZERO);
++    let report = run(
++        broker,
++        0,
++        &record(),
++        &|| at(),
++        &|d| slept.set(slept.get() + d),
++        Timeouts::default(),
++    )
++    .expect("the probe ran");
++    (report, slept.get())
++}
++
++#[test]
++fn a_retry_kept_once_and_an_archive_that_catches_up_is_proven() {
++    let mut broker = Broker::new(Resend::Duplicate, 3);
++    let (report, slept) = drive(&mut broker);
++    assert_eq!(report.verdict, Verdict::Proven, "{:?}", lines(&report));
++    assert_eq!(
++        broker.produced_calls.len(),
++        2,
++        "the probe sent the batch twice, no more"
++    );
++    assert_eq!(
++        broker.produced_calls[0], broker.produced_calls[1],
++        "the retry must be the identical request, bytes and all"
++    );
++    assert_eq!(report.first_base_offset, report.retry_base_offset);
++    assert_eq!(report.first_high_watermark, report.retry_high_watermark);
++    assert_eq!(report.first_high_watermark, 1, "the record was kept once");
++    assert_eq!(
++        slept,
++        POLL_INTERVAL * 3,
++        "it waited exactly until the archive caught up"
++    );
++    assert!(lines(&report).last().unwrap().starts_with("PROVEN"));
++}
++
++#[test]
++fn a_broker_that_appends_the_retry_again_is_refused_not_proven() {
++    let mut broker = Broker::new(Resend::Append, 0);
++    let (report, _) = drive(&mut broker);
++    match &report.verdict {
++        Verdict::Refused(why) => assert!(why.contains("not kept as a duplicate"), "{why}"),
++        other => panic!("a retry appended twice was {other:?}"),
++    }
++    assert_eq!(
++        report.archived_through, 0,
++        "it went on to read the archive after a refusal"
++    );
++    assert!(lines(&report).last().unwrap().starts_with("REFUSED"));
++}
++
++#[test]
++fn an_archive_that_never_covers_the_record_is_unmeasured_at_the_bound_and_never_a_hang() {
++    let mut broker = Broker::new(Resend::Duplicate, u64::MAX);
++    let (report, slept) = drive(&mut broker);
++    assert!(
++        matches!(report.verdict, Verdict::Unmeasured(_)),
++        "{:?}",
++        lines(&report)
++    );
++    assert_eq!(slept, ARCHIVE_BOUND, "the wait is exactly the stated bound");
++    assert!(lines(&report).last().unwrap().starts_with("UNMEASURED"));
++    assert!(
++        broker.reads <= 1 + ARCHIVE_BOUND.as_millis() as u64 / POLL_INTERVAL.as_millis() as u64,
++        "the probe read the archive more often than its cadence says"
++    );
++}
++
++#[test]
++fn a_refused_producer_init_is_an_error_naming_the_two_causes() {
++    let mut broker = Broker::new(Resend::Duplicate, 0);
++    broker.refuse_init = true;
++    let error = run(
++        &mut broker,
++        0,
++        &record(),
++        &|| at(),
++        &|_| {},
++        Timeouts::default(),
++    )
++    .expect_err("a refused init is not a report");
++    assert!(
++        error.message().contains("probe_stream is off")
++            && error.message().contains("produce grant"),
++        "{}",
++        error.message()
++    );
++    assert!(
++        broker.produced_calls.is_empty(),
++        "it produced after being refused"
++    );
++}
++
++#[test]
++fn the_batch_is_one_marked_record_stamped_for_the_probe_producer() {
++    let built = batch(&record(), at(), 7, 0).unwrap();
++    assert_eq!(built.records.len(), 1);
++    let event = built.records[0]
++        .decode_payload(qip_events::event_fabric::codec::PayloadCodec::CanonicalJson)
++        .unwrap();
++    assert_eq!(event.topic.name(), "probe.recorded");
++    let body: ProbeRecord = serde_json::from_value(event.payload).unwrap();
++    assert!(body.is_probe());
++    assert_eq!(body.nonce, NONCE);
++}
