@@ -3,8 +3,8 @@
  "date": "2026-12-10",
  "open_rows": 913,
  "counts": {
-  "BUILD": 609,
-  "DEPLOY-READY": 53,
+  "BUILD": 608,
+  "DEPLOY-READY": 54,
   "EXTERNAL": 95,
   "NOT-CLOSABLE": 156
  },
@@ -1416,13 +1416,13 @@
   {
    "id": "R12-CICD-10203",
    "class": "BUILD",
-   "reason": "solver_routing.compute locked by body_schema_lock; ten serde-rename mutations fired (B131b 68996a0ef).",
-   "work": "The qip-kernel central EventBody impls.",
+   "reason": "Central records RegionWentDark, RegionSpokeAgain, RetirementDisposition and DispositionRefused locked; seven mutations fired (B131b 899696fba).",
+   "work": "The four *Issue records through their producers, then the kernel EventBody impls outside central.",
    "size": "M",
    "code": "backend/crates/runtime/qip-kernel/tests/body_schema_lock.rs; backend/crates/tests/qip-acceptance/tests/action_pins.rs",
    "tests": "body_schema_lock.rs::each_hash_chained_kernel_body_has_the_shape_its_version_locks; action_pins.rs",
    "waits_on": "lane B131b",
-   "reclassified": "2026-12-20, wave 1204 lane B131 (bac89af)"
+   "reclassified": "2026-12-20, wave 1204 lane B131 (026f38e)"
   },
   {
    "id": "R12-CICD-7116",
@@ -1660,7 +1660,7 @@
    "code": "scripts/agent-guard.mjs step 1a",
    "caller": ".github/workflows/agent-boundary.yml",
    "tests": "backend/crates/tests/qip-acceptance/tests/cicd_gates.rs::code_reviewer_and_security_engineer_have_distinct_models",
-   "waits_on": "build lane (the reader_2026_12_19_r108 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B131 (c088c3b)",
    "reader_2026_12_19_r108": {
     "callers": "UPHELD",
@@ -1674,6 +1674,22 @@
      "Confirm the release_workflow_sequence chain through ROLE_MODEL applies on the committed tree (release_step_patches 22 failing chain tests are stated unrelated; show the 9072 test itself passes)."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eed617d6a",
+    "build_work": [
+     "Add to the 9072 patch (or a companion workflow patch listed in wave1210-release-step.md) a deploy.yml edit: in the gate job's .agent-guard checkout (deploy.yml:118-122) change sparse-checkout to a two-line list 'scripts' and '.claude/agents'.",
+     "In deploy.yml:424-426 add --agents .agent-guard/.claude/agents to the 'agent-guard.mjs range' call, so the range path reads the default branch's definitions, not an absent cwd directory.",
+     "Extend backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs: assert deploy.yml's sparse-checkout names .claude/agents and every 'agent-guard.mjs range' invocation in .github/workflows carries --agents. Match tokens across multi-line and one-line run forms. Mutate by dropping the sparse-checkout line and by dropping the flag.",
+     "Add a node test in scripts/agent-guard.test.mjs that runs main(['range', ...]) with no --agents and no .claude/agents in cwd, holds a coder and a reviewer entry from one PR, and asserts the refusal. A second test passes --agents pointing at definitions and asserts shared-model refused and distinct-model admitted. Mutate by ignoring --agents at the range call site."
+    ],
+    "release_step_acts": [
+     "apply l6-cicd-9072-role-model-trailers-protected.patch at its position in the workflow sequence (after l6-sec-9068), with the deploy.yml companion hunk once written",
+     "owner applies the nine .claude/agents model-pin hunks (33.495 precondition 1)",
+     "write trailer_required_after to the apply commit's instant and commit the round manifest at lane_manifest.path (33.320, 33.495)"
+    ]
    }
   },
   {
@@ -4393,7 +4409,7 @@
    "reason": "Decision 33 (33.125), 2026-12-10: Render the four QIP_FABRIC_SRV_* settings in startup.sh.tftpl; extend fabric_087's expected list (protected patch if a guard suite).",
    "work": "Render the four QIP_FABRIC_SRV_* settings in startup.sh.tftpl; extend fabric_087's expected list (protected patch if a guard suite).",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-06, wave 1204 lane B11 (828093f)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r106": {
@@ -4413,6 +4429,18 @@
      "terraform apply of fabric zone + node",
      "post-deploy check once written"
     ]
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "eed617d6a",
+    "build_work": [
+     "In the patch's infrastructure/terraform/tests/fabric.tftest.hcl, add asserts to run the_node_resolves_the_brokers_reflex_address_in_a_zone_only_reflex_can_see on google_dns_record_set.fabric_reflex_srv[0]: type == \"SRV\", name == \"${fabric_srv_owner}\" built from the same dns_domain the node's QIP_FABRIC_SRV_ZONE receives, rrdatas == [\"0 10 <local.fabric_broker_port> qip-event-fabric-broker.<dns_domain>.\"], and managed_zone == the fabric_reflex zone. Record the mutations (rename the owner, change the port, point the target elsewhere).",
+     "Add a plan assert that the A record's name equals the SRV rrdata target, and that the node's execution_node startup-script input srv_zone equals var.event_fabric_broker.dns_domain (an adjacent-wiring mutation of main.tf's srv_zone).",
+     "In release_step_patches.rs, harden the substring check: parse the patch's added lines for a '#[test]' immediately before 'fn the_values_the_startup_template_writes_are_the_ones_the_node_accepts', and the tf 'run' block names. Or add a scratch-apply step that confirms the applied fabric_discovery.rs contains the test beside the existing ones.",
+     "Add the same assertions for the standby template path (main.tf:1139 hunk): a plan test that the standby instance template also receives fabric_srv_zone."
+    ],
+    "release_step_acts": []
    }
   },
   {
@@ -4578,11 +4606,11 @@
   {
    "id": "R12-FABRIC-1027",
    "class": "BUILD",
-   "reason": "Daemon half (b061cce5c) and the broker's service-route template half (c43a978f1) held as ordered patches; broker module 78 passed with both applied in scratch.",
-   "work": "Clients' mTLS, token and QIP_FABRIC_URL half.",
+   "reason": "33.512 corrects the client list to the two shippers.",
+   "work": "Client ranges from the shipper set; shippers' QIP_FABRIC_URL to the service address; patch expectations 10.0.33/34.",
    "size": "M",
    "waits_on": "lane B130",
-   "reclassified": "2026-12-20, wave 1204 lane B130 (c43a978)"
+   "reclassified": "2026-12-20, wave 1204 lane B130 (9977684)"
   },
   {
    "id": "R12-FABRIC-7011",
@@ -5307,12 +5335,12 @@
   },
   {
    "id": "R12-GCP-10060",
-   "class": "BUILD",
-   "reason": "round 12 (33.463): release-step item 4 ordered and applied in that order by release_step_patches; connectivity-probes.sh fails where a broker or ledger machine exists without a governed UNREACHABLE read; the forbidden destination and the to-internet for_each are held by a test; plan-time run records the absence",
-   "work": "the forbidden-path reader has been tested as text and mutations only, never executed against a project",
+   "class": "DEPLOY-READY",
+   "reason": "2026-12-20 (reader pass on lane B130's round 167, callers and tests lenses both upheld). callers and tests",
+   "work": "Apply B23 broker bake and broker-dev, B80 enable-spanner and ledgerd, B28 deploy-image and B135 ledger bake; Run the bake workflows and write each boot_image with write-boot-image.sh; Apply the 10060 probe patch; Owner infra.yml plan/apply for dev, recorded on the row (33.149); Run connectivity-probes.sh with REQUIRE_FORBIDDEN=1",
    "size": "S",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (450072f)",
+   "waits_on": "deployment: Apply B23 broker bake and broker-dev, B80 enable-spanner and ledgerd, B28 deploy-image and B135 ledger bake; Run the bake workflows and write each boot_image with write-boot-image.sh; Apply the 10060 probe patch; Owner infra.yml plan/apply for dev, recorded on the row (33.149); Run connectivity-probes.sh with REQUIRE_FORBIDDEN=1",
+   "reclassified": "2026-12-20, reader pass on lane B130's round 167 (callers and tests lenses upheld)",
    "class_before_decision_33": "OWNER",
    "reader_2026_12_19_r98": {
     "callers": "REFUTED",
@@ -5377,6 +5405,11 @@
      "Apply the 10060 chain in the documented order, then infra.yml plan and apply for dev (33.149)",
      "Run PROJECT=<id> ENVIRONMENT=dev REQUIRE_FORBIDDEN=1 scripts/post-deploy/connectivity-probes.sh"
     ]
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "UPHELD",
+    "tests": "UPHELD",
+    "tree": "eed617d6a"
    }
   },
   {
@@ -5469,7 +5502,7 @@
    "id": "R12-GCP-8036",
    "class": "BUILD",
    "reason": "Reader r106 refuted the series names. At f51fddce0 the node-metrics script, its fixture and the drain doc read qip_observability_export_*, the names the drain records. A new post_deploy_scripts test ties the script's names to the TELEMETRY_EXPORT_* constants, and renaming one constant fails it (fired and restored). post_deploy_scripts printed 29 passed on integration 5d715eb6e.",
-   "waits_on": "build lane B130, then readers, then deployment",
+   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
    "code": "infrastructure/terraform/modules/network/main.tf google_compute_network.vpc",
    "tests": "infrastructure/terraform/modules/network/tests/three-networks.tftest.hcl",
    "class_before_decision_33": "OWNER",
@@ -5504,6 +5537,23 @@
      "Check openobserve-ingest-user.sh the same way: run its stubbed test against the real endpoints and series, and apply the lens-4 mutation (alter the read-refusal check; the script must refuse to store the credential)."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eed617d6a",
+    "build_work": [
+     "Make openobserve-ingest-user.sh runnable on the committed config. Run its create-user and ingest-only-probe curls on the node over IAP SSH (`gcloud compute ssh --tunnel-through-iap`, as node-metrics-arrive.sh does), minting the token from the node's metadata server. Send the root credentials over ssh stdin; do not widen the node's secret grants. Alternatively add a committed group invoker and an in-VPC runner.",
+     "Drop the claim that the operator must be an invoker (header, :8 and :62) and the dependence on a laptop-side `print-identity-token --audiences`.",
+     "Add a post_deploy_scripts.rs case that runs the script against a stub gcloud/ssh for these states: user created, role not ingest-only so no secret stored, token not mintable. Mutation: restore the laptop-side token mint and the test must fail.",
+     "Record in wave1210-release-step.md item 6.3 how the credential is created: who runs it, where, and under which identity."
+    ],
+    "release_step_acts": [
+     "After build: apply the drain-apps and collector-url-guard patches after node-enable",
+     "Bake the node image and write boot_image with write-boot-image.sh",
+     "Accept the ADR 0121 amendment (33.287)",
+     "Deploy, then run the ingest-user script and node-metrics-arrive.sh"
+    ]
    }
   },
   {
@@ -5641,7 +5691,7 @@
    "id": "R12-GCP-8056",
    "class": "BUILD",
    "reason": "Decision 33 (33.174), 2026-12-10: Land spokes with include/exclude filters and a refusing validation (test seen failing first, ADR 0711 d5); protected guard patch.",
-   "waits_on": "build lane (the reader_2026_12_19_r106 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
    "code": "docs/blueprint/lanes/l6-ncc-hubs-parked.patch (parked)",
    "tests": "backend/crates/tests/qip-acceptance/tests/gcp_placement.rs::no_network_connectivity_hub_or_vpc_peering_is_declared_before_the_second_region",
    "class_before_decision_33": "OWNER",
@@ -5668,6 +5718,21 @@
      "Resolve the address-plan collision recorded in 33.488 (10.0.36.0/24 vs the dev GKE master 10.0.36.0/28) or add a guard test that no spoke exports 10.0.36.0/28."
     ],
     "release_step_acts": []
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eed617d6a",
+    "build_work": [
+     "Re-cut wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch so its tfvars hunk stacks after wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch. Anchor it on lines both states of the file share, for example append after the `event_fabric_broker` block or before `certificate_authority`. Leave the 8057 latency patch to follow.",
+     "Add a release_step_patches.rs test, e.g. `the_ncc_star_patch_applies_after_the_broker_dev_patch_in_the_release_order`. It applies release_workflow_sequence() (which includes the broker patch), then NCC_MACHINERY, then NCC_STAR, and asserts the three star entries are in tfvars. Mutation: put the hunk back on the shared anchor and the test must fail.",
+     "Fix item 5 of wave1210-release-step.md. Either keep step 1 (broker patch) first and state that the star patch is cut on top of it, or drop the claim that the broker patch must precede the star. Today the doc order is not applicable."
+    ],
+    "release_step_acts": [
+     "After build: apply the B23 broker-dev patch, then the 8053 machinery, then the star tfvars patch, once the second-region ADR is numbered (33.287)",
+     "Owner infra.yml apply of the star ($219/month, inside the $386 ceiling)",
+     "Run ncc-hubs.sh with REQUIRE_NCC=1"
+    ]
    }
   },
   {
@@ -10134,7 +10199,7 @@
    "reason": "round 5: not advanced",
    "work": "sweep",
    "size": "M",
-   "waits_on": "build lane (the reader_2026_12_20_r110 build_work), then reader lane; then deployment (ready to release)",
+   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-19, wave 1204 lane B25 (bdcd10f)",
    "reader_2026_12_19_r105": {
     "callers": "UPHELD",
@@ -10164,6 +10229,20 @@
     ],
     "release_step_acts": [
      "Apply B25 api chain patches 8, 9, 10 in order after patches 1-7 (wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch, ...-quote-gate-fixture-qip-api.patch, ...-composition-root-refusal-qip-api.patch)."
+    ]
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "REFUTED",
+    "tests": "not reached",
+    "tree": "eed617d6a",
+    "build_work": [
+     "Wire a committed borrow-availability input that calls Platform::observe_borrow on a committed config, e.g. the platform's own simulated borrow reading (decision 16 style, a committed licence record stating it is platform-generated, ADR 0157). Prove a deployed binary calls it with a test in qip-acceptance (a price_inputs-style scan) or in the app root.",
+     "Give margin::estimate_exit a production caller, or record the row's time-to-exit/quote/borrow arm as a finding journalled from the kernel. Add an integration test in qip-kernel/tests that drives it.",
+     "Replace a_cycle_over_instruments_nothing_has_priced_releases_no_order with a test that fails when the gate is removed (e.g. a unit test calling submit_reasoned with a to_flat unwind on an unpriced instrument). Alternatively delete it and rely on the static check.",
+     "Extend the release_step_patches.rs:11735 static check to run the mutation 'move the call into submit_order'. The lane records that mutation as not run. Also catch an aliased or multi-line form of the call, since CALL_SITE is one exact string."
+    ],
+    "release_step_acts": [
+     "After the build work: apply the B25 api chain patches 1-10 in order (patch 8 kernel call site, 9 qip-api fixture, 10 composition-root refusal)."
     ]
    }
   },
@@ -10518,7 +10597,7 @@
    "reason": "At 839ae8e26, stress.rs a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world shows the applied platform's hedge survey reads synthetic-joint and the default does not. Mutation (joint world routed to advisory_worlds) fails it.",
    "work": "Decision 33.505: the synthetic-world test measures a short book (with a declared borrow) and a hedged book, not only the two long books.",
    "size": "M",
-   "waits_on": "build lane B25, then readers, then deployment",
+   "waits_on": "build lane (the reader_2026_12_20_r112 build_work), then reader lane; then deployment (ready to release)",
    "reclassified": "2026-12-20, wave 1204 lane B25 (06d4ec1)",
    "reader_2026_12_19_r91": {
     "callers": "REFUTED",
@@ -10573,6 +10652,18 @@
      "backend/crates/runtime/qip-kernel/tests/stress.rs: add a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world. Run one book with set_joint_tail_reserve_applied(true) and a control at the default. Assert the hedge selection or hedge capacity differs, and that the control equals the advisory reserve. Mutation: remove the tail_worlds.push(joint) arm at platform.rs:~25458 and confirm the test fails.",
      "Extend every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books to a short book and a hedged book, or edit the row text in docs/blueprint/traceability-matrix.md to state the two-long-book scope.",
      "Mutation-verify the new test and record it in wave1204-B25.json."
+    ],
+    "release_step_acts": []
+   },
+   "reader_2026_12_20_r112": {
+    "callers": "UPHELD",
+    "tests": "REFUTED",
+    "tree": "eed617d6a",
+    "build_work": [
+     "qip-kernel/tests/stress.rs: add a mutation record for the short and hedged books to every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books. For example, flip the sign of the short leg's contribution in qip-survival tail.rs synthetic_joint/synthetic-1/2 and show the short-book row fails. Write the mutation and the failure message in the doc comment.",
+     "stress.rs: give the hedged book a bar that constrains it. Assert each synthetic world loses more than a stated fraction on the hedged pair, for example more than the library worst plus the measured gap, or the mirror-long worst scaled by net exposure. Then record that SYNTHETIC_AMPLIFICATION (1.25, 2.0) now fails the hedged row too. Currently lowering the bound to 1.25 leaves the hedged row passing.",
+     "stress.rs: replace the short-book mirror_bar with an independent assertion, for example that the world's loss_fraction equals the exposure times the shock within a tolerance, so a bar chosen from the single long cannot hide a short-leg sign error.",
+     "Add a cycle-level test, for example stage_simulate_stresses_a_short_and_a_hedged_book_with_synthetic_worlds, that runs a real SIMULATE stage on the short and hedged books. It should assert the generated worlds appear in the stage's report and journal (advisory_worlds/tail_worlds non-empty), so the requirement's 'each SIMULATE stage' check is covered."
     ],
     "release_step_acts": []
    }
