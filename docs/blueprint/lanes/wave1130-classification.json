@@ -4578,11 +4578,11 @@
   {
    "id": "R12-FABRIC-1027",
    "class": "BUILD",
-   "reason": "Archive half built at c922dc5b6 (33.273, 33.447): the broker takes archive {bucket, locked_bucket, prefix} and renders the archive and loopback proxy lines. It refuses an archive with no egress path or with both buckets the same. Producer-replay mutation at cce62e931 (producer recovery removed): a_restarted_broker_replays_every_durable_class_byte_for_byte_and_a_restarted_producer_continues failed, then passed after restore. infrastructure test every_setting_the_broker_template_writes_is_one_qip_fabricd_reads_and_the_archive_is_a_bucket passed (infrastructure suite 205); two mutations fired.",
-   "work": "QIP_FABRIC_URL for qip-api and qip-deepbrain through a third broker interface on the service network (33.492), with the apps patch.",
+   "reason": "Decision 33.492, module half built at f26316f70. The broker takes a third network interface on a service-access subnet. The module refuses a subnet that overlaps a client or occupied range, client ranges wider than /24, and more interfaces than the machine has vCPUs. An ingress firewall admits only the api and deepbrain zone subnets on the broker port, and an egress deny sits at priority 900. fabric.tf derives the client ranges from the workload catalogue. The protected patch wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch adds the root variable field, dev's 10.0.40.0/28 and a root test (release-step item 9). On the merged tree at 61de0e520 the broker module suite printed 72 passed, 0 failed and the root suite 193 passed, 0 failed. The lane reports eight mutations fired and restored.",
+   "work": "The apps half: qip-fabricd listening on the third interface, client mutual TLS and the fabric token, and QIP_FABRIC_URL for api and deepbrain, as an apps patch under decision 33.333. Then readers, then the release-step apply.",
    "size": "M",
-   "waits_on": "build",
-   "reclassified": "2026-12-19, wave 1204 lane B130 (cce62e9)"
+   "waits_on": "build lane B130 (apps patch), then readers, then deployment",
+   "reclassified": "2026-12-20, wave 1204 lane B130 (f26316f)"
   },
   {
    "id": "R12-FABRIC-7011",
