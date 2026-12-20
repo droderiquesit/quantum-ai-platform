@@ -576,6 +576,14 @@
           "joint world routed to advisory_worlds instead of tail_worlds: FAILS 'the hedge brain did not read the joint world on a platform that applies it: [...]' (list without synthetic-joint)"
         ],
         "scope_stated": "every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books now says in its doc comment that it measures two long books only; a short book needs a borrow the fixture does not declare, and a hedged book is not measured. The traceability-matrix row text was not edited by this lane."
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY, NO cycle-originated order exists",
+        "finding": "the node's own run loop (node::run_with, committed plan via PermissionWatch, the node's synthetic exchange over the committed catalogue, 80 cycles) installs the factory and leaves the NWSC market 'seeded' but places NO order: orders().fills() is empty. The loop cannot run much past ~100 cycles on that feed (the campaign sketch refuses: 'declares an error of up to 0.1 bar(s) at 101 counted'), and the synthetic exchange carries no NWSC claim. So the factory's inventory is debited only by an operator order today.",
+        "test": "qip-deepbrain tests/breadth.rs the_nodes_run_loop_on_the_committed_plan_seeds_the_factory_and_an_order_on_its_product_debits_it: pins 'no fill from the loop' (fails the day a cycle trades, naming the row), then an operator buy on NWSC through that platform fills, lowers the market's inventory (1 -> less) and adds a MarketFactoryRecorded record.",
+        "mutation": "route_created_product_fills call in submit_released commented out: FAILS 'a fill on the created product did not debit its inventory (1 -> 1)'; restored (cmp).",
+        "proposed_input": "a committed tape with a planted NWSC claim read through QIP_DEEPBRAIN_TAPE_PATH (the demonstration tape is cfg(test) inside qip-market-ingestion, unreachable to a node); with it a cycle-originated order test can replace the operator leg.",
+        "not_built": "the post-deploy check reading the deep brain health body for market_factory installed (scripts/ is protected; needs a patch)."
       }
     }
   }

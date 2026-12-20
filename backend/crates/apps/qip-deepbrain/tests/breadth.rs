@@ -1377,3 +1377,166 @@ fn the_run_loop_moves_the_health_body_from_deferred_to_installed_as_it_installs_
     );
     Ok(())
 }
+
+/// R12-EXEC-1169, reader r107: the node's own run loop, on the committed
+/// breadth plan and the node's own synthetic feed, installs the factory and
+/// keeps it seeded; and what a fill on the created product does there.
+///
+/// **What this does not show, and the row says so too:** no cycle of that loop
+/// originates an order on `NWSC`. Eighty cycles of the synthetic exchange
+/// (the most the loop runs before the campaign's sketch refuses at about a
+/// hundred) place no order at all, so the factory's inventory is debited only by
+/// an order a person places. The assertion that the loop trades nothing is a
+/// pin, not a wish: the day a feed or a thesis does trade `NWSC`, it fails and
+/// names the row to revisit. The input that would make a cycle trade it is a
+/// committed tape with a planted `NWSC` claim (the demonstration tape is
+/// `cfg(test)` in `qip-market-ingestion`, so no node can read it), run through
+/// `QIP_DEEPBRAIN_TAPE_PATH`.
+///
+/// After the loop, an operator buy on `NWSC` through the same platform fills
+/// on the simulated venue, debits the created market's inventory and journals
+/// a `Debited` record: the kernel's `route_created_product_fills` reaching
+/// the factory from a platform the node's loop built and ran.
+///
+/// Mutations: drop the `route_created_product_fills` call in `submit_released`
+/// and the inventory and `Debited` assertions fail.
+#[test]
+fn the_nodes_run_loop_on_the_committed_plan_seeds_the_factory_and_an_order_on_its_product_debits_it()
+-> Result<()> {
+    use qip_core::{Clock, Duration, ManualClock, ObjectId};
+    use qip_deepbrain::breadth::PermissionWatch;
+    use qip_deepbrain::config::DeepBrainConfig;
+    use qip_deepbrain::evolution::{EvolutionConfig, EvolutionEngine};
+    use qip_deepbrain::node::{self, Loops};
+    use qip_deepbrain::status::NodeStatus;
+    use qip_execution_engine::order::Side;
+    use qip_kernel::market_factory_stage::MarketFactoryRecorded;
+    use qip_storage::{ChainArchive, MemoryKeyValueStore};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+    // The catalogue is dated 2026-09-01, so the node starts after it.
+    let t0 = Timestamp::from_civil(2026, 9, 2);
+    let manual = Arc::new(ManualClock::new(t0));
+    let clock: Arc<dyn Clock> = manual.clone();
+    let config = PlatformConfig::default();
+    let seed = config.seed;
+    let text = std::fs::read_to_string(repository("data/datasets/universe.json")).unwrap();
+    let catalogue = qip_financial::catalogue::load(&text, t0)?;
+    let (universe, synthetic) = qip_deepbrain::reference::node_assembly(
+        catalogue.universe,
+        false,
+        false,
+        seed,
+        Duration::from_mins(1),
+        t0,
+    )?;
+    let mut platform = Platform::new(
+        config,
+        Context::new(clock.clone(), seed),
+        Telemetry::silent(),
+        universe,
+        LimitSet::conservative_default(),
+    )?;
+    let path = plan_file("node-loop-committed", &committed_plan_text())?;
+    let set = lookup(BTreeMap::from([(PLAN_VARIABLE.to_string(), path)]));
+    install(&mut platform, &set, t0)?.expect("the committed plan is installed");
+    let mut watch = PermissionWatch::from_lookup(&set).expect("a plan is named");
+    let node_config = DeepBrainConfig {
+        cycle_interval: Duration::from_millis(1),
+        max_cycles: Some(80),
+        ..DeepBrainConfig::default()
+    };
+    let mut engine = EvolutionEngine::over_synthetic(
+        EvolutionConfig {
+            every_cycles: 1,
+            minimum_bars: 2,
+            candidates: 2,
+            challengers: 1,
+            ..EvolutionConfig::default()
+        },
+        synthetic.expect("the default arm is the synthetic exchange"),
+        seed,
+        t0,
+    )?;
+    let roster = qip_deepbrain::roster::clear(t0)?;
+    let status = Arc::new(Mutex::new(NodeStatus::opening(&roster, &node_config, t0)));
+    let archive = ChainArchive::open(Arc::new(MemoryKeyValueStore::default()))?;
+    let mut cycles = 0u64;
+    node::run_with(
+        &mut platform,
+        &archive,
+        &node_config,
+        &status,
+        &Arc::new(AtomicBool::new(false)),
+        &clock,
+        0,
+        Some(&mut engine),
+        Loops {
+            permissions: Some(&mut watch),
+            ..Loops::default()
+        },
+        |_| {
+            cycles += 1;
+            manual.advance(Duration::from_mins(1));
+        },
+    )?;
+    assert_eq!(cycles, 80, "premise: the loop ran its eighty cycles");
+    assert_eq!(
+        committed_stage(&platform),
+        Some("seeded"),
+        "the node's loop did not leave the committed market created, listed and seeded"
+    );
+    // The pin: no cycle of this loop trades the created product.
+    assert!(
+        platform.orders().fills().is_empty(),
+        "a cycle of the node's loop now fills an order: the row's 'no cycle trades NWSC' is \
+         out of date, and a cycle-originated test can be built"
+    );
+
+    let inventory = |platform: &Platform| {
+        platform
+            .market_factory()
+            .and_then(|stage| stage.factory().market(COMMITTED_PRODUCT))
+            .map(|market| market.inventory)
+    };
+    let factory_records = |platform: &Platform| {
+        platform
+            .event_log()
+            .by_topic(Topic::ComplianceEvaluated)
+            .into_iter()
+            .filter_map(|frame| StreamEnvelope::from_frame(frame).ok())
+            .filter_map(|envelope| envelope.decode::<MarketFactoryRecorded>().ok())
+            .count()
+    };
+    let records_before = factory_records(&platform);
+    assert!(
+        records_before > 0,
+        "premise: creating, listing and seeding the market was journaled"
+    );
+    let before = inventory(&platform).expect("premise: the market holds inventory");
+    let now = clock.now();
+    let order = platform.order_from(
+        ObjectId::from_string(COMMITTED_PRODUCT),
+        Side::Buy,
+        Decimal::from_int(1),
+        Decimal::from_f64(142.50).unwrap(),
+        "prop-node-loop",
+        vec!["hyp-node-loop".to_string()],
+        now,
+    );
+    platform.submit_order(order, now)?;
+    assert!(
+        !platform.orders().fills().is_empty(),
+        "premise: the buy filled on the simulated venue"
+    );
+    let after = inventory(&platform).expect("the market still holds inventory");
+    assert!(
+        after < before,
+        "a fill on the created product did not debit its inventory ({before} -> {after})"
+    );
+    assert!(
+        factory_records(&platform) > records_before,
+        "no market-factory record was journaled for the fill"
+    );
+    Ok(())
+}
