@@ -58,11 +58,17 @@ fn remote_css_imports(css: &str) -> Vec<String> {
     }
     code.push_str(rest);
     let mut found = Vec::new();
-    let mut scan = code.as_str();
-    while let Some(at) = scan.find("@import") {
-        scan = &scan[at + "@import".len()..];
-        let statement = scan.split(';').next().unwrap_or_default().trim();
-        let target = statement
+    // At-rule names and `url` ignore ASCII case in CSS, so `@IMPORT URL(...)`
+    // loads in a browser as `@import url(...)` does. Lowercasing ASCII keeps
+    // every byte offset, so the statement is read from the original text.
+    let lower = code.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find("@import") {
+        let begin = from + at + "@import".len();
+        let end = lower[begin..].find(';').map_or(lower.len(), |i| begin + i);
+        let statement = code[begin..end].trim();
+        let folded = lower[begin..end].trim();
+        let target = folded
             .trim_start_matches(|c: char| c == '(' || c.is_whitespace())
             .trim_start_matches("url")
             .trim_start_matches(|c: char| c == '(' || c == '"' || c == '\'' || c.is_whitespace());
@@ -72,6 +78,7 @@ fn remote_css_imports(css: &str) -> Vec<String> {
         {
             found.push(statement.to_string());
         }
+        from = begin;
     }
     found
 }
@@ -336,6 +343,30 @@ fn the_remote_css_import_scan_refuses_every_remote_form_and_admits_the_local_one
         ),
         ("plain http", "@import url('http://example.org/a.css');\n"),
         (
+            "an upper-case at-rule",
+            "@IMPORT url(\"https://fonts.googleapis.com/css2\");\n",
+        ),
+        (
+            "a mixed-case at-rule",
+            "@Import url(\"https://fonts.googleapis.com/css2\");\n",
+        ),
+        (
+            "an upper-case url()",
+            "@import URL(https://fonts.googleapis.com/css2);\n",
+        ),
+        (
+            "an upper-case scheme",
+            "@import \"HTTPS://example.org/a.css\";\n",
+        ),
+        (
+            "an import split across lines",
+            "@import\n  url(\"https://fonts.googleapis.com/css2\")\n  layer(base);\n",
+        ),
+        (
+            "a quote with no space",
+            "@import\"https://example.org/a.css\";\n",
+        ),
+        (
             "a layer suffix",
             "@import url(\"https://example.org/a.css\") layer(base);\n",
         ),
@@ -409,7 +440,9 @@ fn the_portals_named_font_families_keep_an_explicit_system_stack() {
         "the dead remote @import is back in signalaix.css"
     );
     assert!(
-        !css.lines().map(str::trim).any(|l| l.starts_with("@import")),
+        !css.lines()
+            .map(str::trim)
+            .any(|l| l.to_ascii_lowercase().starts_with("@import")),
         "an @import statement is back in signalaix.css"
     );
 }
