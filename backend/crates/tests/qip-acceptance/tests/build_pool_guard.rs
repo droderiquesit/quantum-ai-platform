@@ -129,9 +129,10 @@ fn the_egress_rules_name_the_reviewed_set_and_the_remote_is_the_docker_hub_prese
             "index.crates.io",
             "static.crates.io",
             "${var.region}-docker.pkg.dev",
-            "gcr.io"
+            "gcr.io",
+            "registry.npmjs.org"
         ],
-        "the allowed egress hosts are not the reviewed four"
+        "the allowed egress hosts are not the reviewed five"
     );
     assert!(
         egress.contains("google_apis_vip = \"199.36.153.4/30\"")
@@ -715,6 +716,7 @@ fn the_pulled_host_scan_refuses_every_registry_the_egress_rules_do_not_name() {
         "static.crates.io",
         "${var.region}-docker.pkg.dev",
         "gcr.io",
+        "registry.npmjs.org",
     ]
     .iter()
     .map(|s| (*s).to_string())
@@ -778,4 +780,272 @@ fn the_pulled_host_scan_refuses_every_registry_the_egress_rules_do_not_name() {
     assert_eq!(hub, ["docker.io"]);
     assert!(refused(hub.clone(), false).is_empty());
     assert!(!refused(hub, true).is_empty());
+}
+
+/// The host of a URL, scheme and credentials and port and path stripped.
+fn url_host(url: &str) -> Option<String> {
+    let rest = url.split("://").nth(1)?;
+    let authority = rest.split(['/', '#', '?']).next()?;
+    let host = authority.rsplit('@').next()?.split(':').next()?;
+    (!host.is_empty()).then(|| host.to_string())
+}
+
+/// Every host a lockfile's `"resolved"` entries fetch from, and each one that is
+/// not over https: the pool's allow is 443, so an `http://` source is refused as
+/// itself, whatever its host.
+fn lockfile_findings(text: &str, allowed: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("\"resolved\"") {
+        rest = &rest[at + "\"resolved\"".len()..];
+        let Some(value) = rest
+            .trim_start()
+            .strip_prefix(':')
+            .map(str::trim_start)
+            .and_then(|v| v.strip_prefix('"'))
+            .and_then(|v| v.split('"').next())
+        else {
+            continue;
+        };
+        // A workspace link is a path inside the repository, not a fetch; an
+        // scp-style git source (`git@github.com:org/x`) has no scheme and is.
+        if !value.contains("://") {
+            if value.contains('@') {
+                found.push(format!("{value} is a remote source with no scheme"));
+            }
+            continue;
+        }
+        if value.starts_with("http://") {
+            found.push(format!(
+                "{value} is fetched over plain http, and the pool allows 443 only"
+            ));
+        }
+        match url_host(value) {
+            Some(host) if allowed.contains(&host) => {}
+            Some(host) => found.push(format!("{value}: {host} is not an allowed egress host")),
+            None => found.push(format!("{value}: no host could be read from it")),
+        }
+    }
+    found
+}
+
+/// The hosts a Dockerfile's package-fetching `RUN` lines reach: `npm ci`,
+/// `npm install` and `npm i` reach the registry they name with `--registry` (or
+/// `npm config set registry`), else the default npm registry; `cargo fetch`
+/// reaches crates.io's two hosts; any URL on such a line is a host too. A
+/// continuation is joined, so a split command is read whole.
+fn install_hosts(dockerfile: &str) -> Vec<String> {
+    let mut hosts: Vec<String> = Vec::new();
+    let mut open = String::new();
+    let mut lines: Vec<String> = Vec::new();
+    for raw in dockerfile.lines() {
+        let line = raw.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some(head) = line.strip_suffix('\\') {
+            open.push_str(head);
+            open.push(' ');
+        } else {
+            open.push_str(line);
+            lines.push(std::mem::take(&mut open));
+        }
+    }
+    for line in lines.iter().filter(|l| l.starts_with("RUN ")) {
+        let npm = ["npm ci", "npm install", "npm i "]
+            .iter()
+            .any(|c| line.contains(c));
+        if npm {
+            let mut named = false;
+            for word in line.split_whitespace() {
+                let candidate = word
+                    .strip_prefix("--registry=")
+                    .or_else(|| word.strip_prefix("registry="))
+                    .unwrap_or(word);
+                if let Some(host) = candidate
+                    .contains("://")
+                    .then(|| url_host(candidate))
+                    .flatten()
+                {
+                    hosts.push(host);
+                    named = true;
+                }
+            }
+            if !named {
+                hosts.push("registry.npmjs.org".to_string());
+            }
+        }
+        if line.contains("cargo fetch") {
+            hosts.push("index.crates.io".to_string());
+            hosts.push("static.crates.io".to_string());
+        }
+    }
+    hosts
+}
+
+/// A build that installs from a host the egress rules do not allow fails at its
+/// first fetch, in the first build after the pool loses its public addresses
+/// (reader r117: `npm ci` in the portal's and landing's Dockerfiles, every
+/// package resolved from registry.npmjs.org, with no npm host in the set). Every
+/// host a pooled Dockerfile's install commands reach, and every host a lockfile
+/// under frontend/ resolves a package from, must be allowed.
+///
+/// Mutation: resolve a dependency from github.com or an http source in a
+/// lockfile; add a `RUN npm install --registry https://other` line to a pooled
+/// Dockerfile; drop registry.npmjs.org from the allow list; put the host rule on
+/// port 80; drop the deny rule; each fails.
+#[test]
+fn every_package_host_a_pooled_dockerfile_installs_from_is_allowed() {
+    let egress = read("infrastructure/terraform/modules/build-pool/egress.tf");
+    let allowed = allowed_hosts(&egress);
+    let dockerfiles = [
+        (
+            "infrastructure/docker/Dockerfile",
+            read("infrastructure/docker/Dockerfile"),
+        ),
+        (
+            "infrastructure/docker/portal.Dockerfile",
+            read("infrastructure/docker/portal.Dockerfile"),
+        ),
+        (
+            "infrastructure/docker/landing.Dockerfile",
+            read("infrastructure/docker/landing.Dockerfile"),
+        ),
+    ];
+    let mut npm_pooled = false;
+    for (name, text) in &dockerfiles {
+        let hosts = install_hosts(text);
+        npm_pooled |= hosts.iter().any(|h| h == "registry.npmjs.org");
+        for host in hosts {
+            assert!(
+                allowed.contains(&host),
+                "{name} installs from {host}, which the egress rules do not allow"
+            );
+        }
+    }
+    assert!(
+        npm_pooled,
+        "premise: a pooled Dockerfile runs npm, so the lockfiles are in scope"
+    );
+    let lockfiles: Vec<_> = files_with_extension("frontend", "json")
+        .into_iter()
+        .filter(|p| {
+            p.file_name().is_some_and(|n| n == "package-lock.json")
+                && !p.to_string_lossy().contains("node_modules")
+        })
+        .collect();
+    assert!(
+        lockfiles.len() >= 2,
+        "premise: the workspace's and the landing's lockfiles were found: {lockfiles:?}"
+    );
+    for path in lockfiles {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            text.matches("\"resolved\"").count() > 20,
+            "premise: {} has resolved sources",
+            path.display()
+        );
+        assert_eq!(
+            lockfile_findings(&text, &allowed),
+            Vec::<String>::new(),
+            "{} resolves a package from a host the pool cannot reach",
+            path.display()
+        );
+    }
+    assert!(
+        egress.contains("registry.npmjs.org"),
+        "the allow list lost the npm registry"
+    );
+}
+
+/// The scan itself, against what a careless one would pass: a dependency
+/// resolved from github.com (a git URL, with credentials and a fragment), another
+/// registry, an http source on the allowed host, a `RUN npm install` naming
+/// another registry in either flag spelling, and the same split over lines; it
+/// must admit the real forms.
+///
+/// Mutation: make `url_host` return the whole URL, ignore the scheme check, or
+/// read only the first `"resolved"`; each fails a case here.
+#[test]
+fn the_package_host_scan_refuses_every_source_the_egress_rules_do_not_name() {
+    let allowed: Vec<String> = ["registry.npmjs.org", "index.crates.io", "static.crates.io"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    let good = r#"{"packages":{"a":{"resolved": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"},"b":{"resolved":"https://registry.npmjs.org/b/-/b-2.0.0.tgz"}}}"#;
+    assert_eq!(
+        lockfile_findings(good, &allowed),
+        Vec::<String>::new(),
+        "premise"
+    );
+    let linked = r#"{"packages/ui":{"resolved": "packages/ui","link": true}}"#;
+    assert_eq!(
+        lockfile_findings(linked, &allowed),
+        Vec::<String>::new(),
+        "a workspace link was read as a fetch"
+    );
+    for (name, lock) in [
+        (
+            "a git dependency on github.com",
+            r#"{"resolved": "git+ssh://git@github.com/org/x.git#abc123"}"#,
+        ),
+        (
+            "a git+https dependency",
+            r#"{"resolved": "git+https://github.com/org/x.git#abc"}"#,
+        ),
+        (
+            "another registry",
+            r#"{"resolved": "https://registry.example.com/x/-/x-1.tgz"}"#,
+        ),
+        (
+            "plain http on an allowed host",
+            r#"{"resolved": "http://registry.npmjs.org/x/-/x-1.tgz"}"#,
+        ),
+        (
+            "an scp-style git dependency",
+            r#"{"resolved": "git@github.com:org/x.git#abc"}"#,
+        ),
+        (
+            "a second entry after a good one",
+            r#"{"resolved": "https://registry.npmjs.org/a.tgz", "x": 1, "resolved": "https://evil.example/b.tgz"}"#,
+        ),
+    ] {
+        assert!(
+            !lockfile_findings(lock, &allowed).is_empty(),
+            "the scan admitted {name}"
+        );
+    }
+    // The install commands.
+    assert_eq!(
+        install_hosts("RUN npm ci --no-audit --no-fund && npm run build\n"),
+        ["registry.npmjs.org"]
+    );
+    assert_eq!(
+        install_hosts("RUN cargo fetch --locked\n"),
+        ["index.crates.io", "static.crates.io"]
+    );
+    for (name, dockerfile) in [
+        (
+            "a --registry flag",
+            "RUN npm install --registry https://npm.example.com left-pad\n",
+        ),
+        (
+            "a --registry= flag",
+            "RUN npm install --registry=https://npm.example.com left-pad\n",
+        ),
+        (
+            "a split command",
+            "RUN npm ci \\\n    --registry https://npm.example.com\n",
+        ),
+        (
+            "a git dependency by URL",
+            "RUN npm install git+https://github.com/org/x.git\n",
+        ),
+    ] {
+        let hosts = install_hosts(dockerfile);
+        assert!(
+            hosts.iter().any(|h| !allowed.contains(h)),
+            "the scan admitted {name}: {hosts:?}"
+        );
+    }
 }

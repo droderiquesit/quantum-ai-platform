@@ -83,12 +83,14 @@ ten builds per deploy.
 
 ## What would make it wrong
 
-The reviewed egress set is eleven things and no more, on the port each uses
+The reviewed egress set is seven things and no more, on the port each uses
 (`modules/build-pool/egress.tf`, with its reasons beside it): `index.crates.io`
-and `static.crates.io` (a locked cargo build's crates), `<region>-docker.pkg.dev`
-(the Docker Hub remote the base images come through), `gcr.io` (the build step's
-own image, `gcr.io/cloud-builders/docker@sha256:..`, pulled by the worker before
-step one), all four on 443 by name; Google APIs (Cloud Logging for the build's
+and `static.crates.io` (a locked cargo build's crates), `registry.npmjs.org`
+(the portal's and landing's `npm ci`: every package in both lockfiles resolves
+from it, over https), `<region>-docker.pkg.dev` (the Docker Hub remote the base
+images come through), `gcr.io` (the build step's own image,
+`gcr.io/cloud-builders/docker@sha256:..`, pulled by the worker before step one),
+all five on 443 by name; Google APIs (Cloud Logging for the build's
 log, Cloud Storage for the staged source and the saved image) on the restricted
 VIP `199.36.153.4/30`, 443, which the Engineering VPC's private `googleapis.com`
 zone already answers every API name with, so no wildcard host is admitted; and
@@ -103,8 +105,11 @@ Google Access, Cloud NAT or the VIPs, so this is unshown, not assumed); a
 restricted VIP that does not serve `gcr.io` or `*.pkg.dev` (the Private Google
 Access page lists those domains only under the private VIP, which is why they
 are allowed by host, to their public addresses, and not through the VIP), or a
-registry host the build reaches that nobody listed, which a test now refuses by
-reading every step image and every Dockerfile `FROM`; a metadata server the
+registry host the build reaches that nobody listed, which tests now refuse by
+reading every step image, every Dockerfile `FROM`, every install command in a
+pooled Dockerfile and every host a front-end lockfile resolves a package from
+(an Artifact Registry npm remote would need a build-time credential and stays a
+later decision, 33.521); a metadata server the
 policy does not govern, which would make its rule inert and harmless; a measured
 build time long enough that the rebuild-and-compare doubles the pool's cost past
 what the owner will state; or a decision that GitHub-hosted runners are

@@ -1,6 +1,6 @@
 # What the pool's workers may reach once they have no public address
 # (decision 33.466, widened by the reader r115 finding that a build needs more
-# than its inputs): four hosts by name, the Google APIs by their address range,
+# than its inputs): five hosts by name, the Google APIs by their address range,
 # and the metadata server, each on the one port it uses, and nothing else.
 #
 # The reviewed set, and why each member is in it:
@@ -8,6 +8,13 @@
 #   index.crates.io, static.crates.io    the crates a locked cargo build fetches.
 #   <region>-docker.pkg.dev              the Docker Hub remote the base images
 #                                        come through (remote.tf).
+#   registry.npmjs.org                   the packages `npm ci` installs in the portal's
+#                                        and landing's builds: frontend/package-lock.json
+#                                        and frontend/landing/package-lock.json resolve
+#                                        every package from this host (444 of 444 in the
+#                                        first), over https. An Artifact Registry npm
+#                                        remote would need a build-time credential and is
+#                                        a later decision (33.521).
 #   gcr.io                               the build step's own image,
 #                                        `gcr.io/cloud-builders/docker@sha256:..`
 #                                        in infrastructure/cloudbuild/build-image.yaml,
@@ -52,6 +59,7 @@ locals {
     "static.crates.io",
     "${var.region}-docker.pkg.dev",
     "gcr.io",
+    "registry.npmjs.org",
   ]
   # The restricted VIP the Engineering VPC's googleapis.com zone resolves to.
   google_apis_vip = "199.36.153.4/30"
@@ -65,7 +73,7 @@ resource "google_compute_network_firewall_policy_rule" "pool_egress_allow" {
   project         = var.project_id
   firewall_policy = var.egress_firewall_policy
   rule_name       = "${local.pool_name}-egress-allow"
-  description     = "The private build pool may reach crates.io, this region's Artifact Registry and the build step image host on 443."
+  description     = "The private build pool may reach crates.io, the npm registry, this region's Artifact Registry and the build step image host on 443."
   priority        = var.egress_rule_priority
   direction       = "EGRESS"
   action          = "allow"

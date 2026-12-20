@@ -1903,7 +1903,7 @@ fails if one is missing here.
    2. Apply `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch`
       (root `build-pool.tf`, protected): a switch `cloud_build_private_pool_private_egress`,
       false everywhere, that creates the Docker Hub remote, writes the egress rules
-      (crates.io's two hosts, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
+      (crates.io's two hosts, registry.npmjs.org, the region's registry and gcr.io on 443, Google APIs on the restricted VIP on 443 and the metadata server on 80, deny the rest; `modules/build-pool/egress.tf` has the reasons) and
       passes `no_external_ip` and the remote's name to the module, which refuses
       the flag without the remote and the rules. It changes nothing
       until a tfvars line sets it, and no patch here sets it.
@@ -1948,8 +1948,16 @@ fails if one is missing here.
       (or `LOG_FILE=<saved log>`). It prints `UNMEASURED` and exits 0 before
       any pool build and for a fully cached one, fails always on a network
       error, and under `REQUIRE=1` (set it for the first uncached build) fails
-      unless the log shows the crates index updated and crates fetched. Before
-      the switch is applied the check is not run.
+      unless the log shows the crates index updated and crates fetched. The
+      front-end images run `npm ci` against `registry.npmjs.org` (decision
+      33.521; every package in both lockfiles resolves from it), which the
+      crates check never sees, so read the portal's pool build too:
+      `REQUIRE=1 BUILD_ID=<the portal build> PROJECT=<dev project> REGION=<region> scripts/post-deploy/pool-npm-fetch.sh`
+      (or `LOG_FILE=<saved log>`), which fails always on an npm network error
+      and under `REQUIRE=1` fails unless the log shows `added <n> packages`.
+      An Artifact Registry npm remote would need a build-time credential and
+      stays a later decision. Before the switch is applied the checks are not
+      run.
 9. `docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch`
    (decision 33.460; workflow sequence, after the 9112 patch): a deploy.yml step
    that fails an image built on the runner while dev's tfvars require the
