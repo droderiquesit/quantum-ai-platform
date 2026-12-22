@@ -296,6 +296,18 @@ pub struct InboxFrame {
     pub frame: AnyEvent,
 }
 
+/// Decode a peer's JSON body through the streaming deserializer. The client
+/// has already bounded the body's length, and the deserializer refuses
+/// trailing content the way `serde_json::from_slice` does.
+fn decode_peer_body<T: serde::de::DeserializeOwned>(
+    body: &[u8],
+) -> std::result::Result<T, serde_json::Error> {
+    let mut deserializer = serde_json::Deserializer::from_slice(body);
+    let value = T::deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(value)
+}
+
 /// What a pull returned.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PollResponse {
@@ -1227,6 +1239,7 @@ pub struct MeshPublisher {
     peer: Url,
     publish_url: String,
     link: Link,
+    limits: ClientLimits,
     retry: RetryPolicy,
     queue: OutboundQueue<Pending>,
     dead_letters: Box<dyn DeadLetterSink>,
@@ -1279,6 +1292,7 @@ impl MeshPublisher {
             peer,
             publish_url,
             link: config.security.open(config.limits),
+            limits: config.limits,
             retry: config.retry,
             dead_letters,
             clock,
@@ -1558,7 +1572,15 @@ impl MeshPublisher {
         };
 
         if response.is_success() {
-            return match serde_json::from_slice::<PublishAck>(&response.body) {
+            if response.body.len() > self.limits.max_body {
+                return SendOutcome::Permanent(format!(
+                    "the peer answered {} with a {}-byte body, over the {}-byte limit",
+                    response.status,
+                    response.body.len(),
+                    self.limits.max_body
+                ));
+            }
+            return match decode_peer_body::<PublishAck>(&response.body) {
                 Ok(ack) => {
                     let duplicate = ack.duplicates.iter().any(|key| key == &pending.key);
                     SendOutcome::Delivered {
@@ -1626,6 +1648,7 @@ pub struct RemoteSubscriber {
     peer: Url,
     poll_url: String,
     link: Link,
+    limits: ClientLimits,
     retry: RetryPolicy,
     sleeper: Arc<dyn Sleeper>,
     rng: Xoshiro256,
@@ -1650,6 +1673,7 @@ impl RemoteSubscriber {
             peer,
             poll_url,
             link: config.security.open(config.limits),
+            limits: config.limits,
             retry: config.retry,
             sleeper,
             rng: Xoshiro256::seeded(config.seed),
@@ -1754,6 +1778,16 @@ impl RemoteSubscriber {
                 excerpt: response.body_excerpt(),
             });
         }
-        Ok(serde_json::from_slice(&response.body)?)
+        if response.body.len() > self.limits.max_body {
+            return Err(TransportError::Protocol {
+                detail: format!(
+                    "the peer answered {} with a {}-byte body, over the {}-byte limit",
+                    response.status,
+                    response.body.len(),
+                    self.limits.max_body
+                ),
+            });
+        }
+        Ok(decode_peer_body(&response.body)?)
     }
 }

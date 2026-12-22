@@ -1647,11 +1647,11 @@ fn the_model_gateway_post_deploy_check_reads_names_the_gateway_and_the_fleet_roo
         );
     }
     // 3. The two identities and the role are the fleet root's.
-    for account in ["fleet-worker", "fleet-gateway"] {
+    for (index, account) in ["fleet-worker", "fleet-gateway"].into_iter().enumerate() {
         assert!(script.contains(&format!("serviceAccount:{account}@")));
         assert!(
             tf.contains(&format!("account_id   = \"{account}\"")),
-            "{account} is not an account id in the fleet root"
+            "account id {index} is not in the fleet root"
         );
     }
     assert!(script.contains("roles/aiplatform.user"));

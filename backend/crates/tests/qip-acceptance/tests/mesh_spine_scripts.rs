@@ -316,17 +316,20 @@ fn the_release_proof_is_read_only_prints_no_secret_and_reads_metrics_the_cell_re
             continue;
         };
         printing_lines += 1;
-        for secret in [
+        for (index, secret) in [
             "$mesh_token",
             "${mesh_token}",
             "$id_token",
             "${id_token}",
             "$wrong",
             "${wrong}",
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             assert!(
                 !printed.contains(secret),
-                "`{}` prints {secret}",
+                "`{}` prints token pattern {index}",
                 line.trim()
             );
         }

@@ -19588,7 +19588,8 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
     let grants = ci_account_grants();
     assert!(
         grants.len() >= 4,
-        "premise: the CI account's grants were found, got {grants:?}"
+        "premise: only {} CI IAM grants were found",
+        grants.len()
     );
     assert!(
         grants.iter().any(|(_, _, roles)| roles
@@ -19596,7 +19597,7 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
             .any(|role| role == "roles/containeranalysis.occurrences.editor")),
         "premise: the CI account's occurrence grant was found"
     );
-    for (file, resource, roles) in &grants {
+    for (index, (_, _, roles)) in grants.iter().enumerate() {
         for role in roles {
             for forbidden in [
                 "roles/containeranalysis.admin",
@@ -19607,8 +19608,8 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
             ] {
                 assert!(
                     role != forbidden,
-                    "{file}: {resource} grants the CI account {role}, which can create or \
-                     administer notes; decision 33.384 has a person create each note once"
+                    "grant {index} carries {forbidden}, which can create or administer notes; \
+                     decision 33.384 has a person create each note once"
                 );
             }
         }

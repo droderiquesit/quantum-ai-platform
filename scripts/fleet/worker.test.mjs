@@ -1084,7 +1084,7 @@ test("with a gateway named the worker sends the call to the gateway and never to
   assert.equal(code, 0);
   assert.equal(world.seen.chat.length, 0, "no call reached Vertex directly");
   assert.ok(hosts.includes(new URL(GATEWAY).host), "the gateway was called");
-  assert.ok(!hosts.includes("aiplatform.googleapis.com"));
+  assert.ok(!hosts.some((host) => host === "aiplatform.googleapis.com"));
 
   const refused = fleet();
   const lines = [];

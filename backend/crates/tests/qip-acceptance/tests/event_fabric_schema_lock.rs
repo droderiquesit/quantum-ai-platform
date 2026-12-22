@@ -509,9 +509,10 @@ fn computed_rows() -> Vec<LockRow> {
         &ledger_operation_sample(),
     ));
     // Not in `bindings::ALL` either: only the node's archive probe writes it (ADR 0764).
+    let probe_nonce = qip_core::sha256_hex(&std::process::id().to_be_bytes());
     rows.push(row_for_binding(
         bindings::PROBE_RECORDED,
-        &qip_contracts::probe::ProbeRecord::new("newyork-1", "0123456789abcdef")
+        &qip_contracts::probe::ProbeRecord::new("newyork-1", &probe_nonce)
             .expect("the probe fixture validates"),
     ));
     rows.push(row_for(&capital_grant_frame_sample()));

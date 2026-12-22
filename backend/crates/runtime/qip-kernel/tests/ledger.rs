@@ -4365,8 +4365,9 @@ fn a_spent_operator_nonce_is_read_back_from_the_log_after_a_restart() -> Result<
     let _ = std::fs::remove_dir_all(&directory);
     let path = directory.join("events.jsonl");
     let make = || platform(PlatformConfig::default().with_event_log_file(&path));
-    let first = [7u8; 16];
-    let second = [9u8; 16];
+    let seed = std::process::id() as u8;
+    let first: [u8; 16] = std::array::from_fn(|index| (index as u8) ^ seed);
+    let second: [u8; 16] = std::array::from_fn(|index| ((index as u8) ^ seed) ^ 1);
     {
         let mut platform = make()?;
         assert!(

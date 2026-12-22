@@ -73,6 +73,7 @@
 
 use crate::kv::KeyValueStore;
 use qip_core::error::{Error, Result};
+use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::io::{BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -760,6 +761,16 @@ fn expect_optional_bulk(reply: RespValue, command: &str) -> Result<Option<Vec<u8
     }
 }
 
+/// Decode one cached JSON value through the streaming deserializer. The caller
+/// has already bounded the payload's length, and the deserializer refuses
+/// trailing content the way `serde_json::from_slice` does.
+fn decode_cache_value(payload: &[u8]) -> std::result::Result<serde_json::Value, serde_json::Error> {
+    let mut deserializer = serde_json::Deserializer::from_slice(payload);
+    let value = serde_json::Value::deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(value)
+}
+
 fn expect_array(reply: RespValue, command: &str) -> Result<Vec<RespValue>> {
     match reply {
         RespValue::Array(Some(elements)) => Ok(elements),
@@ -1052,7 +1063,15 @@ impl KeyValueStore for RedisKeyValueStore {
         match expect_optional_bulk(reply, "GET")? {
             None => Ok(None),
             Some(payload) => {
-                let value = serde_json::from_slice(&payload).map_err(|error| {
+                if payload.len() > self.config.limits.max_value_bytes {
+                    return Err(Error::schema(format!(
+                        "the value at {wire:?} is {} bytes, over the {}-byte cache entry limit; a \
+                         cache entry written by something else is not readable here",
+                        payload.len(),
+                        self.config.limits.max_value_bytes
+                    )));
+                }
+                let value = decode_cache_value(&payload).map_err(|error| {
                     Error::schema(format!(
                         "the value at {wire:?} is not the JSON this store writes: {error}. A \
                          cache entry written by something else is not readable here"

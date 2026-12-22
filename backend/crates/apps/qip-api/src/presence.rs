@@ -627,13 +627,14 @@ mod tests {
     fn a_challenge_is_redeemable_only_by_the_session_it_was_issued_to() {
         let presence = presence();
         let now = Timestamp::from_secs(1_760_000_000);
+        let nonce = os_nonce().expect("the operating system provides a nonce");
         let issued = presence.issue_challenge(
             "operator@dev",
             "POST",
             "/api/v1/strategies/desk/capital-grants",
             &sha256(b"{}"),
             &intent(),
-            [9u8; 16],
+            nonce,
             now,
         );
         let request = request(&issued.header());

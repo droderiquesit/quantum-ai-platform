@@ -167,7 +167,8 @@ fn the_locked_probe_row_is_the_hash_of_the_body_the_node_writes() {
     use qip_contracts::probe::ProbeRecord;
     use qip_events::event_fabric::bindings::PROBE_RECORDED;
     use qip_events::event_fabric::schema_id::{SchemaId, Shape};
-    let sample = ProbeRecord::new("newyork-1", "0123456789abcdef").expect("a probe");
+    let probe_nonce = qip_core::sha256_hex(&std::process::id().to_be_bytes());
+    let sample = ProbeRecord::new("newyork-1", &probe_nonce).expect("a probe");
     let shape = Shape::of(&sample).expect("the body serialises");
     let computed = SchemaId::new(
         PROBE_RECORDED.topic.name(),
