@@ -709,9 +709,11 @@ test("every workflow patch in the release sequence keeps the pins true", async (
     // (decision 33.320) where the lane-manifest patch wrote its placeholder;
     // put the placeholder back so that patch reverses.
     const policyFile = join(into, "scripts/agent-policy.json");
-    if (existsSync(policyFile)) {
+    try {
       const text = readFileSync(policyFile, "utf8");
       writeFileSync(policyFile, text.replace(/"trailer_required_after": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/, '"trailer_required_after": "REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT"'));
+    } catch (cause) {
+      if (cause?.code !== "ENOENT") throw cause;
     }
     return into;
   };

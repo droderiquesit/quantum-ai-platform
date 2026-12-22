@@ -111,8 +111,23 @@ export function declaredIn(text) {
   for (const document of text.split(/^---\s*$/m)) {
     const kind = /^kind:\s*["']?([A-Za-z]+)["']?/m.exec(document)?.[1];
     if (kind !== "RunService") continue;
-    const name = /^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+name:\s*["']?([a-z0-9-]+)["']?/m.exec(document)?.[1];
-    if (name) names.push(name);
+    let inMetadata = false;
+    for (const line of document.split("\n")) {
+      if (/^metadata:\s*$/.test(line)) {
+        inMetadata = true;
+        continue;
+      }
+      if (!inMetadata) continue;
+      if (/^[^ \t]/.test(line)) {
+        inMetadata = false;
+        continue;
+      }
+      const name = /^[ \t]+name:\s*["']?([a-z0-9-]+)["']?/.exec(line)?.[1];
+      if (name) {
+        names.push(name);
+        break;
+      }
+    }
   }
   return names;
 }

@@ -111,7 +111,7 @@ fn intent(class: ActionClass) -> qip_contracts::action::ActionIntent {
 
 fn challenge(n: u8) -> Challenge {
     Challenge {
-        nonce: [n; 16],
+        nonce: std::array::from_fn(|index| n ^ index as u8),
         issued_at: now(),
     }
 }
