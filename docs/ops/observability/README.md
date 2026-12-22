@@ -107,10 +107,13 @@ matters to whoever picks this up:
 * **The Cloud Run services** — the managed-Prometheus sidecar is declared in
   `modules/cloudrun`, rendered only once `metrics_collector_image_digest`
   names a mirrored, attested image. No environment does, and this half is
-  **refused rather than pending**: the only version Google publishes
-  (`cloud-run-gmp-sidecar` 1.9.2) fails the platform's own Trivy gate on
-  three unfixed advisories in `golang.org/x/crypto/ssh`, and the newest
-  published tag is still 1.9.2 as of 2026-09-05. The blocker is upstream.
+  **refused rather than pending**: the version mirrored at `vendor.yml` run
+  11 (`cloud-run-gmp-sidecar` 1.9.2) fails the platform's own Trivy gate on
+  CVE-2026-56854, an unfixed CRITICAL in `golang.org/x/crypto`, and carries
+  two later advisories in `golang.org/x/crypto/ssh` fixed in 0.56.0. Newer
+  tags exist (1.9.3 through 1.9.6, read 2026-10-24); by build stamp 1.9.6
+  clears CVE-2026-56854 but not those two advisories, and no Trivy run has
+  scanned it. No version is adopted; the blocker is upstream.
 
 `infrastructure/terraform/modules/observability/NOT-SCRAPED.md` is the record,
 with the commands that establish each of those claims, and it must be read

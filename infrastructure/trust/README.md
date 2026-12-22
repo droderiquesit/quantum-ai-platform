@@ -7,8 +7,9 @@ trust bundle is a committed file baked into the attested image, **never fetched
 at run time**.
 
 **No trust bundle is committed here, on purpose.** A bundle is the public
-keys of Cloud KMS key versions that exist; no environment has applied
-`artefact_signing`, so there is no key to publish, and a placeholder bundle
+keys of Cloud KMS key versions that exist; dev's tfvars sets
+`artefact_signing`, but `infrastructure/trust/dev.json` has not been rendered
+and committed, so there is no key to publish here, and a placeholder bundle
 would be a file a process could be pointed at that verifies nothing.
 
 **`google-roots.pem` is committed (2026-10-31).** It holds the three Google
@@ -20,8 +21,9 @@ and checked byte for byte against the copy `https://pki.goog/repo/certs/gtsr<n>.
 publishes; the SHA-256 of each root's DER is pinned in
 `qip-tls`'s `the_committed_google_roots_are_the_pinned_gts_roots_and_build_a_client`,
 so a root added, dropped or swapped here fails that test. GTS Root R2 is left
-out: only one of the two sources carried it. Nothing points at the file yet:
-`google_tls_roots_file` is null in every environment until the owner sets it
+out: only one of the two sources carried it. Dev names the file in
+`infrastructure/environments/dev/terraform.tfvars`; every other environment
+leaves `google_tls_roots_file` null until the owner sets it
 (`docs/ops/runbooks/owner-switches.md`).
 
 ## What may live here

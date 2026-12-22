@@ -59,13 +59,15 @@ None of these paths is in `scripts/agent-policy.json` `protected_paths`. The one
    - Kargo-owned: qip-api `:23-25`, qip-fastbrain `:26-28`, qip-deepbrain `:29-31`.
    - qip-portal `:40-42` is always pinned by hand; the Kargo Warehouse does not watch it.
 
+   When re-pinning qip-api, also update the three `revision:` entries in `infrastructure/gitops/envs/dev/api.yaml` (lines 31, 259 and 263): each names `qip-dev-api-<first twelve hex of the digest>` (comment at line 256), so all three move with the digest.
+
    Source: the owner step 8 run log. Fallback: the set deploy run 284 (`27ac0a5`) attested. Whether these are still in the registry is UNVERIFIED.
    - qip-api `sha256:f0fecaafc7b6706a4e879a75257fca87c627a35772c61b0f23e1d5ff8e949a41`
    - qip-fastbrain `sha256:59e873fe4fe23329a135ab6f125f984f9882fafe4a0a32973de7412cd4b46cb6`
    - qip-deepbrain `sha256:05e062913298534f2fe7475204b882e7095df25e557734c4abe1b903b0b81e6a`
    - qip-portal `sha256:b9080a26abd8fa75178fd86e176fe66e704e2c75514482a31e45e3d72a736642` (from the push log; signed)
 
-   Re-pin `infrastructure/gitops/bootstrap/argocd/overlays/dev/kustomization.yaml:11-13` (`vendor/argocd-patched`) only if owner step 7 rebuilds it. Take the digest from its `::notice title=derived image ready::` line.
+   Re-pin `infrastructure/gitops/bootstrap/argocd/overlays/dev/kustomization.yaml:11-17` (`vendor/argocd-patched`) only if owner step 7 rebuilds it. Take the digest from its `::notice title=derived image ready::` line. The dev overlay currently pins `sha256:d0c2521327609c71da266792ccf3118f39df71e74205695d518bcedebce63f49`, built from the v3.5.2 base and refused by `vendor.yml` run 32 on CVE-2026-77459; the base in `infrastructure/egress/vendored-images.txt` is now v3.5.4, so a vendor rebuild prints the digest to replace it with.
 
 6. **Docs that are stale against the tree or the runs:**
    - `docs/ops/runbooks/owner-switches.md:23-24` and `docs/operations/deploying-an-edge-cell.md:120,187`: change `c3-highcpu-8` to `c4-highcpu-8`. The tfvars say C4 and refuse C3 at plan.

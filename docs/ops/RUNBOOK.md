@@ -62,7 +62,7 @@ can reach.** That is a measured statement, not a caution:
 | Portal and landing (Next.js) | not run (no `node_modules` installed in this worktree) | manifests exist (`infrastructure/gitops/envs/dev/portal.yaml`), not deployed | Same as the services |
 | GitOps control plane (Argo CD, Kargo, Config Connector on GKE Autopilot) | n/a | `gitops_enabled = true` in dev tfvars; `infra.yml` run 121 (`38988479925`, 2026-10-17) bootstrapped `qip-dev-control-plane` and printed `qip-dev is Synced and Healthy`, on the derived `vendor/argocd-patched` image that `vendor.yml` run 31 scanned at 0 CRITICAL (`e3f81695`). This row said the cluster was suspended and the bootstrap had never succeeded until 2026-10-24. Kargo was not applied (its App credential is unseeded) | Upstream Argo CD still fails the scan gate and is used only as the derived image's base; nothing is cleared by an exception. Whether the cluster still runs after the deploy 403s of runs 287 and 288 is unverified (`docs/ops/runbooks/dev-redeploy-readiness.md`) |
 | Event fabric brokers, Spanner ledger, GPU pools, Vertex endpoints | n/a | `enable_* = false` everywhere; nothing in Terraform references the fabric | Not built (`docs/SYSTEM_MAP.md`, section 3) |
-| Scraping and alerting | `/metrics` is served by each process | no collector, no alert policy | `workload_metrics_exist = false`; the only published sidecar fails the platform's own scan (section 9) |
+| Scraping and alerting | `/metrics` is served by each process | no collector, no alert policy | `workload_metrics_exist = false`; no published sidecar version is adopted (section 9) |
 
 ### 1.3 Two facts that change how you read every other page
 
@@ -472,11 +472,14 @@ nothing has been shown to scrape any of them.
 - **Scraped: nothing.** The execution node's startup script declares an Ops
   Agent Prometheus receiver on the health port (`startup.sh.tftpl`), but no node
   exists. No Cloud Run service has a collector: the managed-Prometheus sidecar
-  is rendered only under `metrics_collector_image_digest`, null everywhere,
-  because the only version Google publishes (`cloud-run-gmp-sidecar` 1.9.2)
-  failed the platform's Trivy gate on an unfixed CRITICAL (`vendor.yml` run 11,
-  `CVE-2026-56854`). The blocker is upstream. Do not clear it with a scanner
-  exception. Record: `infrastructure/terraform/modules/observability/NOT-SCRAPED.md`.
+  is rendered only under `metrics_collector_image_digest`, null everywhere.
+  The version mirrored at `vendor.yml` run 11 (`cloud-run-gmp-sidecar` 1.9.2)
+  failed the platform's Trivy gate on an unfixed CRITICAL (`CVE-2026-56854`).
+  Newer tags exist (1.9.3 through 1.9.6, read 2026-10-24); by build stamp 1.9.6
+  clears that finding but not two later x/crypto advisories fixed in 0.56.0,
+  and no Trivy run has scanned it. No version is adopted; the blocker is
+  upstream. Do not clear it with a scanner exception. Record:
+  `infrastructure/terraform/modules/observability/NOT-SCRAPED.md`.
 - **Alerts**: nine policies in `modules/observability/main.tf`, all gated on
   `workload_metrics_exist`, which is `false` in every environment. Recount
   with `grep -c '^resource "google_monitoring_alert_policy"'
@@ -488,7 +491,9 @@ nothing has been shown to scrape any of them.
   (**ran**). `QIP_OPENOBSERVE_URL` (with `_ORG`, `_AUTHORIZATION`,
   `_INTERVAL_SECS`) turns on a drain to OpenObserve; unset, the banner says
   `not draining ... telemetry stays local`. OpenObserve v0.92.2 is vendored by
-  digest and has a manifest; it is not deployed.
+  digest and has a manifest; `infra.yml` run 122 (2026-10-17) listed
+  `qip-dev-openobserve` among dev's Cloud Run services. Whether it still runs
+  after the deploy 403s is unverified (`docs/ops/runbooks/dev-redeploy-readiness.md`).
 - **Flipping `workload_metrics_exist` to `true`** is allowed **only** with
   evidence that a scrape was *observed*: a `prometheus.googleapis.com/qip_*`
   descriptor present in Cloud Monitoring for that project (Cloud Monitoring

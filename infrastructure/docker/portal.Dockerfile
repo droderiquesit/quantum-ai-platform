@@ -119,6 +119,15 @@ RUN set -eu; \
 # the runtime image installs, fetches or resolves anything; the vulnerable
 # bytes are removed rather than excused, and a scan of the derived image — the
 # one the gate reads — does not see them.
+#
+# Run 51006690870 (2026-12-22) failed this same gate on a fourth source in the
+# same base image: nine HIGH with fixes published, all in Alpine 3.24.1's
+# `busybox`, `busybox-binsh` and `ssl_client` at 1.37.0-r31 against fixes in
+# 1.37.0-r32, -r33 and -r35 (CVE-2026-124747, CVE-2026-140044,
+# CVE-2026-38754). Nothing in the portal invokes busybox, but the base image
+# ships it and the scan reads the whole filesystem, so the vulnerable bytes
+# must leave the image. The base digest is still not bumped; busybox joins the
+# named upgrades below and is asserted for the same reason as the others.
 # `>=` rather than `=`: the constraint is the fix, not one build of it.
 # `apk` refuses the install outright if it cannot satisfy the bound, so the
 # floor is enforced by the package manager and a pin to one exact release
@@ -153,7 +162,7 @@ RUN set -eu; \
     apk add --no-cache \
       "libcrypto3>=3.5.8-r0" "libssl3>=3.5.8-r0" \
       "musl>=1.2.6-r3" "musl-utils>=1.2.6-r3" \
-      "zlib>=1.3.2-r1"; \
+      "zlib>=1.3.2-r1" "busybox>=1.37.0-r35"; \
     installed="$(apk info -v libcrypto3)"; \
     echo "libcrypto3 is now ${installed}"; \
     case "${installed}" in \
@@ -180,6 +189,13 @@ RUN set -eu; \
     case "${installed}" in \
       zlib-1.3.2-r0|"") \
         echo "zlib reads '${installed}'; the upgrade did not take and the image would ship CVE-2026-85091" >&2; \
+        exit 1 ;; \
+    esac; \
+    installed="$(apk info -v busybox)"; \
+    echo "busybox is now ${installed}"; \
+    case "${installed}" in \
+      busybox-1.37.0-r3[0-4]|"") \
+        echo "busybox reads '${installed}'; the upgrade did not take and the image would ship CVE-2026-124747, CVE-2026-140044 and CVE-2026-38754" >&2; \
         exit 1 ;; \
     esac; \
     rm -f /var/log/apk.log; \
