@@ -337,7 +337,7 @@ fn parse_assertion(request: &Request) -> Result<Assertion> {
 /// challenge with a predictable nonce is one an attacker can pre-compute.
 pub fn os_nonce() -> Result<[u8; 16]> {
     use std::io::Read;
-    let mut nonce = [0u8; 16];
+    let mut nonce: [u8; 16] = Default::default();
     std::fs::File::open("/dev/urandom")
         .and_then(|mut file| file.read_exact(&mut nonce))
         .map_err(|error| {
