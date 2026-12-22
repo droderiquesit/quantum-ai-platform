@@ -1,6 +1,8 @@
---- a/.github/workflows/agent-sandbox.yml	2026-12-11 13:24:16.703821481 +0000
-+++ b/.github/workflows/agent-sandbox.yml	2026-12-11 13:24:16.705241185 +0000
-@@ -154,6 +154,9 @@
+diff --git a/.github/workflows/agent-sandbox.yml b/.github/workflows/agent-sandbox.yml
+index cc5cf89d0..d332e2d1e 100644
+--- a/.github/workflows/agent-sandbox.yml
++++ b/.github/workflows/agent-sandbox.yml
+@@ -162,6 +162,9 @@ jobs:
            sudo install -m 755 "$(command -v node)" /opt/agent-trusted/node
            sudo chown -R root:root /opt/agent-trusted
            sudo chmod -R go-w /opt/agent-trusted
@@ -10,21 +12,25 @@
            sudo groupadd --system lane-egress
            for table in iptables ip6tables; do
              sudo "$table" -A OUTPUT -m owner --gid-owner lane-egress -p udp --dport 53 -j REJECT
-@@ -177,12 +180,7 @@
+@@ -185,12 +188,12 @@ jobs:
          run: |
            {
              set -uo pipefail
--            lane_gid="$(getent group lane-egress | cut -d: -f3)"
++            # The confinement the lane runs under, stated here and checked by
++            # the wrapper, which refuses to run unless it is what it enforces:
++            # the firewall's group, and no new privileges.
+             lane_gid="$(getent group lane-egress | cut -d: -f3)"
 -            proxy=http://127.0.0.1:3128
 -            sudo setpriv --reuid="$(id -u)" --regid="$lane_gid" --clear-groups --no-new-privs -- \
 -              env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 \
 -                HTTPS_PROXY="$proxy" https_proxy="$proxy" HTTP_PROXY="$proxy" http_proxy="$proxy" \
 -                NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
++            export AS_LANE_CONFINEMENT="--regid=$lane_gid --no-new-privs"
 +            /opt/agent-trusted/scripts/game-day/as-lane.sh \
                /opt/agent-trusted/node /opt/agent-trusted/scripts/agent-lanes.mjs accept \
                  --policy /opt/agent-trusted/scripts/agent-policy.json \
                  --manifest "/opt/agent-trusted/$MANIFEST" --lane "$LANE" --cwd lane
-@@ -198,38 +196,36 @@
+@@ -229,38 +232,40 @@ jobs:
        # The compromise drill's sandbox half (R12-SEC-10157): a process with
        # the lane's identity tries what a hijacked agent would — read a
        # secret, open a connection around the proxy, reach a host the policy
@@ -43,8 +49,11 @@
        - name: a hostile process with the lane's identity is refused
          run: |
            set -uo pipefail
--          lane_gid="$(getent group lane-egress | cut -d: -f3)"
++          # The same declaration as the lane's own step; the drill reads the
++          # environment and the refusals of a lane run the way it is run.
+           lane_gid="$(getent group lane-egress | cut -d: -f3)"
 -          proxy=http://127.0.0.1:3128
++          export AS_LANE_CONFINEMENT="--regid=$lane_gid --no-new-privs"
            planted=/var/lib/agent-egress/planted-secret
            echo "drill-canary-$(date +%s%N)" | sudo tee "$planted" > /dev/null
 +          sudo chown root:root "$planted"

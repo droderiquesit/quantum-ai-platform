@@ -1877,3 +1877,325 @@ fn the_inputs_a_cell_declares_an_envelope_for_are_the_inputs_its_narrowing_reads
     }
     Ok(())
 }
+
+// --- the ledger-lag halt (R12-RES-10127) ---------------------------------------
+
+fn refusals_under(metrics: &Metrics, gate: &str) -> u64 {
+    metrics
+        .snapshot()
+        .counter(names::EDGE_REFUSALS, &by("gate", gate))
+}
+
+fn ledger_lag_gauge(metrics: &Metrics) -> Option<f64> {
+    metrics
+        .snapshot()
+        .gauge(names::EDGE_HALTED, &by("source", "ledger_lag"))
+}
+
+/// Orders stop when the ledger trails by more than the committed ceiling and
+/// resume when it has caught up. The ceiling itself is still keeping up, as the
+/// objective that declares it reads it.
+///
+/// The failure this prevents: a cell that goes on trading on capital the ledger
+/// has not confirmed because the lag it could see never reached it. A cell fed
+/// nothing is not halted and charts nothing, because there is no ledger for it
+/// to be behind.
+///
+/// Mutations: `>` to `>=` on the ceiling (the boundary reading halts); drop
+/// `ledger_lag_halted` from `halted_other_than_by_journal` (no pass is refused);
+/// drop the gate arm (the refusal is filed under `journal_pressure`).
+#[test]
+fn orders_stop_past_the_ledger_lag_ceiling_and_resume_when_the_ledger_catches_up() -> Result<()> {
+    let ceiling = qip_observability::critical_paths::LEDGER_LAG_CEILING_RECORDS;
+    let (mut cell, metrics) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
+
+    // Premise: nothing has been fed, so nothing is charted and the cell trades.
+    assert_eq!(
+        ledger_lag_gauge(&metrics),
+        None,
+        "premise: a series before any reading"
+    );
+    let quiet = work(&mut cell, t(50))?;
+    assert_eq!(
+        quiet.orders.len(),
+        1,
+        "premise: the cell placed no order: {:?}",
+        quiet.refusals
+    );
+
+    cell.observe_ledger_lag(ceiling, t(51))?;
+    assert_eq!(
+        ledger_lag_gauge(&metrics),
+        Some(0.0),
+        "a lag at the ceiling is keeping up"
+    );
+    assert!(!cell.ledger_lagging());
+
+    cell.observe_ledger_lag(ceiling + 1.0, t(52))?;
+    assert_eq!(ledger_lag_gauge(&metrics), Some(1.0));
+    let before = refusals_under(&metrics, "ledger_lag");
+    let halted = work(&mut cell, t(53))?;
+    assert!(halted.halted, "a lagging cell did not halt");
+    assert!(
+        halted.orders.is_empty(),
+        "a lagging cell placed an order: {:?}",
+        halted.orders
+    );
+    assert_eq!(
+        refusals_under(&metrics, "ledger_lag"),
+        before + 1,
+        "the halt was not refused under its own gate"
+    );
+
+    cell.observe_ledger_lag(0.0, t(54))?;
+    let resumed = work(&mut cell, t(55))?;
+    assert_eq!(
+        resumed.orders.len(),
+        1,
+        "the cell stayed stopped after the ledger caught up"
+    );
+    assert_eq!(ledger_lag_gauge(&metrics), Some(0.0));
+    Ok(())
+}
+
+/// A reading that is not a count is refused, not read as zero.
+///
+/// Mutation: delete the finiteness and sign check in `observe_ledger_lag` -
+/// the NaN is stored, the comparison with the ceiling is false, and the cell
+/// reads as keeping up.
+#[test]
+fn a_ledger_lag_that_is_not_a_count_is_refused_and_leaves_the_cell_as_it_was() -> Result<()> {
+    let (mut cell, metrics) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
+    cell.observe_ledger_lag(5000.0, t(10))?;
+    assert!(
+        cell.ledger_lagging(),
+        "premise: a lag past the ceiling halts"
+    );
+    for bad in [f64::NAN, f64::INFINITY, -1.0] {
+        let refusal = cell
+            .observe_ledger_lag(bad, t(11))
+            .expect_err("a lag nobody can read was accepted");
+        assert!(
+            refusal.message().contains("not a count"),
+            "{}",
+            refusal.message()
+        );
+        assert!(cell.ledger_lagging(), "{bad} released a halt");
+    }
+    assert_eq!(ledger_lag_gauge(&metrics), Some(1.0));
+    Ok(())
+}
+
+/// A capital share is not re-based while the ledger lags, and is taken when it
+/// has caught up, without waiting for the centre's next payload.
+///
+/// Mutations: delete the `ledger_lag_holds_share` check in `apply_region_share`
+/// (the bound is funded during the lag); delete the re-apply on catching up (the
+/// bound stays unfunded until the next payload).
+#[test]
+fn a_region_share_is_not_rebased_while_the_ledger_lags_and_is_taken_once_it_catches_up()
+-> Result<()> {
+    let table = RegionTable::unfunded(d(CEILING))?;
+    let (mut cell, metrics) = share_cell(&table, &["alpha"])?;
+    let signature = envelope_of("alpha", d(GRANT))?.signature().to_string();
+
+    cell.observe_ledger_lag(5000.0, t(9))?;
+    let before = refusals_under(&metrics, "ledger_lag");
+    cell.apply_policy(share_policy(1, t(10), Some(vec![signature]))?, t(10))?;
+    assert_eq!(
+        cell.region_allocation_bound(),
+        Some(Decimal::ZERO),
+        "a share was re-based while the ledger lagged"
+    );
+    assert_eq!(
+        shares(&metrics, "applied"),
+        0,
+        "the share was counted as applied while held"
+    );
+    assert_eq!(
+        refusals_under(&metrics, "ledger_lag"),
+        before + 1,
+        "the hold was not refused under its gate"
+    );
+
+    cell.observe_ledger_lag(10.0, t(11))?;
+    assert_eq!(
+        cell.region_allocation_bound(),
+        Some(d(GRANT)),
+        "the held share was not taken when the ledger caught up"
+    );
+    assert_eq!(shares(&metrics, "applied"), 1);
+    Ok(())
+}
+
+/// A reading the node cannot supply halts the cell like one over the ceiling,
+/// and says which it is.
+///
+/// The failure this prevents: a node whose scrape has died keeps the last good
+/// reading in force, and a cell that was keeping up an hour ago trades on a
+/// ledger nobody has looked at since. Stale and failed are told apart in the
+/// refusal because they are repaired differently (the ledger catching up is not
+/// the node's scrape recovering).
+///
+/// Mutations: make `observe_ledger_unreadable` leave `ledger_lag_halted` false
+/// (the cell trades); give both causes one description (the reason assertions
+/// fail); let a measured lag through the unreadable door (the refusal assertion
+/// fails).
+#[test]
+fn a_ledger_lag_the_node_cannot_read_halts_the_cell_and_names_whether_stale_or_failed() -> Result<()>
+{
+    use qip_edge::cell::LedgerLagCause;
+    let (mut cell, metrics) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
+    cell.observe_ledger_lag(0.0, t(10))?;
+    assert!(!cell.ledger_lagging(), "premise: a ledger at zero lag");
+
+    let mut reasons = Vec::new();
+    for (cause, at) in [
+        (LedgerLagCause::Stale, 20),
+        (LedgerLagCause::ScrapeFailed, 30),
+    ] {
+        cell.observe_ledger_unreadable(cause)?;
+        assert!(cell.ledger_lagging(), "{cause:?} left the cell trading");
+        assert_eq!(cell.ledger_lag_cause(), Some(cause));
+        assert_eq!(ledger_lag_gauge(&metrics), Some(1.0));
+        let report = work(&mut cell, t(at))?;
+        assert!(
+            report.halted && report.orders.is_empty(),
+            "{cause:?}: {:?}",
+            report.orders
+        );
+        let reason = report
+            .refusals
+            .iter()
+            .find(|(gate, _)| gate == "ledger_lag")
+            .map(|(_, reason)| reason.clone())
+            .expect("the pass was refused under the ledger_lag gate");
+        reasons.push(reason);
+    }
+    assert!(reasons[0].contains("older than"), "{}", reasons[0]);
+    assert!(reasons[1].contains("scrape"), "{}", reasons[1]);
+    assert_ne!(reasons[0], reasons[1], "stale and failed read alike");
+
+    assert!(
+        cell.observe_ledger_unreadable(LedgerLagCause::Over(5000.0))
+            .is_err(),
+        "a measured lag was passed through the door for an unread one"
+    );
+
+    // A fresh reading under the ceiling releases it.
+    cell.observe_ledger_lag(3.0, t(40))?;
+    assert!(!cell.ledger_lagging());
+    assert_eq!(cell.ledger_lag_cause(), None);
+    assert_eq!(
+        work(&mut cell, t(41))?.orders.len(),
+        1,
+        "the cell stayed stopped"
+    );
+    Ok(())
+}
+
+// --- the uplink circuit as the region outlook (R12-RES-10131) ----------------
+
+fn outlook_entries(cell: &Cell) -> usize {
+    cell.journal()
+        .entries()
+        .iter()
+        .filter(|entry| entry.decision.kind() == "region_outlook_changed")
+        .count()
+}
+
+/// While the uplink's circuit is not closed the cell reads the other regions as
+/// unreadable, and when it closes the wire's own declaration is the outlook
+/// again, not the lit default.
+///
+/// The failure this prevents: a cell cut off from the centre keeps a mounted
+/// declaration of "all lit" and mirrors into regions it has stopped hearing
+/// about. The second half is that the circuit does not overwrite the wire: if
+/// recovery restored `AllLit`, a cell that had been told europe-west9 was dark
+/// would light it the moment its circuit closed.
+///
+/// Mutations: ignore `uplink_unreachable` in `settle_outlook` (the first
+/// assertion fails); on recovery set `declared_outlook` to `AllLit` (the dark
+/// region comes back lit); write the circuit through `apply_region_outlook`
+/// instead of its own input (the wire's re-assertion while open lights the
+/// regions, and the journal count rises).
+#[test]
+fn an_open_uplink_circuit_makes_every_other_region_unreadable_and_closing_it_restores_the_wires_reading()
+-> Result<()> {
+    let metrics = Arc::new(Metrics::new("qip-edge-node"));
+    let config = CellConfig::new(CELL, REGION)
+        .with_venue(venue())
+        .with_venue_in_region(VenueId::new("XPAR"), "europe-west9")?
+        .with_venue_in_region(VenueId::new("XTSE"), "northamerica-northeast1")?;
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let mut cell = Cell::new(config, features)?.with_metrics(Arc::clone(&metrics));
+
+    // The wire declares europe-west9 dark and the circuit is closed.
+    cell.apply_region_outlook(RegionOutlook::declared(["europe-west9".to_string()])?, t(9));
+    assert!(
+        cell.is_region_dark("europe-west9"),
+        "premise: the declaration darkens it"
+    );
+    assert!(
+        !cell.is_region_dark("northamerica-northeast1"),
+        "premise: the other region is lit"
+    );
+    let baseline = outlook_entries(&cell);
+
+    // The circuit opens: everything abroad is unreadable, and that is one entry.
+    cell.apply_uplink_circuit(Some("the uplink's circuit is open".to_string()), t(10));
+    assert!(
+        cell.is_region_dark("northamerica-northeast1"),
+        "an open circuit left a region lit"
+    );
+    assert!(cell.is_region_dark("europe-west9"));
+    assert!(
+        !cell.is_region_dark(REGION),
+        "a cell is never dark to itself"
+    );
+    assert_eq!(outlook_entries(&cell), baseline + 1);
+    assert_eq!(
+        metrics
+            .snapshot()
+            .gauge(EDGE_REGIONS_DARK, &by("source", "unreadable")),
+        Some(2.0)
+    );
+
+    // The wire's poller re-asserts its reading every turn; the open circuit
+    // stays the last word and writes nothing more.
+    cell.apply_region_outlook(
+        RegionOutlook::declared(["europe-west9".to_string()])?,
+        t(11),
+    );
+    cell.apply_region_outlook(RegionOutlook::AllLit, t(12));
+    cell.apply_uplink_circuit(Some("the uplink's circuit is open".to_string()), t(13));
+    assert!(
+        cell.is_region_dark("northamerica-northeast1"),
+        "the wire lit a region over an open circuit"
+    );
+    assert_eq!(
+        outlook_entries(&cell),
+        baseline + 1,
+        "the circuit and the wire flip-flopped in the journal"
+    );
+
+    // The circuit closes: the wire's LAST declaration (all lit, at t(12)) is the
+    // outlook again.
+    cell.apply_uplink_circuit(None, t(14));
+    assert!(!cell.is_region_dark("northamerica-northeast1"));
+    assert!(!cell.is_region_dark("europe-west9"));
+
+    // And a declaration made before the circuit opened survives an outage.
+    cell.apply_region_outlook(
+        RegionOutlook::declared(["europe-west9".to_string()])?,
+        t(15),
+    );
+    cell.apply_uplink_circuit(Some("half-open".to_string()), t(16));
+    cell.apply_uplink_circuit(None, t(17));
+    assert!(
+        cell.is_region_dark("europe-west9"),
+        "recovery lit a region the wire declared dark"
+    );
+    assert!(!cell.is_region_dark("northamerica-northeast1"));
+    Ok(())
+}

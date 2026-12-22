@@ -1,0 +1,89 @@
+diff --git a/backend/crates/apps/qip-fabricd/src/lib.rs b/backend/crates/apps/qip-fabricd/src/lib.rs
+index de5d49a40..0bf3b1214 100644
+--- a/backend/crates/apps/qip-fabricd/src/lib.rs
++++ b/backend/crates/apps/qip-fabricd/src/lib.rs
+@@ -362,6 +362,12 @@ impl DataPlane {
+             _ => "undeclared",
+         };
+         self.telemetry.append(stream, class, seen.outcome);
++        // By whom (decision 33.520): the identity the service authenticated, a
++        // name the committed table holds. A request refused before the caller was
++        // known has none and is not counted here.
++        if let Some(identity) = &seen.identity {
++            self.telemetry.produce(identity, seen.outcome);
++        }
+         self.telemetry.append_latency_ms(class, elapsed_ms);
+         if let Some(reason) = seen.reason {
+             self.telemetry.refusal(class, reason);
+diff --git a/backend/crates/apps/qip-fabricd/src/telemetry.rs b/backend/crates/apps/qip-fabricd/src/telemetry.rs
+index 73292bafd..1929915e2 100644
+--- a/backend/crates/apps/qip-fabricd/src/telemetry.rs
++++ b/backend/crates/apps/qip-fabricd/src/telemetry.rs
+@@ -57,6 +57,11 @@ impl FabricdTelemetry {
+             names::EVENT_FABRIC_APPEND,
+             "appends to the event fabric log, by stream and outcome (success, duplicate, refused)",
+         );
++        m.describe(
++            names::EVENT_FABRIC_PRODUCE,
++            "produce requests by the authenticated identity that made them and their outcome; the \
++             identity is a name the committed identity table holds",
++        );
+         m.describe(
+             names::EVENT_FABRIC_APPEND_LATENCY_MS,
+             "milliseconds from append request to completion, by outcome class",
+@@ -246,6 +251,21 @@ impl FabricdTelemetry {
+         self.metrics.count(names::EVENT_FABRIC_APPEND, labels);
+     }
+ 
++    /// A produce request, by who made it (decision 33.520).
++    ///
++    /// `identity` is the name the broker authenticated the caller as: a row of
++    /// the committed identity table (a bearer token's, or a certificate's
++    /// mapped account), never a string the caller supplied, so the series has
++    /// that table's cardinality. `outcome` is the closed set the service
++    /// writes. The check that asks whether the desk's shippers have shipped
++    /// reads the `success` count for each of their two identities.
++    pub fn produce(&self, identity: &str, outcome: &str) {
++        let mut labels = Labels::new();
++        labels.insert("identity".to_string(), identity.to_string());
++        labels.insert("outcome".to_string(), outcome.to_string());
++        self.metrics.count(names::EVENT_FABRIC_PRODUCE, labels);
++    }
++
+     /// An append completed or was refused.
+     ///
+     /// Recorded for every append with the outcome class and the latency
+@@ -459,6 +479,33 @@ mod tests {
+             "premise: registry starts empty before any recording"
+         );
+ 
++        // produce_total{identity,outcome} — bounded by the committed identity
++        // table and the service's outcome literals (decision 33.520).
++        assert_absent(&snapshot, names::EVENT_FABRIC_PRODUCE);
++        recorder.produce("reflex:desk", "success");
++        recorder.produce("reflex:desk", "success");
++        let snapshot = metrics.snapshot();
++        let found = find(&snapshot, names::EVENT_FABRIC_PRODUCE);
++        assert_label_keys(found, &["identity", "outcome"]);
++        assert_eq!(
++            found.labels.get("identity").map(String::as_str),
++            Some("reflex:desk")
++        );
++        assert_eq!(
++            found.labels.get("outcome").map(String::as_str),
++            Some("success")
++        );
++        assert_eq!(
++            snapshot
++                .series
++                .iter()
++                .filter(|series| series.name == names::EVENT_FABRIC_PRODUCE)
++                .count(),
++            1,
++            "two produces by one identity are one series"
++        );
++        let snapshot = metrics.snapshot();
++
+         // append_total{stream,class,outcome} — a counter, bounded by the
+         // stream catalogue and two enums. Never a key, offset or event id.
+         assert_absent(&snapshot, names::EVENT_FABRIC_APPEND);

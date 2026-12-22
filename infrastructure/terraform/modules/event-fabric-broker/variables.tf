@@ -249,6 +249,70 @@ variable "journal_provisioned_throughput_mibps" {
   }
 }
 
+variable "sustained_peak_bytes_per_second" {
+  type        = number
+  description = "The region's sustained peak ingest across every stream the broker carries, in bytes per second: the sum of the catalogue's peak_bytes_per_second (decision 33.137)."
+  nullable    = false
+
+  # Decisions 33.137 and 33.479: any single broker carries the region's whole
+  # sustained peak at or below 50% of its journal's provisioned throughput,
+  # whatever the declared broker count. A region holds at most three brokers,
+  # one per zone, so a zone loss while a second broker is under maintenance
+  # leaves one broker carrying everything, and that is the case this figure
+  # sizes. The broker count is therefore deliberately absent from the
+  # comparison: decision 33.471 divided the peak by it, which admitted a peak
+  # three brokers share and a lone survivor cannot carry, and 33.479 withdrew
+  # that. Adding brokers buys availability and leaders, not throughput
+  # headroom; throughput headroom is bought with journal throughput. Three
+  # brokers are not required. A peak of zero is refused, because it would
+  # read as unlimited headroom.
+  #
+  # Zero brokers are refused by broker_internal_addresses' own validation,
+  # not here. This condition once also required a non-empty address list,
+  # and reader r105 showed that clause could never fire: Terraform skips a
+  # validation whose other variable is itself invalid, so an empty list
+  # reports only its own refusal and this check is never evaluated. A
+  # clause that cannot fire reads as protection and is not, so it is gone;
+  # the run no_broker_with_a_declared_catalogue_is_refused holds the empty
+  # list's refusal.
+  validation {
+    condition = (
+      var.sustained_peak_bytes_per_second > 0
+      && var.sustained_peak_bytes_per_second * 2 <= var.journal_provisioned_throughput_mibps * 1048576
+    )
+    error_message = "sustained_peak_bytes_per_second is more than 50% of journal_provisioned_throughput_mibps, so one surviving broker could not carry it after a zone loss during maintenance; or the peak is not positive (decisions 33.137, 33.479). Raise the journal throughput or lower the peak: more brokers do not raise this ceiling."
+  }
+}
+
+variable "peer_accounts" {
+  type = map(object({
+    service_account = string
+    identity        = string
+  }))
+  description = "The committed SAN-to-account table (decision 33.268, R12-SEC-8100), keyed by the certificate name a workload presents: the service account it was issued to and the grant identity the catalogue's ACLs are written against. Rendered to the file qip-fabricd reads at start; a broker on a mutual-TLS listener starts only with it."
+  nullable    = false
+
+  validation {
+    condition     = length(var.peer_accounts) > 0
+    error_message = "peer_accounts is empty. qip-fabricd on a mutual-TLS listener refuses to start without the SAN-to-account table (decision 33.268), and an empty table would refuse every workload."
+  }
+
+  validation {
+    condition = alltrue([
+      for san, account in var.peer_accounts :
+      can(regex("^[a-z0-9][a-z0-9.-]*\\.iam\\.gserviceaccount\\.com$", san))
+      && can(regex("^[a-z][a-z0-9-]*@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$", account.service_account))
+      && can(regex("^[a-z0-9][a-z0-9:._-]*$", account.identity))
+    ])
+    error_message = "peer_accounts keys are certificate names ending .iam.gserviceaccount.com, each mapped to a service account email and a grant identity (lowercase letters, digits and : . _ -); a value with a space or newline would write a second row nobody reviewed."
+  }
+
+  validation {
+    condition     = length(distinct([for san, account in var.peer_accounts : account.identity])) == length(var.peer_accounts)
+    error_message = "peer_accounts maps two certificate names to one grant identity. The broker refuses it at start (one identity, one workload) because its log could not say which workload acted; give each workload its own identity."
+  }
+}
+
 variable "broker_port" {
   type        = number
   description = "Port for event fabric broker protocol (TCP, ADR 0100 §1)"
@@ -448,6 +512,34 @@ variable "managed_log" {
   }
 }
 
+variable "egress_bootstrap" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    The one committed egress-proxy bootstrap (infrastructure/egress/envoy.yaml),
+    which the broker runs as a loopback Envoy unit beside qip-fabricd so its
+    plaintext client reaches Spanner over TLS (R12-OBS-9146, R12-FABRIC-7136
+    (c)). Required with `managed_log`: a broker that takes a Spanner lease and
+    has no path to Spanner is a machine that can only refuse to start.
+  EOT
+
+  validation {
+    condition     = var.egress_bootstrap == null ? true : try(length(var.egress_bootstrap) > 1000 && strcontains(var.egress_bootstrap, "static_resources:") && !strcontains(var.egress_bootstrap, "QIP_EGRESS_BOOTSTRAP_EOF"), false)
+    error_message = "egress_bootstrap is the committed envoy.yaml: a static_resources bootstrap that does not contain its own heredoc terminator."
+  }
+}
+
+variable "egress_endpoint" {
+  type        = string
+  default     = null
+  description = "The proxy's `gcp` listener as the plaintext loopback address qip-fabricd is configured with (QIP_GCP_ENDPOINT), from the egress-proxy module's `endpoints`. Required with `managed_log`."
+
+  validation {
+    condition     = var.egress_endpoint == null ? true : can(regex("^http://127\\.0\\.0\\.1:[0-9]{4,5}$", var.egress_endpoint))
+    error_message = "egress_endpoint is http://127.0.0.1:<port>: the proxy is loopback only and qip-transport refuses https by name."
+  }
+}
+
 variable "identities" {
   description = <<-EOT
     The sha256 of each producer's bearer token, by identity (decision 33.331):
@@ -540,5 +632,110 @@ variable "reflex_access" {
       && alltrue([for account in var.reflex_access.node_service_accounts : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", account))])
     )
     error_message = "reflex_access.node_service_accounts names at least one execution node's service account, and nothing but service accounts: the broker's Reflex port is admitted from those identities alone, never from a range or a tag."
+  }
+}
+
+variable "archive" {
+  description = <<-EOT
+    Where the broker archives sealed segments, or null for no archive target
+    (R12-FABRIC-1027, R12-FABRIC-8092, decision 33.273). Set, the machine's
+    environment file names the landing bucket (and the key prefix, when one is
+    given) and the broker reaches Cloud Storage through the same loopback egress
+    proxy the managed log uses, so `egress_bootstrap` and `egress_endpoint` are
+    required with it. Null writes no archive setting and `qip-fabricd` refuses to
+    start, which is the restrictive outcome: a broker is never left to archive to
+    a directory on a machine that dies with it.
+  EOT
+  type = object({
+    bucket = string
+    prefix = optional(string, "")
+    # The retention-locked archive each sealed segment is also written to and
+    # read back from before it counts as archived. Required with `bucket`: the
+    # landing bucket expires its objects, so it is never the only copy.
+    locked_bucket = string
+  })
+  default = null
+
+  validation {
+    condition     = var.archive == null ? true : can(regex("^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$", var.archive.locked_bucket)) && var.archive.locked_bucket != var.archive.bucket
+    error_message = "archive.locked_bucket is a Cloud Storage bucket name and not the landing bucket: the landing bucket expires its objects, and a broker told both are one copy has no archive."
+  }
+
+  validation {
+    condition     = var.archive == null ? true : can(regex("^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$", var.archive.bucket))
+    error_message = "archive.bucket is a Cloud Storage bucket name: lower-case letters, digits, dots, dashes and underscores, 3 to 63 characters, nothing that could write a second line into the environment file."
+  }
+
+  validation {
+    condition     = var.archive == null ? true : can(regex("^[A-Za-z0-9._/-]{0,128}$", var.archive.prefix))
+    error_message = "archive.prefix is an object-key prefix of letters, digits, dots, dashes, underscores and slashes."
+  }
+}
+
+variable "service_access" {
+  description = <<-EOT
+    The broker's third interface, on the service network, through which
+    qip-fastbrain and qip-deepbrain reach it (decisions 33.492, 33.512), or null for none: the
+    default, and the state of every environment until a person enables it.
+
+    The pattern of `reflex_access`: a small subnet this module owns, one
+    reserved address per broker, no forwarding, no peering and no hub, and a
+    deny-egress rule above every allow. It admits TCP on `broker_port` inbound
+    from `client_ranges` only. The clients are Cloud Run services, which have no
+    service account a firewall rule can name on this network, so this one rule
+    names the zone subnets their direct VPC egress uses.
+
+    * `network_id`: the service VPC.
+    * `subnet_cidr`: the broker's subnet, a /28 or /29, overlapping none of
+      `occupied_cidrs`.
+    * `addresses`: each broker's address, keyed by its Fabric address, every one
+      inside `subnet_cidr`.
+    * `client_ranges`: the two clients' egress ranges, each a /24 or narrower.
+    * `occupied_cidrs`: every other range on the service network and the ones
+      that must not be reused, passed by the root from the committed plan.
+  EOT
+
+  type = object({
+    network_id     = string
+    subnet_cidr    = string
+    addresses      = map(string)
+    client_ranges  = list(string)
+    occupied_cidrs = list(string)
+  })
+  default = null
+
+  validation {
+    condition = var.service_access == null ? true : (
+      can(cidrhost(var.service_access.subnet_cidr, 0))
+      && tonumber(split("/", var.service_access.subnet_cidr)[1]) >= 28
+      && tonumber(split("/", var.service_access.subnet_cidr)[1]) <= 29
+    )
+    error_message = "service_access.subnet_cidr is a /28 or /29: one small range holding the brokers' service-network interfaces and nothing else."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : alltrue([
+      for other in concat(var.service_access.client_ranges, var.service_access.occupied_cidrs) : (
+        cidrhost("${split("/", var.service_access.subnet_cidr)[0]}/${min(tonumber(split("/", var.service_access.subnet_cidr)[1]), tonumber(split("/", other)[1]))}", 0)
+        != cidrhost("${split("/", other)[0]}/${min(tonumber(split("/", var.service_access.subnet_cidr)[1]), tonumber(split("/", other)[1]))}", 0)
+      )
+    ])
+    error_message = "service_access.subnet_cidr overlaps a client range or an occupied range on the service network. Choose a range outside every one."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : alltrue([
+      for address in values(var.service_access.addresses) : can(cidrhost("${address}/32", 0))
+      && cidrhost("${address}/${split("/", var.service_access.subnet_cidr)[1]}", 0) == cidrhost(var.service_access.subnet_cidr, 0)
+    ])
+    error_message = "Every service_access address is an IPv4 address inside service_access.subnet_cidr."
+  }
+
+  validation {
+    condition = var.service_access == null ? true : (
+      length(var.service_access.client_ranges) > 0
+      && alltrue([for r in var.service_access.client_ranges : can(cidrhost(r, 0)) && tonumber(split("/", r)[1]) >= 24])
+    )
+    error_message = "service_access.client_ranges names at least one client range, each a /24 or narrower: the broker's port is not open to a wide range, and never to 0.0.0.0/0."
   }
 }

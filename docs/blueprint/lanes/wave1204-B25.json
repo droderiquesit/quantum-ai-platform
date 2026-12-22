@@ -309,5 +309,318 @@
       "scratch tree with all five patches applied in order (git apply --check clean): qip-api API=0, 328 passed; qip-acceptance operator_presence 3, joint_tail_reserve_roots 2, manifest_wiring 28 passed; qip-fastbrain and qip-deepbrain FD=0, 663 passed; 0 failed in each",
       "./scripts/check-dependencies.sh and ./scripts/check-secrets.sh: see the final lines in the report message"
     ]
+  },
+  "round4": {
+    "head_note": "Merged origin/claude/wave1204-integration-1796940926 (c9586f839) before pushing; the integration copy of wave1210-release-step.md carried an unresolved conflict marker block of its own, resolved by keeping both sections.",
+    "patch_order": [
+      "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+      "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+      "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+      "wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch (regenerated this round)",
+      "wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
+      "wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch (new)"
+    ],
+    "apply_check": "git apply --check then apply of all six in order on a fresh scratch worktree at the round head: ok x6.",
+    "rows": [
+      {
+        "id": "R12-RISK-4116",
+        "claim": "DEPLOY-READY",
+        "reason": "Reader r91 callers-lens items done in patch 4: joint_tail_reserve_roots.rs strips comments (nested) and string literals (plain and raw) before checking, requires platform.set_joint_tail_reserve_applied(true); as a whole statement, refuses (false) and any other receiver, and detects any word Platform in an app's main.rs. The alias form (let p = &mut platform; p.set...(true)) is REFUSED: a text check cannot prove the alias is the platform the root serves, and the deployed roots call it on platform so refusing costs them nothing. Self-tests: comment-only and string-only call, false beside true, other receiver or alias, conditional, builder detection. Doc text at qip-survival tail.rs and platform.rs set_joint_tail_reserve_applied now says the three deployed roots apply it once patch 4 is applied. Mutations: the call commented out, and set to false, in each of qip-api, qip-fastbrain and qip-deepbrain all fail the root test ('never applies', 'turns the joint tail reserve off'); the checker without comment stripping fails the comment and string tests (it first survived, because the refusal came from the receiver text: the tests now assert the 'never applies' reason)."
+      },
+      {
+        "id": "R12-RISK-4114",
+        "claim": "DEPLOY-READY",
+        "reason": "Chose the fail-closed form, not a route (neither (a) a committed tape or connector nor (b) a brain's reading carried over a link was built; both add surface). The deployed posture is stated and held: a deployed qip-api holds no price history, so every grant it issues is narrowed at OOD_FLOOR with the shift marked unmeasured (this is a narrowing at the floor, as decision 33.385 words it, not a withholding). grant_distribution_posture.rs reads the three price-input settings from qip-api's own feed.rs constants, slices the catalogue's api entry and every committed environment's non-comment tfvars lines, and fails the day one is set, telling the next lane to replace it with a measured-grant test; a third test holds the unmeasured contraction in decide_for_grant. The cycle-driven a_cycle_observed_shift_narrows_the_attested_grant exists (round 2). Mutations recorded with output: contractions.extend(worst_ood) deleted fails both an_out_of_distribution_spike... and a_cycle_observed_shift...; observe_distribution replaced in the cycle fails a_cycle_observed_shift... and leaves the route-injection test passing; the unmeasured contraction disabled fails a_grant_issued_with_no_price_history_... (left 375000, right 93750); QIP_API_TAPE_PATH added to the catalogue's api entry fails the new posture test."
+      },
+      {
+        "id": "R12-RISK-4112",
+        "claim": "STILL-PARTIAL",
+        "reason": "Decision 33.424 built. A grant's forecast disagreement is the widest spread over propositions about the instruments the grant's cell may trade (the universe's priced instruments at the venue of the strategies the cell runs); a tradable instrument with no proposition counts as total disagreement, so the grant is withheld (unmeasured is never calm). Kernel tests: central.rs a_grant_is_narrowed_by_the_disagreement_on_its_own_cells_instruments_and_only_those shows disagreement on the cell's instrument narrows by the complement, total disagreement only on another cell's instrument does not, and an unmeasured tradable instrument withholds. Mutations: scoping back to every proposition fails the other-cell case (the grant is withheld); a missing proposition read as calm fails the unmeasured case (it issues at 93750). Cycle-driven: mesh.rs a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments. Design choice stated: 'tradable' means listed at the strategy's venue AND priced, so an instrument nobody has priced is not unmeasured (nothing can be sized on it, R12-RISK-4096); without that filter five kernel tests that run a cycle then a grant on an untaped universe were withheld. Not built: dissent through REASON driven by the cycle."
+      },
+      {
+        "id": "R12-EXEC-1067",
+        "claim": "STILL-PARTIAL",
+        "reason": "The qip-api producer is built as patch 6, per 33.426. RegionMembership::with_venue_regions reads the committed declaration (venue under two regions, region not granted, malformed entry all stop it); assign_books gives each universe instrument at its venue to the lowest cell id of the hosting region and refuses and names a venue declared under no region and a region with no served cell; Platform::issue_book_assignment; pending_policy ships payload.books per cell (empty produced set for a cell whose region hosts none) and pending.books lines; QIP_MESH_VENUE_REGIONS read beside QIP_MESH_REGIONS. Kernel test a_book_is_owned_by_the_lowest_cell... (mutations: highest cell id, undeclared venue given a region, duplicate check removed, each fails its assertion); qip-api test the_centre_ships_each_cell_the_books_of_the_venues_its_region_hosts (mutations: assignment removed; every cell given newyork's books). Not built: decision 33.365's handover sequencing (old owner's narrower set first): the assignment is recomputed each cycle from a declaration that changes only at a restart. Declaring the venue-to-region values is a release act (register).",
+        "release_step_acts": [
+          "declare QIP_MESH_VENUE_REGIONS beside QIP_MESH_REGIONS; apply patch 6 before the lane B29 arming patch"
+        ]
+      },
+      {
+        "id": "R12-RISK-4115",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not built this round: the cycle-driven regime test and the market_regime fixed-regime mutation. Deferred behind the 33.424 and EXEC-1067 work."
+      },
+      {
+        "id": "R12-CAPITAL-9047",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not advanced this round: the funding figure's stage test and the register entry for the floor's root variable and tfvars (the register already says the figure is a person's)."
+      },
+      {
+        "id": "R12-RISK-4096",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not started (item 5, only if time remained)."
+      }
+    ],
+    "decisions_proposed": [
+      "33.424's 'tradable' is read as listed at the strategy's venue and priced; if the owner wants every listed instrument counted whether priced or not, remove the price-history filter in Platform's federation stage and seed the five kernel fixtures that then withhold."
+    ],
+    "gates": [
+      "cargo fmt --all --check: FMT=0",
+      "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-compliance -p qip-api --no-fail-fast (tree, no patches): K=0, 2187 passed, 0 failed",
+      "cargo test -p qip-acceptance --no-fail-fast (tree, no patches): ACC=0, 2130 passed, 0 failed",
+      "scratch tree with all six patches applied in order: qip-api API=0, 330 passed; qip-acceptance operator_presence, joint_tail_reserve_roots (9 tests), manifest_wiring (28): 0 failed",
+      "qip-fastbrain and qip-deepbrain were NOT re-run this round (the only change to them is patch 4's call, unchanged since round 3 where 666 passed)"
+    ]
+  },
+  "round5": {
+    "base": "integration bcb6dc24c merged at a4247aa0",
+    "rows": [
+      {
+        "id": "R12-RISK-4112",
+        "claim": "COMPLETE",
+        "reason": "Decision 33.439 applied: the federation stage no longer filters listed instruments by price history, so a listed instrument nobody priced has no proposition, carries spread 1 and withholds the cell's grant. Five kernel fixtures seeded with a tape, assertions unchanged. Mutation: restoring the filter fails a_listed_instrument_nobody_has_priced_withholds_the_cells_grant_after_a_cycle (Ok(Decimal(46875)) issued), restored, passes."
+      },
+      {
+        "id": "R12-RISK-4115",
+        "claim": "DEPLOY-READY",
+        "reason": "a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant: two cycles through the vertical-slice records grade a claim in the quiet regime (graded set read off the tape by market_regime), an attested grant for a thesis in Trending is narrowed by REGIME_MISMATCH and one in Quiet is not. Mutations: market_regime fixed Trending and fixed MeanReverting each fail the graded-set assertion; the RegimeMismatch arm dropped from decide_for_grant fails the narrowing assertion; all restored. The thesis's own regime is stated at the construction (the second cycle approves no thesis). Release acts as 4112.",
+        "release_step_acts": [
+          "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+          "decision 33.288 operator key enrolment"
+        ]
+      },
+      {
+        "id": "R12-CAPITAL-9047",
+        "claim": "DEPLOY-READY",
+        "reason": "the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane: a weekday cycle plans a move; no floor -> the plane is told Some(0), a floor equal to the plan's liquidity -> told exactly the refused move's amount. Mutations: drop the unfunded_requirement write, drop the set_funding_requirement hand-over, and count sourced instead of refused each fail it; restored.",
+        "release_step_acts": [
+          "root Terraform variable and per-environment tfvars carrying QIP_TREASURY_RESERVE_FLOOR (a person's act), after patch 5 declare-treasury"
+        ]
+      },
+      {
+        "id": "R12-RISK-4096",
+        "claim": "STILL-PARTIAL",
+        "reason": "Not started: B27's gate diff and the 134-fixture observed-price sweep did not fit the round.",
+        "remaining": "apply the B27 diff, seed the refused fixtures",
+        "waits_on": "B27 diff"
+      }
+    ],
+    "decisions_proposed": [],
+    "gates": [
+      "cargo fmt --all --check: FMT=0",
+      "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-survival -p qip-capital -p qip-api --no-fail-fast (round-5 code, before the r96 additions): EXIT=0, 2271 passed 0 failed",
+      "cargo test -p qip-survival --no-fail-fast (after additions): EXIT=0, 47 passed 0 failed",
+      "cargo test -p qip-acceptance --no-fail-fast (tree, after additions): EXIT=0, 2135 passed 0 failed",
+      "scratch tree, patches 1 to 6 applied: joint_tail_reserve_roots + manifest_wiring + operator_presence EXIT=0; qip-api --no-fail-fast EXIT=0",
+      "./scripts/check-dependencies.sh: 42 third-party package(s), all permitted",
+      "./scripts/check-secrets.sh: nothing found",
+      "qip-fastbrain and qip-deepbrain tests NOT re-run (patch 4's main.rs edits are unchanged)"
+    ],
+    "additions_r96": {
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY",
+        "release_step_acts": "apply patches 1 to 6 in order; patch 4 regenerated (joint_tail_reserve_roots scoped to fn run, after the binding, top depth); git apply --check clean in order 1 to 6 on a fresh worktree",
+        "evidence": "scratch tree with all six patches: joint_tail_reserve_roots 11 tests, manifest_wiring, operator_presence and qip-api all EXIT=0; mutations: outside-fn-run check dropped, nesting check dropped, before-binding check dropped each fail exactly the new test, restored byte-for-byte"
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against decision 33.441 (accepted posture; no route built)",
+        "evidence": "scan covers every file under infrastructure/ and .github/; qip-survival behaviour test replaces the contains() check; planted assignments under infrastructure/ and .github/ fail the scan, scanner without the .github walk misses the planted workflow; three survival mutations fail the test; adjacent mutation (observe_distribution replaced by an empty reading) fails a_cycle_observed_shift_narrows_the_attested_grant while an_out_of_distribution_spike_narrows_the_grant_the_attested_route_issues stays green"
+      }
+    },
+    "additions_r97": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY (decision 33.444; the row's ceiling)",
+        "release_step_acts": [
+          "wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+          "wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+          "decision 33.288 operator key enrolment"
+        ],
+        "evidence": "a_cycle_that_approves_a_thesis_over_a_lone_dissenter_issues_the_grant_with_no_disagreement_contraction drives POST /cycle over the vertical slice's records (approved thesis, one dissenter of thirty runs) then an attested grant. FINDING: the shipped panel cannot split past the schedule's one-third threshold on a thesis it approves, so a cycle-driven split-panel narrowing cannot be built on the stock panel; the test holds that as behaviour and fails the day the panel splits (then assert the narrowed figure). Hand-fed dissent still proves the narrowing at the route (a_split_panel_narrows_the_grant_the_attested_route_issues). terraform_contract.rs the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price_history_is_committed names the posture. Mutations: cycle records full dissent -> new test fails; forget_theses made a no-op -> kernel dissent_narrows_the_construction_that_sizes_the_thesis_and_is_then_forgotten fails; decide_for_grant(None) in survival.rs -> a_split_panel_narrows_the_grant_the_attested_route_issues and a_regime_no_claim_was_graded_in_narrows_the_grant_the_attested_route_issues fail (kernel stress.rs stays green, so route tests carry it); planted tape setting in catalogue api entry and a platform.observe( in qip-api source each fail the posture test.",
+        "gates": [
+          "fmt FMT=0",
+          "clippy -D warnings CLIPPY=0",
+          "cargo test -p qip-api -p qip-survival EXIT=0, 374 passed 0 failed",
+          "terraform_contract + grant_distribution_posture EXIT=0, 20 passed 0 failed",
+          "scratch tree with patches 1 to 6 (git apply --check clean in order): qip-api EXIT=0, 331 passed 0 failed",
+          "check-dependencies 42 permitted; check-secrets nothing found"
+        ]
+      }
+    },
+    "gates_after_4115_9047": [
+      "fmt FMT=0",
+      "clippy -D warnings CLIPPY=0",
+      "cargo test -p qip-kernel -p qip-api --no-fail-fast EXIT=0"
+    ],
+    "additions_r98": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY (decisions 33.444, 33.450)",
+        "evidence": "terraform_contract.rs: catalogue read outside the brains' entries (locals and api entry included), every platform.observe*/observe_into-class call in qip-api non-test code scanned by word-boundary on code-only text, the one allowed site routes.rs observe_fresh after feed.sense( with a self-test, scanner self-tests for planted observe_fresh / observe_with_lineage / state.platform.observe / multi-line platform\\n.observe and comment/string/pulse.observe non-matches. Mutations (each restored, cmp): locals plant, api-entry plant, platform.observe plant fail the real test; dropping observe_with_lineage, the receiver check, the feed guard, the brains blanking, the test-module cut each fail a self-test."
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against 33.441",
+        "evidence": "grant_distribution_posture.rs no longer skips catalogue.tf: it reads it outside the brains' entries by marker with assignment_of; self-test with a planted locals api_feed_env merged into api fails the scan. Adjacent mutation recorded: a locals price input merged into api failed with the new scan and PASSED with the old skip restored; blanking nothing (brains read) fails two tests."
+      },
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY for the test-lens items; the 33.451 posture journal and the kernel test, the platform.rs comment fixes and the short/hedged-book extension are HELD (kernel, 33.457)",
+        "evidence": "api_boundary on a tree with patches 1 to 6: 3 failures (funding route, 4 mutators, 3 mutable handoffs); with new patch 7: 10 passed, and removing any of set_joint_tail_reserve_applied, fund_user_as, attest or the funding route fails its own test. joint_tail_reserve_roots.rs: last-binding check (a rebinding built from the previous platform is the same value) and attribute-above refusal, tests a_second_binding_of_platform_after_the_call_is_refused and a_cfg_attribute_on_the_call_is_refused. Mutations each fail: last->first binding, attribute check, destructured branch, &mut exclusion, (false); arm, uses_a_platform, derived-rebinding allowance.",
+        "gates": [
+          "patched scratch tree: joint_tail_reserve_roots 13 passed, api_boundary 10 passed",
+          "git apply --check clean in order 1 to 7"
+        ]
+      }
+    },
+    "held_kernel_work": "Released by the orchestrator after B83's typed door (2605dae58) merged: pushed in the merge commit named in the report.",
+    "kernel_release": {
+      "merged": [
+        "origin/wave1204-B25 (8aa17d871)",
+        "origin/wave1204-B83 (2605dae58)"
+      ],
+      "R12-RISK-4096": {
+        "claim": "DEPLOY-READY",
+        "reason": "decision 33.489: the call site of the gate in submit_released is a kernel patch, not in the tree (integration gate g93: qip-api's own bin test failed with the call site in the tree and its fixture a patch). The tree holds the predicates (order_without_quote, positive-close rule, order_priced_on_a_bar_only), the bar finding, refuse_for_quote (allow(dead_code) with reason, removed by the kernel patch), the 114 fixture seeds and quote_gate.rs (4 predicate tests). A deployed qip-api with no price input refuses every order once the call site lands, the posture 33.441 accepts for grants.",
+        "release_step_acts": [
+          "apply the B25 api chain in order, now ten patches; patch 8 is wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch (kernel call site + quote_gate_refusal.rs), patch 9 the qip-api fixture, patch 10 wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch"
+        ]
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY-waiting-on-owner-choice",
+        "reason": "slice 3's kernel call into MarketFactory::route_fills; a created product must also be listed in the catalogue universe, and dev's market_factory stays null by owner choice. Proven by breadth.rs a_buy_filled_on_a_created_product_debits_its_inventory_and_nothing_else_does; mutations: call dropped, fills handed over as a sale, each fail it.",
+        "release_step_acts": [
+          "commit a breadth plan with a factory section and list the created product in the catalogue (owner choice, dev stays null)"
+        ]
+      },
+      "merge_repairs": "order_placement_paths row retargeted from stage_act_orders to submit_reasoned (B83's door moved the call site); tick_desk test seeded; kernel.rs unused mut removed.",
+      "gates": [
+        "cargo fmt --all --check: FMT=0",
+        "cargo clippy --workspace --all-targets -- -D warnings: CLIPPY=0 (merged tree)",
+        "cargo test --workspace --no-fail-fast on the merged tree before the repairs: 12666 passed 5 failed (event_fabric_harness: my own future-dated mtime; order_placement_paths: stale row after B83's door; qip-api bin main.rs: needs patch 8; tick_desk: unseeded; breadth overfill test: made impossible by slice 2)",
+        "after repairs: cargo test -p qip-kernel --no-fail-fast 1539 passed 0 failed; tick_desk, event_fabric_harness, order_placement_paths, terraform_contract, grant_distribution_posture pass"
+      ]
+    },
+    "additions_r102": {
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY",
+        "evidence": "scanner now flags every call to anything named observe* under qip-api/src at any depth and on any receiver (alias, lock chain, UFCS, nested module, sub/mod.rs), with an explicit file/function/method allow-list (7 reviewed rows, each re-checked as still matched) and the feed route's feed.sense( required BEFORE the call in the same function. Mutations, each restored (cmp), each failing the named test: receiver-word restored (self-test + real test), fixed method list instead of prefix (both), :: calls skipped (both), feed guard seeing the whole function (self-test), non-recursive walk (the_scan_walks_every_directory...), deepbrain end marker -> text.len() (a_price_input_planted_in_a_locals_after_the_catalogue_is_found)."
+      },
+      "R12-RISK-4114": {
+        "claim": "COMPLETE against 33.441",
+        "evidence": "assignment_of matches a name given as the value of a name: key (- name: X, name: X, \"name\": \"X\") and export X=, keeps the longer-identifier and comment exclusions; self-test cases and harmless name: QIP_API_TAPE_PATH_FALLBACK added. Mutation: the name: branch removed fails the_scan_recognises_every_way...; the deepbrain end marker as text.len() fails a_price_input_planted_in_a_locals_after_the_catalogue_is_found."
+      },
+      "patch_chain": "release_step_patches.rs the_b25_api_patches_chain_in_order_and_leave_the_api_boundary_reviewing_what_they_add applies patches 1 to 8 in order through the Scratch chain and reads api_boundary after it. Mutations: dropping patch 7 fails (reviews missing); the fixture before the reviews fails (order); swapping 7 with 6 survives and is stated: 6 adds nothing the boundary reviews."
+    },
+    "additions_r148": {
+      "R12-RISK-4116 (33.451 posture journal)": {
+        "claim": "DEPLOY-READY",
+        "evidence": "SIMULATE journals JointTailReservePostureEntry {applied, cycle} the first time a cycle reads the switch and again when it changes (origin kernel/joint-tail-posture); Platform::replay_joint_tail_reserve_posture rebuilds it from the log. stress.rs the_joint_tail_posture_a_cycle_read_is_journaled_and_a_replay_reproduces_the_reserve: platform A (applied) journals Some(true); platform B at the default is at the lower advisory reserve and journals Some(false); B given only the posture A's log holds reproduces A's reserve exactly. Mutations, each restored (cmp): journal call dropped -> fails 'did not journal it'; journaling false instead of the switch -> fails the same assertion. Stale comments at platform.rs (field doc, the 'which none does' line) corrected. NOT built from r98: the test that hedge selection reads the applied world, and the short/hedged-book extension of every_synthetic_world_loses_more_than_the_worst_library_scenario."
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY",
+        "evidence": "release_step_patches.rs a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills: applies the factory mount patch (the release patch for the dev plan), reads the plan its tfvars name, loads it against the committed catalogue (exactly 1 market, the simulated venue, a product the catalogue lists), buys on it and proves the inventory falls and the log holds a Debited record, i.e. route_fills received the fill. A copy of the plan naming an unlisted instrument is refused with 'not in the universe' and debits nothing. Mutations: naming an unlisted instrument fails the listing premise; dropping the kernel's route call fails 'did not reach route_fills' (inventory 1 of 1). The plan data file already exists in the tree and the existing mount patch carries it to dev, so no new data patch was written.",
+        "release_step_acts": [
+          "apply wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch (already in the release sequence); number the ADR NNNN; infra.yml dev apply and deploy of the deep brain"
+        ]
+      }
+    },
+    "additions_r105": {
+      "decision": "33.489 (move the quote gate's call site into a kernel patch chained before the fixture) and reader r105 test work; 33.496 usage cap: finish, push, stand down",
+      "commits": [
+        "Refuse a zero close as a price and prove the quote gate's predicates and refusals",
+        "Move the quote gate's call site out of the tree and into a kernel release patch (revert-style, no history rewrite)",
+        "Ship the quote gate's call site as a kernel patch and chain it before the qip-api fixture"
+      ],
+      "R12-RISK-4096": {
+        "claim": "DEPLOY-READY",
+        "tree_tests": "quote_gate.rs: a_trade_alone_prices_an_instrument_and_is_no_bar_finding, a_one_sided_quote_with_no_mid_and_no_bar_is_refused (premise reference_price()==None and no bars read off the snapshot), a_bar_with_a_zero_close_does_not_price_an_instrument, plus the bar-finding test",
+        "patch_tests": "quote_gate_refusal.rs (in the kernel patch): refused and counted under orders_refused{control=quote-availability} (counter 0 -> 1 through the platform's Telemetry), an unlisted instrument is refused by the universe gate in other words and not counted under quote-availability, one-sided quote refused, zero close refused where a positive one admits. Composition-root patch 10: qip-api's platform with no price input refuses a catalogue instrument under quote-availability.",
+        "predicate_change": "order_without_quote requires a positive close of the last bar (was: any bar); refused, not clamped. order_priced_on_a_bar_only filters the same.",
+        "mutations": [
+          "bars accepted whatever their close: a_bar_with_a_zero_close_does_not_price_an_instrument and a_bar_with_a_zero_close_is_refused_where_a_positive_one_admits FAIL",
+          "universe pass-through dropped (market.universe.get(&object_id)?): an_unlisted_instrument_is_refused_by_the_universe_gate_not_the_quote_gate FAILS",
+          "quote mid only (trade ignored): a_trade_alone_prices_an_instrument_and_is_no_bar_finding FAILS",
+          "quote presence instead of reference_price: a_one_sided_quote_with_no_mid_and_no_bar_is_refused (both files) and the trade test FAIL",
+          "refusal counted under another control: three refusal tests FAIL",
+          "chain test: fixture before the kernel patch: both chain tests FAIL; tree holding the call site: the_quote_gate_call_site_is_a_kernel_patch... FAILS at its first assertion",
+          "composition-root test: call site replaced by None::<String> in the kernel: FAILS (expect_err on an admitted order); a close seeded in the test: FAILS"
+        ],
+        "dynamic_chain_proof": "scratch worktree, patches applied in order. tree: cargo test -p qip-api --no-fail-fast every target ok (bin: 10 passed); qip-kernel quote_gate 4 passed. Patches 1-8 (kernel call site, no fixture): quote_gate 4 passed, quote_gate_refusal 4 passed, qip-api bin FAILED the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused (10 passed, 1 failed). Patches 1-9: quote_gate 4, quote_gate_refusal 4, qip-api bin 11 passed 0 failed, all targets ok. Patch 10 added: both qip-api bin tests ok; api_boundary 10, joint_tail_reserve_roots 13, operator_presence 3 passed. The acceptance chain test is static: a nested cargo build is not something that suite runs.",
+        "remaining": "none for this row; the call site reaches a deployed process only when the release step applies the chain"
+      }
+    },
+    "additions_r107": {
+      "decision": "33.502 (reader r107 refuted round 156's four claims); order: 4114, 4112, 4116, 1169",
+      "R12-RISK-4114": {
+        "claim": "DEPLOY-READY (posture held)",
+        "evidence": "price_inputs.rs assignment_of reads every `name:` key in a line (any of name, \"name\", 'name'), stops the value at a trailing # or // comment or a closing , } ], so `- name: QIP_API_TAPE_PATH # tape`, `- { name: QIP_CONNECTOR_SOURCE, value: x }` and `env: [{name: QIP_API_TAPE_PATH, value: x}]` are assignments; `name: QIP_API_TAPE_PATH_FALLBACK # x` and a name as another key's value stay harmless (grant_distribution_posture: 6 passed).",
+        "mutations": [
+          "comment strip removed (the '#' dropped from the value terminators): the_scan_recognises_every_way_a_price_input_is_assigned_and_no_way_it_is_not FAILS 'an assignment was not recognised:       - name: QIP_API_TAPE_PATH # tape'",
+          "flow-form branch removed (only a line-leading name: key read): FAILS 'an assignment was not recognised:   - { name: QIP_CONNECTOR_SOURCE, value: x }'"
+        ]
+      },
+      "R12-RISK-4112": {
+        "claim": "DEPLOY-READY",
+        "evidence": "ALLOWED_OBSERVATIONS has a receiver column (platform / statement / '' where the call leads with a dot / &qip_core::deployment::DeploymentMarkers / self.pulse, read off the scan, not guessed); allowed_observation compares call.receiver. New self-test an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused asserts the reviewed receivers are admitted in main.rs run and stream.rs since and that platform.observe planted in each is refused. The dormancy test still passes (3 passed).",
+        "mutations": [
+          "receiver comparison replaced by `|| true`: the self-test FAILS 'a feed of the platform was admitted by the file and function alone: fn run() { platform.observe(r); }'"
+        ],
+        "not_done": "the third build_work item (enumerate Platform pub &mut methods that write price_history other than observe*) is not built; the scan is still by the observe prefix."
+      },
+      "R12-RISK-4116": {
+        "claim": "DEPLOY-READY",
+        "evidence": "stress.rs a_platform_with_the_joint_tail_reserve_applied_selects_its_hedge_against_the_joint_world: same book, default vs switch on, each declaring one hedge candidate the catalogue does not list so the brain journals HedgePlanned each cycle (topic RiskEvaluated); the applied platform's survey.tail holds synthetic-joint, the default's does not.",
+        "mutations": [
+          "joint world routed to advisory_worlds instead of tail_worlds: FAILS 'the hedge brain did not read the joint world on a platform that applies it: [...]' (list without synthetic-joint)"
+        ],
+        "scope_stated": "every_synthetic_world_loses_more_than_the_worst_library_scenario_on_both_books now says in its doc comment that it measures two long books only; a short book needs a borrow the fixture does not declare, and a hedged book is not measured. The traceability-matrix row text was not edited by this lane."
+      },
+      "R12-EXEC-1169": {
+        "claim": "DEPLOY-READY, NO cycle-originated order exists",
+        "finding": "the node's own run loop (node::run_with, committed plan via PermissionWatch, the node's synthetic exchange over the committed catalogue, 80 cycles) installs the factory and leaves the NWSC market 'seeded' but places NO order: orders().fills() is empty. The loop cannot run much past ~100 cycles on that feed (the campaign sketch refuses: 'declares an error of up to 0.1 bar(s) at 101 counted'), and the synthetic exchange carries no NWSC claim. So the factory's inventory is debited only by an operator order today.",
+        "test": "qip-deepbrain tests/breadth.rs the_nodes_run_loop_on_the_committed_plan_seeds_the_factory_and_an_order_on_its_product_debits_it: pins 'no fill from the loop' (fails the day a cycle trades, naming the row), then an operator buy on NWSC through that platform fills, lowers the market's inventory (1 -> less) and adds a MarketFactoryRecorded record.",
+        "mutation": "route_created_product_fills call in submit_released commented out: FAILS 'a fill on the created product did not debit its inventory (1 -> 1)'; restored (cmp).",
+        "proposed_input": "a committed tape with a planted NWSC claim read through QIP_DEEPBRAIN_TAPE_PATH (the demonstration tape is cfg(test) inside qip-market-ingestion, unreachable to a node); with it a cycle-originated order test can replace the operator leg.",
+        "not_built": "the post-deploy check reading the deep brain health body for market_factory installed (scripts/ is protected; needs a patch)."
+      },
+      "r110_and_33_505": {
+        "R12-RISK-4096 tests (reader r110)": {
+          "claim": "DEPLOY-READY",
+          "evidence": "kernel patch tests (quote_gate_refusal.rs, 8 tests): registry holds no order object after a refusal; a sale on an unpriced instrument is refused and the unwind of a priced position admitted (stated intent: the gate is side-blind, a held position is never unpriced because the snapshot keeps its last price); the gate follows the borrow gate and the refusal names the first failing control (captured gate borrow-availability, quote-availability counter unmoved); a cycle over unpriced instruments releases no order. Tree: a trade at price 0 does not price (quote_gate.rs, 5 tests). Static check in release_step_patches: the call stands in submit_released and in neither submit_order nor submit_reasoned.",
+          "mutations": [
+            "sell exempt: sale + first-control tests FAIL",
+            "gate moved after orders.submit: registry + admit-once tests FAIL",
+            "gate above borrow gate: first-control test FAILS",
+            "zero-trade: old reference_price().is_some() -> a_trade_at_price_zero FAILS",
+            "static check not-in-other-doors assertion exercised by pointing it at submit_released: FAILS (relocating the call into submit_order was NOT run)"
+          ],
+          "not_buildable": "(a) a cycle-driven ACT order on an unpriced instrument: a cycle's orders come from a thesis, a thesis from a price history, so an unpriced instrument never reaches the gate through submit_reasoned. The test file says so; the 'gate only in submit_order' mutation therefore cannot be shown by a cycle, and the static check holds the placement instead.",
+          "dynamic_chain": "scratch worktree, all ten patches applied in order, qip-kernel quote_gate 5 passed + quote_gate_refusal 8 passed; cargo test -p qip-api --no-fail-fast: every target ok, bin 12 passed 0 failed."
+        },
+        "R12-RISK-4112 third item": {
+          "claim": "DEPLOY-READY",
+          "evidence": "terraform_contract the_only_public_ways_into_the_platforms_price_history_are_observe_methods: public_functions_reaching(platform.rs, absorb_records) = observe... only (premise: observe, observe_with_lineage found). Reach passes through private helpers only. Self-test plants a feed under another name behind a private helper. Mutation: pub fn feed_prices calling absorb_records fails the naming assertion."
+        },
+        "R12-RISK-4116 short/hedged book (33.505)": {
+          "claim": "DEPLOY-READY",
+          "evidence": "every_synthetic_world_loses_more_than_the_worst_library_scenario now runs four books. Measured: single short library worst 0.0000 (all library scenarios are down-shocks, a short gains), synthetic-1/2 lose 0.1633/0.1461; the bar on the short is the library's worst on the mirror long (0.1226). Hedged long-short pair library worst 0.0065, synthetic worlds 0.2907/0.3043.",
+          "mutation": "SYNTHETIC_AMPLIFICATION (2.23,2.98) -> (1.25,2.0): single position, capped pair AND single short fail ('inside the bar'); the hedged pair does not (its bar is 0.0065), so it constrains almost nothing, said in the test's doc comment.",
+          "finding": "the shipped scenario library has no up-shock world, so it prices no loss on a pure short; only the generated worlds do."
+        }
+      },
+      "R12-RISK-4114_r111_33_508": {
+        "claim": "DEPLOY-READY (posture held)",
+        "evidence": "grant_distribution_posture: every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors reads every price_history write off platform.rs (price_inputs::price_history_writers: insert/entry/get_mut/remove/clear/retain/extend/push/drain/truncate/append/iter_mut, assignment, &mut handoff) and asserts the enclosing functions == {absorb_records, apply_corporate_action}; public reach of absorb_records == observe* (observe, observe_with_lineage); public reach of apply_corporate_action == {run_cycle} (it rewrites history a bar already holds, via apply_due_corporate_actions). Self-test the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read plants seed_history/insert, entry, assignment, &mut handoff, retain and asserts each found; reads, comments, strings, == and keys() not. terraform_contract dormancy test now watches observe* PLUS the public functions the kernel's reach names (calls_matching, any receiver); self-test a_call_to_a_renamed_feed_is_seen_on_any_receiver_alias_and_line covers receiver, alias, second-line dot and associated call, and not a declaration/comment/string. grant_distribution_posture 8 passed; terraform_contract 23 passed.",
+        "mutations": [
+          "allow-list entry apply_corporate_action dropped: the writer-set test FAILS (left != right)",
+          "apply_corporate_action renamed in platform.rs: the writer-set test FAILS",
+          "insert-site match removed from the scan (.insert( -> .insertx( ): the seeder self-test AND the writer-set test FAIL",
+          "calls_matching ignoring its matcher: the renamed-feed self-test FAILS"
+        ],
+        "limits": "name-based: a public fn is reported if its body calls the writer by name; a writer through a trait object or a macro is not seen."
+      }
+    }
   }
 }

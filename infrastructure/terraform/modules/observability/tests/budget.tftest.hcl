@@ -75,7 +75,7 @@ run "enabled_watches_the_recorded_series" {
     error_message = "the outcome backlog policy must page on a backlog that never drained for an hour, on the series the central binaries push"
   }
   assert {
-    condition     = google_monitoring_alert_policy.belief_calibration[0].conditions[0].condition_prometheus_query_language[0].query == "min_over_time(qip_belief_brier_score[1h]) > 0.25"
+    condition     = google_monitoring_alert_policy.belief_calibration[0].conditions[0].condition_prometheus_query_language[0].query == "min_over_time(custom_googleapis_com:qip_qip_belief_brier_score{monitored_resource=\"generic_task\"}[1h]) > 0.25"
     error_message = "the calibration policy must page on a Brier score worse than a coin flip for an hour"
   }
 }

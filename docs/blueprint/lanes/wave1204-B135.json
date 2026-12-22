@@ -428,5 +428,583 @@
       "Decisions 33.394, 33.395 and 33.399 are not in this branch's owner-decisions file; they were applied as the orchestrator's message described them.",
       "Paper trading: the three layers are untouched. No protected path was edited; protected changes are patch files. No dependency added, no ADR number allocated."
     ]
+  },
+  "round3": {
+    "head_before_record": "3b50b8ced2ecefad5b554262db48fc7d57d67fd2",
+    "rows": [
+      {
+        "id": "R12-LEDGER-5014",
+        "claim": "STILL-PARTIAL -> DEPLOY-READY on a tree that compiles",
+        "reason": "Defect A is closed: B27's patch now ships src/export.rs, rebuilt from the row's recorded design (ExportJob verifies the state against the refold of the history, compares with the newest signed manifest and refuses a ledger or clock that has gone backwards, writes the body then a chained HMAC-signed manifest with create-if-absent; replay_balances; spawn_export_loop). The five ledger apps patches (B133 metrics listener, B27, cli-lineage, ledger-export, journal-export-walk) apply in that order, and with all five applied `cargo test -p qip-ledgerd -p qip-edge-node -p qip-cli` is 97 binaries, 643 passed, 0 failed, vertical_slice_cell_ledger 10 passed, clippy -D warnings clean, fmt clean. My earlier 632-passed figure was taken without B27, as the orchestrator said.",
+        "tests": [
+          "wave1204-B27 patch's tests/store.rs: 6 export tests + an_export_job_never_prints_its_signing_key (new)",
+          "release_step_patches::every_module_a_patch_declares_is_shipped_by_it_or_already_in_the_tree and the_module_check_refuses_a_declared_module_with_no_file_and_admits_one_with_a_file (new, decision 33.431)"
+        ],
+        "mutations": [
+          "guard run on the tree first: failed naming only wave1204-B27-R12-LEDGER-8141-export-job.patch (lib.rs -> src/export.rs); passes now",
+          "export.rs put_if_absent results ignored -> an_export_lands... failed; restored",
+          "replay digest comparison off -> failed; restored",
+          "gone-backwards refusal off -> failed; restored",
+          "export loop replaced by an error -> the_export_loop... failed; restored",
+          "replay signature check off -> failed; restored",
+          "ExportJob Debug printing the key -> an_export_job_never_prints... failed; restored"
+        ],
+        "remaining": "The older store tests export_state / verify_export were not re-mutated here; export_once's pre-write verify_export call has no test that tampers the store. The watermark index is not walked (recorded in export.rs).",
+        "waits_on": "release step applying the five patches in order",
+        "release_step_acts": [
+          "apply the five ledger apps patches in the order in wave1210-release-step.md (round 3)"
+        ],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "B27, ledger-export now apply after B133's metrics-listener patch because all three add neighbouring lines in qip-ledgerd/src/lib.rs."
+        ]
+      },
+      {
+        "id": "R12-LEDGER-5018",
+        "claim": "STILL-PARTIAL",
+        "reason": "Defect B closed for this row: the 5018 patch is re-cut so qip_events_config_base and the conditional qip_events_config sit in a `locals` block and the module argument reads local.qip_events_config; it applies to this branch's head and desk_operations_stream.rs holds the new text. Decision 33.430 is built in part: DESK_OPERATIONS_STREAM is defined once in qip-events bindings, and qip_desk_ship::refuse_uncovered_stream / DeskShipper::shipping_covered refuse to start a shipper whose identity holds no produce grant on its stream (both directions tested, 4 mutations). The ADR draft is docs/blueprint/lanes/wave1204-B135-adr-desk-operations-binding.md with its two required sections.",
+        "tests": [
+          "qip-desk-ship tests/covered_stream.rs (1 test, both directions: grant present, stream undeclared, identity ungranted, consume grant refused)",
+          "qip-acceptance desk_operations_stream.rs (3 tests, updated)"
+        ],
+        "mutations": [
+          "guard returns Ok first -> failed; restored",
+          "produce check replaced by `true` -> the consume-grant arm failed; restored"
+        ],
+        "remaining": "NOT built: moving ledger.operation_recorded to desk-operations.local. It needs (1) the ledger to consume a second stream (qip-ledgerd apps patch), (2) two producers in the shipper and the new constructor called by the fast brain, qip-api and deep brain roots (three apps patches), (3) the catalogue and schema-lock tests that name the topic's stream. shipping_covered has no production caller yet. The ADR draft says why this changes the booking order the ledger sees.",
+        "waits_on": "an owner or orchestrator ruling that the split's cost (a second ledger stream, loss of one partition order across fills and operations) is accepted",
+        "release_step_acts": [
+          "apply the 5018 patch",
+          "set desk_operations_stream only when decided"
+        ],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "Proposed ruling for 33.430: keep the topic on reflex-outcomes.local until the ledger reads two streams; ship the grant and the refusal now (done). Reason: moving the topic first strands the desk's operations on a stream the ledger does not read."
+        ]
+      },
+      {
+        "id": "R12-FABRIC-9182",
+        "claim": "COMPLETE for the rendering, STILL-PARTIAL for the Terraform run",
+        "reason": "Per-stream partition rendering (33.429) is built where it belongs: qip-streaming's Service::apply_catalogue declares each stream with its catalogue `partitions` and uses the process count only as the default for a stream that states none. That is a service crate, so no qip-fabricd patch is needed; origin/wave1204-B130 touches nothing under qip-fabricd (git diff --name-only from the merge-base: 0 files). Tests: qip-streaming event_fabric_partitions (stated count wins, unstated takes the default, two defaults) with 2 mutations.",
+        "tests": [
+          "qip-streaming tests/event_fabric_partitions.rs"
+        ],
+        "mutations": [
+          "stated count ignored -> 'the stream's own count was overridden'; restored",
+          "unstated stream given 1 instead of the default -> failed; restored"
+        ],
+        "remaining": "Terraform validate/test not run (see gates).",
+        "waits_on": "orchestrator's Terraform run",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": []
+      }
+    ],
+    "gates": [
+      {
+        "run": "git merge origin/claude/wave1204-integration-1796940926",
+        "result": "merge commit; integration head c9586f83 at the time"
+      },
+      {
+        "run": "cd backend && cargo fmt --all --check",
+        "result": "exit 0"
+      },
+      {
+        "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+        "result": "Finished `dev` profile, 0 warnings or errors in the log"
+      },
+      {
+        "run": "cargo test -p qip-acceptance --no-fail-fast",
+        "result": "258 test binaries, 1814 passed, 0 failed (includes release_step_patches 68, desk_operations_stream 3, fabric_partitions 2, ledger_start 4, the two new module-guard tests)"
+      },
+      {
+        "run": "scratch worktree with B133, B27 (with export.rs), cli-lineage, ledger-export, journal-export-walk applied in order: cargo test --no-fail-fast -p qip-ledgerd -p qip-edge-node -p qip-cli; vertical_slice_cell_ledger; clippy",
+        "result": "97 binaries, 643 passed, 0 failed; vertical_slice_cell_ledger 10 passed; clippy no warnings"
+      },
+      {
+        "run": "cargo test -p qip-desk-ship; cargo test -p qip-streaming --test event_fabric_partitions",
+        "result": "qip-desk-ship 10 passed + covered_stream 1 passed; event_fabric_partitions 1 passed"
+      },
+      {
+        "run": "./scripts/check-dependencies.sh / ./scripts/check-secrets.sh",
+        "result": "dependency policy: 42 third-party package(s), all permitted; secret scan: nothing found"
+      },
+      {
+        "run": "Terraform",
+        "result": "NOT RUN. releases.hashicorp.com is reachable: terraform_1.9.8_linux_amd64.zip downloaded and its SHA-256 (186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8) matches the published terraform_1.9.8_SHA256SUMS. Running it was refused by the auto-mode permission check, twice across this lane, so validate/test were not run with or without the 5018 patch. The zip and SHA256SUMS sit under the session scratchpad tfdl directory and the unzip was refused; the orchestrator runs them."
+      }
+    ],
+    "notes": [
+      "Defect B (fabric.tf reading a non-local) was already fixed in the tree by the orchestrator; my 5018 patch had the same mistake and is re-cut.",
+      "terraform fmt could not be run: the new locals block's `=` alignment is by hand (qip_events_config_base and desk_operations_fragment aligned; the multi-line qip_events_config left unaligned). If fmt moves it, take fmt's output.",
+      "No protected path edited; no ADR number allocated; no dependency added; paper-trading layers untouched."
+    ]
+  },
+  "round4": {
+    "head_before_record": "cd1efedaf545e6e8b89ece12d587dd24b9eb0eab",
+    "rows": [
+      {
+        "id": "R12-LEDGER-5014",
+        "claim": "DEPLOY-READY with a committed post-deploy check (POST-DEPLOY-CHECK for the ledger-only walk), scoped to decision 33.442",
+        "reason": "Reader r96's finding is taken: the deployed ledger is on Spanner, so the archive export has no input there. The lineage claim now rests on a read-API route, GET /api/v1/ledger/fill-events (patch), tested over the Spanner-backed store against the in-process Spanner double (the export equals what the same deliveries book locally; order ids are the fills' own) and walked end to end from the route's body through qip_cli::ledger_lineage::run in the cell-to-lineage test. The signed export loop (B27) is dropped from the claim: it stays unarmed, and ledger_arms names it so. `qip ledger-lineage` now refuses an empty events file. The journal half still needs an edge-node spool, so no deployed node means the full walk cannot run on the committed dev config; the committed ledger-only walk can.",
+        "code": [
+          "wave1204-B135-R12-LEDGER-5014-fill-events-route.patch: qip-ledgerd read_api.rs route + tests/spanner.rs test",
+          "wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch (re-cut): qip-cli empty-events refusal, route-fed walk in vertical_slice_cell_ledger",
+          "scripts/game-day/ledger-lineage-check.mjs (+spec, registered in harness.test.mjs and blueprint_rules.rs)",
+          "backend/crates/tests/qip-acceptance/tests/ledger_arms.rs"
+        ],
+        "caller": "GET /api/v1/ledger/fill-events on the deployed ledger -> `qip ledger-lineage --events`; node scripts/game-day/ledger-lineage-check.mjs --events <body>",
+        "tests": [
+          "tests/spanner.rs::the_fill_events_route_exports_what_the_spanner_ledger_booked_with_its_lineage_keys",
+          "vertical_slice_cell_ledger::the_lineage_walk_runs_over_what_the_two_exports_produce_from_a_real_cell (route-fed walk, empty-file refusal, non-signal --forward exits 1)",
+          "B27 patch tests/store.rs::a_ledger_whose_stored_balances_differ_from_its_history_does_not_sign_an_export (item c: tamper between ExportJob::new and export_once)",
+          "scripts/game-day/ledger-lineage-check.spec.mjs (7)",
+          "qip-acceptance ledger_arms (2)"
+        ],
+        "mutations": [
+          "route arm removed -> 404, test failed; restored",
+          "PaperFill order_id blanked in qip-portfolio -> the ledger refuses the events, exported 0 of 2, test failed at its premise; restored",
+          "route answers [] -> the route-fed walk failed ('0 event(s) walked'); restored",
+          "empty-events refusal removed -> 'an empty export was walked'; restored",
+          "--forward exit arm (round 2) -> failed; restored",
+          "export_once's verify_export call removed -> the tamper test failed; restored",
+          "verify_export returns Ok first / skips the balance compare / skips the count -> existing and new tests failed; restored",
+          "export_state drops balances / miscounts chain -> 6 tests failed; restored",
+          "ledger-lineage-check.mjs: empty branch, order_id test, digest pattern, balance loop, state check each removed -> its test failed; restored",
+          "ledger_arms: new unset constant, phantom written variable, unarmed variable now set -> failed; restored"
+        ],
+        "commands": [
+          "six ledger apps patches (B133, B27, cli-lineage, ledger-export, fill-events-route, journal-export-walk) pass git apply --check in that order on a scratch worktree",
+          "scratch tree with all six: cargo test --no-fail-fast -p qip-ledgerd -p qip-edge-node -p qip-cli: 97 binaries, 641 passed, 4 failed \u2014 the four are qip-cli event_fabric_admin tests whose fix (declared partition count) is in the main tree, not in the scratch base; vertical_slice_cell_ledger 10 passed; clippy on the four crates 0 warnings",
+          "node scripts/game-day/harness.test.mjs: 96 pass, 0 fail"
+        ],
+        "remaining": "A deployed ledger exercises the route only after the six patches apply and an image is baked; the post-deploy check needs a person to fetch the body over the workload certificate. The journal half of the full walk waits on a node. Reader finding for the ledger module: QIP_LEDGER_ACCOUNT_ID is written and read by nothing (ledger_arms lists it as unresolved).",
+        "waits_on": "release step applying the six patches; ledger bake and apply (R12-LEDGER-7009, 33.17/33.169); an execution node for the full walk",
+        "release_step_acts": [
+          "apply the six ledger apps patches in the order in wave1210-release-step.md"
+        ],
+        "post_deploy_check": "node scripts/game-day/ledger-lineage-check.mjs --events <GET /api/v1/ledger/fill-events body> (ledger-only walk); qip ledger-lineage --journal --events for the full walk once a node spools",
+        "decisions_proposed": [
+          "Proposed ruling: QIP_LEDGER_ACCOUNT_ID is either read by the binary or dropped from the module; today it is validated and ignored."
+        ]
+      },
+      {
+        "id": "R12-LEDGER-5018",
+        "claim": "COMPLETE against 33.438's scope (grant, refusal, production caller); the topic move is out of scope by ruling",
+        "reason": "Decision 33.438 keeps ledger.operation_recorded on reflex-outcomes.local until the ledger reads two streams and ships the grant and refuse_uncovered_stream now. The production caller is in: qip_desk_ship::build reads QIP_DESK_SHIP_CATALOGUE (optional file path) and DeskShipper::shipping_covered refuses to start a shipper whose reflex:<chain> identity holds no produce grant on its stream; a catalogue named but unreadable or invalid also refuses. Tested through build (grant present, no grant, unreadable, unset) with three mutations.",
+        "code": [
+          "backend/crates/runtime/qip-desk-ship/src/lib.rs: CATALOGUE_VARIABLE, read_catalogue, shipper_checked, build"
+        ],
+        "caller": "qip_desk_ship::build, called by qip-api, qip-fastbrain and qip-deepbrain",
+        "tests": [
+          "qip-desk-ship tests/covered_stream.rs (2)"
+        ],
+        "mutations": [
+          "build passes None -> the no-grant arm failed; restored",
+          "shipping_covered skips the check -> failed; restored",
+          "read_catalogue ignores an unreadable path -> failed; restored"
+        ],
+        "commands": [
+          "cargo test -p qip-desk-ship: 10 + 2 passed"
+        ],
+        "remaining": "Unset, the variable checks nothing: no composition root's manifest sets QIP_DESK_SHIP_CATALOGUE yet, so no deployed shipper is protected until one does (an apps/manifest change, not written). Proposed ruling: make it required wherever QIP_FABRIC_URL is once a deployment mounts the catalogue.",
+        "waits_on": "a manifest change setting the variable on the three roots",
+        "release_step_acts": [
+          "set QIP_DESK_SHIP_CATALOGUE where the catalogue is mounted (manifest patch, not written)"
+        ],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "Make QIP_DESK_SHIP_CATALOGUE required wherever QIP_FABRIC_URL is set, once a deployment mounts the catalogue."
+        ]
+      },
+      {
+        "id": "R12-FABRIC-9182",
+        "claim": "COMPLETE (Terraform half run by the orchestrator)",
+        "reason": "Per-stream partition rendering is in qip-streaming (round 3). The orchestrator ran the Terraform I could not: root validate and test 176 passed, 0 failed; modules/event-fabric-broker 45/0; with my re-cut 5018 patch applied, fmt-check and root validate/test 176/0. Claimed on that evidence, not mine.",
+        "code": [],
+        "caller": "Service::apply_catalogue in the broker",
+        "tests": [],
+        "mutations": [],
+        "commands": [
+          "terraform results: orchestrator-run (see message)"
+        ],
+        "remaining": "",
+        "waits_on": "",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": []
+      }
+    ],
+    "gates": [
+      {
+        "run": "git merge origin/claude/wave1204-integration-1796940926",
+        "result": "Already up to date (integration tip bcb6dc24); commit 342c9ec2d (the orchestrator's harness fix) was not on the remote when I fetched, and is not an object here"
+      },
+      {
+        "run": "cd backend && cargo fmt --all --check",
+        "result": "exit 0"
+      },
+      {
+        "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+        "result": "see acceptance line; 0 warnings"
+      },
+      {
+        "run": "cargo test --workspace --no-fail-fast (before the round-4 additions, after the round-3 catalogue change)",
+        "result": "676 binaries, 6804 passed, 1 failed: qip-desk-ship covered_stream, a stale artefact left by my own mutation restore within the same second (touch-and-rebuild passes it 3 of 3); not a code defect. Found 4 qip-cli failures the earlier crate-by-crate gate lines missed."
+      },
+      {
+        "run": "cargo test -p qip-acceptance --no-fail-fast (after the additions)",
+        "result": "300 test binaries, 2135 passed, 0 failed (includes ledger_arms 2, desk_operations_stream 3, fabric_partitions 2, release_step_patches 68, blueprint_rules 3, the module-guard tests); clippy --workspace -D warnings 0 warnings"
+      },
+      {
+        "run": "node scripts/game-day/harness.test.mjs",
+        "result": "96 pass, 0 fail"
+      },
+      {
+        "run": "./scripts/check-secrets.sh",
+        "result": "secret scan: nothing found"
+      }
+    ],
+    "notes": [
+      "Mutation restores: a restore by cp within the same second as the mutated build can leave cargo with the mutated artefact; touch the file after every restore.",
+      "No protected path edited; no ADR number allocated; no dependency added; paper-trading layers untouched."
+    ]
+  },
+  "round5": {
+    "head_before_record": "7c7ff2d12f4ad3afdaaa53e16fba2e84adc10467",
+    "rows": [
+      {
+        "id": "R12-LEDGER-5018",
+        "claim": "DEPLOY-READY (33.449's build half built and proven; the manifest half has no manifest to patch today)",
+        "reason": "Decision 33.449, fail-closed: qip_desk_ship::build now refuses when QIP_FABRIC_URL is set and QIP_DESK_SHIP_CATALOGUE is unset or blank, naming the variable; with no URL nothing ships and no catalogue is needed. Tested through build (unset, empty and blank all refuse; a covered chain starts; an uncovered chain and an unreadable catalogue refuse; no URL is not an error). The manifest half: no manifest in the tree sets QIP_FABRIC_URL for a desk shipper (the only hits are the execution node's own producer, a different consumer, and a B130 doc table), so there is no manifest to patch and no protected-path patch is written. A new acceptance check, desk_ship_catalogue, fails the commit that adds QIP_FABRIC_URL to any infrastructure manifest without the catalogue beside it, and is vacuous on today's tree by design. The ceiling stays DEPLOY-READY, not COMPLETE: when a root's manifest first sets the URL it must also mount the catalogue file (a committed-file secret and mount, like qip-universe-catalogue) and set the variable, which is that manifest's own change.",
+        "code": [
+          "backend/crates/runtime/qip-desk-ship/src/lib.rs (build)",
+          "backend/crates/tests/qip-acceptance/tests/desk_ship_catalogue.rs"
+        ],
+        "caller": "qip_desk_ship::build, called by qip-api, qip-fastbrain and qip-deepbrain",
+        "tests": [
+          "qip-desk-ship tests/covered_stream.rs (2, updated)",
+          "qip-acceptance desk_ship_catalogue (2)"
+        ],
+        "mutations": [
+          "refusal removed (`if false && catalogue.is_none()`) -> 'a shipper with a fabric URL and no catalogue started'; restored",
+          "manifest check given a URL-only manifest -> failed; restored",
+          "offenders() returning nothing -> failed; restored",
+          "execution node's producer URL counted -> failed; restored",
+          "Not claimed: two mutants (the refusal's message without the name; a blank path counted as named) are equivalent, because the refusal on a blank path also names the variable"
+        ],
+        "commands": [
+          "cargo test -p qip-desk-ship: 10 + 2 passed"
+        ],
+        "remaining": "The manifest that first sets QIP_FABRIC_URL for qip-api, qip-fastbrain or qip-deepbrain must mount the catalogue and set QIP_DESK_SHIP_CATALOGUE; none does yet, so no deployed shipper is configured at all.",
+        "waits_on": "a root manifest that sets the fabric URL (33.5 and the deploy decisions)",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": []
+      },
+      {
+        "id": "R12-LEDGER-5014",
+        "claim": "unchanged (DEPLOY-READY under 33.442), one input removed",
+        "reason": "Decision 33.448: the module no longer writes QIP_LEDGER_ACCOUNT_ID, the variable the module declared for it and the root's pass-through (fabric.tf). ledger_arms holds the module to writing only what the binary reads (its written-but-unread list is empty). Two module runs that proved the name's shape were replaced by one proving its absence, since the property they tested left with the variable. The root variable's own `account_id` attribute lives in protected infrastructure/terraform/variables.tf and is now unused; environments that set it still convert. Dropping it is a one-line protected patch, not written.",
+        "code": [
+          "infrastructure/terraform/modules/ledgerd/{startup.sh.tftpl,main.tf,variables.tf,tests/ledgerd.tftest.hcl}",
+          "infrastructure/terraform/fabric.tf",
+          "backend/crates/tests/qip-acceptance/tests/{ledger_arms.rs,ledger_start.rs}"
+        ],
+        "caller": "",
+        "tests": [
+          "ledger_arms (2)",
+          "modules/ledgerd/tests the_ledger_is_not_told_a_book_name (written, not run by me)"
+        ],
+        "mutations": [
+          "QIP_LEDGER_ACCOUNT_ID written back into the startup script -> ledger_arms failed ('no Rust source names them'); restored"
+        ],
+        "commands": [
+          "Terraform not run by me"
+        ],
+        "remaining": "Terraform harness for the module: run by the orchestrator.",
+        "waits_on": "",
+        "release_step_acts": [],
+        "post_deploy_check": null,
+        "decisions_proposed": [
+          "Optional: a protected patch dropping `account_id` from the root `ledgerd` variable's object type and the tfvars that set it."
+        ]
+      }
+    ],
+    "gates": [
+      {
+        "run": "git merge origin/claude/wave1204-integration-1796940926",
+        "result": "Already up to date at the start of the round"
+      },
+      {
+        "run": "cd backend && cargo fmt --all --check",
+        "result": "exit 0"
+      },
+      {
+        "run": "cd backend && cargo clippy --workspace --all-targets -- -D warnings",
+        "result": "see next line"
+      },
+      {
+        "run": "cd backend && cargo test --workspace --no-fail-fast (CARGO_TARGET_DIR=backend/target)",
+        "result": "cargo test --workspace --no-fail-fast: 1166 binaries, 12636 passed, 0 failed"
+      },
+      {
+        "run": "./scripts/check-dependencies.sh / ./scripts/check-secrets.sh",
+        "result": "dependency policy: 42 third-party package(s), all permitted / secret scan: nothing found"
+      }
+    ],
+    "notes": [
+      "touch after every mutation restore; the full workspace run was used for the gate this time, not crate by crate.",
+      "No protected path edited; no ADR number allocated; no dependency added."
+    ]
+  },
+  "round6": {
+    "decisions": [
+      "33.453",
+      "33.137",
+      "33.429"
+    ],
+    "rows": {
+      "R12-LEDGER-5014": {
+        "claim": "STILL-PARTIAL",
+        "detail": "check separates no-fills (exit 3) from malformed (exit 1), runs the full walk via qip ledger-lineage under --journal, adjacent-mutation spec added; needs execution-node enable patch + node deploy for any fill to exist"
+      },
+      "R12-LEDGER-5018": {
+        "claim": "DEPLOY-READY",
+        "detail": "desk-operations patch applies clean on integration head and branch HEAD; no central manifest sets QIP_FABRIC_URL so the refusal reaches no deployed process yet"
+      },
+      "R12-FABRIC-9182": {
+        "claim": "DEPLOY-READY pending Terraform",
+        "detail": "per-stream count path proved on the committed catalogue (qip-streaming); headroom check in broker module with tftest reject/admit runs not run by me; acceptance pins P1 count and headroom text"
+      }
+    },
+    "mutations": [
+      "service.rs apply_catalogue ignoring declaration.partitions: both partitions tests failed",
+      "variables.tf '* 2' -> '* 1' (50 to 100 percent): fabric_partitions pin failed",
+      "fabric.tf P1 filter dropped: the_p1_stream test failed",
+      "catalogue peak raised: headroom test failed",
+      "ledger-lineage-check: no-fills exit collapsed to 1; full-walk status ignored; Array.isArray branch removed: each failed a spec",
+      "not claimed: broker count 3 to 1 (no count check exists; see release-step round 6)"
+    ],
+    "paper_trading": "variables.tf autonomy_ceiling refusal, AutonomyLevel::deployable, qip-edge Cell and Determinism::Required untouched"
+  },
+  "round7": {
+    "rows": {
+      "R12-LEDGER-5014": {
+        "claim": "STILL-PARTIAL",
+        "detail": "producers named (node FabricSink; desk DeskShipper, proved in-process by vertical_slice_ship); neither reaches dev's committed config; desk path needs a manifest and a Cloud Run to broker path nobody designed; no new producer built"
+      },
+      "R12-LEDGER-5011": {
+        "claim": "unchanged",
+        "detail": "root ledgerd.account_id removed by protected patch wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch, test in release_step_patches"
+      }
+    },
+    "mutations": [
+      "patch hunk altered so the attribute line is kept as context: the new release_step_patches test failed (patch no longer applies); restored, passes"
+    ],
+    "paper_trading": "untouched: no live path, no autonomy change"
+  },
+  "round8": {
+    "source": "reader r101 (callers) on R12-LEDGER-5018",
+    "done": {
+      "1_recut": "patch re-cut in round 7 (4dd962d9); git apply --check passes on the tree at that head",
+      "3_catalogue_guard": "desk_ship_catalogue now names the URL in whole, concatenated/joined and template-variable spellings, excludes modules/ledgerd, modules/event-fabric-broker, fabric.tf, modules/execution-node with reasons; spelling test + decoys; mutations fired: names() reduced (2 fail), '+' dropped from joined (1 fail)",
+      "6_mutations": "covered_stream.rs: blank catalogue path must not fall through to a read error; blank URL ships nowhere; mutations fired: whitespace filter removed, URL blank filter removed, Permission::Produce test removed (each fails a named test)"
+    },
+    "not_done": {
+      "2_manifest_patch": "needs a decision: Cloud Run to broker path and token secrets for deepbrain/fastbrain/api are not designed",
+      "4_rebind": "conflicts with 33.453/5014 as built: the shipper ships fill OutcomeRecords at P1; rebinding to a p2_market_journal operations stream changes class and needs a second ledgerd consumer; asked the orchestrator which is meant",
+      "5_post_deploy_check": "depends on a producer reaching the ledger on dev config (item 2)"
+    }
+  },
+  "round9": {
+    "rows": {
+      "R12-FABRIC-9182": {
+        "claim": "STILL-PARTIAL",
+        "detail": "per-broker headroom (33.471) built and pinned; Terraform not run by this lane"
+      },
+      "R12-LEDGER-5014": {
+        "claim": "POST-DEPLOY-CHECK",
+        "detail": "node URL arrives via existing node-enable+broker+token+Reflex patches; test holds the composition; exit 3 is a failed release check once the node runs"
+      },
+      "R12-LEDGER-5018": {
+        "claim": "STILL-PARTIAL",
+        "detail": "manifest patch not written: see report; manifests already use Direct VPC egress ALL_TRAFFIC, gitops services are manifests not modules/cloudrun resources"
+      }
+    },
+    "mutations": [
+      "broker-count factor dropped from the headroom condition: acceptance pin failed",
+      "Reflex patch dropped from sequence: node-URL test failed; template guard inverted: node-URL test failed"
+    ]
+  },
+  "round10": {
+    "decisions": [
+      "33.473",
+      "33.475",
+      "33.476"
+    ],
+    "done": {
+      "a_link_refusals": "qip-desk-ship tests/link_refusals.rs: deployed plaintext/no-mode refused, cas with no CA settings refused; mutation fired for plaintext (permits_plaintext_links forced true); cas-arm mutation hung on a real issuance attempt, killed, NOT claimed",
+      "b_identities": "desk-operations.stream.json carries desk-operations-fastbrain and desk-operations-deepbrain, produce only; desk_operations_stream + covered_stream updated; mutation: one grant dropped fails",
+      "d_requesters": "desk-fabric-shipping.tf (switch desk_ships_to_fabric, off, needs broker+pool), security.tf requesters from local.desk_shippers, fabric.tf admitted peers, catalogue.tf env + config_files for fastbrain/deepbrain only; desk_fabric_shipping.rs 3 tests, mutations: api added, peers clause dropped, token line added each failed; 5018 patch re-cut on top, applies at HEAD; ADR 0112 amendment drafted unnumbered; Terraform not run"
+    },
+    "not_done": {
+      "c_second_shipper": "operations currently ride the same producer via qip_kernel::desk_fabric::operation_record on P1; a second producer on desk-operations plus ledgerd second-stream consumer (apps patch, chain test) is not built",
+      "e_fabricd_table": "R12-SEC-8100 apps patch + module rendering committed SAN rows not built",
+      "5_post_deploy_commerce_receipt": "depends on c"
+    },
+    "gates": "fmt 0; clippy workspace -D warnings 0 warnings; qip-acceptance+qip-desk-ship+qip-streaming: 272 binaries 1909 passed 1 failed; the failure fabric_log_grant::the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch also holds on the integration tip (its test expects egress_bootstrap = file(.../envoy.yaml), integration fabric.tf has module.egress_proxy.bootstrap), not touched by this lane"
+  },
+  "round11": {
+    "decisions": [
+      "33.473",
+      "33.475",
+      "33.476"
+    ],
+    "done": {
+      "c_second_shipper": "qip-desk-ship operations producer on desk-operations (in tree), operations_batch (kernel), DESK_OPERATION_RECORDED (events), identity desk-operations-<service>, ledger consume grant in fragment",
+      "c_ledgerd_consumer": "patch wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch (config pair, second worker set P2, status map, decoder, chain test vertical_slice_operations_stream)"
+    },
+    "mutations_fired": [
+      "shipper operations route off: chain test fails 'no operation reached the desk-operations stream'",
+      "ledger operations workers off: chain test times out, workers {} ",
+      "decode_batch binding selection fixed to P1: decoder test fails",
+      "P2 refuse arm off: decoder test fails",
+      "config stray count / duplicate stream: config test fails",
+      "shipper workload None / grant check skipped / route built for every catalogue: operations_producer tests fail",
+      "operations_batch built with P1 class: kernel test fails",
+      "B27 dropped from patch sequence: release_step test fails"
+    ],
+    "not_claimed": [
+      "removing with_class from the ledger's operations workers survives the end-to-end test: the ledger trusts its own context class, so the P1 context still books a P2 stream's operations; decode-level test holds the binding selection instead"
+    ],
+    "open": [
+      "shipper needs a bearer token the Terraform wiring does not issue (see release-step round 11)",
+      "e: R12-SEC-8100 fabricd peer-accounts apps patch and module rows",
+      "item 5 commerce-receipt post-deploy check"
+    ]
+  },
+  "round12": {
+    "decisions": [
+      "33.485",
+      "33.487"
+    ],
+    "done": [
+      "rename to QIP_DESK_SHIP_CATALOGUE_PATH (head 3139b739)",
+      "module strategy_plan_content + root strategy_plan_source (try-guarded)",
+      "features.rs: committed plan fills under marketable on SimulatedFeed; mutations: rest-at-mid pricing, no offer, zero size",
+      "protected patch node-plan-pricing + release_step test; mutations: pricing emptied, source absent"
+    ],
+    "not_done": [
+      "lineage-check exit 3 only when node had an input (needs statement of the input)",
+      "inline-model plan of 33.191 not committed (slice fixture used)"
+    ],
+    "terraform": "not run by this lane; three new runs in modules/execution-node/tests/deployment.tftest.hcl"
+  },
+  "round13": {
+    "decisions": [
+      "33.268",
+      "33.490",
+      "33.491"
+    ],
+    "done": [
+      "shipper identity reflex:<chain> on both streams; fragment grants reflex:desk/reflex:desk-deep; operations_identity removed; consumer patch chain test re-cut",
+      "per-service shipper token secrets + mounts + protected hash patch (placeholders)",
+      "PeerAccounts::parse (tree) + fabricd apps patch (config + lib) + broker module peer_accounts + root rows"
+    ],
+    "mutations": [
+      "parse: comment lines, fourth field",
+      "fabricd config: required-table refusal off, plaintext-with-table refusal off",
+      "fabricd patch: with_peer_accounts dropped",
+      "token list entry dropped; token env added; rename reflex:desk in token map patch/ shipper identity; peer_accounts = {} at the module call"
+    ],
+    "terraform": "not run by this lane: new runs in modules/event-fabric-broker/tests/machine.tftest.hcl and peer_accounts added to the module's test fixtures",
+    "not_done": [
+      "a fabricd test that an unreadable table stops the start (config tests and patch application only)",
+      "exit-3 gating on the node having had an input",
+      "inline-model plan"
+    ]
+  },
+  "round17": {
+    "decisions": [
+      "33.514"
+    ],
+    "done": [
+      "R12-RISK-4116 tests: hedged bar, independent short assertion, cycle-level short+hedged test (stress.rs only)",
+      "R12-RISK-4096: quote-gate door test patch + quote_gate_placement static check; LEARN exit-cost finding (exit_cost); paper_borrow record + declare_paper_borrow + per-cycle refresh; roots patch + paper_borrow_roots scan; ADR draft",
+      "R12-RISK-4114/4112: writer scan reads past #[cfg(test)] items; desk_ledger_mut moved; placement and submodule checks",
+      "R12-RISK-4116 docs: ADR 0685 revision patch + README row + release-step step + test",
+      "R12-SEC-8100 tests: admin routes, admission class, mutation notes; fabric-peer-accounts.tftest.hcl (not run)"
+    ],
+    "mutations": [
+      "short sign flip; amplification (1.25,2.0); generated_world_episodes call; survival_worlds call",
+      "quote gate call deleted / moved into submit_order; checker comment-stripping off; refuse_for_quote left out",
+      "exit cost: borrow always available, journal dropped, LEARN call dropped, always a finding, never overlong",
+      "paper borrow: undeclared lends, whole-volume lend, observe dropped, fixed date, journal dropped",
+      "scan: old cut restored; seam re-added above a shipped fn",
+      "roots: call commented, nested in if, api_boundary review dropped",
+      "peer table: admission_class skips table, handle drops table, Err falls back to bearer"
+    ],
+    "not_run": [
+      "terraform test of fabric-peer-accounts.tftest.hcl (no binary here)"
+    ]
+  },
+  "round18": {
+    "decisions": [
+      "33.514"
+    ],
+    "done": [
+      "RISK-4114/4112: functions_of at any indent (brace-matched), shipped_function_after_a_test_item at any indent, bare path references to watched names flagged; mod justification moved above the first cfg(test) (it was shipped code after the test block)",
+      "SEC-8100: edge-node run in fabric-peer-accounts.tftest.hcl (not run); header corrected",
+      "RISK-4096: catalogue lend test, zero-volume name test, rate-bound unit test, declare-twice test (journal carries declared_on)",
+      "RISK-4115 mutations recorded; GOV-6126 item 4 age_open_orders"
+    ],
+    "mutations": [
+      "four-space fn rule restored (planted seed/warm not found)",
+      "calls_matching requires ( (bare path planted cases fail)",
+      "lendable rate < 1.0",
+      "lendable none for all (catalogue premise)",
+      "lend zero volume",
+      "declared_on constant"
+    ],
+    "not_run": [
+      "terraform test of the edge-node run (no binary here)"
+    ]
+  },
+  "round19": {
+    "decisions": [
+      "33.522"
+    ],
+    "done": [
+      "GOV-6126 item 1: crossing_drafts shared by submit_batch and ACT pre-pass + run_cycle-level unit test",
+      "GOV-6126 item 4: age_open_orders, OPEN_ORDER_AGEING_TICK (30 s), fast brain apps patch + scan + unit test"
+    ],
+    "mutations": [
+      "empty crossing map",
+      "same-side counted as crossing",
+      "ageing call deleted",
+      "tick = whole TTL"
+    ],
+    "not_built": [
+      "item 2 (no venue close)",
+      "item 3 (no per-venue figure)"
+    ]
+  },
+  "round20": {
+    "rows": [
+      "R12-CAPITAL-9047",
+      "R12-CAPITAL-7204"
+    ],
+    "done": [
+      "9047: funding-stage test already stood (platform_outcomes.rs the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane); its three mutations re-run and fire (write dropped, hand-over dropped, sourced counted for refused)",
+      "7204(a): shared_cause.rs reads CausalGraphData; shared_cause_feed.rs is the one place reading the world model; hedge_independence residual set now empty",
+      "7204(b): hedge.rs reads StressedBook (StressReport::worlds + tail + adversarial scenario shocks) built by StressReport::hedge_view; names no StressReport outside tests"
+    ],
+    "mutations": [
+      "feed: strength for transmission; known_at dropped; hedge_view tail emptied; alpha import re-added to shared_cause.rs; StressReport import re-added to hedge.rs"
+    ],
+    "not_done": [
+      "placement (orchestrator ruling); ExposureFinding and AssetClassRegistry still kernel types"
+    ]
   }
 }

@@ -707,6 +707,62 @@ impl Platform {
             .and_then(|venue| venue.listed_book(object_id).cloned())
     }
 
+    /// Route the fills of an accepted order on a created product to the Market
+    /// Factory that created it (R12-EXEC-5080 slice 3, R12-EXEC-1169), through
+    /// `MarketFactory::route_fills`: a buy's fills debit the product's
+    /// inventory once each, a sale debits nothing, a fill id already routed is
+    /// skipped, and the venue's resting ask depth is read back against what is
+    /// left. A product no factory created is not routed at all. A refusal is
+    /// a break the factory has already journaled, and it is said on the cycle
+    /// here as well: the fill happened at the venue and stays booked, so the
+    /// refusal cannot undo it, only name it.
+    pub(crate) fn route_created_product_fills(
+        &mut self,
+        fills: &[qip_execution_engine::order::Fill],
+        object_id: &str,
+        side: qip_execution_engine::order::Side,
+        now: Timestamp,
+    ) {
+        if fills.is_empty() {
+            return;
+        }
+        let Some(stage) = self.breadth.factory.as_mut() else {
+            return;
+        };
+        // A factory is installed only over a desk whose broker lists books, so
+        // a missing listing venue here is a defect worth saying; whether the
+        // product was created is the factory's own answer (`Routed::NotCreated`).
+        let Some(venue) = self.broker.listing_venue() else {
+            self.note_capture_problem(format!(
+                "a market factory is installed and the desk's venue lists no books, so the \
+                 fills on {object_id} could not be routed to a market's inventory"
+            ));
+            return;
+        };
+        let routed = stage.route_fills(object_id, side, fills, venue, now);
+        if let Err(error) = routed {
+            self.note_capture_problem(format!(
+                "the fills on the created product {object_id} were not routed to its \
+                 inventory: {}",
+                error.message()
+            ));
+        }
+        let records = self
+            .breadth
+            .factory
+            .as_mut()
+            .map(crate::market_factory_stage::FactoryStage::drain)
+            .unwrap_or_default();
+        for record in records {
+            if let Err(error) = self.journal_record(record, "kernel/market-factory", now) {
+                self.note_capture_problem(format!(
+                    "a market-factory record was computed and not journalled: {}",
+                    error.message()
+                ));
+            }
+        }
+    }
+
     /// The Market Factory, when a plan installed one.
     pub fn market_factory(&self) -> Option<&FactoryStage> {
         self.breadth.factory.as_ref()

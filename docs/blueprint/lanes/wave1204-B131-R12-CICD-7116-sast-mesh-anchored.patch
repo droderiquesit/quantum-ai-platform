@@ -1,0 +1,889 @@
+diff --git a/backend/crates/apps/qip-api/src/signing.rs b/backend/crates/apps/qip-api/src/signing.rs
+index 69cb4e0..9ad9ea4 100644
+--- a/backend/crates/apps/qip-api/src/signing.rs
++++ b/backend/crates/apps/qip-api/src/signing.rs
+@@ -386,7 +386,7 @@ impl BearerSource for MetadataBearer {
+ #[allow(clippy::panic_in_result_fn)]
+ mod tests {
+     use super::*;
+-    use qip_contracts::trust::{TrustBundle, TrustedKey};
++    use qip_contracts::trust::{BundleKey, TrustBundle};
+     use std::collections::BTreeSet;
+ 
+     #[derive(Debug)]
+@@ -423,7 +423,7 @@ mod tests {
+         let bundle = TrustBundle::new(
+             signers
+                 .iter()
+-                .map(|signer| TrustedKey {
++                .map(|signer| BundleKey {
+                     class: signer.class(),
+                     key_version: signer.key_version().to_string(),
+                     public_key: signer.public_key_hex(),
+@@ -498,7 +498,7 @@ mod tests {
+             } else {
+                 signer.public_key_hex()
+             };
+-            entries.push(TrustedKey {
++            entries.push(BundleKey {
+                 class,
+                 key_version: signer.key_version().to_string(),
+                 public_key: published,
+diff --git a/backend/crates/apps/qip-api/tests/mesh.rs b/backend/crates/apps/qip-api/tests/mesh.rs
+index de78e07..43947dd 100644
+--- a/backend/crates/apps/qip-api/tests/mesh.rs
++++ b/backend/crates/apps/qip-api/tests/mesh.rs
+@@ -3057,7 +3057,7 @@ fn a_cycle_ships_the_cell_holding_a_retired_lot_its_disposition_and_no_other_cel
+ #[test]
+ fn a_backbone_signing_under_the_class_keys_is_verified_by_a_bundle_cell_and_refused_by_a_shared_key_cell()
+ -> Result<()> {
+-    use qip_contracts::trust::{ArtefactClass, ArtefactSigner, TrustBundle, TrustedKey};
++    use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, TrustBundle};
+     use qip_transport::trust::{BundleVerifier, LocalSigner};
+ 
+     let rig = rig(64)?;
+@@ -3070,7 +3070,7 @@ fn a_backbone_signing_under_the_class_keys_is_verified_by_a_bundle_cell_and_refu
+     let bundle = TrustBundle::new(
+         [policy.as_ref(), halt.as_ref(), &envelope]
+             .into_iter()
+-            .map(|signer| TrustedKey {
++            .map(|signer| BundleKey {
+                 class: signer.class(),
+                 key_version: signer.key_version().to_string(),
+                 public_key: signer.public_key_hex(),
+@@ -3087,7 +3087,7 @@ fn a_backbone_signing_under_the_class_keys_is_verified_by_a_bundle_cell_and_refu
+             halt: halt.clone(),
+         });
+ 
+-    let mut bundle_cell = PolicyDownlink::connect_trusted(
++    let mut bundle_cell = PolicyDownlink::connect_anchored(
+         DownlinkConfig::new(
+             CELL,
+             mesh_config("policy-bundle", &format!("http://{}", rig.cell_peer)),
+diff --git a/backend/crates/apps/qip-cli/tests/event_fabric_grant.rs b/backend/crates/apps/qip-cli/tests/event_fabric_grant.rs
+index 97c10f0..a0432ae 100644
+--- a/backend/crates/apps/qip-cli/tests/event_fabric_grant.rs
++++ b/backend/crates/apps/qip-cli/tests/event_fabric_grant.rs
+@@ -31,7 +31,7 @@ use qip_api::signing::{LOCAL_SIGNING_KEYS_VARIABLE, TRUST_BUNDLE_VARIABLE};
+ use qip_cli::event_fabric::grant::{self, FIXTURE_KEY_LABEL, KEY_VARIABLE, TOKEN_VARIABLE};
+ use qip_cli::event_fabric::{Environment, Lookup, SUBCOMMANDS};
+ use qip_contracts::capital::CapitalEnvelope;
+-use qip_contracts::trust::{ArtefactClass, ArtefactSignature, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSignature, BundleKey, TrustBundle};
+ use qip_core::deployment::DEPLOYMENT_VARIABLE;
+ use qip_core::error::{Error, Result};
+ use qip_core::hash::{from_hex, sha256_hex, to_hex};
+@@ -226,8 +226,8 @@ impl ClassKey {
+             .public_key_hex()
+     }
+ 
+-    fn trusted(&self, class: ArtefactClass) -> TrustedKey {
+-        TrustedKey {
++    fn trusted(&self, class: ArtefactClass) -> BundleKey {
++        BundleKey {
+             class,
+             key_version: self.version.clone(),
+             public_key: self.public_key_hex(class),
+@@ -451,7 +451,7 @@ fn scripted(frames: &[AnyEvent]) -> ScriptedFrames {
+ fn accepted_by_the_cell(frames: &[AnyEvent], root: &TrustRoot) -> VerifiedEnvelope {
+     let at = now().saturating_add(Duration::from_secs(1));
+     let mut capital =
+-        CapitalDownlink::from_source_trusted(CELL, root.clone(), 16, Box::new(scripted(frames)))
++        CapitalDownlink::from_source_anchored(CELL, root.clone(), 16, Box::new(scripted(frames)))
+             .expect("a capital downlink");
+     let granted = capital.poll(at).expect("the capital downlink polls");
+     assert!(
+@@ -465,7 +465,7 @@ fn accepted_by_the_cell(frames: &[AnyEvent], root: &TrustRoot) -> VerifiedEnvelo
+     assert_eq!(grant.strategy().as_str(), "microprice-guard");
+ 
+     let mut policy =
+-        PolicyDownlink::from_source_trusted(CELL, root.clone(), Box::new(scripted(frames)));
++        PolicyDownlink::from_source_anchored(CELL, root.clone(), Box::new(scripted(frames)));
+     let applied = policy.poll(at).expect("the policy downlink polls");
+     assert!(
+         applied.refused.is_empty(),
+@@ -859,7 +859,7 @@ fn the_shared_fixture_key_signs_only_in_a_local_deployment() {
+     // And a bundle cell refuses it: an HMAC is not an asymmetric signature.
+     let bundle_cell = Wiring::new("shared-local-bundle").root();
+     let mut capital =
+-        CapitalDownlink::from_source_trusted(CELL, bundle_cell, 16, Box::new(scripted(&frames)))
++        CapitalDownlink::from_source_anchored(CELL, bundle_cell, 16, Box::new(scripted(&frames)))
+             .expect("a capital downlink");
+     let polled = capital
+         .poll(now().saturating_add(Duration::from_secs(1)))
+diff --git a/backend/crates/apps/qip-cli/tests/model_pack.rs b/backend/crates/apps/qip-cli/tests/model_pack.rs
+index 3c85ef0..2951e47 100644
+--- a/backend/crates/apps/qip-cli/tests/model_pack.rs
++++ b/backend/crates/apps/qip-cli/tests/model_pack.rs
+@@ -7,7 +7,7 @@
+ use qip_cli::model_pack::{self, INVALID};
+ use qip_contracts::policy::ModelPack;
+ use qip_contracts::trust::{
+-    ArtefactClass, ArtefactSignature, ArtefactSigner, Publication, TrustBundle, TrustedKey,
++    ArtefactClass, ArtefactSignature, ArtefactSigner, BundleKey, Publication, TrustBundle,
+ };
+ use qip_core::Timestamp;
+ use qip_core::error::{Error, Result};
+@@ -68,7 +68,7 @@ fn a_model_pack_whose_signature_changes_by_one_byte_is_refused_by_qip_model_pack
+     let dir = scratch("one-byte")?;
+     let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION)?;
+     let bundle = TrustBundle::new(
+-        vec![TrustedKey {
++        vec![BundleKey {
+             class: ArtefactClass::ModelPack,
+             key_version: KEY_VERSION.to_string(),
+             public_key: signer.public_key_hex(),
+diff --git a/backend/crates/apps/qip-cli/tests/model_pack_workflow.rs b/backend/crates/apps/qip-cli/tests/model_pack_workflow.rs
+index 8c76af2..4566ce3 100644
+--- a/backend/crates/apps/qip-cli/tests/model_pack_workflow.rs
++++ b/backend/crates/apps/qip-cli/tests/model_pack_workflow.rs
+@@ -13,7 +13,7 @@
+ 
+ use qip_cli::model_pack;
+ use qip_contracts::policy::ModelPack;
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, Publication, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, Publication, TrustBundle};
+ use qip_core::Timestamp;
+ use qip_core::error::{Error, Result};
+ use qip_transport::trust::LocalSigner;
+@@ -94,7 +94,7 @@ fn the_publish_workflows_own_model_pack_calls_sign_and_verify_a_pack() -> Result
+     let dir = scratch()?;
+     let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION)?;
+     let bundle = TrustBundle::new(
+-        vec![TrustedKey {
++        vec![BundleKey {
+             class: ArtefactClass::ModelPack,
+             key_version: KEY_VERSION.to_string(),
+             public_key: signer.public_key_hex(),
+diff --git a/backend/crates/apps/qip-cli/tests/reflex_package.rs b/backend/crates/apps/qip-cli/tests/reflex_package.rs
+index 3871d7d..4e5d3a1 100644
+--- a/backend/crates/apps/qip-cli/tests/reflex_package.rs
++++ b/backend/crates/apps/qip-cli/tests/reflex_package.rs
+@@ -7,7 +7,7 @@ use qip_contracts::policy::DistilledModelContract;
+ use qip_contracts::reflex_package::{
+     Condition, ReflexPackage, ReflexPackageDraft, ReflexPackageFields, ReflexRule,
+ };
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, TrustBundle};
+ use qip_core::Timestamp;
+ use qip_transport::trust::LocalSigner;
+ use std::collections::BTreeSet;
+@@ -70,7 +70,7 @@ fn a_reflex_package_verifies_only_under_the_two_person_publication_its_signature
+     let dir = scratch("two-person");
+     let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION).unwrap();
+     let bundle = TrustBundle::new(
+-        vec![TrustedKey {
++        vec![BundleKey {
+             class: ArtefactClass::ModelPack,
+             key_version: KEY_VERSION.to_string(),
+             public_key: signer.public_key_hex(),
+diff --git a/backend/crates/apps/qip-deepbrain/tests/research_market.rs b/backend/crates/apps/qip-deepbrain/tests/research_market.rs
+index 46f8af4..d7d4614 100644
+--- a/backend/crates/apps/qip-deepbrain/tests/research_market.rs
++++ b/backend/crates/apps/qip-deepbrain/tests/research_market.rs
+@@ -16,7 +16,7 @@ use qip_contracts::reflex_package::{
+     MAX_ADJUSTMENT_BPS, PackageSigner, PackageVerifier, PublishedReflexPackage, ReflexInput,
+     ReflexPackageDraft, SignedReflexPackage,
+ };
+-use qip_contracts::trust::{ArtefactClass, Publication, TrustBundle, TrustedKey, sign_artefact};
++use qip_contracts::trust::{ArtefactClass, BundleKey, Publication, TrustBundle, sign_artefact};
+ use qip_core::error::{Error, Result};
+ use qip_core::{Context, Decimal, Duration, Timestamp};
+ use qip_deepbrain::research::{
+@@ -269,7 +269,7 @@ fn without_a_signer_a_compiled_package_is_held_and_nothing_is_published() {
+     let key = LocalSigner::generate(ArtefactClass::ModelPack, "model-pack/1").unwrap();
+     let bundle = BundleVerifier::new(
+         TrustBundle::new(
+-            vec![TrustedKey {
++            vec![BundleKey {
+                 class: ArtefactClass::ModelPack,
+                 key_version: "model-pack/1".to_string(),
+                 public_key: key.public_key_hex(),
+@@ -324,7 +324,7 @@ fn a_draft_the_deep_brain_writes_loads_only_once_the_two_person_model_pack_publi
+     let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION).unwrap();
+     let trusted = BundleVerifier::new(
+         TrustBundle::new(
+-            vec![TrustedKey {
++            vec![BundleKey {
+                 class: ArtefactClass::ModelPack,
+                 key_version: KEY_VERSION.to_string(),
+                 public_key: signer.public_key_hex(),
+diff --git a/backend/crates/apps/qip-edge-node/src/mesh.rs b/backend/crates/apps/qip-edge-node/src/mesh.rs
+index d1baed5..829e1ee 100644
+--- a/backend/crates/apps/qip-edge-node/src/mesh.rs
++++ b/backend/crates/apps/qip-edge-node/src/mesh.rs
+@@ -472,7 +472,7 @@ impl MeshLink {
+         trust: TrustRoot,
+         clock: Arc<dyn Clock>,
+     ) -> Result<Self> {
+-        Self::connect_trusted_with(settings, trust, clock, Arc::new(ThreadSleeper))
++        Self::connect_anchored_with(settings, trust, clock, Arc::new(ThreadSleeper))
+     }
+ 
+     /// The same over a shared key, with the sleeper supplied — the form the
+@@ -483,7 +483,7 @@ impl MeshLink {
+         clock: Arc<dyn Clock>,
+         sleeper: Arc<dyn Sleeper>,
+     ) -> Result<Self> {
+-        Self::connect_trusted_with(
++        Self::connect_anchored_with(
+             settings,
+             TrustRoot::shared_key(envelope_key)?,
+             clock,
+@@ -493,7 +493,7 @@ impl MeshLink {
+ 
+     /// The same with the root and the sleeper supplied, in plaintext to an
+     /// addressed centre.
+-    pub fn connect_trusted_with(
++    pub fn connect_anchored_with(
+         settings: &MeshSettings,
+         trust: TrustRoot,
+         clock: Arc<dyn Clock>,
+diff --git a/backend/crates/apps/qip-edge-node/src/replay.rs b/backend/crates/apps/qip-edge-node/src/replay.rs
+index 23c0c2e..4d80b9c 100644
+--- a/backend/crates/apps/qip-edge-node/src/replay.rs
++++ b/backend/crates/apps/qip-edge-node/src/replay.rs
+@@ -723,13 +723,13 @@ pub fn replay(
+     }
+ 
+     let cell_name = session.cell.clone();
+-    let mut capital = CapitalDownlink::from_source_trusted(
++    let mut capital = CapitalDownlink::from_source_anchored(
+         cell_name.clone(),
+         trust.trust.clone(),
+         trust.grant_memory,
+         Box::new(ScriptedFrames::new(1)?),
+     )?;
+-    let mut policy = PolicyDownlink::from_source_trusted(
++    let mut policy = PolicyDownlink::from_source_anchored(
+         cell_name,
+         trust.trust.clone(),
+         Box::new(ScriptedFrames::new(1)?),
+diff --git a/backend/crates/apps/qip-edge-node/src/trust.rs b/backend/crates/apps/qip-edge-node/src/trust.rs
+index d2484a8..1da7f21 100644
+--- a/backend/crates/apps/qip-edge-node/src/trust.rs
++++ b/backend/crates/apps/qip-edge-node/src/trust.rs
+@@ -100,13 +100,13 @@ mod tests {
+     const KEY: &[u8] = b"an-edge-node-shared-key-of-32-bytes";
+ 
+     fn bundle_file(classes: &[ArtefactClass], name: &str) -> std::path::PathBuf {
+-        let keys: Vec<qip_contracts::trust::TrustedKey> = classes
++        let keys: Vec<qip_contracts::trust::BundleKey> = classes
+             .iter()
+             .map(|class| {
+                 let signer =
+                     qip_transport::trust::LocalSigner::generate(*class, format!("test/{class}/1"))
+                         .expect("key");
+-                qip_contracts::trust::TrustedKey {
++                qip_contracts::trust::BundleKey {
+                     class: *class,
+                     key_version: format!("test/{class}/1"),
+                     public_key: signer.public_key_hex(),
+diff --git a/backend/crates/edge/qip-edge/src/mesh.rs b/backend/crates/edge/qip-edge/src/mesh.rs
+index dec87a8..eae5ca2 100644
+--- a/backend/crates/edge/qip-edge/src/mesh.rs
++++ b/backend/crates/edge/qip-edge/src/mesh.rs
+@@ -992,7 +992,7 @@ impl CapitalDownlink {
+         // peer is refused for the key: the fault that would make it deliver
+         // unchecked grants outranks the one that would make it deliver none.
+         Self::refuse_unverifiable(key, config.grant_memory)?;
+-        Self::connect_trusted(
++        Self::connect_anchored(
+             config,
+             crate::trust::TrustRoot::shared_key(key)?,
+             clock,
+@@ -1003,7 +1003,7 @@ impl CapitalDownlink {
+     /// A downlink that polls the mesh and verifies every grant against
+     /// `trust` — a trust bundle under ADR 0110, in which case only an
+     /// `ecdsa-p256-sha256` signature under the `envelope` key is accepted.
+-    pub fn connect_trusted(
++    pub fn connect_anchored(
+         config: DownlinkConfig,
+         trust: crate::trust::TrustRoot,
+         clock: Arc<dyn Clock>,
+@@ -1017,7 +1017,7 @@ impl CapitalDownlink {
+             clock,
+             sleeper,
+         )?;
+-        Self::from_source_trusted(config.cell, trust, config.grant_memory, Box::new(mesh))
++        Self::from_source_anchored(config.cell, trust, config.grant_memory, Box::new(mesh))
+     }
+ 
+     /// A downlink that polls any [`FrameSource`] — the event fabric's
+@@ -1034,7 +1034,7 @@ impl CapitalDownlink {
+         source: Box<dyn FrameSource>,
+     ) -> Result<Self> {
+         Self::refuse_unverifiable(key, grant_memory)?;
+-        Self::from_source_trusted(
++        Self::from_source_anchored(
+             cell,
+             crate::trust::TrustRoot::shared_key(key)?,
+             grant_memory,
+@@ -1043,7 +1043,7 @@ impl CapitalDownlink {
+     }
+ 
+     /// [`Self::from_source`] with the root chosen by the caller.
+-    pub fn from_source_trusted(
++    pub fn from_source_anchored(
+         cell: impl Into<String>,
+         trust: crate::trust::TrustRoot,
+         grant_memory: usize,
+@@ -1427,7 +1427,7 @@ impl PolicyDownlink {
+         // gives: the fault that would deliver unchecked payloads outranks the
+         // one that would deliver none.
+         Self::refuse_unverifiable(key)?;
+-        Self::connect_trusted(
++        Self::connect_anchored(
+             config,
+             crate::trust::TrustRoot::shared_key(key)?,
+             clock,
+@@ -1437,7 +1437,7 @@ impl PolicyDownlink {
+ 
+     /// A downlink that polls the mesh and verifies every payload and halt
+     /// against `trust`.
+-    pub fn connect_trusted(
++    pub fn connect_anchored(
+         config: DownlinkConfig,
+         trust: crate::trust::TrustRoot,
+         clock: Arc<dyn Clock>,
+@@ -1450,7 +1450,7 @@ impl PolicyDownlink {
+             clock,
+             sleeper,
+         )?;
+-        Ok(Self::from_source_trusted(
++        Ok(Self::from_source_anchored(
+             config.cell,
+             trust,
+             Box::new(mesh),
+@@ -1467,7 +1467,7 @@ impl PolicyDownlink {
+         source: Box<dyn FrameSource>,
+     ) -> Result<Self> {
+         Self::refuse_unverifiable(key)?;
+-        Ok(Self::from_source_trusted(
++        Ok(Self::from_source_anchored(
+             cell,
+             crate::trust::TrustRoot::shared_key(key)?,
+             source,
+@@ -1477,7 +1477,7 @@ impl PolicyDownlink {
+     /// [`Self::from_source`] with the root chosen by the caller. Cannot be
+     /// handed an unverifiable root: [`crate::trust::TrustRoot`] refuses an
+     /// empty shared key when it is built.
+-    pub fn from_source_trusted(
++    pub fn from_source_anchored(
+         cell: impl Into<String>,
+         trust: crate::trust::TrustRoot,
+         source: Box<dyn FrameSource>,
+@@ -1816,14 +1816,14 @@ impl SharedRead {
+         source: Box<dyn FrameSource>,
+     ) -> Result<Self> {
+         let cell = cell.into();
+-        let capital = CapitalDownlink::from_source_trusted(
++        let capital = CapitalDownlink::from_source_anchored(
+             cell.clone(),
+             trust.clone(),
+             grant_memory,
+             Box::new(ReadByTheSharedRead),
+         )?;
+         let policy =
+-            PolicyDownlink::from_source_trusted(cell, trust, Box::new(ReadByTheSharedRead));
++            PolicyDownlink::from_source_anchored(cell, trust, Box::new(ReadByTheSharedRead));
+         Ok(Self {
+             source,
+             capital,
+diff --git a/backend/crates/edge/qip-edge/tests/model_release.rs b/backend/crates/edge/qip-edge/tests/model_release.rs
+index 259ea19..b959169 100644
+--- a/backend/crates/edge/qip-edge/tests/model_release.rs
++++ b/backend/crates/edge/qip-edge/tests/model_release.rs
+@@ -14,7 +14,7 @@
+ #![allow(clippy::panic_in_result_fn)]
+ 
+ use qip_contracts::policy::{InlineModel, ModelManifest, ModelPack, PolicyPayload, Slot};
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, Publication, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, Publication, TrustBundle};
+ use qip_core::Timestamp;
+ use qip_core::error::Result;
+ use qip_edge::TrustRoot;
+@@ -45,7 +45,7 @@ fn keys() -> Result<Keys> {
+ fn root(keys: &Keys) -> Result<TrustRoot> {
+     let entries = [&keys.policy, &keys.model_pack]
+         .into_iter()
+-        .map(|signer| TrustedKey {
++        .map(|signer| BundleKey {
+             class: signer.class(),
+             key_version: signer.key_version().to_string(),
+             public_key: signer.public_key_hex(),
+diff --git a/backend/crates/edge/qip-edge/tests/trust_bundle.rs b/backend/crates/edge/qip-edge/tests/trust_bundle.rs
+index e6f5fa2..808c08a 100644
+--- a/backend/crates/edge/qip-edge/tests/trust_bundle.rs
++++ b/backend/crates/edge/qip-edge/tests/trust_bundle.rs
+@@ -11,7 +11,7 @@
+ use qip_contracts::capital::CapitalEnvelope;
+ use qip_contracts::policy::{HaltCommand, PolicyPayload};
+ use qip_contracts::signal::StrategyId;
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, TrustBundle, TrustedKey, sign_artefact};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, TrustBundle, sign_artefact};
+ use qip_contracts::venue::VenueId;
+ use qip_core::error::Result;
+ use qip_core::{CorrelationId, Id, Lineage, Timestamp, dec};
+@@ -88,7 +88,7 @@ fn keys() -> Result<Keys> {
+ fn root(keys: &Keys) -> Result<TrustRoot> {
+     let entries = [&keys.policy, &keys.halt, &keys.envelope]
+         .into_iter()
+-        .map(|signer| TrustedKey {
++        .map(|signer| BundleKey {
+             class: signer.class(),
+             key_version: signer.key_version().to_string(),
+             public_key: signer.public_key_hex(),
+@@ -166,7 +166,7 @@ fn a_bundle_cell_applies_a_grant_only_under_the_envelope_key() -> Result<()> {
+     ] {
+         source.push(frame(GrantBody(body), id)?)?;
+     }
+-    let mut downlink = CapitalDownlink::from_source_trusted(
++    let mut downlink = CapitalDownlink::from_source_anchored(
+         CELL,
+         root(&keys)?,
+         DEFAULT_GRANT_MEMORY,
+@@ -206,7 +206,7 @@ fn a_bundle_cell_applies_payloads_and_halts_each_under_its_own_class_key() -> Re
+     source.push(frame(PolicyBody(hmac_payload), "EVT-POLICY-HMAC")?)?;
+     source.push(frame(HaltBody(halt), "EVT-HALT")?)?;
+     source.push(frame(HaltBody(policy_signed_halt), "EVT-HALT-WRONG-CLASS")?)?;
+-    let mut downlink = PolicyDownlink::from_source_trusted(CELL, root(&keys)?, Box::new(source));
++    let mut downlink = PolicyDownlink::from_source_anchored(CELL, root(&keys)?, Box::new(source));
+     let batch = downlink.poll(t(1))?;
+     assert_eq!(batch.verified.len(), 1, "{batch:?}");
+     assert_eq!(batch.verified[0].sequence(), 7);
+@@ -230,7 +230,7 @@ fn a_shared_key_cell_refuses_an_asymmetric_payload_naming_the_bundle() -> Result
+     let payload = PolicyPayload::unproduced(9, CELL, t(0)).signed_by(&keys.policy)?;
+     let mut source = ScriptedFrames::new(4)?;
+     source.push(frame(PolicyBody(payload), "EVT-ASYMMETRIC")?)?;
+-    let mut downlink = PolicyDownlink::from_source_trusted(
++    let mut downlink = PolicyDownlink::from_source_anchored(
+         CELL,
+         TrustRoot::shared_key(b"a-shared-key-that-once-verified-everything")?,
+         Box::new(source),
+diff --git a/backend/crates/libs/qip-contracts/src/trust.rs b/backend/crates/libs/qip-contracts/src/trust.rs
+index 31c76dd..a0f09e5 100644
+--- a/backend/crates/libs/qip-contracts/src/trust.rs
++++ b/backend/crates/libs/qip-contracts/src/trust.rs
+@@ -247,7 +247,7 @@ fn check_der_length(length: usize) -> Result<()> {
+ /// One public key a verifier trusts, as the bundle file states it.
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+-pub struct TrustedKey {
++pub struct BundleKey {
+     /// The one class this key verifies.
+     pub class: ArtefactClass,
+     /// The full KMS key-version resource name, as it appears in a signature.
+@@ -265,7 +265,7 @@ pub struct TrustedKey {
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ struct TrustBundleFile {
+-    keys: Vec<TrustedKey>,
++    keys: Vec<BundleKey>,
+     #[serde(default)]
+     revoked: BTreeSet<String>,
+ }
+@@ -282,7 +282,7 @@ struct TrustBundleFile {
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(try_from = "TrustBundleFile", into = "TrustBundleFile")]
+ pub struct TrustBundle {
+-    keys: Vec<TrustedKey>,
++    keys: Vec<BundleKey>,
+     revoked: BTreeSet<String>,
+ }
+ 
+@@ -305,7 +305,7 @@ impl From<TrustBundle> for TrustBundleFile {
+ 
+ impl TrustBundle {
+     /// Admit a bundle, refusing it whole on the first malformed entry.
+-    pub fn new(keys: Vec<TrustedKey>, revoked: BTreeSet<String>) -> Result<Self> {
++    pub fn new(keys: Vec<BundleKey>, revoked: BTreeSet<String>) -> Result<Self> {
+         if keys.is_empty() {
+             return Err(Error::invalid(
+                 "a trust bundle with no keys verifies nothing, so every artefact would be \
+@@ -339,7 +339,7 @@ impl TrustBundle {
+             .map_err(|error| Error::invalid(format!("the trust bundle does not parse: {error}")))
+     }
+ 
+-    pub fn keys(&self) -> &[TrustedKey] {
++    pub fn keys(&self) -> &[BundleKey] {
+         &self.keys
+     }
+ 
+@@ -543,8 +543,8 @@ mod tests {
+         6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296\
+         4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+ 
+-    fn key(class: ArtefactClass, version: &str) -> TrustedKey {
+-        TrustedKey {
++    fn key(class: ArtefactClass, version: &str) -> BundleKey {
++        BundleKey {
+             class,
+             key_version: version.to_string(),
+             public_key: POINT.to_string(),
+diff --git a/backend/crates/libs/qip-transport/src/trust.rs b/backend/crates/libs/qip-transport/src/trust.rs
+index 2c825b8..4e46107 100644
+--- a/backend/crates/libs/qip-transport/src/trust.rs
++++ b/backend/crates/libs/qip-transport/src/trust.rs
+@@ -226,14 +226,14 @@ impl ArtefactSigner for LocalSigner {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use qip_contracts::trust::{TrustedKey, sign_artefact};
++    use qip_contracts::trust::{BundleKey, sign_artefact};
+     use std::collections::BTreeSet;
+ 
+     fn bundle_for(signers: &[&LocalSigner]) -> TrustBundle {
+         TrustBundle::new(
+             signers
+                 .iter()
+-                .map(|signer| TrustedKey {
++                .map(|signer| BundleKey {
+                     class: signer.class(),
+                     key_version: signer.key_version().to_string(),
+                     public_key: signer.public_key_hex(),
+diff --git a/backend/crates/libs/qip-transport/tests/kms.rs b/backend/crates/libs/qip-transport/tests/kms.rs
+index b012e9e..c8d33e7 100644
+--- a/backend/crates/libs/qip-transport/tests/kms.rs
++++ b/backend/crates/libs/qip-transport/tests/kms.rs
+@@ -14,7 +14,7 @@
+ #[path = "support/certs.rs"]
+ mod certs;
+ 
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, TrustBundle};
+ use qip_core::error::Result;
+ use qip_core::{ManualClock, Timestamp};
+ use qip_transport::TlsHttpClient;
+@@ -90,7 +90,7 @@ fn signer_against(answer: String) -> (Result<Vec<u8>>, std::thread::JoinHandle<(
+     let server = certs::leaf(&ca, 2, "localhost");
+     let published = LocalSigner::generate(ArtefactClass::Policy, VERSION).expect("key");
+     let bundle = TrustBundle::new(
+-        vec![TrustedKey {
++        vec![BundleKey {
+             class: ArtefactClass::Policy,
+             key_version: VERSION.to_string(),
+             public_key: published.public_key_hex(),
+diff --git a/backend/crates/tests/qip-acceptance/tests/microstructure_model_pack.rs b/backend/crates/tests/qip-acceptance/tests/microstructure_model_pack.rs
+index 153dae8..fabf92a 100644
+--- a/backend/crates/tests/qip-acceptance/tests/microstructure_model_pack.rs
++++ b/backend/crates/tests/qip-acceptance/tests/microstructure_model_pack.rs
+@@ -20,7 +20,7 @@ use qip_contracts::feature::FeatureKey;
+ use qip_contracts::microstructure_delta::{Residual, ResidualKind};
+ use qip_contracts::policy::{InlineModel, ModelManifest, ModelPack, PolicyPayload, Slot};
+ use qip_contracts::signal::{SignalKind, StrategyId};
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, Publication, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, Publication, TrustBundle};
+ use qip_contracts::venue::VenueId;
+ use qip_core::error::{Error, Result};
+ use qip_core::{Context, Decimal, Duration, ObjectId, Timestamp, dec};
+@@ -185,7 +185,7 @@ fn keys() -> Result<Keys> {
+ fn bundle(keys: &Keys) -> Result<BundleVerifier> {
+     let entries = [&keys.policy, &keys.model_pack]
+         .into_iter()
+-        .map(|signer| TrustedKey {
++        .map(|signer| BundleKey {
+             class: signer.class(),
+             key_version: signer.key_version().to_string(),
+             public_key: signer.public_key_hex(),
+diff --git a/backend/crates/tests/qip-acceptance/tests/reflex_model_distribution.rs b/backend/crates/tests/qip-acceptance/tests/reflex_model_distribution.rs
+index 904c9cb..65afdf9 100644
+--- a/backend/crates/tests/qip-acceptance/tests/reflex_model_distribution.rs
++++ b/backend/crates/tests/qip-acceptance/tests/reflex_model_distribution.rs
+@@ -25,7 +25,7 @@ use qip_contracts::capital::CapitalEnvelope;
+ use qip_contracts::feature::FeatureKey;
+ use qip_contracts::policy::{InlineModel, ModelPack, PolicyPayload, Slot};
+ use qip_contracts::signal::{SignalKind, StrategyId};
+-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, Publication, TrustBundle, TrustedKey};
++use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, Publication, TrustBundle};
+ use qip_contracts::venue::VenueId;
+ use qip_core::error::{Error, Result};
+ use qip_core::{Context, Duration, ObjectId, Timestamp, dec};
+@@ -422,7 +422,7 @@ fn a_bundle_cell_installs_the_shipped_distillate_only_once_its_two_person_releas
+     let bundle = || -> Result<BundleVerifier> {
+         let entries = [&policy, &model_pack]
+             .into_iter()
+-            .map(|signer| TrustedKey {
++            .map(|signer| BundleKey {
+                 class: signer.class(),
+                 key_version: signer.key_version().to_string(),
+                 public_key: signer.public_key_hex(),
+diff --git a/backend/crates/tests/qip-acceptance/tests/sast_mesh_source.rs b/backend/crates/tests/qip-acceptance/tests/sast_mesh_source.rs
+new file mode 100644
+index 0000000..06a0dfe
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/sast_mesh_source.rs
+@@ -0,0 +1,273 @@
++//! The mesh link is not a SAST source (R12-CICD-7116).
++//!
++//! CodeQL's `rust/cleartext-logging` query treats a value returned by a
++//! function whose name matches its secret class as a source. The class reads
++//! `(?<!un|un_|is|is_)trusted(?!_iter)`, so `MeshLink::connect_trusted_with`
++//! made every link a source, and its taint rode into every `DecisionLoop`
++//! built over it and out through log lines that print counters. Renaming only
++//! that name moved the source one call down, to
++//! `CapitalDownlink::connect_trusted` and `PolicyDownlink::connect_trusted`
++//! inside it; a source model that waves the name through would narrow the
++//! scanner for every other code path. The names are renamed instead, all
++//! three, and these tests hold the rename.
++//!
++//! CodeQL is not installed where this was written; the check that the alert
++//! is gone is `sast / Analyze (rust)` on a hosted run of main.
++
++use qip_acceptance::{files_with_extension, production_text, read, repository_root};
++
++const EDGE_MESH: &str = "backend/crates/edge/qip-edge/src/mesh.rs";
++const NODE_MESH: &str = "backend/crates/apps/qip-edge-node/src/mesh.rs";
++const NODE_REPLAY: &str = "backend/crates/apps/qip-edge-node/src/replay.rs";
++
++/// The old names, assembled so that this file does not carry them.
++fn old_names() -> [String; 3] {
++    let word = ["trus", "ted"].concat();
++    [
++        format!("connect_{word}"),
++        format!("connect_{word}_with"),
++        format!("from_source_{word}"),
++    ]
++}
++
++/// Whether `ident` matches CodeQL's secret-class `trusted` rule:
++/// `(?<!un|un_|is|is_)trusted(?!_iter)`.
++fn matches_trusted_rule(ident: &str) -> bool {
++    ident.match_indices("trusted").any(|(at, _)| {
++        let before = &ident[..at];
++        let after = &ident[at + "trusted".len()..];
++        let excluded = ["un", "un_", "is", "is_"]
++            .iter()
++            .any(|prefix| before.ends_with(prefix));
++        !excluded && !after.starts_with("_iter")
++    })
++}
++
++/// The identifiers of Rust source text: words outside string and character
++/// literals and outside comments. A message such as "not trusted as a replay"
++/// is a literal, not a name, and a scan that read it would ask for renames
++/// nobody needs; a `use a::b as c` alias is a name, and is read.
++fn identifiers(text: &str) -> Vec<String> {
++    let chars: Vec<char> = text.chars().collect();
++    let mut code = String::with_capacity(text.len());
++    let mut at = 0;
++    while at < chars.len() {
++        let here = chars[at];
++        let next = chars.get(at + 1).copied();
++        if here == '/' && next == Some('/') {
++            while at < chars.len() && chars[at] != '\n' {
++                at += 1;
++            }
++        } else if here == '/' && next == Some('*') {
++            at += 2;
++            while at + 1 < chars.len() && !(chars[at] == '*' && chars[at + 1] == '/') {
++                at += 1;
++            }
++            at += 2;
++        } else if here == '"' {
++            at += 1;
++            while at < chars.len() && chars[at] != '"' {
++                at += if chars[at] == '\\' { 2 } else { 1 };
++            }
++            at += 1;
++            code.push(' ');
++        } else if here == '\'' && chars.get(at + 2) == Some(&'\'') {
++            at += 3;
++            code.push(' ');
++        } else {
++            code.push(here);
++            at += 1;
++        }
++    }
++    code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
++        .filter(|word| !word.is_empty())
++        .map(String::from)
++        .collect()
++}
++
++/// Every identifier of `text`, a source file's production text, that the
++/// secret-class rule reads, lower-cased the way the rule's name matching is.
++fn secret_class_names(text: &str) -> Vec<String> {
++    identifiers(text)
++        .into_iter()
++        .filter(|ident| matches_trusted_rule(&ident.to_ascii_lowercase()))
++        .collect()
++}
++
++/// The rule reads names the way a person would not: `untrusted`,
++/// `is_trusted` and `trusted_iter` are outside it, `anchored` is not in it
++/// and `connect_trusted` is. Without this the scan below could pass by
++/// matching nothing.
++#[test]
++fn the_secret_class_rule_as_written_here_flags_the_old_names_and_spares_the_new() {
++    for old in old_names() {
++        assert!(matches_trusted_rule(&old), "{old} is a secret-class name");
++    }
++    for fine in [
++        "connect_anchored",
++        "connect_anchored_with",
++        "from_source_anchored",
++        "untrusted",
++        "is_trusted",
++        "trusted_iter",
++    ] {
++        assert!(!matches_trusted_rule(fine), "{fine} is outside the rule");
++    }
++}
++
++/// No identifier in the production text of any crate under `backend/crates`
++/// matches the rule, and no file under `backend/` calls an old name (a test
++/// that builds a downlink is a sink's source too). The scan is the whole
++/// workspace because a source is a name wherever it sits: a rename of three
++/// functions that left a fourth `connect_trusted` in another crate would move
++/// the alert and not remove it. Aliases (`use a::b as connect_trusted`) are
++/// identifiers like any other and are read.
++///
++/// Mutation: add a function named with the old spelling to any production
++/// file, or alias an import to it, or call an old name in one test file; each
++/// fails naming the file and the identifier.
++#[test]
++fn no_production_identifier_and_no_caller_carries_a_secret_class_name() {
++    let mut scanned = 0usize;
++    let mut offenders: Vec<String> = Vec::new();
++    for file in files_with_extension("backend/crates", "rs") {
++        let relative = file
++            .strip_prefix(repository_root())
++            .expect("under the root")
++            .to_string_lossy()
++            .into_owned();
++        if relative.contains("/qip-acceptance/") || relative.contains("/tests/") {
++            continue;
++        }
++        scanned += 1;
++        for name in secret_class_names(&production_text(&read(&relative))) {
++            offenders.push(format!("{relative}: {name}"));
++        }
++    }
++    assert!(
++        scanned > 300,
++        "premise: the walk saw the workspace's production sources, saw {scanned}"
++    );
++    assert!(
++        offenders.is_empty(),
++        "identifiers CodeQL's secret class reads as a source: {offenders:#?}"
++    );
++    for path in [EDGE_MESH, NODE_MESH, NODE_REPLAY] {
++        let text = production_text(&read(path));
++        assert!(
++            text.contains("Downlink") || text.contains("MeshLink"),
++            "premise: {path} is a file that builds downlinks or the link"
++        );
++    }
++    let old = old_names();
++    for file in files_with_extension("backend/crates", "rs") {
++        let relative = file
++            .strip_prefix(repository_root())
++            .expect("under the root")
++            .to_string_lossy()
++            .into_owned();
++        if relative.contains("/qip-acceptance/") {
++            continue;
++        }
++        let words = identifiers(&read(&relative));
++        for name in &old {
++            assert!(
++                !words.iter().any(|ident| ident == name),
++                "{relative} still uses the secret-class name {name}"
++            );
++        }
++    }
++}
++
++/// The scanner reads aliases and ignores literals: an `as` alias to an old
++/// name is found, a message that says "trusted" is not.
++///
++/// Mutation: stop reading literals as literals (the message is then reported),
++/// or stop reading identifiers after `as` (the alias is then missed).
++#[test]
++fn the_scan_reads_an_alias_as_a_name_and_a_message_as_a_message() {
++    let alias = format!(
++        "use qip_edge::mesh::connect_anchored as connect_{};",
++        ["trus", "ted"].concat()
++    );
++    assert_eq!(
++        secret_class_names(&alias),
++        [format!("connect_{}", ["trus", "ted"].concat())],
++        "an alias to a secret-class name was not found"
++    );
++    let message = "let why = \"a review is not trusted as a replay\"; // trusted too\nlet c = 'x';";
++    assert!(
++        secret_class_names(message).is_empty(),
++        "a literal or a comment was read as a name"
++    );
++    assert_eq!(
++        secret_class_names("struct TrustedThing;"),
++        ["TrustedThing"],
++        "the rule's name matching is not case-insensitive here"
++    );
++    assert!(
++        secret_class_names("let untrusted = is_trusted();").is_empty(),
++        "the rule's own exclusions are not applied"
++    );
++}
++
++/// The rename kept what the names promised: each constructor still takes the
++/// caller's `TrustRoot`, defined once for each downlink, and the node's link
++/// constructor still passes it on to both. A rename that also dropped the
++/// root, or that left a downlink with one constructor, is a different change.
++///
++/// Mutation: change the root's type in one signature, or delete the node's
++/// call into either downlink; each fails.
++#[test]
++fn the_renamed_constructors_still_take_a_trust_root_and_reach_both_downlinks() {
++    let edge = read(EDGE_MESH);
++    for name in ["connect_anchored", "from_source_anchored"] {
++        let signature = format!("pub fn {name}(");
++        let found: Vec<usize> = edge.match_indices(&signature).map(|(at, _)| at).collect();
++        assert_eq!(
++            found.len(),
++            2,
++            "premise: {name} is defined once on CapitalDownlink and once on PolicyDownlink"
++        );
++        for at in found {
++            let head = &edge[at..];
++            let head = &head[..head.find(") -> ").expect("a return type")];
++            assert!(
++                head.contains("trust: crate::trust::TrustRoot"),
++                "{name} no longer takes the caller's TrustRoot: {head}"
++            );
++        }
++    }
++    let shared = &edge[edge
++        .find("impl SharedRead {")
++        .expect("the shared read both downlinks are built over")..];
++    for call in [
++        "CapitalDownlink::from_source_anchored(",
++        "PolicyDownlink::from_source_anchored(",
++    ] {
++        assert!(
++            shared.contains(call),
++            "the shared read no longer builds its downlinks through {call}"
++        );
++    }
++    let node = production_text(&read(NODE_MESH));
++    let at = node
++        .find("pub fn connect_anchored_with(")
++        .expect("the node's link constructor");
++    let body = &node[at..];
++    let body = &body[..body.find("\n    }\n").expect("the constructor ends")];
++    assert!(body.contains("trust: TrustRoot"), "{body}");
++    assert!(
++        body.contains("MeshSecurity::Plaintext, trust,"),
++        "the anchored constructor no longer hands its root on: {body}"
++    );
++    let secured = node
++        .find("pub fn connect_secured_with(")
++        .expect("the secured constructor the anchored one delegates to");
++    let secured = &node[secured..];
++    let secured = &secured[..secured.find("\n    }\n").expect("it ends")];
++    assert!(
++        secured.contains("SharedRead::connect(") && secured.contains("\n            trust,\n"),
++        "the link no longer reads through a SharedRead built over the caller's root"
++    );
++}

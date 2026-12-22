@@ -206,10 +206,12 @@ spec:
           Argo CD's post-sync hook (envs/${{ ctx.stage }}/prove-serving.yaml)
           fails the sync unless the routed revision serves these digests.
     - uses: git-push
+      as: push
       config:
         path: ./repo
         targetBranch: ${{ vars.branch }}
     - uses: argocd-update
+      as: sync
       if: ${{ vars.argocdApplication != "" }}
       config:
         apps:
@@ -217,3 +219,82 @@ spec:
             sources:
               - repoURL: ${{ vars.gitRepo }}
                 desiredRevision: ${{ task.outputs.commit.commit }}
+    # ── The automatic revert (ADR 0763, R12-CICD-9115) ────────────────────
+    #
+    # ADR 0452 left the revert to a person. When the sync above fails after a
+    # canary was written and pushed, the SLO gate (envs/<env>/slo-gate.yaml)
+    # refused it, found no series, could not read its answer, or the sync
+    # timed out over the 600 s soak: each of those fails this step, and each
+    # is a canary nobody has judged good. The steps below run only then.
+    # They route 100% of requests back to the stable target the canary was
+    # split from, keep the canary at 0% under `standby` (the same shape the
+    # "next == stable" case above writes), push that, and commit a record a
+    # person is pointed at (incidents/README.md). They never promote anything
+    # and never choose a revision: stable is index 0, as it was before the
+    # canary. A promotion that wrote no canary, or failed before its push,
+    # runs none of this. The promotion stays failed, by the last step, so a
+    # reverted canary is never reported as a success.
+    - uses: yaml-update
+      as: api_revert
+      if: ${{ failure() && status("api_canary") == "Succeeded" && status("push") == "Succeeded" }}
+      config:
+        path: ./repo/infrastructure/gitops/envs/${{ ctx.stage }}/api.yaml
+        updates:
+          - key: spec.traffic.0.percent
+            value: ${{ 100 }}
+          - key: spec.traffic.1.percent
+            value: ${{ 0 }}
+    - uses: copy
+      as: incident_file
+      if: ${{ failure() && status("api_revert") == "Succeeded" }}
+      config:
+        inPath: ./repo/infrastructure/gitops/incidents/_template.yaml
+        outPath: ./repo/infrastructure/gitops/incidents/${{ ctx.stage }}-${{ ctx.promotion }}.yaml
+    - uses: yaml-update
+      as: incident_fill
+      if: ${{ failure() && status("incident_file") == "Succeeded" }}
+      config:
+        path: ./repo/infrastructure/gitops/incidents/${{ ctx.stage }}-${{ ctx.promotion }}.yaml
+        updates:
+          - key: stage
+            value: ${{ ctx.stage }}
+          - key: promotion
+            value: ${{ ctx.promotion }}
+          - key: freight
+            value: ${{ ctx.targetFreight.name }}
+          - key: canaryRevision
+            value: ${{ "qip-" + ctx.stage + "-api-" + imageFrom(vars.warehouseRegistry + "/qip-api").Digest[7:19] }}
+          - key: stableRevision
+            value: ${{ task.outputs.api_traffic.stable }}
+    - uses: git-commit
+      as: revert_commit
+      if: ${{ failure() && status("incident_fill") == "Succeeded" }}
+      config:
+        path: ./repo
+        message: |
+          Revert the canary of freight ${{ ctx.targetFreight.name }} in ${{ ctx.stage }} [skip ci]
+
+          Written by Kargo (infrastructure/gitops/kargo/base/promotiontask.yaml),
+          promotion ${{ ctx.promotion }}: the sync of the canary failed, so its
+          SLO gate refused it, had no data, could not be read, or did not finish
+          in its soak. All traffic is routed back to the stable revision and the
+          canary kept at 0%. A person reads infrastructure/gitops/incidents/
+          ${{ ctx.stage }}-${{ ctx.promotion }}.yaml (ADR 0763).
+    - uses: git-push
+      as: revert_push
+      if: ${{ failure() && status("revert_commit") == "Succeeded" }}
+      config:
+        path: ./repo
+        targetBranch: ${{ vars.branch }}
+    - uses: argocd-update
+      if: ${{ failure() && status("revert_push") == "Succeeded" && vars.argocdApplication != "" }}
+      config:
+        apps:
+          - name: ${{ vars.argocdApplication }}
+            sources:
+              - repoURL: ${{ vars.gitRepo }}
+                desiredRevision: ${{ task.outputs.revert_commit.commit }}
+    - uses: fail
+      if: ${{ failure() && status("api_revert") == "Succeeded" }}
+      config:
+        message: the canary was refused or could not be judged and traffic was routed back to stable; read infrastructure/gitops/incidents/ for this promotion (ADR 0763).

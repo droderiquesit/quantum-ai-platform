@@ -519,3 +519,399 @@ fn a_key_after_images_ends_the_image_section() {
         "premise: the image was read: {text}"
     );
 }
+
+// --- R12-CICD-8030, round 9: spellings the reader once could not see ------
+
+/// The script with arguments, from `root`.
+fn run_script_with(root: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = Command::new("bash")
+        .arg(repo_root().join("scripts/validate-attestations.sh"))
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap_or_else(|error| panic!("bash runs the script: {error}"));
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+const DEV_KUSTOMIZATION: &str = "infrastructure/gitops/envs/dev/kustomization.yaml";
+
+/// The failure this prevents: four spellings of valid YAML each hid a
+/// tag-only image from the reader, so the check printed nothing about it and
+/// passed (second read at f4f5d2b). For each, the same shape with a digest
+/// must be *read* (its "digest has valid format" line is printed) and the
+/// same shape with a tag and no digest must be refused. The first half is
+/// what separates a parser that reads the spelling from one that skips it:
+/// both pass a good file, only one refuses the bad one.
+///
+/// Mutation: in the script, change `FNR == 1 { sub(...) }` to a no-op (the BOM
+/// case fails), or restore the old `/^images:[ \t]*(#.*)?$/` pattern (the
+/// quoted and spaced cases fail), or drop the bare-dash rule (that case
+/// fails), or restore `/^[ \t]+newTag:/` (the quoted newTag case fails).
+#[test]
+fn a_tag_only_image_is_refused_in_every_spelling_of_the_images_list_the_reader_could_not_see() {
+    let good = format!("  digest: {DIGEST}\n");
+    let spellings: [(&str, String); 8] = [
+        (
+            "double-quoted key",
+            "\"images\":\n- name: qip-api\n  newName: r/qip-api\n{TAIL}".into(),
+        ),
+        (
+            "single-quoted key",
+            "'images':\n- name: qip-api\n  newName: r/qip-api\n{TAIL}".into(),
+        ),
+        (
+            "space before the colon",
+            "images :\n- name: qip-api\n  newName: r/qip-api\n{TAIL}".into(),
+        ),
+        (
+            "quoted key, spaced",
+            "\"images\" :\n- name: qip-api\n  newName: r/qip-api\n{TAIL}".into(),
+        ),
+        (
+            "bare dash",
+            "images:\n-\n  name: qip-api\n  newName: r/qip-api\n{TAIL}".into(),
+        ),
+        (
+            "byte-order mark",
+            "\u{feff}images:\n- name: qip-api\n  newName: r/qip-api\n{TAIL}".into(),
+        ),
+        (
+            "quoted newTag and digest keys",
+            "images:\n- name: qip-api\n  newName: r/qip-api\n{QUOTED}".into(),
+        ),
+        (
+            "carriage returns",
+            "images:\r\n- name: qip-api\r\n  newName: r/qip-api\r\n{TAIL}".into(),
+        ),
+    ];
+    for (label, template) in spellings {
+        let render = |tail: &str, quoted: &str| {
+            let body = template.replace("{TAIL}", tail).replace("{QUOTED}", quoted);
+            // A byte-order mark is only ever the first bytes of the file.
+            // It hides the key it sits in front of, so the case puts `images:`
+            // first in the file.
+            match body.strip_prefix('\u{feff}') {
+                Some(_) => body,
+                None => format!("resources:\n- api.yaml\n{body}"),
+            }
+        };
+        let slug = label.replace([' ', ',', '"'], "-");
+
+        // Premise: with a digest the spelling is read, not skipped.
+        let pinned = render(&good, &format!("  \"digest\": {DIGEST}\n"));
+        let (code, text) = run_script_with(
+            &fixture_at(&format!("ok-{slug}"), DEV_KUSTOMIZATION, &pinned),
+            &[],
+        );
+        assert_eq!(
+            code,
+            Some(0),
+            "{label}: a pinned image was refused:\n{text}"
+        );
+        assert!(
+            text.contains("qip-api digest has valid format"),
+            "{label}: premise: the image was not read, so the refusal below proves nothing:\n{text}"
+        );
+
+        // A tag and no digest is refused.
+        let tagged = render(
+            "  newTag: v1\n",
+            &format!("  \"newTag\": v1\n  digest: {DIGEST}\n"),
+        );
+        let (code, text) = run_script_with(
+            &fixture_at(&format!("bad-{slug}"), DEV_KUSTOMIZATION, &tagged),
+            &[],
+        );
+        assert_eq!(code, Some(1), "{label}: a tag-only image passed:\n{text}");
+        // The quoted-newTag case carries a valid digest beside the tag, so
+        // the only thing wrong with it is the tag, and only a reader that
+        // sees the quoted key can say so.
+        let wanted = if label.starts_with("quoted newTag") {
+            "names a tag"
+        } else {
+            "has no digest"
+        };
+        assert!(
+            text.contains(wanted),
+            "{label}: refused for another reason (wanted `{wanted}`):\n{text}"
+        );
+    }
+}
+
+/// A key that reads as `images` but that the reader cannot parse is refused
+/// rather than read as "no images here": the previous reader treated an images
+/// list it could not see as an empty one, and an empty one passes.
+///
+/// Mutation: delete the `/^[^ \t#-]/` rule in the script; all three fail.
+#[test]
+fn a_top_level_key_that_reads_as_images_but_cannot_be_parsed_is_refused() {
+    let entry = "- name: qip-api\n  newName: r/qip-api\n  newTag: v1\n";
+    // Premise: a kustomization with no images key at all passes, so the
+    // refusals below are the key's, not the file's.
+    let (code, text) = run_script_with(
+        &fixture_at("no-images", DEV_KUSTOMIZATION, "resources:\n- api.yaml\n"),
+        &[],
+    );
+    assert_eq!(code, Some(0), "{text}");
+    for (label, key) in [
+        ("another case", format!("Images:\n{entry}")),
+        ("a complex key", format!("? images\n:\n{entry}")),
+        (
+            "an escape inside quotes",
+            format!("\"im\\u0061ges\":\n{entry}"),
+        ),
+    ] {
+        let (code, text) = run_script_with(
+            &fixture_at(
+                &format!("unreadable-{}", label.replace(' ', "-")),
+                DEV_KUSTOMIZATION,
+                &format!("resources:\n- api.yaml\n{key}"),
+            ),
+            &[],
+        );
+        assert_eq!(
+            code,
+            Some(1),
+            "{label}: an unreadable images key passed:\n{text}"
+        );
+        assert!(
+            text.contains("reads as images but not in a spelling this check can parse")
+                || text.contains("an escape this check cannot decode"),
+            "{label}: refused for another reason:\n{text}"
+        );
+    }
+}
+
+/// TO-PIN is a placeholder for an image nobody has built. In a tree checked as
+/// a whole it is allowed; in an overlay a deploy of that environment reads it
+/// is refused, because the cluster would be asked to run bytes that do not
+/// exist. Another environment's placeholders are not that deploy's problem.
+///
+/// Mutation: drop `&& deploy == 1` from the TO-PIN refusal (the `--deploy`
+/// assertions fail), or make `reads_deploy` match every environment (the
+/// "another environment" assertion fails).
+#[test]
+fn a_to_pin_placeholder_is_refused_in_an_overlay_a_deploy_reads_and_only_there() {
+    let body = "resources:\n- api.yaml\nimages:\n- name: qip-api\n  newName: r/qip-api\n  digest: TO-PIN\n";
+    let root = fixture_at(
+        "topin",
+        "infrastructure/gitops/envs/test/kustomization.yaml",
+        body,
+    );
+    let bootstrap = root.join("infrastructure/gitops/bootstrap/argocd/overlays/test");
+    fs::create_dir_all(&bootstrap).unwrap_or_else(|e| panic!("{e}"));
+    fs::write(bootstrap.join("kustomization.yaml"), body).unwrap_or_else(|e| panic!("{e}"));
+
+    let (code, text) = run_script_with(&root, &[]);
+    assert_eq!(
+        code,
+        Some(0),
+        "the tree as a whole refuses a placeholder:\n{text}"
+    );
+    assert!(text.contains("TO-PIN marker allowed"), "premise: {text}");
+
+    let (code, text) = run_script_with(&root, &["--deploy", "test"]);
+    assert_eq!(code, Some(1), "a deploy of test admitted TO-PIN:\n{text}");
+    for read in [
+        "envs/test/kustomization.yaml",
+        "overlays/test/kustomization.yaml",
+    ] {
+        assert!(
+            text.lines().any(|l| l.starts_with('✗')
+                && l.contains(read)
+                && l.contains("overlay a deploy reads")),
+            "the {read} overlay was not refused:\n{text}"
+        );
+    }
+
+    let (code, text) = run_script_with(&root, &["--deploy", "dev"]);
+    assert_eq!(
+        code,
+        Some(0),
+        "another environment's placeholder refused a dev deploy:\n{text}"
+    );
+
+    let (code, _) = run_script_with(&root, &["--deploy", "Not An Env"]);
+    assert_eq!(code, Some(2), "a malformed environment was accepted");
+    let (code, _) = run_script_with(&root, &["--deploy"]);
+    assert_eq!(code, Some(2), "a missing environment was accepted");
+}
+
+/// The signing step's `run` body, with the matrix expression filled in.
+fn signing_script() -> String {
+    let workflow = fs::read_to_string(repo_root().join(".github/workflows/deploy.yml"))
+        .unwrap_or_else(|e| panic!("deploy.yml: {e}"));
+    let step = step_code(&workflow, "sign the pushed image");
+    let mut lines = step.lines().skip_while(|l| l.trim() != "run: |").skip(1);
+    let first = lines
+        .next()
+        .unwrap_or_else(|| panic!("the step has a run body"));
+    let indent = first.len() - first.trim_start().len();
+    std::iter::once(first)
+        .chain(lines)
+        .map(|l| l.get(indent..).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("${{ matrix.binary }}", "qip-api")
+}
+
+/// Run the signing step's own script with a stub `gcloud` and return its exit
+/// code and the calls the stub saw. `digest` is what the registry reports and
+/// `existing` what the attestation listing returns.
+fn run_signing_step(tag: &str, digest: &str, existing: &str) -> (Option<i32>, String) {
+    let dir = std::env::temp_dir().join(format!("qip-cicd8030-sign-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let stub = dir.join("gcloud");
+    fs::write(
+        &stub,
+        "#!/bin/bash\necho \"$*\" >> \"$STUB_LOG\"\ncase \"$*\" in\n  *'images describe'*) echo \"$STUB_DIGEST\" ;;\n  *'attestations list'*) echo \"$STUB_EXISTING\" ;;\nesac\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    Command::new("chmod")
+        .arg("+x")
+        .arg(&stub)
+        .status()
+        .unwrap_or_else(|e| panic!("{e}"));
+    fs::write(dir.join("step.sh"), signing_script()).unwrap_or_else(|e| panic!("{e}"));
+    let log = dir.join("calls.log");
+    let path = format!(
+        "{}:{}",
+        dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let status = Command::new("bash")
+        .arg(dir.join("step.sh"))
+        .current_dir(&dir)
+        .env("PATH", path)
+        .env("STUB_LOG", &log)
+        .env("STUB_DIGEST", digest)
+        .env("STUB_EXISTING", existing)
+        .env("BUILD_REGISTRY", "us-east4-docker.pkg.dev/p/r")
+        .env("DEPLOY_SHA", "abc123")
+        .env("GCP_PROJECT", "p")
+        .env("BINAUTHZ_ATTESTOR", "attestor")
+        .env("BINAUTHZ_KEY_VERSION", "kv")
+        .output()
+        .unwrap_or_else(|e| panic!("bash runs the step: {e}"));
+    (
+        status.status.code(),
+        fs::read_to_string(&log).unwrap_or_default(),
+    )
+}
+
+/// The signing step run for real against a stub registry: it must attest the
+/// digest the registry reports, and only that. The text test beside it passed
+/// with the step signing a tag as long as the right line also appeared.
+///
+/// Mutation: change the `image=` line to `"${prefix}/qip-api:${DEPLOY_SHA}"`
+/// (the signed artifact is a tag; the first assertion fails), or drop the
+/// empty-digest `exit 1` (the second fails), or drop the `existing` check
+/// (the third fails).
+#[test]
+fn the_signing_step_run_against_a_stub_registry_signs_the_digest_and_only_when_there_is_one() {
+    const REPORTED: &str =
+        "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let (code, calls) = run_signing_step("signs", REPORTED, "");
+    assert_eq!(code, Some(0), "the step failed on a good registry: {calls}");
+    let sign: Vec<&str> = calls
+        .lines()
+        .filter(|l| l.contains("sign-and-create"))
+        .collect();
+    assert_eq!(sign.len(), 1, "premise: exactly one signing call: {calls}");
+    assert!(
+        sign[0].contains(&format!(
+            "--artifact-url us-east4-docker.pkg.dev/p/r/qip-api@{REPORTED}"
+        )),
+        "the signed artifact is not the reported digest: {}",
+        sign[0]
+    );
+    assert!(
+        !sign[0].contains("abc123"),
+        "the signing call carries the tag: {}",
+        sign[0]
+    );
+
+    let (code, calls) = run_signing_step("nodigest", "", "");
+    assert_ne!(code, Some(0), "the step succeeded with no digest: {calls}");
+    assert!(
+        !calls.contains("sign-and-create"),
+        "a signature was attempted with no digest: {calls}"
+    );
+
+    let (code, calls) = run_signing_step("existing", REPORTED, "an-attestation");
+    assert_eq!(
+        code,
+        Some(0),
+        "a re-run failed on an existing attestation: {calls}"
+    );
+    assert!(
+        !calls.contains("sign-and-create"),
+        "an existing attestation was signed again: {calls}"
+    );
+}
+
+/// The CI job that holds the check, read as a job and run: it must have no
+/// condition at the job or step level, no `continue-on-error`, and the command
+/// it runs must refuse a tag-only image when run. The text test it sits beside
+/// passed with `if: false` on the job.
+///
+/// Mutation: add `    if: false` under `attestation-check:` in ci.yml (the
+/// condition assertion fails), or `continue-on-error: true` on the step.
+#[test]
+fn the_ci_job_that_runs_the_check_is_unconditional_and_its_command_refuses_a_tag_only_image() {
+    let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml"))
+        .unwrap_or_else(|e| panic!("ci.yml: {e}"));
+    let job_start = ci
+        .lines()
+        .position(|l| l == "  attestation-check:")
+        .unwrap_or_else(|| panic!("premise: ci.yml has the attestation-check job"));
+    let job: Vec<&str> = ci
+        .lines()
+        .skip(job_start + 1)
+        .take_while(|l| l.is_empty() || l.starts_with("    ") || l.trim_start().starts_with('#'))
+        .map(|l| l.split(" #").next().unwrap_or(l))
+        .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
+        .collect();
+    assert!(job.len() >= 3, "premise: the job body was read: {job:?}");
+    for line in &job {
+        let key = line.trim_start().trim_start_matches("- ");
+        assert!(
+            !key.starts_with("if:") && !key.starts_with("continue-on-error:"),
+            "the attestation check is conditional or advisory: {line}"
+        );
+    }
+    let command = job
+        .iter()
+        .find_map(|l| l.trim().strip_prefix("- run: "))
+        .unwrap_or_else(|| panic!("premise: the job has a run step: {job:?}"));
+    // The job's own command, run from a fixture holding a tag-only image.
+    let root = fixture("ci-job", &entry("  newTag: v1\n"));
+    let out = Command::new("bash")
+        .arg("-c")
+        .arg(
+            command.replace(
+                "scripts/validate-attestations.sh",
+                &repo_root()
+                    .join("scripts/validate-attestations.sh")
+                    .display()
+                    .to_string(),
+            ),
+        )
+        .current_dir(&root)
+        .output()
+        .unwrap_or_else(|e| panic!("bash runs the job's command: {e}"));
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "the job's command did not refuse a tag-only image: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}

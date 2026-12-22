@@ -223,9 +223,39 @@ fn key_count(text: &str, key: &str) -> usize {
     occurrences_of(text, key).len()
 }
 
-/// The Envoy bootstrap, as committed.
+/// Text between a `# BEGIN <name>` and a `# END <name>` marker line, markers
+/// included, and nothing else.
+fn marked_section(body: &str, name: &str) -> String {
+    let begin = format!("# BEGIN {name}");
+    let end = format!("# END {name}");
+    let mut inside = false;
+    let mut out = Vec::new();
+    for line in body.lines() {
+        if line.trim() == begin {
+            inside = true;
+        }
+        if inside {
+            out.push(line);
+        }
+        if line.trim() == end {
+            inside = false;
+        }
+    }
+    out.join("\n")
+}
+
+/// The committed bootstrap with its two collector sections removed: the vendor
+/// bootstrap every check below was written against (decision 33.468). The
+/// collector's listener and cluster carry a token for a host this file cannot
+/// spell, and have their own tests, `the_collector_*`.
 fn bootstrap() -> String {
-    let body = read(BOOTSTRAP);
+    let full = read(BOOTSTRAP);
+    let mut body = full.clone();
+    for name in ["collector-listener", "collector-cluster"] {
+        let section = marked_section(&full, name);
+        assert!(!section.is_empty(), "the bootstrap has no {name} section");
+        body = body.replace(&section, "");
+    }
     assert!(
         body.lines().count() > 100,
         "only {} lines of bootstrap were read; the file has been reshaped and \
@@ -595,7 +625,7 @@ fn the_egress_proxy_dials_only_the_vendor_hosts_the_adapters_named() {
     );
     let module = without_comments(&read(PROXY_MODULE));
     assert!(
-        module.contains("condition     = toset(local.dialled) == toset(var.allowed_upstreams)"),
+        module.contains("toset(local.dialled) == toset(concat(var.allowed_upstreams, var.collector_host == null ? [] : [var.collector_host]))"),
         "the proxy module no longer refuses a bootstrap that dials a host the deployment did not declare"
     );
 }
@@ -1827,6 +1857,9 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
         // /32, admitted on the same terms as a peer: the module refuses a
         // non-private fabric address at plan, asserted below.
         "[\"${local.fabric_host}/32\"]",
+        // The ledger read address (decision 33.523), one /32; the module
+        // refuses a non-private or prefixed address at plan, asserted below.
+        "[\"${var.ledger_read_address}/32\"]",
     ];
     let node_variables = without_comments(&read(
         "infrastructure/terraform/modules/execution-node/variables.tf",
@@ -1846,6 +1879,11 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
         "the execution-node module no longer refuses a public fabric address at plan, so the \
          fabric egress rule's destination shape is no longer bounded to the private network and \
          must come out of the permitted list"
+    );
+    assert!(
+        node_variables.contains("^(10\\\\.[0-9]{1,3}|192\\\\.168|172\\\\.(1[6-9]|2[0-9]|3[01]))\\\\.[0-9]{1,3}\\\\.[0-9]{1,3}$"),
+        "the execution-node module no longer refuses a public ledger read address at plan, so \
+         the ledger-read egress rule is no longer bounded to the private network"
     );
     let mut allows = 0usize;
     for path in [TRUST_ZONES_MODULE, NODE_MODULE] {
@@ -1885,6 +1923,62 @@ fn no_zone_or_node_has_an_egress_rule_that_bypasses_the_proxy() {
     );
 }
 
+/// Decision 33.468: the collector's listener and cluster are the one part of the
+/// bootstrap whose host is a token. Hold what they may do, not only that they
+/// exist: loopback only, the metrics path only, POST only, one token everywhere
+/// a host would be spelled, and nothing else in the file naming that token.
+///
+/// Mutation: bind the listener to 0.0.0.0; route a prefix instead of the
+/// metrics path; drop the POST header match; spell a literal host in the cluster.
+#[test]
+fn the_collector_sections_reach_one_host_by_token_and_route_only_the_metrics_push() {
+    let full = read(BOOTSTRAP);
+    let listener = marked_section(&full, "collector-listener");
+    let cluster = marked_section(&full, "collector-cluster");
+    assert!(
+        !listener.is_empty() && !cluster.is_empty(),
+        "premise: the bootstrap has both collector sections"
+    );
+    assert!(
+        listener.contains("socket_address: { address: 127.0.0.1, port_value: 9107 }"),
+        "the collector listener is not bound to loopback port 9107"
+    );
+    assert!(
+        listener.contains("safe_regex: { regex: \"^/api/[A-Za-z0-9_-]+/v1/metrics$\" }")
+            && listener.contains("string_match: { exact: POST }"),
+        "the collector listener routes something other than a POST to the metrics path"
+    );
+    assert!(
+        !listener.contains("{ prefix:") && !listener.contains("/traces"),
+        "the collector listener routes a prefix or the trace path; a trace export is OBS-025's to keep off the node"
+    );
+    assert_eq!(
+        listener
+            .matches("host_rewrite_literal: __QIP_COLLECTOR_HOST__")
+            .count(),
+        1,
+        "the listener's authority rewrite is not the token"
+    );
+    // The cluster spells the host three times (address, SNI, certificate
+    // matcher), always as the token.
+    assert_eq!(
+        cluster.matches("__QIP_COLLECTOR_HOST__").count(),
+        3,
+        "the cluster's address, SNI and certificate matcher are not all the token"
+    );
+    assert!(
+        cluster.contains("matcher: { exact: __QIP_COLLECTOR_HOST__ }"),
+        "the collector cluster does not verify the certificate against the host's own name"
+    );
+    // Nothing outside the two sections names the token or the cluster.
+    let rest = full.replace(&listener, "").replace(&cluster, "");
+    let rest = without_comments(&rest);
+    assert!(
+        !rest.contains("__QIP_COLLECTOR_HOST__") && !rest.contains("collector_run_app"),
+        "something outside the marked sections names the collector, so stripping them would leave a dangling reference"
+    );
+}
+
 #[test]
 fn every_rendering_derives_from_the_single_committed_bootstrap() {
     // One file, every rendering. A sidecar per workload and a unit per node
@@ -1893,12 +1987,12 @@ fn every_rendering_derives_from_the_single_committed_bootstrap() {
     // read at plan time — and this is the check that it stays that way.
     let proxy = without_comments(&read(PROXY_MODULE));
     assert!(
-        proxy.contains("bootstrap = file(\"${path.module}/../../../egress/envoy.yaml\")"),
+        proxy.contains("committed = file(\"${path.module}/../../../egress/envoy.yaml\")"),
         "the proxy module no longer reads the committed bootstrap"
     );
     let root = without_comments(&read(ROOT));
     assert!(
-        root.contains("egress_bootstrap = file(\"${path.module}/../egress/envoy.yaml\")"),
+        root.contains("egress_bootstrap = module.egress_proxy.bootstrap"),
         "the root hands the node a bootstrap from somewhere other than the committed file"
     );
     let startup = read(NODE_STARTUP);

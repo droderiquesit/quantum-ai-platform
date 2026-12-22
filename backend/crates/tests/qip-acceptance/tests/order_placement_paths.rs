@@ -692,6 +692,9 @@ fn platform() -> Platform {
         LimitSet::conservative_default(),
     )
     .expect("the platform assembles");
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(t(0));
     // The book trades below, so it first holds the two returns the shipped
     // tail limits need: three real cycles, each recording the book's own
     // equity (R12-RISK-4095, owner decision 33.286).
@@ -1026,6 +1029,18 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
             to: "OrderManager::submit, the gated row above",
         },
     ),
+    // R12-GOV-6126: the coordinated-draft check refuses crossing pairs and
+    // hands every other draft to `OrderManager::submit` whole; it adds no
+    // route of its own.
+    (
+        "services/qip-execution-engine/src/oms.rs",
+        ".submit(",
+        "submit_batch",
+        1,
+        Class::Forwards {
+            to: "OrderManager::submit, the gated row above",
+        },
+    ),
     (
         "runtime/qip-kernel/src/platform.rs",
         ".submit(",
@@ -1057,11 +1072,14 @@ const SITES: &[(&str, &str, &str, usize, Class)] = &[
         },
     ),
     // The ACT stage's door, carrying whether construction targeted the sell
-    // at zero weight (R12-ASSET-1160).
+    // at zero weight (R12-ASSET-1160). Since decision 33.457 the stage reaches
+    // it through `Platform::submit_reasoned`, which only a thesis anchored on a
+    // DECIDE thesis can open (`act_door.rs` holds that the stage calls nothing
+    // else); the one `submit_released` call is in that function.
     (
         "runtime/qip-kernel/src/platform.rs",
         ".submit_released(",
-        "stage_act_orders",
+        "submit_reasoned",
         1,
         Class::Forwards {
             to: "OrderManager::submit via Platform::submit_released",

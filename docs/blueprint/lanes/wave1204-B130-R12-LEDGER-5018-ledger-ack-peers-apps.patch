@@ -1,0 +1,242 @@
+diff --git a/backend/crates/apps/qip-ledgerd/src/config.rs b/backend/crates/apps/qip-ledgerd/src/config.rs
+index 47d787e58..2b23a005f 100644
+--- a/backend/crates/apps/qip-ledgerd/src/config.rs
++++ b/backend/crates/apps/qip-ledgerd/src/config.rs
+@@ -105,6 +105,13 @@ pub const LISTEN: &str = "QIP_LEDGER_LISTEN_ADDR";
+ /// so no agent can present it; this is the one route that leaves the process
+ /// without a handshake, and a non-loopback address is refused, not served.
+ pub const METRICS_LISTEN: &str = "QIP_LEDGER_METRICS_LISTEN";
++/// Optional: comma-separated DNS names that may acknowledge a custody halt, the
++/// read API's one write (decision 33.341). Every name here must also be in
++/// [`ADMITTED_PEERS`]; the others are served reads only. Unset, every admitted
++/// peer may acknowledge, as before the execution nodes were admitted to read
++/// (decision 33.519). It is set exactly when the read list holds a reader that
++/// must not write.
++pub const ACK_PEERS: &str = "QIP_LEDGER_ACK_PEERS";
+ /// The consumer group the ledger joins on the outcomes stream.
+ pub const CONSUMER_GROUP: &str = "QIP_LEDGER_FABRIC_CONSUMER_GROUP";
+ /// Which deployment the ledger runs in (ADR 0110 decision 5, ADR 0112).
+@@ -213,6 +220,9 @@ pub struct LedgerConfig {
+     /// certificate the roots chain, which leaves the CA pool's template as
+     /// the only identity control — `qip-fabricd`'s rule, mirrored.
+     pub admitted_peers: Vec<String>,
++    /// [`ACK_PEERS`]: the admitted peers that may acknowledge a custody halt;
++    /// empty when unset, which leaves the acknowledgement to every admitted peer.
++    pub ack_peers: Vec<String>,
+     /// The P1 outcomes stream.
+     pub fabric_stream: String,
+     /// Partitions of that stream; one worker reads each.
+@@ -396,6 +406,28 @@ impl LedgerConfig {
+         // Validated here, before anything is opened, so a name no
+         // certificate can carry stops the start rather than the bind.
+         PeerNames::new(admitted_peers.clone())?;
++        let ack_peers: Vec<String> = variables
++            .get(ACK_PEERS)
++            .map(|names| {
++                names
++                    .split(',')
++                    .map(str::trim)
++                    .filter(|name| !name.is_empty())
++                    .map(str::to_string)
++                    .collect()
++            })
++            .unwrap_or_default();
++        PeerNames::new(ack_peers.clone())?;
++        // A writer who is not a reader is a name the read list would refuse at
++        // the handshake, before the acknowledgement route is reached: the list
++        // would read as a grant it cannot make. Refuse it here.
++        if let Some(stranger) = ack_peers.iter().find(|name| !admitted_peers.contains(name)) {
++            return Err(Error::invalid(format!(
++                "{ACK_PEERS} names {stranger}, which {ADMITTED_PEERS} does not; a peer that is \
++                 not admitted to read is never served the acknowledgement, so the name would \
++                 read as a grant it cannot make"
++            )));
++        }
+         if workload_tls.is_none() && !admitted_peers.is_empty() {
+             return Err(Error::invalid(format!(
+                 "{ADMITTED_PEERS} names workloads and the read API is plaintext; a peer list \
+@@ -545,6 +577,7 @@ impl LedgerConfig {
+             fabric_url,
+             workload_tls,
+             admitted_peers,
++            ack_peers,
+             fabric_stream,
+             fabric_partitions,
+             operations_stream,
+@@ -1024,6 +1057,48 @@ mod tests {
+         );
+     }
+ 
++    /// Decision 33.519: the acknowledgement list is a subset of the read list. A
++    /// subset loads and is kept in order; unset it is empty (every admitted peer
++    /// acknowledges, as before); a name the read list lacks is refused, naming it,
++    /// because that peer is stopped at the handshake and the list would read as a
++    /// grant it cannot make; and a malformed name is refused as the read list's is.
++    ///
++    /// Mutation: drop the subset check in `parse` and the stranger loads.
++    #[test]
++    fn the_acknowledgement_list_is_a_subset_of_the_read_list() {
++        let mut tls = deployed("staging");
++        tls.insert(
++            ADMITTED_PEERS.to_string(),
++            "api.test.qip.internal,node.test.qip.internal".to_string(),
++        );
++        assert!(
++            LedgerConfig::parse(&tls)
++                .expect("premise")
++                .ack_peers
++                .is_empty()
++        );
++        tls.insert(
++            ACK_PEERS.to_string(),
++            " api.test.qip.internal ,".to_string(),
++        );
++        let config = LedgerConfig::parse(&tls).expect("a subset loads");
++        assert_eq!(config.ack_peers, vec!["api.test.qip.internal".to_string()]);
++        tls.insert(
++            ACK_PEERS.to_string(),
++            "api.test.qip.internal,other.test.qip.internal".to_string(),
++        );
++        let error = LedgerConfig::parse(&tls).expect_err("a name the read list lacks was accepted");
++        assert!(
++            error.to_string().contains("other.test.qip.internal"),
++            "{error}"
++        );
++        tls.insert(ACK_PEERS.to_string(), "not a name".to_string());
++        assert!(
++            LedgerConfig::parse(&tls).is_err(),
++            "a name no certificate can carry"
++        );
++    }
++
+     /// ADR 0112 §2 at the ledger: `cas` is an issued source whose URL must
+     /// be `https`, and its lifetime is bounded at parse. Mutation: parse the
+     /// link with `link_mode` again and the first parse fails; drop the
+diff --git a/backend/crates/apps/qip-ledgerd/src/lib.rs b/backend/crates/apps/qip-ledgerd/src/lib.rs
+index 3cfcb9e2f..08e8c3955 100644
+--- a/backend/crates/apps/qip-ledgerd/src/lib.rs
++++ b/backend/crates/apps/qip-ledgerd/src/lib.rs
+@@ -320,12 +320,15 @@ pub fn start_with_link(
+     readiness.storage_proven();
+ 
+     let statuses: Statuses = Arc::new(Mutex::new(BTreeMap::new()));
+-    let read_api = Arc::new(ReadApi::new(
+-        store.clone(),
+-        readiness.clone(),
+-        metrics.clone(),
+-        statuses.clone(),
+-    ));
++    let read_api = Arc::new(
++        ReadApi::new(
++            store.clone(),
++            readiness.clone(),
++            metrics.clone(),
++            statuses.clone(),
++        )
++        .with_ack_peers(&config.ack_peers),
++    );
+     // ADR 0112: the read API is mutual TLS whenever this process has a
+     // workload certificate, which outside a `local` deployment it must —
+     // the same identity the fabric client presents. Loaded here, after
+diff --git a/backend/crates/apps/qip-ledgerd/src/read_api.rs b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+index 5e5d2a8e8..92de593a7 100644
+--- a/backend/crates/apps/qip-ledgerd/src/read_api.rs
++++ b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+@@ -96,6 +96,11 @@ pub struct ReadApi {
+     readiness: Arc<Readiness>,
+     metrics: Arc<Metrics>,
+     statuses: Statuses,
++    /// The admitted peers that may acknowledge a custody halt (decision 33.519).
++    /// `None` leaves it to every admitted peer, which is what the API did before
++    /// the execution nodes were admitted to read; `Some` is checked on the one
++    /// write route and on nothing else.
++    ack_peers: Option<std::collections::BTreeSet<String>>,
+ }
+ 
+ fn error_response(error: &Error) -> Response {
+@@ -134,9 +139,24 @@ impl ReadApi {
+             readiness,
+             metrics,
+             statuses,
++            ack_peers: None,
+         }
+     }
+ 
++    /// Restrict the custody-halt acknowledgement to `peers`, an empty list
++    /// leaving it to every admitted peer. The read routes are unaffected: a peer
++    /// the handshake admitted reads whatever this list says, and a peer this list
++    /// names writes only if the handshake admitted it first.
++    #[must_use]
++    pub fn with_ack_peers(mut self, peers: &[String]) -> Self {
++        self.ack_peers = if peers.is_empty() {
++            None
++        } else {
++            Some(peers.iter().cloned().collect())
++        };
++        self
++    }
++
+     /// One balance, as decimal text.
+     pub fn handle_balance(&self, account_str: &str, unit: &str) -> Result<String> {
+         let account = parse_account(account_str)?;
+@@ -347,6 +367,14 @@ impl ReadApi {
+                      carries no admitted identity, so nothing was acknowledged",
+                 )
+             })?;
++        if let Some(allowed) = &self.ack_peers
++            && !allowed.contains(by)
++        {
++            return Err(Error::denied(format!(
++                "{by} is admitted to read the ledger and not to acknowledge a custody halt; \
++                 the acknowledgement is the centre's reader's alone, so nothing was acknowledged"
++            )));
++        }
+         let outcome = self
+             .store
+             .acknowledge_custody_halt(&ack.key, ack.issued_at, by)?;
+@@ -657,4 +685,45 @@ y+tWW22AN6xQlVPo3gIgJH4TQbQ5DbBEaFi8NBD1YPhsi93qd8LFwl7M9NuVuYo=
+         elsewhere.method = Method::Post;
+         assert_eq!(api.handle(&elsewhere).status, 405);
+     }
++
++    /// Decision 33.519: the execution nodes are admitted to read and not to
++    /// acknowledge. With an acknowledgement list a node's identity is refused (403)
++    /// on the one write route and served (200) on a read; the named peer
++    /// still acknowledges; an empty list leaves it to every admitted peer, as
++    /// before. The failure this prevents: one admission list for reads and the
++    /// write, so that adding the nodes to read let every node acknowledge a
++    /// custody halt.
++    ///
++    /// Mutation: merge the two lists (ignore `ack_peers` in `acknowledge`) and the
++    /// node's acknowledgement passes this test's 403 assertion.
++    #[test]
++    fn a_reader_that_is_not_an_acknowledger_reads_and_is_refused_the_acknowledgement() {
++        let restricted = api().with_ack_peers(&["qip-api.example".to_string()]);
++        let node = "qip-exec-newyork-1.example";
++        let identified = |who: &str, mut request: Request| {
++            request.headers.insert(
++                qip_transport::server::PEER_IDENTITY_HEADER.to_string(),
++                who.to_string(),
++            );
++            request
++        };
++        let read = identified(node, get("/api/v1/ledger/custody-halts", &[]));
++        assert_eq!(restricted.handle(&read).status, 200, "a reader reads");
++        let mut ack = get(CUSTODY_HALT_ACK_PATH, &[]);
++        ack.method = Method::Post;
++        ack.body = br#"{"key":"custody_halt/cell-a/XSIM","issued_at":1790000000}"#.to_vec();
++        let by_node = restricted.handle(&identified(node, ack.clone()));
++        assert_eq!(by_node.status, 403, "a node acknowledged a custody halt");
++        assert!(String::from_utf8_lossy(&by_node.body).contains("not to acknowledge"));
++        // The named peer is past the list and reaches the store, which has no such halt.
++        assert_eq!(
++            restricted
++                .handle(&identified("qip-api.example", ack.clone()))
++                .status,
++            404
++        );
++        // No list: every admitted peer, as before.
++        let open = api();
++        assert_eq!(open.handle(&identified(node, ack)).status, 404);
++    }
+ }

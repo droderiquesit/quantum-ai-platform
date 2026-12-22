@@ -99,6 +99,13 @@ pub struct Observation {
     /// For a group route, the group and how far it trails the watermark.
     pub group: Option<String>,
     pub lag: Option<u64>,
+    /// The authenticated identity the request ran as, set once the caller is
+    /// known and absent for a request refused before that. It is a name the
+    /// deployment's committed identity table (or, with certificate
+    /// authorisation, its SAN-to-account table, decision 33.268) holds, so a
+    /// series labelled by it has the table's cardinality and never a caller's own
+    /// string: the per-producer count a post-deploy check reads is keyed on it.
+    pub identity: Option<String>,
 }
 
 /// One answered request: an HTTP status, a body, and what happened.
@@ -221,10 +228,11 @@ impl std::fmt::Debug for Service {
 impl Service {
     /// Build a handler over `broker`, declaring `catalogue`'s streams on it.
     ///
-    /// `partitions_per_stream` is how many partitions every stream is
-    /// declared with. It is a parameter and has no default because the
-    /// catalogue does not carry it, and a count chosen silently here would
-    /// decide which partition every cell's key routes to.
+    /// `partitions_per_stream` is how many partitions a stream is declared
+    /// with when the catalogue does not state one for it. It is a parameter
+    /// and has no default of its own, because a count chosen silently here
+    /// would decide which partition every cell's key routes to; a stream that
+    /// states `partitions` is declared with that.
     pub fn new(
         broker: Arc<Broker>,
         identities: IdentityTable,
@@ -319,9 +327,14 @@ impl Service {
         let mut classes = BTreeMap::new();
         for (name, declaration) in catalogue.streams() {
             let policy = &declaration.policy;
+            // The catalogue's own count when the stream states one (decision
+            // 33.429, R12-FABRIC-9182); the process-wide count is the default
+            // for one that does not. A count stated on the stream is never
+            // overridden by the process's, so the broker and a ledger reading
+            // the catalogue cannot be given different numbers.
             self.broker.declare_stream(
                 name,
-                self.partitions_per_stream,
+                declaration.partitions.unwrap_or(self.partitions_per_stream),
                 policy.clone(),
                 (self.segments)(policy),
             )?;
@@ -438,6 +451,7 @@ impl Service {
                 },
             }
         };
+        seen.identity = Some(identity.clone());
         let answered = decode_request(route, body)
             .and_then(|request| self.answer(&identity, request, &mut seen))
             .and_then(|response| {

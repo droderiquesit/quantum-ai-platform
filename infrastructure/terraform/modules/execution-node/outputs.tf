@@ -96,6 +96,15 @@ output "venue_quote_limits" {
   value       = var.venue_quote_limits
 }
 
+# Decisions 33.517 and 33.523: the one destination the node's ledger-read egress
+# rule admits, as the rule states it, or null while there is no rule. The root's
+# plan harness reads it to show the address the ledger module holds is the one
+# the node may reach.
+output "ledger_read_destination" {
+  description = "The /32 the node's ledger-read egress rule admits, or null."
+  value       = length(google_compute_firewall.ledger_read_egress) == 0 ? null : one(google_compute_firewall.ledger_read_egress[0].destination_ranges)
+}
+
 # R12-MESH-1073: the stable address peers name this node by; null when the
 # node fronts nothing.
 output "peer_mesh_front_address" {

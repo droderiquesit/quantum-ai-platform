@@ -1,0 +1,781 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
+index 80088392f..ca695c3ed 100644
+--- a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
++++ b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
+@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
+ /// Sorted, repository-relative, and exactly what the walk reports, so that a
+ /// diff to this array is a diff a reviewer can read against the failure
+ /// message.
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 64] = [
+     ".claude/hooks/format-rust-after-edit.py",
+     ".claude/hooks/guard-dangerous-command.py",
+     // Tests the guard above, the hook the harness runs before every Bash
+@@ -212,6 +212,10 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
+     // `harness.test.mjs`.
+     "scripts/game-day/ledger-lineage-check.mjs",
+     "scripts/game-day/ledger-lineage-check.spec.mjs",
++    "scripts/game-day/ledger-receipt-check.mjs",
++    "scripts/game-day/ledger-receipt-check.spec.mjs",
++    "scripts/game-day/ledger-receipt-fetch.mjs",
++    "scripts/game-day/ledger-receipt-fetch.spec.mjs",
+     // The reflex node's independent-deployment check (R12-COVERAGE-7149), the
+     // ambient-storm drill (R12-COVERAGE-7184) and the journal-disk check
+     // (R12-FINOPS-8040, a shell script over `gcloud` and `jq`): post-deploy
+diff --git a/scripts/game-day/harness.test.mjs b/scripts/game-day/harness.test.mjs
+index f22227c30..98e6c35b5 100644
+--- a/scripts/game-day/harness.test.mjs
++++ b/scripts/game-day/harness.test.mjs
+@@ -22,6 +22,8 @@ import "./gitops-plane-loss.spec.mjs";
+ // the same reason.
+ import "./ledger-spanner-check.spec.mjs";
+ import "./ledger-lineage-check.spec.mjs";
++import "./ledger-receipt-check.spec.mjs";
++import "./ledger-receipt-fetch.spec.mjs";
+ // R12-SEC-10157: the sandbox drill judge agent-sandbox.yml runs.
+ import "./agent-sandbox-drill.spec.mjs";
+ // R12-COVERAGE-7149: the reflex node needs no cognitive-lane endpoint, and
+diff --git a/scripts/game-day/ledger-receipt-check.mjs b/scripts/game-day/ledger-receipt-check.mjs
+new file mode 100644
+index 000000000..5ae84e948
+--- /dev/null
++++ b/scripts/game-day/ledger-receipt-check.mjs
+@@ -0,0 +1,115 @@
++#!/usr/bin/env node
++/**
++ * The dev commerce receipt's post-deploy check (R12-LEDGER-5018, decision
++ * 33.467): after the desk's operations ride their own stream to the ledger, a
++ * commerce receipt booked on the desk appears in the deployed ledger as a
++ * PhysicalInventory movement into an inventory account, and the books close.
++ *
++ *   node scripts/game-day/ledger-receipt-check.mjs --trial-balance tb.json --postings postings.txt [--location <name>]
++ *
++ * Both files are what the ledger's read API answers, fetched under the
++ * caller's own workload certificate:
++ *
++ *   curl ... https://<ledger>:8090/api/v1/ledger/trial-balance > tb.json
++ *   curl ... "https://<ledger>:8090/api/v1/ledger/postings?account=inventory:<location>" > postings.txt
++ *
++ * It reads; it changes nothing. The postings body is the route's own text:
++ * one `<offset> debit|credit <amount> <unit>` line per posting, or the
++ * sentence `no postings found`.
++ *
++ * Three answers, and the first is not a failure: **UNMEASURED** (exit 0) when
++ * the inventory account holds no posting yet, because no receipt has been
++ * booked and a check that fails before the first receipt blames the pipeline
++ * for the calendar; **held** (exit 0) when at least one inventory debit exists
++ * (a receipt into the location) and every unit of the trial balance is zero;
++ * **failed** (exit 1) when the trial balance does not close, when a posting
++ * line cannot be read, or when the trial balance cannot be read at all. A
++ * receipt with an unreadable trial balance is a failed check, not an
++ * unmeasured one: the receipt is there and the books were not shown to close.
++ */
++import { readFileSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++
++const SCHEMA = "qip.post-deploy.ledger-receipt/v1";
++
++/** A decimal string as an integer count of 1e-18 units, or null. */
++export function scaled(text) {
++  if (typeof text !== "string" || !/^-?\d+(\.\d+)?$/.test(text)) return null;
++  const negative = text.startsWith("-");
++  const [whole, fraction = ""] = text.replace("-", "").split(".");
++  if (fraction.length > 18) return null;
++  const value = BigInt(whole) * 10n ** 18n + BigInt(fraction.padEnd(18, "0"));
++  return negative ? -value : value;
++}
++
++/** The postings text as rows, or `{ error }` for a line that is not a posting. */
++export function parsePostings(text) {
++  const body = String(text ?? "").trim();
++  // The route answers the sentence below when there are none and never an
++  // empty body, so an empty one is a fetch that failed, not "no receipt yet":
++  // reading it as none made a truncated download exit 0 as UNMEASURED.
++  if (body === "") return { error: "the postings body is empty; the route answers `no postings found` when there are none" };
++  if (body === "no postings found") return { rows: [] };
++  const rows = [];
++  for (const line of body.split("\n")) {
++    // A delivery offset for a posting on a cell's chain, or `operation:<hex id>`
++    // for one booked by an operation (a desk's receipt), which is on no chain
++    // and so has no offset. Before the route served the second kind, a booked
++    // receipt answered `no postings found` and this check stayed UNMEASURED.
++    const match = line.trim().match(/^(?:(\d+)|operation:([0-9a-f]+)) (debit|credit) (-?\d+(?:\.\d+)?) (\S+)$/);
++    if (!match || scaled(match[4]) === null) return { error: `not a posting line: ${JSON.stringify(line)}` };
++    rows.push({ offset: match[1] === undefined ? null : Number(match[1]), operation: match[2] ?? null, side: match[3], amount: match[4], unit: match[5] });
++  }
++  return { rows };
++}
++
++/** The record for a trial balance (an object of unit to decimal text) and postings text. */
++export function check(trialBalance, postingsText) {
++  const base = { schema: SCHEMA };
++  const parsed = parsePostings(postingsText);
++  if (parsed.error) return { ...base, kind: "malformed", held: false, problems: [parsed.error] };
++  const debits = parsed.rows.filter((row) => row.side === "debit" && scaled(row.amount) > 0n);
++  if (debits.length === 0) {
++    return { ...base, kind: "unmeasured", held: false, receipts: 0, problems: ["no receipt has been booked into the inventory account yet; UNMEASURED, not failed"] };
++  }
++  if (trialBalance === null || typeof trialBalance !== "object" || Array.isArray(trialBalance) || Object.keys(trialBalance).length === 0) {
++    return { ...base, kind: "malformed", held: false, receipts: debits.length, problems: ["the trial balance could not be read or is empty, so the books were not shown to close"] };
++  }
++  const open = Object.entries(trialBalance).filter(([, total]) => scaled(String(total)) !== 0n);
++  if (open.length > 0) {
++    return { ...base, kind: "books-open", held: false, receipts: debits.length, problems: open.map(([unit, total]) => `${unit} does not close: ${total}`) };
++  }
++  return { ...base, kind: "held", held: true, receipts: debits.length, units: Object.keys(trialBalance).length, problems: [] };
++}
++
++export function main(argv, read = (path) => readFileSync(path, "utf8")) {
++  const args = {};
++  for (let i = 0; i < argv.length; i += 1) {
++    const [key, inline] = argv[i].split("=", 2);
++    const value = inline ?? argv[(i += 1)];
++    if (key === "--trial-balance") args.trialBalance = value;
++    else if (key === "--postings") args.postings = value;
++    else if (key === "--location") args.location = value;
++    else throw new Error(`unknown argument ${key}`);
++  }
++  if (!args.trialBalance || !args.postings) throw new Error("--trial-balance <file> and --postings <file> are required");
++  let trial = null;
++  try {
++    trial = JSON.parse(read(args.trialBalance));
++  } catch {
++    trial = null;
++  }
++  const record = check(trial, read(args.postings));
++  if (args.location) record.location = args.location;
++  process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
++  return record.held || record.kind === "unmeasured" ? 0 : 1;
++}
++
++if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
++  try {
++    process.exitCode = main(process.argv.slice(2));
++  } catch (error) {
++    process.stderr.write(`ledger-receipt-check: ${error.message}\n`);
++    process.exitCode = 2;
++  }
++}
+diff --git a/scripts/game-day/ledger-receipt-check.spec.mjs b/scripts/game-day/ledger-receipt-check.spec.mjs
+new file mode 100644
+index 000000000..7c093d928
+--- /dev/null
++++ b/scripts/game-day/ledger-receipt-check.spec.mjs
+@@ -0,0 +1,75 @@
++/**
++ * The commerce-receipt check's tests. Registered by `harness.test.mjs`.
++ * Each test names the mutation of `ledger-receipt-check.mjs` that should fail it.
++ */
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { check, main, parsePostings, scaled } from "./ledger-receipt-check.mjs";
++
++const closed = { USD: "0", "unit-widget": "0.000" };
++const receipt = "7 debit 100 unit-widget\n";
++
++// Mutation: fail (return held false and kind other than unmeasured) when no postings exist and the first test breaks.
++test("before any receipt the check is UNMEASURED and exits 0", () => {
++  assert.equal(check(closed, "no postings found").kind, "unmeasured");
++  // An empty body is not the route's "none": it answers a sentence. Empty is a
++  // fetch that failed and must not pass as UNMEASURED.
++  assert.equal(check(closed, "").kind, "malformed");
++  assert.equal(check({}, "no postings found").kind, "unmeasured", "an unreadable books is not asked before a receipt");
++  const files = { t: JSON.stringify(closed), p: "no postings found" };
++  assert.equal(main(["--trial-balance", "t", "--postings", "p"], (f) => files[f]), 0);
++});
++
++// Mutation: count credits as receipts and the credit-only arm holds.
++test("a debit into the inventory account with closed books holds", () => {
++  const record = check(closed, receipt);
++  assert.equal(record.held, true);
++  assert.equal(record.receipts, 1);
++  assert.equal(check(closed, "7 credit 100 unit-widget").kind, "unmeasured");
++  assert.equal(check(closed, "7 debit 0 unit-widget").kind, "unmeasured", "a zero debit is not a receipt");
++});
++
++// Mutation: skip the per-unit zero test in check() and an open unit passes.
++test("books that do not close in any unit fail, naming the unit", () => {
++  const record = check({ USD: "0", "unit-widget": "5" }, receipt);
++  assert.equal(record.kind, "books-open");
++  assert.equal(record.held, false);
++  assert.match(record.problems[0], /unit-widget does not close: 5/);
++  const files = { t: JSON.stringify({ USD: "1" }), p: receipt };
++  assert.equal(main(["--trial-balance", "t", "--postings", "p"], (f) => files[f]), 1);
++});
++
++// Mutation: treat an unreadable trial balance as closed.
++test("a receipt with an unreadable or empty trial balance fails rather than passing", () => {
++  assert.equal(check(null, receipt).kind, "malformed");
++  assert.equal(check({}, receipt).kind, "malformed");
++  const files = { p: receipt };
++  const read = (f) => {
++    if (!(f in files)) throw new Error("no such file");
++    return files[f];
++  };
++  assert.equal(main(["--trial-balance", "missing", "--postings", "p"], read), 1);
++});
++
++// Mutation: skip the line pattern and a garbled line is read as no postings.
++test("a posting line that is not a posting fails", () => {
++  assert.equal(parsePostings("7 debit abc unit").error !== undefined, true);
++  assert.equal(check(closed, "garbage").kind, "malformed");
++  assert.equal(scaled("1e3"), null);
++});
++
++// R12-LEDGER-5018: a receipt the desk's operation booked is on no cell chain, so the
++// route names it by operation and not by offset. Mutation: take the `operation:`
++// alternative out of the line pattern and the first assertion reports malformed.
++test("a posting booked by an operation holds, and a malformed operation line fails", () => {
++  const booked = "operation:7265632d31 debit 100 unit-widget\n";
++  const record = check(closed, booked);
++  assert.equal(record.kind, "held");
++  assert.equal(record.receipts, 1);
++  assert.equal(check(closed, "operation:7265632d31 credit 100 unit-widget").kind, "unmeasured", "an operation credit is not a receipt");
++  assert.equal(check(closed, `${booked}7 debit 5 unit-widget`).receipts, 2, "chain and operation postings are counted together");
++  for (const bad of ["operation:7265632D31 debit 100 unit-widget", "operation: debit 100 unit-widget", "operation:xyz debit 100 unit-widget", "operation:7265632d31 100 unit-widget"]) {
++    assert.equal(check(closed, bad).kind, "malformed", bad);
++  }
++  assert.equal(check({ "unit-widget": "5" }, booked).kind, "books-open", "a booked receipt with open books still fails");
++});
+diff --git a/scripts/game-day/ledger-receipt-fetch.mjs b/scripts/game-day/ledger-receipt-fetch.mjs
+new file mode 100644
+index 000000000..5d87ee194
+--- /dev/null
++++ b/scripts/game-day/ledger-receipt-fetch.mjs
+@@ -0,0 +1,198 @@
++#!/usr/bin/env node
++/**
++ * Fetches what `ledger-receipt-check.mjs` judges, from the deployed ledger's
++ * read API, and hands it to that check (R12-LEDGER-5018, decisions 33.467,
++ * 33.515, 33.517 and 33.518).
++ *
++ *   node scripts/game-day/ledger-receipt-fetch.mjs --node <vm> --zone <zone> --project <project> \
++ *     --ledger https://<ledger address>:8090 --server-name <the ledger's certificate name> \
++ *     [--data data/breadth/dev-commerce-paper.json] [--location <name>] [--out-dir <dir>]
++ *
++ * Two reads and nothing else: the postings of `inventory:<location>` and the
++ * trial balance. **Both are made on the execution node over IAP SSH**, by
++ * `qip-edge-node ledger-read` (patch
++ * `wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch`), as the node,
++ * with the workload certificate the node's own process holds: the same read
++ * `ledger-lineage-check.mjs` makes for the fill events (`readLedgerViaNode`).
++ * No certificate or key is on an operator's machine, none is downloaded and none
++ * is made, because the node's key exists only in its memory (ADR 0112), and no
++ * identity is created for the check. The ledger admits the node's name for reads
++ * (decisions 33.474 and 33.517; `ledger_admitted_peers`). There is no
++ * certificate file for an operator or for curl to read, and no such instruction.
++ *
++ * **Which account.** The location is read from the committed plan
++ * `data/breadth/dev-commerce-paper.json`, its `commerce.logistics.warehouse`:
++ * the name the desk gives `InventoryEnd::Location` when it books a receipt
++ * (`commerce_research.rs`). It is never a route city and never typed by hand:
++ * `--location` is accepted only to confirm the plan's own, and a different one
++ * is refused. An account asked for under a name the ledger does not hold is
++ * answered `no postings found`, which the check reads as UNMEASURED, so a
++ * receipt booked under the real name and a request made under an alias would
++ * pass for ever without measuring anything.
++ *
++ * **Fail closed.** The check's UNMEASURED means "the ledger answered that it
++ * holds no receipt". Nothing else may become it. A node that cannot be reached, a
++ * certificate the ledger refuses, a timeout, a status other than 200, a body cut
++ * short by the SSH session, an empty body, a body of the wrong content type (an
++ * error page served with 200 is still an error page), or a postings body the
++ * check cannot read line by line is a failed check, exit 1, with the reason in
++ * the record. The postings route answers one `<offset> debit|credit <amount>
++ * <unit>` line per posting on a cell's chain, one `operation:<hex id> debit|credit
++ * <amount> <unit>` line per posting an operation booked, and the sentence `no postings found`; it never
++ * answers an empty body, so an empty body is a fault and not "none".
++ *
++ * **What a receipt is here.** The postings route names the operation a booked
++ * posting came from (`operation:<hex id>`) but not its kind, so
++ * the check counts every debit into the account, and a returned unit (a debit
++ * into the same account) counts as a receipt. The record says so in `limits`
++ * (decision 33.517); the claim is "a debit exists", not "a receipt exists".
++ *
++ * Exit codes: 0 held, or UNMEASURED; 1 failed; 2 usage.
++ */
++import { readFileSync, writeFileSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++import { check } from "./ledger-receipt-check.mjs";
++import { readLedgerViaNode } from "./ledger-lineage-check.mjs";
++
++export const TRIAL_BALANCE_PATH = "/api/v1/ledger/trial-balance";
++export const POSTINGS_PATH = "/api/v1/ledger/postings";
++export const DEFAULT_PLAN = "data/breadth/dev-commerce-paper.json";
++const SCHEMA = "qip.post-deploy.ledger-receipt-fetch/v1";
++export const LIMITS = ["the postings route names the operation of a booked posting and carries no operation kind: every debit into the account counts, so a returned unit counts as a receipt; the claim is that a debit exists"];
++/** An account name part the ledger parses: no `:` and no `/`, nothing a shell or a URL reads. */
++const LOCATION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
++
++/** The warehouse the plan books receipts into, or throws naming what is wrong. */
++export function warehouseOf(planText) {
++  let plan;
++  try {
++    plan = JSON.parse(planText);
++  } catch {
++    throw new Error("the commerce plan is not JSON");
++  }
++  const warehouse = plan?.commerce?.logistics?.warehouse;
++  if (typeof warehouse !== "string" || !LOCATION.test(warehouse)) {
++    throw new Error(
++      `the commerce plan names no usable warehouse at commerce.logistics.warehouse (${JSON.stringify(warehouse)}); a receipt is booked into that location and no other`,
++    );
++  }
++  return warehouse;
++}
++
++/** The two URLs to read, for a ledger origin and a location. */
++export function routesFor(ledger, location) {
++  let url;
++  try {
++    url = new URL(ledger);
++  } catch {
++    throw new Error(`--ledger ${JSON.stringify(ledger)} is not a URL`);
++  }
++  if (url.protocol !== "https:" || url.port === "" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
++    throw new Error("--ledger is https://<host>:<port> and nothing after the port; the ledger refuses plaintext off loopback");
++  }
++  if (!LOCATION.test(location)) throw new Error(`${JSON.stringify(location)} is not a location name`);
++  return {
++    trialBalance: `${url.origin}${TRIAL_BALANCE_PATH}`,
++    postings: `${url.origin}${POSTINGS_PATH}?account=inventory:${location}`,
++  };
++}
++
++/**
++ * A `get(url)` that makes the read on the node: it maps the one of two routes the
++ * URL names to the node command's read, and rejects with the problem on any
++ * failure to read. Resolves `{ status, type, body, complete }`.
++ */
++export function nodeGet({ node, zone, project, serverName }, spawn) {
++  return async (url) => {
++    const target = new URL(url);
++    const ledger = target.origin;
++    let request;
++    if (target.pathname === TRIAL_BALANCE_PATH && target.search === "") request = { read: "trial-balance" };
++    else if (target.pathname === POSTINGS_PATH && /^\?account=inventory:[A-Za-z0-9._-]+$/.test(target.search)) request = { read: "postings", account: target.search.slice("?account=".length) };
++    else throw new Error(`${url} is not one of the two routes this check reads`);
++    const result = readLedgerViaNode({ node, zone, project, ledger, serverName, ...request }, spawn);
++    if (!result.ok) throw new Error(result.problem);
++    return { status: result.status, type: result.contentType, body: result.body, complete: true };
++  };
++}
++
++/** One route's answer, or `{ problem }`. A status, a type, a whole body: or it is not an answer. */
++async function read(get, url, type) {
++  let answer;
++  try {
++    answer = await get(url);
++  } catch (error) {
++    return { problem: `${url}: ${error.message}` };
++  }
++  if (!answer || answer.status !== 200) return { problem: `${url}: status ${answer?.status}, not 200` };
++  if (answer.complete === false) return { problem: `${url}: the connection closed before the body ended` };
++  if (!String(answer.type).toLowerCase().startsWith(type)) {
++    return { problem: `${url}: content type ${JSON.stringify(answer.type)}, not ${type}` };
++  }
++  if (typeof answer.body !== "string" || answer.body.trim() === "") return { problem: `${url}: an empty body` };
++  return { body: answer.body };
++}
++
++/**
++ * The record for the ledger at `ledger` and the plan's warehouse. `get` is
++ * injectable so a spec drives every answer the network could give without one.
++ */
++export async function fetchAndCheck({ ledger, location, get }) {
++  const routes = routesFor(ledger, location);
++  const base = { schema: SCHEMA, location, account: `inventory:${location}` };
++  const postings = await read(get, routes.postings, "text/plain");
++  if (postings.problem) return { ...base, kind: "fetch-failed", held: false, problems: [postings.problem] };
++  const balance = await read(get, routes.trialBalance, "application/json");
++  let trial = null;
++  if (balance.body !== undefined) {
++    try {
++      trial = JSON.parse(balance.body);
++    } catch {
++      trial = null;
++    }
++  }
++  const verdict = check(trial, postings.body);
++  const problems = balance.problem ? [...verdict.problems, balance.problem] : verdict.problems;
++  return { ...base, ...verdict, problems, limits: LIMITS };
++}
++
++export async function main(argv, { get, spawn, readFile = (path) => readFileSync(path, "utf8"), write = writeFileSync } = {}) {
++  const args = {};
++  const names = { "--ledger": "ledger", "--server-name": "serverName", "--node": "node", "--zone": "zone", "--project": "project", "--data": "data", "--location": "location", "--out-dir": "outDir" };
++  for (let i = 0; i < argv.length; i += 1) {
++    const [key, inline] = argv[i].split("=", 2);
++    const value = inline ?? argv[(i += 1)];
++    if (!(key in names)) throw new Error(`unknown argument ${key}`);
++    args[names[key]] = value;
++  }
++  if (!args.ledger) throw new Error("--ledger <https://host:port> is required");
++  const location = warehouseOf(readFile(args.data ?? DEFAULT_PLAN));
++  if (args.location !== undefined && args.location !== location) {
++    throw new Error(
++      `--location ${JSON.stringify(args.location)} is not the plan's warehouse ${JSON.stringify(location)}; a receipt is booked into the plan's and an account asked for under another name answers "no postings found"`,
++    );
++  }
++  let transport = get;
++  if (!transport) {
++    for (const name of ["node", "zone", "project", "serverName"]) {
++      if (!args[name]) throw new Error(`--${name === "serverName" ? "server-name" : name} is required: the read is made on the execution node, as the node`);
++    }
++    transport = nodeGet({ node: args.node, zone: args.zone, project: args.project, serverName: args.serverName }, spawn);
++  }
++  const record = await fetchAndCheck({ ledger: args.ledger, location, get: transport });
++  if (args.outDir) write(`${args.outDir}/ledger-receipt-fetch.json`, `${JSON.stringify(record, null, 2)}\n`);
++  process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
++  return record.held || record.kind === "unmeasured" ? 0 : 1;
++}
++
++if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
++  main(process.argv.slice(2)).then(
++    (code) => {
++      process.exitCode = code;
++    },
++    (error) => {
++      process.stderr.write(`ledger-receipt-fetch: ${error.message}\n`);
++      process.exitCode = 2;
++    },
++  );
++}
+diff --git a/scripts/game-day/ledger-receipt-fetch.spec.mjs b/scripts/game-day/ledger-receipt-fetch.spec.mjs
+new file mode 100644
+index 000000000..4c8fc54a6
+--- /dev/null
++++ b/scripts/game-day/ledger-receipt-fetch.spec.mjs
+@@ -0,0 +1,332 @@
++/**
++ * The receipt fetcher's tests (R12-LEDGER-5018, decision 33.515). Registered by
++ * `harness.test.mjs`. Every test drives `fetchAndCheck` or `main` with an
++ * injected `get`, so each answer the network could give is exercised without
++ * one, and each names the mutation of `ledger-receipt-fetch.mjs` (or of the
++ * check it calls) that should fail it.
++ */
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { fileURLToPath } from "node:url";
++import { dirname, join } from "node:path";
++import { DEFAULT_PLAN, LIMITS, fetchAndCheck, main, nodeGet, routesFor, warehouseOf } from "./ledger-receipt-fetch.mjs";
++
++const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
++const LEDGER = "https://10.0.38.10:8090";
++const CLOSED = JSON.stringify({ USD: "0", "unit-widget": "0" });
++const RECEIPT = "7 debit 100 unit-widget";
++
++/** A `get` answering each route from `answers`, recording what it was asked. */
++function ledger({ postings, balance = { type: "application/json; charset=utf-8", body: CLOSED } }) {
++  const asked = [];
++  const answer = (spec) => (typeof spec === "function" ? spec() : spec);
++  const get = async (url) => {
++    asked.push(url);
++    const spec = url.includes("/postings?") ? postings : balance;
++    return { status: 200, complete: true, ...answer(spec) };
++  };
++  return { get, asked };
++}
++const text = (body) => ({ type: "text/plain; charset=utf-8", body });
++
++async function run(options) {
++  const { get, asked } = ledger(options);
++  const record = await fetchAndCheck({ ledger: LEDGER, location: "paper-warehouse", get });
++  return { record, asked };
++}
++
++// Mutation: read `commerce.logistics.warehouse` from another key (a route city,
++// `commerce.account.id`) and the committed-plan assertion fails.
++test("the location is the committed plan's warehouse, never a route city", () => {
++  const committed = readFileSync(join(root, DEFAULT_PLAN), "utf8");
++  const plan = JSON.parse(committed);
++  assert.equal(warehouseOf(committed), plan.commerce.logistics.warehouse);
++  assert.notEqual(warehouseOf(committed), plan.commerce.terms.route[0].to, "the premise: the destination city is another name");
++  const other = JSON.stringify({ commerce: { logistics: { warehouse: "elsewhere" }, terms: { route: [{ to: "London" }] } } });
++  assert.equal(warehouseOf(other), "elsewhere");
++});
++
++// Mutation: drop the name pattern and a name the ledger would parse as another
++// account (`a:b`, `a/b`) or a URL part reaches the request.
++test("a plan with no warehouse, or one that is not a plain name, is refused", () => {
++  for (const warehouse of [undefined, null, "", "a:b", "a/b", "a b", "a?x=1", "a&b", 7]) {
++    const plan = JSON.stringify({ commerce: { logistics: { warehouse } } });
++    assert.throws(() => warehouseOf(plan), /no usable warehouse/, JSON.stringify(warehouse));
++  }
++  assert.throws(() => warehouseOf("not json"), /not JSON/);
++  assert.throws(() => warehouseOf("{}"), /no usable warehouse/);
++});
++
++// Mutation: let `--location` override the plan and the aliased request is made.
++test("an aliased location is refused rather than asked for", async () => {
++  const files = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
++  const { get, asked } = ledger({ postings: text("no postings found") });
++  for (const alias of ["Paper-Warehouse", "London", "paper-warehouse ", "inventory:paper-warehouse"]) {
++    await assert.rejects(
++      main(["--ledger", LEDGER, "--data", "plan", "--location", alias], { get, readFile: (f) => files[f] }),
++      /is not the plan's warehouse/,
++      alias,
++    );
++  }
++  assert.deepEqual(asked, [], "an aliased request reached the ledger");
++  const code = await main(["--ledger", LEDGER, "--data", "plan", "--location", "paper-warehouse"], { get, readFile: (f) => files[f] });
++  assert.equal(code, 0);
++});
++
++// Mutation: change the account prefix, drop the account, or build the query by
++// hand from another source and the exact-URL assertion fails.
++// R12-LEDGER-5018: the route's answer for a receipt an operation booked reaches "held"
++// through the whole fetch, not only the parser. Mutation: take the `operation:`
++// alternative out of parsePostings and this reports fetch-failed or malformed.
++test("a receipt the desk's operation booked is held through the fetch", async () => {
++  const { record } = await run({ postings: text("operation:7265632d31 debit 100 unit-widget") });
++  assert.equal(record.kind, "held");
++  assert.equal(record.receipts, 1);
++});
++
++test("exactly two reads are made, the postings of the inventory account and the trial balance", async () => {
++  const { asked } = await run({ postings: text(RECEIPT) });
++  assert.deepEqual(asked, [
++    "https://10.0.38.10:8090/api/v1/ledger/postings?account=inventory:paper-warehouse",
++    "https://10.0.38.10:8090/api/v1/ledger/trial-balance",
++  ]);
++  for (const bad of ["http://10.0.38.10:8090", "https://10.0.38.10", "https://10.0.38.10:8090/api", "https://10.0.38.10:8090/?x=1", "https://u:p@10.0.38.10:8090", "10.0.38.10:8090"]) {
++    assert.throws(() => routesFor(bad, "paper-warehouse"), undefined, bad);
++  }
++});
++
++test("a receipt with closed books holds, and an empty ledger is UNMEASURED", async () => {
++  const held = (await run({ postings: text(`${RECEIPT}\n9 credit 40 unit-widget`) })).record;
++  assert.equal(held.held, true);
++  assert.equal(held.receipts, 1);
++  assert.equal(held.account, "inventory:paper-warehouse");
++  const none = (await run({ postings: text("no postings found") })).record;
++  assert.equal(none.kind, "unmeasured");
++  const files = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
++  const { get } = ledger({ postings: text(RECEIPT) });
++  assert.equal(await main(["--ledger", LEDGER, "--data", "plan"], { get, readFile: (f) => files[f] }), 0);
++});
++
++// Mutation: treat any non-200, an incomplete body, an empty body or a wrong
++// content type as "no postings" and the matching case below exits 0.
++test("every failure to read an answer is a failed check, never UNMEASURED", async () => {
++  const cases = {
++    "a refusal": async () => {
++      throw new Error("tlsv1 alert unknown ca");
++    },
++    "a timeout": async () => {
++      throw new Error("no answer within 10000 ms");
++    },
++    "a 503": async () => ({ status: 503, complete: true, type: "text/plain", body: "no postings found" }),
++    "a 404": async () => ({ status: 404, complete: true, type: "text/plain", body: "no ledger route" }),
++    "a cut body": async () => ({ status: 200, complete: false, type: "text/plain", body: "no postings found" }),
++    "an empty body": async () => ({ status: 200, complete: true, type: "text/plain", body: "" }),
++    "whitespace": async () => ({ status: 200, complete: true, type: "text/plain", body: " \n" }),
++    "an html error page": async () => ({ status: 200, complete: true, type: "text/html", body: "<html>no postings found</html>" }),
++    "json where text is the route's": async () => ({ status: 200, complete: true, type: "application/json", body: '"no postings found"' }),
++    "no content type": async () => ({ status: 200, complete: true, body: "no postings found" }),
++  };
++  for (const [name, get] of Object.entries(cases)) {
++    const record = await fetchAndCheck({ ledger: LEDGER, location: "paper-warehouse", get });
++    assert.equal(record.kind, "fetch-failed", name);
++    assert.equal(record.held, false, name);
++    assert.ok(record.problems.length > 0, name);
++    const files = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
++    assert.equal(await main(["--ledger", LEDGER, "--data", "plan"], { get, readFile: (f) => files[f] }), 1, name);
++  }
++});
++
++// Mutation: let the trial balance's failure to arrive count as closed books and
++// the receipt case passes; or fail it before a receipt exists and the first
++// assertion fails.
++test("an unreadable trial balance fails a receipt and does not block an empty ledger", async () => {
++  const broken = { status: 502, type: "text/plain", body: "bad gateway" };
++  const failed = (await run({ postings: text(RECEIPT), balance: broken })).record;
++  assert.equal(failed.kind, "malformed");
++  assert.equal(failed.held, false);
++  assert.ok(failed.problems.some((problem) => /502/.test(problem)), "the trial balance's own failure is in the record");
++  const early = (await run({ postings: text("no postings found"), balance: broken })).record;
++  assert.equal(early.kind, "unmeasured");
++});
++
++// The three shapes below are bodies a debit counter that reads the text loosely
++// would count as zero receipts (UNMEASURED, exit 0) or as one. Each must be
++// refused outright. Mutation: loosen the per-line pattern in `parsePostings`
++// (drop `^`/`$`, accept `debit` anywhere in a line) and the matching case
++// reads as a receipt or as none instead of failing.
++test("one-line shapes that evade a line-wise debit counter fail the check", async () => {
++  const shapes = {
++    "two postings on one line": "7 debit 100 unit-widget 8 debit 5 unit-widget",
++    "carriage returns only": "7 debit 100 unit-widget\r8 debit 5 unit-widget",
++    "a posting after the none sentence": "no postings found 7 debit 100 unit-widget",
++    "a posting on the none sentence's line": "no postings found\n7 debit 100 unit-widget",
++    "separated by semicolons": "7 debit 100 unit-widget;8 debit 5 unit-widget",
++    "a blank line between": "7 debit 100 unit-widget\n\n8 debit 5 unit-widget",
++  };
++  for (const [name, body] of Object.entries(shapes)) {
++    const record = (await run({ postings: text(body) })).record;
++    assert.equal(record.kind, "malformed", name);
++    assert.equal(record.held, false, name);
++    assert.notEqual(record.kind, "unmeasured", name);
++  }
++});
++
++// A reader asked for "aliased-account" shapes: a body that names a different
++// account than the one asked for, or an alias of it, in a column the route
++// does not have. The route's lines carry no account; a line that does is not
++// the route's. Mutation: let the line pattern ignore a leading token.
++test("aliased-account shapes fail rather than count as receipts into the asked account", async () => {
++  const shapes = {
++    "an account column": "inventory:other 7 debit 100 unit-widget",
++    "the asked account spelled with a different case": "Inventory:Paper-Warehouse 7 debit 100 unit-widget",
++    "a trailing account": "7 debit 100 unit-widget inventory:other",
++    "a sibling account's total": "inventory:paper-warehouse: 100 unit-widget",
++  };
++  for (const [name, body] of Object.entries(shapes)) {
++    const record = (await run({ postings: text(body) })).record;
++    assert.equal(record.kind, "malformed", name);
++    assert.equal(record.held, false, name);
++  }
++});
++
++// A second decoder: the same facts under another encoding, as a proxy or a
++// second route might answer them. JSON or quoted text of the right facts is
++// not the route's text, and a type that says so is not text/plain.
++// Mutation: JSON-parse the postings body when it starts with `{` or `"`.
++test("second-decoder shapes fail rather than being decoded into receipts", async () => {
++  const shapes = {
++    "a JSON array": '[{"offset":7,"side":"debit","amount":"100","unit":"unit-widget"}]',
++    "a JSON object": '{"postings":["7 debit 100 unit-widget"]}',
++    "a JSON string holding the lines": JSON.stringify("7 debit 100 unit-widget\n8 credit 5 unit-widget"),
++    "base64 of the lines": Buffer.from("7 debit 100 unit-widget").toString("base64"),
++    "a hexadecimal amount": "7 debit 0x64 unit-widget",
++    "an exponent amount": "7 debit 1e2 unit-widget",
++    "a signed amount": "7 debit +100 unit-widget",
++    "an upper-case side": "7 Debit 100 unit-widget",
++  };
++  for (const [name, body] of Object.entries(shapes)) {
++    const record = (await run({ postings: text(body) })).record;
++    assert.equal(record.kind, "malformed", name);
++    assert.equal(record.held, false, name);
++  }
++  const typed = await run({ postings: { type: "application/json", body: '[{"side":"debit"}]' } });
++  assert.equal(typed.record.kind, "fetch-failed", "JSON served where the route serves text");
++});
++
++// Mutation: stringify a trial-balance number through a lossy path, or skip the
++// per-unit test, and an open unit passes.
++test("a trial balance a second decoder rounds to zero does not close the books", async () => {
++  const open = { type: "application/json", body: '{"USD": 1e-7, "unit-widget": 0}' };
++  const record = (await run({ postings: text(RECEIPT), balance: open })).record;
++  assert.equal(record.kind, "books-open");
++  assert.equal(record.held, false);
++  const array = { type: "application/json", body: "[0]" };
++  assert.equal((await run({ postings: text(RECEIPT), balance: array })).record.kind, "malformed");
++});
++
++// Mutation: drop one node coordinate from the required list and the read is made
++// with it missing; or let the command line carry a certificate and an operator
++// is told to hold one.
++test("without the node's coordinates the fetch is refused before any request", async () => {
++  const files = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
++  const all = ["--ledger", LEDGER, "--data", "plan", "--node", "n1", "--zone", "z1", "--project", "p1", "--server-name", "a.example"];
++  for (const missing of ["--node", "--zone", "--project", "--server-name"]) {
++    const argv = [...all];
++    argv.splice(argv.indexOf(missing), 2);
++    await assert.rejects(main(argv, { readFile: (f) => files[f] }), /is required/, missing);
++  }
++  for (const flag of ["--cert", "--key", "--ca"]) {
++    await assert.rejects(main([...all, flag, "x"], { readFile: (f) => files[f] }), /unknown argument/, `${flag} is not a thing this check takes: no key is on the operator's machine`);
++  }
++});
++
++const answer = (status, type, body) => `ledger-read: status ${status}\nledger-read: content-type ${type}\nledger-read: bytes ${Buffer.byteLength(body)}\n${body}`;
++const NODE = ["--ledger", LEDGER, "--data", "plan", "--node", "qip-dev-exec-newyork-1-ab12", "--zone", "us-east4-a", "--project", "proj-x", "--server-name", "qip-dev-ledgerd.proj-x.iam.gserviceaccount.com"];
++const planFiles = { plan: JSON.stringify({ commerce: { logistics: { warehouse: "paper-warehouse" } } }) };
++
++/** A spawn that records each ssh and answers by the read the command names. */
++function node(answers) {
++  const calls = [];
++  const spawn = (bin, args, options) => {
++    const command = args[args.indexOf("--command") + 1];
++    calls.push({ bin, args, options, command });
++    const read = command.match(/--read (\S+)/)?.[1];
++    const out = answers[read];
++    return typeof out === "function" ? out() : { status: 0, stdout: out, stderr: "" };
++  };
++  return { spawn, calls };
++}
++
++// Mutation: ask the node for another route, drop the account, or add a
++// certificate flag, and the exact commands asserted here change.
++test("both reads are made on the node, each as its own command, with no certificate flag", async () => {
++  const { spawn, calls } = node({
++    postings: answer(200, "text/plain; charset=utf-8", RECEIPT),
++    "trial-balance": answer(200, "application/json; charset=utf-8", CLOSED),
++  });
++  const code = await main(NODE, { readFile: (f) => planFiles[f], spawn });
++  assert.equal(code, 0);
++  assert.deepEqual(
++    calls.map((call) => call.command.split(" ledger-read ")[1]),
++    [
++      "--ledger https://10.0.38.10:8090 --server-name qip-dev-ledgerd.proj-x.iam.gserviceaccount.com --read postings --account inventory:paper-warehouse",
++      "--ledger https://10.0.38.10:8090 --server-name qip-dev-ledgerd.proj-x.iam.gserviceaccount.com --read trial-balance",
++    ],
++  );
++  for (const call of calls) {
++    assert.equal(call.bin, "gcloud");
++    assert.ok(call.args.includes("--tunnel-through-iap") && call.args.includes("qip-dev-exec-newyork-1-ab12"));
++    assert.ok(Number.isInteger(call.options.timeout) && call.options.timeout > 0, "an ssh read with no timeout");
++    for (const forbidden of ["curl", "--cert", "--key", ".pem", ".key"]) assert.ok(!call.command.includes(forbidden), forbidden);
++  }
++});
++
++// Mutation: read a failed ssh as no postings and the first case exits 0.
++test("a node that cannot be reached, a refusal and a cut answer are failures through the node path too", async () => {
++  const cases = {
++    "ssh down": { postings: () => ({ status: 255, stdout: "" }) },
++    "a refused read": { postings: answer(503, "text/plain", "not ready") },
++    "a cut answer": { postings: "ledger-read: status 200\nledger-read: content-type text/plain\nledger-read: bytes 99\nno postings found" },
++    "an empty body": { postings: answer(200, "text/plain", "") },
++  };
++  for (const [label, answers] of Object.entries(cases)) {
++    const { spawn } = node({ "trial-balance": answer(200, "application/json", CLOSED), ...answers });
++    const chunks = [];
++    const original = process.stdout.write.bind(process.stdout);
++    process.stdout.write = (c) => (chunks.push(String(c)), true);
++    let code;
++    try {
++      code = await main(NODE, { readFile: (f) => planFiles[f], spawn });
++    } finally {
++      process.stdout.write = original;
++    }
++    assert.equal(code, 1, label);
++    assert.equal(JSON.parse(chunks.join("")).kind, "fetch-failed", label);
++  }
++});
++
++// Mutation: let nodeGet map any URL to a read and a route outside the two is served.
++test("only the two routes the check reads can be asked of the node", async () => {
++  const get = nodeGet({ node: "n1", zone: "z1", project: "p1", serverName: "a.example" }, () => ({ status: 0, stdout: answer(200, "text/plain", "x") }));
++  for (const url of [
++    `${LEDGER}/api/v1/ledger/custody-halts/ack`,
++    `${LEDGER}/api/v1/ledger/fill-events`,
++    `${LEDGER}/api/v1/ledger/postings?account=venue:x`,
++    `${LEDGER}/api/v1/ledger/postings?account=inventory:x&to=0`,
++    `${LEDGER}/api/v1/ledger/trial-balance?x=1`,
++  ]) {
++    await assert.rejects(get(url), /not one of the two routes/, url);
++  }
++});
++
++// The record states what the check cannot tell (decision 33.517): the postings
++// carry no operation kind, so a debit from a return is counted as a receipt.
++// Mutation: drop `limits` from the record, or let the text stop naming returns.
++test("the record states that a returned unit's debit is counted, because the postings carry no kind", async () => {
++  const { record } = await run({ postings: text("9 debit 100 unit-widget") });
++  assert.equal(record.held, true, "the limit is real: a debit is all the route shows");
++  assert.deepEqual(record.limits, LIMITS);
++  assert.match(record.limits[0], /no operation kind/);
++  assert.match(record.limits[0], /returned unit counts as a receipt/);
++});

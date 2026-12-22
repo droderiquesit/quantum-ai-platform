@@ -76,88 +76,25 @@ index ce3ead84..4d9a52c9 100644
          &self.intake
      }
 diff --git a/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs b/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs
-index fe078255..e762884e 100644
+index 3e4c8c33..0a54d5c5 100644
 --- a/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs
 +++ b/backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs
-@@ -38,6 +38,22 @@ use std::collections::{BTreeMap, BTreeSet};
- use std::sync::atomic::AtomicBool;
- use std::sync::{Arc, Mutex};
- 
-+/// A computed externality reading that finds nothing. No producer exists in
-+/// the tree (decision 33.425), so a test of anything but externality attaches
-+/// this one; `AmbientAgency::over_with` alone is held shut, which the test at
-+/// the end of this file asserts.
-+#[derive(Debug)]
-+struct NoneFound;
-+
-+impl qip_agency::conduct_brain::ExternalitySource for NoneFound {
-+    fn findings(
-+        &self,
-+        _draft: &qip_agency::conduct_brain::CommunicationDraft,
-+    ) -> Vec<qip_agency::conduct_brain::ExternalityFinding> {
-+        Vec::new()
-+    }
-+}
-+
- fn start() -> Timestamp {
-     Timestamp::from_secs(1_760_000_000)
- }
-@@ -145,8 +161,12 @@ fn run(options: Run) -> Ran {
-     )
-     .unwrap_or_else(|e| panic!("{e}"));
-     let mut ambient = AmbientJournal::open(&JournalDestination::InMemory).unwrap();
--    let mut agency = AmbientAgency::over_with(options.outbox, options.learning)
--        .unwrap_or_else(|e| panic!("{e}"));
-+    let mut agency = AmbientAgency::over_with_externality(
-+        options.outbox,
-+        options.learning,
-+        std::sync::Arc::new(NoneFound),
-+    )
-+    .unwrap_or_else(|e| panic!("{e}"));
-     if options.revoke {
-         agency.intake_mut().revoke().unwrap();
-     }
-@@ -765,7 +785,12 @@ fn a_draft_is_measured_against_the_reading_it_was_written_on_not_the_follow_up_r
-         .unwrap()
-     }
-     let telemetry = Telemetry::silent();
--    let mut agency = AmbientAgency::over(EventLog::in_memory()).unwrap();
-+    let mut agency = AmbientAgency::over_with_externality(
-+        EventLog::in_memory(),
-+        EventLog::in_memory(),
-+        std::sync::Arc::new(NoneFound),
-+    )
-+    .unwrap();
- 
-     let drafted = reading("sig-1", 100, 5);
-     let policy =
-@@ -827,3 +852,93 @@ fn a_draft_is_measured_against_the_reading_it_was_written_on_not_the_follow_up_r
+@@ -900,3 +900,114 @@ fn a_draft_is_measured_against_the_reading_it_was_written_on_not_the_follow_up_r
      );
      assert_eq!(kept.effect, qip_core::Decimal::from_int(4));
  }
 +
-+/// R12-RISK-4103 (decisions 33.417, 33.425): the composition root opens the
-+/// ambient door on the committed intake manifest, says when it opens that
-+/// externality is unproduced and the door is held shut, and then writes no
-+/// draft. Premise first: the same signal through the same node with a producer
-+/// attached is drafted. Mutation: delete the `log_startup` call in `open_over`
-+/// - the notice assertions fail; attach `NoneFound` in `over_with` - the
-+/// no-draft assertion fails.
++/// R12-RISK-4103 (decisions 33.417, 33.425, 33.437): the composition root opens
++/// the ambient door on the committed intake manifest, and says when it opens
++/// that externality is unproduced and the door is held shut. Premise first: a
++/// door that has been handed a producer reports nothing absent.
++/// Mutation: delete the `log_startup` call in `open_over` - the notice
++/// assertions fail.
 +#[test]
 +fn opening_the_ambient_agency_says_it_is_held_shut_until_externality_is_produced() {
-+    let open = AmbientAgency::over_with_externality(
-+        EventLog::in_memory(),
-+        EventLog::in_memory(),
-+        std::sync::Arc::new(NoneFound),
-+    )
-+    .unwrap();
-+    assert!(
-+        open.startup_notices().is_empty(),
-+        "premise: a producer is attached"
-+    );
-+
-+    let agency = AmbientAgency::over_with(EventLog::in_memory(), EventLog::in_memory()).unwrap();
-+    let lines = agency.startup_notices();
++    let mut agency =
++        AmbientAgency::over_with(EventLog::in_memory(), EventLog::in_memory()).unwrap();
++    let lines = agency.startup_notices().to_vec();
 +    assert_eq!(lines.len(), 1, "{lines:?}");
 +    assert!(
 +        lines[0].contains("externality")
@@ -166,58 +103,90 @@ index fe078255..e762884e 100644
 +        "{lines:?}"
 +    );
 +    // The same lines the door itself reports, not a second opinion.
-+    assert_eq!(lines, agency.intake().startup_notices().as_slice());
++    assert_eq!(lines, agency.intake().startup_notices());
++
++    agency
++        .intake_mut()
++        .attach_externality(Arc::new(NoneFound))
++        .unwrap();
++    assert!(
++        agency.intake().startup_notices().is_empty(),
++        "premise: a producer is attached, so the door reports nothing absent"
++    );
 +}
 +
-+/// The production constructor's door writes nothing: run the node's sweeps
-+/// through `over_with` and the outbox stays empty. Premise: `run_node` (which
-+/// attaches a producer) writes drafts on the same signals.
++/// The production constructor's door, driven directly: an honest opportunity
++/// offered to `over_with`'s door is withheld on externality grounds and
++/// nothing reaches the outbox; the same opportunity through a door handed a
++/// producer is drafted.
++/// Mutation: attach a producer inside `over_with` - the withheld assertion
++/// and the opening test fail.
 +#[test]
 +fn the_production_ambient_door_writes_no_draft_while_no_producer_exists() {
-+    let with_producer = run_node(2, true, EventLog::in_memory());
++    let opportunity = || {
++        let signal = qip_contracts::ambient::AmbientSignal::new(
++            "sig-shut",
++            qip_contracts::ambient::SignalClass::Opportunity,
++            "EURUSD basis widening",
++            9_000,
++            qip_contracts::ambient::Trigger::Event("world-model-updated".into()),
++            Timestamp::from_secs(100),
++            qip_contracts::ambient::Detection {
++                observed_deviation: qip_core::Decimal::from_int(3),
++                expected_baseline: qip_core::Decimal::ZERO,
++                horizon: Duration::ZERO,
++                novelty_bp: 5_000,
++                affected_entities: vec!["EURUSD".into()],
++                urgency_bp: 4_000,
++                wake_targets: vec![qip_contracts::ambient::Pathway::ResearchTask],
++                evidence_ids: vec!["ev-1".into()],
++                expiry: Timestamp::from_secs(100_000),
++            },
++        )
++        .unwrap();
++        let policy =
++            qip_contracts::ambient::RoutingPolicy::standard(4_000, 10, Duration::from_secs(60), 4)
++                .unwrap();
++        let mut router = qip_contracts::ambient::AttentionRouter::new(policy);
++        let event = router
++            .route(&signal, Timestamp::from_secs(110))
++            .unwrap()
++            .remove(0);
++        qip_agency::ambient_intake::AmbientOpportunity::advise(
++            &signal,
++            &event,
++            &qip_core::CorrelationId::from_string("sweep-1"),
++        )
++        .unwrap()
++    };
++    let mut open = AmbientAgency::over_with(EventLog::in_memory(), EventLog::in_memory()).unwrap();
++    open.intake_mut()
++        .attach_externality(Arc::new(NoneFound))
++        .unwrap();
++    let drafted = open
++        .intake_mut()
++        .admit(
++            opportunity(),
++            "promotion-policy",
++            Timestamp::from_secs(120),
++            1,
++        )
++        .unwrap();
 +    assert!(
-+        !with_producer.outbox.is_empty(),
-+        "premise: the same sweeps draft when a producer is attached"
++        matches!(drafted, qip_agency::ambient_intake::Intake::Drafted { .. }),
++        "premise: with a producer the same opportunity is drafted: {drafted:?}"
 +    );
++
 +    let mut agency =
 +        AmbientAgency::over_with(EventLog::in_memory(), EventLog::in_memory()).unwrap();
-+    let signal = qip_contracts::ambient::AmbientSignal::new(
-+        "sig-shut",
-+        qip_contracts::ambient::SignalClass::Opportunity,
-+        "EURUSD basis widening",
-+        9_000,
-+        qip_contracts::ambient::Trigger::Event("world-model-updated".into()),
-+        Timestamp::from_secs(100),
-+        qip_contracts::ambient::Detection {
-+            observed_deviation: qip_core::Decimal::from_int(3),
-+            expected_baseline: qip_core::Decimal::ZERO,
-+            horizon: Duration::ZERO,
-+            novelty_bp: 5_000,
-+            affected_entities: vec!["EURUSD".into()],
-+            urgency_bp: 4_000,
-+            wake_targets: vec![qip_contracts::ambient::Pathway::ResearchTask],
-+            evidence_ids: vec!["ev-1".into()],
-+            expiry: Timestamp::from_secs(100_000),
-+        },
-+    )
-+    .unwrap();
-+    let policy =
-+        qip_contracts::ambient::RoutingPolicy::standard(4_000, 10, Duration::from_secs(60), 4)
-+            .unwrap();
-+    let mut router = qip_contracts::ambient::AttentionRouter::new(policy);
-+    let event = router
-+        .route(&signal, Timestamp::from_secs(110))
-+        .unwrap()
-+        .remove(0);
-+    let advice = qip_agency::ambient_intake::AmbientOpportunity::advise(
-+        &signal,
-+        &event,
-+        &qip_core::CorrelationId::from_string("sweep-1"),
-+    )
-+    .unwrap();
 +    let outcome = agency
 +        .intake_mut()
-+        .admit(advice, "promotion-policy", Timestamp::from_secs(120), 1)
++        .admit(
++            opportunity(),
++            "promotion-policy",
++            Timestamp::from_secs(120),
++            1,
++        )
 +        .unwrap();
 +    assert!(
 +        matches!(&outcome, qip_agency::ambient_intake::Intake::Withheld { reason } if reason.contains("no producer computes externality")),

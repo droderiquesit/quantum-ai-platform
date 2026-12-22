@@ -40,7 +40,6 @@
 //! order (R12-RISK-7205). A second enforcement path beside the gate is the
 //! thing §31.1 forbids, so the type this module returns holds no order.
 
-use crate::platform::StressReport;
 use qip_contracts::HedgePlan;
 use qip_contracts::control::{
     Exposure as PlanExposure, HedgeInstrument as PlanInstrument, HedgeLiquidity, HedgePlanFields,
@@ -60,6 +59,7 @@ use qip_risk::hedge_search::{
     SearchRefusal, WorldMove,
 };
 use qip_risk::limits::{COUNTERPARTY_AXIS, Convexity, RiskState};
+use qip_survival::survival::{StressedWorlds, WorldLoss};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -557,7 +557,7 @@ fn correlations(
 pub fn market_exposure_findings(
     declarations: &[HedgeCandidateDeclaration],
     positions: &BTreeMap<String, Decimal>,
-    stress: Option<&StressReport>,
+    stress: Option<&StressedBook>,
     equity: f64,
     convexity: std::result::Result<qip_risk::limits::BookConvexity, String>,
 ) -> Vec<crate::cycle::ExposureFinding> {
@@ -619,9 +619,8 @@ pub fn market_exposure_findings(
     );
 
     let worlds: Vec<GapWorld> = stress
-        .map(|report| {
-            report
-                .tail_worlds
+        .map(|book| {
+            book.tail
                 .iter()
                 .map(|world| GapWorld {
                     name: world.scenario.clone(),
@@ -680,30 +679,38 @@ pub fn market_exposure_findings(
     vec![basis, gap, gamma, vega]
 }
 
+/// What the Hedge Brain reads of a stress run, as data (R12-CAPITAL-7204).
+///
+/// The stress report the platform keeps is a kernel type built from the
+/// simulation engine's; the Hedge Brain needs three things from it and names
+/// none of that: every world with the book's loss in it (the survival
+/// kernel's own `StressedWorlds`, what `StressReport::worlds` yields), the tail
+/// worlds among them (the gap exposure reads only those), and the adversarial
+/// sequence's scenario, whose shocks make its move computable for a candidate
+/// (`qip_contracts::scenario::Scenario`). The platform builds it with
+/// `StressReport::hedge_view`; nothing in this module reaches back into the
+/// report.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StressedBook {
+    pub worlds: StressedWorlds,
+    pub tail: Vec<WorldLoss>,
+    pub adversarial: Option<qip_contracts::scenario::Scenario>,
+}
+
 /// Every world in `stress` with the book's loss in it, as the search reads
 /// them: the library, the adversarial sequence, every causal stress and the
-/// tail worlds.
-fn worlds_of(stress: &StressReport, equity: f64) -> Vec<(String, f64)> {
+/// tail worlds (the survival kernel's `StressedWorlds`, a world named twice
+/// kept at its worse).
+fn worlds_of(stress: &StressedBook, equity: f64) -> Vec<(String, f64)> {
     let mut worlds: BTreeMap<String, f64> = BTreeMap::new();
-    let mut add = |name: &str, loss: f64| {
-        let loss = if loss.is_nan() { f64::INFINITY } else { loss };
-        let entry = worlds.entry(name.to_string()).or_insert(loss);
+    for world in &stress.worlds.worlds {
+        let loss = if world.loss_fraction.is_nan() {
+            f64::INFINITY
+        } else {
+            world.loss_fraction
+        };
+        let entry = worlds.entry(world.scenario.clone()).or_insert(loss);
         *entry = entry.max(loss);
-    };
-    for result in &stress.scenarios {
-        add(&result.scenario, result.loss_fraction);
-    }
-    for result in &stress.causal {
-        add(&result.scenario, result.loss_fraction);
-    }
-    if let Some(sequence) = &stress.adversarial {
-        add(
-            qip_contracts::scenario::ADVERSARIAL_SCENARIO_NAME,
-            sequence.result.loss_fraction,
-        );
-    }
-    for world in &stress.tail_worlds {
-        add(&world.scenario, world.loss_fraction);
     }
     worlds
         .into_iter()
@@ -725,7 +732,7 @@ pub struct HedgeBrainInputs<'a> {
     pub universe: &'a Universe,
     pub snapshot: &'a MarketSnapshot,
     pub state: &'a RiskState,
-    pub stress: Option<&'a StressReport>,
+    pub stress: Option<&'a StressedBook>,
     pub price_history: &'a BTreeMap<String, Vec<f64>>,
     pub equity: Decimal,
     /// The hedge capacity the survival waterfall withheld this construction.
@@ -1147,11 +1154,10 @@ pub fn plan_routed(
     // it out made every candidate `DoesNotProtect` it, and since the search
     // must protect every failing world, a book whose adversarial sequence
     // breached could never be planned a hedge at all.
-    if let Some(sequence) = &stress.adversarial {
+    if let Some(scenario) = &stress.adversarial {
         library.insert(
-            sequence.scenario.name.clone(),
-            sequence
-                .scenario
+            scenario.name.clone(),
+            scenario
                 .shocks
                 .iter()
                 .map(|shock| (shock.factor.clone(), shock.magnitude))
@@ -1462,7 +1468,6 @@ impl EventBody for HedgePlanned {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tail::TailWorld;
     use qip_core::dec;
 
     /// R12-RISK-4095: the gamma and vega rows carry the book's convexity in
@@ -1523,8 +1528,43 @@ mod tests {
         Timestamp::from_secs(1_760_000_000)
     }
 
-    fn stress(worlds: &[(&str, f64)]) -> StressReport {
-        StressReport {
+    /// The worlds as the Hedge Brain reads them: each is a tail world and a
+    /// world, so the gap exposure and the search both see it.
+    fn stress(worlds: &[(&str, f64)]) -> StressedBook {
+        let losses: Vec<WorldLoss> = worlds
+            .iter()
+            .map(|(name, loss)| WorldLoss {
+                scenario: (*name).to_string(),
+                loss_fraction: *loss,
+            })
+            .collect();
+        StressedBook {
+            worlds: StressedWorlds {
+                worlds: losses.clone(),
+            },
+            tail: losses,
+            adversarial: None,
+        }
+    }
+
+    /// The view the platform hands the Hedge Brain is the report's own worlds,
+    /// its tail worlds among them, and not the worlds it only reports.
+    ///
+    /// Mutations: leave `tail` empty in `hedge_view` and the tail assertion
+    /// fails; chain the advisory worlds into `worlds` and the exclusion fails.
+    #[test]
+    fn the_hedge_view_carries_the_worlds_and_the_tail_and_not_the_advisory_ones() {
+        use crate::platform::StressReport;
+        use crate::tail::TailWorld;
+        let world = |name: &str, loss: f64| TailWorld {
+            scenario: name.to_string(),
+            at: at(),
+            loss_fraction: loss,
+            loss: loss * 1_000_000.0,
+            unmeasured: Vec::new(),
+            detail: String::new(),
+        };
+        let report = StressReport {
             at: at(),
             scenarios: Vec::new(),
             modelled_positions: 0,
@@ -1535,19 +1575,40 @@ mod tests {
             causal_drivers: 0,
             causal_drivers_unconnected: 0,
             episodes: Vec::new(),
-            tail_worlds: worlds
-                .iter()
-                .map(|(name, loss)| TailWorld {
-                    scenario: (*name).to_string(),
-                    at: at(),
-                    loss_fraction: *loss,
-                    loss: loss * 1_000_000.0,
-                    unmeasured: Vec::new(),
-                    detail: String::new(),
-                })
-                .collect(),
-            advisory_worlds: Vec::new(),
+            tail_worlds: vec![world("gap-move", 0.3), world("venue-outage", 0.1)],
+            advisory_worlds: vec![world("synthetic-joint", 0.9)],
             advisory_reserve: None,
+        };
+        let view = report.hedge_view();
+        let names: Vec<&str> = view
+            .worlds
+            .worlds
+            .iter()
+            .map(|w| w.scenario.as_str())
+            .collect();
+        assert_eq!(names, ["gap-move", "venue-outage"], "{view:?}");
+        assert_eq!(view.tail.len(), 2, "the tail worlds are not in the view");
+        assert!(
+            !names.contains(&"synthetic-joint"),
+            "a world the report only advises was handed to the search"
+        );
+        assert!(view.adversarial.is_none());
+    }
+
+    /// `hedge.rs` names no `StressReport` above its test module: the Hedge
+    /// Brain reads `StressedBook`, the data the platform builds from it.
+    ///
+    /// Mutation: re-add `use crate::platform::StressReport;` above the tests.
+    #[test]
+    fn the_hedge_brain_names_no_stress_report_outside_its_tests() {
+        let source = include_str!("hedge.rs");
+        let shipped = source.split("#[cfg(test)]").next().unwrap_or(source);
+        for line in shipped.lines() {
+            let code = line.split("//").next().unwrap_or("");
+            assert!(
+                !code.contains("StressReport"),
+                "hedge.rs names StressReport outside its tests: {line}"
+            );
         }
     }
 

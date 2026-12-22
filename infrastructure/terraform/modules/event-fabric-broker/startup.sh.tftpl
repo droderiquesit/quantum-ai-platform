@@ -220,6 +220,12 @@ install -d -m 0700 /etc/qip
 echo '${qip_events_config}' | base64 -d > /etc/qip/events.json
 echo '${qip_fabricd_config}' | base64 -d > /etc/qip/fabricd.json
 chmod 0600 /etc/qip/events.json /etc/qip/fabricd.json
+# The committed SAN-to-account table (decision 33.268), passed base64 so no
+# character of it reaches the shell as syntax; the broker refuses to start on a
+# mutual-TLS listener without it.
+echo '${peer_accounts_base64}' | base64 -d > /etc/qip/fabricd-peer-accounts
+chmod 0600 /etc/qip/fabricd-peer-accounts
+
 %{ if has_identities ~}
 # Each producer's token hash, by identity (decision 33.331): hashes only, the
 # tokens being the nodes' own secrets.
@@ -241,6 +247,43 @@ instance_name="$(curl -fs -H "Metadata-Flavor: Google" \
 case "$instance_name" in
   ''|*[!a-z0-9-]*) echo "refusing to start: no usable instance name from the metadata server" >&2; exit 1 ;;
 esac
+
+%{ if uses_proxy ~}
+# The egress proxy, a static Envoy under systemd beside the binary: the binary
+# has no TLS stack and refuses https by name, so without this the managed log
+# has no way to reach Spanner. The bootstrap is the one committed file, run as
+# its own unprivileged user, holding no secret and no identity of its own.
+[ -x /usr/local/bin/envoy ] || { echo "refusing to start: /usr/local/bin/envoy is missing from the boot image; the managed log reaches Spanner through it" >&2; exit 1; }
+id -u qip-egress >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin qip-egress
+install -d -m 0755 /etc/qip/egress
+cat > /etc/qip/egress/envoy.yaml <<'QIP_EGRESS_BOOTSTRAP_EOF'
+${egress_bootstrap}
+QIP_EGRESS_BOOTSTRAP_EOF
+chmod 0444 /etc/qip/egress/envoy.yaml
+cat > /etc/systemd/system/qip-egress.service <<'QIP_EGRESS_UNIT_EOF'
+[Unit]
+Description=qip egress proxy (TLS-terminating, loopback only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=qip-egress
+Group=qip-egress
+ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml --service-cluster qip-egress --log-level warn
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+QIP_EGRESS_UNIT_EOF
+systemctl daemon-reload
+systemctl enable --now qip-egress.service
+%{ endif ~}
 
 # QIP_EVENT_FABRIC_HEALTH_LISTEN serves health and /metrics on loopback only,
 # on a port that is not the protocol's. qip-fabricd refuses to start without
@@ -267,6 +310,26 @@ QIP_EVENT_FABRIC_ADMITTED_PEERS=${admitted_peers}
 QIP_EVENT_FABRIC_IDENTITIES_FILE=/etc/qip/fabricd-identities
 %{ endif ~}
 QIP_EVENT_FABRIC_REGION=${region}
+%{ if uses_proxy ~}
+# Every Google call the broker makes (R12-OBS-9146 for Spanner, R12-FABRIC-1027
+# for the archive): plaintext to the loopback proxy, which originates TLS to the
+# Google host and nothing else, and the machine's own account through the
+# metadata server: no key, no token file.
+QIP_GCP_ENDPOINT=${egress_endpoint}
+QIP_GCP_METADATA_SERVER=1
+%{ endif ~}
+%{ if archive_bucket != "" ~}
+# Where sealed segments go (R12-FABRIC-1027, decision 33.273): the landing
+# bucket, exactly one archive target. With neither this nor a directory the
+# broker refuses to start, which is the restrictive outcome.
+QIP_EVENT_FABRIC_ARCHIVE_BUCKET=${archive_bucket}
+%{ if archive_prefix != "" ~}
+QIP_EVENT_FABRIC_ARCHIVE_PREFIX=${archive_prefix}
+%{ endif ~}
+# The retention-locked copy, written and read back before a segment counts as
+# archived (R12-DATA-8125). Always a different bucket from the landing one.
+QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET=${archive_locked_bucket}
+%{ endif ~}
 %{ if managed_log_database != "" ~}
 QIP_EVENT_FABRIC_INSTANCE=$instance_name
 QIP_EVENT_FABRIC_MANAGED_LOG=spanner

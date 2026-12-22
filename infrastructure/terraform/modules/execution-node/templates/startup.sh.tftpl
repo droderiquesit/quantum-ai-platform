@@ -215,6 +215,15 @@ install -d -m 0755 "$CONF_DIR"
 # and passed base64 so no character of it can reach the shell as syntax.
 echo '${cas_trust_roots_base64}' | base64 -d >"$CONF_DIR/tls-trust-roots.pem"
 chmod 0444 "$CONF_DIR/tls-trust-roots.pem"
+%{ if strategy_plan_base64 != "" ~}
+
+# The strategy plan the node deploys (decisions 33.203, 33.487), written to the
+# path node.env names before the node starts. Passed base64 for the reason the
+# roots are; the path is held to a character class by the module.
+install -d -m 0755 "$(dirname '${strategy_plan_path}')"
+echo '${strategy_plan_base64}' | base64 -d >'${strategy_plan_path}'
+chmod 0444 '${strategy_plan_path}'
+%{ endif ~}
 grep -q -- '-----BEGIN CERTIFICATE-----' "$CONF_DIR/tls-trust-roots.pem" \
   || fail "the CA Service trust roots rendered empty; the node could authenticate no peer."
 

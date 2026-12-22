@@ -577,6 +577,7 @@ resource "google_compute_instance_template" "node" {
       cas_certificate_template   = var.workload_certificates.certificate_template
       cas_lifetime_secs          = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
+      strategy_plan_base64       = base64encode(var.strategy_plan_content)
       fencing_lease_path         = var.fencing_lease_path
       node_role                  = "primary"
       node_name                  = "${local.name}-primary"
@@ -786,6 +787,36 @@ resource "google_compute_firewall" "fabric_egress" {
   }
 
   destination_ranges = ["${local.fabric_host}/32"]
+  target_tags        = [local.node_tag]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# The ledger's read API (decisions 33.517, 33.518 and 33.523), for the node's own
+# `ledger-read`. One rule, one destination address as a /32, the ledger's port,
+# this node's tag alone, and none while `ledger_read_address` is null. The
+# node's egress is denied beyond what is listed here, and the trust-zone grant
+# `execution->ledger` alone does not open a port: without this rule the read
+# times out. The ledger admits the node's certificate name separately, and only
+# to read.
+resource "google_compute_firewall" "ledger_read_egress" {
+  count = var.ledger_read_address == null ? 0 : 1
+
+  project = var.project_id
+  name    = "${local.name}-ledger-read-egress"
+  network = var.network_id
+
+  direction = "EGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["${var.ledger_read_port}"]
+  }
+
+  destination_ranges = ["${var.ledger_read_address}/32"]
   target_tags        = [local.node_tag]
 
   log_config {
@@ -1166,6 +1197,7 @@ resource "google_compute_instance_template" "standby" {
       cas_certificate_template   = var.workload_certificates.certificate_template
       cas_lifetime_secs          = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
+      strategy_plan_base64       = base64encode(var.strategy_plan_content)
       fencing_lease_path         = var.fencing_lease_path
       node_role                  = "standby"
       node_name                  = "${local.name}-standby"

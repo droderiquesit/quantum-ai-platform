@@ -1,48 +1,75 @@
+diff --git a/infrastructure/terraform/desk-fabric-shipping.tf b/infrastructure/terraform/desk-fabric-shipping.tf
+index b69f39b8..c140370b 100644
+--- a/infrastructure/terraform/desk-fabric-shipping.tf
++++ b/infrastructure/terraform/desk-fabric-shipping.tf
+@@ -63,7 +63,7 @@ locals {
+   # manifest names is filled at release.
+   desk_ship_config_files = var.desk_ships_to_fabric ? {
+     desk-ship-catalogue = {
+-      content           = file("${path.module}/../event-fabric/streams.local.json")
++      content           = local.qip_events_config
+       file_name         = "desk-ship-streams.json"
+       content_type      = "application/json"
+       env_file_variable = "QIP_DESK_SHIP_CATALOGUE_PATH"
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
-index 989d2d7..1c60790 100644
+index 8f7053da..fb36c45a 100644
 --- a/infrastructure/terraform/fabric.tf
 +++ b/infrastructure/terraform/fabric.tf
-@@ -154,7 +154,18 @@ module "event_fabric_broker" {
+@@ -152,6 +152,23 @@ resource "google_dns_managed_zone" "fabric" {
+   depends_on = [module.services]
+ }
+ 
++locals {
++  # The catalogue the broker is handed. With `desk_operations_stream` false,
++  # the default and every environment's value, this is the committed file byte
++  # for byte. With it true it also carries the desk-operations shipper's own
++  # stream and its one produce grant (decision 33.399, R12-LEDGER-5018): the
++  # fragment is infrastructure/event-fabric/desk-operations.stream.json. The
++  # broker module's `qip_events_config` argument below reads this local; the
++  # local and the argument share a name and nothing else.
++  qip_events_config_base   = file("${path.module}/../event-fabric/streams.local.json")
++  desk_operations_fragment = jsondecode(file("${path.module}/../event-fabric/desk-operations.stream.json"))
++  qip_events_config = var.desk_operations_stream ? jsonencode({
++    streams      = concat(jsondecode(local.qip_events_config_base).streams, [local.desk_operations_fragment.stream])
++    grants       = concat(jsondecode(local.qip_events_config_base).grants, local.desk_operations_fragment.grants)
++    spine_frames = jsondecode(local.qip_events_config_base).spine_frames
++  }) : local.qip_events_config_base
++}
++
+ module "event_fabric_broker" {
+   source = "./modules/event-fabric-broker"
+   count  = var.event_fabric_broker == null ? 0 : 1
+@@ -190,7 +207,7 @@ module "event_fabric_broker" {
  
    # The committed stream catalogue (ADR 0100 §5, §7) — the single source of
    # seal age and peak byte rate — rather than a second copy in the tfvars.
 -  qip_events_config  = file("${path.module}/../event-fabric/streams.local.json")
-+  qip_events_config_base = file("${path.module}/../event-fabric/streams.local.json")
-+  # The desk-operations shipper's own stream and its one produce grant
-+  # (decision 33.399: decision 33.5 covers the research stream only). Absent
-+  # unless `desk_operations_stream` is true, which no environment sets: with
-+  # the flag off this is the committed catalogue byte for byte, and the broker
-+  # is told nothing about the stream. The fragment is
-+  # infrastructure/event-fabric/desk-operations.stream.json.
-+  qip_events_config = var.desk_operations_stream ? jsonencode({
-+    streams      = concat(jsondecode(local.qip_events_config_base).streams, [jsondecode(file("${path.module}/../event-fabric/desk-operations.stream.json")).stream])
-+    grants       = concat(jsondecode(local.qip_events_config_base).grants, jsondecode(file("${path.module}/../event-fabric/desk-operations.stream.json")).grants)
-+    spine_frames = jsondecode(local.qip_events_config_base).spine_frames
-+  }) : local.qip_events_config_base
++  qip_events_config  = local.qip_events_config
    qip_fabricd_config = jsonencode({ environment = var.environment, region = var.region })
  
-   # ADR 0110/0111/0112: what qip-fabricd refuses to start without outside
+   # R12-OBS-9146, R12-FABRIC-7136 (c): the broker's one outbound path, to
 diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
-index 5e7389b..6976db1 100644
+index 5e7389b7..6976db1f 100644
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
-@@ -2196,3 +2196,21 @@ variable "desk_risk_tolerance" {
-     error_message = "desk_risk_tolerance must be a decimal fraction from 0 to 1 written as a string, such as \"0.5\" (divide a percentage by 100), or null to run the operator's limits exactly as written."
-   }
+@@ -2228,3 +2228,22 @@ variable "scout_vpc_enabled" {
+   default     = false
+   nullable    = false
  }
 +
 +variable "desk_operations_stream" {
 +  description = <<-EOT
 +    Whether the event-fabric catalogue carries the desk-operations shipper's
-+    own stream, `desk-operations.local`, and its one produce grant for the
-+    `desk-operations` identity (decision 33.399, R12-LEDGER-5018). False in
++    own stream, `desk-operations.local`, with one produce grant for each
++    shipping service's identity and the ledger's one consume grant (decisions
++    33.399, 33.473 and 33.476, R12-LEDGER-5018). False in
 +    every environment: with it false the broker's catalogue is
 +    `infrastructure/event-fabric/streams.local.json` byte for byte. Turning it
-+    on adds one stream and one grant, no consume or admin permission, and no
-+    grant on any other stream; the cost is inside the fabric ceiling decision
++    on adds one stream and three grants, no admin permission, and no grant on
++    any other stream; the cost is inside the fabric ceiling decision
 +    33.5 states (USD 190 per month), and nothing is spent until the owner
-+    deploys. It does not give the shipper a token or an endpoint: those are
-+    separate release acts.
++    deploys. It gives the shippers no token; their endpoint and certificate
++    are `desk_ships_to_fabric`.
 +  EOT
 +  type        = bool
 +  default     = false

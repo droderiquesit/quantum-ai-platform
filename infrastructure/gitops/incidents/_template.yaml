@@ -1,0 +1,17 @@
+# The record a failed canary leaves for a person (ADR 0763). The promotion task
+# copies this file to `<stage>-<promotion>.yaml` beside it and fills the fields
+# below when the SLO gate refused, had no data, or could not be read, after
+# routing all traffic back to the stable revision. Nothing reads these files
+# automatically: they are the thing a person is pointed at, and `state: open`
+# stays until a person edits it.
+# Not a Kubernetes manifest: nothing applies it, and it carries no apiVersion or kind.
+record: canary-revert
+state: open
+stage: ""
+promotion: ""
+freight: ""
+canaryRevision: ""
+stableRevision: ""
+# What the promotion knows and what it does not: the gate's verdict is in the
+# failed PostSync hook and Kargo's promotion view, not here.
+reason: the promotion failed after its canary was written; traffic was routed back to the stable revision

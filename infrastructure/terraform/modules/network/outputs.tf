@@ -92,3 +92,8 @@ output "scout_vpc_name" {
   value       = one(google_compute_network.scout_vpc[*].name)
   description = "The scout VPC network name, or null where scout_vpc_enabled is false."
 }
+
+output "baseline_firewall_policy_name" {
+  description = "The name of the network firewall policy every platform network, the Engineering VPC included, is associated with. The build pool's egress rules are added to it."
+  value       = google_compute_network_firewall_policy.baseline.name
+}

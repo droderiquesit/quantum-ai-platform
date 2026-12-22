@@ -235,18 +235,20 @@ fn the_hedge_modules_reach_only_the_named_kernel_modules() {
     }
 }
 
-/// The third residual, found by this test's first run, and a larger one than
-/// the first guess: `hedge_review.rs` reaches `shared_cause.rs`, which names
-/// the agent framework's fed-slot cell (`qip_agents::runtime::Upstream`) and
-/// the world model's causal graph (`qip_world_model::...`), and both crates
-/// are on the alpha list. Reading a causal graph is reading a model's output,
-/// so this is the part of the Hedge Brain's independence that is open, not a
-/// formality: the shared-cause review should receive its graph as data the way
-/// `qip-survival` receives `StressedWorlds`. The test pins the exact set so a
-/// further alpha path in this module fails here, and shrinking it is progress
-/// this test will insist is recorded.
+/// The third residual, found by this test's first run, closed 2026-12-20
+/// (R12-CAPITAL-7204): `hedge_review.rs` reached `shared_cause.rs`, which named
+/// the agent framework's fed-slot cell (`qip_agents::runtime::Upstream`) and the
+/// world model's causal graph, both on the alpha list. `shared_cause.rs` now
+/// reads a `CausalGraphData` and names neither; `shared_cause_feed.rs`, which
+/// the platform (not the Hedge Brain) calls, is the one place that reads the
+/// graph's own types. The test used to pin the exact set of alpha paths so a
+/// further one failed here; the set is empty, so any alpha path in this module
+/// fails it.
+///
+/// Mutation: add `use qip_world_model::causal::CausalGraph;` to
+/// `shared_cause.rs`, in code or in its tests, and the set is no longer empty.
 #[test]
-fn shared_cause_names_exactly_the_alpha_paths_recorded_as_the_residual() {
+fn shared_cause_names_no_alpha_path() {
     let root = qip_acceptance::repository_root().join("backend/crates");
     let text = std::fs::read_to_string(root.join("runtime/qip-kernel/src/shared_cause.rs"))
         .expect("shared_cause.rs is readable");
@@ -264,21 +266,19 @@ fn shared_cause_names_exactly_the_alpha_paths_recorded_as_the_residual() {
             at = start + prefix.len();
         }
     }
-    assert_eq!(
-        paths,
-        BTreeSet::from(
-            [
-                "qip_agents::runtime::Upstream",
-                "qip_world_model::CausalGraph",
-                "qip_world_model::WorldModel",
-                "qip_world_model::causal::",
-                "qip_world_model::causal::CausalGraph",
-                "qip_world_model::granger",
-                "qip_world_model::granger::TEMPORAL_PRECEDENCE_CONFIDENCE_CEILING",
-            ]
-            .map(str::to_string)
-        ),
-        "shared_cause.rs names alpha paths other than the recorded residual"
+    assert!(
+        paths.is_empty(),
+        "shared_cause.rs names alpha paths again: {paths:?}"
+    );
+    // The premise that the scan can see one: the feed, which does read the
+    // graph, names them.
+    let feed = std::fs::read_to_string(root.join("runtime/qip-kernel/src/shared_cause_feed.rs"))
+        .expect("shared_cause_feed.rs is readable");
+    assert!(
+        ALPHA
+            .iter()
+            .any(|alpha| feed.contains(&format!("{}::", alpha.replace('-', "_")))),
+        "premise: the adapter names an alpha crate, so an empty set above is not a blind scan"
     );
 }
 

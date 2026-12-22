@@ -439,6 +439,9 @@ module "secrets" {
   # `local.mesh_token_secret_names` at the top of this file.
   optional_secret_names = concat(
     var.deepbrain_breadth_plan_file == null ? [] : ["qip-deepbrain-breadth-plan"],
+    # Each desk shipper's own broker token (decision 33.490), while
+    # desk_ships_to_fabric is on.
+    values(local.desk_ship_token_secret_names),
     # qip-api's copy of the pool's CA certificates (decision 33.342), seeded
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
@@ -553,6 +556,11 @@ module "egress_proxy" {
 
   image_prefix      = module.registry.image_prefix
   allowed_upstreams = var.egress_allowed_upstreams
+
+  # The metrics collector's own host, from its own output, so no tfvars file
+  # names a host carrying the project number (decision 33.468). Null while
+  # there is no collector, which renders the bootstrap without the listener.
+  collector_host = length(module.openobserve) == 0 ? null : trimprefix(module.openobserve[0].uri, "https://")
 }
 
 # The trust zones (blueprint §46.1): a subnet, a tag and a default deny in
@@ -621,7 +629,23 @@ module "trust_zones" {
   # The ledger's own writer (ADR 0113), granted on that database alone. Keyed
   # on `var.ledgerd` so the key is known at plan; the email is the account
   # `modules/ledgerd` creates in the same apply.
-  ledger_writers = var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email }
+  #
+  # And, where Spanner is on, the deep brain (R12-DATA-8014): its Source
+  # Manifest Registry is the `source_manifest_kv` table of this same database
+  # (`QIP_MANIFEST_SPANNER_*`, `local.manifest_registry`), and a process that
+  # holds no role on it can only refuse the registry at start. One binding,
+  # `roles/spanner.databaseUser` on this database and nothing at the instance or
+  # project; it is a database-wide role, so that the deep brain writes only its
+  # own table is the application's property, and the ledger's isolation check
+  # (scripts/game-day/ledger-spanner-check.mjs) admits this one member by name
+  # and any other by refusal. Not guarded here: the binding is made only where
+  # `local.ledger_database` is non-null, which is `var.enable_spanner`, the
+  # switch the database itself is created under, so a second guard would be a
+  # second switch for one fact.
+  ledger_writers = merge(
+    var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email },
+    { deepbrain = module.cloud_run["deepbrain"].service_account_email },
+  )
 
   # No control-fabric topic is passed, because the module no longer takes
   # one. The control fabric is the Rust Fabric (ADR 0100; §1.1 keeps Pub/Sub
@@ -797,6 +821,10 @@ module "data" {
     module.cloud_run["api"].service_account_email,
     module.cloud_run["deepbrain"].service_account_email,
   ]
+
+  # The broker writes the locked archive itself and reads each segment back
+  # (R12-FABRIC-1027, R12-FABRIC-8092); it holds no warehouse role.
+  archive_replicators = var.event_fabric_broker == null ? [] : [google_service_account.fabricd[0].email]
 }
 
 module "ai" {
@@ -894,6 +922,11 @@ module "execution_node" {
   # until one names otherwise.
   default_pricing    = each.value.default_pricing
   strategy_plan_path = each.value.strategy_plan_path
+  # The plan's bytes, from a committed file the node's `strategy_plan_source`
+  # names (a path in this repository), written to `strategy_plan_path` at boot.
+  # `try` because the attribute arrives with a protected patch to variables.tf;
+  # until then it is absent and no file is written.
+  strategy_plan_content = try(each.value.strategy_plan_source, "") == "" ? "" : file("${path.module}/../../${each.value.strategy_plan_source}")
 
   # §31.1, per node for the same reason: which of a cell's venues are abroad is
   # a property of where that cell sits, not of the environment. Empty is every
@@ -909,7 +942,7 @@ module "execution_node" {
 
   # The same bootstrap every Cloud Run sidecar mounts, and the loopback
   # addresses it answers on.
-  egress_bootstrap = file("${path.module}/../egress/envoy.yaml")
+  egress_bootstrap = module.egress_proxy.bootstrap
   egress_endpoints = module.egress_proxy.endpoints
 
   # ADR 0110 and 0112: the node verifies against the baked trust bundle and
@@ -1060,7 +1093,30 @@ locals {
     { for instance in module.ledgerd[*].instance_self_link : "ledger" => instance },
   )
 
+  # Decisions 33.150 and 33.452: the node and API paths are sourced by a
+  # reserved probe address and its network (connectivity-probes.tf), and they
+  # are ADVISORY and REACHABLE-ONLY. A bare address in a subnet is not what the
+  # zone's firewall rules govern (they apply by network tag, and a Cloud Run
+  # revision is not a tagged instance), so an UNREACHABLE answer from one would
+  # be true whatever the rules said. Until a source the rules do govern exists,
+  # a tagged instance or a revision on Direct VPC egress, which the provider can
+  # name only by a revision uri nobody can commit, the probes assert what must
+  # work and claim nothing about what must not. The forbidden paths are the
+  # machines' own, below.
+  connectivity_probe_tests = {
+    for name, source in local.connectivity_probe_sources : "${name}-to-google-apis" => {
+      source_ip      = google_compute_address.connectivity_probe[name].address
+      source_network = source.network
+      destination_ip = local.connectivity_google_apis_address
+      protocol       = "TCP"
+      port           = 443
+      expect         = "reachable"
+      evidence       = "advisory"
+    }
+  }
+
   connectivity_tests = merge(
+    local.connectivity_probe_tests,
     {
       for name, instance in local.connectivity_sources : "${name}-to-google-apis" => {
         source_instance = instance
@@ -1304,6 +1360,10 @@ module "gitops_control_plane" {
   master_ipv4_cidr_block = var.gitops_master_ipv4_cidr_block
 
   key_ring_id = module.secrets.key_ring_id
+
+  # The release-standing Job's account (release-verify.tf); the binding to its
+  # Kubernetes service account is made in the module, which names the pool.
+  release_verify_service_account_id = google_service_account.release_verify.name
 
   # The bootstrap applies as the account infra.yml already authenticates as.
   infra_service_account = module.cicd.infra_service_account

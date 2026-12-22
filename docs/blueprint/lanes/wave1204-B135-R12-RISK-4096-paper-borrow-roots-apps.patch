@@ -1,0 +1,584 @@
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -309,6 +309,14 @@ fn run() -> Result<()> {
+     // at the library's worst: a world the platform computed and then ignored.
+     // It only ever withholds more capital.
+     platform.set_joint_tail_reserve_applied(true);
++    // R12-RISK-4096 (decision 33.514): declare the paper borrow, so a paper
++    // short is admitted on a reading the platform generates for its simulated
++    // broker each cycle and not refused for want of any. The record names no
++    // vendor and the rule chooses no number: one session of each listed
++    // instrument's own permitted participation. The borrow gate, the quote
++    // gate, the limits and the paper boundary all still stand in front of the
++    // order; `?` stops the process if the committed record is refused.
++    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);
+ 
+     // The trust root, before anything is served: install the operator's
+     // envelope key when the deployment provides one, and refuse to run
+diff --git a/backend/crates/apps/qip-deepbrain/src/main.rs b/backend/crates/apps/qip-deepbrain/src/main.rs
+--- a/backend/crates/apps/qip-deepbrain/src/main.rs
++++ b/backend/crates/apps/qip-deepbrain/src/main.rs
+@@ -358,6 +358,14 @@ fn run() -> Result<()> {
+     // at the library's worst: a world the platform computed and then ignored.
+     // It only ever withholds more capital.
+     platform.set_joint_tail_reserve_applied(true);
++    // R12-RISK-4096 (decision 33.514): declare the paper borrow, so a paper
++    // short is admitted on a reading the platform generates for its simulated
++    // broker each cycle and not refused for want of any. The record names no
++    // vendor and the rule chooses no number: one session of each listed
++    // instrument's own permitted participation. The borrow gate, the quote
++    // gate, the limits and the paper boundary all still stand in front of the
++    // order; `?` stops the process if the committed record is refused.
++    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);
+     let survival_banner = apply_survival_policy(&mut platform)?;
+     println!("  survival:         {survival_banner}");
+     // Where a promoted model's artifact goes (ADR 0083 §5): the registry is
+diff --git a/backend/crates/apps/qip-fastbrain/src/main.rs b/backend/crates/apps/qip-fastbrain/src/main.rs
+--- a/backend/crates/apps/qip-fastbrain/src/main.rs
++++ b/backend/crates/apps/qip-fastbrain/src/main.rs
+@@ -251,6 +251,14 @@ fn run() -> Result<()> {
+     // at the library's worst: a world the platform computed and then ignored.
+     // It only ever withholds more capital.
+     platform.set_joint_tail_reserve_applied(true);
++    // R12-RISK-4096 (decision 33.514): declare the paper borrow, so a paper
++    // short is admitted on a reading the platform generates for its simulated
++    // broker each cycle and not refused for want of any. The record names no
++    // vendor and the rule chooses no number: one session of each listed
++    // instrument's own permitted participation. The borrow gate, the quote
++    // gate, the limits and the paper boundary all still stand in front of the
++    // order; `?` stops the process if the committed record is refused.
++    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);
+ 
+     // The byte ceiling on the in-memory log, before the first cycle (owner
+     // decision 3 of 2026-11-28, ADR 0748). On the committed `memory` store
+diff --git a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
+--- a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
++++ b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
+@@ -1585,6 +1585,15 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
+         // the survival reserve and steers hedge selection; it only ever
+         // withholds more capital. Not a route.
+         "set_joint_tail_reserve_applied",
++        // `declare_paper_borrow` — R12-RISK-4096, decision 33.514, called by the
++        // three deployed roots at start-up with the one committed record
++        // (`paper_borrow_roots.rs` holds the call to the whole statement at
++        // the top level of `fn run`, after the line that binds the platform).
++        // It declares a source and lends nothing by itself: the platform
++        // re-observes one session of each listed instrument's permitted
++        // participation per cycle, and the borrow gate still refuses a short
++        // beyond it. Not a route.
++        "declare_paper_borrow",
+     ]
+     .into_iter()
+     .collect();
+diff --git a/backend/crates/tests/qip-acceptance/tests/paper_borrow_roots.rs b/backend/crates/tests/qip-acceptance/tests/paper_borrow_roots.rs
+new file mode 100644
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/paper_borrow_roots.rs
+@@ -0,0 +1,506 @@
++//! Does every deployed composition root declare the paper borrow?
++//!
++//! R12-RISK-4096 (decision 33.514): `Platform::declare_paper_borrow` is what
++//! gives the borrow gate a reading to read. A platform nothing declares on
++//! refuses every short, so a root that forgets the call ships a platform that
++//! can never short, silently, and `observe_borrow` has no other production
++//! caller. The declaration is on the platform and not in its constructor on
++//! purpose: the CLI's local tools and every test build stay undeclared.
++//!
++//! This reads each deployed root's `main.rs` above its test module, with
++//! comments and string literals removed, and refuses a root that does not call
++//! `declare_paper_borrow` with exactly the committed record, as a whole
++//! statement on the platform it serves, at the top level of `fn run()` and after
++//! the line that binds `platform`. The checker is the one
++//! `joint_tail_reserve_roots` holds the reserve call with, for the reasons that
++//! suite gives (a commented call, a quoted one, a helper nothing invokes, a
++//! shadowed binding, an attribute, an alias).
++
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_acceptance::{read, repository_root};
++
++/// The deployed binaries that build a platform and serve it.
++const DEPLOYED_ROOTS: [&str; 3] = [
++    "backend/crates/apps/qip-api/src/main.rs",
++    "backend/crates/apps/qip-fastbrain/src/main.rs",
++    "backend/crates/apps/qip-deepbrain/src/main.rs",
++];
++
++/// Local tools that assemble a throwaway platform and are not deployed: the
++/// CLI's storage and replay commands and its demo (decision 33.423).
++const LOCAL_TOOLS: [&str; 1] = ["qip-cli"];
++
++const SETTER: &str = "declare_paper_borrow";
++
++/// The one argument the call may take: the committed record, and `?` so a record the
++/// constructor refuses stops the process rather than being ignored.
++const ACCEPTED_ARGUMENT: &str = "(qip_kernel::paper_borrow::committed()?);";
++
++fn above_the_tests(source: &str) -> &str {
++    source
++        .find("#[cfg(test)]")
++        .map_or(source, |end| &source[..end])
++}
++
++/// `source` with line comments, block comments (nested), string literals
++/// (plain and raw) and character literals replaced by spaces, newlines kept.
++fn code_only(source: &str) -> String {
++    let bytes: Vec<char> = source.chars().collect();
++    let mut out = String::with_capacity(source.len());
++    let mut i = 0;
++    let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
++    while i < bytes.len() {
++        let c = bytes[i];
++        let next = bytes.get(i + 1).copied();
++        if c == '/' && next == Some('/') {
++            while i < bytes.len() && bytes[i] != '\n' {
++                out.push(' ');
++                i += 1;
++            }
++        } else if c == '/' && next == Some('*') {
++            let mut depth = 0;
++            while i < bytes.len() {
++                if bytes[i] == '/' && bytes.get(i + 1) == Some(&'*') {
++                    depth += 1;
++                    out.push_str("  ");
++                    i += 2;
++                } else if bytes[i] == '*' && bytes.get(i + 1) == Some(&'/') {
++                    depth -= 1;
++                    out.push_str("  ");
++                    i += 2;
++                    if depth == 0 {
++                        break;
++                    }
++                } else {
++                    out.push(blank(bytes[i]));
++                    i += 1;
++                }
++            }
++        } else if c == 'r' && matches!(next, Some('"' | '#')) && {
++            let mut j = i + 1;
++            while bytes.get(j) == Some(&'#') {
++                j += 1;
++            }
++            bytes.get(j) == Some(&'"')
++        } {
++            let mut hashes = 0;
++            let mut j = i + 1;
++            while bytes.get(j) == Some(&'#') {
++                hashes += 1;
++                j += 1;
++            }
++            j += 1;
++            let closing: Vec<char> = std::iter::once('"')
++                .chain(std::iter::repeat_n('#', hashes))
++                .collect();
++            while j < bytes.len() && bytes[j..].iter().take(closing.len()).ne(closing.iter()) {
++                j += 1;
++            }
++            let end = (j + closing.len()).min(bytes.len());
++            for &c in &bytes[i..end] {
++                out.push(blank(c));
++            }
++            i = end;
++        } else if c == '"' {
++            out.push(' ');
++            i += 1;
++            while i < bytes.len() && bytes[i] != '"' {
++                if bytes[i] == '\\' {
++                    out.push(' ');
++                    i += 1;
++                }
++                if i < bytes.len() {
++                    out.push(blank(bytes[i]));
++                    i += 1;
++                }
++            }
++            out.push(' ');
++            i += 1;
++        } else if c == '\'' && bytes.get(i + 2) == Some(&'\'') {
++            out.push_str("   ");
++            i += 3;
++        } else if c == '\'' && next == Some('\\') {
++            // An escaped character literal: '\n', '\'' and the like.
++            let mut j = i + 2;
++            while j < bytes.len() && bytes[j] != '\'' {
++                j += 1;
++            }
++            for &c in &bytes[i..(j + 1).min(bytes.len())] {
++                out.push(blank(c));
++            }
++            i = (j + 1).min(bytes.len());
++        } else {
++            out.push(c);
++            i += 1;
++        }
++    }
++    out
++}
++
++/// The span of `fn run`'s body in `code`, brace-matched on code-only text, so
++/// a brace in a string or a comment cannot move its end.
++fn run_body(code: &str) -> Option<&str> {
++    let start = code.find("fn run(")?;
++    let open = start + code[start..].find('{')?;
++    let mut depth = 0_i32;
++    for (offset, c) in code[open..].char_indices() {
++        match c {
++            '{' => depth += 1,
++            '}' => {
++                depth -= 1;
++                if depth == 0 {
++                    return Some(&code[open + 1..open + offset]);
++                }
++            }
++            _ => {}
++        }
++    }
++    None
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_alphanumeric() || c == '_'
++}
++
++/// Where `body` last binds the value named `platform`: `let platform`,
++/// `let mut platform` or a destructuring that names `mut platform`, and never
++/// `&mut platform`, which borrows one that already exists. The offset is the
++/// end of the name, so a call has to start after it. The **last** binding is
++/// the one the call is judged against: a later `let mut platform` shadows the
++/// served one, and a call made before it is made on a value nothing serves.
++fn platform_bound_at(body: &str) -> Option<usize> {
++    body.match_indices("platform")
++        .filter_map(|(at, _)| {
++            let end = at + "platform".len();
++            if body[end..].chars().next().is_some_and(is_word_char)
++                || body[..at].chars().next_back().is_some_and(is_word_char)
++            {
++                return None;
++            }
++            let before = body[..at].trim_end();
++            let keyword = before
++                .strip_suffix("mut")
++                .or_else(|| before.strip_suffix("let"))?;
++            let leading = keyword.chars().next_back();
++            if leading.is_some_and(is_word_char) {
++                return None; // `permut platform`, not a binding keyword
++            }
++            if leading == Some('&') {
++                return None;
++            }
++            // A rebinding built from the previous `platform` (the root wraps
++            // the served platform as `Arc::new(Mutex::new(platform))` to hand
++            // it to the routes) is the same value, not another one. Only a
++            // binding whose initializer does not use `platform` is a platform
++            // of its own.
++            let initializer = body[end..]
++                .split_once('=')
++                .map(|(_, rest)| rest.split(';').next().unwrap_or(""))
++                .unwrap_or("");
++            let derived = initializer
++                .split(|c: char| !is_word_char(c))
++                .any(|word| word == "platform");
++            (!derived).then_some(end)
++        })
++        .last()
++}
++
++/// Whether the line directly above the call at `at` in `body` is an attribute:
++/// `#[cfg(feature = "x")]` or `#[cfg(any())]` makes the call conditional on
++/// something the deployed build may not enable, which a text search cannot see
++/// past.
++fn attribute_above(body: &str, at: usize) -> bool {
++    // Up to the start of the line the call is on, so the half-line before the
++    // call on its own line is not what is read.
++    let line_start = body[..at].rfind('\n').map_or(0, |newline| newline + 1);
++    body[..line_start]
++        .lines()
++        .rev()
++        .map(str::trim)
++        .find(|line| !line.is_empty())
++        .is_some_and(|line| line.starts_with("#["))
++}
++
++/// What is wrong with how `source`'s root declares the paper borrow, or
++/// `None` when it applies it as a whole statement on `platform`, at the top
++/// level of `fn run()` and after the line that binds `platform`.
++fn refusal(source: &str) -> Option<String> {
++    let code = code_only(above_the_tests(source));
++    let mut applied = false;
++    for line in code.lines() {
++        let statement = line.trim();
++        let Some(at) = statement.find(SETTER) else {
++            continue;
++        };
++        let receiver = statement[..at].trim_end_matches('.').trim();
++        let argument = statement[at + SETTER.len()..].trim();
++        if receiver != "platform" {
++            return Some(format!(
++                "`{statement}` calls the setter on `{receiver}`, not on `platform`; the check \
++                 cannot tell that receiver is the platform the root serves"
++            ));
++        }
++        match argument {
++            ACCEPTED_ARGUMENT => applied = true,
++            other => {
++                return Some(format!(
++                    "`{statement}` is not the whole statement `platform.{SETTER}{ACCEPTED_ARGUMENT}` \
++                     ({other})"
++                ));
++            }
++        }
++    }
++    if !applied {
++        return Some(
++            "the root builds a platform and never declares the paper borrow in code".to_string(),
++        );
++    }
++    // The call has to be in the function the process runs. A call in a helper
++    // `run` never calls, or in a closure it never invokes, satisfies a text
++    // search and applies nothing.
++    let Some(body) = run_body(&code) else {
++        return Some("the root has no `fn run()` for the call to be in".to_string());
++    };
++    if body.matches(SETTER).count() != code.matches(SETTER).count() {
++        return Some(
++            "the call is outside `fn run()`, the function the process runs, so nothing \
++             obliges it to execute"
++                .to_string(),
++        );
++    }
++    let Some(bound) = platform_bound_at(body) else {
++        return Some("`fn run()` never binds the platform the call is made on".to_string());
++    };
++    for (at, _) in body.match_indices(SETTER) {
++        let depth = body[..at].chars().fold(0_i32, |depth, c| match c {
++            '{' => depth + 1,
++            '}' => depth - 1,
++            _ => depth,
++        });
++        if depth != 0 {
++            return Some(format!(
++                "the call is nested {depth} block(s) deep in `fn run()`, where a branch or a \
++                 loop can skip it"
++            ));
++        }
++        if at < bound {
++            return Some(
++                "the call comes before the last line that binds `platform`, so it is made on a \
++                 platform other than the one served"
++                    .to_string(),
++            );
++        }
++        if attribute_above(body, at) {
++            return Some(
++                "an attribute sits directly above the call, which can make it conditional on \
++                 something the deployed build does not enable"
++                    .to_string(),
++            );
++        }
++    }
++    None
++}
++
++/// Whether the root's code names the kernel `Platform` at all: any word
++/// `Platform`, which covers `Platform::new`, `qip_kernel::Platform::`,
++/// `use qip_kernel::Platform as P` and a signature that takes one.
++fn uses_a_platform(source: &str) -> bool {
++    let code = code_only(above_the_tests(source));
++    code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
++        .any(|word| word == "Platform")
++}
++
++#[test]
++fn every_deployed_root_declares_the_paper_borrow_in_code() {
++    for root in DEPLOYED_ROOTS {
++        let source = read(root);
++        if let Some(why) = refusal(&source) {
++            panic!("{root}: {why}");
++        }
++    }
++}
++
++#[test]
++fn no_other_app_uses_a_platform_without_being_named_here() {
++    let apps = repository_root().join("backend/crates/apps");
++    let mut seen = 0;
++    for entry in std::fs::read_dir(&apps).unwrap() {
++        let dir = entry.unwrap().path();
++        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
++        let main = dir.join("src/main.rs");
++        if !main.is_file() {
++            continue;
++        }
++        let relative = format!("backend/crates/apps/{name}/src/main.rs");
++        let source = std::fs::read_to_string(&main).unwrap();
++        if uses_a_platform(&source) {
++            seen += 1;
++            assert!(
++                DEPLOYED_ROOTS.contains(&relative.as_str()) || LOCAL_TOOLS.contains(&name.as_str()),
++                "{relative} uses a platform and is neither a named deployed root nor a named \
++                 local tool"
++            );
++        }
++    }
++    assert!(
++        seen >= 3,
++        "premise: the scan found the deployed roots ({seen})"
++    );
++}
++
++// The checker's own tests: each refusal fires on a source built to deserve it,
++// and the accepted form is accepted, so the refusals are not a check that
++// refuses everything.
++
++const GOOD: &str = "fn run() {\n    let mut platform = build();\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n}\n";
++
++#[test]
++fn the_checker_accepts_the_whole_statement_on_platform() {
++    assert_eq!(refusal(GOOD), None);
++}
++
++#[test]
++fn a_call_that_exists_only_in_a_comment_is_refused() {
++    let line = "// platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n";
++    let block = "/* platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?); */\n";
++    let doc = "/// platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n";
++    for source in [line, block, doc] {
++        assert!(
++            refusal(source).is_some_and(|why| why.contains("never declares")),
++            "a commented call was not refused as absent from the code: {source}"
++        );
++    }
++}
++
++#[test]
++fn a_call_that_exists_only_in_a_string_is_refused() {
++    let plain =
++        "let note = \"platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\";\n";
++    let raw = "let note = r#\"platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\"#;\n";
++    for source in [plain, raw] {
++        assert!(
++            refusal(source).is_some_and(|why| why.contains("never declares")),
++            "a quoted call was not refused as absent from the code: {source}"
++        );
++    }
++}
++
++#[test]
++fn a_call_with_any_other_argument_is_refused_even_beside_the_committed_one() {
++    // A record built by hand is not the committed one, whatever it says.
++    let source =
++        format!("{GOOD}fn later(platform: &mut P) {{\n platform.{SETTER}(other_record()?);\n}}\n");
++    assert!(refusal(&source).is_some_and(|why| why.contains("is not the whole statement")));
++}
++
++#[test]
++fn a_call_on_another_receiver_or_through_an_alias_is_refused() {
++    let alias = "let mut platform = build();\nlet p = &mut platform;\np.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n";
++    let other = "let mut scratch = build();\nscratch.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n";
++    for source in [alias, other] {
++        assert!(
++            refusal(source).is_some_and(|why| why.contains("not on `platform`")),
++            "a call off the served platform satisfied the check: {source}"
++        );
++    }
++}
++
++#[test]
++fn a_call_that_is_not_the_whole_statement_is_refused() {
++    let conditional =
++        "if ready { platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?); }\n";
++    assert!(
++        refusal(conditional).is_some(),
++        "a conditional call satisfied the check"
++    );
++}
++
++#[test]
++fn a_call_in_a_function_run_never_calls_is_refused() {
++    // R12-RISK-4116, reader r96: the text search accepted the call anywhere
++    // in `main.rs`, so a helper nothing invokes, or a closure nobody calls,
++    // passed while the root served the advisory posture.
++    let helper = "fn run() {\n    let mut platform = build();\n}\nfn unused(platform: &mut P) {\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n}\n";
++    let nested = "fn run() {\n    let mut platform = build();\n    if never() {\n        platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n    }\n}\n";
++    for source in [helper, nested] {
++        assert!(
++            refusal(source)
++                .is_some_and(|why| why.contains("outside `fn run()`") || why.contains("nested")),
++            "a call `fn run()` never makes satisfied the check: {source}"
++        );
++    }
++    assert_eq!(
++        refusal(GOOD),
++        None,
++        "premise: the accepted form is accepted"
++    );
++}
++
++#[test]
++fn a_call_before_the_platform_is_bound_is_refused() {
++    let before = "fn run() {\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n    let mut platform = build();\n}\n";
++    assert!(
++        refusal(before).is_some_and(|why| why.contains("before the last line that binds")),
++        "a call ahead of the binding satisfied the check"
++    );
++    // The destructuring the deep brain uses binds it too, and a borrow of a
++    // platform is not a binding.
++    let destructured = "fn run() {\n    let Parts { mut platform, .. } = build();\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n}\n";
++    assert_eq!(refusal(destructured), None, "destructured binding refused");
++    let borrow_only = "fn run() {\n    apply(&mut platform);\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n}\n";
++    assert!(
++        refusal(borrow_only).is_some_and(|why| why.contains("never binds")),
++        "a borrow was read as a binding"
++    );
++}
++
++#[test]
++fn a_second_binding_of_platform_after_the_call_is_refused() {
++    // A later `let mut platform` shadows the served one: the call was made on a
++    // value nothing serves, which the first-binding check accepted.
++    let shadowed = "fn run() {\n    let mut platform = build();\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n    let mut platform = other();\n}\n";
++    assert!(
++        refusal(shadowed).is_some_and(|why| why.contains("before the last line that binds")),
++        "a call before a shadowing binding satisfied the check"
++    );
++    assert_eq!(
++        refusal(
++            "fn run() {\n    let mut platform = build();\n    let mut platform = other();\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n}\n"
++        ),
++        None,
++        "premise: a call after the last binding is accepted"
++    );
++}
++
++#[test]
++fn a_cfg_attribute_on_the_call_is_refused() {
++    for attribute in [
++        "#[cfg(feature = \"x\")]",
++        "#[cfg(any())]",
++        "#[allow(unused)]",
++    ] {
++        let source = format!(
++            "fn run() {{\n    let mut platform = build();\n    {attribute}\n    platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);\n}}\n"
++        );
++        assert!(
++            refusal(&source).is_some_and(|why| why.contains("an attribute sits directly above")),
++            "an attribute above the call satisfied the check: {attribute}"
++        );
++    }
++}
++
++#[test]
++fn any_use_of_the_platform_type_is_detected() {
++    for source in [
++        "let p = Platform::new();\n",
++        "let p = qip_kernel::Platform::new_serving();\n",
++        "use qip_kernel::Platform as Core;\nfn go(p: &Core) {}\n",
++        "fn go(p: &mut Platform) {}\n",
++    ] {
++        assert!(uses_a_platform(source), "not detected: {source}");
++    }
++    assert!(!uses_a_platform(
++        "// Platform in a comment\nlet s = \"Platform\";\n"
++    ));
++}

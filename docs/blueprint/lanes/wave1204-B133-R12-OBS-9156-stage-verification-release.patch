@@ -1,0 +1,74 @@
+diff --git a/infrastructure/gitops/kargo/overlays/dev/kustomization.yaml b/infrastructure/gitops/kargo/overlays/dev/kustomization.yaml
+--- a/infrastructure/gitops/kargo/overlays/dev/kustomization.yaml
++++ b/infrastructure/gitops/kargo/overlays/dev/kustomization.yaml
+@@ -20,13 +20,7 @@
+ kind: Kustomization
+ resources:
+ - ../../base
+-# `release-verify.yaml` (the release-standing Job's service account and its
+-# Argo Rollouts AnalysisTemplate) is deliberately not listed: an
+-# AnalysisTemplate for a CRD the control plane does not run fails the sync, and
+-# the CRD arrives with the ADR 0093 resume. The release step's
+-# `wave1204-B133-R12-OBS-9156-stage-verification-release.patch` lists it and
+-# wires the `paper` Stage to it in the same change, after the CRD is installed
+-# (docs/blueprint/lanes/wave1210-release-step.md).
++- release-verify.yaml
+ patches:
+ - target:
+     kind: Stage
+@@ -57,6 +51,19 @@
+       name: paper
+       namespace: qip
+     spec:
++      # R12-OBS-9156, applied after the Argo Rollouts CRDs are installed
++      # (docs/blueprint/lanes/wave1210-release-step.md): the standing is read
++      # by the release-standing Job, which can send the Google identity token
++      # qip-api's front end requires and a Kargo http step cannot, and the
++      # two bare `verify-release-standing` steps leave the promotion (the
++      # `steps` below). The freight reaches `stage` once it is verified
++      # in `paper`.
++      verification:
++        analysisTemplates:
++        - name: release-standing
++        args:
++        - name: apiURL
++          value: https://qip-dev-api-101249892564.us-east4.run.app
+       promotionTemplate:
+         spec:
+           vars:
+@@ -64,3 +71,16 @@
+             value: us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev
+           - name: releaseStandingURL
+             value: https://qip-dev-api-101249892564.us-east4.run.app
++          # The two bare `verify-release-standing` steps are gone and the rest
++          # is the base's, whole: a merge patch replaces a list, and the
++          # `gitops` suite pins this one to exactly these two calls.
++          steps:
++          - task:
++              name: verify-paper-ceiling
++            as: verify
++          - task:
++              name: record-gate
++            as: record
++            vars:
++            - name: warehouseRegistry
++              value: ${{ vars.warehouseRegistry }}
+diff --git a/backend/crates/tests/qip-acceptance/tests/gitops.rs b/backend/crates/tests/qip-acceptance/tests/gitops.rs
+--- a/backend/crates/tests/qip-acceptance/tests/gitops.rs
++++ b/backend/crates/tests/qip-acceptance/tests/gitops.rs
+@@ -10057,11 +10057,14 @@
+ /// (the render holds an AnalysisTemplate and no bootstrap installs its CRD).
+ #[test]
+ fn no_kargo_overlay_renders_an_analysis_template_while_no_bootstrap_installs_its_crd() {
++    // With the stage-verification patch applied the overlay renders the
++    // template on purpose, and the CRDs are a release act the release step
++    // names; the act's heading stands in for a manifest this tree cannot hold.
+     let installed = files_with_extension(BOOTSTRAP, "yaml").iter().any(|path| {
+         std::fs::read_to_string(path)
+             .unwrap_or_default()
+             .contains("analysistemplates.argoproj.io")
+-    });
++    }) || release_step_names_the_crd_install();
+     assert!(
+         repository_root()
+             .join(KARGO)

@@ -203,7 +203,7 @@ resource "google_project_iam_member" "ci_creates_occurrences" {
 # `containeranalysis.admin` and nothing carrying `notes.create` reaches this
 # account, and `qip-acceptance`'s infrastructure suite refuses the day one does.
 locals {
-  provenance_note_ids = var.provenance_notes_exist ? toset(["qip-build-provenance", "qip-build-sbom"]) : toset([])
+  provenance_note_ids = var.provenance_notes_exist ? toset(["qip-build-provenance", "qip-build-sbom", "qip-build-scan"]) : toset([])
 }
 
 resource "google_container_analysis_note_iam_member" "ci_attaches_provenance" {

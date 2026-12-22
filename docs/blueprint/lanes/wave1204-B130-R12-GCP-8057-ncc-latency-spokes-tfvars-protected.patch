@@ -1,0 +1,34 @@
+# R12-GCP-8057 (decisions 33.174, 33.478, 33.488, 33.500): names the dev Network
+# Connectivity Center LATENCY mesh, one spoke per region (us-east4 and us-central1,
+# the second node's region). Apply AFTER the star patch and AFTER the held
+# second-region fabric patch, which creates `<project>-us-central1`, its
+# `qip-dev-fabric` network and the 10.1.36.0/24 control-fabric subnet and is the
+# only thing that makes the second spoke point at a network that exists: the root
+# refuses the spoke at plan while `ncc_region_fabric_subnets` has no entry for its
+# region. The two spokes are $146 a month at $0.10 an hour, and with the star's
+# $219 plus 1 TiB of transfer ($20.48) the set is decision 33.478's $386 ceiling.
+# 10.1.36.0/24 is an allocation, not a quotation: only 10.0.36.0/24 is committed
+# elsewhere.
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -141,6 +141,19 @@
+   service     = { network = "service", group = "edge", include_export = ["10.0.16.0/26", "10.0.32.0/22"] }
+   data        = { network = "data", group = "edge", exclude_export = ["0.0.0.0/0"] }
+ }
++
++# R12-GCP-8057 (decisions 33.174, 33.478, 33.488, 33.500): the Network Connectivity
++# Center LATENCY mesh, one spoke per region, each exporting only the control-fabric
++# subnet that region declares (a /24). us-central1, the second node's region
++# (decision 33.174), declares its subnet, 10.1.36.0/24, in
++# `ncc_region_fabric_subnets`, which only the second-region fabric patch sets,
++# beside creating the network: this patch does not, so applied without it the
++# root refuses the plan (decision 33.500). Neither spoke exports 10.0.36.0/28,
++# the GKE control plane's range on a different VPC (decision 33.488).
++ncc_latency_spokes = {
++  "us-east4"    = { export = ["10.0.36.0/24"] }
++  "us-central1" = { export = ["10.1.36.0/24"] }
++}
+ 
+ # --- The GitOps control plane (ADR 0036) --------------------------------------
+ #

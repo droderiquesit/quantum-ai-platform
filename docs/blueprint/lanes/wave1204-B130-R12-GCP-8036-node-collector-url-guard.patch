@@ -1,0 +1,514 @@
+# R12-GCP-8036 (decisions 33.456, 33.462, 33.468, 33.481): sets the execution
+# node's metrics push. The node's startup writes QIP_OPENOBSERVE_URL, _ORG, _AUDIENCE
+# (the collector's https run.app origin, the audience of the node's Google identity
+# token) and _AUTHORIZATION_FILE (a path: the value never enters node.env) into
+# node.env, but only when the ingest credential's file arrived, so a push the node
+# cannot configure never stops the node. The execution-node module takes
+# `metrics_push` (a loopback endpoint, an organisation, a run.app audience and a
+# qip-openobserve-* secret, each validated so a value cannot point off the node or
+# write a second line) and grants the node's own account accessor on that one secret.
+# The root derives all four only where the OpenObserve service exists and a node is
+# provisioned, and names the secret `qip-openobserve-node-ingest`; its value is a
+# dedicated ingest-only user's, written by scripts/post-deploy/openobserve-ingest-user.sh
+# and never the root user's, never by Terraform.
+#
+# Authentication (decision 33.481): the node's account is the SOLE run.invoker of the
+# OpenObserve service (catalogue.tf's openobserve_access.access_principals, mirrored
+# in gitops/envs/dev/invokers.yaml, which infrastructure.rs holds equal), and the push
+# carries its Google identity token in X-Serverless-Authorization, which Cloud Run
+# checks and does not pass on, leaving Authorization for OpenObserve's ingest user.
+#
+# It is a patch, and a guard-suite one, because
+# manifest_wiring::the_otlp_exporter_is_defined_in_exactly_one_file_and_no_manifest_sets_a_collector_url
+# (ADR 0156 5.4) refuses every committed assignment of QIP_OPENOBSERVE_URL. This patch
+# amends that guard in the one place it admits an assignment: the node's own startup
+# template, behind `metrics_push != null`, with the condition itself held by the test.
+# Every other manifest stays refused. A person reads that hunk before applying.
+#
+# Order: after the node-enable patch (a node must exist) and after the OpenObserve
+# service exists (a collector must exist); with neither it renders nothing. The node's
+# account name `qip-exec-newyork-1-dev` is the one node dev declares. Then run
+# scripts/post-deploy/openobserve-ingest-user.sh once, then
+# scripts/post-deploy/node-metrics-arrive.sh, which says UNMEASURED until the node has
+# counted a push and fails under REQUIRE_METRIC=1.
+#
+# Unobserved: that a request from the node's subnet with Private Google Access counts as
+# INTERNAL ingress. Google's ingress page says requests from VPC networks in the same
+# project are internal and its private-networking page says a Private Google Access
+# subnet reaches the default run.app URL, but neither states the two together; and
+# whether OpenObserve's `user` role is ingest-only is checked by the ingest-user script
+# at run time, not assumed.
+diff --git a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+index fe24216bf..214b8f2a2 100644
+--- a/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
++++ b/backend/crates/tests/qip-acceptance/tests/infrastructure.rs
+@@ -6360,6 +6360,14 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
+             "infrastructure/terraform/modules/execution-node/main.tf:mesh_token",
+             vec!["secret_id = var.mesh_token_secret_id"],
+         ),
++        // Decision 33.481: the node's own OpenObserve ingest credential, one
++        // dedicated ingest-only user's Authorization value, created by
++        // `modules/secrets` and written by a post-deploy script. Not the root
++        // user's and not the venue credential.
++        (
++            "infrastructure/terraform/modules/execution-node/main.tf:metrics_push",
++            vec!["secret_id = var.metrics_push.authorization_secret_id"],
++        ),
+         (
+             "infrastructure/terraform/modules/execution-node/main.tf:venue_credential",
+             vec!["secret_id = var.venue_credential_secret_id"],
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 650e73325..4e1ee6231 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -4852,11 +4852,33 @@ fn the_otlp_exporter_is_defined_in_exactly_one_file_and_no_manifest_sets_a_colle
+                 || trimmed == "name: QIP_OPENOBSERVE_URL"
+                 || trimmed.starts_with("- name: QIP_OPENOBSERVE_URL")
+                 || trimmed.starts_with("\"QIP_OPENOBSERVE_URL\"");
++            // The one admitted assignment (decisions 33.456, 33.462, 33.468): the
++            // node's own startup template, behind the `metrics_push != null`
++            // condition, to the value the module renders from its own loopback
++            // listener. Everything else stays refused, and the condition is
++            // held: an unconditional line would point every node at a collector.
++            let node_template = path.ends_with("modules/execution-node/templates/startup.sh.tftpl")
++                && trimmed == "QIP_OPENOBSERVE_URL=${metrics_push.endpoint}";
++            if node_template {
++                let before: Vec<&str> = text.lines().take(number).collect();
++                let guard = before
++                    .iter()
++                    .rposition(|l| l.trim_start().starts_with("%{ if "))
++                    .map(|at| before[at].trim());
++                assert_eq!(
++                    guard,
++                    Some("%{ if metrics_push != null ~}"),
++                    "{path}:{} assigns the collector URL outside the `metrics_push != null` condition",
++                    number + 1
++                );
++                continue;
++            }
+             assert!(
+                 !assigns,
+-                "{path}:{} points a process at a collector (`{trimmed}`). No collector is \
+-                 vendored or attested and the egress bootstrap has no listener for one \
+-                 (ADR 0156 5.4); the variable stays unset until a record says otherwise",
++                "{path}:{} points a process at a collector (`{trimmed}`). The only admitted \
++                 assignment is the execution node's, behind `metrics_push != null` (ADR 0156 \
++                 5.4, amended by decisions 33.456 and 33.468); the variable stays unset \
++                 everywhere else until a record says otherwise",
+                 number + 1
+             );
+         }
+diff --git a/docs/ops/runbooks/environment-variables.md b/docs/ops/runbooks/environment-variables.md
+index 2e1765b3a..c5cd3c570 100644
+--- a/docs/ops/runbooks/environment-variables.md
++++ b/docs/ops/runbooks/environment-variables.md
+@@ -59,5 +59,8 @@ it is applied, and no runbook asks for a hand edit on a running service.
+ | `QIP_FABRIC_URL` | The event-fabric broker the node produces to, `https://<broker internal address>:9200`, built in `fabric.tf` from the broker's Reflex address and its one port (decisions 33.331, 33.338). Set only when `event_fabric_broker.reflex_access` enables the broker's second interface on the Reflex VPC (decision 33.338), and then it names that interface's address, `https://<host 10 of the broker-access range>:9200`: the node is on Reflex and the broker's Fabric address is unroutable from it. **Set on no node today**: `reflex_access` is null everywhere. Unset, the node says so at start and its spool drains to the tick lake alone. The link is mutual TLS and token-authenticated: neither replaces the other. |
+ | `QIP_FABRIC_PARTITION` | The broker partition the node's outcomes go to; `0` today. Set beside `QIP_FABRIC_URL` and never without it. |
+ | `QIP_FABRIC_TOKEN_FILE` | Path of the node's fabric token on the tmpfs, `$RUN_DIR/fabric-token`, written beside `QIP_FABRIC_URL` and never without it. The token itself is fetched at boot whenever a broker is declared, even while the URL is unset, from the node's own `qip-fabric-token-<node>-<env>` secret, which only the node's account may read. The value is never in node.env (`QIP_FABRIC_TOKEN` is never set on a node). The broker holds only the token's sha256, in its identities file. The secret's first version and the hash line are release acts (`docs/blueprint/lanes/wave1210-release-step.md`); until the version exists the fetch fails and the node does not start. |
++| `QIP_OPENOBSERVE_URL`, `QIP_OPENOBSERVE_ORG` | The node's metrics push (decisions 33.456, 33.468): the loopback `collector` listener of its egress proxy (`http://127.0.0.1:9107`) and the OpenObserve organisation. Written only while a collector and a node exist and only when the ingest credential's file arrived; unset, the node pushes nothing. |
++| `QIP_OPENOBSERVE_AUDIENCE` | The collector's own `https://<name>.run.app` origin, the audience of the node's Google identity token, which the push sends in `X-Serverless-Authorization` (decision 33.481). Cloud Run checks it and does not pass it on. |
++| `QIP_OPENOBSERVE_AUTHORIZATION_FILE` | Path of the dedicated ingest-only OpenObserve user's Authorization value on the tmpfs, `$RUN_DIR/openobserve-authorization`. The value is fetched at boot from `qip-openobserve-node-ingest` and never enters the environment file; it is never the root user's. |
+ | `QIP_POLICY_ROLLBACK_PATH` | Path of the operator's policy-rollback request file. Unset is a node with no rollback control. |
+ | `QIP_EXECUTION_NODE_SHADOW` | A marker, not a control: the binary does not read it. What keeps the node off a venue session is the absence of a venue egress rule and a venue-credential binding, both decided in Terraform. |
+diff --git a/infrastructure/gitops/envs/dev/invokers.yaml b/infrastructure/gitops/envs/dev/invokers.yaml
+index c2c7dd684..a55bfaf1f 100644
+--- a/infrastructure/gitops/envs/dev/invokers.yaml
++++ b/infrastructure/gitops/envs/dev/invokers.yaml
+@@ -79,3 +79,18 @@ spec:
+     apiVersion: run.cnrm.cloud.google.com/v1beta1
+     kind: RunService
+     name: qip-dev-portal
++---
++apiVersion: iam.cnrm.cloud.google.com/v1beta1
++kind: IAMPolicyMember
++metadata:
++  name: qip-dev-openobserve-invoker-qip-exec-newyork-1-dev
++  annotations:
++    cnrm.cloud.google.com/deletion-policy: abandon
++    qip.algorik.ai/why: The execution node pushes its own metrics to OpenObserve as this one named invoker, with its Google identity token in X-Serverless-Authorization (decision 33.481); catalogue.tf's openobserve_access.access_principals.
++spec:
++  member: serviceAccount:qip-exec-newyork-1-dev@algorik-qip-dev.iam.gserviceaccount.com
++  role: roles/run.invoker
++  resourceRef:
++    apiVersion: run.cnrm.cloud.google.com/v1beta1
++    kind: RunService
++    name: qip-dev-openobserve
+diff --git a/infrastructure/terraform/catalogue.tf b/infrastructure/terraform/catalogue.tf
+index af0fd5fbd..2f18ce94d 100644
+--- a/infrastructure/terraform/catalogue.tf
++++ b/infrastructure/terraform/catalogue.tf
+@@ -1104,6 +1104,12 @@ module "openobserve_access" {
+   source = "./modules/openobserve"
+ 
+   environment = var.environment
++
++  # The one named invoker: the execution node's own account, so its metrics push
++  # can pass Cloud Run's check with its identity token and nothing else can
++  # (decision 33.481). A one-line literal, because `infrastructure.rs` reads the
++  # list and holds `gitops/envs/dev/invokers.yaml` to exactly these members.
++  access_principals = ["serviceAccount:qip-exec-newyork-1-dev@algorik-qip-dev.iam.gserviceaccount.com"]
+ }
+ 
+ # --- The portal (ADR 0018, ADR 0036, ADR 0094) -------------------------------
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index edb9e8c8a..4820e2fd2 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -188,6 +188,13 @@ locals {
+   #
+   # Gated on `execution_nodes_enabled` alone, the flag the node module and
+   # the run.app zone follow: the token exists exactly where a node does.
++  # The one dedicated, ingest-only OpenObserve credential every node pushes with
++  # (decision 33.481): a secret that exists only while a collector and a node are
++  # both declared. Its value is written after the service exists, by
++  # scripts/post-deploy/openobserve-ingest-user.sh, never by Terraform and never
++  # the root user's.
++  openobserve_node_ingest_secret_name = var.vendored_openobserve_image_digest != null && var.execution_nodes_enabled ? "qip-openobserve-node-ingest" : null
++
+   mesh_token_secret_names = !var.execution_nodes_enabled ? {} : {
+     for node_id, _ in var.execution_nodes : node_id => "qip-mesh-token-${node_id}"
+   }
+@@ -446,6 +453,9 @@ module "secrets" {
+     # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
+     local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
+     values(local.mesh_token_secret_names),
++    # The dedicated ingest-only OpenObserve credential the nodes push with
++    # (decision 33.481), while a collector and a node are both declared.
++    local.openobserve_node_ingest_secret_name == null ? [] : [local.openobserve_node_ingest_secret_name],
+   )
+ 
+   # The venue credential is granted nowhere in this module. Its one reader is
+@@ -937,6 +947,19 @@ module "execution_node" {
+   egress_bootstrap = module.egress_proxy.bootstrap
+   egress_endpoints = module.egress_proxy.endpoints
+ 
++  # The node's own metrics push (decisions 33.456, 33.462, 33.468): through the
++  # loopback `collector` listener of its proxy, to OpenObserve's own bootstrap
++  # organisation, and only where the collector exists. With no collector the
++  # variable is null and the node exports nothing.
++  metrics_push = length(module.openobserve) == 0 ? null : {
++    endpoint = module.egress_proxy.endpoints["collector"]
++    org      = "default"
++    # The collector's own origin (the token's audience) and the ingest user's
++    # secret, whose value scripts/post-deploy/openobserve-ingest-user.sh writes.
++    audience                = "https://${trimprefix(module.openobserve[0].uri, "https://")}"
++    authorization_secret_id = module.secrets.secret_ids[local.openobserve_node_ingest_secret_name]
++  }
++
+   # ADR 0110 and 0112: the node verifies against the baked trust bundle and
+   # speaks mutual TLS on a CA Service workload certificate. It holds no shared
+   # key. `execution-nodes-enabled.tf` refuses enabling a node until the
+diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
+index 08eb54b8e..e8ea2ceef 100644
+--- a/infrastructure/terraform/modules/execution-node/main.tf
++++ b/infrastructure/terraform/modules/execution-node/main.tf
+@@ -297,6 +297,20 @@ resource "google_secret_manager_secret_iam_member" "fabric_token" {
+   member    = "serviceAccount:${google_service_account.node.email}"
+ }
+ 
++# The node's OpenObserve ingest credential (decision 33.481): one dedicated
++# ingest-only user, its Authorization value in one secret, readable by this node's
++# account and nothing else here. The first version is written by
++# scripts/post-deploy/openobserve-ingest-user.sh after the service exists; never
++# by Terraform, and never the root user's. Null, and so no grant, with no push.
++resource "google_secret_manager_secret_iam_member" "metrics_push" {
++  count = var.metrics_push == null ? 0 : 1
++
++  project   = var.project_id
++  secret_id = var.metrics_push.authorization_secret_id
++  role      = "roles/secretmanager.secretAccessor"
++  member    = "serviceAccount:${google_service_account.node.email}"
++}
++
+ # The node's mesh token (decision 33.343), in the fabric token's pattern: one
+ # secret per cell, created by `modules/secrets`, readable by this node's
+ # account and by nothing else. qip-api keeps only the token's sha256 and
+@@ -557,6 +571,7 @@ resource "google_compute_instance_template" "node" {
+       health_port                = var.health_port
+       egress_endpoint            = var.egress_endpoints["gcp"]
+       egress_bootstrap           = var.egress_bootstrap
++      metrics_push               = var.metrics_push
+       shadow_mode                = var.shadow_mode
+       default_pricing            = var.default_pricing
+       venue_quote_limits         = var.venue_quote_limits
+@@ -1146,6 +1161,7 @@ resource "google_compute_instance_template" "standby" {
+       health_port                = var.health_port
+       egress_endpoint            = var.egress_endpoints["gcp"]
+       egress_bootstrap           = var.egress_bootstrap
++      metrics_push               = var.metrics_push
+       shadow_mode                = var.shadow_mode
+       default_pricing            = var.default_pricing
+       venue_quote_limits         = var.venue_quote_limits
+diff --git a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+index 6a0a1ea78..625f7db76 100644
+--- a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+@@ -172,6 +172,24 @@ chown qip-node:qip-node "$RUN_DIR/fabric-token"
+ chmod 0400 "$RUN_DIR/fabric-token"
+ %{ endif ~}
+ 
++# The OpenObserve ingest credential (decision 33.481), when the node pushes its
++# metrics: to the tmpfs, mode 0400, and named to the binary as a file. The value
++# never enters the environment file below. Its first version is written by
++# scripts/post-deploy/openobserve-ingest-user.sh once the service exists, so until
++# then the node starts without a push rather than failing: the fetch is allowed to
++# fail, and the environment lines below are written only when the file arrived.
++%{ if metrics_push != null ~}
++if /usr/local/bin/qip-fetch-secret "${project_id}" "${metrics_push.authorization_secret_id}" "$RUN_DIR/openobserve-authorization"; then
++  chown qip-node:qip-node "$RUN_DIR/openobserve-authorization"
++  chmod 0400 "$RUN_DIR/openobserve-authorization"
++  OPENOBSERVE_PUSH=1
++else
++  rm -f "$RUN_DIR/openobserve-authorization"
++  OPENOBSERVE_PUSH=0
++  echo "the OpenObserve ingest credential ${metrics_push.authorization_secret_id} is not readable yet; the node starts without its metrics push" >&2
++fi
++%{ endif ~}
++
+ # --- 2b. the polled halt flag ----------------------------------------------
+ #
+ # §46.2's second kill-switch path, the one that does not ride the mesh. The
+@@ -311,6 +329,21 @@ QIP_NODE_ROLE=${node_role}
+ QIP_NODE_NAME=${node_name}
+ %{ endif ~}
+ EOF
++%{ if metrics_push != null ~}
++# The node pushes its own metrics through the loopback collector listener of its
++# egress proxy (decision 33.468), on its own thread and never on the pass. The
++# lines are appended only when the ingest credential's file arrived above: a push
++# with no credential would be refused by the collector, and a push the node cannot
++# configure must never stop the node. The file's name is written, never its value.
++if [ "$OPENOBSERVE_PUSH" = 1 ]; then
++cat >>"$CONF_DIR/node.env" <<EOF
++QIP_OPENOBSERVE_URL=${metrics_push.endpoint}
++QIP_OPENOBSERVE_ORG=${metrics_push.org}
++QIP_OPENOBSERVE_AUDIENCE=${metrics_push.audience}
++QIP_OPENOBSERVE_AUTHORIZATION_FILE=$RUN_DIR/openobserve-authorization
++EOF
++fi
++%{ endif ~}
+ chmod 0444 "$CONF_DIR/node.env"
+ 
+ # The egress proxy's bootstrap, verbatim from the one committed file. The
+diff --git a/infrastructure/terraform/modules/execution-node/tests/metrics-push.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/metrics-push.tftest.hcl
+new file mode 100644
+index 000000000..61b9e884d
+--- /dev/null
++++ b/infrastructure/terraform/modules/execution-node/tests/metrics-push.tftest.hcl
+@@ -0,0 +1,161 @@
++# R12-GCP-8036 (decisions 33.456, 33.462, 33.468), planned rather than read.
++# The node's own metrics push is configured by two lines in node.env,
++# QIP_OPENOBSERVE_URL and QIP_OPENOBSERVE_ORG, written only when the module is
++# given `metrics_push`. Null writes neither. The standby renders the same
++# template from its own call, so it must carry the same lines. The endpoint is
++# the node's own loopback listener, because the drain speaks plaintext HTTP.
++
++mock_provider "google" {}
++
++variables {
++  project_id            = "metrics-push-plan-harness"
++  environment           = "dev"
++  node_id               = "harness"
++  region                = "us-east4"
++  zone                  = "us-east4-a"
++  network_id            = "projects/metrics-push-plan-harness/global/networks/harness"
++  subnet_cidr           = "10.0.48.0/24"
++  boot_image            = "projects/metrics-push-plan-harness/global/images/qip-node-harness"
++  venues                = { "simulated-1" = { cidr = "192.0.2.0/24", port = 443 } }
++  egress_endpoints      = { "gcp" = "http://127.0.0.1:9105" }
++  trust_bundle_path     = "/etc/qip/trust/harness.json"
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++  workload_certificates = {
++    ca_pool              = "projects/harness-project/locations/us-east4/caPools/qip-harness-internal"
++    certificate_template = "projects/harness-project/locations/us-east4/certificateTemplates/qip-harness-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++  region_allocation = "0.25"
++  egress_bootstrap  = "static_resources:\n${join("\n", [for i in range(60) : "  # bootstrap line ${i} keeps this fixture past the one-kilobyte floor the module refuses below"])}\n"
++  machine_type      = "c4-highcpu-8"
++}
++
++run "a_node_with_a_collector_is_written_the_loopback_endpoint_and_the_organisation" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default", audience = "https://qip-dev-openobserve-123456789012.us-east4.run.app", authorization_secret_id = "qip-openobserve-node-ingest" }
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_OPENOBSERVE_URL=http://127.0.0.1:9107\nQIP_OPENOBSERVE_ORG=default\n")
++    error_message = "the startup script does not write the node's metrics push into node.env"
++  }
++}
++
++run "a_node_with_no_collector_is_written_neither_line" {
++  command = plan
++
++  assert {
++    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_OPENOBSERVE_URL=") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_OPENOBSERVE_ORG=")
++    error_message = "a node given no collector still has a metrics push configured"
++  }
++}
++
++run "a_standby_is_written_the_same_push_as_its_primary" {
++  command = plan
++
++  variables {
++    standby_enabled     = true
++    standby_zone        = "us-east4-c"
++    standby_subnet_cidr = "10.0.49.0/24"
++    fencing_lease_path  = "/var/lib/qip/fencing/lease.json"
++    metrics_push        = { endpoint = "http://127.0.0.1:9107", org = "default", audience = "https://qip-dev-openobserve-123456789012.us-east4.run.app", authorization_secret_id = "qip-openobserve-node-ingest" }
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.standby[0].metadata["startup-script"], "\nQIP_OPENOBSERVE_URL=http://127.0.0.1:9107\n")
++    error_message = "the standby's startup script does not carry the metrics push"
++  }
++}
++
++run "an_endpoint_that_leaves_the_node_is_refused" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://10.0.0.5:9107", org = "default", audience = "https://qip-dev-openobserve-123456789012.us-east4.run.app", authorization_secret_id = "qip-openobserve-node-ingest" }
++  }
++
++  expect_failures = [var.metrics_push]
++}
++
++run "an_organisation_that_could_write_a_second_line_is_refused" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default\nQIP_X=1", audience = "https://qip-dev-openobserve-123456789012.us-east4.run.app", authorization_secret_id = "qip-openobserve-node-ingest" }
++  }
++
++  expect_failures = [var.metrics_push]
++}
++
++run "the_push_is_written_its_audience_and_the_credential_file_by_name_only" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default", audience = "https://qip-dev-openobserve-123456789012.us-east4.run.app", authorization_secret_id = "qip-openobserve-node-ingest" }
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nQIP_OPENOBSERVE_AUDIENCE=https://qip-dev-openobserve-123456789012.us-east4.run.app\n",
++        "\nQIP_OPENOBSERVE_AUTHORIZATION_FILE=$RUN_DIR/openobserve-authorization\n",
++      ] : strcontains(google_compute_instance_template.node.metadata["startup-script"], line)
++    ])
++    error_message = "node.env does not carry the identity token's audience and the credential's file"
++  }
++
++  # The value of the credential is never a line of node.env: only the file's name.
++  assert {
++    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_OPENOBSERVE_AUTHORIZATION=")
++    error_message = "the credential's value would be written into node.env"
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "/usr/local/bin/qip-fetch-secret \"metrics-push-plan-harness\" \"qip-openobserve-node-ingest\" \"$RUN_DIR/openobserve-authorization\"")
++    error_message = "the startup script does not fetch the ingest credential to the tmpfs"
++  }
++
++  # The push never stops the node: the fetch is allowed to fail and the lines are
++  # written only when the file arrived.
++  assert {
++    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "if [ \"$OPENOBSERVE_PUSH\" = 1 ]; then")
++    error_message = "the push lines are not behind the credential having arrived"
++  }
++
++  assert {
++    condition     = length(google_secret_manager_secret_iam_member.metrics_push) == 1 && google_secret_manager_secret_iam_member.metrics_push[0].role == "roles/secretmanager.secretAccessor" && google_secret_manager_secret_iam_member.metrics_push[0].secret_id == "qip-openobserve-node-ingest"
++    error_message = "the node's account is not the ingest credential's accessor"
++  }
++}
++
++run "no_push_means_no_credential_grant" {
++  command = plan
++
++  assert {
++    condition     = length(google_secret_manager_secret_iam_member.metrics_push) == 0 && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "openobserve-authorization")
++    error_message = "a node with no push still fetches or is granted an OpenObserve credential"
++  }
++}
++
++run "an_audience_that_is_not_a_run_app_origin_is_refused" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default", audience = "https://collector.example.com", authorization_secret_id = "qip-openobserve-node-ingest" }
++  }
++
++  expect_failures = [var.metrics_push]
++}
++
++run "a_secret_outside_the_openobserve_family_is_refused" {
++  command = plan
++
++  variables {
++    metrics_push = { endpoint = "http://127.0.0.1:9107", org = "default", audience = "https://qip-dev-openobserve-123456789012.us-east4.run.app", authorization_secret_id = "qip-venue-credential" }
++  }
++
++  expect_failures = [var.metrics_push]
++}
+diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
+index 45f253964..a0a71693c 100644
+--- a/infrastructure/terraform/modules/execution-node/variables.tf
++++ b/infrastructure/terraform/modules/execution-node/variables.tf
+@@ -1318,3 +1318,49 @@ variable "fabric" {
+     error_message = "fabric.partition is a whole, non-negative partition number."
+   }
+ }
++
++variable "metrics_push" {
++  description = <<-EOT
++    Where the node pushes its own metrics (decisions 33.456, 33.462, 33.468):
++    the loopback `collector` listener of the node's egress proxy, and the
++    OpenObserve organisation the push writes to. Null renders neither
++    variable, so the node exports nothing and the push stays off.
++
++    The endpoint is always the node's own loopback proxy: the drain posts
++    plaintext HTTP/1.1 by design and has no TLS stack, so an address that is not
++    a loopback one is a metrics export that would leave the node in clear text.
++  EOT
++  type = object({
++    endpoint = string
++    org      = string
++    # The collector's own https run.app origin: the audience of the identity
++    # token the push sends in `X-Serverless-Authorization` (decision 33.481).
++    audience = string
++    # The Secret Manager secret holding the dedicated ingest-only OpenObserve
++    # credential (never the root user), fetched into tmpfs and named to the push as a
++    # file. Its value is written by scripts/post-deploy/openobserve-ingest-user.sh,
++    # never by Terraform.
++    authorization_secret_id = string
++  })
++  default = null
++
++  validation {
++    condition     = var.metrics_push == null || can(regex("^http://127\\.0\\.0\\.1:[0-9]{4,5}$", var.metrics_push.endpoint))
++    error_message = "metrics_push.endpoint is the node's own loopback egress listener, http://127.0.0.1:<port>. Any other address would carry metrics off the node without TLS."
++  }
++
++  validation {
++    condition     = var.metrics_push == null || can(regex("^https://[a-z0-9][a-z0-9.-]*\\.run\\.app$", var.metrics_push.audience))
++    error_message = "metrics_push.audience is the collector's https://<name>.run.app origin and nothing else: the identity token is minted for whatever this names."
++  }
++
++  validation {
++    condition     = var.metrics_push == null || can(regex("^qip-openobserve-[a-z0-9-]{1,200}$", var.metrics_push.authorization_secret_id))
++    error_message = "metrics_push.authorization_secret_id names a qip-openobserve-* secret; it is substituted into a shell command that runs as root."
++  }
++
++  validation {
++    condition     = var.metrics_push == null || can(regex("^[A-Za-z0-9_-]{1,64}$", var.metrics_push.org))
++    error_message = "metrics_push.org is an OpenObserve organisation name: letters, digits, underscore and hyphen."
++  }
++}

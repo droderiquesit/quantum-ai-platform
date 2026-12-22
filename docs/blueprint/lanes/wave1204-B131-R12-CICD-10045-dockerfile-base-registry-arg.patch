@@ -1,0 +1,351 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs b/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs
+index db3d81fce..039ea75fd 100644
+--- a/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs
++++ b/backend/crates/tests/qip-acceptance/tests/build_pool_sources.rs
+@@ -7,10 +7,8 @@
+ //! the egress rule allows. Artifact Registry has no Cargo remote, so crates.io
+ //! is reached directly, and a crate source anywhere else would be a host the
+ //! rule does not allow and a supply chain nobody reviewed. The base images
+-//! still come from Docker Hub by digest today; moving them onto the remote is a
+-//! release act, because a build must show the image id still agrees, so the
+-//! two implicit Docker Hub references that exist are pinned here and a third
+-//! is refused.
++//! come through `ARG BASE_REGISTRY`, which the pool's build sets to the remote's
++//! prefix; the Dockerfiles default it empty, so the runner path is unchanged.
+ 
+ use qip_acceptance::read;
+ 
+@@ -22,14 +20,6 @@ const POOL_DOCKERFILES: [&str; 3] = [
+     "infrastructure/docker/landing.Dockerfile",
+ ];
+ 
+-/// The implicit Docker Hub references the build path holds today, each pinned
+-/// by digest. Moving one onto the remote removes it from here in the same
+-/// reviewed change; adding one is refused.
+-const IMPLICIT_DOCKER_HUB_BASES: [&str; 2] = [
+-    "rust:1.94-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08",
+-    "node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32",
+-];
+-
+ const DOCKER_HUB_HOSTS: [&str; 4] = [
+     "docker.io",
+     "index.docker.io",
+@@ -37,54 +27,123 @@ const DOCKER_HUB_HOSTS: [&str; 4] = [
+     "registry.hub.docker.com",
+ ];
+ 
+-/// The image a `FROM` line names, or `None` for a line that is not one.
+-fn from_image(line: &str) -> Option<&str> {
+-    line.trim_start()
++/// A Dockerfile's instructions with comments dropped and backslash
++/// continuations joined, so an instruction split across lines is read as the
++/// one it is. Reading physical lines let `FROM --platform=linux/amd64 \`
++/// followed by `docker.io/library/node` through.
++fn logical_lines(text: &str) -> Vec<String> {
++    let mut out: Vec<String> = Vec::new();
++    let mut open = String::new();
++    for raw in text.lines() {
++        let line = raw.trim();
++        if line.starts_with('#') {
++            continue;
++        }
++        if let Some(head) = line.strip_suffix('\\') {
++            open.push_str(head);
++            open.push(' ');
++            continue;
++        }
++        open.push_str(line);
++        out.push(std::mem::take(&mut open));
++    }
++    if !open.is_empty() {
++        out.push(open);
++    }
++    out
++}
++
++/// The image a `FROM` instruction names, flags skipped, and the stage it
++/// declares if any; `None` for any other instruction.
++fn from_parts(instruction: &str) -> Option<(&str, Option<&str>)> {
++    let rest = instruction
+         .strip_prefix("FROM ")
+-        .and_then(|rest| rest.split_whitespace().next())
++        .or_else(|| instruction.strip_prefix("from "))?;
++    let mut words = rest.split_whitespace().filter(|w| !w.starts_with("--"));
++    let image = words.next()?;
++    let stage = match (words.next(), words.next()) {
++        (Some(kw), Some(name)) if kw.eq_ignore_ascii_case("as") => Some(name),
++        _ => None,
++    };
++    Some((image, stage))
+ }
+ 
+-/// Whether `image` has no registry host: its first path component is not a
+-/// host (no `.` or `:`, and not `localhost`), so Docker resolves it on Hub.
+-fn is_implicit_hub(image: &str) -> bool {
+-    match image.split_once('/') {
+-        None => true,
+-        Some((first, _)) => !(first.contains('.') || first.contains(':') || first == "localhost"),
++/// Everything about a pool Dockerfile's base images that would send the pool
++/// build to Docker Hub or leave it without a prefix, one line each.
++///
++/// The pool's workers have no public address. The prefix arrives as
++/// `ARG BASE_REGISTRY`, declared before the first `FROM` with an empty
++/// default, and every `FROM` that is not `scratch` or an earlier stage must
++/// begin with it. Docker Hub's host may appear nowhere, in an instruction, a
++/// flag or an argument's default.
++fn base_violations(text: &str) -> Vec<String> {
++    let lines = logical_lines(text);
++    let mut found = Vec::new();
++    for line in &lines {
++        for host in DOCKER_HUB_HOSTS {
++            if line.contains(host) {
++                found.push(format!("`{line}` names Docker Hub's host {host}"));
++            }
++        }
++    }
++    let mut declared = false;
++    let mut stages: Vec<&str> = Vec::new();
++    let mut froms = 0;
++    for line in &lines {
++        if let Some(arg) = line.strip_prefix("ARG BASE_REGISTRY") {
++            if froms == 0 {
++                declared = true;
++            }
++            if !matches!(arg.trim(), "=" | "=\"\"" | "=''") {
++                found.push(format!("`{line}`: BASE_REGISTRY's default is not empty"));
++            }
++        }
++        let Some((image, stage)) = from_parts(line) else {
++            continue;
++        };
++        froms += 1;
++        let earlier_stage = stages.contains(&image);
++        if image != "scratch" && !earlier_stage && !image.starts_with("${BASE_REGISTRY}") {
++            found.push(format!(
++                "`{line}`: the base is not prefixed by BASE_REGISTRY"
++            ));
++        }
++        if let Some(name) = stage {
++            stages.push(name);
++        }
++    }
++    if froms == 0 {
++        found.push("no FROM line was read".to_string());
+     }
++    if !declared {
++        found.push("`ARG BASE_REGISTRY` is not declared before the first FROM".to_string());
++    }
++    found
+ }
+ 
+-/// Mutation: write `docker.io/` before a base image; add a third implicit
+-/// Hub `FROM`; change a pinned digest; or name Hub in the Cloud Build recipe.
+-/// Each fails naming the file and the line.
++/// Every pool Dockerfile takes its base through `BASE_REGISTRY`, and the
++/// Cloud Build recipe names no Docker Hub host. The failure this prevents: a
++/// `FROM node:...` the pool's workers cannot reach, found at the first pool
++/// build with private egress on (R12-CICD-10045, reader r106).
++///
++/// Mutation: take the prefix off one `FROM` in each file in turn (the
++/// portal's alone, the landing's alone, the workspace Dockerfile's); put
++/// `docker.io/` before a base; give `BASE_REGISTRY` a default; name Hub in the
++/// Cloud Build recipe. Each fails naming the file.
+ #[test]
+-fn no_dockerfile_or_recipe_in_the_pools_build_path_pulls_from_docker_hub_directly() {
+-    let mut implicit: Vec<String> = Vec::new();
++fn every_pool_dockerfile_takes_its_base_through_the_registry_prefix() {
+     for path in POOL_DOCKERFILES {
+         let text = read(path);
+-        let mut froms = 0;
+-        for line in text.lines() {
+-            let code = line.split('#').next().unwrap_or_default();
+-            for host in DOCKER_HUB_HOSTS {
+-                assert!(
+-                    !code.contains(host),
+-                    "{path}: `{line}` names Docker Hub's host {host} directly"
+-                );
+-            }
+-            let Some(image) = from_image(code) else {
+-                continue;
+-            };
+-            froms += 1;
+-            if image == "scratch" || image.starts_with("${") {
+-                continue;
+-            }
+-            if is_implicit_hub(image) {
+-                implicit.push(image.to_string());
+-            }
+-        }
++        let from_count = logical_lines(&text)
++            .iter()
++            .filter(|l| from_parts(l).is_some())
++            .count();
+         assert!(
+-            froms >= 2,
+-            "premise: {path} has its FROM lines, read {froms}"
++            from_count >= 2,
++            "premise: {path} has its FROM lines, read {from_count}"
+         );
++        let found = base_violations(&text);
++        assert!(found.is_empty(), "{path}: {found:?}");
+     }
+     let recipe = read("infrastructure/cloudbuild/build-image.yaml");
+     for host in DOCKER_HUB_HOSTS {
+@@ -93,18 +152,68 @@ fn no_dockerfile_or_recipe_in_the_pools_build_path_pulls_from_docker_hub_directl
+             "the Cloud Build recipe names Docker Hub's host {host} directly"
+         );
+     }
+-    implicit.sort();
+-    implicit.dedup();
+-    let mut pinned: Vec<String> = IMPLICIT_DOCKER_HUB_BASES
+-        .iter()
+-        .map(|s| (*s).to_string())
+-        .collect();
+-    pinned.sort();
+-    assert_eq!(
+-        implicit, pinned,
+-        "the build path's implicit Docker Hub references are not the two pinned ones; moving one \
+-         onto the remote, or adding one, is a reviewed change to this list"
+-    );
++}
++
++/// The checker itself, against the forms that hid a Hub pull before: it must
++/// refuse each and admit the clean one, or the test above guards nothing.
++///
++/// Mutation: make `logical_lines` stop joining continuations; make `from_parts`
++/// stop skipping flags. Each fails a case here.
++#[test]
++fn the_base_checker_refuses_every_way_a_from_line_can_reach_docker_hub() {
++    let clean = "ARG BASE_REGISTRY=\nFROM ${BASE_REGISTRY}node:22-alpine@sha256:aa AS build\nFROM ${BASE_REGISTRY}node:22-alpine@sha256:aa\nCOPY --from=build /a /b\n";
++    assert_eq!(base_violations(clean), Vec::<String>::new(), "premise");
++    let cases = [
++        ("a bare image", "ARG BASE_REGISTRY=\nFROM node:22-alpine\n"),
++        (
++            "a continuation onto a Hub host",
++            "ARG BASE_REGISTRY=\nFROM --platform=linux/amd64 \\\n  docker.io/library/node:22\n",
++        ),
++        (
++            "a platform flag before a Hub host",
++            "ARG BASE_REGISTRY=\nFROM --platform=$BUILDPLATFORM docker.io/library/node:22\n",
++        ),
++        (
++            "a prefix argument defaulting to Hub",
++            "ARG BASE_REGISTRY=docker.io/library/\nFROM ${BASE_REGISTRY}node:22\n",
++        ),
++        (
++            "a prefix argument with any default",
++            "ARG BASE_REGISTRY=mirror.example/\nFROM ${BASE_REGISTRY}node:22\n",
++        ),
++        (
++            "some other variable as the base",
++            "ARG BASE_REGISTRY=\nARG BASE\nFROM ${BASE}\n",
++        ),
++        (
++            "the argument declared after the first FROM",
++            "FROM ${BASE_REGISTRY}node:22\nARG BASE_REGISTRY=\n",
++        ),
++        ("no declaration", "FROM ${BASE_REGISTRY}node:22\n"),
++        (
++            "a second stage left bare",
++            "ARG BASE_REGISTRY=\nFROM ${BASE_REGISTRY}node:22 AS b\nFROM rust:1\n",
++        ),
++        (
++            "a lowercase instruction",
++            "ARG BASE_REGISTRY=\nfrom node:22\n",
++        ),
++    ];
++    for (name, text) in cases {
++        assert!(
++            !base_violations(text).is_empty(),
++            "the checker admits {name}: {text:?}"
++        );
++    }
++    // A flag and a continuation on a prefixed base are admitted: a checker
++    // that refused every flagged or split FROM would also pass the cases
++    // above, and would turn a legitimate Dockerfile into a red build.
++    let split =
++        "ARG BASE_REGISTRY=\nFROM --platform=linux/amd64 \\\n  ${BASE_REGISTRY}node:22 AS b\n";
++    assert_eq!(base_violations(split), Vec::<String>::new());
++    // A later stage naming an earlier one, and scratch, are not pulls.
++    let staged = "ARG BASE_REGISTRY=\nFROM ${BASE_REGISTRY}node:22 AS b\nFROM b\nFROM scratch\n";
++    assert_eq!(base_violations(staged), Vec::<String>::new());
+ }
+ 
+ /// Every crate in the lockfile comes from crates.io, no manifest or cargo
+diff --git a/infrastructure/docker/Dockerfile b/infrastructure/docker/Dockerfile
+index ece8b63cc..5804aac37 100644
+--- a/infrastructure/docker/Dockerfile
++++ b/infrastructure/docker/Dockerfile
+@@ -42,7 +42,13 @@
+ # from Docker Hub's registry v2 API. Moving to a newer base is an edit to this
+ # line, which is a line a reviewer sees.
+ 
+-FROM rust:1.94-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08 AS build
++# Where the base image is pulled from. Empty is Docker Hub, as it has always
++# been. The release step sets it to the Docker Hub remote repository's prefix
++# (`<region>-docker.pkg.dev/<project>/qip-<env>-docker-hub/library/`) in the
++# build environment, once a build there has shown the image id still agrees.
++# The digest below is the same either way: it names the image, not the place.
++ARG BASE_REGISTRY=
++FROM ${BASE_REGISTRY}rust:1.94-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08 AS build
+ 
+ ARG BINARY
+ ARG SOURCE_DATE_EPOCH
+diff --git a/infrastructure/docker/landing.Dockerfile b/infrastructure/docker/landing.Dockerfile
+index 2fd0099ec..74d54a888 100644
+--- a/infrastructure/docker/landing.Dockerfile
++++ b/infrastructure/docker/landing.Dockerfile
+@@ -9,7 +9,14 @@
+ # after review. The same node:22-alpine index digest as the portal, so the two
+ # front-end images cannot drift onto different runtimes.
+ 
+-FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS build
++# Where the base image is pulled from. Empty is Docker Hub, as it has always
++# been; the private build pool passes the Docker Hub remote repository's prefix
++# (`<region>-docker.pkg.dev/<project>/qip-<env>-docker-hub/library/`) because
++# its workers have no route to Docker Hub itself. Declared before the first
++# FROM, where an ARG is in scope for every FROM line below. The digest is the
++# same either way: it names the image, not the place.
++ARG BASE_REGISTRY=
++FROM ${BASE_REGISTRY}node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS build
+ # NEXT_PUBLIC_* values are inlined into the client bundles at build time,
+ # so the portal URL is a build argument, not a runtime setting — changing
+ # it means rebuilding, which is the honest cost of a static inline.
+@@ -19,7 +26,7 @@ WORKDIR /src
+ COPY . .
+ RUN npm ci --no-audit --no-fund && npm run build
+ 
+-FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
++FROM ${BASE_REGISTRY}node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
+ USER node
+ WORKDIR /app
+ ENV NODE_ENV=production PORT=8080 HOSTNAME=0.0.0.0
+diff --git a/infrastructure/docker/portal.Dockerfile b/infrastructure/docker/portal.Dockerfile
+index 25a03931f..a3941caa5 100644
+--- a/infrastructure/docker/portal.Dockerfile
++++ b/infrastructure/docker/portal.Dockerfile
+@@ -14,7 +14,14 @@
+ # (node 22.23.2), read from Docker Hub's registry v2 API. Both stages name the
+ # same one, so the runtime cannot drift away from what the build ran on.
+ 
+-FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS build
++# Where the base image is pulled from. Empty is Docker Hub, as it has always
++# been; the private build pool passes the Docker Hub remote repository's prefix
++# (`<region>-docker.pkg.dev/<project>/qip-<env>-docker-hub/library/`) because
++# its workers have no route to Docker Hub itself. Declared before the first
++# FROM, where an ARG is in scope for every FROM line below. The digest is the
++# same either way: it names the image, not the place.
++ARG BASE_REGISTRY=
++FROM ${BASE_REGISTRY}node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS build
+ # deploy.yml builds with `--build-arg SOURCE_DATE_EPOCH=<commit epoch>`.
+ # Declaring it puts it in `npm run build`'s environment, where next.config.ts
+ # turns it into the build id (R12-CICD-10117). Undeclared, the portal fell back
+@@ -26,7 +33,7 @@ RUN npm ci --no-audit --no-fund
+ WORKDIR /src/portal
+ RUN npm run build
+ 
+-FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
++FROM ${BASE_REGISTRY}node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
+ # Same non-root discipline as the platform images.
+ USER node
+ WORKDIR /app

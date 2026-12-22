@@ -4103,6 +4103,279 @@ mod attested {
         Ok(centre)
     }
 
+    /// The vertical slice's instrument, listed with a geography so the macro
+    /// analyst has an economy to read (`vertical_slice_decide.rs`).
+    fn acme_universe() -> qip_financial::universe::Universe {
+        use qip_financial::asset_class::{InstrumentType, Sector};
+        use qip_financial::object::FinancialObject;
+        use qip_financial::quality::Provenance;
+        let mut universe = qip_financial::universe::Universe::new();
+        universe
+            .insert(
+                FinancialObject::builder(
+                    ObjectId::from_string("obj-ACME"),
+                    "ACME",
+                    InstrumentType::CommonStock,
+                    qip_financial::costs::LiquidityProfile::listed(
+                        Decimal::from_int(5_000_000),
+                        3.0,
+                    ),
+                )
+                .venue("XNYS")
+                .geography("US")
+                .sector(Sector::InformationTechnology)
+                .price(Decimal::from_int(100))
+                .provenance(Provenance::synthetic("split-panel", start()))
+                .build(start())
+                .expect("valid object"),
+            )
+            .expect("insertable");
+        universe
+    }
+
+    /// The records `vertical_slice_decide.rs` shows reach an approved thesis
+    /// with a dissenter: a quiet tape ending on a twelve percent drop, four
+    /// supportive macro series for the instrument's economy, and a dividend
+    /// declaration the catalyst detector links to the drop. The equity analyst
+    /// and the macro analyst support the buy and the simulation analyst
+    /// dissents, so the panel the cycle convenes is split.
+    fn split_panel_records() -> Vec<qip_market_ingestion::adapter::SensedRecord> {
+        use qip_financial::intelligence::MacroObservation;
+        use qip_financial::quality::{DataQuality, LicensingClass, Provenance};
+        use qip_market::corporate_action::{CorporateAction, CorporateActionKind};
+        use qip_market_ingestion::adapter::SensedRecord;
+        const BARS: usize = 400;
+        const PRINTS: usize = 40;
+        let returns: Vec<f64> = (0..BARS)
+            .map(|i| {
+                let noise = ((i as f64 * 0.7548776662) % 1.0 - 0.5) * 0.003;
+                let drop = if i == BARS - 1 { -0.12 } else { 0.0 };
+                (1.0 + noise + drop).ln()
+            })
+            .collect();
+        let mut records = bars_from_returns("ACME", &returns);
+        for (code, level, amplitude, supportive) in [
+            ("POLICY_RATE", 4.0, 0.05, -1.0),
+            ("INFLATION_YOY", 3.0, 0.1, -1.0),
+            ("GROWTH_YOY", 2.0, 0.2, 1.0),
+            ("CREDIT_SPREAD_BPS", 120.0, 4.0, -1.0),
+        ] {
+            for i in 0..PRINTS {
+                let noise = ((i as f64 * 0.7548776662 + 0.3) % 1.0 - 0.5) * 2.0 * amplitude;
+                let step = if i == PRINTS - 1 {
+                    supportive * 6.0 * amplitude
+                } else {
+                    0.0
+                };
+                let at = start().saturating_sub(Duration::from_days((PRINTS - i) as i64 + 1));
+                records.push(SensedRecord::Macro(Box::new(MacroObservation {
+                    series_id: format!("US.{code}"),
+                    region: "US".to_string(),
+                    value: level + noise + step,
+                    unit: "pct".to_string(),
+                    reference_date: at,
+                    consensus: None,
+                    previous: None,
+                    is_revision: false,
+                    provenance: Provenance::synthetic("macro-fixture", at)
+                        .with_licensing(LicensingClass::Synthetic),
+                    quality: DataQuality::default(),
+                    evidence_unretrievable: false,
+                })));
+            }
+        }
+        records.push(SensedRecord::CorporateAction(Box::new(CorporateAction {
+            object_id: ObjectId::from_string("obj-ACME"),
+            ex_date: start().saturating_add(Duration::from_days(30)),
+            record_date: None,
+            payment_date: None,
+            kind: CorporateActionKind::CashDividend {
+                amount: Decimal::from_f64(0.10).expect("a dividend"),
+            },
+            announced_at: start().saturating_sub(Duration::from_days(3)),
+        })));
+        records
+    }
+
+    /// R12-RISK-4112, driven the way the platform runs, decision 33.444. A
+    /// cycle through `POST /cycle` over the vertical slice's records convenes
+    /// the shipped panel, the review approves the thesis over its one
+    /// dissenter (the simulation analyst), DECIDE sizes it, and the cycle
+    /// records how split the panel was (`observe_dissent`, called from REASON
+    /// with the real counts) before DECIDE forgets it. The grant two attested
+    /// signatures then issue carries **no** disagreement contraction: one
+    /// dissenter in thirty runs is below the schedule's one-third threshold,
+    /// so the shipped panel cannot split enough, on a thesis it approves, to
+    /// narrow a grant. That is the finding, held here as behaviour.
+    ///
+    /// What narrows a grant is proven by hand-fed dissent in
+    /// `a_split_panel_narrows_the_grant_the_attested_route_issues`; what this
+    /// test adds is that the cycle's own dissent reaches the governor. The day
+    /// the shipped panel splits past a third on an approved thesis this test
+    /// fails and names what to do: assert the narrowed figure here.
+    ///
+    /// Mutation: record full dissent from the cycle (`reasoned.dissenters.len()`
+    /// for `report.runs.len()` in the `observe_dissent` call in REASON); the
+    /// grant is then narrowed and the last assertion fails.
+    #[test]
+    fn a_cycle_that_approves_a_thesis_over_a_lone_dissenter_issues_the_grant_with_no_disagreement_contraction()
+    -> Result<()> {
+        let centre = rig_over(64, PlatformConfig::default(), None, None, acme_universe())?;
+        centre
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .observe(split_panel_records());
+        let report = run_cycle(&centre)?;
+        let stage = |name: &str| -> String {
+            report["stages"]
+                .as_array()
+                .and_then(|stages| stages.iter().find(|s| s["stage"] == name))
+                .map(|s| s["detail"].to_string())
+                .unwrap_or_default()
+        };
+        assert!(
+            stage("reason").contains("hypothesis approved at confidence")
+                && stage("decide").contains("1 leg(s) proposed"),
+            "premise: the cycle approved a thesis over a dissenter and sized it: {report}"
+        );
+        {
+            let platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            assert!(
+                platform.sizing_budget().is_some(),
+                "premise: DECIDE constructed a sizing budget the grant reads"
+            );
+        }
+        let (_, record) = attested_grant_on("split-cycle", centre, |_| {})?;
+        assert!(
+            !text(&record, "detail").contains("dissenting"),
+            "the cycle's panel split past the schedule's threshold: the shipped panel now \
+             narrows a grant. Replace this test with one that asserts the narrowed figure \
+             (decision 33.444): {record}"
+        );
+        Ok(())
+    }
+
+    /// A rig whose platform graded a claim the way it runs: a cycle through
+    /// `POST /cycle` over the vertical slice's records approves a thesis and
+    /// opens its claim, a later bar arrives, and a second cycle at the claim's
+    /// horizon has LEARN resolve and grade it. The regime the claim was graded
+    /// in is what `market_regime` read off the tape; nothing states it.
+    fn rig_graded_by_its_own_cycles() -> Result<Rig> {
+        use qip_market::bar::{Bar, Interval};
+        use qip_market_ingestion::adapter::SensedRecord;
+        let centre = rig_over(64, PlatformConfig::default(), None, None, acme_universe())?;
+        centre
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .observe(split_panel_records());
+        run_cycle(&centre)?;
+        {
+            let mut platform = centre
+                .platform
+                .lock()
+                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+            let resolves = platform
+                .predictions()
+                .first()
+                .map(|prediction| prediction.proposition.resolves_at)
+                .ok_or_else(|| Error::not_found("the claim the first cycle opened"))?;
+            let price = Decimal::from_int(95);
+            platform.observe(vec![SensedRecord::Bar(Box::new(Bar {
+                object_id: ObjectId::from_string("obj-ACME"),
+                venue: "XNYS".to_string(),
+                interval: Interval::Day,
+                open_time: resolves.saturating_sub(Duration::from_days(1)),
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: Decimal::from_int(1_000_000),
+                trade_count: 5_000,
+                vwap: Some(price),
+                quality: qip_financial::quality::DataQuality::default(),
+            }))]);
+            let report = platform.run_cycle(resolves);
+            assert!(
+                report
+                    .stage(qip_kernel::cycle::Stage::Learn)
+                    .is_some_and(|learn| learn.detail.contains("1 thesis(es) resolved, 1 graded")),
+                "premise: the second cycle's LEARN graded the claim: {}",
+                report.summarise()
+            );
+            platform.central_mut().set_forecast_spread(None)?;
+        }
+        Ok(centre)
+    }
+
+    /// R12-RISK-4115, the cycle-driven half: the regime a claim was graded in
+    /// is read by the cycle's LEARN off the tape (`market_regime`), not stated,
+    /// and a thesis in a regime that grading never saw narrows the attested
+    /// grant by the regime-mismatch factor while a thesis in the graded regime
+    /// is issued the calm figure. The thesis's own regime is stated at the
+    /// construction, as `construct` does; what the cycle supplies is the
+    /// graded set.
+    ///
+    /// Mutations: `market_regime` fixed to `Trending` or to `MeanReverting`
+    /// grades the claim in the wrong regime and the first assertion fails;
+    /// skip the `Trigger::RegimeMismatch` arm in `decide_for_grant` and the
+    /// narrowed grant equals the calm one. Run again for reader r116 and
+    /// restored byte for byte: the LEARN graded-regimes map in `platform.rs`
+    /// (`self.market_regime(&evaluation.subject)`) replaced by a constant
+    /// `Trending` fails the first assertion; `survival.rs`'s
+    /// `decide_for_grant(self.last...)` given `None` for the last budget fails
+    /// the narrowing assertion.
+    ///
+    /// What this does not do, said so: the thesis's regime is stated at the
+    /// construction, not read off a later cycle. A cycle that reads a second
+    /// regime needs either a tape whose sign persistence flips or a drawdown
+    /// past `CRISIS_DRAWDOWN`, and neither is built here; the narrowing's two
+    /// inputs (graded set, thesis regime) are each driven, one by the cycle
+    /// and one by `construct`.
+    #[test]
+    fn a_regime_the_cycles_own_grading_never_saw_narrows_the_attested_grant() -> Result<()> {
+        use qip_kernel::MarketRegime;
+        use qip_kernel::confidence::REGIME_MISMATCH;
+        let graded = rig_graded_by_its_own_cycles()?
+            .platform
+            .lock()
+            .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+            .confidence_signals()
+            .graded_regimes()
+            .clone();
+        assert_eq!(
+            graded,
+            std::collections::BTreeSet::from([MarketRegime::Quiet]),
+            "the cycle graded the quiet tape's claim in another regime"
+        );
+        let (home, _) =
+            attested_grant_on("graded-home", rig_graded_by_its_own_cycles()?, |platform| {
+                construct(platform, MarketRegime::Quiet);
+            })?;
+        assert!(
+            home > Decimal::from_int(0),
+            "premise: a thesis in the graded regime is issued a grant"
+        );
+        let (away, record) =
+            attested_grant_on("graded-away", rig_graded_by_its_own_cycles()?, |platform| {
+                construct(platform, MarketRegime::Trending);
+            })?;
+        assert_eq!(
+            away,
+            home * REGIME_MISMATCH,
+            "the grant for a thesis in a regime the cycle never graded was not narrowed: {record}"
+        );
+        assert!(
+            text(&record, "detail").contains("regime"),
+            "the issued record does not name the regime that narrowed it: {record}"
+        );
+        Ok(())
+    }
+
     /// R12-RISK-4114, driven the way the platform runs: an instrument whose
     /// recent returns left the distribution its own history set is measured
     /// by the cycle `POST /cycle` runs (`feature_statistics` into
@@ -4191,64 +4464,106 @@ mod attested {
         Ok(())
     }
 
-    /// R12-RISK-4112, driven the way the platform runs: the forecasting
-    /// members the cycle's federation stage consults disagree, the cycle
-    /// records the widest spread (`set_forecast_spread`), and the capital
-    /// society narrows the desk's allocation by it, so the attested grant
-    /// route refuses to sign a grant the allocator sized at nothing. A rig
-    /// that has run no cycle is asked first, so the refusal cannot be the
-    /// route refusing everything. No `observe_*` is called by the test.
+    /// R12-RISK-4112 (decision 33.424), driven the way the platform runs: the
+    /// cycle's federation stage measures the forecasting members' spread per
+    /// instrument, the platform states which instruments the desk's cell may
+    /// trade, and the grant two attested signatures issue is narrowed by the
+    /// widest spread over **those** instruments, withheld when it is total.
+    /// The baseline is the same rig with every spread stated as zero, so the
+    /// only difference is the disagreement. No `observe_*` is called.
     ///
-    /// Mutation: in the federation stage, record `None` where the cycle
-    /// records the widest spread (`set_forecast_spread(None)` for
-    /// `Some(spread)`): the grant after the cycle is signed.
+    /// Mutation: in the federation stage, record `None` for the per-instrument
+    /// spreads (`set_instrument_spreads(Some(spreads))` for `None`); the
+    /// platform-wide figure answers and the first premise fails.
     #[test]
-    fn a_cycle_measured_model_disagreement_narrows_the_attested_grant_to_nothing() -> Result<()> {
+    fn a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments()
+    -> Result<()> {
         let alice = Authenticator::new("alice.chen");
         let bram = Authenticator::new("bram.oduya");
         let dir = enrol("cycle-spread", &[("capital", &alice), ("capital", &bram)]);
         let calm = noise(5, 300, 0.01);
-
-        // No cycle: the allocator sizes the desk and the first signature is taken.
-        let quiet = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
-        register_the_desk_at_pilot(
-            quiet
-                .platform
-                .lock()
-                .map_err(|_| Error::invalid("the platform lock is poisoned"))?
-                .central_mut(),
-        )?;
-        let api = quiet.api.with_operator_presence(presence(&dir));
-        assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
-        let issued = sign_grant(&api, &bram, COUNTER_BODY)?;
-        let record = body_json(&issued)?;
-        assert_eq!(issued.status, 200, "premise: {record}");
-        assert_eq!(text(&record, "outcome"), "issued", "premise: {record}");
-
-        // After a cycle the forecasting members disagreed, and the same
-        // route, key and body is refused for want of a grant to sign.
-        let ran = rig_after_a_cycle_over(&calm, false)?;
-        {
-            let mut platform = ran
-                .platform
-                .lock()
-                .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
-            register_the_desk_at_pilot(platform.central_mut())?;
+        // The desk is registered before the cycle, as a deployed one is, so
+        // the cycle can say which instruments its cell trades.
+        let run = |zero: bool| -> Result<(Decimal, serde_json::Value, Decimal, usize)> {
+            let centre = rig_over(64, PlatformConfig::default(), None, None, two_instruments())?;
+            {
+                let mut platform = centre
+                    .platform
+                    .lock()
+                    .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+                register_the_desk_at_pilot(platform.central_mut())?;
+                platform.observe(bars_from_returns("AAA", &calm));
+                platform.observe(bars_from_returns("BBB", &noise(13, calm.len(), 0.01)));
+            }
+            run_cycle(&centre)?;
+            let (widest, tradable) = {
+                let mut platform = centre
+                    .platform
+                    .lock()
+                    .map_err(|_| Error::invalid("the platform lock is poisoned"))?;
+                let instruments = platform
+                    .central()
+                    .cell_instruments()
+                    .get(CELL)
+                    .cloned()
+                    .unwrap_or_default();
+                let held = platform
+                    .central()
+                    .instrument_spreads()
+                    .cloned()
+                    .ok_or_else(|| Error::not_found("the per-instrument spreads"))?;
+                let widest = instruments
+                    .iter()
+                    .map(|instrument| held.get(instrument).copied().unwrap_or(Decimal::ONE))
+                    .fold(Decimal::ZERO, Decimal::max);
+                if zero {
+                    let zeros = instruments
+                        .iter()
+                        .map(|instrument| (instrument.clone(), Decimal::ZERO))
+                        .collect();
+                    platform.central_mut().set_instrument_spreads(Some(zeros))?;
+                }
+                (widest, instruments.len())
+            };
+            let api = centre.api.with_operator_presence(presence(&dir));
+            assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
+            let second = sign_grant(&api, &bram, COUNTER_BODY)?;
+            let record = body_json(&second)?;
+            let gross = if second.status == 200 {
+                centre
+                    .platform
+                    .lock()
+                    .map_err(|_| Error::invalid("the platform lock is poisoned"))?
+                    .central()
+                    .envelope(CELL, &desk())
+                    .map(CapitalEnvelope::gross_limit)
+                    .unwrap_or(Decimal::ZERO)
+            } else {
+                Decimal::ZERO
+            };
+            Ok((gross, record, widest, tradable))
+        };
+        let (baseline, baseline_record, _, tradable) = run(true)?;
+        assert!(
+            tradable > 0 && baseline > Decimal::ZERO,
+            "premise: the desk's cell trades priced instruments and an agreed book is granted: \
+             {baseline_record}"
+        );
+        let (gross, record, widest, _) = run(false)?;
+        if widest >= Decimal::ONE {
+            assert!(
+                gross == Decimal::ZERO && text(&record, "outcome") != "issued",
+                "a total disagreement on the cell's instruments did not withhold the grant: \
+                 {record}"
+            );
+        } else {
             assert_eq!(
-                platform.central().society_inputs().forecast_spread,
-                Some(Decimal::ONE),
-                "premise: the cycle measured the members' disagreement"
+                gross,
+                baseline * (Decimal::ONE - widest),
+                "the grant is not narrowed by the complement of the widest spread \
+                 {widest}: {record}"
             );
         }
-        let api = ran.api.with_operator_presence(presence(&dir));
-        assert_eq!(sign_grant(&api, &alice, GRANT_BODY)?.status, 200);
-        let refused = sign_grant(&api, &bram, COUNTER_BODY)?;
-        let json = body_json(&refused)?;
-        assert_eq!(refused.status, 409, "{json}");
-        assert!(
-            json.to_string().contains("leaves no grant to sign"),
-            "{json}"
-        );
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

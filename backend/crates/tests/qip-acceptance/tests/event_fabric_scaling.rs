@@ -1207,13 +1207,21 @@ fn fabric_093_gap_no_orchestration_upgrades_brokers_one_at_a_time() {
     // holds a place for the machine and starts, stops and replaces nothing.
     // Nor do the Reflex interface's subnet, address and two firewall rules
     // (decision 33.338): a range, an IP and two rules, none of which starts
-    // or replaces a broker.
+    // or replaces a broker. The same holds for the service interface's subnet,
+    // address and two firewall rules (decision 33.492): the clients' range in,
+    // nothing out, no machine started or replaced.
     let expected: BTreeSet<(String, String)> = [
         ("google_compute_address", "event_fabric_broker"),
         ("google_compute_address", "reflex_access"),
         ("google_compute_subnetwork", "reflex_access"),
+        // Decision 33.524: the IAP ssh door, a rule; it neither rolls nor drains.
+        ("google_compute_firewall", "iap_ssh"),
         ("google_compute_firewall", "reflex_access_ingress"),
         ("google_compute_firewall", "reflex_access_deny_egress"),
+        ("google_compute_address", "service_access"),
+        ("google_compute_subnetwork", "service_access"),
+        ("google_compute_firewall", "service_access_ingress"),
+        ("google_compute_firewall", "service_access_deny_egress"),
         ("google_compute_instance_template", "event_fabric_broker"),
         ("google_compute_reservation", "event_fabric_broker"),
         (
@@ -1678,12 +1686,17 @@ fn fabric_098_a_replacement_broker_catches_up_to_the_full_log_and_the_deposed_le
 /// one broker under maintenance at peak. Since lane L22 (2026-10-18) each
 /// broker runs in the zone its address is named into and two in one zone are
 /// refused, so a zone loss is one broker rather than the region's whole
-/// fleet — this pin asserted the single shared `var.zone` until then. What is
-/// still open: a region caps at three addresses, and nothing carries a
-/// capacity or headroom figure — the catalogue's `peak_bytes_per_second`
-/// sizes a stream, not a fleet — so whether two brokers carry the peak is a
-/// number nobody computed. The earlier version computed `9 - 3 - 1 > 0` over
-/// a struct it had built.
+/// fleet — this pin asserted the single shared `var.zone` until then. The
+/// headroom figure now exists in the broker module, not in the catalogue:
+/// `sustained_peak_bytes_per_second` (the catalogue's peaks summed by the
+/// root) must sit at or below half of one broker's journal throughput,
+/// whatever the broker count, because a zone loss during maintenance leaves
+/// one broker carrying the peak (decisions 33.137 and 33.479; the boundary
+/// runs are in the module's `machine.tftest.hcl`, and
+/// `fabric_partitions.rs` pins the condition). This pin text said until
+/// 2026-12-19 that nothing computed it. What is still open here: a region
+/// caps at three addresses, and no stream declares its own headroom. The
+/// earlier version computed `9 - 3 - 1 > 0` over a struct it had built.
 ///
 /// Mutation: put the machine back on `zone = var.zone` — the spread assertion
 /// fires. Mutation: raise the address ceiling above three — the ceiling

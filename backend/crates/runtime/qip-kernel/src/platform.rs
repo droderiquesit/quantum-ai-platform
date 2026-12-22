@@ -385,6 +385,11 @@ pub struct Platform {
     /// empty every short is refused: an instrument nobody has said is
     /// borrowable is not borrowable.
     borrow_availability: BTreeMap<String, BorrowReading>,
+    /// The committed record the paper borrow is declared under, once a
+    /// composition root has declared it (R12-RISK-4096, decision 33.514). `None`
+    /// on every platform nothing declared on, which keeps today's posture:
+    /// every short refused. See [`crate::paper_borrow`].
+    paper_borrow: Option<crate::paper_borrow::PaperBorrowRecord>,
     /// §38.3's tolerance formula per observed **venue-asset**: the class, the
     /// dust floor the statement stated, and one interval's rate. The wallet
     /// refuses to reconcile a venue-asset it has no basis for rather than
@@ -870,6 +875,10 @@ pub struct Platform {
     /// wholesale each UNDERSTAND, so it is bounded by the instruments one
     /// pass arbitrates and a contradiction that resolved stops capping.
     federation_contradicted: BTreeMap<String, crate::federation_stage::ViewContradiction>,
+    /// The venue each universe instrument is listed at, kept so the cells'
+    /// tradable instruments can be derived from the strategies' venues
+    /// (decision 33.424).
+    instrument_venues: BTreeMap<String, String>,
     /// Signed aggressor flow per (instrument, venue) since the last
     /// UNDERSTAND (ADR 0255), taken by it. Bounded by the instruments and
     /// venues one cycle's trades name.
@@ -1621,10 +1630,18 @@ pub struct Platform {
     /// Whether the generated joint tail world ([`crate::tail::joint_world`])
     /// is applied — read by the survival reserve and hedge selection — or
     /// only reported as advisory. Off unless set: applying it raises the
-    /// capital the survival governor withholds, which is a change to a
-    /// financial risk control, and that needs the owner's authorisation
-    /// (R12-RISK-4116, decision pending). No composition root sets it.
+    /// capital the survival governor withholds, a change to a financial risk
+    /// control that the owner authorised (R12-RISK-4116, decisions 33.361 and
+    /// 33.451). The three deployed roots set it with `true` at start-up
+    /// through the roots patch; every test build and the CLI's local tools
+    /// stay advisory. The posture a cycle read is journaled
+    /// ([`JointTailReservePostureEntry`]).
     apply_joint_tail_reserve: bool,
+    /// The posture last journaled by the SIMULATE stage that read it, so a
+    /// replay of the log can say whether the reserve the platform withheld
+    /// included the joint tail world (decision 33.451). `None` until a cycle
+    /// that reads it has run.
+    joint_tail_posture_journaled: Option<bool>,
     /// The ledger of record's margin, collateral and unsettled cash, as last
     /// observed (R12-CAPITAL-4087). `None` until a reading arrives; see
     /// [`Self::observe_ledger_obligations`].
@@ -2013,9 +2030,20 @@ pub struct CentralTreasuryReading {
 /// The control name a short refused for want of a borrow is journaled under.
 const BORROW_CONTROL: &str = "borrow-availability";
 
+/// The control name an order on an instrument the market snapshot holds no
+/// price for is journaled under (R12-RISK-4096).
+const QUOTE_CONTROL: &str = "quote-availability";
+
 /// How old a borrow reading may be when a short is judged against it.
 /// Locate availability moves intraday; a day-old reading is the oldest one
 /// that is not a guess, so an older one is treated as no reading at all.
+/// How often a caller holding the platform should call
+/// [`Platform::age_open_orders`] between cycles: half the desk's order time to
+/// live, so no order outlives it by more than one tick (R12-GOV-6126 item 4,
+/// decision 33.522). Derived from the engine's constant so the two cannot drift.
+pub const OPEN_ORDER_AGEING_TICK: Duration =
+    Duration::from_nanos(qip_execution_engine::conduct::DESK_ORDER_TTL.as_nanos() / 2);
+
 const BORROW_FRESHNESS: Duration = Duration::from_days(1);
 
 /// The most instruments whose borrow availability is held at once, so the
@@ -2297,6 +2325,10 @@ const REGISTRATION_ORIGIN: &str = "kernel/registration";
 /// The producer on every redemption-notice record (ADR 0159 decision 9), told
 /// apart from the other records that share [`Topic::ComplianceEvaluated`].
 const REDEMPTION_NOTICE_ORIGIN: &str = "kernel/redemption-notice";
+
+/// The producer on every record of an order admitted on a bar close alone
+/// (decision 33.360).
+const QUOTE_FINDING_ORIGIN: &str = "kernel/quote-finding";
 
 /// The producer on every operator-nonce record (ADR 0120 decision 6).
 const OPERATOR_NONCE_ORIGIN: &str = "kernel/operator-nonce";
@@ -2638,6 +2670,28 @@ impl StressReport {
                 .chain(causal)
                 .chain(tail)
                 .collect(),
+        }
+    }
+
+    /// What the Hedge Brain reads of this report, as data (R12-CAPITAL-7204):
+    /// [`Self::worlds`], the tail worlds among them, and the adversarial
+    /// sequence's scenario with its shocks.
+    pub fn hedge_view(&self) -> crate::hedge::StressedBook {
+        use qip_survival::survival::WorldLoss;
+        crate::hedge::StressedBook {
+            worlds: self.worlds(),
+            tail: self
+                .tail_worlds
+                .iter()
+                .map(|world| WorldLoss {
+                    scenario: world.scenario.clone(),
+                    loss_fraction: world.loss_fraction,
+                })
+                .collect(),
+            adversarial: self
+                .adversarial
+                .as_ref()
+                .map(|sequence| sequence.scenario.clone()),
         }
     }
 
@@ -5781,6 +5835,31 @@ impl EventBody for JointTailReserveAuthorisation {
 /// The producer a joint-tail authorisation is journalled under.
 const JOINT_TAIL_ORIGIN: &str = "kernel/joint-tail-reserve";
 
+/// Whether the generated joint tail world was applied to the survival reserve
+/// when a cycle read it (R12-RISK-4116, decision 33.451). The three deployed
+/// roots set the switch with `true` at start-up and it only tightens, so the
+/// roots' call needs no operator; what a reader of the log needs is the
+/// posture the reserve was computed under, journaled by the cycle that first
+/// read it, so a replay reproduces the reserve rather than assuming it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JointTailReservePostureEntry {
+    /// Whether the joint world was applied (`true`) or advisory (`false`).
+    pub applied: bool,
+    /// The cycle that read it.
+    pub cycle: u64,
+}
+
+impl EventBody for JointTailReservePostureEntry {
+    /// A decision about what a reserve was computed from, in the Decide group
+    /// the log never evicts; told apart from its neighbours by
+    /// [`JOINT_TAIL_POSTURE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// The producer a joint-tail posture record is journaled under.
+const JOINT_TAIL_POSTURE_ORIGIN: &str = "kernel/joint-tail-posture";
+
 /// How recently an operator authenticated to authorise the joint tail reserve.
 /// PROVISIONAL (ADR 0685): no figure was given, so the shortest age the
 /// platform already uses for an operator act is reused rather than a new one.
@@ -5805,6 +5884,26 @@ impl EventBody for RedemptionNoticeEntry {
     /// A decision about what the book is told it owes, in the Decide group the
     /// log never evicts; told apart from its neighbours by
     /// [`REDEMPTION_NOTICE_ORIGIN`].
+    const TOPIC: Topic = Topic::ComplianceEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// A finding: an order was admitted with a bar's close as the only price the
+/// market snapshot held for its instrument, no quote and no trade (R12-RISK-4096,
+/// decision 33.360). A bar close admits an order; it is not a quote, and this
+/// record is what says which orders rested on one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderPricedOnBarEntry {
+    pub order_id: String,
+    pub object_id: String,
+    /// The close of the last bar the snapshot held.
+    pub close: Decimal,
+}
+
+impl EventBody for OrderPricedOnBarEntry {
+    /// A decision about what a number was admitted on, in the Decide group the
+    /// log never evicts; told apart from its neighbours by
+    /// [`QUOTE_FINDING_ORIGIN`].
     const TOPIC: Topic = Topic::ComplianceEvaluated;
     const SCHEMA_VERSION: u32 = 1;
 }
@@ -7261,6 +7360,10 @@ impl Platform {
         for object in universe.iter() {
             universe_history.list(object.object_id.clone(), object.symbol.clone(), now)?;
         }
+        let instrument_venues: BTreeMap<String, String> = universe
+            .iter()
+            .map(|object| (object.object_id.as_str().to_string(), object.venue.clone()))
+            .collect();
         let universe_assembled = UniverseAssembled {
             catalogue: universe.origin().cloned(),
             instruments: universe.len(),
@@ -7735,6 +7838,7 @@ impl Platform {
             drifted_models: BTreeSet::new(),
             federation_narrowing: BTreeMap::new(),
             federation_contradicted: BTreeMap::new(),
+            instrument_venues,
             cycle_order_flow: BTreeMap::new(),
             lattice_flow_imbalance: BTreeMap::new(),
             federation_requests: Vec::new(),
@@ -7830,6 +7934,7 @@ impl Platform {
             leg_quantities: BTreeMap::new(),
             governor: crate::survival::SurvivalGovernor::default(),
             apply_joint_tail_reserve: false,
+            joint_tail_posture_journaled: None,
             ledger_obligations: None,
             ledger_obligations_source: None,
             central_treasury_reading: None,
@@ -7876,6 +7981,7 @@ impl Platform {
             fabric,
             holdings_observed: BTreeMap::new(),
             borrow_availability: BTreeMap::new(),
+            paper_borrow: None,
             wallet_tolerances: ToleranceSchedule::new(),
             policy_rates: PolicyRateTable::new(),
             wallet_tolerance_reasons: BTreeMap::new(),
@@ -8015,7 +8121,25 @@ impl Platform {
         // disjointly rather than a method, so the log is read while the
         // ledger is written.
         Self::resume_ledger(&platform.event_log, &mut platform.user_ledger)?;
-        platform.journal_limit_narrowing(now)?;
+        // The limit in force is narrower than the ceiling only when the desk
+        // mandate states a risk tolerance below one (ADR 0405 D8). Journal it
+        // here, at assembly, so a refusal can be reproduced from the log
+        // without the limits file or the configuration beside it; nothing is
+        // written at a tolerance of one, where the two sets are equal.
+        let tolerance = platform
+            .user_ledger
+            .registry()
+            .desk_mandate()
+            .risk_tolerance();
+        if tolerance != Decimal::ONE {
+            let record = crate::limit_narrowing::LimitsNarrowed::between(
+                platform.monitor.limits(),
+                platform.orders.limits_in_force(),
+                tolerance,
+                now,
+            )?;
+            platform.journal_record(record, crate::limit_narrowing::LIMIT_NARROWING_ORIGIN, now)?;
+        }
         // The capital-call notices the log holds, replayed into the
         // commitment book `private_holdings_of` built above through the
         // same gates a live notice passes. Before this seam a filed notice
@@ -8752,6 +8876,18 @@ impl Platform {
         }
         self.central
             .grant_manifests(cells, membership, drawdown, now)
+    }
+
+    /// The books each served cell owns (ADR 0136, decisions 33.365 and 33.426):
+    /// every universe instrument at its venue, assigned to the cell of the
+    /// region that hosts the venue. Reads; the API supplies the cells and the
+    /// membership with its declared venues, and nothing a caller sent.
+    pub fn issue_book_assignment<'a>(
+        &self,
+        cells: impl IntoIterator<Item = &'a str>,
+        membership: &RegionMembership,
+    ) -> Result<crate::central::BookIssue> {
+        membership.assign_books(cells, &self.instrument_venues)
     }
 
     pub fn issue_cycle_whitelist(&mut self, cell: &str, now: Timestamp) -> Result<WhitelistIssue> {
@@ -14404,10 +14540,88 @@ impl Platform {
         self.reseed_survival_ceiling(self.context.now());
     }
 
+    /// Declare the paper borrow under its committed licence record
+    /// (R12-RISK-4096, decision 33.514): from the next cycle on, every cycle
+    /// re-observes one session of each listed instrument's permitted
+    /// participation as borrowable, dated that cycle, so a paper short is
+    /// admitted on a reading and not refused for want of one.
+    ///
+    /// Called by the three deployed roots, and held there by
+    /// `paper_borrow_roots`; the CLI's local tools and every test build stay
+    /// undeclared and refuse every short, as before. It declares a source and
+    /// lends nothing by itself: the borrow gate, the quote gate, the limits and
+    /// the paper-trading boundary all still stand in front of every order, and
+    /// a platform that stops cycling lets the readings age out and refuses
+    /// shorts again.
+    pub fn declare_paper_borrow(&mut self, record: crate::paper_borrow::PaperBorrowRecord) {
+        self.paper_borrow = Some(record);
+    }
+
+    /// Re-observe the declared paper borrow for this cycle: one reading per
+    /// listed instrument that [`crate::paper_borrow::lendable`] lends, dated
+    /// `now`. Journaled once per cycle with the counts and the record's source
+    /// id, so a short admitted on this input names the record that made it
+    /// admissible. Problems come back for the stage that called it: a reading
+    /// the capacity bound refused, or a journal that failed, is said rather
+    /// than swallowed.
+    fn refresh_paper_borrow(&mut self, now: Timestamp) -> Vec<String> {
+        let Some(record) = self.paper_borrow.clone() else {
+            return Vec::new();
+        };
+        let readings: Vec<(String, Option<Decimal>)> = self
+            .market
+            .read()
+            .universe
+            .iter()
+            .map(|object| {
+                (
+                    object.object_id.as_str().to_string(),
+                    crate::paper_borrow::lendable(&object.liquidity),
+                )
+            })
+            .collect();
+        let mut problems = Vec::new();
+        let (mut lent, mut not_lent) = (0_usize, 0_usize);
+        for (instrument, available) in readings {
+            let Some(available) = available else {
+                not_lent += 1;
+                continue;
+            };
+            match self.observe_borrow(&instrument, available, now, now) {
+                Ok(()) => lent += 1,
+                Err(error) => {
+                    not_lent += 1;
+                    problems.push(format!(
+                        "the paper borrow for {instrument} was not observed: {}",
+                        error.message()
+                    ));
+                }
+            }
+        }
+        let refreshed = crate::paper_borrow::PaperBorrowRefreshed {
+            source_id: record.source_id().to_string(),
+            instruments_lent: lent,
+            instruments_not_lent: not_lent,
+            declared_on: record.declared_on(),
+            cycle: self.cycle,
+            at: now,
+        };
+        if let Err(error) = self.journal_record(refreshed, "kernel/paper-borrow", now) {
+            problems.push(format!(
+                "the paper-borrow refresh was applied and not journalled: {}",
+                error.message()
+            ));
+        }
+        problems
+    }
+
     /// Apply the generated joint tail world to the survival reserve and hedge
     /// selection, or report it as advisory only (the default). See the field
-    /// of the same purpose: turning this on needs the owner's authorisation,
-    /// and no composition root does.
+    /// of the same purpose: turning this on needs the owner's authorisation
+    /// (decision 33.361 gave it). The three deployed roots (`qip-api`,
+    /// `qip-fastbrain`, `qip-deepbrain`) call it with `true` through the
+    /// R12-RISK-4116 roots patch, held by `joint_tail_reserve_roots`; the CLI's
+    /// local tools and every test build stay advisory.
     pub fn set_joint_tail_reserve_applied(&mut self, applied: bool) {
         self.apply_joint_tail_reserve = applied;
     }
@@ -14462,6 +14676,52 @@ impl Platform {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Journal the joint-tail posture the first cycle that reads it finds, and
+    /// again whenever it has changed since (decision 33.451). Called by the
+    /// SIMULATE stage before it builds the worlds, so the record names the
+    /// posture that stage then used. A journal that will not take it is said
+    /// on the cycle; the cycle goes on, because this is a record of a
+    /// posture, not a control.
+    fn journal_joint_tail_posture(&mut self, now: Timestamp) {
+        if self.joint_tail_posture_journaled == Some(self.apply_joint_tail_reserve) {
+            return;
+        }
+        let entry = JointTailReservePostureEntry {
+            applied: self.apply_joint_tail_reserve,
+            cycle: self.cycle,
+        };
+        match self.journal_record(entry, JOINT_TAIL_POSTURE_ORIGIN, now) {
+            Ok(()) => self.joint_tail_posture_journaled = Some(self.apply_joint_tail_reserve),
+            Err(error) => self.capture_problems.push(format!(
+                "the joint tail reserve posture was not journalled: {}",
+                error.message()
+            )),
+        }
+    }
+
+    /// The joint-tail posture the log last says a cycle read: the switch the
+    /// reserve was computed under, rebuilt from the log alone. `None` when no
+    /// cycle that reads it has run. Applying the posture a log holds to a
+    /// platform given the same inputs reproduces the reserve it withheld.
+    pub fn replay_joint_tail_reserve_posture(&self) -> Result<Option<bool>> {
+        let mut posture = None;
+        for record in self.event_log.records() {
+            if record.event.topic != JointTailReservePostureEntry::TOPIC
+                || record.event.lineage.producer != JOINT_TAIL_POSTURE_ORIGIN
+            {
+                continue;
+            }
+            let envelope = StreamEnvelope::from_frame(&record.event)?;
+            posture = Some(
+                envelope
+                    .decode::<JointTailReservePostureEntry>()?
+                    .body
+                    .applied,
+            );
+        }
+        Ok(posture)
     }
 
     /// The stressed-liquidity reserve the current stress demands at the
@@ -17073,7 +17333,7 @@ impl Platform {
             market_exposure: crate::hedge::market_exposure_findings(
                 &self.config.hedge_candidates,
                 &self.signed_position_notionals(&state),
-                self.stress.as_ref(),
+                self.stress.as_ref().map(StressReport::hedge_view).as_ref(),
                 self.capital.equity().to_f64(),
                 state.book_convexity(),
             ),
@@ -17855,6 +18115,18 @@ impl Platform {
     }
 
     fn stage_sense(&mut self, now: Timestamp) -> StageOutcome {
+        // R12-RISK-4096: the paper borrow, before anything in the cycle can
+        // submit an order, so every short this cycle meets a reading dated now.
+        let borrow_problems = self.refresh_paper_borrow(now);
+        let mut outcome = self.sense_outcome(now);
+        for problem in borrow_problems {
+            outcome = outcome.with_problem(problem);
+        }
+        outcome
+    }
+
+    /// SENSE's own report, apart from the borrow refresh that precedes it.
+    fn sense_outcome(&mut self, now: Timestamp) -> StageOutcome {
         // Before anything is counted: an action whose ex-date the tape has
         // crossed is applied to the history this stage is about to report and
         // to the lot the risk stages read. Here rather than in `observe`
@@ -19255,6 +19527,61 @@ impl Platform {
                 .err()
                 .map(|e| e.message().to_string()),
         };
+        // Decision 33.424: the same arbitrations, by instrument, so a grant is
+        // narrowed by the disagreement on the instruments its own cell may
+        // trade and not by the widest over every proposition. A spread the
+        // arithmetic cannot carry is withdrawn, which falls back to the
+        // platform-wide figure rather than to calm.
+        let mut spreads: BTreeMap<String, qip_core::Decimal> = BTreeMap::new();
+        let mut spread_problem = None;
+        for arbitration in &review.arbitrations {
+            if let Some(instrument) =
+                crate::federation_stage::instrument_of(&arbitration.proposition, review.cycle)
+            {
+                match qip_core::Decimal::from_f64(arbitration.disagreement.spread) {
+                    Some(spread) => {
+                        let held = spreads
+                            .entry(instrument.to_string())
+                            .or_insert(qip_core::Decimal::ZERO);
+                        *held = (*held).max(spread);
+                    }
+                    None => {
+                        spread_problem = Some(format!(
+                            "the forecast spread on {instrument} is not a finite figure"
+                        ));
+                    }
+                }
+            }
+        }
+        let mut cell_instruments: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for candidate in self.central.factory().candidates() {
+            let venue = candidate.venue().as_str();
+            let instruments = cell_instruments
+                .entry(candidate.cell().to_string())
+                .or_default();
+            instruments.extend(
+                self.instrument_venues
+                    .iter()
+                    .filter(|(_, listed)| listed.as_str() == venue)
+                    // Every listed instrument counts, priced or not (decision
+                    // 33.439): one nobody has priced has no proposition, which
+                    // makes it unmeasured, and unmeasured is never calm.
+                    .map(|(instrument, _)| instrument.clone()),
+            );
+        }
+        self.central.set_cell_instruments(cell_instruments);
+        let spread_problem = match spread_problem {
+            Some(problem) => {
+                let _ = self.central.set_instrument_spreads(None);
+                Some(problem)
+            }
+            None => self
+                .central
+                .set_instrument_spreads(Some(spreads))
+                .err()
+                .map(|error| error.message().to_string()),
+        };
+        let forecast_problem = forecast_problem.or(spread_problem);
         let detail = review.detail();
         let mut problems: Vec<String> = review
             .refused
@@ -24729,6 +25056,9 @@ impl Platform {
             );
         }
         let mut detail = format!("{longest} observation(s) available to resample");
+        // The posture the worlds below are built under, journaled by the first
+        // cycle that reads it (decision 33.451).
+        self.journal_joint_tail_posture(now);
 
         // `with_agents` was calibrated and tested entirely inside
         // `qip-simulation-engine`'s own tests and reached no production
@@ -25258,10 +25588,11 @@ impl Platform {
             seed: self.cycle,
         };
         tail_worlds.extend(crate::tail::survival_worlds(&tail_book, now));
-        // R12-RISK-4116's generated joint world: applied only where a
-        // composition root has set `apply_joint_tail_reserve`, which none
-        // does; otherwise reported as advisory, with the reserve it would
-        // demand, and read by nothing that sizes or hedges.
+        // R12-RISK-4116's generated joint world: applied where a composition
+        // root has set `apply_joint_tail_reserve` (the three deployed roots
+        // do, through the roots patch); otherwise reported as advisory, with
+        // the reserve it would demand, and read by nothing that sizes or
+        // hedges. The posture is journaled by `stage_simulate` before this.
         let mut advisory_worlds = Vec::new();
         if let Some(joint) = crate::tail::joint_world(&tail_book, now) {
             if self.apply_joint_tail_reserve {
@@ -26396,6 +26727,11 @@ impl Platform {
         // the resolution order reaches the journal.
         let mut placed_by_proposal: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
+        // Every leg that survives the checks before an order exists, held
+        // here instead of submitted at once so the coordinated-draft check
+        // sees them together (R12-GOV-6126 item 1, decision 33.522).
+        let mut prepared: Vec<(String, usize, Order, justification::ThesisAnchor, bool)> =
+            Vec::new();
         for proposal in &approved {
             for (index, leg) in proposal.legs.iter().enumerate() {
                 // A leg that would trade nothing is not an order. Submitting a
@@ -26437,7 +26773,7 @@ impl Platform {
                 // and validation can only see that they are non-blank; this
                 // is where they are resolved against what REASON actually
                 // justified, before an order exists to refuse.
-                if self.justified_hypotheses.resolve(&leg.hypotheses).is_none() {
+                let Some(anchor) = self.justified_hypotheses.anchor(&leg.hypotheses) else {
                     refused += 1;
                     problems.push(format!(
                         "{} leg {index} was refused before an order existed: its hypotheses {:?} \
@@ -26447,7 +26783,7 @@ impl Platform {
                         leg.hypotheses
                     ));
                     continue;
-                }
+                };
                 // A sell the construction targeted at zero weight is the
                 // desk's decision to divest (R12-ASSET-1160), so it is sized to
                 // the long the book holds rather than to the leg: the leg is
@@ -26501,32 +26837,67 @@ impl Platform {
                     now,
                 );
 
-                if let Some(reference) = leg.reference_quantity {
-                    self.leg_quantities.insert(
-                        order.order_id.as_str().to_string(),
-                        (reference, leg.quantity),
-                    );
+                prepared.push((
+                    proposal.proposal_id.as_str().to_string(),
+                    index,
+                    order,
+                    anchor,
+                    to_flat,
+                ));
+            }
+        }
+
+        // The coordinated-draft check, over the cycle's legs together. Two
+        // legs on one instrument on opposite sides would trade with or wash
+        // each other, and `submit_released` judges a leg only against orders
+        // already working, so the second of a pair was caught only after the
+        // first had gone out. Both are refused before any adapter, under the
+        // same predicate `OrderManager::submit_batch` uses; the book keeps the
+        // position it had. Proposals are offered in order, so which pair is
+        // caught is the same on every replay.
+        let crossing = qip_execution_engine::oms::crossing_drafts(
+            &prepared.iter().map(|leg| &leg.2).collect::<Vec<_>>(),
+        );
+        for (position, (proposal_id, index, order, anchor, to_flat)) in
+            prepared.into_iter().enumerate()
+        {
+            if let Some(other) = crossing.get(&position) {
+                refused += 1;
+                problems.push(format!(
+                    "{proposal_id} leg {index} was refused: this {} of {} would cross leg {other}                      of the same cycle, the other way; the two would trade with or wash each \
+                     other, so neither is sent (gate coordinated_drafts)",
+                    order.side.as_str(),
+                    order.object_id.as_str()
+                ));
+                continue;
+            }
+            if let Some(proposal) = approved
+                .iter()
+                .find(|proposal| proposal.proposal_id.as_str() == proposal_id)
+                && let Some(leg) = proposal.legs.get(index)
+                && let Some(reference) = leg.reference_quantity
+            {
+                self.leg_quantities.insert(
+                    order.order_id.as_str().to_string(),
+                    (reference, leg.quantity),
+                );
+            }
+            match self.submit_reasoned(order, anchor, to_flat, now) {
+                Ok(()) => {
+                    released += 1;
+                    *placed_by_proposal.entry(proposal_id).or_insert(0) += 1;
                 }
-                match self.submit_released(order, to_flat, now) {
-                    Ok(()) => {
-                        released += 1;
-                        *placed_by_proposal
-                            .entry(proposal.proposal_id.as_str().to_string())
-                            .or_insert(0) += 1;
-                    }
-                    // A refusal is an outcome, not an error to abort on. The
-                    // control said no and `submit_order` has already put that
-                    // on the record; stopping the loop here would let one
-                    // refused leg silently prevent every later proposal from
-                    // being offered to the controls at all.
-                    Err(error) => {
-                        refused += 1;
-                        problems.push(format!(
-                            "{} leg {index} was refused: {}",
-                            proposal.proposal_id.as_str(),
-                            error.message()
-                        ));
-                    }
+                // A refusal is an outcome, not an error to abort on. The
+                // control said no and `submit_order` has already put that on
+                // the record; stopping the loop here would let one refused
+                // leg silently prevent every later proposal from being
+                // offered to the controls at all.
+                Err(error) => {
+                    refused += 1;
+                    problems.push(format!(
+                        "{proposal_id} leg {index} was refused: {}",
+                        error.message()
+                    ));
                 }
             }
         }
@@ -26709,6 +27080,16 @@ impl Platform {
         let (reviewed, problems) = self.review_cross_margin(now);
         if let Some(reviewed) = reviewed {
             let detail = format!("{}; {reviewed}", outcome.detail);
+            outcome = StageOutcome { detail, ..outcome };
+        }
+        for problem in problems {
+            outcome = outcome.with_problem(problem);
+        }
+        // R12-RISK-4096: what leaving each held position would cost, beside the
+        // collateral read for the same reason. A finding, not a gate.
+        let (exits, problems) = self.review_exit_costs(now);
+        if let Some(exits) = exits {
+            let detail = format!("{}; {exits}", outcome.detail);
             outcome = StageOutcome { detail, ..outcome };
         }
         for problem in problems {
@@ -28201,6 +28582,7 @@ impl Platform {
             })
             .unwrap_or((Decimal::ZERO, Decimal::ZERO));
         let report = {
+            let stress_view = self.stress.as_ref().map(StressReport::hedge_view);
             let market = self.market.read();
             // The platform's own compute router (decision 33.306 a), so the
             // hedge job sees the arms the deployment attached.
@@ -28211,7 +28593,7 @@ impl Platform {
                     universe: &market.universe,
                     snapshot: &market.snapshot,
                     state: &state,
-                    stress: self.stress.as_ref(),
+                    stress: stress_view.as_ref(),
                     price_history: &self.price_history,
                     equity: self.capital.equity(),
                     hedge_capacity,
@@ -28302,6 +28684,81 @@ impl Platform {
             );
         }
         review
+    }
+
+    /// What leaving each held position would cost, and a journaled finding
+    /// where one cannot be costed or takes longer than its record declares
+    /// (R12-RISK-4096, reader r112). [`qip_capital::margin::estimate_exit`]
+    /// had no caller outside a test; this is the call, in LEARN beside the
+    /// cross-margin read because it joins the same two things at the same
+    /// point: the book ACT left and the borrow and price facts as of now.
+    ///
+    /// It refuses nothing and sizes nothing: see [`crate::exit_cost`] for why a
+    /// finding and not a gate. A journal that failed is a stage problem rather
+    /// than a swallowed error, since a finding the desk was told about and the
+    /// log was not is two stories about one cycle.
+    fn review_exit_costs(&mut self, now: Timestamp) -> (Option<String>, Vec<String>) {
+        let mut inputs = Vec::new();
+        let mut unlisted = Vec::new();
+        {
+            let market = self.market.read();
+            for (instrument, lot) in &self.capital.positions {
+                if lot.quantity.is_zero() {
+                    continue;
+                }
+                let object_id = ObjectId::from_string(instrument.as_str());
+                let Some(object) = market.universe.get(&object_id) else {
+                    unlisted.push(instrument.clone());
+                    continue;
+                };
+                let shorted = if lot.quantity.is_negative() {
+                    -lot.quantity
+                } else {
+                    Decimal::ZERO
+                };
+                // The same rule `short_without_borrow` states for a sale, read
+                // for a short already held: a reading that is fresh and covers
+                // the whole short. A long has no borrow to lose.
+                let borrow_available = !shorted.is_positive()
+                    || self
+                        .borrow_availability
+                        .get(instrument.as_str())
+                        .is_some_and(|reading| {
+                            now.since(reading.observed_at) <= BORROW_FRESHNESS
+                                && reading.available >= shorted
+                        });
+                inputs.push(crate::exit_cost::ExitInput {
+                    instrument: instrument.clone(),
+                    net_quantity: lot.quantity,
+                    profile: object.liquidity.clone(),
+                    costs: object.transaction_costs.clone(),
+                    quote_available: Self::has_observed_price(&market, &object_id),
+                    borrow_available,
+                });
+            }
+        }
+        let review = match crate::exit_cost::review(&inputs, unlisted) {
+            Ok(review) => review,
+            Err(error) => {
+                return (
+                    None,
+                    vec![format!(
+                        "what leaving the held positions would cost could not be read: {}",
+                        error.message()
+                    )],
+                );
+            }
+        };
+        let mut problems = Vec::new();
+        if let Some(record) = crate::exit_cost::ExitCostFinding::of(&review, self.cycle, now)
+            && let Err(error) = self.journal_record(record, "kernel/exit-cost", now)
+        {
+            problems.push(format!(
+                "the exit-cost finding was reported to the desk and not journalled: {}",
+                error.message()
+            ));
+        }
+        (review.is_finding().then(|| review.describe()), problems)
     }
 
     /// Blueprint §25.6's cross-margin read, against the book LEARN inherited
@@ -28507,7 +28964,8 @@ impl Platform {
                     .map(|region| (instrument.clone(), region))
             })
             .collect();
-        let state = crate::shared_cause::observe(&self.world, &self.price_history, &regions, state);
+        let graph = crate::shared_cause_feed::world_graph_data(&self.world);
+        let state = crate::shared_cause::observe(&graph, &self.price_history, &regions, state);
         let state = self.with_margin_and_funding(state, figures);
         let state = self.with_custody_exposure(state);
         let state = self.with_twin_misfit(state);
@@ -28628,6 +29086,112 @@ impl Platform {
             )),
             Some(_) => None,
         }
+    }
+
+    /// Whether the snapshot holds a positive price for `object_id`: a quote's
+    /// reference price or the close of the last bar. The one statement of
+    /// "priced" both [`Self::order_without_quote`] and the exit-cost read
+    /// ([`Self::review_exit_costs`]) use, so the gate that refuses an order for
+    /// want of a price and the read that reports a held position it cannot
+    /// price never disagree about what a price is.
+    fn has_observed_price(market: &MarketView, object_id: &ObjectId) -> bool {
+        market.snapshot.get(object_id).is_some_and(|state| {
+            state
+                .reference_price()
+                .is_some_and(|price| price.is_positive())
+                || state.bars.last().is_some_and(|bar| bar.close.is_positive())
+        })
+    }
+
+    /// Why this order's instrument has no observed price in the market
+    /// snapshot, or `None` when it has one (R12-RISK-4096, owner ruling
+    /// 2026-10-31). **Presence only**: a freshness bound would be a new
+    /// threshold needing its own argued record. A price is a quote, a trade
+    /// or a bar: the snapshot's own `reference_price`, or the close of the
+    /// last bar a bar-fed tape holds, and only a positive close: a close of
+    /// zero is the shape a feed gap or a halted print takes, not a price, and
+    /// is refused rather than clamped. Nothing is defaulted: an instrument
+    /// with none is refused rather than priced at its arrival price.
+    pub fn order_without_quote(&self, order: &Order) -> Option<String> {
+        let object_id = ObjectId::from_string(order.object_id.as_str());
+        let market = self.market.read();
+        // An instrument the platform was not assembled over is the universe
+        // gate's refusal, and it names the cause that matters: nobody could
+        // have priced what was never listed.
+        market.universe.get(&object_id)?;
+        if Self::has_observed_price(&market, &object_id) {
+            return None;
+        }
+        Some(format!(
+            "no quote, trade or bar for {} is in the market snapshot; an order on an \
+             instrument nobody has priced is sized and limited against a number nobody \
+             observed",
+            order.object_id.as_str()
+        ))
+    }
+
+    /// The close of the last bar when that is the only price the snapshot
+    /// holds for this order's instrument: no trade and no quote (decision
+    /// 33.360). `None` when a trade or a quote prices it, or when nothing does.
+    fn order_priced_on_a_bar_only(&self, order: &Order) -> Option<Decimal> {
+        let market = self.market.read();
+        let state = market
+            .snapshot
+            .get(&ObjectId::from_string(order.object_id.as_str()))?;
+        if state
+            .reference_price()
+            .is_some_and(|price| price.is_positive())
+        {
+            return None;
+        }
+        state
+            .bars
+            .last()
+            .map(|bar| bar.close)
+            .filter(|close| close.is_positive())
+    }
+
+    /// [`Self::observe_close`] for every listed instrument, at the price its
+    /// own catalogue record carries (R12-RISK-4096). A fixture helper: a
+    /// listed instrument with a zero catalogue price is left unobserved,
+    /// because a close of zero is not a price.
+    #[doc(hidden)]
+    pub fn observe_listed_closes(&mut self, at: Timestamp) {
+        let listed: Vec<(String, Decimal)> = self
+            .market
+            .read()
+            .universe
+            .iter()
+            .map(|object| (object.object_id.as_str().to_string(), object.price))
+            .filter(|(_, price): &(String, Decimal)| price.is_positive())
+            .collect();
+        for (object_id, price) in listed {
+            self.observe_close(&object_id, price, at);
+        }
+    }
+
+    /// Observe one daily bar of `object_id` closing at `price`, through
+    /// [`Self::observe`] like every feed, so the market snapshot holds an
+    /// observed price for it (R12-RISK-4096). For fixtures that trade an
+    /// instrument without running a feed: the price is the caller's, the bar
+    /// is stamped `at`, and nothing is defaulted on the platform's behalf.
+    #[doc(hidden)]
+    pub fn observe_close(&mut self, object_id: &str, price: Decimal, at: Timestamp) {
+        let bar = qip_market::bar::Bar {
+            object_id: ObjectId::from_string(object_id),
+            venue: "XNYS".to_string(),
+            interval: qip_market::bar::Interval::Day,
+            open_time: at,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: Decimal::ONE,
+            trade_count: 1,
+            vwap: Some(price),
+            quality: qip_financial::quality::DataQuality::default(),
+        };
+        self.observe(vec![SensedRecord::Bar(Box::new(bar))]);
     }
 
     /// Whether the twin's fills at `venue` have been persistently wrong
@@ -29005,8 +29569,33 @@ impl Platform {
     /// and a refusal are the same kind of fact about the platform's behaviour,
     /// and a record that kept only the first could say what the platform earned
     /// and not what it declined.
+    ///
+    /// This is the door for an operator's or a caller's hand-built order, whose
+    /// hypotheses are the caller's own words and which is attributed to that
+    /// caller. The ACT stage does not use it: it submits through
+    /// [`Self::submit_reasoned`], which takes a [`justification::ThesisAnchor`]
+    /// that only a thesis DECIDE expressed can mint (R12-GOV-6127, decision
+    /// 33.457).
     pub fn submit_order(&mut self, order: Order, now: Timestamp) -> Result<()> {
         self.submit_released(order, false, now)
+    }
+
+    /// The ACT stage's door: [`Self::submit_order`]'s body, behind a proof that
+    /// the order's hypothesis is one DECIDE expressed a justified thesis on.
+    ///
+    /// Before, the stage checked a registry and then called the same door every
+    /// hand-built order uses, so the claim that an order released by the cycle
+    /// stands on a reasoned hypothesis held only while nobody edited the stage.
+    /// Now the argument cannot be named without the thesis, and a test refuses a
+    /// stage that reaches the untyped door.
+    fn submit_reasoned(
+        &mut self,
+        order: Order,
+        _anchor: justification::ThesisAnchor,
+        to_flat: bool,
+        now: Timestamp,
+    ) -> Result<()> {
+        self.submit_released(order, to_flat, now)
     }
 
     /// [`Self::submit_order`], carrying whether the construction targeted
@@ -29041,6 +29630,26 @@ impl Platform {
         }
         if let Some(reason) = self.short_without_borrow(&order, now) {
             return self.refuse_for_borrow(&order, reason, now);
+        }
+        // Decision 33.360: a bar close admits the order but is not a quote.
+        // Journaled as a finding, so an order priced on a bar is never
+        // mistaken for one priced on the market's own quote, and the record is
+        // what a reader asks for after the fact.
+        if let Some(close) = self.order_priced_on_a_bar_only(&order) {
+            let finding = OrderPricedOnBarEntry {
+                order_id: order.order_id.to_string(),
+                object_id: order.object_id.as_str().to_string(),
+                close,
+            };
+            if let Err(error) = self.journal_record(finding, QUOTE_FINDING_ORIGIN, now) {
+                self.capture_problems.push(format!(
+                    "order {} on {} was admitted on a bar close and the finding was not \
+                     journalled: {}",
+                    order.order_id.as_str(),
+                    order.object_id.as_str(),
+                    error.message()
+                ));
+            }
         }
         // R12-RISK-3022: the pre-trade check is routed through the cost router
         // as a decision that must be deterministic, and the order does not go
@@ -29147,6 +29756,7 @@ impl Platform {
                     error.message()
                 ));
             }
+            self.route_created_product_fills(&result.fills, object_id.as_str(), side, now);
             Ok(())
         } else {
             Err(Error::denied(
@@ -29155,6 +29765,15 @@ impl Platform {
                     .map(|reason| reason.describe())
                     .unwrap_or_else(|| "refused with no reason recorded".to_string()),
             ))
+        }
+    }
+
+    /// Say `problem` on the cycle that reads the capture problems, bounded like
+    /// every other history here, for a sibling module that cannot reach the
+    /// field.
+    pub(crate) fn note_capture_problem(&mut self, problem: String) {
+        if self.capture_problems.len() < DECLINED_HISTORY {
+            self.capture_problems.push(problem);
         }
     }
 
@@ -29279,6 +29898,36 @@ impl Platform {
         Err(Error::denied(reason))
     }
 
+    /// Refuse an order for want of any observed price, counted and journaled
+    /// under [`QUOTE_CONTROL`] exactly as the borrow refusal is.
+    ///
+    /// Its call site in `submit_released` ships in the kernel patch
+    /// `wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch` (decision
+    /// 33.489), so until that patch is applied nothing calls it.
+    #[allow(
+        dead_code,
+        reason = "the call site is a release-step patch (decision 33.489); the patch removes this allow"
+    )]
+    fn refuse_for_quote(&mut self, order: &Order, reason: String, now: Timestamp) -> Result<()> {
+        let correlation = self.correlation_for(now);
+        self.telemetry
+            .metrics
+            .count(names::ORDERS_REFUSED, labels([("control", QUOTE_CONTROL)]));
+        let _ = self.capture(
+            now,
+            &correlation,
+            order.object_id.clone(),
+            Action::Rejected {
+                order_id: order.order_id.clone(),
+                gate: QUOTE_CONTROL.to_string(),
+                reason: reason.clone(),
+            },
+            RealisedOutcome::nothing_happened(now),
+            reason.clone(),
+        );
+        Err(Error::denied(reason))
+    }
+
     /// Where the private position behind `commitment` stands on its own
     /// lifecycle (R12-ASSET-1015), derived from what the commitment book
     /// records rather than kept beside it, so a resumed process reads the
@@ -29392,6 +30041,27 @@ impl Platform {
                 .and_then(|series| series.last().copied()),
             quantities,
         }
+    }
+
+    /// Age the desk's open orders to `now` and cancel those unfilled past
+    /// their time to live (decision 33.433), without a submission or a pass of
+    /// [`Self::work_open_sales`] to carry the clock (R12-GOV-6126, item 4).
+    ///
+    /// The cycle already ages orders, because the ACT stage's
+    /// `work_open_sales` calls the manager's `expire_unfilled` first; what it
+    /// cannot do is age them *between* cycles, and an order that rests across a
+    /// quiet interval was held past its time to live for as long as nothing
+    /// ran. A composition root's timer, or any caller holding the platform,
+    /// calls this on its own tick. Returns how many orders it cancelled; an
+    /// order the venue refused to cancel is counted as not cancelled and stays
+    /// open for the next tick, which is the manager's own answer and not one
+    /// this method overrides.
+    pub fn age_open_orders(&mut self, now: Timestamp) -> usize {
+        self.orders
+            .expire_unfilled(self.broker.as_mut(), now)
+            .iter()
+            .filter(|expired| expired.cancelled.is_ok())
+            .count()
     }
 
     /// Work the remainder of every open desk sale down to the long the desk
@@ -31952,12 +32622,6 @@ impl Platform {
         self.capture_problems.push(problem.into());
     }
 
-    /// The desk's ledger feed, so a test can fill it to its bound.
-    #[cfg(test)]
-    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
-        &mut self.desk_ledger
-    }
-
     /// Desk fill records waiting to be taken, without taking them.
     pub fn pending_desk_outcomes(&self) -> &[DeskOutcome] {
         self.desk_ledger.pending()
@@ -34437,27 +35101,6 @@ impl Platform {
         self.orders.limits_in_force()
     }
 
-    /// Journal the limit in force when it is narrower than the ceiling
-    /// (ADR 0405 D8), so a decision can be reproduced from the log without
-    /// the limits file or the configuration beside it.
-    ///
-    /// Nothing is written at a tolerance of one: the limit in force is the
-    /// ceiling, and a record on every start of every platform that never
-    /// stated a tolerance would be a record of nothing.
-    fn journal_limit_narrowing(&mut self, now: Timestamp) -> Result<()> {
-        let tolerance = self.user_ledger.registry().desk_mandate().risk_tolerance();
-        if tolerance == Decimal::ONE {
-            return Ok(());
-        }
-        let record = crate::limit_narrowing::LimitsNarrowed::between(
-            self.monitor.limits(),
-            self.orders.limits_in_force(),
-            tolerance,
-            now,
-        )?;
-        self.journal_record(record, crate::limit_narrowing::LIMIT_NARROWING_ORIGIN, now)
-    }
-
     /// The limit set this platform booted with and runs under — the
     /// operator's ceiling, which the monitor holds and which the pre-trade
     /// checker narrows by the desk's tolerance ([`Self::limits_in_force`]). Read-only, and there is
@@ -35683,70 +36326,6 @@ fn mechanism_for(
     }
 }
 
-/// Test-only seams for `agent_journal`'s tests (ADR 0456). Kept in one block
-/// here, after every shipped `impl Platform` method, because
-/// `qip-acceptance`'s `api_boundary` enumerates the platform's mutators by
-/// reading this file up to its first `#[cfg(test)]`: a test seam placed among
-/// the shipped methods hid every mutator after it from that check.
-#[cfg(test)]
-impl Platform {
-    /// Seat a different organisation, for a test that needs an agent on the
-    /// panel that reaches past its manifest. The replacement still passes
-    /// `Organisation::new`'s roster validation.
-    pub(crate) fn replace_organisation(&mut self, organisation: Organisation) {
-        self.organisation = organisation;
-    }
-
-    /// Swap the event log, for the fail-closed test, which needs a log that
-    /// refuses every append.
-    pub(crate) fn replace_event_log(&mut self, event_log: EventLog) {
-        self.event_log = event_log;
-    }
-
-    /// Make [`Self::determine_book_decision`] refuse `subject` from now on, so
-    /// a unit test can drive the arm that answers a refused routing
-    /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
-    pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
-        self.refused_book_decisions.refuse(subject);
-    }
-}
-
-/// The universe the unit-test platforms below trade in: the symbols named, listed.
-///
-/// `Universe::new()` installs no instrument, and the order manager now refuses
-/// an order for an instrument outside the universe the platform was assembled
-/// with. A fixture that trades a symbol it never listed was exercising a desk
-/// that took orders for instruments it held no record of, which is the defect
-/// that refusal ends; the symbol is listed here instead of the refusal relaxed.
-#[cfg(test)]
-fn listed_test_universe(symbols: &[&str]) -> Universe {
-    use qip_financial::asset_class::{InstrumentType, Sector};
-    use qip_financial::object::FinancialObject;
-    use qip_financial::quality::Provenance;
-
-    let now = Timestamp::from_secs(1_760_000_000);
-    let mut universe = Universe::new();
-    for symbol in symbols.iter().copied() {
-        universe
-            .insert(
-                FinancialObject::builder(
-                    qip_core::ObjectId::from_string(symbol),
-                    symbol,
-                    InstrumentType::CommonStock,
-                    LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
-                )
-                .venue("XNAS")
-                .sector(Sector::InformationTechnology)
-                .price(Decimal::from_int(100))
-                .provenance(Provenance::synthetic("test", now))
-                .build(now)
-                .expect("valid object"),
-            )
-            .expect("insertable");
-    }
-    universe
-}
-
 /// The grounds a queued thesis stands on, checked by
 /// [`qip_contracts::action::check_justification`] before DECIDE may size it.
 ///
@@ -35818,6 +36397,18 @@ mod justification {
     /// the order they arrived in so the oldest leaves first at the bound —
     /// each beside the hypothesis's horizon, which `construct_from` records a
     /// held position's horizon from (R12-ASSET-4067).
+    /// A hypothesis DECIDE expressed a justified thesis on, as a value
+    /// (R12-GOV-6127, decision 33.457). The field is private to this module and
+    /// the only constructor is [`JustifiedHypotheses::anchor`], which reads the
+    /// registry that only a [`JustifiedThesis`] enters, so a function taking one
+    /// cannot be reached by an order that never passed REASON.
+    #[derive(Debug)]
+    #[must_use = "an anchor is spent by submitting the order it proves"]
+    pub(super) struct ThesisAnchor {
+        #[allow(dead_code)]
+        hypothesis: String,
+    }
+
     #[derive(Clone, Debug, Default)]
     pub(super) struct JustifiedHypotheses {
         by_hypothesis: std::collections::BTreeMap<String, (Justification, Duration)>,
@@ -35844,19 +36435,21 @@ mod justification {
             }
         }
 
-        /// The justification of the first of `hypotheses` DECIDE expressed a
-        /// thesis on, or `None` when none of them was.
-        pub(super) fn resolve(&self, hypotheses: &[String]) -> Option<&Justification> {
-            hypotheses.iter().find_map(|hypothesis| {
-                self.by_hypothesis
-                    .get(hypothesis)
-                    .map(|(justification, _)| justification)
-            })
+        /// Proof that the first of `hypotheses` DECIDE expressed a thesis on is
+        /// registered, or `None` when none of them was. The one place a
+        /// [`ThesisAnchor`] is minted (decision 33.457).
+        pub(super) fn anchor(&self, hypotheses: &[String]) -> Option<ThesisAnchor> {
+            hypotheses
+                .iter()
+                .find(|hypothesis| self.by_hypothesis.contains_key(*hypothesis))
+                .map(|hypothesis| ThesisAnchor {
+                    hypothesis: hypothesis.clone(),
+                })
         }
 
         /// The id and horizon of the first of `hypotheses` DECIDE expressed a
         /// thesis on, or `None` when none of them was — the same lookup as
-        /// [`Self::resolve`], so a leg's horizon and its justification are
+        /// [`Self::anchor`], so a leg's horizon and its justification are
         /// read off one hypothesis.
         pub(super) fn horizon(&self, hypotheses: &[String]) -> Option<(String, Duration)> {
             hypotheses.iter().find_map(|hypothesis| {
@@ -35883,6 +36476,78 @@ mod justification {
     }
 }
 use justification::{JustifiedThesis, justify_thesis};
+
+/// Test-only seams for `agent_journal`'s tests (ADR 0456). Kept in one block
+/// here, after every shipped `impl Platform` method, because
+/// `qip-acceptance`'s `api_boundary` enumerates the platform's mutators by
+/// reading this file up to its first `#[cfg(test)]`: a test seam placed among
+/// the shipped methods hid every mutator after it from that check.
+#[cfg(test)]
+impl Platform {
+    /// Seat a different organisation, for a test that needs an agent on the
+    /// panel that reaches past its manifest. The replacement still passes
+    /// `Organisation::new`'s roster validation.
+    pub(crate) fn replace_organisation(&mut self, organisation: Organisation) {
+        self.organisation = organisation;
+    }
+
+    /// Swap the event log, for the fail-closed test, which needs a log that
+    /// refuses every append.
+    pub(crate) fn replace_event_log(&mut self, event_log: EventLog) {
+        self.event_log = event_log;
+    }
+
+    /// Make [`Self::determine_book_decision`] refuse `subject` from now on, so
+    /// a unit test can drive the arm that answers a refused routing
+    /// (round-81 review, R12-RISK-3022). See `crate::refusal_seam`.
+    pub(crate) fn refuse_book_decision(&mut self, subject: impl Into<String>) {
+        self.refused_book_decisions.refuse(subject);
+    }
+
+    /// The desk's ledger feed, so a test can fill it to its bound. It stood
+    /// among the shipped methods until reader r113: the first `#[cfg(test)]`
+    /// in this file then fell above them, and every writer below it was
+    /// unscanned by `price_inputs`.
+    pub(crate) fn desk_ledger_mut(&mut self) -> &mut DeskLedgerFeed {
+        &mut self.desk_ledger
+    }
+}
+
+/// The universe the unit-test platforms below trade in: the symbols named, listed.
+///
+/// `Universe::new()` installs no instrument, and the order manager now refuses
+/// an order for an instrument outside the universe the platform was assembled
+/// with. A fixture that trades a symbol it never listed was exercising a desk
+/// that took orders for instruments it held no record of, which is the defect
+/// that refusal ends; the symbol is listed here instead of the refusal relaxed.
+#[cfg(test)]
+fn listed_test_universe(symbols: &[&str]) -> Universe {
+    use qip_financial::asset_class::{InstrumentType, Sector};
+    use qip_financial::object::FinancialObject;
+    use qip_financial::quality::Provenance;
+
+    let now = Timestamp::from_secs(1_760_000_000);
+    let mut universe = Universe::new();
+    for symbol in symbols.iter().copied() {
+        universe
+            .insert(
+                FinancialObject::builder(
+                    qip_core::ObjectId::from_string(symbol),
+                    symbol,
+                    InstrumentType::CommonStock,
+                    LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+                )
+                .venue("XNAS")
+                .sector(Sector::InformationTechnology)
+                .price(Decimal::from_int(100))
+                .provenance(Provenance::synthetic("test", now))
+                .build(now)
+                .expect("valid object"),
+            )
+            .expect("insertable");
+    }
+    universe
+}
 
 /// A test thesis queued as REASON would queue it: beside a justification
 /// naming independent evidence, the only kind [`Justification::of`] makes.
@@ -36301,14 +36966,118 @@ mod decide_tests {
         let config = PlatformConfig::default();
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so the instrument these fixtures trade has observed its catalogue
+        // price as a close. MSFT is left unpriced: the tax-aware test's premise
+        // is that it has no close.
+        platform.observe_close(
+            "AAPL",
+            Decimal::from_int(100),
+            Timestamp::from_secs(1_760_000_000),
+        );
+        platform
+    }
+
+    /// R12-GOV-6126 item 1, decision 33.522: the ACT stage refuses two legs of
+    /// one cycle that would trade with or wash each other, before either
+    /// reaches an adapter, under the check `OrderManager::submit_batch` uses.
+    /// `submit_released` judges a leg only against orders already working, so
+    /// before this the second of a crossing pair was caught only after the first
+    /// had gone out, and a pair the batch door refuses was one the cycle sent.
+    ///
+    /// Two approved legs on one instrument, a buy and a sell, are both refused
+    /// naming the gate, and neither is registered as an order. A proposal with
+    /// two buys on the same instrument is not refused as crossing, so the
+    /// refusal is opposite sides and not the instrument.
+    ///
+    /// Mutations: replace `crossing` with an empty map in `stage_act_orders` and
+    /// the problem is absent; make `drafts_cross` treat same-side orders as
+    /// crossing and the two-buy control is refused as crossing.
+    #[test]
+    fn a_cycle_refuses_two_legs_that_cross_before_either_reaches_an_adapter() {
+        use qip_portfolio_engine::proposal::{Proposal, ProposalLeg, Side as LegSide};
+        let now = Timestamp::from_secs(1_760_000_100);
+        let leg = |side: LegSide| ProposalLeg {
+            object_id: ObjectId::from_string("AAPL"),
+            side,
+            quantity: Decimal::from_int(10),
+            reference_price: Decimal::from_int(100),
+            current_weight: 0.0,
+            target_weight: 0.01,
+            estimated_cost_bps: 1.0,
+            hypotheses: vec!["HYP-AAPL".to_string()],
+            reference_quantity: None,
+        };
+        let propose = |platform: &mut Platform, id: &str, legs: Vec<ProposalLeg>| {
+            let mut proposal = Proposal::draft(
+                qip_core::ids::ProposalId::from_string(id),
+                now,
+                now,
+                qip_core::Money::new(Decimal::from_int(1_000_000), qip_core::Currency::USD),
+                legs,
+                "a pair of legs one cycle holds",
+            );
+            proposal
+                .approve(now, vec!["risk".to_string(), "compliance".to_string()])
+                .expect("two controls sign");
+            platform.proposals.push(proposal);
+        };
+
+        let mut crossing = platform();
+        crossing
+            .justified_hypotheses
+            .register(&justified(thesis("AAPL", 0.6)), 64);
+        propose(
+            &mut crossing,
+            "prop-cross",
+            vec![leg(LegSide::Buy), leg(LegSide::Sell)],
+        );
+        let correlation = crossing.correlation_for(now);
+        let outcome = crossing.stage_act_orders(now, &correlation);
+        let crossed: Vec<_> = outcome
+            .problems
+            .iter()
+            .filter(|problem| problem.contains("gate coordinated_drafts"))
+            .collect();
+        assert_eq!(
+            crossed.len(),
+            2,
+            "both legs of the crossing pair are refused: {:?}",
+            outcome.problems
+        );
+        assert_eq!(
+            crossing.orders().orders().count(),
+            0,
+            "a crossing leg reached the order manager"
+        );
+
+        let mut single = platform();
+        single
+            .justified_hypotheses
+            .register(&justified(thesis("AAPL", 0.6)), 64);
+        propose(
+            &mut single,
+            "prop-single",
+            vec![leg(LegSide::Buy), leg(LegSide::Buy)],
+        );
+        let correlation = single.correlation_for(now);
+        let outcome = single.stage_act_orders(now, &correlation);
+        assert!(
+            !outcome
+                .problems
+                .iter()
+                .any(|problem| problem.contains("gate coordinated_drafts")),
+            "two same-side legs were refused as crossing: {:?}",
+            outcome.problems
+        );
     }
 
     /// R12-COVERAGE-7178: UNDERSTAND fuses the world graph with the quote
@@ -36544,14 +37313,18 @@ mod decide_tests {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// A platform whose book is large enough that one sized leg exceeds the
@@ -36575,14 +37348,18 @@ mod decide_tests {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(40_000_000));
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn thesis(object: &str, conviction: f64) -> ApprovedThesis {
@@ -36647,14 +37424,18 @@ mod decide_tests {
         }
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) = qip_core::Context::deterministic(now, config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// R12-WORLD-3078: the NOW Brain is told each priced instrument's causal
@@ -39071,14 +39852,18 @@ mod decide_tests {
         for fund in funds {
             universe.insert(fund).expect("insertable");
         }
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Charge a fill in `instrument` to the aggregate through the axes the
@@ -39257,14 +40042,18 @@ mod decide_tests {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(10_000_000));
         let (context, _clock) =
             qip_core::Context::deterministic(Timestamp::from_secs(1_760_000_000), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["AAPL", "MSFT"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Charge `count` equal positions to the book and answer their names.
@@ -41815,14 +42604,18 @@ mod simulate_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Alternating closes, so returns have real variance: a flat series has
@@ -42650,14 +43443,18 @@ mod retention_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Bars whose closes count upward, so a test can tell exactly which
@@ -43623,14 +44420,18 @@ mod central_sizing_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn thesis(object: &str, conviction: f64) -> ApprovedThesis {
@@ -44164,6 +44965,77 @@ mod central_sizing_tests {
         );
     }
 
+    /// R12-RISK-4115 with the regime pinned from the tape, not read back from
+    /// the function under test. The sibling test below computes the present
+    /// regimes with `market_regime` itself, so a `market_regime` that returned
+    /// one fixed regime would still pass it. Here AAPL's closes alternate (sign
+    /// persistence below a half: `MeanReverting`) and MSFT's rise steadily
+    /// (above a half: `Trending`), and DECIDE's own sizing is read for which
+    /// regime-mismatch contraction it took: graded only in `Trending`, AAPL's
+    /// thesis is the mismatched one; graded only in `MeanReverting`, MSFT's.
+    ///
+    /// Not driven through `run_cycle`: a graded regime is LEARN's output of a
+    /// resolved claim, which needs a claim that has resolved. The regimes are
+    /// stated to the governor as LEARN states them (`observe_calibration`),
+    /// and DECIDE's regime reading and sizing are the production ones.
+    ///
+    /// Mutations: `market_regime` returning `Trending` always (the first case
+    /// finds no mismatch on AAPL); returning `MeanReverting` always (the second
+    /// finds none on MSFT).
+    #[test]
+    fn a_thesis_in_a_regime_the_tape_shows_and_no_claim_was_graded_in_takes_the_mismatch() {
+        use qip_cost_router::context::MarketRegime;
+        let now = Timestamp::from_secs(1_760_000_100);
+        let mismatched = |graded: MarketRegime| -> Vec<String> {
+            let mut platform = platform();
+            platform
+                .governor
+                .signals_mut()
+                .observe_calibration(0.0, 60, [graded]);
+            feed_history(&mut platform, "AAPL", 30);
+            feed_history(&mut platform, "MSFT", 30);
+            // The regime is read from the observation history, not the price
+            // history sizing reads: AAPL's closes alternate, MSFT's climb.
+            for index in 0..30 {
+                let wiggle = if index % 2 == 0 { 0.7 } else { -0.5 };
+                platform
+                    .observation_history
+                    .entry("AAPL".to_string())
+                    .or_default()
+                    .push(100.0 + wiggle);
+                platform
+                    .observation_history
+                    .entry("MSFT".to_string())
+                    .or_default()
+                    .push(100.0 + index as f64 * 0.5);
+            }
+            platform.pending_theses.push(justified(thesis("AAPL", 0.6)));
+            platform
+                .pending_theses
+                .push(justified(thesis("MSFT", -0.4)));
+            platform.stage_decide(now);
+            platform
+                .sizing_budget()
+                .expect("DECIDE constructed")
+                .confidence
+                .contractions
+                .iter()
+                .filter(|c| c.trigger == crate::confidence::Trigger::RegimeMismatch)
+                .filter_map(|c| c.subject.clone())
+                .collect()
+        };
+        assert_eq!(
+            mismatched(MarketRegime::Trending),
+            vec!["AAPL".to_string()],
+            "graded only in Trending, the mean-reverting AAPL is the mismatch"
+        );
+        assert_eq!(
+            mismatched(MarketRegime::MeanReverting),
+            vec!["MSFT".to_string()],
+            "graded only in MeanReverting, the trending MSFT is the mismatch"
+        );
+    }
+
     /// R12-RISK-4115 through the kernel: a thesis whose instrument is in a
     /// regime no resolved claim was graded in narrows the construction budget
     /// and the next capital grant by the regime-mismatch factor, and a
@@ -44271,14 +45143,18 @@ mod self_model_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn objects() -> Universe {
@@ -44400,14 +45276,18 @@ mod self_model_tests {
             ..PlatformConfig::default()
         };
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             objects(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// R12-CAPITAL-3020: the desk's survival ceiling is marked derived — and
@@ -45177,6 +46057,9 @@ mod liquidity_ladder_tests {
             universe,
             LimitSet::conservative_default(),
         )?;
+        // R12-RISK-4096: an order on an instrument nothing has priced is
+        // refused, so each listed instrument has observed its catalogue price.
+        platform.observe_listed_closes(start());
         for (id, notional) in [(FAST, fast_notional), (SLOW, slow_notional)] {
             platform
                 .aggregates
@@ -45803,6 +46686,7 @@ mod liquidity_ladder_tests {
             limits.clone(),
         )
         .expect("the platform assembles");
+        platform.observe_listed_closes(start());
         platform
             .aggregates
             .apply_fill("alpha", SLOG, &BTreeMap::new(), dec!("500000"))
@@ -46375,14 +47259,18 @@ mod counterfactual_sizing_tests {
         universe.insert(listed(OTHER, "BBB")).expect("insertable");
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// One synthetic, already-scored declined path on [`OBJECT`]. `regret`
@@ -46512,14 +47400,18 @@ mod rule_attribution_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["obj-AAA"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// Three thousand shares at a hundred: 300,000 of notional against the
@@ -46651,14 +47543,18 @@ mod rule_review_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             listed_test_universe(&["obj-AAA"]),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// One synthetic scored path charged to [`RULE`], with a distinct order
@@ -47659,14 +48555,18 @@ mod counterfactual_trial_seam_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     fn score(index: usize, regret: bool) -> DeclinedScore {
@@ -47987,14 +48887,18 @@ mod episodic_slot_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// A resolved episode, as `remember_resolved` puts one into memory:
@@ -48434,14 +49338,18 @@ mod backwards_cycle_tests {
         universe.insert(fund).expect("insertable");
         let config = PlatformConfig::default().with_initial_equity(Decimal::from_int(200_000));
         let (context, _clock) = qip_core::Context::deterministic(assembled_at(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     #[test]
@@ -48907,14 +49815,18 @@ mod corporate_action_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             qip_financial::universe::Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// A daily bar closing at `close` on the day `day` days after [`start`].
@@ -49336,14 +50248,18 @@ mod second_order_exposure_tests {
     fn platform() -> Platform {
         let config = PlatformConfig::default();
         let (context, _clock) = qip_core::Context::deterministic(start(), config.seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             qip_financial::universe::Universe::new(),
             LimitSet::conservative_default(),
         )
-        .expect("the platform assembles")
+        .expect("the platform assembles");
+        // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+        // so each listed instrument has observed its catalogue price as a close.
+        platform.observe_listed_closes(Timestamp::from_secs(1_760_000_000));
+        platform
     }
 
     /// The book: a hundred shares each of NWD and AAA, written straight into

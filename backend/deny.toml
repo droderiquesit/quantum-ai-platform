@@ -140,7 +140,13 @@ skip = [
 
 [bans.workspace-dependencies]
 duplicates = "deny"
-include-path-dependencies = true
+# Path-only declarations are excluded on purpose: the three dev-dependencies
+# that close a cycle with a published sibling (qip-sequencing -> qip-storage,
+# qip-transport -> qip-streaming and qip-storage, qip-simulation-engine ->
+# qip-evolution; R12-CICD-9107) carry a path and no version so `cargo package`
+# can order the workspace. Every versioned declaration still has to use
+# `workspace = true`.
+include-path-dependencies = false
 unused = "deny"
 
 # No crate here reaches a registry other than crates.io or a git remote at

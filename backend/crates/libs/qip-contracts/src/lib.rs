@@ -52,6 +52,7 @@ pub mod market_state;
 pub mod message;
 pub mod model_activation;
 pub mod policy;
+pub mod probe;
 pub mod quantum;
 pub mod reflex;
 pub mod reflex_forecast;

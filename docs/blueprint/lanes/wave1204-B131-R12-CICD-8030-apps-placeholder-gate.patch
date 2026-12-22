@@ -1,0 +1,198 @@
+diff --git a/.github/workflows/infra.yml b/.github/workflows/infra.yml
+index 4083699e1..290128043 100644
+--- a/.github/workflows/infra.yml
++++ b/.github/workflows/infra.yml
+@@ -1226,6 +1226,22 @@ jobs:
+           fi
+           terraform -chdir=infrastructure/terraform apply -input=false tfplan
+ 
++      # A placeholder image is not an image (R12-CICD-8030). `TO-PIN` marks an
++      # image nobody has built, and the overlay this stage applies is what the
++      # control plane would then be asked to run: bytes that do not exist,
++      # which Binary Authorization would refuse later and less legibly. So
++      # `apps` refuses an environment whose overlay still carries one, naming
++      # it, before the Application is applied. `up` does not read the overlay
++      # and a tree checked as a whole still allows the placeholder; the pin
++      # comes from the digest of vendor.yml's or deploy.yml's attested run.
++      - name: refuse a placeholder image in the overlay this stage applies
++        if: inputs.action == 'apps'
++        env:
++          ENVIRONMENT: ${{ inputs.environment }}
++        run: |
++          set -euo pipefail
++          bash scripts/validate-attestations.sh --deploy "${ENVIRONMENT}"
++
+       # ── The GitOps bootstrap (ADR 0036) ─────────────────────────────────
+       #
+       # After `up`, and only where the tfvars say `gitops_enabled = true`:
+diff --git a/backend/crates/tests/qip-acceptance/tests/apps_overlay_gate.rs b/backend/crates/tests/qip-acceptance/tests/apps_overlay_gate.rs
+new file mode 100644
+index 000000000..6efd5ba98
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/apps_overlay_gate.rs
+@@ -0,0 +1,138 @@
++//! `infra.yml`'s `apps` stage refuses an overlay that still names a
++//! placeholder image (R12-CICD-8030).
++//!
++//! `TO-PIN` marks an image nobody has built. The tree as a whole may hold one;
++//! the overlay the `apps` stage applies may not, because the control plane
++//! would be asked to run bytes that do not exist. The step is read from the
++//! workflow and its own command is run, so deleting the step, changing its
++//! condition, or pointing it at another environment's directory each fails
++//! here rather than being found by a person at the next `apps` dispatch.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
++
++use qip_acceptance::repository_root;
++use std::fs;
++use std::path::PathBuf;
++use std::process::Command;
++
++const STEP: &str = "refuse a placeholder image in the overlay this stage applies";
++
++/// The step's lines, from its `- name:` to the next step, comments removed.
++fn step_lines(workflow: &str) -> Vec<String> {
++    let lines: Vec<&str> = workflow.lines().collect();
++    let start = lines
++        .iter()
++        .position(|l| l.trim() == format!("- name: {STEP}"))
++        .unwrap_or_else(|| panic!("infra.yml has no step named `{STEP}`"));
++    lines[start + 1..]
++        .iter()
++        .take_while(|l| !l.trim_start().starts_with("- name:"))
++        .filter(|l| !l.trim_start().starts_with('#'))
++        .map(|l| l.to_string())
++        .collect()
++}
++
++fn fixture(tag: &str, environment: &str, digest: &str) -> PathBuf {
++    let root = std::env::temp_dir().join(format!("qip-apps-gate-{}-{tag}", std::process::id()));
++    let _ = fs::remove_dir_all(&root);
++    let dir = root.join(format!("infrastructure/gitops/envs/{environment}"));
++    fs::create_dir_all(&dir).unwrap();
++    fs::write(
++        dir.join("kustomization.yaml"),
++        format!("resources:\n- api.yaml\nimages:\n- name: qip-api\n  newName: r/qip-api\n  digest: {digest}\n"),
++    )
++    .unwrap();
++    root
++}
++
++/// Run the step's own command for `environment` in `root`.
++fn run_step(step: &[String], root: &PathBuf, environment: &str) -> Option<i32> {
++    let script = step
++        .iter()
++        .skip_while(|l| l.trim() != "run: |")
++        .skip(1)
++        .map(|l| l.trim_start())
++        .collect::<Vec<_>>()
++        .join("\n");
++    assert!(
++        script.contains("validate-attestations.sh"),
++        "premise: the step runs the attestation check: {script}"
++    );
++    // The step runs from the repository root in the workflow; here the script
++    // is the repository's and the tree is the fixture.
++    let script = script.replace(
++        "scripts/validate-attestations.sh",
++        &repository_root()
++            .join("scripts/validate-attestations.sh")
++            .display()
++            .to_string(),
++    );
++    Command::new("bash")
++        .arg("-c")
++        .arg(script)
++        .current_dir(root)
++        .env("ENVIRONMENT", environment)
++        .output()
++        .unwrap()
++        .status
++        .code()
++}
++
++/// The failure this prevents: `apps` applied the Application onto an overlay
++/// whose images were placeholders, and the control plane sat OutOfSync on
++/// bytes nobody had built, reported as an admission failure well after the
++/// dispatch. The step runs only for `apps`, for the environment dispatched,
++/// and refuses a placeholder there while admitting another environment's.
++///
++/// Mutation: delete the `--deploy "${ENVIRONMENT}"` arguments in the workflow
++/// (the placeholder is admitted, the first assertion fails); change `if:` to
++/// `inputs.action == 'up'` (the condition assertion fails); or run it for
++/// `dev` always (the other-environment assertion fails).
++#[test]
++fn the_apps_stage_refuses_a_placeholder_overlay_for_its_environment_only() {
++    let workflow =
++        fs::read_to_string(repository_root().join(".github/workflows/infra.yml")).unwrap();
++    let step = step_lines(&workflow);
++    assert!(
++        step.iter()
++            .any(|l| l.trim() == "if: inputs.action == 'apps'"),
++        "the step is not conditioned on the apps action alone: {step:?}"
++    );
++    assert!(
++        step.iter()
++            .all(|l| !l.trim_start().starts_with("continue-on-error")),
++        "the step is advisory: {step:?}"
++    );
++    // The step comes before the one that applies the Application.
++    let position = |name: &str| {
++        workflow
++            .lines()
++            .position(|l| l.trim() == format!("- name: {name}"))
++            .unwrap_or_else(|| panic!("infra.yml has no step named `{name}`"))
++    };
++    assert!(
++        position(STEP) < position("bootstrap the GitOps controllers"),
++        "the gate runs after the stage it guards"
++    );
++
++    let placeholder = fixture("test-topin", "test", "TO-PIN");
++    assert_eq!(
++        run_step(&step, &placeholder, "test"),
++        Some(1),
++        "an apps dispatch for test admitted a placeholder image"
++    );
++    assert_eq!(
++        run_step(&step, &placeholder, "dev"),
++        Some(0),
++        "a dev dispatch was refused for test's placeholder"
++    );
++    let pinned = fixture(
++        "test-pinned",
++        "test",
++        "sha256:14fd83be4ed0357212723e9248edec0a4e7d105623ccece040014e454ae39175",
++    );
++    assert_eq!(
++        run_step(&step, &pinned, "test"),
++        Some(0),
++        "a pinned overlay was refused"
++    );
++}
+diff --git a/scripts/agent-guard-pins/infra.yml.txt b/scripts/agent-guard-pins/infra.yml.txt
+index 0a5111e8e..29b65a695 100644
+--- a/scripts/agent-guard-pins/infra.yml.txt
++++ b/scripts/agent-guard-pins/infra.yml.txt
+@@ -1040,6 +1040,22 @@
+           fi
+           terraform -chdir=infrastructure/terraform apply -input=false tfplan
+ 
++      # A placeholder image is not an image (R12-CICD-8030). `TO-PIN` marks an
++      # image nobody has built, and the overlay this stage applies is what the
++      # control plane would then be asked to run: bytes that do not exist,
++      # which Binary Authorization would refuse later and less legibly. So
++      # `apps` refuses an environment whose overlay still carries one, naming
++      # it, before the Application is applied. `up` does not read the overlay
++      # and a tree checked as a whole still allows the placeholder; the pin
++      # comes from the digest of vendor.yml's or deploy.yml's attested run.
++      - name: refuse a placeholder image in the overlay this stage applies
++        if: inputs.action == 'apps'
++        env:
++          ENVIRONMENT: ${{ inputs.environment }}
++        run: |
++          set -euo pipefail
++          bash scripts/validate-attestations.sh --deploy "${ENVIRONMENT}"
++
+       # ── The GitOps bootstrap (ADR 0036) ─────────────────────────────────
+       #
+       # After `up`, and only where the tfvars say `gitops_enabled = true`:

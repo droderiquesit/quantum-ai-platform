@@ -183,7 +183,13 @@ fn platform_under(initial_equity: Decimal, limits: LimitSet) -> Result<Platform>
 fn cold_platform_under(initial_equity: Decimal, limits: LimitSet) -> Result<Platform> {
     let config = PlatformConfig::default().with_initial_equity(initial_equity);
     let (context, _clock) = Context::deterministic(start(), config.seed);
-    Platform::new(config, context, Telemetry::silent(), universe(), limits)
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe(), limits)?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each instrument this book trades has observed a close.
+    for symbol in INSTRUMENTS {
+        platform.observe_close(&format!("obj-{symbol}"), dec!("100"), start());
+    }
+    Ok(platform)
 }
 
 fn platform(initial_equity: Decimal) -> Result<Platform> {

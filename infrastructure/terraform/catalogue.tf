@@ -365,6 +365,12 @@ locals {
       # and chart nothing; its cycle and orders are recorded by the brains'
       # registries, which are the ones scraped.
       metrics_collector = false
+      # The release-standing check's own account (decision 33.413,
+      # release-verify.tf): the one other caller of the API's release routes,
+      # beside `invokers` below and mirrored with it in
+      # gitops/envs/<env>/invokers.yaml. A separate attribute, not a member of
+      # that list, so the list stays one expression a patch can replace whole.
+      release_verify_invoker = "serviceAccount:${google_service_account.release_verify.email}"
       # The audit chain's Cloud Storage adapter needs the proxy. Nothing in
       # `qip-api` reads `QIP_GCP_ENDPOINT` yet — `qip_storage::gcp` does, and
       # the composition root that constructs it is the change that sets the
@@ -579,6 +585,9 @@ locals {
           QIP_CONNECTOR_SOURCE   = var.market_data_connector.source
           QIP_CONNECTOR_BASE_URL = var.market_data_connector.base_url
         },
+        # Decision 33.475: the desk shipper's fabric link, only while
+        # desk_ships_to_fabric (desk-fabric-shipping.tf). Empty everywhere today.
+        local.desk_ship_env,
       )
       # The universe every root reads, and whatever optional files the tfvars
       # named for this workload — the same comprehension the API's entry
@@ -596,6 +605,9 @@ locals {
             }
           },
           local.optional_config_files.fastbrain,
+          # Decision 33.475: the shipper's catalogue and the pool's roots, only
+          # while desk_ships_to_fabric.
+          local.desk_ship_config_files,
         ) : name => document
       }
       secret_mounts = {
@@ -724,6 +736,9 @@ locals {
           QIP_GCP_ENDPOINT            = local.gcp_endpoint
           QIP_GCP_METADATA_SERVER     = "1"
         },
+        # Decision 33.475: the desk shipper's fabric link, only while
+        # desk_ships_to_fabric (desk-fabric-shipping.tf). Empty everywhere today.
+        local.desk_ship_env,
       )
       # The universe every root reads, and whatever optional files the
       # tfvars named for this workload — the §23.4 horizon policy and the
@@ -742,6 +757,9 @@ locals {
             }
           },
           local.optional_config_files.deepbrain,
+          # Decision 33.475: the shipper's catalogue and the pool's roots, only
+          # while desk_ships_to_fabric.
+          local.desk_ship_config_files,
         ) : name => document
       }
       secret_mounts = {
@@ -901,8 +919,12 @@ module "cloud_run" {
 
   container_port = 8080
 
-  env           = each.value.env
-  secret_mounts = each.value.secret_mounts
+  env = each.value.env
+  # The catalogue's own mounts, and the desk shipper's broker token for the two
+  # services that ship (decision 33.490, desk-fabric-shipping.tf): merged here,
+  # not in the catalogue entries, so the entries' own `secret_mounts` blocks
+  # stay the literal lists the acceptance walks read.
+  secret_mounts = merge(each.value.secret_mounts, lookup(local.desk_ship_secret_mounts, each.key, {}))
   config_files  = each.value.config_files
 
   egress_sidecar = each.value.egress_proxy ? module.egress_proxy.sidecar : null

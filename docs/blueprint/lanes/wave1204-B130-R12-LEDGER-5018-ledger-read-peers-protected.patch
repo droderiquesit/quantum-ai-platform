@@ -1,0 +1,449 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
+index 4f2cfde4f..0c2363587 100644
+--- a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
++++ b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
+@@ -37,6 +37,8 @@ fn sample(name: &str) -> &'static str {
+     match name {
+         "listen_port" => "8090",
+         "admitted_peers" => "qip-dev-api.p.iam.gserviceaccount.com",
++        "ack_peers" => "qip-dev-api.p.iam.gserviceaccount.com",
++        "ack_enabled" => "true",
+         "fabric_consumer_group" => "qip-ledgerd",
+         "settlement_cycle_venues" => "simulated-1",
+         "deployment" => "dev",
+@@ -279,3 +281,51 @@ QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS=${fabric_operations_partitions}\n\
+         );
+     }
+ }
++
++/// Decision 33.519: the acknowledgement list is written beside the reader list,
++/// under a condition of its own, read by the binary as a subset of it, and passed
++/// to the read API by the composition root. Until the split the execution nodes
++/// could not be admitted to read without being admitted to acknowledge a custody
++/// halt.
++///
++/// Mutations: write the ack line outside its `%{ if }`; name the key another way;
++/// delete `.with_ack_peers(&config.ack_peers)` from the ledger's composition root
++/// (the daemon would parse the list and ignore it).
++#[test]
++fn the_acknowledgement_list_is_written_a_subset_of_the_readers_and_reaches_the_read_api() {
++    let template = read(TEMPLATE);
++    let guarded = "QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}\n%{ if ack_enabled ~}\nQIP_LEDGER_ACK_PEERS=${ack_peers}\n%{ endif ~}\n";
++    assert_eq!(
++        template.matches(guarded).count(),
++        1,
++        "the ack list is not written under its own condition after the reader list"
++    );
++    assert_eq!(template.matches("QIP_LEDGER_ACK_PEERS").count(), 1);
++    let variables = environment_file(&template);
++    let config = LedgerConfig::parse_with(&variables, &DeploymentMarkers::none())
++        .expect("the file with an ack list is one the binary accepts");
++    assert_eq!(
++        config.ack_peers, config.admitted_peers,
++        "premise: the sample ack list is the sample reader"
++    );
++    assert!(!config.ack_peers.is_empty());
++    // A name the read list lacks is refused, naming the variable.
++    let mut stranger = variables.clone();
++    stranger.insert(
++        "QIP_LEDGER_ACK_PEERS".to_string(),
++        "other.example".to_string(),
++    );
++    let refusal = LedgerConfig::parse_with(&stranger, &DeploymentMarkers::none())
++        .expect_err("a stranger acknowledger");
++    assert!(
++        refusal.message().contains("QIP_LEDGER_ACK_PEERS"),
++        "{}",
++        refusal.message()
++    );
++    // The composition root hands the list to the read API.
++    let root = read("backend/crates/apps/qip-ledgerd/src/lib.rs");
++    assert!(
++        root.contains(".with_ack_peers(&config.ack_peers)"),
++        "the daemon parses the ack list and does not pass it on"
++    );
++}
+diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
+index a1e57cdaf..d0509527e 100644
+--- a/infrastructure/terraform/fabric.tf
++++ b/infrastructure/terraform/fabric.tf
+@@ -67,12 +67,20 @@ locals {
+   # the fabric by nobody until it is named here.
+   fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-") || contains(local.desk_shippers, key)])
+ 
+-  # The ledger read API's readers, by allowlist: qip-api alone (decision
+-  # 33.315). Without it the listener serves any pool certificate. The execution
+-  # nodes are admitted to read, beside it, by a held patch that also splits the
+-  # custody-halt acknowledgement off the list (decision 33.519): one list for
+-  # both would let every node acknowledge a halt.
+-  ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
++  # The ledger read API's readers, by allowlist: qip-api (decision 33.315) and
++  # the execution nodes (decisions 33.474 and 33.517), which read it on a
++  # person's behalf over IAP SSH with their own workload certificate: the
++  # commerce receipt and the lineage's fill events. Nobody else: not the broker,
++  # not the ledger itself, not a desk shipper. Without the list the listener
++  # serves any pool certificate.
++  ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api" || startswith(key, "edge-node-")])
++
++  # Who may acknowledge a custody halt, the read API's one write (decisions
++  # 33.341 and 33.519): qip-api alone, which signs and sends the halt. The
++  # nodes are readers only. Passed to the ledger so a node's certificate is
++  # served the reads and refused the acknowledgement; without this list the one
++  # admission list would let every node acknowledge a halt.
++  ledger_ack_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
+ }
+ 
+ # The broker's own identity: logs, metrics and, once ADR 0111's managed log is
+@@ -386,7 +394,13 @@ locals {
+   # and the ledger reads it exactly when both hold. The name and the partition
+   # count are the fragment's own entry, the one the broker is handed, so the
+   # catalogue and the consumer cannot be told different numbers.
+-  desk_operations_entry               = local.desk_operations_fragment.stream
++  desk_operations_entry = local.desk_operations_fragment.stream
++  # The ledger's read API, as the ledger module states it (`address:port`), split
++  # once here for the nodes that reach it. Null with no ledger declared.
++  ledger_read_endpoint = var.ledgerd == null ? null : module.ledgerd[0].read_api
++  ledger_read_address  = local.ledger_read_endpoint == null ? null : split(":", local.ledger_read_endpoint)[0]
++  ledger_read_port     = local.ledger_read_endpoint == null ? 8090 : tonumber(split(":", local.ledger_read_endpoint)[1])
++
+   ledger_reads_desk_operations        = var.desk_operations_stream && var.desk_ships_to_fabric
+   ledger_fabric_operations_stream     = local.ledger_reads_desk_operations ? local.desk_operations_entry.name : null
+   ledger_fabric_operations_partitions = local.ledger_reads_desk_operations ? local.desk_operations_entry.partitions : null
+@@ -413,6 +427,7 @@ module "ledgerd" {
+   archive_disk_size_gb  = var.ledgerd.archive_disk_size_gb
+   fabric_consumer_group = var.ledgerd.fabric_consumer_group
+   admitted_peers        = local.ledger_admitted_peers
++  ack_peers             = local.ledger_ack_peers
+ 
+   fabric_url             = local.ledger_fabric_url
+   fabric_stream          = local.ledger_fabric_stream
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index c69cdae5b..44ec8a5bf 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -937,6 +937,14 @@ module "execution_node" {
+   # null everywhere").
+   peer_mesh = each.value.peer_mesh
+ 
++  # Decisions 33.517 and 33.523: the node's own read of the ledger (`qip-edge-node
++  # ledger-read`) needs one egress rule to the ledger's read API, one address as a
++  # /32, none while no ledger is declared. The address and port are the ledger
++  # module's own, so the rule and the machine cannot be told different ones. The
++  # ledger admits the node to read in the same patch, and only to read.
++  ledger_read_address = local.ledger_read_address
++  ledger_read_port    = local.ledger_read_port
++
+   # Per node and never defaulted; see the variable's own description.
+   region_allocation = each.value.region_allocation
+ 
+diff --git a/infrastructure/terraform/modules/ledgerd/main.tf b/infrastructure/terraform/modules/ledgerd/main.tf
+index 703bcb4f4..83d94eac9 100644
+--- a/infrastructure/terraform/modules/ledgerd/main.tf
++++ b/infrastructure/terraform/modules/ledgerd/main.tf
+@@ -161,6 +161,10 @@ resource "google_compute_instance" "ledgerd" {
+       egress_bootstrap         = var.egress_bootstrap
+       egress_port              = var.egress_port
+ 
++      # Who may acknowledge a custody halt (decision 33.519): empty writes nothing.
++      ack_enabled = length(var.ack_peers) > 0
++      ack_peers   = join(",", var.ack_peers)
++
+       # The desk-operations pair (R12-LEDGER-5018): written whole or not at all.
+       fabric_operations_enabled    = var.fabric_operations_stream != null
+       fabric_operations_stream     = var.fabric_operations_stream == null ? "" : var.fabric_operations_stream
+diff --git a/infrastructure/terraform/modules/ledgerd/outputs.tf b/infrastructure/terraform/modules/ledgerd/outputs.tf
+index 1f48ba4ec..5b5829d12 100644
+--- a/infrastructure/terraform/modules/ledgerd/outputs.tf
++++ b/infrastructure/terraform/modules/ledgerd/outputs.tf
+@@ -30,3 +30,8 @@ output "fabric_operations" {
+     partitions = var.fabric_operations_partitions
+   }
+ }
++
++output "ack_peers" {
++  description = "The peers the ledger is told may acknowledge a custody halt, or empty when every admitted peer may (decision 33.519). The root's plan harness reads this."
++  value       = var.ack_peers
++}
+diff --git a/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl b/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
+index a22c791fe..dcc690a31 100644
+--- a/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
+@@ -126,6 +126,9 @@ cat > /etc/qip/ledgerd.env <<EOF
+ QIP_LEDGER_ARCHIVE_PATH=$archive_path
+ QIP_LEDGER_LISTEN_ADDR=$internal_ip:${listen_port}
+ QIP_LEDGER_ADMITTED_PEERS=${admitted_peers}
++%{ if ack_enabled ~}
++QIP_LEDGER_ACK_PEERS=${ack_peers}
++%{ endif ~}
+ QIP_LEDGER_METRICS_LISTEN=127.0.0.1:${metrics_port}
+ QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
+ QIP_LEDGER_FABRIC_URL=${fabric_url}
+diff --git a/infrastructure/terraform/modules/ledgerd/tests/ack-peers.tftest.hcl b/infrastructure/terraform/modules/ledgerd/tests/ack-peers.tftest.hcl
+new file mode 100644
+index 000000000..eeab666cf
+--- /dev/null
++++ b/infrastructure/terraform/modules/ledgerd/tests/ack-peers.tftest.hcl
+@@ -0,0 +1,82 @@
++# Decisions 33.341 and 33.519: who may acknowledge a custody halt is a list of
++# its own, a subset of the readers, written to the ledger's environment.
++# Mocked provider, `command = plan` throughout.
++
++mock_provider "google" {}
++
++variables {
++  project_id       = "test-project"
++  environment      = "dev"
++  zone             = "us-east4-a"
++  network_id       = "projects/test-project/global/networks/service"
++  subnet_id        = "projects/test-project/regions/us-east4/subnetworks/qip-dev-tz-ledger"
++  network_tags     = ["qip-dev-tz-ledger"]
++  internal_address = "10.0.21.10"
++  boot_image       = "projects/test-project/global/images/qip-ledgerd-20261011"
++
++  ledger_database = {
++    project  = "test-project"
++    instance = "qip-dev-global"
++    database = "positions"
++  }
++
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++
++  fabric_url             = "https://10.0.30.10:9200"
++  fabric_stream          = "reflex-outcomes.local"
++  fabric_partitions      = 1
++  fabric_token_secret_id = "qip-fabric-token-ledgerd-dev"
++  egress_bootstrap       = file("../../../egress/envoy-ledgerd.yaml")
++
++  # The read API's readers by allowlist (decision 33.315): qip-api's SAN, the
++  # form security.tf derives from the account email.
++  admitted_peers = ["qip-dev-api.test-project.iam.gserviceaccount.com"]
++
++  workload_certificates = {
++    ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
++    certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++}
++
++# The rendered environment file, as the machine would receive it. Every
++# assertion below reads this one string, so a line a directive swallowed or a
++# blank one it left behind is visible as the exact text the binary parses.
++run "with_no_acknowledgement_list_nothing_is_written" {
++  command = plan
++
++  assert {
++    condition     = !strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "QIP_LEDGER_ACK_PEERS")
++    error_message = "An acknowledgement list is written although none was given."
++  }
++}
++
++run "an_acknowledgement_list_is_written_beside_the_reader_list" {
++  command = plan
++
++  variables {
++    admitted_peers = ["qip-dev-api.test-project.iam.gserviceaccount.com", "qip-exec-newyork-1-dev.test-project.iam.gserviceaccount.com"]
++    ack_peers      = ["qip-dev-api.test-project.iam.gserviceaccount.com"]
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance.ledgerd.metadata["startup-script"], "\nQIP_LEDGER_ADMITTED_PEERS=qip-dev-api.test-project.iam.gserviceaccount.com,qip-exec-newyork-1-dev.test-project.iam.gserviceaccount.com\nQIP_LEDGER_ACK_PEERS=qip-dev-api.test-project.iam.gserviceaccount.com\n")
++    error_message = "The two lists are not written adjacent, reader list first."
++  }
++
++  assert {
++    condition     = join(",", output.ack_peers) == "qip-dev-api.test-project.iam.gserviceaccount.com"
++    error_message = "The module reports another acknowledgement list than it wrote."
++  }
++}
++
++run "an_acknowledger_who_cannot_read_is_refused" {
++  command = plan
++
++  variables {
++    ack_peers = ["qip-exec-newyork-1-dev.test-project.iam.gserviceaccount.com"]
++  }
++
++  expect_failures = [var.ack_peers]
++}
+diff --git a/infrastructure/terraform/modules/ledgerd/variables.tf b/infrastructure/terraform/modules/ledgerd/variables.tf
+index 666ab0e67..4ebbe217f 100644
+--- a/infrastructure/terraform/modules/ledgerd/variables.tf
++++ b/infrastructure/terraform/modules/ledgerd/variables.tf
+@@ -257,6 +257,24 @@ variable "admitted_peers" {
+   }
+ }
+ 
++# The peers that may acknowledge a custody halt, the read API's one write
++# (decisions 33.341 and 33.519). Reading and acknowledging were one list, so
++# admitting a reader admitted a writer. The root passes the reader that signs and
++# sends a halt (qip-api) here, and the readers that only read (the execution
++# nodes) go in `admitted_peers` alone. Empty leaves the acknowledgement to every
++# admitted peer, which is only right while every admitted peer is that reader.
++variable "ack_peers" {
++  description = "The DNS SANs that may acknowledge a custody halt (QIP_LEDGER_ACK_PEERS): a subset of admitted_peers, or empty to let every admitted peer acknowledge. Refused when a name is not also admitted to read, because that peer is stopped at the handshake and the entry would read as a grant it cannot make; and since admitted_peers holds only DNS names, so does this."
++  type        = list(string)
++  default     = []
++  nullable    = false
++
++  validation {
++    condition     = alltrue([for peer in var.ack_peers : contains(var.admitted_peers, peer)])
++    error_message = "ack_peers names a peer admitted_peers does not: a peer that may not read is never served the acknowledgement, so the name would read as a grant it cannot make."
++  }
++}
++
+ # The fabric the ledger books from (R12-LEDGER-5011/5013/5018). Until
+ # 2026-12-18 this module wrote none of QIP_LEDGER_FABRIC_URL, _STREAM or
+ # _PARTITIONS, all three required by LedgerConfig::parse, so a deployed
+diff --git a/infrastructure/terraform/modules/trust-zones/main.tf b/infrastructure/terraform/modules/trust-zones/main.tf
+index fe2b198b7..a6693fc43 100644
+--- a/infrastructure/terraform/modules/trust-zones/main.tf
++++ b/infrastructure/terraform/modules/trust-zones/main.tf
+@@ -116,7 +116,7 @@ locals {
+     "optimisation->ledger"                 = ["read"]
+     "control-fabric->execution"            = ["publish"]
+     "execution->control-fabric"            = ["publish"]
+-    "execution->ledger"                    = ["append"]
++    "execution->ledger"                    = ["append", "read"]
+     "treasury-write->ledger"               = ["append"]
+   }
+ 
+diff --git a/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl b/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl
+index 975f8f95f..7c393ef69 100644
+--- a/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl
++++ b/infrastructure/terraform/modules/trust-zones/tests/zone-model.tftest.hcl
+@@ -618,3 +618,63 @@ run "every_zone_subnet_has_private_google_access" {
+     error_message = "every zone's Google-API egress rule must admit exactly 199.36.153.4/30 on TCP 443"
+   }
+ }
++
++# Decision 33.523: the execution zone reads the ledger as well as appending to it
++# (its node's `ledger-read`). `read` is admitted on the pair, `append` still is,
++# and a mode the pair does not carry (`publish`) is refused, so widening the pair
++# did not widen the modes.
++# Mutations: take `read` back out of `execution->ledger` (the admitted run
++# fails); add `publish` (the refusal run is admitted and fails).
++run "the_execution_zone_may_read_the_ledger_beside_appending_to_it" {
++  command = plan
++
++  variables {
++    zones = {
++      "execution" = { region = "us-east4", subnet_cidr = "10.90.8.0/24" }
++      "ledger"    = { region = "us-east4", subnet_cidr = "10.90.9.0/24" }
++    }
++    permitted_paths = {
++      "execution-reads-ledger" = {
++        from  = "execution"
++        to    = "ledger"
++        mode  = "read"
++        ports = [8090]
++        note  = "the node reads the ledger's read API on a person's behalf (decisions 33.517 and 33.523)"
++      }
++      "execution-appends-ledger" = {
++        from  = "execution"
++        to    = "ledger"
++        mode  = "append"
++        ports = [9010]
++        note  = "the pair's existing path"
++      }
++    }
++  }
++
++  assert {
++    condition     = contains(keys(google_compute_firewall.path_egress), "execution-reads-ledger") && contains(keys(google_compute_firewall.path_egress), "execution-appends-ledger")
++    error_message = "A sanctioned mode on the execution-to-ledger pair was not planned."
++  }
++}
++
++run "the_execution_zone_may_not_publish_to_the_ledger" {
++  command = plan
++
++  variables {
++    zones = {
++      "execution" = { region = "us-east4", subnet_cidr = "10.90.8.0/24" }
++      "ledger"    = { region = "us-east4", subnet_cidr = "10.90.9.0/24" }
++    }
++    permitted_paths = {
++      "execution-publishes-ledger" = {
++        from  = "execution"
++        to    = "ledger"
++        mode  = "publish"
++        ports = [8090]
++        note  = "the pair is sanctioned, so only the mode check can refuse this"
++      }
++    }
++  }
++
++  expect_failures = [var.permitted_paths]
++}
+diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
+index f84ee612b..f1ef09e31 100644
+--- a/infrastructure/terraform/tests/fabric.tftest.hcl
++++ b/infrastructure/terraform/tests/fabric.tftest.hcl
+@@ -477,14 +477,46 @@ run "the_three_socket_owning_binaries_and_only_they_may_request_certificates" {
+     error_message = "A requester may obtain a certificate for a SAN other than its own."
+   }
+ 
+-  # The ledger's read API serves qip-api alone (decision 33.315, the
+-  # security read's follow-up): no other pool certificate reads the ledger. The
+-  # nodes join it only with the acknowledgement split (decision 33.519), in a
+-  # held patch that carries its own plan test.
+-  # Mutation: widen ledger_admitted_peers to every requester in fabric.tf.
++  # The ledger's read API serves qip-api (decision 33.315) and the execution
++  # node (decisions 33.474 and 33.517): no other pool certificate reads the
++  # ledger, so not the broker's, not the ledger's own, not a desk shipper's.
++  # Mutation: widen ledger_admitted_peers to every requester in fabric.tf (the
++  # broker and the ledger appear); drop the node (the node is missing).
+   assert {
+-    condition     = local.ledger_admitted_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])
+-    error_message = "The ledger's read API does not admit exactly qip-api: ${jsonencode(local.ledger_admitted_peers)}"
++    condition = local.ledger_admitted_peers == tolist([
++      "qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com",
++      "qip-exec-newyork-1-dev.fabric-plan-harness.iam.gserviceaccount.com",
++    ])
++    error_message = "The ledger's read API does not admit exactly qip-api and the node: ${jsonencode(local.ledger_admitted_peers)}"
++  }
++
++  # Decision 33.523: the node may reach the ledger's read API, at the address the
++  # ledger module holds and no other, and the admission above is what lets it in.
++  # Mutation: pass a literal address from the root; drop the argument (the
++  # destination is null); pass the broker's address.
++  assert {
++    condition     = module.execution_node["newyork-1"].ledger_read_destination == "${var.ledgerd.internal_address}/32"
++    error_message = "The node's ledger-read rule does not admit the ledger's address as a /32: ${jsonencode(module.execution_node["newyork-1"].ledger_read_destination)}"
++  }
++
++  # The custody-halt acknowledgement, the read API's one write, is qip-api's
++  # alone (decision 33.519): the node reads and may not acknowledge, and the
++  # ledger is told so. Mutation: put the node in ledger_ack_peers (the first
++  # assertion names it); or merge the lists so the ledger is told nothing (the
++  # second finds no acknowledgement list); or drop qip-api (it cannot send).
++  assert {
++    condition     = local.ledger_ack_peers == tolist(["qip-api-dev.fabric-plan-harness.iam.gserviceaccount.com"])
++    error_message = "The custody-halt acknowledgement is not qip-api's alone: ${jsonencode(local.ledger_ack_peers)}"
++  }
++
++  assert {
++    condition     = module.ledgerd[0].ack_peers == local.ledger_ack_peers && !contains(module.ledgerd[0].ack_peers, "qip-exec-newyork-1-dev.fabric-plan-harness.iam.gserviceaccount.com")
++    error_message = "The ledger is not told that only qip-api acknowledges: ${jsonencode(module.ledgerd[0].ack_peers)}"
++  }
++
++  assert {
++    condition     = alltrue([for peer in local.ledger_ack_peers : contains(local.ledger_admitted_peers, peer)])
++    error_message = "A peer may acknowledge and may not read: the ledger refuses that configuration at start."
+   }
+ 
+   assert {
+@@ -590,6 +622,12 @@ run "qip_api_may_request_a_certificate_only_when_a_ledger_is_declared" {
+     }
+   }
+ 
++  # Decision 33.523: with no ledger declared the node has no ledger-read rule.
++  assert {
++    condition     = module.execution_node["newyork-1"].ledger_read_destination == null
++    error_message = "A node is given an egress rule to a ledger that is not declared."
++  }
++
+   assert {
+     condition     = length(module.ledgerd) == 0 && contains(keys(google_privateca_ca_pool_iam_member.requesters), "fabricd") && contains(keys(google_privateca_ca_pool_iam_member.requesters), "edge-node-newyork-1")
+     error_message = "Premise: the broker and the node are requesters and no ledger is declared."

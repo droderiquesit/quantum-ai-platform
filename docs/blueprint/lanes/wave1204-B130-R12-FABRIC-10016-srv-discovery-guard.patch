@@ -1,0 +1,555 @@
+# R12-FABRIC-10016 (decision 33.125, ADR 0613): the execution node's startup
+# template writes the four QIP_FABRIC_SRV_* settings together, so the edge node
+# resolves the broker's SRV record before it falls back to QIP_FABRIC_URL.
+# Resolver 169.254.169.254:53 (the metadata server, with the port its parser requires, which answers the private zone
+# on the Reflex network), zone the broker module's private zone domain, timeout
+# 1000 ms, attempts 3 (decision 33.125). A node with no broker, or no zone, is
+# written none of them, because a resolver named without the rest stops the node.
+#
+# Why a patch: it ends the four `read but not set` entries in
+# qip-acceptance's manifest_wiring.rs (a guard suite), and it flips ADR 0613 from
+# Proposed to Accepted (an existing ADR) with its index row. The Terraform half
+# (modules/execution-node, the root's `fabric` object, and the fabric private
+# zone: a second private zone of the same name, visible on the Reflex network alone,
+# answering with the broker's Reflex address, because the Fabric zone would answer
+# the node with an address it cannot route to) is in
+# the same patch because the guard entries may only end in the commit that sets
+# the names. The zone change exposes names only: it changes no firewall rule and
+# no route, and the node still reaches the broker only through its own /32 rule.
+# fabric_087's expected-readers list already names the discovery module, so it
+# needs no edit.
+diff --git a/backend/crates/apps/qip-edge-node/tests/fabric_discovery.rs b/backend/crates/apps/qip-edge-node/tests/fabric_discovery.rs
+index 295f9aa56..62eb28cc8 100644
+--- a/backend/crates/apps/qip-edge-node/tests/fabric_discovery.rs
++++ b/backend/crates/apps/qip-edge-node/tests/fabric_discovery.rs
+@@ -152,3 +152,47 @@ fn the_rung_in_force_is_one_and_the_others_zero_on_the_address_source_gauge() {
+     assert_eq!(read("srv"), Some(0.0));
+     assert_eq!(read("configured"), Some(0.0));
+ }
++
++/// The four values the execution node's startup template writes, read from the
++/// template itself, are accepted by the parser the node starts with. The
++/// template once wrote the resolver as a bare `169.254.169.254` while this
++/// parser takes an `ip:port`, so a node that had every setting would have
++/// stopped at start with "is not an ip:port"; each side's own test passed.
++///
++/// Mutation: drop `:53` from the template's resolver line (the first expect
++/// fails with the parser's refusal); drop one of the four lines (the read
++/// refuses a partial configuration).
++#[test]
++fn the_values_the_startup_template_writes_are_the_ones_the_node_accepts() {
++    let template = std::fs::read_to_string(concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../../../infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl"
++    ))
++    .expect("the node's startup template");
++    let rendered = |variable: &str| -> Option<String> {
++        let prefix = format!("{variable}=");
++        template
++            .lines()
++            .find_map(|line| line.strip_prefix(&prefix))
++            .map(|value| value.replace("${fabric_srv_zone}", ZONE))
++    };
++    for variable in [
++        RESOLVER_VARIABLE,
++        ZONE_VARIABLE,
++        TIMEOUT_VARIABLE,
++        ATTEMPTS_VARIABLE,
++    ] {
++        assert!(
++            rendered(variable).is_some(),
++            "premise: the template writes {variable}"
++        );
++    }
++    let found = FabricDiscovery::read(&|variable| rendered(variable))
++        .expect("the node refuses the values its own template writes")
++        .expect("the four values together configure discovery");
++    // And it is the configured zone it asks for, not another one.
++    assert!(
++        format!("{found:?}").contains(&fabric_srv_owner(ZONE)),
++        "discovery does not ask for the zone the template names: {found:?}"
++    );
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 650e73325..652cf4e3c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1558,16 +1558,6 @@ const NO_RESEARCH_WAREHOUSE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The deep brain l
+      it also names are never read by this binary, though the source walk counts them \
+      with the rest of the family.";
+ 
+-const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
+-     bootstraps the fabric endpoint from the broker's SRV record only when a \
+-     resolver, a zone, a per-query timeout and an attempt count are all set \
+-     (R12-FABRIC-10016). No environment instantiates the event-fabric broker \
+-     module that publishes the record, and the timeout and attempt count are \
+-     figures nobody has given, so a deployment setting them would be choosing \
+-     them. Absent, the node uses QIP_FABRIC_URL, which is the last rung of the \
+-     ladder anyway. The entries end when a broker is deployed and the owner \
+-     names the resolver and the two figures.";
+-
+ /// The Source Manifest Registry's Spanner database (R12-DATA-8014).
+ const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset because \
+      the registry needs a Spanner database and no environment has one: \
+@@ -1585,26 +1575,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_MANIFEST_SPANNER_PROJECT",
+         NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+     ),
+-    (
+-        "qip-edge-node",
+-        "QIP_FABRIC_SRV_RESOLVER",
+-        NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+-    (
+-        "qip-edge-node",
+-        "QIP_FABRIC_SRV_ZONE",
+-        NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+-    (
+-        "qip-edge-node",
+-        "QIP_FABRIC_SRV_TIMEOUT_MS",
+-        NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+-    (
+-        "qip-edge-node",
+-        "QIP_FABRIC_SRV_ATTEMPTS",
+-        NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT,
+-    ),
+     (
+         "qip-api",
+         "QIP_OPERATOR_KEYS_DIR",
+diff --git a/docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md b/docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md
+index 5510bcb69..94b6767ef 100644
+--- a/docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md
++++ b/docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md
+@@ -1,6 +1,6 @@
+ # ADR 0613: The edge node bootstraps the fabric endpoint from its SRV record, with the configured address as the last rung and no resolver figure chosen for the operator
+ 
+-- **Status**: Proposed, 2026-11-15, by wave b52 lane 06 for the owner's review.
++- **Status**: Accepted, 2026-12-19, under owner decision 33.125 (resolver 169.254.169.254, zone the broker module's private zone, timeout 1000 ms, attempts 3). Proposed 2026-11-15 by wave b52 lane 06.
+ - **Date**: 2026-11-15
+ - **Extends**: ADR 0135 (the SRV query, parser and fallback ladder in
+   `qip_transport::dns`).
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 33f0d7d0b..c66e0c6c1 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -328,7 +328,7 @@ both did it.
+ | [0608](0608-a-synthetic-world-declares-typed-drivers-and-only-feed-backed-kinds-reach-market-facing-readers.md) | *Proposed, 2026-11-14, by lane 04 of wave b52* — A synthetic world declares typed drivers, and only feed-backed kinds reach a market-facing reader |
+ | [0609](0609-a-world-market-mismatch-has-one-paper-only-consumer-per-kind-each-charged-to-a-budget-and-journaled.md) | *Proposed, 2026-11-16, by lane 04 of wave b52, for the owner* — A world/market mismatch has one paper-only consumer per kind, each charged to a budget and journaled |
+ | [0612](0612-a-cell-records-the-two-regional-episode-kinds-it-can-name-without-a-figure-and-not-the-detectors-that-would-need-one.md) | *Proposed 2026-11-14, lane 06 of wave b52* — A cell records the two regional episode kinds it can name without a figure, and not the detectors that would need one |
+-| [0613](0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md) | *Proposed 2026-11-15, lane 06 of wave b52* — The edge node bootstraps the fabric endpoint from its SRV record, with the configured address as the last rung and no resolver figure chosen for the operator |
++| [0613](0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md) | *Accepted 2026-12-19 under owner decision 33.125; proposed 2026-11-15, lane 06 of wave b52* — The edge node bootstraps the fabric endpoint from its SRV record, with the configured address as the last rung and no resolver figure chosen for the operator |
+ | [0614](0614-a-model-manifest-names-a-model-by-a-fixed-length-sha256-so-its-size-is-bounded-and-its-shape-checkable.md) | *Proposed, 2026-11-15* — A model manifest names a model by a fixed-length SHA-256, so its size is bounded and its shape checkable |
+ | [0622](0622-an-observed-world-record-carries-the-fabrics-belief-weight-and-is-never-held-for-a-second-origin.md) | *Proposed 2026-11-15, lane 11 of wave b52* — An observed world record carries the fabric's belief weight into the detectors, and the release gate does not wait for a second origin |
+ | [0626](0626-a-scout-pass-journals-every-candidates-access-verdict-and-novelty-on-its-own-topic.md) | *Accepted, 2026-11-15 (wave b52, lane 13)* — A scout pass journals every candidate's access verdict and novelty on its own topic |
+diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
+index 98f10182c..c2ff9d6c5 100644
+--- a/infrastructure/terraform/fabric.tf
++++ b/infrastructure/terraform/fabric.tf
+@@ -152,6 +152,63 @@ resource "google_dns_managed_zone" "fabric" {
+   depends_on = [module.services]
+ }
+ 
++locals {
++  # The one zone name the node is told to resolve (`QIP_FABRIC_SRV_ZONE`), the
++  # zones are created under, and the SRV owner and its target are built from.
++  # Written once so the four cannot name different names (R12-FABRIC-10016).
++  fabric_srv_zone = var.event_fabric_broker == null ? "" : var.event_fabric_broker.dns_domain
++}
++
++# The node's own view of the same names (decision 33.125, ADR 0613). The node
++# is on the Reflex network and cannot route to the broker's Fabric address, so
++# the Fabric zone, visible there, would answer with an address nothing can
++# reach. This zone has the same name, is visible on the Reflex network alone,
++# and its records carry the brokers' Reflex addresses, the same ones
++# `local.fabric_url` names. Created only while the Reflex interface is: a
++# zone with no address to give would answer a node's lookup with nothing and
++# push it to its configured URL for no stated reason.
++resource "google_dns_managed_zone" "fabric_reflex" {
++  count = local.fabric_reflex == null ? 0 : 1
++
++  project     = var.project_id
++  name        = "qip-${var.environment}-fabric-reflex"
++  dns_name    = "${var.event_fabric_broker.dns_domain}."
++  description = "Event-fabric broker discovery for the execution nodes (decision 33.125), Reflex addresses, visible on the Reflex network alone."
++  visibility  = "private"
++
++  private_visibility_config {
++    networks {
++      network_url = module.network.reflex_network_id
++    }
++  }
++
++  labels = local.labels
++
++  depends_on = [module.services]
++}
++
++resource "google_dns_record_set" "fabric_reflex_broker" {
++  count = length(google_dns_managed_zone.fabric_reflex)
++
++  project      = var.project_id
++  name         = "qip-event-fabric-broker.${var.event_fabric_broker.dns_domain}."
++  type         = "A"
++  ttl          = 300
++  managed_zone = google_dns_managed_zone.fabric_reflex[0].name
++  rrdatas      = [for address in keys(local.fabric_reflex_addresses) : local.fabric_reflex_addresses[address]]
++}
++
++resource "google_dns_record_set" "fabric_reflex_srv" {
++  count = length(google_dns_managed_zone.fabric_reflex)
++
++  project      = var.project_id
++  name         = "_qip-event-fabric._tcp.${var.event_fabric_broker.dns_domain}."
++  type         = "SRV"
++  ttl          = 300
++  managed_zone = google_dns_managed_zone.fabric_reflex[0].name
++  rrdatas      = ["0 10 ${local.fabric_broker_port} qip-event-fabric-broker.${var.event_fabric_broker.dns_domain}."]
++}
++
+ module "event_fabric_broker" {
+   source = "./modules/event-fabric-broker"
+   count  = var.event_fabric_broker == null ? 0 : 1
+diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
+index e40763f1c..8078563ae 100644
+--- a/infrastructure/terraform/main.tf
++++ b/infrastructure/terraform/main.tf
+@@ -882,7 +882,10 @@ module "execution_node" {
+   region  = each.value.region
+ 
+   # The broker this node produces to, when one is declared (decision 33.331).
+-  fabric = local.fabric_url == null ? null : { url = local.fabric_url }
++  fabric = local.fabric_url == null ? null : {
++    url      = local.fabric_url
++    srv_zone = local.fabric_srv_zone
++  }
+   fabric_token_secret_id = (
+     contains(keys(local.fabric_token_secret_names), each.key)
+     ? module.secrets.secret_ids[local.fabric_token_secret_names[each.key]]
+diff --git a/infrastructure/terraform/modules/execution-node/main.tf b/infrastructure/terraform/modules/execution-node/main.tf
+index e0846e0b7..2b3013336 100644
+--- a/infrastructure/terraform/modules/execution-node/main.tf
++++ b/infrastructure/terraform/modules/execution-node/main.tf
+@@ -548,6 +548,7 @@ resource "google_compute_instance_template" "node" {
+ 
+     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
+       fabric_url                 = try(var.fabric.url, "")
++      fabric_srv_zone            = try(var.fabric.srv_zone, null) == null ? "" : var.fabric.srv_zone
+       fabric_partition           = try(var.fabric.partition, 0)
+       fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
+       project_id                 = var.project_id
+@@ -1138,6 +1139,7 @@ resource "google_compute_instance_template" "standby" {
+ 
+     startup-script = templatefile("${path.module}/templates/startup.sh.tftpl", {
+       fabric_url                 = try(var.fabric.url, "")
++      fabric_srv_zone            = try(var.fabric.srv_zone, null) == null ? "" : var.fabric.srv_zone
+       fabric_partition           = try(var.fabric.partition, 0)
+       fabric_token_secret_id     = var.fabric_token_secret_id == null ? "" : var.fabric_token_secret_id
+       project_id                 = var.project_id
+diff --git a/infrastructure/terraform/modules/execution-node/outputs.tf b/infrastructure/terraform/modules/execution-node/outputs.tf
+index 569e849bd..0c33c51f6 100644
+--- a/infrastructure/terraform/modules/execution-node/outputs.tf
++++ b/infrastructure/terraform/modules/execution-node/outputs.tf
+@@ -102,3 +102,8 @@ output "peer_mesh_front_address" {
+   description = "The reserved internal address this node holds on nic0 for its peers, or null."
+   value       = length(google_compute_address.peer_mesh_front) == 0 ? null : google_compute_address.peer_mesh_front[0].address
+ }
++
++output "fabric_srv_zone" {
++  description = "The zone the node is told to resolve the broker's SRV record in (QIP_FABRIC_SRV_ZONE), or empty for none. Exposed so the root's plan test reads the input as the module received it and not as the root meant to pass it (R12-FABRIC-10016)."
++  value       = try(var.fabric.srv_zone, null) == null ? "" : var.fabric.srv_zone
++}
+diff --git a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+index 27dda37d9..2255d81b8 100644
+--- a/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
++++ b/infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl
+@@ -258,6 +258,18 @@ QIP_GOOGLE_TLS_ROOTS_PATH=${google_tls_roots_path}
+ QIP_FABRIC_URL=${fabric_url}
+ QIP_FABRIC_PARTITION=${fabric_partition}
+ QIP_FABRIC_TOKEN_FILE=$RUN_DIR/fabric-token
++%{ if fabric_srv_zone != "" ~}
++# ADR 0613 and decision 33.125: the edge node resolves the broker's SRV record
++# before it falls back to QIP_FABRIC_URL. All four are written together or none
++# is, because a resolver named without the rest stops the process. The resolver
++# is the VPC's own (the metadata server, which answers the private zone on the
++# Reflex network) with its port, because the node's parser takes an ip:port and
++# refuses a bare address, and the timeout and attempt count are the owner's figures.
++QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53
++QIP_FABRIC_SRV_ZONE=${fabric_srv_zone}
++QIP_FABRIC_SRV_TIMEOUT_MS=1000
++QIP_FABRIC_SRV_ATTEMPTS=3
++%{ endif ~}
+ %{ endif ~}
+ QIP_HALT_FLAG_PATH=$HALT_DIR/engaged
+ # REFLEX-8071: the sequence to roll the cell's policy away from, read on its
+diff --git a/infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl b/infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl
+new file mode 100644
+index 000000000..6e4f9af0a
+--- /dev/null
++++ b/infrastructure/terraform/modules/execution-node/tests/srv-discovery.tftest.hcl
+@@ -0,0 +1,101 @@
++# R12-FABRIC-10016, decision 33.125, ADR 0613: the four QIP_FABRIC_SRV_*
++# settings are written together or not at all, and only for a node that has a
++# broker to find. All four or none, because a resolver named without the rest
++# stops the node's process. Planned rather than read.
++
++mock_provider "google" {}
++
++variables {
++  project_id            = "deployment-plan-harness"
++  environment           = "stage"
++  node_id               = "harness"
++  region                = "us-east4"
++  zone                  = "us-east4-a"
++  network_id            = "projects/deployment-plan-harness/global/networks/harness"
++  subnet_cidr           = "10.0.48.0/24"
++  boot_image            = "projects/deployment-plan-harness/global/images/qip-node-harness"
++  venues                = { "sim" = { cidr = "192.0.2.0/24", port = 443 } }
++  egress_endpoints      = { "gcp" = "http://127.0.0.1:9105" }
++  trust_bundle_path     = "/etc/qip/trust/harness.json"
++  google_tls_roots_path = "/etc/qip/trust/google-roots.pem"
++  workload_certificates = {
++    ca_pool              = "projects/harness-project/locations/us-east4/caPools/qip-harness-internal"
++    certificate_template = "projects/harness-project/locations/us-east4/certificateTemplates/qip-harness-workload"
++    lifetime_secs        = 86400
++    trust_roots_pem      = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
++  }
++  region_allocation = "0.25"
++  egress_bootstrap  = "static_resources:\n${join("\n", [for i in range(60) : "  # bootstrap line ${i} keeps this fixture past the one-kilobyte floor the module refuses below"])}\n"
++  machine_type      = "c4-highcpu-8"
++}
++
++run "a_node_with_a_fabric_zone_is_written_all_four_discovery_settings" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200", srv_zone = "fabric.qip.internal" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nQIP_FABRIC_SRV_RESOLVER=169.254.169.254:53\n",
++        "\nQIP_FABRIC_SRV_ZONE=fabric.qip.internal\n",
++        "\nQIP_FABRIC_SRV_TIMEOUT_MS=1000\n",
++        "\nQIP_FABRIC_SRV_ATTEMPTS=3\n",
++      ] : strcontains(google_compute_instance_template.node.metadata["startup-script"], line)
++    ])
++    error_message = "node.env does not carry all four discovery settings with the decided figures"
++  }
++}
++
++run "a_node_with_a_fabric_and_no_zone_is_written_none_of_them" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++  }
++
++  assert {
++    condition     = strcontains(google_compute_instance_template.node.metadata["startup-script"], "\nQIP_FABRIC_URL=https://10.0.36.10:9200\n") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_FABRIC_SRV_")
++    error_message = "a node with no zone still has discovery configured, or lost its configured address"
++  }
++}
++
++run "a_standby_is_written_the_same_discovery_settings" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200", srv_zone = "fabric.qip.internal" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++    standby_enabled        = true
++    standby_zone           = "us-east4-c"
++    standby_subnet_cidr    = "10.0.49.0/24"
++    fencing_lease_path     = "/var/lib/qip/fencing/lease.json"
++  }
++
++  assert {
++    condition = alltrue([
++      for line in [
++        "\nQIP_FABRIC_SRV_RESOLVER=169.254.169.254:53\n",
++        "\nQIP_FABRIC_SRV_ZONE=fabric.qip.internal\n",
++        "\nQIP_FABRIC_SRV_TIMEOUT_MS=1000\n",
++        "\nQIP_FABRIC_SRV_ATTEMPTS=3\n",
++      ] : strcontains(google_compute_instance_template.standby[0].metadata["startup-script"], line)
++    ])
++    error_message = "the standby does not carry all four discovery settings its primary does"
++  }
++}
++
++run "a_zone_that_could_write_a_second_line_is_refused" {
++  command = plan
++
++  variables {
++    fabric                 = { url = "https://10.0.36.10:9200", srv_zone = "fabric.qip.internal\nQIP_X=1" }
++    fabric_token_secret_id = "qip-fabric-token-harness-stage"
++  }
++
++  expect_failures = [var.fabric]
++}
+diff --git a/infrastructure/terraform/modules/execution-node/variables.tf b/infrastructure/terraform/modules/execution-node/variables.tf
+index a36c0d032..3e1b7497f 100644
+--- a/infrastructure/terraform/modules/execution-node/variables.tf
++++ b/infrastructure/terraform/modules/execution-node/variables.tf
+@@ -1320,6 +1320,10 @@ variable "fabric" {
+   type = object({
+     url       = string
+     partition = optional(number, 0)
++    # The private zone that carries the broker's SRV record (FABRIC-087). Set,
++    # node.env also carries the four QIP_FABRIC_SRV_* settings (decision 33.125,
++    # ADR 0613); null renders none and the node uses `url` alone.
++    srv_zone = optional(string)
+   })
+   default = null
+ 
+@@ -1328,6 +1332,11 @@ variable "fabric" {
+     error_message = "fabric.url is https://<IPv4 address>:<port> with no path: the broker's Reflex address (decision 33.338), which the node's egress rule admits as a /32. The node refuses anything else at start, and a plaintext fabric link is refused outside a developer's machine."
+   }
+ 
++  validation {
++    condition     = var.fabric == null ? true : try(var.fabric.srv_zone, null) == null ? true : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", var.fabric.srv_zone))
++    error_message = "fabric.srv_zone is a DNS name of lower-case labels, the broker module's private zone domain, with no trailing dot and nothing that could write a second line into node.env."
++  }
++
+   # The node's egress rule to the broker is this address as a /32, so the
+   # address is held to the private network here, as a peer's is: a public
+   # one would be a route out of the machine that holds the hot path.
+diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
+index 6d52de86a..dc9efdb67 100644
+--- a/infrastructure/terraform/tests/fabric.tftest.hcl
++++ b/infrastructure/terraform/tests/fabric.tftest.hcl
+@@ -673,3 +673,131 @@ run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exi
+     error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
+   }
+ }
++
++# R12-FABRIC-10016 (decision 33.125, ADR 0613). The execution node resolves the
++# broker through the metadata server on the Reflex network, and cannot route to
++# the broker's Fabric address. The Fabric zone therefore stays on the Fabric
++# network alone, and a second zone of the same name, visible on Reflex alone,
++# answers with the broker's Reflex address: the one `local.fabric_url` names.
++# Reader r106 found the earlier patch had put the Fabric zone on Reflex, which
++# would have answered the node with an address it could not reach.
++#
++# Mutations: add the Reflex network to the Fabric zone (the first assert
++# fails); answer the Reflex zone with the Fabric address (the second fails);
++# create the Reflex zone with no Reflex interface (the next run fails).
++run "the_node_resolves_the_brokers_reflex_address_in_a_zone_only_reflex_can_see" {
++  command = plan
++
++  variables {
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++      reflex_access    = { subnet_cidr = "10.67.16.0/28" }
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++    artefact_signing = {
++      bundle_not_after = "2099-01-01T00:00:00Z"
++    }
++    artefact_trust_bundle_file = "infrastructure/terraform/tests/fixtures/fabric-harness-bundle.json"
++    execution_nodes_enabled    = true
++    execution_nodes = {
++      "newyork-1" = {
++        region                   = "us-east4"
++        zone                     = "us-east4-a"
++        subnet_cidr              = "10.67.0.0/20"
++        machine_type             = "c4-highcpu-8"
++        boot_image               = "projects/fabric-plan-harness/global/images/qip-execution-node-c4-highcpu-8-0123456789ab-r7"
++        venues                   = { "simulated-1" = { cidr = "192.0.2.0/24", port = 443 } }
++        region_allocation        = "1000000"
++        default_pricing          = ""
++        strategy_plan_path       = ""
++        cross_region_mirror_path = ""
++      }
++    }
++  }
++
++  assert {
++    condition     = length(google_dns_managed_zone.fabric[0].private_visibility_config[0].networks) == 1
++    error_message = "the Fabric zone is visible on more than the Fabric network, so a node would be answered with an address it cannot route to"
++  }
++
++  assert {
++    condition = (
++      toset(google_dns_record_set.fabric_reflex_broker[0].rrdatas) == toset(["10.67.16.10"])
++      && local.fabric_url == "https://10.67.16.10:${local.fabric_broker_port}"
++    )
++    error_message = "the node's zone does not answer with the broker's Reflex address, the one local.fabric_url names"
++  }
++
++  # The records the node resolves, by name: the SRV owner is the name the node's
++  # resolver builds from the zone it is told (`_qip-event-fabric._tcp.<zone>`,
++  # qip_transport::dns::fabric_srv_owner), its one target is the A record's own
++  # name, and the zone the node is told is the zone the records live in.
++  assert {
++    condition = (
++      google_dns_record_set.fabric_reflex_srv[0].type == "SRV"
++      && google_dns_record_set.fabric_reflex_srv[0].name == "_qip-event-fabric._tcp.${local.fabric_srv_zone}."
++      && google_dns_record_set.fabric_reflex_broker[0].type == "A"
++      && google_dns_record_set.fabric_reflex_broker[0].name == "qip-event-fabric-broker.${local.fabric_srv_zone}."
++    )
++    error_message = "the node's SRV or A record is not the type and owner name the node's resolver asks for"
++  }
++
++  assert {
++    condition     = one(google_dns_record_set.fabric_reflex_srv[0].rrdatas) == "0 10 ${local.fabric_broker_port} ${google_dns_record_set.fabric_reflex_broker[0].name}"
++    error_message = "the SRV record's target is not the A record's own name, so the node would resolve a name nothing answers"
++  }
++
++  assert {
++    condition = (
++      local.fabric_srv_zone == var.event_fabric_broker.dns_domain
++      && google_dns_managed_zone.fabric_reflex[0].dns_name == "${local.fabric_srv_zone}."
++      && google_dns_managed_zone.fabric[0].dns_name == "${local.fabric_srv_zone}."
++      && module.execution_node["newyork-1"].fabric_srv_zone == var.event_fabric_broker.dns_domain
++    )
++    error_message = "the zone the node is told to resolve is not the zone both private zones are created under"
++  }
++
++  assert {
++    condition = (
++      google_dns_managed_zone.fabric_reflex[0].dns_name == google_dns_managed_zone.fabric[0].dns_name
++      && length(google_dns_managed_zone.fabric_reflex[0].private_visibility_config[0].networks) == 1
++    )
++    error_message = "the node's zone is not the same name as the Fabric zone, or is visible on more than one network"
++  }
++}
++
++run "no_reflex_interface_means_no_zone_for_the_node" {
++  command = plan
++
++  variables {
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition = (
++      length(google_dns_managed_zone.fabric_reflex) == 0
++      && length(google_dns_record_set.fabric_reflex_broker) == 0
++      && length(google_dns_record_set.fabric_reflex_srv) == 0
++    )
++    error_message = "a zone for the node exists although the broker has no Reflex interface to answer with"
++  }
++}

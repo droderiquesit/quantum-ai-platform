@@ -35,7 +35,6 @@ fn read(relative: &str) -> String {
 /// validations admit, never a value that makes the binary's parser easier.
 fn sample(name: &str) -> &'static str {
     match name {
-        "account_id" => "paper-book",
         "listen_port" => "8090",
         "admitted_peers" => "qip-dev-api.p.iam.gserviceaccount.com",
         "fabric_consumer_group" => "qip-ledgerd",

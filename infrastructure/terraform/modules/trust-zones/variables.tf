@@ -477,7 +477,7 @@ variable "ledger_database" {
 # root refuses a ledger with no database (`ledgerd_is_placed` in fabric.tf),
 # so the refusal lives once, where the switch is.
 variable "ledger_writers" {
-  description = "The ledger writer's service account by a short name (`ledgerd`), granted databaseUser on `ledger_database` alone. Empty where no ledger is declared."
+  description = "The service accounts that write the ledger database, by a short name (`ledgerd`, and `deepbrain` for its Source Manifest Registry table), each granted databaseUser on `ledger_database` alone. Empty where no ledger is declared."
   type        = map(string)
   default     = {}
   nullable    = false

@@ -1,0 +1,39 @@
+# R12-GCP-8056, 8058 (decisions 33.478, 33.482, 33.500): names the dev Network
+# Connectivity Center STAR spokes: engineering as the centre, service and data as
+# edges. Apply AFTER wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch,
+# which declares the variable this sets. environments/** is protected, so it is a
+# patch. Releasable now: each of these networks exists. The three spokes are $219
+# a month at $0.10 an hour, inside decision 33.478's $386 ceiling (the latency
+# spokes are the rest and ship in their own patch, after the second-region fabric
+# patch). The data and engineering spokes export nothing (an exclusion of
+# 0.0.0.0/0) because those VPCs hold no subnet; whether Google's API accepts that
+# exclusion at apply is unobserved. Then `PROJECT=<id> ENVIRONMENT=dev REQUIRE_NCC=1
+# scripts/post-deploy/ncc-hubs.sh` accepts the star alone (UNMEASURED before the
+# apply).
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -141,6 +141,23 @@
+ permitted_paths = {}
+ external_egress = {}
+ public_ingress  = {}
++
++# R12-GCP-8056, 8058 (decisions 33.478, 33.482, 33.500): the Network
++# Connectivity Center STAR, the part that is releasable now because each of its
++# networks exists. Three spokes at $0.10 an hour are $219 a month; naming them is
++# what starts the charge. The root takes each spoke's network from its name.
++#
++# The inspected star: engineering is the centre, service and data are edges that
++# reach one another only through it. service includes the subnets that exist on
++# it (the console's 10.0.16.0/26 and the trust zones 10.0.32.0/22). The data and
++# engineering VPCs hold no subnet by design ("the isolation is the absence", the
++# network module), so they export nothing until one exists: an exclusion of every
++# prefix, to be replaced by an include in the change that adds the first subnet.
++ncc_star_spokes = {
++  engineering = { network = "engineering", group = "center", exclude_export = ["0.0.0.0/0"] }
++  service     = { network = "service", group = "edge", include_export = ["10.0.16.0/26", "10.0.32.0/22"] }
++  data        = { network = "data", group = "edge", exclude_export = ["0.0.0.0/0"] }
++}
+ 
+ # --- The GitOps control plane (ADR 0036) --------------------------------------
+ #

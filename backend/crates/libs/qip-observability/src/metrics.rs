@@ -1433,6 +1433,12 @@ pub mod names {
 
     // Event fabric metrics (fabricd)
     pub const EVENT_FABRIC_APPEND: &str = "qip_event_fabric_append_total";
+    /// Produce requests by the authenticated `identity` that made them and their
+    /// `outcome`. The label is a name the committed identity table holds, so its
+    /// cardinality is that table's. The check that asks whether the desk's two
+    /// shippers have shipped reads the `success` count for `reflex:desk` and
+    /// `reflex:desk-deep` on the broker's own `/metrics` (R12-FABRIC-1027).
+    pub const EVENT_FABRIC_PRODUCE: &str = "qip_event_fabric_produce_total";
     pub const EVENT_FABRIC_APPEND_LATENCY_MS: &str = "qip_event_fabric_append_latency_ms";
     pub const EVENT_FABRIC_HIGH_WATERMARK: &str = "qip_event_fabric_high_watermark";
     pub const EVENT_FABRIC_ARCHIVED_THROUGH: &str = "qip_event_fabric_archived_through";
@@ -1474,6 +1480,19 @@ pub mod names {
     /// not yet copied is older than the mirror's clock, by the same labels
     /// as [`FABRIC_MIRROR_LAG_RECORDS`]; zero when nothing is uncopied.
     pub const FABRIC_MIRROR_LAG_SECONDS: &str = "qip_fabric_mirror_lag_seconds";
+    /// Readings of [`FABRIC_MIRROR_LAG_RECORDS`] taken by a mirror pass, by
+    /// `outcome` (`within` or `over` the ceiling `fabric_objectives` declares
+    /// for `fabric-mirror-lag`). The series that objective is read from
+    /// (R12-OBS-9160); one count per measured stream per pass.
+    pub const FABRIC_MIRROR_LAG_CHECKS: &str = "qip_fabric_mirror_lag_checks_total";
+    /// Readings, taken at the same moment as [`FABRIC_MIRROR_LAG_CHECKS`], of
+    /// whether any committed record was still unacknowledged by the
+    /// second-region mirror, by `outcome` (`within` when none was, `over`
+    /// when some was). The series `fabric-partition-under-replication` is read
+    /// from (R12-OBS-9160, decisions 33.174 and 33.208): a record the mirror
+    /// has not acknowledged is held in one region only, which for the
+    /// replication-factor-one broker is what under-replicated means.
+    pub const FABRIC_UNDER_REPLICATION_CHECKS: &str = "qip_fabric_under_replication_checks_total";
 
     // Edge journal metrics (edge-node)
     pub const EDGE_JOURNAL_RING_DEPTH: &str = "qip_edge_journal_ring_depth";

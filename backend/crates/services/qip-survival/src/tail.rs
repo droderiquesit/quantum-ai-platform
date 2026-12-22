@@ -673,8 +673,12 @@ pub fn survival_worlds(book: &TailBook<'_>, at: Timestamp) -> Vec<TailWorld> {
 /// is a change to a financial risk control and awaits the owner's
 /// authorisation; until then the platform computes it, reports it and its
 /// would-be reserve as advisory, and applies it only where a composition
-/// root has turned on `Platform::set_joint_tail_reserve_applied`, which none
-/// does.
+/// root has turned on `Platform::set_joint_tail_reserve_applied`. The three
+/// deployed roots (`qip-api`, `qip-fastbrain`, `qip-deepbrain`) do, through
+/// the roots patch of R12-RISK-4116 (decision 33.361), and the acceptance test
+/// `joint_tail_reserve_roots` refuses a root that builds a platform without
+/// the call; a platform built any other way (a test, the CLI's local tools)
+/// stays advisory.
 pub fn joint_world(book: &TailBook<'_>, at: Timestamp) -> Option<TailWorld> {
     let equity = book.equity;
     if !(equity.is_finite() && equity > 0.0) || book.positions.is_empty() {

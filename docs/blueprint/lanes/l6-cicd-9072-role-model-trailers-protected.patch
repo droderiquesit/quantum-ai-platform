@@ -1,0 +1,1104 @@
+diff --git a/.claude/agents/backend-engineer.md b/.claude/agents/backend-engineer.md
+index 6d22b5eb6..dccd2c03a 100644
+--- a/.claude/agents/backend-engineer.md
++++ b/.claude/agents/backend-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: backend-engineer
++model: claude-opus-5-5
+ description: Implement Rust changes across libs, services, runtime and edge. The default implementer for platform work.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/cloud-platform-engineer.md b/.claude/agents/cloud-platform-engineer.md
+index 742c2770c..d2863e968 100644
+--- a/.claude/agents/cloud-platform-engineer.md
++++ b/.claude/agents/cloud-platform-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: cloud-platform-engineer
++model: claude-opus-5-5
+ description: Terraform, Kubernetes manifests, and GitHub Actions. Use for infrastructure and pipeline changes.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/code-reviewer.md b/.claude/agents/code-reviewer.md
+index 4826d9a1c..d809f518f 100644
+--- a/.claude/agents/code-reviewer.md
++++ b/.claude/agents/code-reviewer.md
+@@ -1,6 +1,6 @@
+ ---
+ name: code-reviewer
+-model: claude-opus-5-5
++model: claude-sonnet-5-5
+ description: Independently review a diff for correctness, clarity and house standards. Must not review code it wrote.
+ tools: Read, Grep, Glob, Bash
+ ---
+diff --git a/.claude/agents/data-ai-engineer.md b/.claude/agents/data-ai-engineer.md
+index 81b4e4686..9e59585aa 100644
+--- a/.claude/agents/data-ai-engineer.md
++++ b/.claude/agents/data-ai-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: data-ai-engineer
++model: claude-opus-5-5
+ description: Work on ingestion, normalization, world model, detectors, and the model/quantum paths. Use for data pipelines, features, and anything touching the intelligence ladder.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/frontend-engineer.md b/.claude/agents/frontend-engineer.md
+index e4b9f04a1..d924c2569 100644
+--- a/.claude/agents/frontend-engineer.md
++++ b/.claude/agents/frontend-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: frontend-engineer
++model: claude-opus-5-5
+ description: Implement and fix the Next.js console. Use for any change under frontend/.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/sre-release-engineer.md b/.claude/agents/sre-release-engineer.md
+index dcc116f46..c9a34bd22 100644
+--- a/.claude/agents/sre-release-engineer.md
++++ b/.claude/agents/sre-release-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: sre-release-engineer
++model: claude-opus-5-5
+ description: Drive deployments, diagnose CI and pipeline failures, and assess release readiness. Use for anything involving a workflow run, a Cloud Run service, an execution node group, or a rollout.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/technical-writer.md b/.claude/agents/technical-writer.md
+index 79a3ddbe6..dde0aa5ca 100644
+--- a/.claude/agents/technical-writer.md
++++ b/.claude/agents/technical-writer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: technical-writer
++model: claude-opus-5-5
+ description: Write and correct documentation so it matches what the code does. Use after behaviour changes, and whenever a document may have gone stale.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/test-engineer.md b/.claude/agents/test-engineer.md
+index a6199d6a9..d6d292993 100644
+--- a/.claude/agents/test-engineer.md
++++ b/.claude/agents/test-engineer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: test-engineer
++model: claude-opus-5-5
+ description: Write and repair tests, and independently verify that a change is actually covered. Use after implementation and whenever coverage is claimed.
+ tools: Read, Grep, Glob, Write, Edit, Bash
+ ---
+diff --git a/.claude/agents/ux-designer.md b/.claude/agents/ux-designer.md
+index 3fbd63a6b..12233aa57 100644
+--- a/.claude/agents/ux-designer.md
++++ b/.claude/agents/ux-designer.md
+@@ -1,5 +1,6 @@
+ ---
+ name: ux-designer
++model: claude-opus-5-5
+ description: Design the operator-facing surfaces of the console. Use when a change alters what a person sees or how they act on it.
+ tools: Read, Grep, Glob, Write, Edit
+ ---
+diff --git a/.github/workflows/agent-boundary.yml b/.github/workflows/agent-boundary.yml
+index dd6b95a53..a4ca3d37d 100644
+--- a/.github/workflows/agent-boundary.yml
++++ b/.github/workflows/agent-boundary.yml
+@@ -48,7 +48,14 @@ jobs:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           ref: ${{ github.event.repository.default_branch }}
+-          sparse-checkout: scripts
++          # The agent definitions beside the scripts, from the default branch like
++          # everything else here: the guard reads each role's pinned model from
++          # them to judge that a reviewing role is a different model from the
++          # coding roles in the change (R12-CICD-9072, decision 33.480). Without
++          # them it refuses any change carrying both kinds of role.
++          sparse-checkout: |
++            scripts
++            .claude/agents
+           persist-credentials: false
+       - name: judge the pull request against the agent policy
+         env:
+@@ -80,6 +87,7 @@ jobs:
+             node -e 'const f=process.argv[1],m=JSON.parse(require("fs").readFileSync(f,"utf8"));m[process.argv[2]]=process.argv[3];require("fs").writeFileSync(f,JSON.stringify(m))' "$work/permissions.json" "$login" "$permission"
+           done < "$work/approvers.txt"
+           node scripts/agent-guard.mjs change --policy scripts/agent-policy.json \
++            --agents .claude/agents \
+             --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" \
+             --files "$work/files.json" --commits "$work/commits.json" --reviews "$work/reviews.json" \
+             --permissions "$work/permissions.json"
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 8806fbe59..8911e2e93 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -119,7 +119,9 @@ jobs:
+         with:
+           ref: ${{ github.event.repository.default_branch }}
+           path: .agent-guard
+-          sparse-checkout: scripts
++          sparse-checkout: |
++            scripts
++            .claude/agents
+           persist-credentials: false
+       - name: refuse an agent actor
+         env:
+@@ -448,6 +450,7 @@ jobs:
+             --repository "$THIS_REPOSITORY" --base "$base" --head "$DEPLOY_SHA" --out "$work/range.json"
+           node .agent-guard/scripts/agent-guard.mjs range \
+             --policy .agent-guard/scripts/agent-policy.json --range "$work/range.json" \
++            --agents .agent-guard/.claude/agents \
+             --environment "$TARGET_ENVIRONMENT"
+ 
+   # Named gates for the two claims a deployment most needs to be able to
+diff --git a/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs b/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs
+new file mode 100644
+index 000000000..4e14a07e6
+--- /dev/null
++++ b/backend/crates/tests/qip-acceptance/tests/agent_boundary_agents.rs
+@@ -0,0 +1,309 @@
++//! The pull-request guard reads the agent definitions it judges reviewer
++//! independence from (R12-CICD-9072, decision 33.486's companion 33.495).
++//!
++//! `agent-guard.mjs change` resolves each coder and reviewer role's model from
++//! `.claude/agents/<role>.md` (`--agents`, default `.claude/agents` in the
++//! working directory). The workflow checks out only `scripts` from the default
++//! branch, so without the definitions beside them the guard refuses every
++//! change that carries both a coder's and a reviewer's commit, and a workflow
++//! that stopped passing the flag would quietly fall back to a directory that
++//! does not exist. This holds both halves: the checkout and the flag.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // a panic is the failure report
++
++use qip_acceptance::read;
++
++/// What is wrong with an agent-boundary workflow's text, as findings.
++fn problems(workflow: &str) -> Vec<String> {
++    let code: Vec<&str> = workflow
++        .lines()
++        .filter(|l| !l.trim_start().starts_with('#'))
++        .collect();
++    let mut found = Vec::new();
++    // The sparse checkout block: `sparse-checkout: |` and its indented lines.
++    let at = code
++        .iter()
++        .position(|l| l.trim_start().starts_with("sparse-checkout:"));
++    match at {
++        None => found.push("the workflow has no sparse-checkout".to_string()),
++        Some(i) => {
++            let header = code[i].trim();
++            let mut entries: Vec<String> = Vec::new();
++            if let Some(inline) = header.strip_prefix("sparse-checkout:") {
++                let inline = inline.trim();
++                if inline != "|" && !inline.is_empty() {
++                    entries.push(inline.to_string());
++                }
++            }
++            let indent = code[i].len() - code[i].trim_start().len();
++            for line in &code[i + 1..] {
++                let lead = line.len() - line.trim_start().len();
++                if line.trim().is_empty() || lead <= indent {
++                    break;
++                }
++                entries.push(line.trim().to_string());
++            }
++            for wanted in ["scripts", ".claude/agents"] {
++                if !entries.iter().any(|e| e == wanted) {
++                    found.push(format!(
++                        "the sparse checkout does not name {wanted}: {entries:?}"
++                    ));
++                }
++            }
++        }
++    }
++    // The guard's `change` command, with its continuation lines.
++    let change = code
++        .iter()
++        .position(|l| l.contains("agent-guard.mjs change"));
++    match change {
++        None => found.push("the workflow runs no `agent-guard.mjs change`".to_string()),
++        Some(i) => {
++            let mut command = String::new();
++            for line in &code[i..] {
++                command.push_str(line.trim_end_matches('\\'));
++                command.push(' ');
++                if !line.trim_end().ends_with('\\') {
++                    break;
++                }
++            }
++            let tokens: Vec<&str> = command.split_whitespace().collect();
++            let flag = tokens.iter().position(|t| *t == "--agents");
++            match flag {
++                None => found.push("`agent-guard.mjs change` is run without --agents".to_string()),
++                Some(f) if tokens.get(f + 1) != Some(&".claude/agents") => found.push(format!(
++                    "--agents names {:?}, not .claude/agents",
++                    tokens.get(f + 1)
++                )),
++                _ => {}
++            }
++        }
++    }
++    found
++}
++
++/// The failure this prevents: the guard run without the definitions it judges
++/// from. Both halves are needed, so each is refused alone on a text built from
++/// the real workflow with that half removed, and the real workflow has neither
++/// finding.
++///
++/// Mutation: delete `.claude/agents` from the workflow's sparse checkout (the
++/// first assertion on the real file fails); delete the `--agents` line (the
++/// same assertion fails); change the checker's `"--agents"` token (the
++/// synthetic cases fail).
++#[test]
++fn the_pull_request_guard_checks_out_the_agent_definitions_and_is_told_where_they_are() {
++    let real = read(".github/workflows/agent-boundary.yml");
++    assert_eq!(
++        problems(&real),
++        Vec::<String>::new(),
++        "the agent-boundary workflow does not give the guard the agent definitions"
++    );
++    // The checker sees each half missing, so a clean real file means something.
++    let no_checkout = real.replace("            .claude/agents\n", "");
++    assert!(
++        problems(&no_checkout)
++            .iter()
++            .any(|p| p.contains("sparse checkout does not name .claude/agents")),
++        "a workflow without the checkout was not refused"
++    );
++    let no_flag = real.replace("            --agents .claude/agents \\\n", "");
++    assert!(
++        problems(&no_flag)
++            .iter()
++            .any(|p| p.contains("without --agents")),
++        "a workflow without the flag was not refused"
++    );
++    let wrong_dir = real.replace("--agents .claude/agents", "--agents scripts");
++    assert!(
++        problems(&wrong_dir)
++            .iter()
++            .any(|p| p.contains("--agents names")),
++        "a workflow pointing the flag elsewhere was not refused"
++    );
++    let single_line = real.replace(
++        "          sparse-checkout: |\n            scripts\n            .claude/agents\n",
++        "          sparse-checkout: scripts\n",
++    );
++    assert!(
++        problems(&single_line)
++            .iter()
++            .any(|p| p.contains("sparse checkout does not name .claude/agents")),
++        "the old single-line checkout was not refused"
++    );
++}
++
++/// A workflow's non-comment lines with backslash continuations joined, so a
++/// command split over lines is read as the one command it is, and a command
++/// on one line is read the same way.
++fn logical_lines(workflow: &str) -> Vec<String> {
++    let mut out = Vec::new();
++    let mut open = String::new();
++    for raw in workflow.lines() {
++        if raw.trim_start().starts_with('#') {
++            continue;
++        }
++        match raw.trim_end().strip_suffix('\\') {
++            Some(head) => {
++                open.push_str(head);
++                open.push(' ');
++            }
++            None => {
++                open.push_str(raw);
++                out.push(std::mem::take(&mut open));
++            }
++        }
++    }
++    if !open.is_empty() {
++        out.push(open);
++    }
++    out
++}
++
++/// What is wrong with a workflow's range judgement of the agent boundary: the
++/// checkout of `.agent-guard` must name the definitions beside the scripts, and
++/// each `agent-guard.mjs range` it runs must be told where they are. The range
++/// path reads the definitions from the default branch's checkout and never from
++/// the commit being deployed, which is the commit being judged.
++fn range_problems(workflow: &str) -> Vec<String> {
++    let mut found = Vec::new();
++    let code: Vec<&str> = workflow
++        .lines()
++        .filter(|l| !l.trim_start().starts_with('#'))
++        .collect();
++    let ranges: Vec<String> = logical_lines(workflow)
++        .into_iter()
++        .filter(|l| l.contains("agent-guard.mjs range"))
++        .collect();
++    if ranges.is_empty() {
++        return found;
++    }
++    // The checkout that puts the guard at `.agent-guard`: its sparse list
++    // follows the `path:` line within the same step.
++    let path_at = code
++        .iter()
++        .position(|l| l.trim() == "path: .agent-guard")
++        .map_or_else(
++            || {
++                found.push("the workflow runs a range and checks out no .agent-guard".to_string());
++                None
++            },
++            Some,
++        );
++    if let Some(i) = path_at {
++        let mut entries: Vec<String> = Vec::new();
++        for (offset, line) in code[i + 1..].iter().enumerate() {
++            let trimmed = line.trim();
++            if trimmed.starts_with("- name:") || trimmed.starts_with("- uses:") {
++                break;
++            }
++            if let Some(inline) = trimmed.strip_prefix("sparse-checkout:") {
++                let inline = inline.trim();
++                if inline != "|" && !inline.is_empty() {
++                    entries.push(inline.to_string());
++                }
++                let indent = line.len() - line.trim_start().len();
++                for next in &code[i + 1 + offset + 1..] {
++                    let lead = next.len() - next.trim_start().len();
++                    if next.trim().is_empty() || lead <= indent {
++                        break;
++                    }
++                    entries.push(next.trim().to_string());
++                }
++                break;
++            }
++        }
++        for wanted in ["scripts", ".claude/agents"] {
++            if !entries.iter().any(|e| e == wanted) {
++                found.push(format!(
++                    "the .agent-guard sparse checkout does not name {wanted}: {entries:?}"
++                ));
++            }
++        }
++    }
++    for command in &ranges {
++        let tokens: Vec<&str> = command.split_whitespace().collect();
++        match tokens.iter().position(|t| *t == "--agents") {
++            None => found.push(format!("a range is run without --agents: {command}")),
++            Some(f) if tokens.get(f + 1) != Some(&".agent-guard/.claude/agents") => {
++                found.push(format!(
++                    "--agents names {:?}, not the default branch's checkout .agent-guard/.claude/agents",
++                    tokens.get(f + 1)
++                ));
++            }
++            _ => {}
++        }
++    }
++    found
++}
++
++/// The failure this prevents (reader r112): the range path judged reviewer
++/// independence from a directory the deploy gate never checked out, so every
++/// deployed range with a coder and a reviewer in one pull request was either
++/// refused for want of definitions or, with a stale default, read the
++/// definitions of the commit being judged.
++///
++/// Mutation: drop `.claude/agents` from the gate's sparse checkout; drop
++/// `--agents` from the range call; point it at another directory; each fails
++/// the real-file assertion, and the synthetic cases fail if the checker stops
++/// reading one-line or split-line forms.
++#[test]
++fn the_deploy_gate_checks_out_the_agent_definitions_and_every_range_is_told_where_they_are() {
++    let mut judged = 0;
++    for path in qip_acceptance::files_with_extension(".github/workflows", "yml") {
++        let text = std::fs::read_to_string(&path).unwrap_or_default();
++        if logical_lines(&text)
++            .iter()
++            .any(|l| l.contains("agent-guard.mjs range"))
++        {
++            judged += 1;
++            assert_eq!(
++                range_problems(&text),
++                Vec::<String>::new(),
++                "{}: the range judgement is not given the agent definitions",
++                path.display()
++            );
++        }
++    }
++    assert!(
++        judged >= 1,
++        "premise: some workflow runs the guard's range mode"
++    );
++
++    let real = read(".github/workflows/deploy.yml");
++    assert!(
++        real.contains("agent-guard.mjs range"),
++        "premise: the deploy gate runs a range"
++    );
++    let no_entry = real.replace("            .claude/agents\n", "");
++    assert!(
++        range_problems(&no_entry)
++            .iter()
++            .any(|p| p.contains("does not name .claude/agents")),
++        "a gate without the sparse entry was not refused"
++    );
++    let no_flag = real.replace("            --agents .agent-guard/.claude/agents \\\n", "");
++    assert!(
++        range_problems(&no_flag)
++            .iter()
++            .any(|p| p.contains("without --agents")),
++        "a range without the flag was not refused"
++    );
++    let elsewhere = real.replace(
++        "--agents .agent-guard/.claude/agents",
++        "--agents .claude/agents",
++    );
++    assert!(
++        range_problems(&elsewhere)
++            .iter()
++            .any(|p| p.contains("--agents names")),
++        "a flag naming the working directory's own definitions was not refused"
++    );
++    // The same command on one line is read the same way.
++    let one_line = "      - run: |\n          node .agent-guard/scripts/agent-guard.mjs range --policy p --range r\n";
++    assert!(
++        range_problems(one_line)
++            .iter()
++            .any(|p| p.contains("without --agents")),
++        "a one-line range without the flag was not refused"
++    );
++}
+diff --git a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs b/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
+index c7312bf30..5366a599c 100644
+--- a/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
++++ b/backend/crates/tests/qip-acceptance/tests/cicd_gates.rs
+@@ -17,10 +17,12 @@ fn read_agent(name: &str) -> Result<String, std::io::Error> {
+ 
+ /// CICD-021: Multiple review passes by separate agents and models.
+ ///
+-/// Code-reviewer and security-engineer must have distinct models configured
+-/// so that changes are reviewed by different model instances.
++/// Code-reviewer and security-engineer pin the same model (decision 33.480),
++/// and neither shares it with any coding role: independence is between the
++/// reviewers and the coders, which `a_reviewer_agent_never_runs_on_a_model_a_
++/// coder_agent_runs_on` holds, and the guard enforces per change.
+ #[test]
+-fn code_reviewer_and_security_engineer_have_distinct_models() {
++fn code_reviewer_and_security_engineer_pin_the_same_model() {
+     let code_reviewer = read_agent("code-reviewer").unwrap();
+     let security_engineer = read_agent("security-engineer").unwrap();
+ 
+@@ -38,9 +40,9 @@ fn code_reviewer_and_security_engineer_have_distinct_models() {
+     let security_engineer_model = extract_model(&security_engineer)
+         .expect("security-engineer must have a model field in its frontmatter");
+ 
+-    assert_ne!(
++    assert_eq!(
+         code_reviewer_model, security_engineer_model,
+-        "code-reviewer (uses {}) and security-engineer (uses {}) must have distinct models",
++        "code-reviewer (uses {}) and security-engineer (uses {}) must pin the same model",
+         code_reviewer_model, security_engineer_model
+     );
+ 
+@@ -62,6 +64,68 @@ fn code_reviewer_and_security_engineer_have_distinct_models() {
+     );
+ }
+ 
++/// The model an agent file pins in its frontmatter, or none.
++fn pinned_model(agent: &str) -> Option<String> {
++    let text = read_agent(agent).ok()?;
++    // Only the frontmatter between the first two `---` lines: a `model:` in
++    // the body is prose, not a pin.
++    text.lines()
++        .skip(1)
++        .take_while(|line| *line != "---")
++        .find_map(|line| line.strip_prefix("model:"))
++        .map(|model| model.trim().to_string())
++}
++
++/// R12-CICD-9072: a reviewer agent never runs on a model a coder agent runs
++/// on. `agent-guard.mjs` resolves each role's model from the same committed
++/// definitions this reads, per change; this holds the whole set at once, so a
++/// coder with no pin (which would run on whatever the session default is,
++/// possibly the reviewer's own model) and a reviewer moved onto a coder's model
++/// are both refused before any commit exists.
++///
++/// The roles and their kinds come from `scripts/agent-policy.json`, the same
++/// table the guard reads, so a new coder role is covered when it is added.
++///
++/// Mutation: delete the `model:` line of one coder agent file (the first
++/// assertion names it), or give the reviewer the model of a coder file (the
++/// second names the shared model).
++#[test]
++fn a_reviewer_agent_never_runs_on_a_model_a_coder_agent_runs_on() {
++    let policy: serde_json::Value = serde_json::from_str(
++        &fs::read_to_string(repository_root().join("scripts/agent-policy.json")).unwrap(),
++    )
++    .unwrap();
++    let roles = policy["roles"].as_object().unwrap();
++    let of_kind = |kind: &str| -> Vec<&String> {
++        roles
++            .iter()
++            .filter(|(_, entry)| entry["kind"] == kind)
++            .map(|(name, _)| name)
++            .collect()
++    };
++    let coders = of_kind("coder");
++    let reviewers = of_kind("reviewer");
++    assert!(
++        coders.len() >= 2 && !reviewers.is_empty(),
++        "premise: the policy names coders {coders:?} and reviewers {reviewers:?}"
++    );
++
++    let mut coder_models = std::collections::BTreeSet::new();
++    for coder in &coders {
++        let model = pinned_model(coder)
++            .unwrap_or_else(|| panic!("coder {coder} pins no model in its frontmatter"));
++        coder_models.insert(model);
++    }
++    for reviewer in &reviewers {
++        let model = pinned_model(reviewer)
++            .unwrap_or_else(|| panic!("reviewer {reviewer} pins no model in its frontmatter"));
++        assert!(
++            !coder_models.contains(&model),
++            "reviewer {reviewer} runs on {model}, which a coder agent also runs on"
++        );
++    }
++}
++
+ /// Verify that both review agents exist and are properly named.
+ #[test]
+ fn review_agent_files_exist_with_correct_names() {
+diff --git a/scripts/agent-guard-pins/deploy.yml.txt b/scripts/agent-guard-pins/deploy.yml.txt
+index f8e925b82..1fa2511bf 100644
+--- a/scripts/agent-guard-pins/deploy.yml.txt
++++ b/scripts/agent-guard-pins/deploy.yml.txt
+@@ -17,7 +17,9 @@
+         with:
+           ref: ${{ github.event.repository.default_branch }}
+           path: .agent-guard
+-          sparse-checkout: scripts
++          sparse-checkout: |
++            scripts
++            .claude/agents
+           persist-credentials: false
+       - name: refuse an agent actor
+         env:
+@@ -346,4 +348,5 @@
+             --repository "$THIS_REPOSITORY" --base "$base" --head "$DEPLOY_SHA" --out "$work/range.json"
+           node .agent-guard/scripts/agent-guard.mjs range \
+             --policy .agent-guard/scripts/agent-policy.json --range "$work/range.json" \
++            --agents .agent-guard/.claude/agents \
+             --environment "$TARGET_ENVIRONMENT"
+diff --git a/scripts/agent-guard.mjs b/scripts/agent-guard.mjs
+index d0d345351..33f9ceb15 100644
+--- a/scripts/agent-guard.mjs
++++ b/scripts/agent-guard.mjs
+@@ -45,7 +45,7 @@
+  * Dev tooling. Node built-ins only.
+  */
+ import { spawnSync } from "node:child_process";
+-import { readFileSync, writeFileSync } from "node:fs";
++import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { fileURLToPath } from "node:url";
+ 
+@@ -232,11 +232,62 @@ export function roleOf(commit) {
+   return trailers(inner?.message).find((t) => t.key === "agent-role")?.value;
+ }
+ 
+-/** The `Agent-Model` a commit declares, lower-cased, or undefined. */
+-export function modelOf(commit) {
+-  const inner = commit?.commit ?? commit;
+-  const model = trailers(inner?.message).find((t) => t.key === "agent-model")?.value;
+-  return model === undefined ? undefined : lower(model);
++/**
++ * The model each role's committed definition pins: `<dir>/<role>.md`, the
++ * `model:` line between the first two `---` lines. A role with no file, or no
++ * such line, is absent from the map, and the guard refuses to compare a role
++ * it cannot resolve. Returns `{ models, problem }`; `models` is undefined when
++ * the directory cannot be read.
++ */
++export function loadRoleModels(dir) {
++  let names;
++  try {
++    names = readdirSync(dir).filter((n) => n.endsWith(".md"));
++  } catch (error) {
++    return { models: undefined, problem: `${dir} cannot be read (${error.code ?? "error"})` };
++  }
++  const models = new Map();
++  for (const name of names) {
++    const lines = readFileSync(join(dir, name), "utf8").split("\n");
++    if (lines[0]?.trim() !== "---") continue;
++    for (const line of lines.slice(1)) {
++      if (line.trim() === "---") break;
++      const found = /^model:\s*(\S+)\s*$/.exec(line);
++      if (found) models.set(name.slice(0, -3), found[1].toLowerCase());
++    }
++  }
++  return { models, problem: undefined };
++}
++
++/**
++ * 1a's comparison, on its own so a range can apply it across the commits of
++ * one pull request (CICD-9072, reader r108). Returns the refusals: a reviewing
++ * role that resolves to a coding role's model, a role the definitions cannot
++ * resolve, or no definitions at all.
++ */
++export function independentReviewRefusals({ policy, agentCommits, models }) {
++  const refusals = [];
++  const kindOf = (commit) => policy.roles?.[roleOf(commit)]?.kind;
++  const rolesOfKind = (kind) => [...new Set(agentCommits.filter((c) => kindOf(c) === kind).map(roleOf))];
++  const coderRoles = rolesOfKind("coder");
++  const reviewerRoles = rolesOfKind("reviewer");
++  if (coderRoles.length > 0 && reviewerRoles.length > 0) {
++    if (!(models instanceof Map)) {
++      refusals.push("the change carries a coder role and a reviewer role and no agent definitions were given, so the reviewer's independence from the coder cannot be judged");
++    } else {
++      const unresolved = [...coderRoles, ...reviewerRoles].filter((role) => !models.get(role));
++      if (unresolved.length > 0) {
++        refusals.push(`no model is pinned by the committed definition of ${unresolved.join(", ")}, so the reviewer's independence from the coder cannot be judged`);
++      } else {
++        const coderModels = new Set(coderRoles.map((role) => models.get(role)));
++        const sharing = reviewerRoles.filter((role) => coderModels.has(models.get(role)));
++        if (sharing.length > 0) {
++          refusals.push(`the reviewing role ${sharing.join(", ")} resolves to the same model as a coding role in this change (${coderRoles.filter((r) => models.get(r) === models.get(sharing[0])).join(", ") || coderRoles.join(", ")}); a reviewer must be a different model from the one that wrote the change`);
++        }
++      }
++    }
++  }
++  return refusals;
+ }
+ 
+ /**
+@@ -244,7 +295,7 @@ export function modelOf(commit) {
+  * commit objects; `reviews` GitHub review objects.
+  * Returns `{ agent, refusals: string[] }`.
+  */
+-export function judgeChange({ policy, headRef, headSha, files, commits, reviews, permissions, lanes, statuses }) {
++export function judgeChange({ policy, headRef, headSha, files, commits, reviews, permissions, lanes, statuses, models }) {
+   const markers = policy.agent_markers;
+   const agentCommits = commits.filter((c) => isAgentCommit(c, markers));
+   const agent = agentCommits.length > 0 || isAgentBranch(headRef, markers);
+@@ -282,6 +333,13 @@ export function judgeChange({ policy, headRef, headSha, files, commits, reviews,
+   //    list is not in a pull request's API shape, so the whole change is held
+   //    to every role the agent commits declare: a change two roles wrote
+   //    must lie inside both.
++  // A commit that names two roles is refused: `roleOf` reads the first and
++  // the second would be ignored, so one commit could be judged as the
++  // reviewer it names first while it is the coder it names second.
++  const doubled = agentCommits.filter((c) => trailers((c?.commit ?? c)?.message).filter((t) => t.key === "agent-role").length > 1);
++  if (doubled.length > 0) {
++    refusals.push(`${doubled.length} agent commit(s) carry more than one Agent-Role trailer; a commit names one role`);
++  }
+   const roles = [...new Set(agentCommits.map(roleOf).filter(Boolean))];
+   for (const role of roles) {
+     const entry = policy.roles?.[role];
+@@ -295,31 +353,18 @@ export function judgeChange({ policy, headRef, headSha, files, commits, reviews,
+     }
+   }
+ 
+-  // 1a. Independent review (CICD-9072). Where one change carries both a coder
+-  //     role's commit and a reviewer role's, the two must name different
+-  //     models in an `Agent-Model` trailer: a model reviewing its own work
+-  //     shares the blind spots that produced it, and a review that cannot
+-  //     disagree is a second signature rather than a second opinion. A change
+-  //     carrying only one of the kinds is not judged here (nothing to compare),
+-  //     and a commit of either kind with no trailer, in a change that does
+-  //     carry both, is refused rather than assumed different.
+-  const kindOf = (commit) => policy.roles?.[roleOf(commit)]?.kind;
+-  const coderCommits = agentCommits.filter((c) => kindOf(c) === "coder");
+-  const reviewerCommits = agentCommits.filter((c) => kindOf(c) === "reviewer");
+-  if (coderCommits.length > 0 && reviewerCommits.length > 0) {
+-    const unnamed = [...coderCommits, ...reviewerCommits].filter((c) => modelOf(c) === undefined);
+-    if (unnamed.length > 0) {
+-      refusals.push(
+-        `${unnamed.length} coder or reviewer commit(s) carry no Agent-Model trailer, so the reviewer's independence from the coder cannot be judged`,
+-      );
+-    } else {
+-      const coders = new Set(coderCommits.map(modelOf));
+-      const shared = [...new Set(reviewerCommits.map(modelOf))].filter((m) => coders.has(m));
+-      if (shared.length > 0) {
+-        refusals.push(`a reviewer-role commit names the same model as a coder-role commit (${shared.join(", ")}); a reviewer must be a different model from the one that wrote the change`);
+-      }
+-    }
+-  }
++  // 1a. Independent review (CICD-9072, decision 33.480). Where one change
++  //     carries both a coder role's commit and a reviewer role's, the reviewing
++  //     role must resolve to a different model from every coding role in the
++  //     change: a model reviewing its own work shares the blind spots that
++  //     produced it, and a review that cannot disagree is a second signature
++  //     rather than a second opinion. The model of a role is what its committed
++  //     definition pins (`loadRoleModels`), not what a commit claims, so
++  //     there is no trailer to leave off or to lie in. A role the definitions
++  //     cannot resolve, or no definitions at all, is refused rather than
++  //     assumed different. A change carrying only one of the kinds is not
++  //     judged here (nothing to compare).
++  refusals.push(...independentReviewRefusals({ policy, agentCommits, models }));
+ 
+   // 1b. Lane territory (CICD-9083). A commit naming its lane is held to what
+   //     the round's manifest says that lane owns, so two lanes the plan kept
+@@ -374,6 +419,30 @@ export function judgeChange({ policy, headRef, headSha, files, commits, reviews,
+     }
+   }
+ 
++  // 1d. A role nobody declares (CICD-9072). 1a compares a coding role's model
++  //     with a reviewing role's only for the roles a change's commits name, so
++  //     a commit that left `Agent-Role` off was never part of the comparison:
++  //     the cheapest way past "a reviewer must be a different model" was to
++  //     omit the trailer on whichever side would have matched. Once the policy
++  //     names a `trailer_required_after` instant, every agent commit committed
++  //     at or after it must carry `Agent-Role`, by the same clock as 1c:
++  //     earlier history still passes, an unreadable committer date is judged
++  //     as after the instant, merge commits are exempt, and an unreadable
++  //     instant is 1c's refusal and is not repeated here.
++  if (requiredAfter !== undefined && requiredAfter !== null && !Number.isNaN(Date.parse(requiredAfter))) {
++    const cutoff1d = Date.parse(requiredAfter);
++    const atOf = (c) => Date.parse((c?.commit ?? c)?.committer?.date ?? c?.committer_date ?? "");
++    const due = agentCommits.filter((c) => {
++      if ((c?.parents?.length ?? 0) >= 2) return false;
++      const at = atOf(c);
++      return Number.isNaN(at) || at >= cutoff1d;
++    });
++    const noRole = due.filter((c) => roleOf(c) === undefined);
++    if (noRole.length > 0) {
++      refusals.push(`${noRole.length} agent commit(s) committed at or after ${requiredAfter} carry no Agent-Role trailer, so no role's boundary holds them`);
++    }
++  }
++
+   // 2. Protected paths need a person's approval of the head commit. A
+   //    signature does not stand in for it here: an agent's commit signed by
+   //    its user's key is still an agent's commit. ADR 0124 §1 exempts the
+@@ -405,7 +474,7 @@ export function judgeChange({ policy, headRef, headSha, files, commits, reviews,
+  * commit pushed straight to the branch, which then has no approval to show.
+  * Returns `{ agent, refusals }`, each refusal prefixed with its commit.
+  */
+-export function judgeRange({ policy, entries, lanes }) {
++export function judgeRange({ policy, entries, lanes, models }) {
+   const refusals = [];
+   let agent = false;
+   for (const entry of entries) {
+@@ -434,6 +503,24 @@ export function judgeRange({ policy, entries, lanes }) {
+     agent ||= verdict.agent;
+     for (const refusal of verdict.refusals) refusals.push(`${sha.slice(0, 12)}: ${refusal}`);
+   }
++  // Independent review across a pull request's commits (CICD-9072, reader
++  // r108). Each entry above is judged as one commit, and one commit names one
++  // role, so a coder and a reviewer never meet there: a reviewer that shares a
++  // coder's model would pass the range unjudged. The commits that arrived
++  // through one pull request (the same head commit) are compared here, as 1a
++  // compares a change's commits.
++  const byPullRequest = new Map();
++  for (const entry of entries) {
++    const head = entry?.pr?.head_sha;
++    if (typeof head !== "string" || head === "") continue;
++    byPullRequest.set(head, [...(byPullRequest.get(head) ?? []), entry]);
++  }
++  for (const [head, group] of byPullRequest) {
++    const agentCommits = group.filter((c) => isAgentCommit(c, policy.agent_markers));
++    for (const refusal of independentReviewRefusals({ policy, agentCommits, models })) {
++      refusals.push(`pull request ${head.slice(0, 12)}: ${refusal}`);
++    }
++  }
+   return { agent, refusals };
+ }
+ 
+@@ -691,7 +778,7 @@ export function main(argv, { out = console.log, err = console.error, api = ghApi
+       err("the range holds no commit; there is nothing to vouch for");
+       return 1;
+     }
+-    const { refusals } = judgeRange({ policy, entries, lanes: loadLanes(policy, policyPath) });
++    const { refusals } = judgeRange({ policy, entries, lanes: loadLanes(policy, policyPath), models: loadRoleModels(option(argv, "agents") ?? ".claude/agents").models });
+     const environment = option(argv, "environment");
+     if (refusals.length > 0 && rangeIsAdvisory({ policy, environment })) {
+       for (const refusal of refusals) err(`advisory (ADR 0124 §3, ${environment}): ${refusal}`);
+@@ -748,6 +835,7 @@ export function main(argv, { out = console.log, err = console.error, api = ghApi
+     reviews,
+     permissions,
+     lanes: loadLanes(policy, policyPath),
++    models: loadRoleModels(option(argv, "agents") ?? ".claude/agents").models,
+   });
+   for (const refusal of refusals) err(refusal);
+   if (!agent) {
+diff --git a/scripts/agent-guard.test.mjs b/scripts/agent-guard.test.mjs
+index ae75bb567..9292d078b 100644
+--- a/scripts/agent-guard.test.mjs
++++ b/scripts/agent-guard.test.mjs
+@@ -1396,33 +1396,101 @@ test("a commit naming a lane the manifest lacks, or with no readable manifest, i
+   assert.ok(loadLanes({ lane_manifest: { path: "../etc/passwd" } }, "scripts/agent-policy.json").problem);
+ });
+ 
+-// CICD-9072. A change carrying both a coder's and a reviewer's commit must name
+-// two models. Mutation: delete the `shared.length > 0` refusal in judgeChange
+-// (the same-model change is admitted), or the `unnamed` refusal (a missing
+-// trailer is admitted).
+-test("a reviewer role commit must name a different model from the coder role commit it reviews", () => {
+-  const commit = (role, model) => ({
++// CICD-9072, decision 33.480. A change carrying both a coder role's and a
++// reviewer role's commit must resolve them to different models, read from each
++// role's committed definition and not from anything a commit claims. The
++// definitions here are scratch files with placeholder model names.
++// Mutation: delete the `sharing.length > 0` refusal in judgeChange (a shared
++// model is admitted), the `unresolved` refusal (a role with no pinned model is
++// admitted), or the `models instanceof Map` refusal (no definitions at all is
++// admitted); or read a `model:` line past the frontmatter's closing `---`.
++test("a reviewing role must resolve to a different model from every coding role in the change", async () => {
++  // Imported here, not in the list at the top, so this test adds no line that
++  // other release patches read as context in this file.
++  const { loadRoleModels } = await import("./agent-guard.mjs");
++  const dir = mkdtempSync(join(tmpdir(), "agents-"));
++  const define = (role, body) => writeFileSync(join(dir, `${role}.md`), body);
++  define("backend-engineer", "---\nname: backend-engineer\nmodel: Placeholder-One\n---\n\nbody\n");
++  define("test-engineer", "---\nname: test-engineer\nmodel: placeholder-one\n---\n");
++  define("code-reviewer", "---\nname: code-reviewer\nmodel: placeholder-two\n---\n");
++  define("security-engineer", "---\nname: security-engineer\nmodel: placeholder-one\n---\n");
++  // A `model:` line in the body is prose, not a pin.
++  define("ux-designer", "---\nname: ux-designer\n---\n\nmodel: placeholder-two\n");
++  try {
++    const { models, problem } = loadRoleModels(dir);
++    assert.equal(problem, undefined);
++    assert.equal(models.get("backend-engineer"), "placeholder-one", "the pin is read and lower-cased");
++    assert.equal(models.has("ux-designer"), false, "a body line was read as a pin");
++
++    const commit = (role) => ({
++      commit: {
++        author: { name: "Claude", email: "noreply@anthropic.com" },
++        message: `Do a thing\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nAgent-Role: ${role}\n`,
++      },
++    });
++    const judge = (roles, defined = models) =>
++      judgeChange({
++        policy: POLICY, permissions: PERMS, headRef: "claude/x", headSha: HEAD,
++        files: [], commits: roles.map(commit), reviews: [approval("dana")], models: defined,
++      }).refusals;
++    // Premises: an independent pair is admitted, and a change with one kind
++    // needs no definitions at all.
++    assert.deepEqual(judge(["backend-engineer", "code-reviewer"]), []);
++    assert.deepEqual(judge(["backend-engineer"], null), []);
++    assert.deepEqual(judge(["code-reviewer"], null), []);
++
++    const same = judge(["backend-engineer", "security-engineer"]);
++    assert.equal(same.length, 1);
++    assert.match(same[0], /reviewing role security-engineer resolves to the same model as a coding role/);
++    // One coder sharing the reviewer's model is enough, whatever the others are.
++    assert.equal(judge(["backend-engineer", "test-engineer", "security-engineer"]).length, 1);
++
++    const unresolved = judge(["ux-designer", "code-reviewer"]);
++    assert.equal(unresolved.length, 1);
++    assert.match(unresolved[0], /no model is pinned by the committed definition of ux-designer/);
++    const none = judge(["backend-engineer", "code-reviewer"], null);
++    assert.equal(none.length, 1);
++    assert.match(none[0], /no agent definitions were given/);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++// CICD-9072. 1a judges only the roles a change's commits name, so a commit with
++// no Agent-Role stayed outside it. After the policy's instant every agent
++// commit must carry one.
++// Mutation: drop the `noRole` refusal, or compare `at > cutoff1d` (a commit at
++// exactly the instant is admitted), or remove the merge-commit exemption.
++test("after the policy's trailer instant, an agent commit with no role trailer is refused", () => {
++  const at = (date, { role, parents } = {}) => ({
++    ...(parents ? { parents } : {}),
+     commit: {
+       author: { name: "Claude", email: "noreply@anthropic.com" },
+-      message: `Do a thing\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nAgent-Role: ${role}${model ? `\nAgent-Model: ${model}` : ""}\n`,
++      committer: { name: "Claude", email: "noreply@anthropic.com", date },
++      message: `Do a thing\n\n${role ? `Agent-Role: ${role}\n` : ""}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
+     },
+   });
+-  const judge = (commits) =>
++  const instant = "2026-11-01T00:00:00Z";
++  const judge = (commits, when = instant) =>
+     judgeChange({
+-      policy: POLICY, permissions: PERMS, headRef: "claude/x", headSha: HEAD,
+-      files: [], commits, reviews: [approval("dana")],
+-    }).refusals;
+-  // Premise: the independent pair, and a lone coder, are both admitted.
+-  assert.deepEqual(judge([commit("backend-engineer", "model-a"), commit("code-reviewer", "model-b")]), []);
+-  assert.deepEqual(judge([commit("backend-engineer")]), []);
+-
+-  const same = judge([commit("backend-engineer", "Model-A"), commit("code-reviewer", "model-a")]);
+-  assert.equal(same.length, 1);
+-  assert.match(same[0], /reviewer-role commit names the same model as a coder-role commit \(model-a\)/);
++      policy: { ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: when } },
++      permissions: PERMS, headRef: "claude/x", headSha: HEAD, files: [], commits, reviews: [approval("dana")],
++    }).refusals.filter((r) => !/Agent-Lane/.test(r));
++  const named = { role: "backend-engineer" };
++  // Premises: a commit with a role, at and after the instant, is admitted;
++  // before the instant and with the switch off nothing is judged. (The lane
++  // refusal 1c also raises is filtered out; this test is not about it.)
++  assert.deepEqual(judge([at(instant, named), at("2026-11-02T00:00:00Z", named)]), []);
++  assert.deepEqual(judge([at("2026-10-31T23:59:59Z")]), []);
++  assert.deepEqual(judge([at("2026-11-02T00:00:00Z")], null), []);
+ 
+-  const unnamed = judge([commit("backend-engineer", "model-a"), commit("code-reviewer")]);
+-  assert.equal(unnamed.length, 1);
+-  assert.match(unnamed[0], /carry no Agent-Model trailer/);
++  for (const date of [instant, "2026-11-02T00:00:00Z", undefined]) {
++    const noRole = judge([at(date)]);
++    assert.equal(noRole.length, 1, `a commit dated ${date} with no role was admitted`);
++    assert.match(noRole[0], /carry no Agent-Role trailer/);
++  }
++  // A merge commit is GitHub's, not an agent's.
++  assert.deepEqual(judge([at("2026-11-02T00:00:00Z", { parents: [{}, {}] })]), []);
+ });
+ 
+ // CICD-9083. An agent commit with no Agent-Lane trailer was held to no lane.
+@@ -1435,7 +1503,7 @@ test("after the policy's trailer instant, an agent commit with no lane trailer i
+     commit: {
+       author: { name: "Claude", email: "noreply@anthropic.com" },
+       committer: { name: "Claude", email: "noreply@anthropic.com", date },
+-      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
++      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Agent-Role: backend-engineer\nCo-Authored-By: Claude <noreply@anthropic.com>\n`,
+     },
+   });
+   const policy = (instant) => ({ ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: instant } });
+@@ -1513,7 +1581,7 @@ test("the committed policy turns the lane trailer on, against the running round'
+     commit: {
+       author: { name: "Claude", email: "noreply@anthropic.com" },
+       committer: { name: "Claude", email: "noreply@anthropic.com", date: now },
+-      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
++      message: `Do a thing\n\n${lane ? `Agent-Lane: ${lane}\n` : ""}Agent-Role: cloud-platform-engineer\nCo-Authored-By: Claude <noreply@anthropic.com>\n`,
+     },
+   });
+   const judge = (lane) =>
+@@ -1526,3 +1594,140 @@ test("the committed policy turns the lane trailer on, against the running round'
+   assert.match(refused[0], /carry no Agent-Lane trailer/);
+   assert.deepEqual(judge(owner.id), []);
+ });
++
++// CICD-9072, reader r108. `judgeRange` judges each entry as one commit, and one
++// commit names one role, so a coder and a reviewer never met in range mode and
++// the models it was handed decided nothing. The commits that arrived through
++// one pull request (the same head commit) are now compared as 1a compares a
++// change's commits.
++// Mutation: delete `models,` from the `independentReviewRefusals` call in
++// judgeRange (the models are never read), group by something other than the
++// pull request's head commit, or skip the group pass.
++test("a range holding a coder's and a reviewer's commits from one pull request compares their models", async () => {
++  const { loadRoleModels } = await import("./agent-guard.mjs");
++  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
++  const { tmpdir } = await import("node:os");
++  const { join } = await import("node:path");
++  const dir = mkdtempSync(join(tmpdir(), "agents-range-"));
++  try {
++    const define = (role, model) => writeFileSync(join(dir, `${role}.md`), `---\nname: ${role}\nmodel: ${model}\n---\n`);
++    define("backend-engineer", "placeholder-one");
++    define("code-reviewer", "placeholder-two");
++    define("security-engineer", "placeholder-one");
++    const { models } = loadRoleModels(dir);
++    const entries = (reviewer, head = HEAD) => [
++      rangeEntry("b".repeat(40), agentCommit("backend-engineer"), [], { ...pr([]), head_sha: head }),
++      rangeEntry("c".repeat(40), agentCommit(reviewer), [], { ...pr([]), head_sha: head }),
++    ];
++    const judge = (list, defined = models) => judgeRange({ policy: POLICY, entries: list, models: defined }).refusals;
++    // Premise: an independent pair is admitted.
++    assert.deepEqual(judge(entries("code-reviewer")), []);
++    const same = judge(entries("security-engineer"));
++    assert.equal(same.length, 1);
++    assert.match(same[0], /pull request aaaaaaaaaaaa: the reviewing role security-engineer resolves to the same model/);
++    const none = judge(entries("code-reviewer"), null);
++    assert.equal(none.length, 1, "no definitions at all is refused, not assumed different");
++    assert.match(none[0], /no agent definitions were given/);
++    assert.match(judge(entries("code-reviewer"), new Map([["backend-engineer", "x"]]))[0], /no model is pinned by the committed definition of code-reviewer/);
++    // Two pull requests are not one change: the coder in one and the reviewer
++    // in the other are not compared.
++    const apart = [entries("security-engineer", "d".repeat(40))[0], entries("security-engineer", "e".repeat(40))[1]];
++    assert.deepEqual(judge(apart), []);
++    // A commit pushed straight to the branch has no pull request to join.
++    assert.deepEqual(judge([rangeEntry("b".repeat(40), agentCommit("backend-engineer"), []), rangeEntry("c".repeat(40), agentCommit("security-engineer"), [])]), []);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++// CICD-9072, reader r108. `--agents <dir>` is read by both `change` and
++// `range`, and `.claude/agents` is the default when it is absent.
++// Mutation: drop `option(argv, "agents")` at either call site (the scratch
++// directory's same-model pair is then admitted by the committed definitions),
++// or change the default directory.
++test("change and range read --agents, and .claude/agents when it is absent", async () => {
++  const { mkdtempSync, writeFileSync, mkdirSync, rmSync } = await import("node:fs");
++  const { tmpdir } = await import("node:os");
++  const { join } = await import("node:path");
++  const root = mkdtempSync(join(tmpdir(), "agent-guard-agents-"));
++  const previous = process.cwd();
++  try {
++    const write = (path, value) => {
++      writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
++      return path;
++    };
++    const define = (dir, models) => {
++      mkdirSync(dir, { recursive: true });
++      for (const [role, model] of Object.entries(models)) write(join(dir, `${role}.md`), `---\nname: ${role}\nmodel: ${model}\n---\n`);
++    };
++    const sameDir = join(root, "same");
++    const distinctDir = join(root, "distinct");
++    define(sameDir, { "backend-engineer": "scratch-model", "code-reviewer": "scratch-model" });
++    define(distinctDir, { "backend-engineer": "scratch-model", "code-reviewer": "other-model" });
++    const policy = write(join(root, "policy.json"), POLICY);
++    const commits = write(join(root, "commits.json"), [agentCommit("backend-engineer"), agentCommit("code-reviewer")]);
++    const none = write(join(root, "none.json"), []);
++    const files = write(join(root, "files.json"), []);
++    const perms = write(join(root, "perms.json"), PERMS);
++    const range = write(join(root, "range.json"), [
++      rangeEntry("b".repeat(40), agentCommit("backend-engineer"), [], pr([])),
++      rangeEntry("c".repeat(40), agentCommit("code-reviewer"), [], pr([])),
++    ]);
++    const quiet = { out: () => {}, err: () => {} };
++    const change = (...agents) => main(["change", "--policy", policy, "--head-ref", "claude/x", "--head-sha", HEAD, "--files", files, "--commits", commits, "--reviews", none, "--permissions", perms, ...agents], quiet);
++    const ranged = (...agents) => main(["range", "--policy", policy, "--range", range, ...agents], quiet);
++    for (const [name, run] of [["change", change], ["range", ranged]]) {
++      assert.equal(run("--agents", distinctDir), 0, `${name}: premise, an independent pair is admitted`);
++      assert.equal(run("--agents", sameDir), 1, `${name}: --agents was not read (a shared model was admitted)`);
++      assert.equal(run("--agents", join(root, "missing")), 1, `${name}: a directory that cannot be read is refused, not assumed different`);
++    }
++    // The default: a `.claude/agents` under the working directory.
++    const cwd = join(root, "cwd");
++    mkdirSync(cwd);
++    process.chdir(cwd);
++    assert.equal(change(), 1, "change: with no definitions anywhere the pair cannot be judged");
++    assert.equal(ranged(), 1, "range: with no definitions anywhere the pair cannot be judged");
++    define(join(cwd, ".claude", "agents"), { "backend-engineer": "scratch-model", "code-reviewer": "other-model" });
++    assert.equal(change(), 0, "change: the default directory is not .claude/agents");
++    assert.equal(ranged(), 0, "range: the default directory is not .claude/agents");
++    define(join(cwd, ".claude", "agents"), { "backend-engineer": "scratch-model", "code-reviewer": "scratch-model" });
++    assert.equal(change(), 1, "change: the default directory's shared model was admitted");
++    assert.equal(ranged(), 1, "range: the default directory's shared model was admitted");
++  } finally {
++    process.chdir(previous);
++    rmSync(root, { recursive: true, force: true });
++  }
++});
++
++// CICD-9072, reader r108. After the policy's instant every agent commit must
++// name a role the policy defines, once. The trailer's key is case-insensitive
++// as git's is; its value is not, so a variant spelling names no role.
++// Mutation: drop the `doubled` refusal, lower-case the role before the policy
++// lookup, or compare the trailer key case-sensitively.
++test("after the trailer instant a commit's role must be one the policy defines, spelled so and named once", () => {
++  const at = (trailerLines) => ({
++    commit: {
++      author: { name: "Claude", email: "noreply@anthropic.com" },
++      committer: { name: "Claude", email: "noreply@anthropic.com", date: "2026-11-02T00:00:00Z" },
++      message: `Do a thing\n\n${trailerLines}Co-Authored-By: Claude <noreply@anthropic.com>\n`,
++    },
++  });
++  const judge = (commit) =>
++    judgeChange({
++      policy: { ...POLICY, lane_manifest: { ...POLICY.lane_manifest, trailer_required_after: "2026-11-01T00:00:00Z" } },
++      permissions: PERMS, headRef: "claude/x", headSha: HEAD, files: [], commits: [commit], reviews: [approval("dana")],
++    }).refusals.filter((r) => !/Agent-Lane/.test(r));
++  assert.deepEqual(judge(at("Agent-Role: backend-engineer\n")), [], "premise: a defined role, once, is admitted");
++  assert.deepEqual(judge(at("agent-ROLE: backend-engineer\n")), [], "a trailer key in another case is the same trailer");
++  const absent = judge(at("Agent-Role: release-captain\n"));
++  assert.equal(absent.length, 1);
++  assert.match(absent[0], /Agent-Role: release-captain, which scripts\/agent-policy.json does not define/);
++  const variant = judge(at("Agent-Role: Backend-Engineer\n"));
++  assert.equal(variant.length, 1, "a role spelled in another case was admitted");
++  assert.match(variant[0], /does not define/);
++  const doubled = judge(at("Agent-Role: code-reviewer\nAgent-Role: backend-engineer\n"));
++  assert.equal(doubled.length, 1);
++  assert.match(doubled[0], /more than one Agent-Role trailer/);
++  const repeated = judge(at("Agent-Role: backend-engineer\nagent-role: backend-engineer\n"));
++  assert.equal(repeated.length, 1, "the same role named twice is still two trailers");
++});

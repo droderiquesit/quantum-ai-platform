@@ -9,24 +9,31 @@
 mock_provider "google" {}
 
 variables {
-  project_id                = "test-project"
-  region                    = "us-east4"
-  zone                      = "us-east4-a"
-  enabled                   = true
-  network_id                = "projects/test-project/global/networks/fabric"
-  subnet_id                 = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
-  boot_image                = "projects/test-project/global/images/qip-broker-image"
-  service_account_email     = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
-  dns_zone_name             = "fabric.qip-dev.internal"
-  managed_zone              = "qip-dev-fabric"
-  broker_internal_addresses = ["10.0.20.10"]
-  network_tags              = ["qip-dev-tz-control-fabric"]
-  qip_events_config         = "{}"
-  partitions                = 1
-  qip_fabricd_config        = "{}"
-  deployment                = "dev"
-  google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
-  admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  project_id                      = "test-project"
+  region                          = "us-east4"
+  zone                            = "us-east4-a"
+  enabled                         = true
+  network_id                      = "projects/test-project/global/networks/fabric"
+  subnet_id                       = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
+  boot_image                      = "projects/test-project/global/images/qip-broker-image"
+  service_account_email           = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
+  dns_zone_name                   = "fabric.qip-dev.internal"
+  managed_zone                    = "qip-dev-fabric"
+  broker_internal_addresses       = ["10.0.20.10"]
+  network_tags                    = ["qip-dev-tz-control-fabric"]
+  qip_events_config               = "{}"
+  partitions                      = 1
+  sustained_peak_bytes_per_second = 1638400
+  qip_fabricd_config              = "{}"
+  deployment                      = "dev"
+  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
+  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  peer_accounts = {
+    "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+      service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+      identity        = "ledger"
+    }
+  }
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"

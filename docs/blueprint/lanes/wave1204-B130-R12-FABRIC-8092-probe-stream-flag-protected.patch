@@ -1,0 +1,168 @@
+# R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe's stream
+# flag. `probe_stream` (false in every environment) adds infrastructure/event-fabric/
+# probe.stream.json to the broker's catalogue: one archived P3 stream and two grants.
+# It layers on the desk-operations flag's merge (`local.qip_events_config`), so it
+# applies AFTER wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch and
+# rewrites that local to take either fragment, either or both, each only under its own
+# flag. With both flags false the catalogue is the committed file byte for byte. Held
+# because variables.tf is protected. Planned by three runs in tests/fabric.tftest.hcl.
+diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
+index 50f6a69ff..ce509f3c9 100644
+--- a/infrastructure/terraform/fabric.tf
++++ b/infrastructure/terraform/fabric.tf
+@@ -162,9 +162,21 @@ locals {
+   # local and the argument share a name and nothing else.
+   qip_events_config_base   = file("${path.module}/../event-fabric/streams.local.json")
+   desk_operations_fragment = jsondecode(file("${path.module}/../event-fabric/desk-operations.stream.json"))
+-  qip_events_config = var.desk_operations_stream ? jsonencode({
+-    streams      = concat(jsondecode(local.qip_events_config_base).streams, [local.desk_operations_fragment.stream])
+-    grants       = concat(jsondecode(local.qip_events_config_base).grants, local.desk_operations_fragment.grants)
++  # The archive probe's fragment (ADR 0764, R12-FABRIC-8092): one P3 stream the
++  # execution node sends one marked record to, twice, and then looks for in the
++  # archive. Present only with `probe_stream` true, which no environment sets.
++  probe_fragment = jsondecode(file("${path.module}/../event-fabric/probe.stream.json"))
++  qip_events_config = var.desk_operations_stream || var.probe_stream ? jsonencode({
++    streams = concat(
++      jsondecode(local.qip_events_config_base).streams,
++      var.desk_operations_stream ? [local.desk_operations_fragment.stream] : [],
++      var.probe_stream ? [local.probe_fragment.stream] : [],
++    )
++    grants = concat(
++      jsondecode(local.qip_events_config_base).grants,
++      var.desk_operations_stream ? local.desk_operations_fragment.grants : [],
++      var.probe_stream ? local.probe_fragment.grants : [],
++    )
+     spine_frames = jsondecode(local.qip_events_config_base).spine_frames
+   }) : local.qip_events_config_base
+ }
+diff --git a/infrastructure/terraform/tests/fabric.tftest.hcl b/infrastructure/terraform/tests/fabric.tftest.hcl
+index 6d52de86a..20caceb12 100644
+--- a/infrastructure/terraform/tests/fabric.tftest.hcl
++++ b/infrastructure/terraform/tests/fabric.tftest.hcl
+@@ -673,3 +673,102 @@ run "with_spanner_off_nobody_holds_a_role_on_a_ledger_database_that_does_not_exi
+     error_message = "A binding is planned against a ledger database that Spanner being off means does not exist."
+   }
+ }
++
++# R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the archive probe's
++# stream is in the broker's catalogue only while `probe_stream` is true, and
++# then it is one archived P3 stream and two grants, and the committed catalogue
++# is otherwise untouched. The flag layers on the desk-operations flag's merge
++# and neither changes what the other adds.
++#
++# Mutations: add the probe fragment regardless of the flag (the first run
++# fails); drop the flag from the merge condition (the second); let the probe
++# flag drop the desk-operations stream (the third).
++run "with_the_probe_flag_off_the_catalogue_is_the_committed_file_byte_for_byte" {
++  command = plan
++
++  variables {
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition     = local.qip_events_config == file("${path.module}/../event-fabric/streams.local.json")
++    error_message = "with both flags off the broker's catalogue is not the committed file byte for byte"
++  }
++}
++
++run "with_the_probe_flag_on_the_catalogue_gains_one_archived_stream_and_two_grants" {
++  command = plan
++
++  variables {
++    probe_stream = true
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition = (
++      length(jsondecode(local.qip_events_config).streams) == length(jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams) + 1
++      && length(jsondecode(local.qip_events_config).grants) == length(jsondecode(file("${path.module}/../event-fabric/streams.local.json")).grants) + 2
++      && one([for s in jsondecode(local.qip_events_config).streams : s if s.name == "probe.local"]).qos_class == "p3_research"
++      && one([for s in jsondecode(local.qip_events_config).streams : s if s.name == "probe.local"]).retention == "episodic"
++      && length([for g in jsondecode(local.qip_events_config).grants : g if g.stream == "probe.local" && g.permission == "produce"]) == 1
++    )
++    error_message = "the probe flag did not add exactly one archived P3 stream, one produce grant and the operator's admin"
++  }
++
++  assert {
++    condition     = !contains([for s in jsondecode(local.qip_events_config).streams : s.name], "desk-operations.local")
++    error_message = "the probe flag added the desk-operations stream, which its own flag is for"
++  }
++}
++
++run "both_flags_add_both_fragments_and_neither_changes_what_the_other_adds" {
++  command = plan
++
++  variables {
++    probe_stream           = true
++    desk_operations_stream = true
++    event_fabric_broker = {
++      zone             = "europe-west2-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-fabricd-20261011"
++      internal_address = "10.0.36.10"
++      dns_domain       = "fabric.qip-dev.internal"
++    }
++    ledgerd = {
++      zone             = "us-east4-a"
++      boot_image       = "projects/fabric-plan-harness/global/images/qip-ledgerd-20261011"
++      internal_address = "10.0.38.10"
++      account_id       = "paper-book"
++    }
++  }
++
++  assert {
++    condition = (
++      contains([for s in jsondecode(local.qip_events_config).streams : s.name], "probe.local")
++      && contains([for s in jsondecode(local.qip_events_config).streams : s.name], "desk-operations.local")
++      && length(jsondecode(local.qip_events_config).streams) == length(jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams) + 2
++    )
++    error_message = "with both flags on the catalogue is not the committed streams plus the two fragments"
++  }
++}
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 3f7a5fd74..2f6b0464a 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -2215,3 +2215,19 @@ variable "desk_operations_stream" {
+   default     = false
+   nullable    = false
+ }
++
++variable "probe_stream" {
++  description = <<-EOT
++    Whether the event-fabric catalogue carries the archive probe's own stream,
++    `probe.local`, with one produce grant for the cell's identity on its own key
++    and the operator's admin (ADR 0764, decisions 33.494 and 33.499, R12-FABRIC-8092).
++    False in every environment: with it false, and `desk_operations_stream` false,
++    the broker's catalogue is `infrastructure/event-fabric/streams.local.json` byte
++    for byte. Turning it on adds one P3 research stream, archived, with a quota of
++    one record a minute, and two grants; nothing is produced to it except by the
++    node's probe mode, run by a person. It gives the node no token.
++  EOT
++  type        = bool
++  default     = false
++  nullable    = false
++}

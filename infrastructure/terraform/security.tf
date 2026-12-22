@@ -72,12 +72,17 @@ locals {
     # exactly when a ledger is declared to read from, bound like every other
     # to the template and its own SAN.
     var.ledgerd == null ? {} : { api = "${module.cloud_run["api"].service_account_id}@${var.project_id}.iam.gserviceaccount.com" },
+    # The services that run a DeskShipper reach the broker over workload TLS
+    # (decisions 33.473, 33.475), so each is a requester exactly when
+    # `desk_ships_to_fabric` is on, which needs a broker. No other service is.
+    { for name in local.desk_shippers : name => "${module.cloud_run[name].service_account_id}@${var.project_id}.iam.gserviceaccount.com" },
     { for id, node in module.execution_node : "edge-node-${id}" => "${node.service_account_id}@${var.project_id}.iam.gserviceaccount.com" },
   )
   cas_requester_emails = merge(
     var.event_fabric_broker == null ? {} : { fabricd = google_service_account.fabricd[0].email },
     var.ledgerd == null ? {} : { ledgerd = module.ledgerd[0].service_account_email },
     var.ledgerd == null ? {} : { api = module.cloud_run["api"].service_account_email },
+    { for name in local.desk_shippers : name => module.cloud_run[name].service_account_email },
     { for id, node in module.execution_node : "edge-node-${id}" => node.service_account_email },
   )
   cas_san_of = { for key, email in local.cas_requesters : key => replace(email, "@", ".") }

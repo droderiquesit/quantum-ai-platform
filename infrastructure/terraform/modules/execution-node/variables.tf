@@ -921,6 +921,34 @@ variable "strategy_plan_path" {
   }
 }
 
+variable "strategy_plan_content" {
+  description = <<-EOT
+    The compiled strategy plan's bytes, written at boot to
+    `strategy_plan_path` (mode 0444) before the node starts, so the path
+    `QIP_STRATEGY_PLAN_PATH` names is a file that exists (decisions 33.203 and
+    33.487). Empty is the default: no file is written and the node reads
+    whatever is already at the path, which on a node that sets no path is
+    nothing. Passed base64, so no character of it reaches the shell as
+    syntax. Set, it needs `strategy_plan_path`: a plan with nowhere to be
+    written is refused rather than dropped.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.strategy_plan_content == "" || var.strategy_plan_path != ""
+    error_message = "strategy_plan_content is set and strategy_plan_path is empty; the plan has nowhere to be written, and the node would deploy nothing while the plan reads as shipped. Name the path or drop the content."
+  }
+
+  validation {
+    # The startup script rides in instance metadata, which is bounded; a plan
+    # past this is a different delivery, not a larger value.
+    condition     = length(var.strategy_plan_content) <= 65536
+    error_message = "strategy_plan_content is longer than 65536 bytes; a plan that large cannot ride the startup script."
+  }
+}
+
 variable "cross_region_mirror_path" {
   description = <<-EOT
     The file the node reads its §31.1 cross-region mirror declaration from,
@@ -1220,6 +1248,37 @@ variable "standby_subnet_cidr" {
   validation {
     condition     = var.standby_subnet_cidr == null ? true : can(cidrhost(var.standby_subnet_cidr, 0))
     error_message = "The standby subnet CIDR must be a valid CIDR block such as 10.41.1.0/24."
+  }
+}
+
+variable "ledger_read_address" {
+  description = <<-EOT
+    The ledger's read API address, or null for no path to it (decisions 33.517,
+    33.518 and 33.523). When set, one egress rule admits TCP to this single
+    address on `ledger_read_port` from this node's tag and nothing wider: the
+    node's `qip-edge-node ledger-read` is how a person reads the ledger without a
+    key on their machine, and the node's egress is otherwise denied, so without
+    this rule that read times out. A /32 by construction: the address is one
+    IPv4 address, and an address with a prefix length is refused.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.ledger_read_address == null ? true : can(regex("^(10\\.[0-9]{1,3}|192\\.168|172\\.(1[6-9]|2[0-9]|3[01]))\\.[0-9]{1,3}\\.[0-9]{1,3}$", var.ledger_read_address)) && !strcontains(var.ledger_read_address, "/")
+    error_message = "ledger_read_address is one private IPv4 address (10/8, 172.16/12 or 192.168/16) with no prefix length: the rule admits that machine alone, and a range would admit whatever else is in it."
+  }
+}
+
+variable "ledger_read_port" {
+  description = "The ledger read API's port (qip-ledgerd's listen_port, 8090 by default). Used only when ledger_read_address is set."
+  type        = number
+  default     = 8090
+  nullable    = false
+
+  validation {
+    condition     = var.ledger_read_port == floor(var.ledger_read_port) && var.ledger_read_port > 1024 && var.ledger_read_port < 65536
+    error_message = "ledger_read_port is a whole port from 1025 to 65535."
   }
 }
 

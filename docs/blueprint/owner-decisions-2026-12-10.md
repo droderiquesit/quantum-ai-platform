@@ -3345,3 +3345,2021 @@ reviewer refused.
 
   Review: none needed. It tightens a check and states its limit.
   Rows: R12-COVERAGE-7149.
+- **33.436** Rule (b) of 33.435 now checks names where they are written, not
+  where they are read.
+  - As 33.435 worded it, rule (b) fails on today's node, and the node is not
+    at fault. The node reads most variable names through constants declared
+    in other modules (`halt.rs`, `trust.rs`, `standby.rs`) or in
+    `qip-peer-link` (`wire.rs`). Its injected-reader seam
+    `|name| std::env::var(name).ok()` takes the name as a parameter. Making
+    every read site a literal would mean refactoring protected
+    `apps/*/src`, and it would gain nothing.
+  - Rule (b) now reads: every string literal that starts `QIP_` (any letter
+    case) in `qip-edge-node/src` or `qip-peer-link/src` must be on the
+    committed list of names the node may read.
+    - The list has no dead entries: each name appears as such a literal.
+    - No entry carries a brain token.
+    - A non-literal read is allowed, because any name it can carry was
+      written as a literal somewhere this rule checks.
+    - Rule (c) refuses names assembled by macro, and the joined-literal view
+      catches `+` on literal pieces.
+  - Rules (a), (c) and (d) are unchanged, and so is the running-half
+    boundary.
+
+  Review: none needed. It amends a check this wave added and does not loosen
+  what it refuses. Rows: R12-COVERAGE-7149.
+- **33.437** The ambient door takes a producer after it opens, once.
+  - PR #355's runtime job failed nine `qip-deepbrain` ambient tests on their
+    own premise ("a draft was written", left 0). Decision 33.425 holds the
+    door shut until an externality producer is attached. The deep brain
+    builds its door through `AmbientAgency::over_with`, which has no way to
+    hand one over. The constructor that does is in the release patch, under
+    `apps/qip-deepbrain/src`, which 33.333 leaves to a person. Main cannot
+    stay red until the release step.
+  - `AmbientIntake::attach_externality` (through `ActionGuard` and
+    `ConductGate`) hands a producer to a door already open. That is what
+    `open_with_externality` already does at opening, so it adds no
+    capability. A second producer is refused rather than swapped in: a swap
+    could release a draft the first producer withholds, and the door narrows
+    and never widens.
+  - The deep brain's tests attach a "none found" producer through
+    `intake_mut()`, as the release patch's tests do through its constructor.
+    A new test proves the deployed default: with no producer, the run writes
+    nothing and every offered draft is withheld on externality grounds.
+  - `apps/qip-deepbrain/tests` is not one of 33.333's four groups. Only
+    `apps/*/src` is, so the tests change here and the source does not.
+  - Lane B83 re-cuts its deep brain patch onto this tree. The patch's test
+    hunks no longer apply to the changed test file.
+
+  Review: none needed. The door stays shut on every deployed path. Rows:
+  R12-RISK-4103.
+- **33.438** Lane B135's ledger stream ruling is accepted.
+  `ledger.operation_recorded` stays on `reflex-outcomes.local` until the
+  ledger reads two streams. The desk-operations grant and
+  `refuse_uncovered_stream` ship now. Moving the record before the ledger
+  can read its new stream would leave it read by nobody.
+
+  Review: none needed. Rows: R12-LEDGER-5014, R12-LEDGER-5018.
+- **33.439** "Tradable" in 33.424 counts every listed instrument, priced or
+  not.
+  - Lane B25 asked whether an instrument listed at the strategy's venue but
+    with no price history is tradable. Counting it is the restrictive
+    reading. A listed instrument with no proposition then withholds the
+    cell's grant, instead of going unmeasured because nobody priced it.
+  - Remove the price-history filter in the federation stage. Seed the five
+    kernel fixtures that then withhold with a price tape or a proposition.
+    Do not change what they assert.
+  - In production the universe is taped. A listed instrument with no price
+    is a configuration fault, and withholding names it.
+
+  Review: none needed. It keeps the restrictive reading (principle 3). Rows:
+  R12-RISK-4112.
+- **33.440** Lane B83's three rulings on the desk conduct work.
+  - (a) The default message allowance is the record's ceiling, 100000 per
+    second, until the kernel calls `with_desk_rate_limits` with each venue's
+    schedule. Before this there was no allowance at all, so the ceiling
+    tightens. A 500-per-second default would have refused acceptance suites
+    that send 20000 orders at one frozen instant, through an order manager
+    whose limits the kernel does not yet set. The per-venue call is
+    remaining work on R12-GOV-6126.
+  - (b) Expiry is inclusive at the deadline: an order unfilled at exactly
+    `t + 60 s` is cancelled. The one existing test that worked a sale at
+    exactly `t + 60 s` tests working a sale down, not the deadline. Moving
+    its offset to 30 s with its assertions unchanged does not weaken it.
+  - (c) `OrderManager::submit_batch` is the coordinated-draft check. A caller
+    that submits one draft at a time keeps only the self-trade gate for the
+    second draft. The kernel calling `submit_batch` is remaining work.
+
+  Review: none needed. Each keeps or tightens a control. Rows:
+  R12-GOV-6126.
+- **33.441** Until a price input reaches qip-api, every grant it issues is
+  narrowed to `OOD_FLOOR`, with the distribution shift marked unmeasured.
+  That is the accepted deployed posture of R12-RISK-4114.
+  - Reader r96 refuted the row because neither route of 33.385 is built: no
+    tape or connector variable is set for qip-api, and the brain's reading is
+    not carried to it. It offered three remedies: build a route, carry the
+    reading over, or have the owner accept the floor in writing.
+  - This decision accepts the floor in writing. A narrowing is not a
+    withholding, and a grant sized as if the shift were unknown is the
+    restrictive reading (principle 3). Building a route adds a vendor input
+    or a link and belongs to its own row.
+  - The posture still has to be held by tests that can fail. The reader's
+    other build work stands:
+    - the posture test scans every file under `infrastructure/` and
+      `.github/` for the three input names assigned to qip-api, not only
+      the catalogue slice;
+    - a behaviour test in qip-survival proves that `decide_for_grant` with
+      the distribution unmeasured returns `OOD_FLOOR` and the unmeasured
+      detail;
+    - the adjacent mutation is recorded.
+
+  Review: none needed. It accepts the narrower of two postures. Rows:
+  R12-RISK-4114.
+- **33.442** The signed ledger export loop stays unarmed on every committed
+  configuration until a person provisions its bucket and signing key.
+  R12-LEDGER-5014's claim does not rest on it.
+  - Reader r96 found `QIP_LEDGER_EXPORT_BUCKET` set nowhere, so lane B27's
+    loop receives no input. Arming it needs a bucket, a key in Secret
+    Manager and their cost. Those are release acts for R12-LEDGER-8141, not
+    lane work.
+  - What LEDGER-5014 still needs is the reader's other build work. The
+    deployed ledger is on Spanner (33.427), so lineage must be read through
+    its read API, not from a local archive. It also needs a runnable
+    post-deploy lineage check, the tamper test before `export_once`'s
+    verify, and the `--forward` exit-code test.
+
+  Review: none needed. It keeps a loop off rather than arming it on a
+  guess. Rows: R12-LEDGER-5014, R12-LEDGER-8141.
+
+- **33.443** A lane whose container disk fills is replaced, never cleaned around the guard. (2026-12-19)
+
+  Lane B131's container filled its disk during round 5 with scratch cargo
+  target directories outside the repository checkout. The destructive-command
+  guard refused the lane's `rm -rf` of them ("recursive delete rooted outside
+  the repository"), and the lane stopped rather than route around it, which is
+  what `.claude/rules/01-security-and-safety.md` requires.
+
+  Ruling: such a lane stands down and a fresh lane session in a new container
+  continues from its last pushed head (here B131b, from `4f27655d6` on
+  `wave1204-B131`), rebuilding the unpushed work from the lane's report. Every
+  lane brief from now on sets `CARGO_TARGET_DIR` to the repository's own
+  `backend/target`, patch-stack scratch worktrees included, so that the cleanup
+  the guard names (`rm -rf backend/target/debug`, run from the repository root)
+  is available. The directories left in the old container are named in the
+  owner's status and are not deleted by any agent.
+
+  Why restrictive: the guard is a human decision point. Replacing the container
+  costs the unpushed work of one round; routing around the guard would cost the
+  guarantee the guard exists to keep.
+
+- **33.444** R12-RISK-4112's grant arm is dormant on qip-api until an input and presence exist. (2026-12-19)
+
+  Reader round r97 refuted R12-RISK-4112's COMPLETE claim on the callers lens:
+  the sizing half and decision 33.439 are built and run in the default cycle,
+  but the grant half is reachable on no committed configuration, because
+  `Principal::presence` answers `Unattested` until the three operator-presence
+  patches are applied and qip-api's cycle has no committed price input.
+
+  Ruling, on the same terms as 33.441 for R12-RISK-4114: that dormancy is an
+  accepted posture, not a defect to build around. The row's ceiling is
+  DEPLOY-READY, not COMPLETE. The presence patches (funding route, spent-nonce
+  journal, operator-presence wiring, in that order) and the key enrolment of
+  33.288 are release acts. Before the row is re-claimed, lane B25 builds a
+  cycle-driven split-panel grant test, an acceptance test that names the
+  posture and fails the day a price input is committed without the row being
+  revisited, and the two adjacent mutations the reader listed.
+
+  Why restrictive: a dormant grant arm withholds capital, it does not release
+  it; recording the posture keeps the row honest without inventing an input
+  nobody has chosen.
+
+- **33.445** The policy payload's seventeenth item, `venue_credentials`, is accepted. (2026-12-19)
+
+  Lane B83 (round `round_2026_12_19g`, head `1f72a0ac`) added a policy slot,
+  `venue_credentials`, carrying a `CredentialSchedule` (lead and `not_after`
+  per venue), so `PolicyItem` has seventeen items where it had sixteen. A cell
+  charts `qip_edge_credential_seconds_to_not_after{venue}` for the venues it
+  trades and halts (`qip_edge_halted{source=credential}`, refusal gate
+  `credential_expiry`) when a traded venue is inside its lead.
+
+  Ruling: accepted. The slot only narrows: a rollback can neither release nor
+  impose the halt. On paper no credential exists and nothing produces a
+  schedule, so the slot is unproduced everywhere, the gauge is absent rather
+  than zero, and the halt never fires, which squares with ADR 0155 section 15.
+  The centre's producer of the schedule (clause 2 of R12-RISK-4101) is
+  qip-kernel work and is not part of this acceptance.
+
+  Why restrictive: a halt that can only narrow, and that is silent until a
+  producer exists, adds a control without adding a path to trade.
+
+- **33.446** 33.254's independent reader of the image build-set patch is satisfied. (2026-12-19)
+
+  Decision 33.254 approved applying the R12-RISK-4101 image.yml change only
+  after the build-set protected patch was written and an independent reader
+  confirmed that it adds the build-set identity output and changes no gate,
+  permission or signing step. Lane B83 wrote
+  `wave1204-B83-R12-RISK-4101-build-set-protected.patch` (head `1f72a0ac`).
+
+  Two independent readers (workflow `wf_d3fa8080-d6a`, a security lens and a
+  diff-accounting lens, neither the author) each returned CONFIRMED. The patch
+  applies (`git apply --cached --check` on a temporary index); it is 34 added
+  lines and 0 removed across `.github/workflows/image.yml` and
+  `scripts/agent-guard-pins/image.yml.txt`; it hashes the extracted
+  `qip-edge-node`, refuses a payload whose `MANIFEST.sha256` does not carry
+  that digest, and exposes the digest as the step output `build_identity` and
+  as a run-summary row; and no added line is an `if:`, `needs:`,
+  `environment:`, `permissions:`, identity, secret, signing or attestation
+  line. One reader rebuilt the pinned `bake` job with the patch applied in a
+  scratch copy and found it byte-equal to the patched pin file, which is the
+  check `pinned_job_findings` enforces.
+
+  Ruling: 33.254's reader condition is met; the patch is a release act on the
+  workflow sequence. Two things the readers named stay open and are not
+  waived: the new `exit 1` is a fail-closed path a person should know is
+  there, and any future gate that consumes `build_identity` needs its own
+  review. Neither reader ran `scripts/agent-guard.test.mjs`; the orchestrator
+  ran it on the integration tree at `7be6316f5`, where the patch is
+  twenty-fourth in the release step's workflow sequence and the test
+  `every workflow patch in the release sequence keeps the pins true` applies
+  the whole sequence before checking the pins: `# tests 44`, `# pass 44`,
+  `# fail 0`. Applying the patch to the tree first makes that test fail with
+  "does not apply after the patches before it", because it then applies the
+  patch a second time; run it on an unpatched tree.
+
+- **33.447** The landing bucket's first writer is fabricd's runtime identity, on that bucket alone. (2026-12-19)
+
+  R12-GCP-8036 needs a first writer for the segments landing bucket, and lane
+  B130 (round 8, `093ba298`) stopped there because no decision named an IAM
+  grant for it.
+
+  Ruling: the first writer is fabricd's runtime service account, granted
+  `roles/storage.objectCreator` on that one bucket, created only where
+  `enable_cloud_storage` is true. It gets no list, no delete, no bucket or
+  project administration, and nothing at project level. Decision 33.154
+  already rules the collector half: each node's Ops Agent Prometheus receiver
+  pushes through ADR 0121's push to the one OpenObserve, so that exporter is
+  built beside the Cloud Monitoring one.
+
+  The same message records that decision 33.139 governs the Bigtable module:
+  its autoscaler's max is pinned to its floor of one node, and the module's
+  max of ten is a defect to correct even while Bigtable is off.
+
+  Why restrictive: a writer that can create objects and nothing else is the
+  smallest grant that lets a segment land; anything wider would be a grant the
+  row does not need.
+
+- **33.448** The ledger module stops writing a book name the binary never reads. (2026-12-19)
+
+  B135's `ledger_arms` suite found that `modules/ledgerd` writes
+  `QIP_LEDGER_ACCOUNT_ID` into the node's environment file and validates it at
+  plan time, and that no `qip-ledgerd` source reads it. The book name a posting
+  carries comes from elsewhere. A validated setting that changes nothing is a
+  second claim about which book the ledger keeps, and it is the one nobody
+  checks; an operator who changes it will believe the ledger moved books.
+
+  Ruling: the module stops writing the line and drops the `account_id`
+  variable, and the root stops passing it if it does. Reading it in the binary
+  is not chosen, because no requirement asks the ledger to key on a configured
+  book name, and adding a reader to make a stray setting meaningful is the
+  wrong direction. `ledger_arms`' `WRITTEN_BUT_UNREAD` entry is removed in the
+  same change, so the suite then holds the module to writing only what the
+  binary reads. Lane B135, round 5.
+
+- **33.449** A desk shipper that can reach the fabric refuses to start without its catalogue. (2026-12-19)
+
+  R12-LEDGER-5018's `DeskShipper::shipping_covered` refuses a shipper whose
+  `reflex:<chain>` identity holds no produce grant on its stream, but only when
+  `QIP_DESK_SHIP_CATALOGUE` is set; unset, it checks nothing, and no manifest
+  sets it. B135 proposed making it required wherever `QIP_FABRIC_URL` is set.
+
+  Accepted, as the fail-closed default (CLAUDE.md principle 3): when
+  `QIP_FABRIC_URL` is set and the catalogue variable is unset or empty,
+  `qip_desk_ship::build` refuses with a message naming the variable, and every
+  manifest that sets the fabric URL mounts the catalogue. A shipper with no
+  fabric URL ships nowhere and needs no catalogue. The manifest half goes
+  through a patch file where the path is protected (decision 33.333). Until both
+  halves land, R12-LEDGER-5018's ceiling is DEPLOY-READY: the check exists and
+  is tested, and no deployed shipper is held by it. Lane B135, round 5.
+
+- **33.450** 33.444's cycle-driven split-panel test is replaced by the lone-dissenter pin. (2026-12-19)
+
+  Decision 33.444 asked for a cycle-driven test that a split panel narrows the
+  attested grant. Lane B25 found the stock panel cannot produce one: across
+  about thirty runs over `vertical_slice_decide`'s records one analyst dissents,
+  below the disagreement schedule's one-third threshold, so no Disagreement
+  contraction reaches `sizing_budget`. Changing the panel is `qip-agency`'s
+  work and would be changing the system to suit a test. Reader r98 named the
+  substitution and asked for it in writing.
+
+  Ruling: 33.444 is amended. The cycle-driven half is
+  `a_cycle_that_approves_a_thesis_over_a_lone_dissenter_issues_the_grant_with_no_disagreement_contraction`
+  (qip-api `tests/mesh.rs`), which holds its premise and fails the day the
+  stock panel splits past a third, naming what the next agent must assert. The
+  narrowing itself is carried at the route by
+  `a_split_panel_narrows_the_grant_the_attested_route_issues`. Nothing else in
+  33.444 changes, and reader r98's other build work on R12-RISK-4112 — a scanner
+  that sees every `observe*` call and price inputs reached through `locals` —
+  stands.
+
+- **33.451** The deployed roots may set the joint tail reserve, and the platform journals that it did. (2026-12-19)
+
+  R12-RISK-4116's patch 4 has the three deployed roots call
+  `platform.set_joint_tail_reserve_applied(true)`. Reader r98 found that
+  `api_boundary`'s mutator allow-list does not name it, so the patched tree
+  fails that suite, and that nothing journals the posture, so a replay cannot
+  tell whether the joint world was in the reserve.
+
+  Ruling: the roots keep the setter. It only tightens — it adds the joint world
+  to the tail worlds a reserve is sized against — and an operator identity on
+  a start-up act that can only make the book safer adds ceremony and no
+  control. Two conditions. First, `api_boundary` names the setter as allowed,
+  with a comment citing this decision; where the suite is protected the entry
+  goes through the release-step patch chain beside patch 4. Second, the
+  platform journals the applied posture the first time a cycle reads it, and a
+  kernel test proves a replay of that journal reproduces the reserve. Lane B25.
+
+- **33.452** A forbidden path is claimed only from the source the egress rules govern. (2026-12-19)
+
+  R12-GCP-10060's connectivity probe asserts `api-to-internet` UNREACHABLE from
+  a probe source the zone's egress rules do not govern. Reader r98 refuted the
+  row on that ground: the test would pass whatever the API's own egress allows.
+
+  Ruling: a forbidden-path test counts as evidence only when its source is
+  what the rules govern — the Cloud Run revision itself or its Direct VPC
+  egress, or a tagged instance standing in for a tagged workload. If provider
+  `~> 6.12` cannot source a test from the revision, the module states that the
+  api probe is advisory and the row drops `api-to-internet` as a forbidden-path
+  claim; it does not keep a figure no one can read. Either way a committed
+  post-deploy script reads each test's result and fails on a mismatch, and a
+  qip-acceptance test holds every `expect` label to a reader. The patch header
+  cites this decision rather than 33.148. Lane B130.
+
+- **33.453** R12-LEDGER-5014's post-deploy check needs a fill producer, and says so. (2026-12-19)
+
+  Reader r98 found that the ledger-lineage check, run on the node-less dev
+  configuration, walks a ledger that nothing books fills into, so it can pass
+  on an empty ledger.
+
+  Ruling: option (a). The row's release acts include the execution-node enable
+  patch and a node deploy, and the claim no longer says the check proves
+  lineage on a node-less configuration; the release step's round 4 text and
+  the check's header drop that wording. The check gives "the ledger booked no
+  fills: no producer on this configuration" its own record and exit code,
+  distinct from a malformed event. Given `--journal`, it runs the full walk
+  through `qip ledger-lineage` and takes its exit code. A test proves that a
+  route answering operations rather than fill events fails the check. Lane
+  B135.
+
+- **33.454** R12-CICD-9098's locked-cargo scan reaches the lane manifests from the test side. (2026-12-19)
+
+  Reader r97 refuted R12-CICD-9098. Its `--locked` scan reads only `ci.yml`.
+  Lane manifests under `scripts/lanes/` carry cargo acceptance commands that
+  run unlocked, and a resolving `cargo test` in a lane is exactly the drift the
+  row exists to stop. The reader offered two scopes: widen the acceptance test
+  to scan the manifests, or make `scripts/agent-lanes.mjs` refuse or rewrite an
+  unlocked command.
+
+  Ruling: the test side. `pipeline_scripts.rs` scans the `acceptance` arrays of
+  `scripts/lanes/*.json` and `scripts/lanes/fixtures/*.json` and the 9083
+  patch's manifests, and the manifests gain `--locked` through
+  `wave1204-B131-R12-CICD-9098-locked-everywhere.patch`, because
+  `scripts/lanes/**` is protected. `agent-lanes.mjs` is not changed. It is
+  itself protected, and a runner that silently rewrites a command is the
+  clamping principle 2 forbids; a test that refuses the manifest says what is
+  wrong and where. Lane B131b, round 6.
+
+- **33.455** Bigtable keeps two clusters, each pinned to one node. (2026-12-19)
+
+  Decision 33.139 says Bigtable is "a single cluster with the autoscaler's max
+  pinned to its floor of 1 node", and in the same entry sets a $1,300/month
+  ceiling if enabled, which is two clusters at its own $650 figure. The module
+  declares two clusters in different zones, and R12-DATA-8126, R12-DATA-9184
+  and an existing test require that. Lane B130 pinned both clusters'
+  `max_nodes` to 1 and asked for a ruling on the count.
+
+  Ruling: two clusters, one per zone, each with min and max at 1 node. That is
+  what the requirement rows ask for and what the ceiling already prices. The
+  words "a single cluster" in 33.139 are superseded. Its ceiling, design-only
+  posture and off-by-default switch stand. No further module change is
+  needed; B130's round 9 pin is the implementation.
+
+- **33.456** Node metrics reach OpenObserve by an in-process push, not a second collector image. (2026-12-19)
+
+  Decision 33.154 named "ADR 0121's push to the one OpenObserve" as the
+  regional collector for R12-GCP-8036. ADR 0121 pushes the central binaries'
+  registries to Cloud Monitoring and leaves the OpenObserve drain pointed at
+  nothing. Lane B130 reports that the Ops Agent's metrics pipelines export to
+  Google only (it did not re-read the documentation this round), so a second
+  exporter is not a configuration line. Two routes remain: an in-process push
+  from `qip-edge-node`, or a second collector image.
+
+  Ruling: the in-process push. A second image is a new supply-chain admission,
+  and the last third-party collector image this platform tried, the managed
+  Prometheus sidecar, is still refused by the Trivy gate. The push follows ADR
+  0121's rules:
+  - its own thread, never `Cell::work`'s;
+  - an explicit timeout, through the egress proxy;
+  - a bounded buffer that drops the oldest snapshot and counts each drop;
+  - a failed push counted, never retried inline.
+  It is off while the OpenObserve endpoint is unset. A credential, once there
+  is one, arrives as a Secret Manager file. The `qip-edge-node` change goes in
+  an apps patch (decision 33.333). The lane drafts, unnumbered, an amendment to
+  ADR 0121 that adds the node and the OpenObserve target. Setting the endpoint
+  is a release act. Lane B130.
+
+- **33.457** Orders that must stand on a DECIDE thesis go through their own typed door. (2026-12-19)
+
+  R12-GOV-6127 wants an order to resolve to the hypothesis it acts on. Lane B83
+  tried the check inside `Platform::submit_order`. 243 tests in 33 targets
+  failed, because hand-built orders name no thesis, and `qip-api`'s operator
+  `submit_order` path would have been refused as well. B83 reverted the change.
+
+  Ruling: B83's proposal, made structural (principle 4). The ACT stage submits
+  through a separate door that takes a type only a DECIDE thesis can construct,
+  and hypothesis resolution is checked there. `Platform::submit_order` stays
+  for operator and hand-built orders, which are attributed to the operator
+  identity that placed them, not to a thesis. A test proves that the ACT stage
+  cannot reach the untyped door. Lane B83 builds it in `qip-kernel`. Lane B25
+  holds its own `qip-kernel` edits, the 33.451 posture journal, until B83's
+  door is merged, so two lanes never edit the kernel at once.
+
+- **33.458** The node reads ledger lag by scraping the ledger, and a stale reading halts. (2026-12-19)
+
+  R12-RES-10127's cell halts when ledger lag passes `LEDGER_LAG_CEILING_RECORDS`.
+  The node-side reader exists as an apps patch but is not wired. Lane B83 left
+  open how the node gets the ledger's exposition and what a stale reading
+  means.
+
+  Ruling:
+  - **Transport.** The node scrapes the ledger's own metrics listener over
+    `qip-transport`, plaintext HTTP/1.1 with an explicit timeout. It does this
+    on its own thread, never on the pass. The listener's address is read in
+    `main.rs` like every other setting. A sidecar file is not chosen, because
+    it would be a second writer of a fact the ledger already publishes.
+  - **Staleness.** A reading older than three scrape intervals, or a scrape
+    that fails, is treated as over the ceiling. The halt carries a reason that
+    tells stale apart from over (principle 3).
+  - **Why this fits ADR 0008.** The cell keeps deciding alone, within an
+    envelope that includes a ledger able to record what it does.
+
+  The interval and the horizon are named constants whose comments say why.
+  The wiring goes in the existing apps patch. Both of B83's apps patches are
+  release acts. Lane B83.
+
+- **33.459** Renaming an identifier is not a fix at source for R12-CICD-7116. (2026-12-19)
+
+  Lane B131b's patch for R12-CICD-7116 renames three mesh constructors so the
+  SAST rule's name pattern no longer matches them. Reader r99 refuted the claim
+  on three grounds. Decision 33.50 asks for the flow of `MeshLink` into the log
+  sink to be removed and proven by the SAST gate. `.github/codeql/qip-models/README.md`
+  says a rename to dodge a scanner is refused here. And
+  `scripts/sast-baseline.json` still allows the mesh findings, so a green
+  `sast / Analyze (rust)` run proves nothing about this change.
+
+  Ruling: a rename is not the fix. The patch breaks the flow itself, so that
+  nothing derived from `MeshLink`'s secret material reaches a log or format
+  sink. It lowers the baseline entries it expects to clear
+  (`qip-edge/src/mesh.rs`, `qip-api/tests/mesh.rs`, `qip-mesh/src/spine.rs`) in
+  the same protected patch, so the ratchet fails if a finding remains. The row's
+  own acceptance — deploy's gate job needs the simulation job, and removing the
+  dependency fails a test — is mapped to a named test. The hosted SAST run on
+  main stays the post-deploy check, and it now means something because the
+  baseline moved. Lane B131b.
+
+- **33.460** R12-CICD-10045's scope and ceiling. (2026-12-19)
+
+  Reader r99 found R12-CICD-10045's private build pool incomplete. Two of its
+  findings need a ruling rather than code. The pool ADR draft leaves its
+  monthly ceiling as `OWNER-FILLS`. The row says "builds and tests", while only
+  image builds move to the pool.
+
+  Ruling on the ceiling: the draft cites decision 33.147. The pool's ceiling is
+  priced in the deploy brief from a cited price before the pool is enabled. The
+  pool stays off by default, so accepting the ADR spends nothing.
+
+  Ruling on scope: the row covers every build or test step that produces an
+  artifact that ships, or that holds the deploy identity. Those run in the
+  pool, and a runner build of them is refused. Pull-request CI tests on hosted
+  runners ship nothing and hold no deploy identity, so they stay outside the
+  row. This is the delegated reading of "builds and tests", recorded so a
+  reader grades against it. The reader's other build work stands:
+  - the two remote repositories, created by Terraform;
+  - the build reading through those remotes, with a test that refuses a direct
+    `docker.io` or `index.crates.io` pull;
+  - a refusal of the runner path once the pool is required.
+  Lane B131b.
+
+- **33.461** The mirror-lag ceiling for R12-OBS-9160 is 1000 records. (2026-12-19)
+  Lane B133's round 4 replaced the two `Unbuilt` objectives with an
+  under-replication objective and a mirror-lag objective. The mirror-lag
+  objective needs a ceiling, and no stream has committed its own bound. The
+  delegated figure is 1000 records, the consumer-lag figure ADR 0119 §2
+  already uses, so the two lag objectives read against the same number. A
+  stream that commits its own bound replaces this figure for that stream, and
+  the objective then reads the stream's figure, not this one. The row stays
+  STILL-PARTIAL: nothing in `qip-fabricd` starts the mirror, the second region
+  is not authorised, and `StreamPolicy` refuses mirroring (decision 33.174
+  holds that tranche).
+
+- **33.462** The node's metrics push leaves the OBS-025 guard as it is. (2026-12-19)
+  Lane B130's round 11 implements decision 33.456 by running the shared
+  `qip-telemetry-drain` in `qip-edge-node`. Its patch narrows the OBS-025 test
+  in `architecture.rs` so that `openobserve` may appear in three node files.
+  The shared drain also drains the tracer, and OBS-025 exists to keep any
+  trace export off the Reflex path. Narrowing a guard to admit a design is the
+  wrong direction. The design should meet the guard.
+
+  Ruling: the narrowing patch is not applied. The node's push calls a
+  metrics-only entry point that takes the registry and no tracer, so it
+  cannot export a trace by construction. The entry point lives in
+  `qip-telemetry-drain`. The node names neither the full drain nor any
+  string OBS-025 bans. A qip-acceptance test holds the node to that entry
+  point and fails if a node file reaches the tracer-draining one. The
+  OBS-025 test is unchanged.
+
+  On 33.456's "bounded buffer": the drain keeps no queue. Each pass reads the
+  registry afresh, and a failed pass is counted and backed off, so nothing
+  grows, and that meets the bound. A queue that spans a collector outage is
+  not wanted. The OpenObserve listener in the egress bootstrap is part of the
+  same row and is built beside the push. Lane B130. Row: R12-GCP-8036.
+
+- **33.463** R12-GCP-10060 keeps its forbidden paths, ordered in its release chain. (2026-12-19)
+  Reader r100 refuted the row. After the 10060 patch alone, dev declares no
+  broker and no ledger machine, so it has no governed forbidden path, and
+  the row's text asks for both intended and forbidden paths. The row keeps
+  the claim rather than narrowing its text. The changes:
+  - The release step orders the event-fabric-broker dev patch (SEC-9128,
+    after its bake) and the ledgerd patch (LEDGER-10041, after its bake)
+    before the 10060 patch.
+  - A release_step_patches test applies them in that order.
+  - `connectivity-probes.sh` fails unless at least one governed
+    `expect=unreachable` test was read and returned UNREACHABLE, wherever a
+    broker or ledger instance exists.
+  - A plan-time test records that the 10060 patch alone plans no governed
+    forbidden path.
+  Lane B130.
+
+- **33.464** The Cloud Monitoring push is wired on dev's committed configuration. (2026-12-19)
+  Reader r100 refuted R12-OBS-3118 and R12-OBS-10057 on one ground: no
+  committed configuration sets `QIP_METRICS_EXPORT_PROJECT`, so the exporter
+  never starts and no read-back can run. The fix:
+  - A protected patch sets the project, endpoint and location for `qip-api`
+    and `qip-deepbrain` on dev, with the `roles/monitoring.metricWriter`
+    grant those services need.
+  - The same patch ends the matching `manifest_wiring` allow-list entries.
+  - A test refuses the variable without the egress route.
+  `qip-fastbrain` has no egress proxy (ADR 0024) and stays out of the row's
+  evidence. The read-back is a named Monitoring query, written as a
+  post-deploy script, against the committed dev configuration. Lane B133,
+  after its round 5.
+
+- **33.465** R12-CICD-7116's baseline is lowered from a CodeQL run, never blind. (2026-12-19)
+  Decision 33.459 asks lane B131b to break the flow and to lower
+  `scripts/sast-baseline.json` for three files. A baseline lowered without a
+  CodeQL run either proves nothing or turns main's SAST job red at release.
+  The lane removed every name the rule reads as a source across the
+  workspace, and it cannot see which flows that clears.
+
+  Ruling: the `sast / Analyze (rust)` run on the integration pull request is
+  the measurement. Once that run reports, the lane lowers each baseline entry
+  to the count the run found, in a follow-up commit, and quotes the run. The
+  row stays STILL-PARTIAL until then. The baseline is never lowered beyond
+  what a run shows. Lane B131b.
+
+- **33.466** The private build pool fetches crates through a named-host rule, not a registry mirror. (2026-12-19)
+  Decision 33.460 asks for Artifact Registry remote repositories in front of
+  the pool's pulls. Google's remote-repository overview lists the formats a
+  remote repository supports: Docker, Go, Maven, npm, Python, and Apt/Yum in
+  preview. It does not mention Cargo or crates.io, checked 2026-12-19. A
+  crates.io mirror in Artifact Registry is therefore not available, and no
+  module is written for a type that cannot be shown to exist.
+
+  Ruling:
+  - Image pulls go through one remote repository on the DOCKER-HUB preset,
+    created by Terraform. A test refuses a direct `docker.io` pull in the
+    build.
+  - Crate fetches reach only `index.crates.io` and `static.crates.io`
+    through a firewall policy rule naming those two hosts, and nothing else
+    leaves the pool.
+  - `cargo fetch --locked` holds every crate to its `Cargo.lock` checksum,
+    so integrity does not rest on the path.
+  - A test refuses any other crate source in the build.
+  - The Dockerfile's base image moves to the remote repository only in a
+    patch that a build run proves keeps the image id agreeing, which is a
+    release act.
+  The row is DEPLOY-READY once these are built and tested. Lane B131b. Row:
+  R12-CICD-10045.
+- **33.467** A post-deploy check that needs the execution node runs after
+  the node-enable act, and it still says UNMEASURED rather than pass when it
+  has nothing to read. (2026-12-19)
+  Reader r101 refuted R12-OBS-9146 and R12-OBS-9162 because their checks,
+  `fabric-quorum.sh` and `ledger-slo.sh`, read figures only an execution node
+  produces, and committed dev config holds `execution_nodes_enabled = false`.
+  The node is enabled by a release-step act already ordered
+  (`node-enable-newyork-1-protected.patch`, decisions 33.15 and 33.305), so the
+  check has an input after that act. What it lacks is an honest answer before
+  it. The ruling:
+  - Each such script reports UNMEASURED and exits 0 when its source has
+    produced nothing (zero acks, zero lag readings), as `ledger-slo.sh` already
+    does. A `REQUIRE_*=1` switch turns that state into a failure.
+  - The release step runs the check with the switch set, and only after the
+    node-enable step, so a node that never produced is a failed release
+    check, not a quiet pass.
+  - `post_deploy_scripts.rs` proves both: the zero case exits 0 with UNMEASURED
+    and exits non-zero with the switch set.
+  A reader item that asks for an `apps/*/src` patch to be applied into the
+  tree stays a patch (33.333). It is met by a chain test that applies the
+  patch to a scratch copy, in release-step order, and runs the patch's own
+  tests there. Rows: R12-OBS-9146, R12-OBS-9162.
+- **33.468** The envoy listener to the metrics collector names its host by a
+  token the egress-proxy module fills from the collector's own output, never
+  from a committed hostname. (2026-12-19)
+  The node's metrics drain (33.456, 33.462) reaches OpenObserve through an
+  Envoy listener. The collector is a Cloud Run service whose run.app host
+  carries the project number, so `infrastructure/egress/envoy.yaml`, one
+  static file for every environment, cannot spell it. The module's gate
+  requires the hosts the bootstrap dials to equal the declared allowlist. The
+  ruling:
+  - `envoy.yaml` carries one placeholder token for the collector cluster's
+    address. The listener and cluster sit between two marker comments.
+  - `modules/egress-proxy` is the one place that renders. It substitutes the
+    token from a new variable, and when the variable is null it strips the
+    marked section. The rendered text is what is uploaded, what the node
+    unit runs, and what `dialled` is computed from. There is still one file
+    and one rendering.
+  - Root `main.tf` feeds the variable from `module.openobserve`'s `uri`
+    output with the scheme trimmed. No tfvars file names the host, so no
+    project number is committed.
+  - The gate compares the rendered dials with the allowlist plus the
+    collector host when it is set. A token left unsubstituted fails the
+    plan. A variable value that is not a `.run.app` host is refused by a
+    validation.
+  - Tests: an admission run with the variable set, and one with it null
+    (no listener rendered), plus a refusal run on a non-run.app value. The
+    module test mutates the substitution and the strip.
+  Lane B130 owns `modules/egress-proxy` and `infrastructure/egress/` for this
+  change. Rows: R12-GCP-8036, R12-OBS-025.
+- **33.469** The build pool's private egress is part of R12-CICD-10045, and
+  is switched on by a reviewed patch with a check that can read its result.
+  (2026-12-19)
+  Reader r102 refuted R12-CICD-10045 on two counts.
+  - The refuse-runner step fires when the build step was skipped, so once
+    the pool flip lands, every promotion to test or stage and every dev
+    rerun of an already-built commit would fail. That is a defect, and it
+    is fixed before anything else in the row.
+  - Release step 8.7 called switching private egress on "a later reviewed
+    patch", and no such patch exists.
+  Decision 33.466 put the private egress inside this row, and it stays
+  there; narrowing the row to drop it would leave the pool's crates path
+  unproven. The ruling:
+  - The lane writes the protected dev tfvars patch that sets the
+    private-egress switch, ordered after the pool flip in the release
+    sequence.
+  - The lane writes a post-deploy script that reads the first pool build's
+    log for a crates index fetch through the allow rule. It reports
+    UNMEASURED with exit 0 before any pool build exists, and a REQUIRE
+    switch turns that into a failure (the shape 33.467 set).
+  - The pool's monthly ceiling, and the Docker Hub remote's storage, are
+    stated in the deploy brief from a cited published price, and the ADR
+    draft cites that line, so release step 8.1 is "number and accept" only
+    (33.287).
+  Lane B131b. Row: R12-CICD-10045.
+- **33.470** A ledger scrape that answers without a lag series halts the cell
+  as a failed scrape, and the node learns the ledger's address from the
+  deploying change. (2026-12-19)
+  Lane B83 proposed holding a scrape that succeeds but carries no lag series
+  as ScrapeFailed, not as a ledger keeping up. Accepted, and stricter than
+  33.458's text on purpose: the ledger records the series only once it has
+  measured a lag, so a node cannot tell an idle ledger from one that has not
+  looked. Reading silence as zero lag would let the cell re-base capital on
+  a ledger nobody has checked.
+  The poller reads `QIP_LEDGER_METRICS_URL`, and nothing sets it, because no
+  ledger and node are deployed together. The ruling:
+  - The lane writes the address patch: the execution node's startup
+    template sets the variable from the ledgerd module's metrics listener
+    address, as a patch ordered after the ledgerd deploy patch and the
+    node-enable patch.
+  - Its manifest_wiring entry lives in the same patch, because the
+    committed binary does not read the variable until the apps patch lands.
+  - The post-deploy check reads `qip_edge_halted{source="ledger_lag"}` on
+    the node's metrics port. It reports UNMEASURED before the cell's first
+    pass and fails under REQUIRE=1 when the gauge reads halted (33.467).
+  Lane B83. Row: R12-RES-10127.
+- **33.471** The broker headroom check of 33.137 is per broker, and it does
+  not require three brokers. (2026-12-19)
+  Lane B135 built the check: the root sums the catalogue's peaks into
+  `sustained_peak_bytes_per_second`, and the broker module refuses a sum
+  above half a journal's throughput. The lane asked whether 33.137 also
+  requires three brokers. It does not. 33.137's figure is a single broker's
+  headroom, and the broker count is a cost and availability question that
+  R12-FABRIC-8004's ruling owns. The ruling:
+  - The module divides the sustained peak by the declared broker count, and
+    refuses when one broker's share exceeds half its journal throughput.
+  - It refuses a broker count of zero while the catalogue declares any
+    stream.
+  - A tftest proves the check refuses at one broker and admits the same
+    catalogue at three, so the division is seen working and not only
+    written.
+  Lane B135. Row: R12-FABRIC-9182.
+- **33.472** Ledger fills reach the broker from the execution node, and desk
+  operations reach it from Cloud Run over the trust zones' sanctioned
+  publish paths. (2026-12-19)
+  Lane B135 found that both committed producers exist. The node's
+  `FabricSink` produces fills, and `qip-desk-ship`'s `DeskShipper` produces
+  desk operations. Neither reaches a broker on committed configuration: no
+  manifest sets `QIP_FABRIC_URL`, and no path from Cloud Run to the broker
+  exists. The trust-zones module already sanctions
+  `cognition->control-fabric` and `intelligence->control-fabric` as
+  `publish`; what is missing is the network hop. The ruling:
+  - R12-LEDGER-5014 uses the node. The execution node's startup template
+    sets `QIP_FABRIC_URL` to the broker's internal address when a node and a
+    broker both exist, as a patch ordered after the node-enable patch and
+    the broker patch.
+  - `ledger-lineage-check.mjs` exits 0 only after the node's first
+    simulated fill is booked. Its `no-fills-booked` exit 3 is a failed
+    release check once the node runs, and is not a pass.
+  - R12-LEDGER-5018 uses Cloud Run. `modules/cloudrun` gains an optional
+    Direct VPC egress block, off by default, for private ranges only, so
+    public egress still goes through the Envoy sidecar. A tftest refuses
+    `ALL_TRAFFIC`.
+  - The manifest patch (reader r101's item) sets `QIP_FABRIC_URL` and
+    `QIP_DESK_SHIP_CATALOGUE` only on a service whose trust zone holds a
+    sanctioned publish path to `control-fabric`. An acceptance test refuses
+    the URL on any other service.
+  Lane B135. Rows: R12-LEDGER-5014, R12-LEDGER-5018.
+- **33.473** How a Cloud Run desk shipper authenticates to the broker, and
+  which shipper carries desk operations. (2026-12-19)
+  Lane B135 asked two questions that 33.472 left open.
+
+  First, the broker serves only mutual TLS (ADR 0112), and no Cloud Run
+  identity holds a client certificate for it. The ruling applies 33.315's
+  pattern, which made qip-api a CA Service requester to reach ledgerd:
+  - Each service that runs a `DeskShipper`, and only those, becomes a CA
+    Service requester (`cas_requesters` and `cas_requester_emails` in
+    `security.tf`), conditional on a broker being declared.
+  - It reaches the broker over `qip-tls`'s workload TLS with an explicit
+    timeout. A missing or unreadable certificate stops the process at
+    start-up. A non-loopback plaintext URL is refused.
+  - The committed SAN-to-account table (33.268) maps its SAN to an account
+    whose only grant is produce on the desk-operations stream.
+  - The network hop is 33.472's private-range Direct VPC egress, on a
+    service whose zone holds a sanctioned publish path to `control-fabric`.
+    No bearer token is issued: 33.268 refuses a bearer alone on a
+    mutual-TLS link.
+  - Tests: a root tftest showing exactly the shipping services among the
+    requesters when a broker is declared and none otherwise; refusal of a
+    missing certificate; refusal of a plaintext non-loopback URL. Each is
+    mutation-verified.
+  - The hop is drafted as a further amendment to ADR 0112, numbered at
+    release (33.287), and a security-engineer reads it before the reader
+    pass, because it adds workload identities to the certificate
+    authority.
+
+  Second, the shipper at `qip-desk-ship/src/lib.rs:266` ships fill
+  `OutcomeRecord`s on the P1 reflex-outcomes stream, and the ledger books
+  them from there. Moving it would drop the fills' class and stop the
+  ledger booking them. So the fill shipper stays where it is. A second
+  shipper carries `ledger.operation_recorded` on the P2 desk-operations
+  stream, with its own envelope, and qip-ledgerd gains a second-stream
+  consumer for it (an apps patch, 33.333). The lane's draft ADR already
+  assumes this. The commerce-receipt post-deploy check follows once both
+  halves exist, and reports UNMEASURED before the first receipt (33.467).
+  Lane B135. Row: R12-LEDGER-5018.
+- **33.474** The node reads the ledger's lag over the ledger's mutual-TLS
+  read API, not over its loopback listener. (2026-12-19)
+  Lane B83 found 33.470's address cannot be honoured as written. The
+  ledger's plaintext metrics listener is loopback-only by refusal (33.378:
+  it exists for the Ops Agent on the same machine). A node on another
+  machine pointed at it would read ScrapeFailed and halt on every pass.
+  The ledger's mutual-TLS read API already serves `/metrics`
+  (`qip-ledgerd` read_api.rs). The ruling takes lane B83's option (b):
+  - The node's `LedgerLagPoller` moves to `qip-tls`'s workload TLS client,
+    with the node's existing CA Service certificate and an explicit
+    timeout. It scrapes the read API's `/metrics`.
+  - `QIP_LEDGER_METRICS_URL` names that `https://` address. The poller
+    refuses an `http://` URL whose host is not loopback, and stops the
+    node at start-up when its certificate is missing.
+  - The ledger's admitted-peers / SAN table (33.268) admits the node's SAN
+    for reads, and the 33.470 address patch writes the read API's internal
+    address.
+  - Option (a), a second plaintext listener off loopback, is refused. It
+    would undo the refusal 33.378 kept, and a plaintext door beside an mTLS
+    one makes the mTLS one decorative (33.315).
+  Tests: refusal of a plaintext non-loopback URL, refusal of a missing
+  certificate, and a round trip over the in-tree TLS fixture. Each is
+  mutation-verified. The post-deploy script `ledger-lag-halt.sh` is
+  unchanged. Lane B83. Row: R12-RES-10127.
+- **33.475** Desk-operation shipping from Cloud Run: correct 33.472's network clause; fast and deep brain only; catalogue by config file; CAS identity. (2026-12-19)
+  33.472 said to add a Direct VPC egress block in `modules/cloudrun` and refuse
+  `ALL_TRAFFIC`. That clause was wrong and is withdrawn. `modules/cloudrun`
+  declares no service: the services are Config Connector `RunService`
+  manifests in `infrastructure/gitops/envs/dev/*.yaml` (ADR 0036), and the
+  module carries only identity, grants and published files. The fast-brain and
+  deep-brain manifests already route egress through Direct VPC with
+  `egress: ALL_TRAFFIC` into their zone subnet. No egress change is made: not
+  `PRIVATE_RANGES_ONLY`, which would send public-range traffic around the VPC
+  and its egress controls. The broker sits in a private range and is reached
+  under the existing setting. (1) Shippers. Only the fast brain (intelligence
+  zone) and the deep brain (cognition zone) ship desk operations, because
+  `modules/trust-zones` sanctions `publish` to `control-fabric` from those two
+  zones only. The API (application zone) has no such path; opening one widens
+  the trust-zone model, and that is refused here. Its desk keeps its existing
+  unset-by-design entry and its startup line `desk outcomes: NOT SHIPPED
+  (QIP_FABRIC_URL unset)`. (2) Catalogue. The catalogue file reaches each
+  container by the existing config-file mechanism: an entry in the
+  `module "cloud_run"` `config_files` map in `catalogue.tf`, published to the
+  service's config-file secret and mounted at its hash-named directory under
+  `/etc/qip` by the manifest's `config-files` volume, with
+  `QIP_DESK_SHIP_CATALOGUE` naming that path. No `gcs` volume (the CRD prunes
+  it, per the 2026-10-13 amendment). (3) Identity. No token and no
+  `QIP_FABRIC_TOKEN` value: the shipper authenticates with its CA Service
+  workload certificate per 33.473, and the broker maps the certificate's SAN to
+  a produce grant on the desk-operations stream only (33.268). Lane B135.
+  Row: R12-LEDGER-5018.
+- **33.476** Desk-operations shipping (5018) is split, and the fabric's peer-accounts wiring is its prerequisite. (2026-12-19)
+  B135 found that 33.268's SAN-to-account table reaches no deployable
+  process: `qip-streaming` has `PeerAccounts` and `Service::with_peer_accounts`,
+  but no app calls them and nothing renders a table, so 33.473's "add an entry"
+  had nothing to add to. B135 also found that `PeerAccounts::new` refuses two
+  SANs mapped to one identity. Ruling: (a) pin the shipper's two start-up
+  refusals (plaintext to a non-loopback fabric; a missing certificate) with
+  mutation-verified tests; (b) two identities, `desk-operations-fastbrain` and
+  `desk-operations-deepbrain`, each granted produce on the desk-operations
+  stream and nothing else, as two grants in the fragment with catalogue tests;
+  (c) the second shipper for `ledger.operation_recorded` and the `qip-ledgerd`
+  second-stream consumer as apps patches with a chain test; (d) the CA Service
+  requesters in `security.tf` for the fast and deep brain only, only when a
+  broker is declared, and admitted to `fabric_admitted_peers`; the
+  orchestrator runs and mutation-verifies its root tftest. Then (e)
+  R12-SEC-8100: a `qip-fabricd` apps patch that loads the committed table and
+  refuses to start without it, per 33.268, and the module that renders the
+  committed rows. B135 owns all five. Rows: R12-LEDGER-5018, R12-SEC-8100.
+- **33.477** Held-control release order (7113) is accepted on existing coverage; no ordering journal line is added. (2026-12-19)
+  B83 found both named tests in `qip-edge-node/tests/decision_loop.rs`, and
+  inverting the freeze (`if !frozen` to `if frozen`) fails both. An
+  arrival-order test cannot fail with this inbox: every poll re-serves every
+  unacknowledged frame, so each held inbound already carries the earlier
+  policies, and a last-in-first-out release journals the same `PolicyApplied`
+  sequence as first-in-first-out. A test that cannot fail guards nothing, so
+  none is added, and a scheduler journal line added only to make one possible
+  is not built. Lane B83. Row: R12-RES-7113.
+- **33.478** The combined Network Connectivity Center ceiling is $386 a month. (2026-12-19)
+  The deploy brief's NCC section left the owner to name the combined ceiling
+  before the first spoke is named. Under decision 33 the only decision held
+  for the owner is whether and when to deploy, so the figure is set here
+  from the brief's own cited prices: $365 a month of spoke hours for the five
+  declared spokes (two latency-mesh, three star) at $0.10 per spoke-hour, plus
+  1 TiB a month of data transfer at $0.02 per GiB ($20.48), rounded up to
+  $386. Deploying a subset of spokes is the deploy act and needs no further
+  ceiling. A measured month above 1 TiB of transfer reopens the figure in a
+  new decision; nothing raises it silently. Lane B130. Rows: R12-GCP-8056,
+  R12-GCP-8057, R12-GCP-8058.
+- **33.479** Broker headroom is one survivor's again: 33.471's division by the broker count is withdrawn. (2026-12-19)
+  Reader r103's tests lens refuted R12-FABRIC-9182 on the requirement's
+  zone-loss clause, and it was right. 33.137 sized the case where a zone is
+  lost while a second broker is under maintenance: with at most three
+  brokers, one per zone, one broker then carries the whole peak, so 33.137
+  held any single broker to 50% of its journal. 33.471 divided the peak by
+  the declared broker count, which admitted a peak three brokers share and a
+  lone survivor cannot carry. That division is withdrawn. The module compares
+  the region's peak with half of one journal's throughput, whatever the
+  broker count. It still refuses zero brokers and a zero peak. Adding brokers
+  buys availability and leaders, not throughput headroom; journal
+  throughput buys that. Three brokers are still not required. The reader's
+  second point, partitions by domain, is not taken: the catalogue's
+  per-stream counts reach the fabric through `Service::apply_catalogue`, and
+  `event_fabric_partitions.rs` tests them. Built by the orchestrator. Row:
+  R12-FABRIC-9182.
+- **33.480** Reviewer independence (9072) is judged from the agent definitions by role, never from a model trailer on a commit. (2026-12-19)
+  Lane B131b's patch `l6-cicd-9072-role-model-trailers-protected.patch`
+  required an `Agent-Model` trailer on every agent commit and named a model
+  identifier in a code comment. The working agreement forbids a model
+  identifier in a commit message or a code comment, so both are refused, and
+  a gate built on them would make every compliant commit a violation. The
+  ruling: (1) every agent commit at or after the cut-over carries an
+  `Agent-Role` trailer, and the guard refuses one without it; (2) the guard
+  reads each role's `model:` from its committed definition under
+  `.claude/agents/` and refuses a change whose reviewing role resolves to the
+  same model as any coding role in that change; (3) the coders keep the
+  model their definitions pin, and `code-reviewer` is pinned to the same
+  model `security-engineer` already uses, not to an older, smaller model:
+  independence is from the coder, and a weaker reviewer is not what the
+  requirement asks for; (4) no model identifier appears in any test name,
+  comment, fixture message or commit message the patch adds; fixtures use
+  role names and the placeholder `model-a`/`model-b` only inside the
+  definitions the test writes to a scratch tree. The patch still applies
+  after `l6-cicd-9083`. Lane B131b. Row: R12-CICD-9072.
+- **33.481** The node's metrics push authenticates twice, in two headers, over a path the committed ingress admits. (2026-12-19)
+  Reader r104 refuted R12-GCP-8036: no committed configuration gives the
+  node's push a credential, and OpenObserve's internal-load-balancer ingress
+  with no invoker answers nobody. The ruling: (1) the execution node's
+  service account is named as the one invoker of the OpenObserve service,
+  `roles/run.invoker` on that service only; (2) the push carries the
+  Google identity token in `X-Serverless-Authorization`, which Cloud Run
+  checks and does not pass on, and keeps `Authorization` for OpenObserve's
+  own credential; the token comes from the node's metadata server, over
+  the plaintext client, with an explicit timeout; (3) OpenObserve's
+  credential is a dedicated ingest-only user, created by a committed
+  post-deploy script that stores it in Secret Manager, and the node's
+  startup fetches it into tmpfs and names it in
+  `QIP_OPENOBSERVE_AUTHORIZATION_FILE` (ADR 0024's file pattern); (4) the
+  lane cites the Cloud Run ingress documentation that a request from the
+  node's VPC subnet with Private Google Access counts as internal under
+  `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, and if it does not, says so and
+  stops; (5) `node-metrics-arrive.sh` runs on the node over IAP SSH with the
+  same two headers, and its stub answers in OpenObserve's real response
+  shape, including 401 and 403 cases; (6) an acceptance test asserts every
+  variable the node's push reads has a writer in the node template. The
+  root user is never used for ingest. Lane B130. Row: R12-GCP-8036.
+- **33.482** NCC spokes are named by region and the root derives each network; the dev tfvars patch names them. (2026-12-19)
+  Reader r104 refuted R12-GCP-8056, 8057 and 8058 because no committed
+  configuration names a spoke, the root does not test the star include
+  width, and the mesh has one VPC. The ruling: (1) a protected dev tfvars
+  patch names the star spokes (center `engineering`; edges `service`,
+  `data`) with include ranges taken from the committed subnets, and the
+  latency spokes for `newyork-1` and the second node's region; (2) latency
+  spokes are keyed by region, and the root derives each spoke's network
+  from the committed per-region project naming (ADR 0113 splits projects at
+  the second region; ADR 0118 names them), so no value is hand-written at
+  deploy; the module refuses two spokes on one network; (3) root runs in
+  `tests/ncc.tftest.hcl` refuse a wide star include (`0.0.0.0/0`, a /8)
+  through the root and plan the dev set with its filters; (4)
+  `scripts/post-deploy/ncc-hubs.sh` lists the hubs and spokes and asserts
+  the star topology with a center and an edge, UNMEASURED before apply and
+  a failure under `REQUIRE_NCC=1`; (5) the release-step item states the cost
+  of the subset it names against 33.478's ceiling. Lane B130. Rows:
+  R12-GCP-8056, R12-GCP-8057, R12-GCP-8058.
+- **33.483** A machine's baked image name is written by the release step, the way an image digest is; the 10060 chain is re-cut to apply in order. (2026-12-19)
+  Reader r104 refuted R12-GCP-10060: the broker and ledger patch chain fails
+  at `wave1204-B28-ledgerd-deploy-image-protected.patch`, and two patches
+  carry a hand-written boot image placeholder. The ruling: (1) re-cut the
+  B28 patch so the documented chain applies end to end, and add a
+  `release_step_patches` test that applies the whole chain with
+  `git apply --check` in the stated order; (2) a bake prints the image it
+  made, and a committed release-step script writes that name into the
+  tfvars line, as the deploy writes image digests for R12-CICD-8030; this is
+  a release-step act, not an owner act, and no image family stands in for
+  it, because a family is a moving tag; (3) the row says the forbidden-path
+  read needs the broker and ledger machines, so
+  `connectivity-probes.sh REQUIRE_FORBIDDEN=1` is a post-deploy check once
+  they exist; (4) a stub-gcloud case where a machine exists and its governed
+  test reads UNREACHABLE passes, with the labels and name prefix the
+  `connectivity-tests` module actually emits. Lane B130. Row: R12-GCP-10060.
+- **33.484** Published packages and bundles are kept for every deployed commit and deleted for the rest after 90 days. (2026-12-19)
+  Lane B131b's R12-CICD-9107 publishes each commit's crates and OCI bundle
+  by digest, and the registry's cleanup policies are dry-run, so the
+  repository only grows. Bounded retention is a standing product decision,
+  and a store that only grows is not bounded however cheap a month of it
+  is. The ruling: an active cleanup policy keeps every version a deployed
+  release names (the deploy record is the list), and deletes any other
+  version older than 90 days. A release stays reproducible from the log
+  because its own artifacts are never in the deleted set. The policy is
+  planned and tested like the module's other policies, and the deploy brief
+  states the bound. Lane B131b. Row: R12-CICD-9107.
+- **33.485** The desk shipper's catalogue variable is renamed
+  `QIP_DESK_SHIP_CATALOGUE_PATH`. (2026-12-19)
+  The root plan harness for `desk_ships_to_fabric` found that turning the
+  switch on fails plan in `modules/cloudrun`, once per brain: its
+  `config_files` validation requires every file-pointer variable to match
+  `^QIP_[A-Z0-9_]*_PATH$`, and decision 33.475 named the catalogue
+  `QIP_DESK_SHIP_CATALOGUE`. The module rule stays. It is the restrictive
+  one, it keeps a configuration file from being read as a `_FILE` secret,
+  and every other mounted file already follows it. So the switch was never
+  plannable on in any environment, and the rename is the fix. Lane B135
+  renames `qip_desk_ship::CATALOGUE_VARIABLE`, the crate's tests,
+  `desk_ship_catalogue.rs`, `desk_fabric_shipping.rs`,
+  `desk-fabric-shipping.tf` and the 5018 stream patch together, before any
+  other 5018 work. The orchestrator then adds the root harness
+  `tests/desk-fabric-shipping.tftest.hcl`, whose switch-on run must pass,
+  and runs its two remaining mutations. Decision 33.475's other clauses
+  stand. Rows: R12-LEDGER-5018.
+- **33.486** ADR 0763 (a refused canary is reverted to stable, with an
+  incident record) is accepted under decision 33. (2026-12-19)
+  Reader r105 asked for a ruling, because the ADR is Proposed. It follows
+  ADR 0452 decision 4 and ADR 0121 and adds no dependency. As decision
+  33.287 sets out for drafts, its `Status` line changes to Accepted in the
+  release patch, so being Proposed does not hold R12-CICD-9115 back. The
+  row still needs r105's build work, which lane B131b takes:
+  - a runnable check of the `failure()`/`status()` chain in
+    `promotiontask.yaml` (an acceptance test that evaluates those exact
+    expressions over every step-status combination);
+  - a committed fault-injection input for dev, so the post-deploy check
+    does not wait on an accidental bad canary;
+  - mutations on the `push` status guard and the Argo CD application
+    guard.
+  Rows: R12-CICD-9115.
+- **33.487** The dev node is given the committed paper plan and
+  `marketable` pricing. (2026-12-19)
+  Reader r105 refuted R12-LEDGER-5014's post-deploy check. The node patch
+  leaves `strategy_plan_path` and `default_pricing` empty, so the node
+  deploys no strategy, places nothing, and its lineage check has nothing to
+  read. Decisions 33.191 and 33.203 already rule the plan: one paper-only,
+  single-instrument, minimum-size plan for the simulated venue, in shadow
+  mode, set in the node patch. This decision adds the pricing. It is
+  `marketable`, because a resting order may never fill and the check needs
+  one fill. The venue is simulated only, and no live-class venue can be
+  named (the cell refuses one at `Cell::send`). The work goes in a
+  protected patch that applies after `node-enable-newyork-1`. It needs a
+  test that the patched dev node has both values and that the plan file
+  loads. It needs a node test that runs the committed plan through
+  `run_pass` with the simulated feed and asserts a fill. The exit-3 path of
+  the lineage check must be reachable only when the node had an input.
+  Rows: R12-LEDGER-5014, R12-OBS-9152.
+- **33.488** Lane B130's flagged choices for the NCC spokes and the
+  node's collector push are accepted. Those rows are post-deploy
+  checks. (2026-12-19)
+  - `10.1.36.0/24` is the us-central1 control-fabric subnet. It follows
+    us-east4's control-fabric zone, which lane B23's broker patch puts at
+    `10.0.36.0/24`, with the second octet as the region's index. Nothing
+    committed or patched uses any `10.1.` range (the template's
+    `image_bake_subnet_cidr` example is commented out).
+  - Recorded while checking that range: us-east4's `10.0.36.0/24` holds
+    dev's GKE control-plane range `10.0.36.0/28`
+    (`gitops_master_ipv4_cidr_block`). The two are on different VPCs. The
+    zone is on the fabric network, and the control plane peers into the
+    service network. Nothing peers or NCC-connects those two networks, so
+    the overlap does not stop an apply. It is still an address-plan
+    collision. Any change that connects the service and fabric networks
+    must first renumber one of them, and no spoke may export
+    `10.0.36.0/28`.
+  - The second region's project is named `<project>-<region>`. This
+    follows ADR 0113's one execution project per region. The draft that
+    numbers the second-region ADR at release (decision 33.287) must
+    state the rule. Until it does, this decision is where it is
+    written.
+  - The data and engineering VPCs hold no subnet, so their star spokes
+    exclude `0.0.0.0/0`. Whether Google accepts that is observed at
+    apply. `scripts/post-deploy/ncc-hubs.sh` with `REQUIRE_NCC=1` is
+    the check, and a refusal there is a fix to the spokes patch, not a
+    reason to widen a filter.
+  - R12-GCP-8036 item 4. Google's ingress page says traffic from a VPC
+    in the same project is internal. Its private-networking page says a
+    Private Google Access subnet reaches the default run.app URL. Joined,
+    they mean the node's push reaches an internal-only collector. That
+    joined reading is accepted as the basis. The first push to the
+    deployed collector is the observation, and
+    `node-metrics-arrive.sh` run on the node is the check. Whether
+    OpenObserve's `user` role is ingest-only is checked by
+    `openobserve-ingest-user.sh` at run time. That script stores the
+    credential only if the collector refuses it a read.
+  - R12-GCP-10060's forbidden-path read needs the broker and ledger
+    machines, so the row is a post-deploy check by nature.
+  None of these widens a grant, a filter or the paper-trading boundary.
+  Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058, R12-GCP-8036,
+  R12-GCP-10060.
+- **33.489** R12-RISK-4096's quote gate stays out of the tree until its
+  qip-api fixture can land with it. (2026-12-19)
+  Integration gate g93 (a28d3c231) found the gate in
+  `Platform::submit_released` refusing an order in the qip-api
+  composition-root test
+  `the_first_order_into_a_catalogued_universe_is_admitted_and_a_sector_past_the_cap_is_still_refused`.
+  The order had no quote, trade or bar. Refusing it is correct under
+  decision 33.360. The test's fixture is patch 8,
+  `wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch`, and under
+  decision 33.333 only a person applies a change to `apps/*/src`. A tree
+  holding the gate without that fixture therefore fails its own test
+  suite, and no pull request to main can go green.
+
+  The gate's call site in `submit_released` moves into a kernel patch.
+  That patch is chained immediately before patch 8, and the two are
+  applied together at release. A tree that holds only one of them fails.
+
+  Everything that does not change behaviour stays in the tree: the
+  predicates `order_without_quote` and `order_priced_on_a_bar_only`, the
+  114 fixture seeds, and quote_gate.rs. quote_gate.rs moves with the call
+  site if it cannot pass without it.
+
+  The chain test applies both patches in order to a scratch tree. It runs
+  qip-kernel's quote_gate and qip-api's tests there, and both must be
+  green. It must also fail when only the kernel patch is applied.
+
+  Lane B25 makes the change with a revert-style commit, never a history
+  rewrite. Decision 33.360's gate is unchanged; only where it lives until
+  release moves. The row stays a deploy-ready candidate whose release act
+  is "apply the kernel gate patch, then patch 8". Rows: R12-RISK-4096.
+
+- **33.490** Lane B135's desk shippers are issued a fabric token. They do
+  not get a token-less link.
+  - Decision 33.331 keeps mutual TLS and a token on every fabric client.
+    A shipper is a fabric client, so the same rule holds for it.
+  - Each shipping service gets its own Secret Manager secret, mounted as a
+    file and read through the `_FILE` indirection. Its hash goes into the
+    broker's token map beside the others. It is never an environment value.
+  - `desk_ships_to_fabric` issues the secret and the mount in the same
+    change that grants the stream, so a deployed shipper cannot start
+    without its token.
+  - The transport keeps a single constructor. A token-less path would be a
+    second way onto the broker, and no row needs one.
+
+  Review: none needed; this applies 33.331. Rows: R12-LEDGER-5018.
+
+- **33.491** A shipper's certificate name maps to the reflex identity it
+  already ships fills under (`reflex:desk`, `reflex:desk-deep`). That
+  identity is also granted produce on `desk-operations`. The
+  `desk-operations-<service>` identities of 33.476 are retired.
+  - The peer table maps one certificate name to one identity, and each
+    shipper needs to produce on both streams. One identity must hold both
+    grants.
+  - The reflex identity is the one to keep. Its own-key grant on the P1
+    outcomes stream is older, and readers have read it. The desk-operations
+    identity was built today and nobody has read it yet. Changing the newer
+    piece costs less evidence than changing the older one.
+  - The added grant is produce on one P2 stream. Nothing on P1 widens.
+  - The peer table gains rows for ledgerd, the edge nodes and the shippers,
+    rendered from their account ids. No row is typed by hand.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.492** Central clients reach the broker through a third broker
+  interface, on the service network. This is lane B130's option (b) for
+  `QIP_FABRIC_URL` in `qip-api` and `qip-deepbrain`.
+  - It is the pattern of 33.338, which gave nodes a Reflex interface. It
+    needs no NCC link, so 33.488's renumbering precondition does not apply.
+  - The interface goes in a broker subnet of the service network. The lane
+    picks a range that overlaps nothing in the committed address plan and
+    records it.
+  - A firewall rule admits only the api and deep-brain egress ranges, and
+    only on the broker port. Mutual TLS and a token apply, as 33.331 says.
+  - The plan refuses a broker machine type with too few vCPUs for three
+    interfaces.
+  - Option (a) is not taken. It needs a renumbering and a paid link.
+    Option (c) is not taken either: it records the gap without closing it.
+
+  Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.493** R12-FABRIC-8092 closes without changing `storage_target`.
+  - 33.382 already moved the `storage_target` hunk to R12-FABRIC-10156.
+    8092's bucket target is the broker archive that lane B130 built.
+  - The managed `cloud_storage` port refuses construction
+    (`StorageSettings::preflight`). Building that port stays with
+    R12-FABRIC-10156. It is not a new row.
+
+  Review: none needed. Rows: R12-FABRIC-8092, R12-FABRIC-10156.
+
+- **33.494** The post-deploy check that retries one batch and finds one
+  archived object runs on the execution node, over IAP SSH, as the node's
+  own identity. It uses the fabric client `qip-edge-node` already has.
+  - No operator identity is admitted to the broker by name. Every admitted
+    peer is one more name that can produce, so the check adds none.
+  - The check mode is new code in `backend/crates/apps`. Under 33.333 it
+    arrives as an apps patch, with its chain test.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.495** Decision 16's two preconditions for R12-CICD-9072 are named
+  here. They are the two lane B131b found in the build:
+  1. The owner applies the `.claude/agents` hunk, nine files that agents may
+     not edit.
+  2. The workflow that runs `agent-guard.mjs change` also checks out
+     `.claude/agents` and passes `--agents`.
+
+  Until both land, a change that carries both a coder and a reviewer role is
+  refused with "no agent definitions were given".
+  - The workflow edit goes into 9072's protected patch, with a test that
+    refuses a workflow lacking the checkout or the flag.
+  - `lane_manifest.trailer_required_after` takes the instant of the apply
+    commit, as 33.320 says. The generated round manifest is committed at
+    `lane_manifest.path` in the same release act.
+  - Neither of these is a build item. Both are release acts.
+
+  Review: none needed. Rows: R12-CICD-9072.
+
+- **33.496** Weekly usage passed 70% at 20:48Z (76%). Under the hourly rule,
+  at most three build lanes run.
+  - B135, B131b and B130 keep running, because each holds rows with rulings
+    just given.
+  - B25, B83 and B133 finish their current item, push, report, and stand
+    down. Their queues stay in their lane files for the next slot.
+
+  Review: none needed. Rows: none.
+
+- **33.497** The lineage check that 33.487 describes exits 3 only when the
+  node has raised at least one signal. It reads the node's own `/metrics`
+  over IAP SSH and sums `qip_edge_signals_raised_total` across its kinds.
+  - A node that raised no signal had nothing to trade on. Nothing it placed
+    has lineage to trace, so a missing lineage there is not a defect. The
+    check reports UNMEASURED and exits 0.
+  - A node that raised a signal and left no lineage is the failure the check
+    exists for. That case exits 3.
+  - Copying the node's environment is not the input. It shows the
+    configuration, not that a plan met a market.
+  - An unreadable `/metrics` is also UNMEASURED, never exit 3. A check that
+    fails on its own blindness reads as a finding about the node.
+
+  Review: none needed. Rows: R12-LEDGER-5014.
+
+- **33.498** The committed paper plan for R12-LEDGER-5014 is the slice
+  fixture `backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json`.
+  It has one strategy, the microprice rule and no inline model.
+  - The plan 33.191 describes, with an inline model, belongs to
+    R12-MODEL-9009 and is not written yet. When that row lands it, the
+    node-plan patch changes one path.
+  - 5014 asks for a committed plan that fills on the simulated venue under
+    marketable pricing. The fixture does that, and
+    `the_committed_plan_under_marketable_pricing_fills_on_the_simulated_feed`
+    proves it from disk.
+
+  Review: none needed. Rows: R12-LEDGER-5014, R12-MODEL-9009.
+
+- **33.499** The R12-FABRIC-8092 archive probe writes one record to
+  `telemetry.local` (P4, derived state). The producer id is `<cell>-probe`
+  and the payload is marked as a probe. This is lane B130's option 1.
+  - The first three streams feed the system of record, the point-in-time
+    journal and `reflex.fabric_gap`. A probe there would be a false fact in
+    the record. P4 holds derived state, which can be rebuilt.
+  - If P4 segments are not archived, the probe cannot find an object there.
+    The lane then drafts a dedicated probe stream with a short seal age, and
+    its topic, as an ADR draft. The orchestrator numbers the ADR. The lane
+    does not write the probe to P2.
+  - The check polls up to a bound it states, for the segment to seal. After
+    the bound it reports UNMEASURED. It never hangs.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.500** The NCC spokes patch is split in two, after reader r106.
+  - The star patch carries the engineering centre, the service edge and the
+    data edge. Each of those networks exists, so it is releasable now and
+    checked alone. `ncc-hubs.sh` accepts a star-only deployment under
+    `REQUIRE_NCC=1`.
+  - The latency patch carries the region spokes. It is ordered after a held
+    second-region fabric patch, which creates `<project>-us-central1`, its
+    `qip-dev-fabric` network and the `10.1.36.0/24` control-fabric subnet
+    (33.488).
+  - The root plan refuses a latency spoke whose region declares no fabric
+    subnet. A spoke that points at a missing network then fails at plan,
+    not at apply.
+  - A guard test refuses any spoke that exports `10.0.36.0/28`, the dev GKE
+    master range, as 33.488 requires.
+  - The B23 broker dev patch, which creates the control-fabric zone, is
+    listed before the spokes in release-step item 5.
+  - Creating the second-region project is a release act for the owner. The
+    patch that does it is build work.
+
+  Review: none needed. Rows: R12-GCP-8056, R12-GCP-8057, R12-GCP-8058.
+
+- **33.501** SRV discovery for a Reflex node resolves to an address the node
+  can reach. The resolver line names its port. Both points come from reader
+  r106.
+  - The template writes `QIP_FABRIC_SRV_RESOLVER=169.254.169.254:53`.
+    `FabricDiscovery::read` stays strict and does not default a port.
+    Refusing a guess is the rule. The fault was the rendered value, not the
+    parser.
+  - A Rust test feeds the four rendered values into `FabricDiscovery::read`
+    and requires success. Dropping the port must fail it.
+  - The broker's records for the zone a Reflex node resolves carry the
+    broker's Reflex addresses. That zone is visible only on the Reflex
+    network. The fabric-network zone keeps the fabric addresses.
+  - A Terraform test holds that the A record the node's zone returns equals
+    the address in `local.fabric_url`.
+  - A post-deploy check reads the node's `qip_fabric_address_source` gauge
+    and requires `source=srv`. It reports UNMEASURED before a node runs.
+
+  Review: none needed. Rows: R12-FABRIC-10016.
+
+- **33.502** Lane B25 keeps running for reader r107's build work. The lane
+  cap of 33.496 rises from three to four while that work lasts.
+  - On 2026-12-13 the owner said to run until the limit itself stops work.
+    The three-lane cap is the orchestrator's own pacing rule, not the
+    owner's, so it gives way when a lane holds the rows nearest to
+    ready-to-release.
+  - B25 holds four rows that readers have now read twice: R12-RISK-4116,
+    R12-EXEC-1169, R12-RISK-4112 and R12-RISK-4114. Each refutation names
+    one small, concrete item.
+  - B83 and B133 still stand down after their current item. B25 stands down
+    once r107's items report.
+
+  Review: none needed. Rows: none.
+
+- **33.503** ADR 0764 is lane B130's probe-stream draft, accepted under
+  decision 33. (2026-12-20)
+  - Decision 33.499 put FABRIC-8092's archive probe on `telemetry.local`,
+    if P4 is archived. It is not: the stream is `derived_state`,
+    `archive_required` is false, its ack profile is `none`, and nothing may
+    produce to it. A probe there would find nothing for a reason unrelated
+    to the broker.
+  - The draft declares `probe.local` (P3, episodic, archived, seal 1000 ms,
+    one topic, one record a minute). Only the cell's own identity may
+    produce to it.
+  - It adds no dependency, no billed resource and no order path, and keeps
+    ADR 0100 and ADR 0112. Its Status line changes to Accepted in the
+    release patch, as 33.287 sets out for drafts.
+  - The number was claimed in the index in its own commit (b62d798ff), after
+    re-reading the branch and `origin/main`. The highest was 0763.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.504** Lane B131b's commit refused by the command guard is held for the
+  owner. (2026-12-20)
+  - The guard refuses any command holding both `gcloud ` and ` delete `. The
+    lane's commit message described the registry's delete cleanup policy, so
+    a commit-and-push of CICD-9107's cleanup work was refused as "a cloud
+    resource deletion". No resource is deleted by that command.
+  - The rule says a guard refusal is a person's to decide and is not routed
+    around, so the message is not reworded and the commit is not re-sent
+    another way. The lane stashes the work (`9107-cleanup-held-for-owner`),
+    discarding nothing, and continues with CICD-10045 and CICD-9072.
+  - The owner is asked in the status. This is the one decision taken out of
+    decision 33's delegation, because the rule names a person.
+
+  Review: the owner. Rows: R12-CICD-9107.
+
+- **33.505** R12-RISK-4116's synthetic-world test covers a short book and a
+  hedged book. Their absence is not written down as a scope limit.
+  (2026-12-20)
+  - Reader r107 asked for both. Lane B25 stated a two-long-book scope
+    instead, because the fixture declares no borrow.
+  - The row says risk stresses "the book", and a short book is where a tail
+    world bites differently. So the fixture declares a borrow, and the test
+    measures all four books.
+
+  Review: none needed. Rows: R12-RISK-4116.
+
+- **33.506** R12-EXEC-1169 is fed a committed tape with a planted NWSC
+  claim. (2026-12-20)
+  - Lane B25 found that the deep brain's own loop on the committed plan
+    seeds the market factory and places no order, because no feed it reads
+    carries an NWSC claim. Today an operator order is the only thing that
+    debits the factory's inventory, which the row does not accept.
+  - The tape is committed outside `data/**` and the apps' `src`. It is read
+    through `QIP_DEEPBRAIN_TAPE_PATH`, which dev's deep-brain manifest sets.
+  - A test in which a cycle-originated order debits the inventory replaces
+    the operator leg. The post-deploy health-body check goes in a scripts
+    patch.
+
+  Review: none needed. Rows: R12-EXEC-1169.
+
+- **33.507** Lane B25 keeps running under 33.502's cap of four, for reader
+  r110's RISK-4096 tests and the rest of r107's items. (2026-12-20)
+  - Weekly usage stood at 81% at 00:50Z.
+  - The owner's instruction of 2026-12-13 is to run until the limit stops
+    work. These are the rows readers have read twice.
+
+  Review: none needed. Rows: R12-RISK-4096, R12-RISK-4112, R12-RISK-4116,
+  R12-EXEC-1169.
+
+- **33.508** R12-EXEC-1169's tape is deferred. Lane B25 builds reader
+  r111's RISK-4114 work, then stands down. (2026-12-20)
+  - Lane B25 measured the tape of 33.506 as a multi-hour build with an
+    uncertain outcome. The test-only demonstration tape needs about 600
+    periods. Nothing guarantees that a planted NWSC claim yields a cycle
+    order through the panel and the gates.
+  - Weekly usage stood at 85% at 01:54Z. Above 70% the cap is three lanes,
+    and B25's stand-down brings the count back to three.
+  - Reader r111 refuted RISK-4114's code-path lens. `apply_corporate_action`
+    writes the price history outside any `observe*` name, and no scan reads
+    it. That work is small, and it is the lane's own row.
+
+  Review: none needed. Rows: R12-EXEC-1169, R12-RISK-4114.
+
+- **33.509** The 8092 probe writes to a new topic, `probe.recorded`, as
+  ADR 0764 says. (2026-12-20)
+  - Lane B130 found that a deployed broker refuses every produce on a
+    stream that names no topic (ADR 0215).
+  - Reusing an existing P3 research topic would file a probe record under
+    a research schema, which the ADR set out to avoid. A probe record that
+    a consumer of that topic reads as research is a wrong fact in the log.
+  - The cost is a new `Topic` variant and its lock rows, all in libraries,
+    with no apps patch except the node's check mode.
+
+  Review: none needed. Rows: R12-FABRIC-8092.
+
+- **33.510** The second-region fabric patch that 33.500 holds the latency
+  spokes behind is deferred. (2026-12-20)
+  - It needs a second network instance in another project, so a provider
+    alias in the foundation root. Only the owner's foundation apply creates
+    it.
+  - It closes no row before a deployment. Lane B130's time goes first to
+    rows that can reach DEPLOY-READY. Revisit it after the 8092 probe and
+    the clients' half of 1027.
+
+  Review: none needed. Rows: R12-GCP-8057.
+
+- **33.511** R12-FABRIC-9182's daemon boundary is proved by a held apps
+  patch. (2026-12-20)
+  - Reader r111 upheld the code paths and refuted the tests.
+    `qip-fabricd` and `qip-ledgerd` both refuse
+    `partitions > MAXIMUM_PARTITIONS`, but neither daemon's tests parse
+    1024. A `>` to `>=` mutation survives in both.
+  - The acceptance test compares the three constants, not the comparisons.
+  - The apps' `src` changes only through a patch (33.333). Lane B130 builds
+    the patch with a test that parses 1024 and 1 in each daemon, fires the
+    mutation in a throwaway worktree, and adds a check that the patch
+    applies.
+
+  Review: none needed. Rows: R12-FABRIC-9182.
+
+- **33.512** The broker's service-interface clients are the two services
+  that ship, `qip-fastbrain` and `qip-deepbrain`. This corrects 33.492, which
+  named `qip-api` and `qip-deepbrain`. (2026-12-20)
+  - Lane B130 found that `modules/trust-zones` gives a `publish` path to
+    `control-fabric` from `intelligence` and `cognition` only.
+    `application-identity`, where `qip-api` runs, has none.
+  - `desk-fabric-shipping.tf` names the shippers as the fast brain and the
+    deep brain. `qip-api` keeps its NOT SHIPPED start-up line.
+  - With 33.492's list, the firewall would have refused the fast brain's
+    subnet and admitted the API's, which has no path and no shipper.
+  - The client ranges are derived from the shipper set, so the firewall
+    and the shippers cannot name different services. A shipper's
+    `QIP_FABRIC_URL` is the broker's service address when the service
+    interface is declared.
+  - Giving `qip-api` a path would need a trust-zone change. That is not
+    taken, because no row needs the API to publish.
+
+  Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.513** Lane B135 takes reader r112's RISK-4116 and RISK-4096 work
+  while lane B131b stays in `qip-kernel`. (2026-12-20)
+  - Lanes that run together do not share a library or app crate, because
+    two lanes editing one crate collide on merge.
+  - B131b edits only its own `body_schema_lock` test files in `qip-kernel`,
+    never the crate's source. B135 works in `tests/stress.rs`,
+    `qip-survival` and the kernel source the borrow input needs. No file is
+    shared, so the reason for the rule does not apply.
+  - B135's own rows have nothing left but release-step acts, and the RISK
+    rows are tier 1. Leaving them for a free slot would idle a lane.
+
+  Review: none needed. Rows: R12-RISK-4116, R12-RISK-4096.
+
+- **33.514** RISK-4096's borrow half reads the simulated broker's own borrow
+  availability. It is declared platform-generated in a committed licence
+  record under ADR 0157. (2026-12-20)
+  - Reader r112 found that `Platform::observe_borrow` has no production
+    caller, so the row's measurement arm receives nothing, and every short
+    is refused for want of an input rather than on a reading.
+  - The platform only paper-trades, and the simulated broker is its only
+    execution target. The borrow a paper short can get is the simulated
+    broker's, so that is the honest reading.
+  - A licensed vendor source stays an owner decision for any later
+    real-money posture. It is not taken here, and nothing here creates a
+    live path.
+  - `margin::estimate_exit` gets a production caller, or its time-to-exit
+    finding is journalled from the kernel. Either way the row's arm is fed.
+
+  Review: none needed. Rows: R12-RISK-4096.
+
+- **33.515** R12-LEDGER-5018's consumer wiring moves from lane B135 to
+  lane B130. (2026-12-20)
+  - Reader r113 refuted the row's callers. The `ledgerd` module never
+    writes the operations-stream pair, so a deployed ledger never reads
+    desk-operations, and the receipt check stays UNMEASURED on every
+    committed configuration.
+  - The work is broker, ledger module and patch-chain wiring, which is
+    B130's ground. B130's queue was empty. B135 holds three RISK rows.
+  - No two lanes share a crate. B130 works in Terraform, the ledger apps
+    patch and the receipt-check patch. B135 works in `qip-kernel` and
+    `qip-survival`.
+
+  Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.516** Reader r114's refuted rows, and which lane builds each.
+  (2026-12-20)
+  Reader r114 (tree `a0057bdc9`) upheld FABRIC-10016, FABRIC-9182,
+  FABRIC-8092 and CICD-9072 in both lenses. It refuted GCP-8056, GCP-8036,
+  FABRIC-1027, LEDGER-5014 and RISK-4116 in the callers lens, and SEC-8100
+  in the tests lens.
+
+  Decided:
+  - LEDGER-5014 moves from B135 to B131b. GCP-8036 moves from B130 to
+    B131b. Each is one script and its test, and B131b's own queue is a
+    long tail of journal-only bodies (CICD-10203) that can wait. B135
+    and B130 were told to stay off those files.
+  - B135 takes RISK-4116 and SEC-8100's tests, after the RISK-4114/4112
+    fix already in flight, and before RISK-4096.
+  - RISK-4116's ADR 0685 revision is a protected patch under
+    `docs/blueprint/lanes/`, with an accept-and-number step in the
+    release step. `scripts/agent-policy.json` makes `docs/adr/0*.md`
+    add-only, so an existing ADR is never edited in place by a lane.
+  - B130 takes FABRIC-1027, then GCP-8056, after LEDGER-5018.
+  - GCP-8056's second-region ADR draft names the NCC star spokes and
+    their monthly cost from the deploy brief's cited price, inside
+    33.478's ceiling. The placement guard moves only through the 8053
+    patch.
+
+  Review: none needed. Rows: R12-GCP-8056, R12-GCP-8036, R12-FABRIC-1027,
+  R12-LEDGER-5014, R12-RISK-4116, R12-SEC-8100.
+- **33.517** Who runs the commerce receipt fetch, and what it counts as a
+  receipt. (2026-12-20)
+  Lane B130 built the receipt fetcher for R12-LEDGER-5018 and left three
+  points open.
+
+  First, which identity fetches. The ledger admits peers by SAN (33.268).
+  Today it admits qip-api (33.315) and, for reads, the execution node
+  (33.474).
+
+  Decided:
+  - The fetch runs on the execution node over IAP SSH, as the lineage
+    check does (33.497, R12-LEDGER-5014). It uses the node's own CA
+    Service workload certificate, which 33.474 already admits for reads.
+  - No new identity is created. No certificate or key leaves the node.
+    No key is downloaded to an operator's machine.
+  - The fetcher sends the read as the ssh command and parses the body it
+    gets back. A node that cannot be reached exits 1, never UNMEASURED.
+  - The release step names `--node`, `--zone`, `--project` and the
+    node's certificate paths, taken from the execution-node template.
+  - A test pins those paths to the template, so the two cannot drift.
+
+  Second, what counts as a receipt. The check counted every debit into
+  inventory, so a returned move would also count.
+  - If a posting carries its operation kind, only receipt-kind debits
+    count. A return must not satisfy the check, and a test must prove it.
+  - If postings do not carry a kind, the check's record states that
+    limit. The row's remaining text names it, and it is not claimed.
+
+  Third, `QIP_LEDGER_EXPORT_KEY`. B27's direct form, which the binary
+  refuses, was in neither list of `ledger_arms.rs` on the landed chain.
+  B130 added it to `UNARMED_AFTER_PATCHES`, with its reason, inside the
+  ledger operations pair patch. That patch applies last in the chain, so
+  the applied tree is green. That is accepted.
+
+  Lane B130. Review: none needed. Rows: R12-LEDGER-5018.
+
+- **33.518** Reader r115's refuted rows: the build pool's egress and the
+  lineage check's fill-events fetch. (2026-12-20)
+  Reader r115 (tree `47f372f38`) upheld GCP-8036 in both lenses. In the
+  callers lens it refuted CICD-10045 and LEDGER-5014.
+
+  Decided:
+  - CICD-10045. The build pool's egress allow list must equal what a pool
+    build actually reaches. Three hosts are not enough:
+    - The step image's registry host must be allowed, and so must every
+      FROM host.
+    - Google APIs (Logging, Storage) are reached through a Private Google
+      Access range rule, never a wildcard host.
+    - The metadata server must be reachable.
+    The set is cited to the Cloud Build private-pool and Private Google
+    Access documentation. A test derives the image hosts from
+    `infrastructure/cloudbuild/build-image.yaml` and the Dockerfile, so
+    the allow list cannot drift from the build. Lane B131b.
+  - LEDGER-5014. Its fill-events fetch joins 33.517's node-side read:
+    - One read runs on the execution node over IAP SSH with the node's
+      workload certificate.
+    - It serves both the commerce receipt fetch (R12-LEDGER-5018) and the
+      fill-events fetch the lineage check reads.
+    - The operator-side `curl --cert client.pem` instruction is removed
+      from the check's header and from the release step. 33.517 forbids a
+      key on an operator's machine.
+    Lane B130, which builds the read once rather than twice. B131b stays
+    off `ledger-lineage-check.mjs` from now on.
+  - GCP-8056 moves from B130 to B131b, so that B130's queue is the node
+    read and FABRIC-1027 only.
+
+  Review: none needed. Rows: R12-CICD-10045, R12-LEDGER-5014,
+  R12-GCP-8056.
+
+- **33.519** How the execution node reads the ledger, now that two premises
+  of 33.517 have proved false. (2026-12-20)
+  Lane B130 found the following while building 33.517's node-side read:
+  - The node's workload key lives only in memory (ADR 0112,
+    `QIP_TLS_MODE=cas`). Its startup template writes no certificate and
+    no key file. The only TLS file on disk is the trust roots.
+  - The ledger admits qip-api alone. `ledger_admitted_peers` in
+    `infrastructure/terraform/fabric.tf` filters `cas_san_of` on `api`.
+    33.474's admission of the node for reads was decided but never built.
+  So "curl with the node's certificate paths" cannot work. There are no
+  such paths.
+
+  The orchestrator found a third fact. The ledger read API is not
+  read-only for the peers it admits. `qip-ledgerd`'s `read_api.rs` lets
+  any admitted peer POST `/api/v1/ledger/custody-halts/ack`. Admitting
+  the execution nodes into the one list would let every node
+  acknowledge a custody halt.
+
+  Decided:
+  - The node reads the ledger through a `qip-edge-node` subcommand,
+    `ledger-read`. It is an apps patch, ordered after the archive probe's
+    (33.494).
+    - It uses the node's in-process workload certificate.
+    - It issues GET only, to a constant whitelist of three read-only
+      routes: trial-balance, postings by account, fill-events.
+    - It has an explicit timeout and a server name.
+    - It runs over IAP SSH under systemd-run, as the probe does.
+    No key leaves the node and no new identity is made. The commerce
+    receipt fetch (R12-LEDGER-5018) and the lineage check's fill-events
+    fetch (R12-LEDGER-5014) both use it. The operator `curl --cert`
+    instructions are removed.
+  - The ledger's admission is split in two:
+    - Readers: the node SANs and qip-api's, admitted for GET and HEAD.
+    - Acknowledgers: qip-api's SAN alone, admitted for the custody-halt
+      acknowledgement.
+    A ledgerd apps patch adds the second list. Start-up refuses an
+    acknowledger the reader list does not hold.
+    The root passes only the api SAN as an acknowledger. Plan tests prove
+    a node SAN can never be one.
+  - Tests:
+    - A node SAN gets 403 on the acknowledgement and 200 on a GET.
+    - Mutation: merge the two lists. A node's acknowledgement then
+      succeeds, and the test must fail.
+    - The subcommand refuses any other path or method before it opens a
+      socket. It constructs no Placer.
+  - The pin test becomes the unit's `QIP_TLS_TRUST_ROOTS_PATH` equal to
+    the file the template writes. 33.517's certificate-path pin is
+    withdrawn.
+
+  The paper-trading boundary is untouched. This is a read path with no
+  order path, and none of the three layers changes: Terraform's
+  autonomy refusal, the composition roots' refusal, and `qip-edge`'s
+  paper-only `Cell`.
+
+  Lane B130. Review: none needed. Rows: R12-LEDGER-5018, R12-LEDGER-5014.
+
+- **33.520** Where FABRIC-1027's post-deploy check reads its evidence.
+  (2026-12-20)
+  Reader r116 (tree `bd8222437`) refuted R12-FABRIC-1027 in the callers
+  lens.
+  - `scripts/post-deploy/fabric-service-clients.sh` curled each brain's
+    run.app URL from the operator's shell.
+  - Both brains are internal-only ingress in dev, and no principal holds
+    `run.invoker` on either.
+  - So the check would fail even when shipping worked.
+
+  Decided:
+  - No invoker grant on either brain, and no wider ingress, is added to
+    make a check runnable. A grant made for that reason is the kind
+    `.claude/rules/domains/infrastructure.md` forbids.
+  - The check reads the broker's own metrics on the broker machine over
+    IAP SSH, as the lineage check reads the node's. The evidence is
+    produce accepted under the two desk accounts in the committed
+    SAN-to-account table (33.268).
+  - If the broker has no per-account produce series, one is added at the
+    seam where the produce is accepted. Its label is bounded by the
+    committed account table, never a runtime string.
+  - The check reports:
+    - "broker unreachable" with exit 1;
+    - "no desk produce yet" as UNMEASURED with exit 0.
+  - A test pins the port the check reads to the broker module's template.
+  - Release-step item 9a says what the check reads and where it runs from.
+
+  Lane B130, after 33.519. Review: none needed. Rows: R12-FABRIC-1027.
+
+- **33.521** The build pool fetches npm packages from the public registry
+  by name. (2026-12-20)
+  Reader r117 (tree `c82cf9a9f`) refuted R12-CICD-10045 in the callers
+  lens.
+  - The portal and landing Dockerfiles run `npm ci`.
+  - `frontend/package-lock.json` resolves its packages from
+    registry.npmjs.org, and `deploy.yml` builds the portal through the
+    pool.
+  - 33.518's reviewed egress set held no npm host. So the first deploy
+    after private egress is switched on would fail at `npm ci`.
+
+  Decided:
+  - The pool allows registry.npmjs.org by name on 443. A reason comment
+    cites the lockfile.
+  - An Artifact Registry npm remote would need a build-time credential.
+    It stays a later decision, not part of this row.
+  - A guard test reads every `resolved` host in each lockfile a pooled
+    Dockerfile copies, and every fetch command in those Dockerfiles. It
+    fails on any host the egress set does not allow.
+  - A post-deploy check reads the portal build's log for npm fetches.
+
+  Lane B131b. Review: none needed. Rows: R12-CICD-10045.
+
+- **33.522** R12-GOV-6126 closes on two built items and two argued
+  ones. (2026-12-20)
+  Lane B135 (head `e9c617493`) built item 4 in the kernel:
+  `Platform::age_open_orders` ages the desk's open orders between
+  cycles. It asked whether to touch `qip-execution-engine` for items 1
+  and 3.
+  - Item 1, built. The crossing check comes out of `submit_batch` as a
+    pure `OrderManager` function in `qip-execution-engine`. `submit_batch`
+    and the ACT stage both call it, so one check has two callers. ACT runs
+    it as a pre-pass over the cycle's legs before `submit_reasoned`, and
+    refuses a crossing leg before any adapter. A `run_cycle` test proves
+    it, with a mutation.
+  - Item 3, not built. The desk-wide message allowance already refuses
+    quote stuffing before any adapter, on every venue. A per-venue
+    schedule could only narrow it. No committed per-venue figure exists,
+    and inventing one would be a guess. A venue schedule waits until a
+    venue publishes one.
+  - Item 2, not built. No venue in the committed configuration declares a
+    close, so marking the close cannot arise on any deployed path. The
+    check exists and is tested for the day a venue with a close is added.
+  - Item 4's deployed caller is an apps patch under
+    `docs/blueprint/lanes/`. The root that holds the desk's `Platform`
+    calls `age_open_orders` on a timer. Its interval is at most half the
+    shortest order time to live, and the patch states it.
+  - Order for the lane: reader r117's refutations first (RISK-4114 and
+    RISK-4112's scan, SEC-8100's edge-node branch, RISK-4096's tests),
+    then items 1 and 4.
+  - R12-EXEC-5080: slice 3 is built (`Platform::route_created_product_fills`
+    called from `submit_released`). The row stays BUILD. The factory turned
+    on in a committed breadth plan waits on R12-EXEC-1169, deferred under
+    33.508.
+  - Paper boundary untouched.
+
+  Lane B135. Review: none needed. Rows: R12-GOV-6126, R12-EXEC-5080.
+
+- **33.523** The node's ledger read gets a network path, and the pool
+  reaches the Alpine mirror. (2026-12-20)
+  Reader r118 (tree `06deab198`) refuted all three claims in the callers
+  lens. Each finding was checked against the tree before this decision.
+  - R12-LEDGER-5018 and R12-LEDGER-5014. No execution-node firewall rule
+    reaches the ledger's port 8090. `modules/execution-node/main.tf`
+    declares `deny_egress` and allows only Google APIs, the central plane
+    on 443 and 8080, venues, the broker and the peer mesh. The trust-zone
+    matrix grants `execution->ledger` only `append`. So the node's
+    `ledger-read` would time out on a deployed node.
+  - R12-CICD-10045. `portal.Dockerfile` runs `apk add` in its final stage.
+    That stage fetches from the Alpine mirror, which the pool's egress set
+    does not hold. The package-host guard scans only npm and cargo, so it
+    passed while the portal build would fail.
+
+  Decided:
+  - The network path arrives with the admission, not before it. The
+    execution-node module gains a ledger-read egress rule: tcp on the
+    ledger's port, to one /32 address, count zero when no address is
+    given. The module's own plan test admits a good address and refuses a
+    range wider than /32. The root wiring of the address, and
+    `execution->ledger` gaining `read` in the trust-zone matrix, go into
+    the read-peers protected patch beside the admission split (release
+    step item 14).
+  - One acceptance test applies the ledger patch chain in release-step
+    order on a clean tree, with `git apply --check` at each step. It
+    replaces the name-presence proof of item 14's order.
+  - R12-LEDGER-5018 claims that a debit exists, and its receipt check
+    reports UNMEASURED until one does. The lane adds an in-process test
+    that the operations event a desk shipper emits is booked as a debit,
+    if that code path exists in the tree. If it does not, the lane names
+    the missing producer and the row stays BUILD.
+  - The pool allows `dl-cdn.alpinelinux.org` by name on 443 only. A
+    pooled Dockerfile's apk repositories must be https. The guard reads
+    every `apk add`, `apk upgrade` and `apk update` RUN, and every
+    `--repository` or `-X` URL. It also fails closed on any other fetch
+    command it does not recognise in a pooled Dockerfile, such as `curl`,
+    `wget`, `apt-get`, `pip` or `go`, rather than passing it unread. The
+    post-deploy check also fails on an apk fetch error in the build log.
+
+  Lanes B130 (ledger) and B131b (pool). Review: none needed. Rows:
+  R12-LEDGER-5018, R12-LEDGER-5014, R12-CICD-10045.
+
+- **33.524** Reader r119 and r120 findings: what each lane builds next.
+  (2026-12-20)
+  Reader r119 (tree `842428d9c`) upheld R12-SEC-8100, R12-RISK-4115 and
+  R12-RISK-4096 in both lenses. It refuted R12-RISK-4114 and
+  R12-RISK-4112 again. Reader r120 (tree `b4d511450`) refuted
+  R12-CICD-10045, R12-GOV-6126 and R12-FABRIC-1027. Each finding was
+  checked against the tree.
+  - RISK-4114 and RISK-4112. The price-history writer scan was refuted
+    for a third time, for shapes it still passes:
+    - `&mut` on a receiver other than `self`;
+    - mutating map methods it does not list, such as `range_mut`,
+      `first_entry`, `pop_first` and `split_off`;
+    - a destructured alias;
+    - a call through a type path, such as `Platform::absorb_records(self, ..)`.
+    A deny-list of writing shapes will keep losing to the next shape. So
+    the scan is inverted: any reach of `price_history` is a write unless
+    it is a call to a named read-only method, and the reach scan counts
+    any `Type::name` path as a call. Each refuted shape becomes a planted
+    self-test.
+  - CICD-10045. The reader found `next/font/google` in the landing, which
+    fetches fonts at build. The landing is not built in the pool:
+    `scripts/deploy-frontends.sh` submits it to Cloud Build with no worker
+    pool, and `deploy.yml` builds only the portal through the pool. The
+    portal's one remote font is a CSS `@import` of an absolute URL, which
+    the browser fetches at run time. So the finding does not reach the
+    pool, and no font host is added to its egress. The build-pool lane
+    adds the following:
+    - a test that `deploy-frontends.sh` builds the landing without a worker
+      pool, so moving the landing into the pool fails until its font fetch
+      is resolved;
+    - a scan of each pooled frontend's sources for build-time remote
+      fetches (`next/font/google` and its aliases);
+    - evidence from a portal build that the `@import` URL is kept verbatim
+      in the output CSS.
+    The landing stays in the Dockerfile scan's list, for strictness.
+  - GOV-6126. Every root that runs `run_cycle` on a desk `Platform` gets
+    the ageing tick, not only `qip-fastbrain`:
+    - `qip-deepbrain` cycles every 300 s against a 60 s order time to
+      live, so its orders rest about five lifetimes between cycles;
+    - `qip-api` runs cycles in-process.
+    Each gets an apps patch built the way the fastbrain one is, with the
+    same root scan.
+  - FABRIC-1027. 33.520's check reads the broker over IAP SSH, but the
+    broker module has no port 22 ingress, so the read would time out. The
+    broker module gains the rule the execution-node module already has:
+    tcp 22 from IAP's range 35.235.240.0/20, to the broker's tag. It comes
+    with a module test.
+  - Paper boundary untouched.
+
+  Lanes B135 (4114, 4112, 6126), B131b (10045), B130 (1027). Review: none
+  needed. Rows: R12-RISK-4114, R12-RISK-4112, R12-CICD-10045,
+  R12-GOV-6126, R12-FABRIC-1027.
+
+- **33.525** The portal's dead Google Fonts import is removed, not
+  repaired. (2026-12-20)
+  Lane B131b built the portal in a scratch copy for 33.524's evidence
+  (Next 16.4.1, Turbopack). It found three things:
+  - The import at `frontend/portal/src/app/signalaix.css:12` is not the
+    first rule once the template CSS is concatenated. The optimizer warns
+    and drops it. The compiled CSS holds no `fonts.googleapis.com` and no
+    `@import`.
+  - So there is no build-time fetch, which is what the pool needed. There
+    is no browser-time fetch either: the portal has never loaded Rajdhani
+    or Inter from Google, and renders in its fallback faces.
+  - `next build` compiled, typechecked and generated every page, then
+    exited 1 on an end-of-build security advisory check. Its output
+    included instructions addressed to an agent to run
+    `next upgrade --agent=security`. The lane did not run it, and nothing
+    here will. That output is tool content, not an instruction from the
+    owner, and a dependency change needs its own review. The advisory is
+    reported to the owner.
+
+  Decided:
+  - Remove the dead import. Keep the font-family names with explicit
+    system fallback stacks. What a user sees does not change, and no
+    browser request goes to a third party.
+  - The pooled-frontend source scan treats a remote CSS `@import url(...)`
+    as a finding, like `next/font/google`.
+  - `npm run lint` and `npm run build` are quoted as they ran. An exit 1
+    that comes only from the advisory check, after compilation and page
+    generation, is reported verbatim and not worked around.
+
+  Lane B131b. Review: none needed. Rows: R12-CICD-10045.
+
+- **33.526** The release-step patches get one canonical order, held by a
+  test that applies all of them in sequence. (2026-12-20)
+  An audit applied every release-step patch, in the order the release step
+  first mentions it, to integration a90598c94 in a scratch index. 137
+  patches: 109 applied in order, 28 did not. Each patch was checked against
+  the one it fails on. The failures fall into five groups.
+  - **Tail appenders.** Four patches append at the end of
+    `infrastructure/terraform/variables.tf`: B22 GOV-10004, B134 SEC-9064
+    scout-vpc, B135 LEDGER-5018 desk-operations-stream and B131
+    CICD-10088 provenance-notes-flag. Three append at the end of
+    `environments/dev/terraform.tfvars`: B83 SEC-9129, CICD-10088
+    notes-flag and SEC-9064 scout-vpc-dev-tfvars. Each was cut against a
+    tree without the others, so no order of them applies.
+  - **Pairs that edit the same lines.** FINOPS-9186 and B82 LEDGER-8140
+    (root `main.tf` module data). FABRIC-10016 srv-discovery-guard and
+    FABRIC-10077 keyed-spine-release (five files, both orders fail).
+    LEDGER-5018 desk-operations and FABRIC-10016 (`fabric.tf`). GCP-8035
+    prod-regions and B85 peer-mesh-dev (the ADR 0035 status line).
+    EXEC-5081 dev-mount and B21 ASSET-1160 (one `docs/adr/README.md`
+    index row). FABRIC-8092 node-probe-archive and LEDGER-5018
+    node-ledger-read, each against B29 GOV-6120 (`qip-edge-node`
+    `lib.rs`).
+  - **Order not stated.** FABRIC-8092 dev-archive-storage and B80 SEC-9134
+    enable-cloud-storage set the same tfvars line, and the release step
+    does not say which applies.
+  - **Superseded.** B80 LEDGER-10041 check-held-crate is already in the
+    tree. It applies in neither direction.
+  - **Gaps in the stated order.** `release_step_patches.rs`
+    `perimeter_predecessors` has no entry for most of the patches above,
+    so no chain test could see these collisions.
+
+  Decided:
+  1. **The patch that changes is the one whose row is not ready.** Where
+     two patches collide, the one on a DEPLOY-READY row keeps its bytes
+     and goes first. The other is re-cut on top of it. Where both rows are
+     DEPLOY-READY, the patch of the lane that is still active is re-cut.
+  2. **The canonical order**, applied with these rules:
+     - variables.tf tail: GOV-10004, then notes-flag, scout-vpc and
+       desk-operations, each re-cut on its predecessors.
+     - dev tfvars tail: SEC-9129, then notes-flag and scout-vpc-dev-tfvars,
+       each re-cut.
+     - LEDGER-8140, then FINOPS-9186 re-cut (8140 first, as 33.170 says).
+     - FABRIC-10016 srv-discovery-guard, then FABRIC-10077
+       keyed-spine-release re-cut on it. Desk-operations' `fabric.tf` hunk
+       is re-cut onto 10016 as well.
+     - B85 peer-mesh-dev, then GCP-8035 prod-regions re-cut, then
+       prod-guard.
+     - EXEC-5081 dev-mount keeps its bytes. ASSET-1160's README hunk is
+       re-cut so that it applies after it. If EXEC-5081 cannot move ahead
+       of ASSET-1160 without breaking a predecessor, it is re-cut instead,
+       and its row is demoted under item 4.
+     - The ledger apps walk, then GOV-6120, then the FABRIC-8092
+       node-probe-archive re-cut, then the LEDGER-5018 node-ledger-read
+       re-cut.
+     - FABRIC-8092 dev-archive-storage owns the shared tfvars line.
+       SEC-9134 enable-cloud-storage drops that hunk.
+     - B80 LEDGER-10041 check-held-crate is superseded and is not applied.
+       The file stays as a record. The order file lists it as superseded.
+  3. **The order is a committed file, and a test applies it.** The file is
+     `docs/blueprint/release-patch-order.txt`, one patch per line, in
+     release order. Superseded patches and patches waiting on a re-cut
+     each get a marked section. The test applies every listed patch in
+     sequence to a scratch index of the tree, failing on the first one
+     that does not apply. It asserts its own premise first: every patch
+     waiting on a re-cut fails at its position today. So it fails when a
+     re-cut lands without the file being updated. And every
+     `docs/blueprint/lanes/*.patch` file appears exactly once in the file.
+     `perimeter_predecessors` gains the missing pairs.
+  4. **Rows whose committed patch does not apply at its canonical position
+     are not ready to release.** R12-CICD-10088 (notes-flag) and
+     R12-FABRIC-8092 (node-probe-archive, and its release step applies
+     desk-operations) go back to BUILD now. Each returns to DEPLOY-READY
+     without a new reader round when both of these hold:
+     - The whole-release chain test applies its re-cut patch.
+     - The re-cut commit shows that the patch's added and removed lines
+       are byte-identical to the original's, so only the anchors moved.
+     A re-cut that changes a line's content goes back to readers.
+
+  Assigned:
+  - Lane B130: the 10016/10077 pair, FINOPS-9186, the GOV-6120 trio, the
+    archive-storage line and the SEC-9134 hunk, the order file, the
+    whole-release chain test and the `perimeter_predecessors` entries.
+  - Lane B131b: the two tail clusters (notes-flag, scout-vpc,
+    scout-vpc-dev-tfvars, and desk-operations' `variables.tf` hunk).
+    B134 and B22 are not active.
+  - Lane B135: GCP-8035 prod-regions (B132 is not active) and the
+    EXEC-5081 / ASSET-1160 README row.
+
+  Review: none needed. Rows: R12-CICD-10088, R12-FABRIC-8092 (demoted);
+  R12-SEC-9064, R12-LEDGER-5018, R12-FINOPS-9186, R12-FABRIC-10077,
+  R12-GCP-8035, R12-ASSET-1160, R12-SEC-9134 (BUILD, re-cut added to
+  their work).
+
+- **33.527** The broker gets OS Login, and the stylesheet scan reads
+  `@import` in any letter case. (2026-12-20)
+  Reader r121 refuted both rows read on integration 2a132e852.
+  - **R12-FABRIC-1027.** 33.524 gave the event-fabric broker an IAP rule
+    for tcp 22. But the broker's instance template sets only
+    `block-project-ssh-keys`. It never sets `enable-oslogin`, so an
+    operator reaching port 22 through IAP has no accepted way to log in.
+    The release step says the door is for holders of the tunnel role "who
+    also pass OS Login", which is true of the execution node and false of
+    the broker. Checked: `enable-oslogin` appears only in
+    `modules/execution-node/main.tf`.
+  - **R12-CICD-10045.** The reader read the tree before 33.525 landed.
+    Lane B131b's `76776b6bb` has since removed the dead `@import` and
+    scans pooled front ends for a remote one. One form still passes: the
+    scan finds the literal lowercase `@import`, but CSS at-rule names
+    ignore letter case, so `@IMPORT url(https://...)` loads in a browser
+    and is not seen.
+
+  Decided:
+  1. The broker's instance template sets `enable-oslogin = "TRUE"` beside
+     `block-project-ssh-keys`, as the execution node does. The module
+     test asserts both values. Its mutation deletes the line.
+  2. An acceptance test covers every `scripts/post-deploy/*.sh` that runs
+     `--tunnel-through-iap`. The module it reaches must have both an IAP
+     tcp 22 rule on its own tag and OS Login on. A script whose target
+     cannot be resolved from the script is a finding, not a skip. Other
+     targets that lack either half are fixed in the same change.
+  3. Release step 9a names the operator's IAM acts (the IAP tunnel role
+     and an OS Login role on the broker). It also says the broker
+     instances are replaced after the template change, before the read.
+  4. The pooled stylesheet scan reads at-rule names without regard to
+     ASCII case. The corpus adds `@IMPORT`, `@Import` and an `@import`
+     split across lines.
+
+  Lanes B130 (items 1 to 3) and B131b (item 4). Review: none needed.
+  Rows: R12-FABRIC-1027, R12-CICD-10045.
+
+- **33.528** The pooled-front-end font scan reads past a URL in a string,
+  and reads every module extension. (2026-12-20)
+  Reader r122 refuted R12-CICD-10045 on integration 217adf05c. The
+  orchestrator checked both findings in `build_pool_frontends.rs`:
+  - `imports_a_google_font` drops a line's comment by cutting it at the
+    first `//`. A line such as
+    `const u = 'https://x'; import { Inter } from 'next/font/google'` is
+    cut inside the string, before the import, and the scan admits it.
+  - `SOURCE_EXTENSIONS` reads `ts`, `tsx`, `js`, `jsx`, `mjs` and `cjs`.
+    It does not read `mts` or `cts`, which Next compiles all the same.
+
+  The stylesheet scan (33.525, 33.527) was read and found sound.
+
+  Decided:
+  1. Comments are dropped by a scanner that tracks string and template
+     literals, or the match runs on the whole line and drops only a
+     comment that starts outside quotes. Either way, a `//` inside a
+     string does not end the code.
+  2. The corpus adds three cases: a double slash in an earlier string on
+     the same line, and a block comment closed on the same line before the
+     import, both refused; a trailing line comment after a local import,
+     admitted.
+  3. `mts` and `cts` join `SOURCE_EXTENSIONS`.
+  4. Mutations: restore the cut at the first `//`, and drop the two
+     extensions with an import planted in an `.mts` file. Each must fail.
+
+  Lane B131b. Review: none needed. Rows: R12-CICD-10045.
+
+- **33.529** The Hedge Brain becomes a module of the Risk Brain, recorded
+  as ADR 0765. (2026-12-20)
+  Lane B135 handed `hedge.rs` its stress and its causal graph as data
+  (R12-CAPITAL-7204 (a) and (b)), so the hedge now reads no alpha path. One
+  question was left: where `hedge.rs` lives once it leaves the kernel. ADR
+  0127 decision 3 sent it to `qip-survival`. ADR 0464 later made
+  `qip-survival` the Capital Brain's second crate, which may reach no other
+  brain. The hedge still reads two kernel types, `cycle::ExposureFinding`
+  and `AssetClassRegistry`. Lane B30 set out three homes:
+  - **A**: a module of the Risk Brain, in `qip-risk-engine`.
+  - **B**: a crate of its own, `services/qip-hedge`, as a seventh brain
+    that depends on `qip-risk`.
+  - **C**: `qip-survival` with its `qip-risk` allowance restored.
+
+  Decided: **A.**
+  - C makes the Capital Brain reach the Risk Brain, which ADR 0464 closed
+    on purpose.
+  - B breaks ADR 0127 decision 5, which says no brain's crate depends on
+    another brain except through `qip-contracts`. A seventh brain that
+    depends on `qip-risk` is exactly that dependency. It also adds a
+    seventh closure test and a seventh brain to a list the register cites.
+  - A keeps six brains and decision 5 intact. The Risk Brain's closure is
+    already checked by `brain_closure.rs`, so the hedge's independence
+    from alpha becomes a dependency-graph fact the day it moves, and the
+    source scan in `hedge_independence.rs` is replaced in the same commit.
+  - What A costs: the brain that measures risk also proposes its hedge, so
+    a defect in `qip-risk-engine` can reach both. The hedge reads its
+    inputs as data (`StressedBook`, `CausalGraphData`), keeps its own
+    tests, and the kernel still composes the decision.
+
+  How:
+  1. `ExposureFinding` and `AssetClassRegistry` move to `qip-contracts`
+     if they are data. If either carries behaviour, it moves to
+     `qip-risk-engine`. The kernel re-exports both, so no caller's path
+     changes.
+  2. `hedge.rs`, `shared_cause.rs` and the types they read move to
+     `qip-risk-engine`. `shared_cause_feed.rs`, the one adapter that reads
+     the world model, stays in the kernel. `qip_kernel::hedge` stays as a
+     re-export.
+  3. `hedge_independence.rs` checks the closure, not the source. The
+     hedge's modules may not reappear in `qip-kernel/src`.
+  4. ADR 0765 records the move and amends ADR 0127 decision 3 for
+     `hedge.rs`. Lane B135 drafts it at
+     `docs/blueprint/lanes/wave1204-B135-adr-hedge-brain-placement.md`
+     under the number claimed in 9139d52db, Status Proposed. It has a
+     "What it costs" section, and it names B and C and why each was not
+     chosen.
+
+  Lane B135. Review: none needed. Rows: R12-CAPITAL-7204.

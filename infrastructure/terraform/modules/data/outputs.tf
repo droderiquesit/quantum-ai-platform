@@ -50,6 +50,11 @@ output "spanner_database" {
   value       = var.enable_spanner ? google_spanner_database.positions[0].name : null
 }
 
+output "spanner_fabric_log_database" {
+  description = "Spanner database holding the event fabric's managed log (lease, batch and checkpoint tables), or null when Spanner is not enabled. The broker's service account is granted on it at the root."
+  value       = var.enable_spanner ? google_spanner_database.fabric_log[0].name : null
+}
+
 # The instance the database above lives in, published for one caller.
 #
 # `google_spanner_database_iam_member` is keyed on the pair — an instance and a

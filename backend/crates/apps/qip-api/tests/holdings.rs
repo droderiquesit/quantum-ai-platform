@@ -164,7 +164,10 @@ fn rig_over(universe: Universe, limits: LimitSet) -> Result<Rig> {
     };
     let clock = Arc::new(ManualClock::new(start()));
     let context = Context::new(clock.clone(), config.seed);
-    let platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    // R12-RISK-4096: an order on an instrument nothing has priced is refused,
+    // so each listed instrument has observed its catalogue price as a close.
+    platform.observe_listed_closes(start());
     let platform = Arc::new(Mutex::new(platform));
     let authenticator = Arc::new(Authenticator::new(vec![
         Credential::from_token(

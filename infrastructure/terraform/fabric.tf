@@ -65,15 +65,19 @@ locals {
   # execution nodes. A requester added later — qip-api, which requests a
   # certificate only to read the ledger (decision 33.315) — is admitted to
   # the fabric by nobody until it is named here.
-  fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-")])
+  fabric_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "ledgerd" || startswith(key, "edge-node-") || contains(local.desk_shippers, key)])
 
   # The ledger read API's readers, by allowlist: qip-api alone (decision
-  # 33.315). Without it the listener serves any pool certificate.
+  # 33.315). Without it the listener serves any pool certificate. The execution
+  # nodes are admitted to read, beside it, by a held patch that also splits the
+  # custody-halt acknowledgement off the list (decision 33.519): one list for
+  # both would let every node acknowledge a halt.
   ledger_admitted_peers = sort([for key, san in local.cas_san_of : san if key == "api"])
 }
 
-# The broker's own identity: logs and metrics, nothing else. It reads no
-# Google API and holds no secret; its journal is its own disk.
+# The broker's own identity: logs, metrics and, once ADR 0111's managed log is
+# on, the one Spanner database that log lives in (below). It holds no secret;
+# its journal is its own disk.
 resource "google_service_account" "fabricd" {
   count = var.event_fabric_broker == null ? 0 : 1
 
@@ -85,12 +89,47 @@ resource "google_service_account" "fabricd" {
   depends_on = [module.services]
 }
 
+# The managed log's write grant (R12-OBS-9146, R12-FABRIC-7136 (b), ADR 0111):
+# the broker takes its Spanner lease and commits every acknowledged batch to
+# the `fabric_log` database, and to that database alone. `roles/spanner.databaseUser`
+# is the smallest predefined role that holds the read-write transaction, the
+# mutation and the session permissions a lease and a batch commit need; it
+# grants no DDL (the tables are Terraform's, from event-fabric/spanner.ddl),
+# no database administration, and nothing on the ledger's own database. Bound
+# on the database, not the project or the instance. Absent where Spanner is
+# off, as is the database.
+resource "google_spanner_database_iam_member" "fabricd_fabric_log" {
+  count = var.event_fabric_broker != null && var.enable_spanner ? 1 : 0
+
+  project  = var.project_id
+  instance = module.data.spanner_instance
+  database = module.data.spanner_fabric_log_database
+  role     = "roles/spanner.databaseUser"
+  member   = "serviceAccount:${google_service_account.fabricd[0].email}"
+}
+
 resource "google_project_iam_member" "fabricd_telemetry" {
   for_each = var.event_fabric_broker == null ? toset([]) : toset(["roles/logging.logWriter", "roles/monitoring.metricWriter"])
 
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.fabricd[0].email}"
+}
+
+# The regional segment bucket's first writer (R12-GCP-8036, decision 33.447):
+# the broker's own runtime identity, `objectCreator` on that one bucket and
+# nothing else. objectCreator can add an object and cannot list, read, overwrite
+# or delete one, so a stolen broker token can put a segment there and cannot
+# take one out or remove the retention that protects it. It is granted on the
+# bucket, never on the project, and only where the bucket exists, because the
+# bucket is behind `enable_cloud_storage` and a grant naming a bucket that was
+# never created fails at apply after the machine already exists.
+resource "google_storage_bucket_iam_member" "fabricd_segment_writer" {
+  count = var.event_fabric_broker != null && var.enable_cloud_storage ? 1 : 0
+
+  bucket = module.data.segment_bucket
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${google_service_account.fabricd[0].email}"
 }
 
 # The private zone the SRV record lives in (FABRIC-087), visible on the
@@ -157,18 +196,45 @@ module "event_fabric_broker" {
   qip_events_config  = file("${path.module}/../event-fabric/streams.local.json")
   qip_fabricd_config = jsonencode({ environment = var.environment, region = var.region })
 
+  # R12-OBS-9146, R12-FABRIC-7136 (c): the broker's one outbound path, to
+  # Spanner, through the same TLS-terminating proxy bootstrap every other
+  # workload runs, as a loopback unit beside qip-fabricd. The destination is
+  # the bootstrap's `spanner.googleapis.com` cluster and the network path the
+  # zone's existing rule to the restricted Google APIs range; nothing wider.
+  egress_bootstrap = module.egress_proxy.bootstrap
+  egress_endpoint  = module.egress_proxy.endpoints["gcp"]
+
   # ADR 0110/0111/0112: what qip-fabricd refuses to start without outside
   # `local`. The broker's preconditions above make every one non-null.
   deployment            = var.environment
   google_tls_roots_path = local.google_roots_image_path
   admitted_peers        = local.fabric_admitted_peers
   managed_log           = var.event_fabric_broker.managed_log
+
+  # Sealed segments land in the platform's segment bucket (the grant above,
+  # `fabricd_segment_writer`) and are also written to the retention-locked
+  # archive and read back there before they count as archived, because the
+  # segment bucket expires its objects: it is never the only copy. Both exist
+  # only behind `enable_cloud_storage`. Without them there is no archive target
+  # and qip-fabricd refuses to start rather than archive to the machine's own
+  # disk (R12-FABRIC-1027, R12-FABRIC-8092, decisions 33.273 and 33.447).
+  archive = var.enable_cloud_storage ? {
+    bucket        = module.data.segment_bucket
+    locked_bucket = module.data.archive_bucket
+  } : null
   # One port, named once: the broker listens on it and every node's fabric
   # URL is built from it (decision 33.331), so the two cannot drift.
   broker_port = local.fabric_broker_port
   # The one count, read from the catalogue's P1 outcomes entry, that the
   # ledger reads too (`local.fabric_partitions`).
   partitions = local.fabric_partitions
+  # Decision 33.137's headroom check reads the region's sustained peak: the
+  # sum of every catalogued stream's own peak_bytes_per_second.
+  sustained_peak_bytes_per_second = local.fabric_sustained_peak_bytes_per_second
+  # Decision 33.268: the committed SAN-to-account table the broker reads at
+  # start, rendered from the same account ids the requesters and the admitted
+  # peers are (`local.fabric_peer_accounts` below).
+  peer_accounts = local.fabric_peer_accounts
   # The sha256 of each producer's token, by identity (decision 33.331). The
   # hash lines are written at release; absent, the broker admits no token.
   identities = try(var.event_fabric_broker.identities, {})
@@ -180,6 +246,17 @@ module "event_fabric_broker" {
     addresses             = local.fabric_reflex_addresses
     node_service_accounts = [for node in values(module.execution_node) : node.service_account_email]
     node_subnet_cidrs     = [for node in values(var.execution_nodes) : node.subnet_cidr]
+  }
+  # Decision 33.492: the broker's third interface, on the service network,
+  # admitting the broker port from qip-fastbrain's and qip-deepbrain's egress ranges
+  # alone. Null by default; read through try() until the protected patch admits
+  # the field.
+  service_access = local.fabric_service == null ? null : {
+    network_id     = module.network.service_network_id
+    subnet_cidr    = local.fabric_service.subnet_cidr
+    addresses      = local.fabric_service_addresses
+    client_ranges  = local.fabric_service_client_ranges
+    occupied_cidrs = local.fabric_service_occupied_cidrs
   }
   workload_certificates = {
     ca_pool              = local.cas_runtime.ca_pool
@@ -238,6 +315,36 @@ locals {
     for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.partitions
     if stream.qos_class == "p1_outcomes"
   ])
+  fabric_sustained_peak_bytes_per_second = sum([
+    for stream in jsondecode(file("${path.module}/../event-fabric/streams.local.json")).streams : stream.peak_bytes_per_second
+  ])
+  # The table, by certificate name (decision 33.268, R12-SEC-8100): the ledger
+  # (`ledger`, the identity its consume grant is written against), each desk
+  # shipper under the identity it already holds on the outcomes stream
+  # (decision 33.491) and each execution node under the one grant the committed
+  # catalogue names for a cell. One identity per workload: the broker refuses a
+  # table that maps two names to one, so a second node needs its own grant in
+  # the catalogue first, and the module's validation says so at plan.
+  fabric_peer_accounts = merge(
+    var.ledgerd == null ? {} : {
+      (local.cas_san_of["ledgerd"]) = {
+        service_account = local.cas_requester_emails["ledgerd"]
+        identity        = "ledger"
+      }
+    },
+    {
+      for key, san in local.cas_san_of : san => {
+        service_account = local.cas_requester_emails[key]
+        identity        = local.desk_ship_identity[key]
+      } if contains(local.desk_shippers, key)
+    },
+    {
+      for key, san in local.cas_san_of : san => {
+        service_account = local.cas_requester_emails[key]
+        identity        = "reflex:cell-local"
+      } if startswith(key, "edge-node-")
+    },
+  )
   ledger_fabric_partitions        = local.fabric_partitions
   ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
 }
@@ -261,7 +368,6 @@ module "ledgerd" {
   boot_image            = var.ledgerd.boot_image
   machine_type          = var.ledgerd.machine_type
   archive_disk_size_gb  = var.ledgerd.archive_disk_size_gb
-  account_id            = var.ledgerd.account_id
   fabric_consumer_group = var.ledgerd.fabric_consumer_group
   admitted_peers        = local.ledger_admitted_peers
 
@@ -312,6 +418,39 @@ locals {
     for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
     address => cidrhost(local.fabric_reflex.subnet_cidr, 10 + index)
   }
+
+  # The broker's service-network interface (decision 33.492): the subnet the
+  # environment names, read through try() so this file plans before the
+  # protected patch admits the field. Null in every environment today.
+  fabric_service = var.event_fabric_broker == null ? null : try(var.event_fabric_broker.service_access, null)
+
+  # Each broker's address on it: host 2 for the first, 3 for the next (the first
+  # host of a subnet is Google's). Computed once, here; the broker reserves
+  # exactly these and the clients' fabric URL names the first.
+  fabric_service_addresses = local.fabric_service == null ? {} : {
+    for index, address in concat([var.event_fabric_broker.internal_address], var.event_fabric_broker.additional_addresses) :
+    address => cidrhost(local.fabric_service.subnet_cidr, 2 + index)
+  }
+
+  # The clients' egress ranges: the zone subnets of the services that ship to
+  # the fabric (decision 33.512: qip-fastbrain in `intelligence`, qip-deepbrain
+  # in `cognition`), read from the shipper list the requester set and the
+  # broker's admitted peers read, so the firewall and the shippers cannot name
+  # different services. qip-api has no sanctioned path to the control-fabric
+  # zone and is not among them. Nothing wider reaches the broker's port.
+  fabric_service_client_ranges = local.fabric_service == null ? [] : [
+    for zone in distinct([for name in local.desk_shipper_services : local.cloud_run_catalogue[name].trust_zone]) :
+    var.trust_zones[zone].subnet_cidr
+  ]
+
+  # Every other range the environment commits on its networks, so the subnet
+  # above cannot land on one: the trust zones, the console's subnet, the control
+  # plane's endpoint, the image bake's subnet and the execution nodes'.
+  fabric_service_occupied_cidrs = local.fabric_service == null ? [] : compact(concat(
+    [for zone in values(var.trust_zones) : zone.subnet_cidr],
+    [var.console_egress_cidr, var.gitops_master_ipv4_cidr_block, var.image_bake_subnet_cidr],
+    [for node in values(var.execution_nodes) : node.subnet_cidr],
+  ))
 
   # What each node produces to. Null unless the broker's Reflex interface is
   # enabled and nodes are provisioned: the node is on the Reflex VPC and the

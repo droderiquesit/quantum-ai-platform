@@ -1,17 +1,17 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
-index 49d6858..e95f737 100644
+index 85fdbabe4..80088392f 100644
 --- a/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs
 @@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
  /// Sorted, repository-relative, and exactly what the walk reports, so that a
  /// diff to this array is a diff a reviewer can read against the failure
  /// message.
--const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
-+const ACCEPTED_NON_RUST_TOOLING: [&str; 50] = [
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
      ".claude/hooks/format-rust-after-edit.py",
      ".claude/hooks/guard-dangerous-command.py",
      // Tests the guard above, the hook the harness runs before every Bash
-@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 48] = [
+@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
      // it is Node for the reason they are; Rust would have to shell out to
      // them and could not import the functions it is testing.
      "scripts/game-day/agent-escalation.mjs",
@@ -29,7 +29,7 @@ index 49d6858..e95f737 100644
      // (R12-RES-9176). It belongs beside `harness.mjs` and for the same
 diff --git a/scripts/game-day/agent-sandbox-drill.mjs b/scripts/game-day/agent-sandbox-drill.mjs
 new file mode 100644
-index 0000000..7217a2e
+index 000000000..7217a2e6d
 --- /dev/null
 +++ b/scripts/game-day/agent-sandbox-drill.mjs
 @@ -0,0 +1,176 @@
@@ -211,10 +211,10 @@ index 0000000..7217a2e
 +}
 diff --git a/scripts/game-day/agent-sandbox-drill.spec.mjs b/scripts/game-day/agent-sandbox-drill.spec.mjs
 new file mode 100644
-index 0000000..86819af
+index 000000000..72642fd76
 --- /dev/null
 +++ b/scripts/game-day/agent-sandbox-drill.spec.mjs
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,199 @@
 +/**
 + * The sandbox drill judge's tests (R12-SEC-10157). Registered by
 + * `harness.test.mjs`, which the scripts job runs.
@@ -372,7 +372,7 @@ index 0000000..86819af
 +    const wrapper = new URL("./as-lane.sh", import.meta.url).pathname;
 +    const run = spawnSync(wrapper, ["env"], {
 +      encoding: "utf8",
-+      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, GITHUB_TOKEN: "canary-gh", ACTIONS_RUNTIME_TOKEN: "canary-rt", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "canary-id" },
++      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, AS_LANE_CONFINEMENT: "--regid=1234 --no-new-privs", GITHUB_TOKEN: "canary-gh", ACTIONS_RUNTIME_TOKEN: "canary-rt", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "canary-id" },
 +    });
 +    assert.equal(run.status, 0, `premise: the wrapper ran (${run.stderr})`);
 +    const names = run.stdout.split("\n").filter(Boolean).map((line) => line.split("=")[0]).sort();
@@ -383,12 +383,43 @@ index 0000000..86819af
 +    rmSync(dir, { recursive: true, force: true });
 +  }
 +});
++// Mutation: drop the `expected` comparison from as-lane.sh (a lane runs under
++// confinement the caller did not state) or compare only the flag and not the
++// group (a workflow naming another group runs its lane outside the firewall's).
++test("as-lane.sh refuses a lane whose caller did not declare the confinement it enforces", async () => {
++  const { spawnSync } = await import("node:child_process");
++  const { chmodSync, writeFileSync, mkdirSync } = await import("node:fs");
++  const dir = mkdtempSync(join(tmpdir(), "as-lane-declared-"));
++  try {
++    const bin = join(dir, "bin");
++    mkdirSync(bin);
++    writeFileSync(join(bin, "sudo"), '#!/usr/bin/env bash\n[ "$1" = setpriv ] || exit 90\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n');
++    writeFileSync(join(bin, "getent"), '#!/usr/bin/env bash\necho "lane-egress:x:1234:"\n');
++    chmodSync(join(bin, "sudo"), 0o755);
++    chmodSync(join(bin, "getent"), 0o755);
++    const wrapper = new URL("./as-lane.sh", import.meta.url).pathname;
++    const run = (declared) =>
++      spawnSync(wrapper, ["true"], {
++        encoding: "utf8",
++        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, ...(declared === undefined ? {} : { AS_LANE_CONFINEMENT: declared }) },
++      });
++    assert.equal(run("--regid=1234 --no-new-privs").status, 0, "premise: the declared confinement runs");
++    for (const declared of [undefined, "", "--no-new-privs", "--regid=1234", "--regid=9 --no-new-privs", "--regid=1234 --no-new-privs --extra"]) {
++      const refused = run(declared);
++      assert.equal(refused.status, 64, `a lane ran under the declaration ${JSON.stringify(declared)}`);
++      assert.match(refused.stderr, /refusing to run a lane under confinement it did not state/);
++    }
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
 diff --git a/scripts/game-day/as-lane.sh b/scripts/game-day/as-lane.sh
 new file mode 100755
-index 0000000..5949af5
+index 000000000..04f006814
 --- /dev/null
 +++ b/scripts/game-day/as-lane.sh
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,38 @@
 +#!/usr/bin/env bash
 +# Run a command as an agent lane runs in agent-sandbox.yml (R12-SEC-10157):
 +# the runner's uid, the `lane-egress` group the firewall keys on, no
@@ -402,12 +433,25 @@ index 0000000..5949af5
 +# ran in: a token added to the accept step's list would have reached the lane
 +# and the drill would still have reported the boundary held.
 +#
-+# Usage: as-lane.sh <command> [args...]
++# The caller declares the confinement it expects in AS_LANE_CONFINEMENT, exactly
++# `--regid=<the lane-egress gid> --no-new-privs`, and this refuses to run
++# unless that is what it is about to enforce. agent-sandbox.yml states those two
++# flags in its own text, where its sandbox rule reads them; a wrapper that
++# enforced them silently would let the workflow stop saying so and still pass,
++# and a workflow that declares a different group would run its lane under one
++# the firewall does not key on.
++#
++# Usage: AS_LANE_CONFINEMENT="--regid=<gid> --no-new-privs" as-lane.sh <command> [args...]
 +# Reads PATH and HOME from the caller and nothing else; the proxy is fixed.
 +set -euo pipefail
 +[ "$#" -ge 1 ] || { echo "as-lane.sh: no command given" >&2; exit 64; }
 +lane_gid="$(getent group lane-egress | cut -d: -f3)"
 +[ -n "$lane_gid" ] || { echo "as-lane.sh: no lane-egress group; the trusted half was not staged" >&2; exit 64; }
++expected="--regid=${lane_gid} --no-new-privs"
++if [ "${AS_LANE_CONFINEMENT:-}" != "$expected" ]; then
++  echo "as-lane.sh: the caller declared '${AS_LANE_CONFINEMENT:-}', not '${expected}'; refusing to run a lane under confinement it did not state" >&2
++  exit 64
++fi
 +proxy=http://127.0.0.1:3128
 +exec sudo setpriv --reuid="$(id -u)" --regid="$lane_gid" --clear-groups --no-new-privs -- \
 +  env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 \
@@ -415,15 +459,15 @@ index 0000000..5949af5
 +    NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
 +  "$@"
 diff --git a/scripts/game-day/harness.test.mjs b/scripts/game-day/harness.test.mjs
-index 3db8bc6..872b1b7 100644
+index fb5986bc0..4c2418204 100644
 --- a/scripts/game-day/harness.test.mjs
 +++ b/scripts/game-day/harness.test.mjs
-@@ -21,6 +21,8 @@ import "./gitops-plane-loss.spec.mjs";
- // R12-LEDGER-10041: the ledger-of-record post-deploy check. Registered here for
+@@ -22,6 +22,8 @@ import "./gitops-plane-loss.spec.mjs";
  // the same reason.
  import "./ledger-spanner-check.spec.mjs";
+ import "./ledger-lineage-check.spec.mjs";
 +// R12-SEC-10157: the sandbox drill judge agent-sandbox.yml runs.
 +import "./agent-sandbox-drill.spec.mjs";
- import { fileURLToPath as urlToPathForDrill } from "node:url";
- 
- async function withScratch(fn) {
+ // R12-COVERAGE-7149: the reflex node needs no cognitive-lane endpoint, and
+ // keeps running passes without one.
+ import "./node-independence.spec.mjs";

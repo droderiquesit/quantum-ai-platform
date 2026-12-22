@@ -763,13 +763,17 @@ mod tests {
         let config = PlatformConfig::default().with_event_log_file(path);
         let seed = config.seed;
         let context = Context::new(Arc::new(ManualClock::new(start)), seed);
-        Platform::new(
+        let mut platform = Platform::new(
             config,
             context,
             Telemetry::silent(),
             universe,
             LimitSet::new("desk-ledger"),
-        )
+        )?;
+        // R12-RISK-4096: an order on an instrument nothing has priced is
+        // refused, so the listed instrument has observed its catalogue price.
+        platform.observe_listed_closes(start);
+        Ok(platform)
     }
 
     fn sequences(platform: &Platform) -> Vec<u64> {
@@ -1240,6 +1244,7 @@ mod tests {
             LimitSet::new("desk-ledger"),
         )
         .expect("a platform");
+        platform.observe_listed_closes(start);
         platform.broker = Box::new(LyingBroker {
             inner: SimulatedBroker::new(SimulationSettings::default(), seed),
             lie,

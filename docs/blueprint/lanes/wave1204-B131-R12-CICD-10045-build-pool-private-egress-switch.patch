@@ -1,0 +1,141 @@
+diff --git a/infrastructure/terraform/build-pool.tf b/infrastructure/terraform/build-pool.tf
+index fb69e08f5..e6ccbb673 100644
+--- a/infrastructure/terraform/build-pool.tf
++++ b/infrastructure/terraform/build-pool.tf
+@@ -25,6 +25,29 @@ variable "cloud_build_private_pool_enabled" {
+   }
+ }
+ 
++# Whether the pool's workers have no public address (decisions 33.40, 33.466).
++#
++# False everywhere, and a separate switch from the pool itself on purpose:
++# a worker with no address reaches its base image only through the one
++# Artifact Registry remote for Docker Hub, and reaches crates.io and the rest of
++# what a build pulls only through the egress rules that name them (Artifact
++# Registry has no Cargo remote); `modules/build-pool/egress.tf` holds the
++# reviewed set and why each member is in it. The module refuses `no_external_ip` unless it is handed that remote
++# and `restrict_egress` is on, and this passes the remote's name, derived from
++# the project, region and environment like every other name here, with the
++# switch. The build reading from the remote is a release act, not this switch.
++variable "cloud_build_private_pool_private_egress" {
++  description = "Whether the build pool's workers have no public address and reach only the Docker Hub remote, crates.io's two hosts, the npm registry, the Alpine package mirror, the build step image host, Google APIs on the restricted VIP and the metadata server. False until the build reads its base image from the remote."
++  type        = bool
++  default     = false
++  nullable    = false
++
++  validation {
++    condition     = !var.cloud_build_private_pool_private_egress || var.cloud_build_private_pool_enabled
++    error_message = "cloud_build_private_pool_private_egress describes the pool's workers, and there is no pool unless cloud_build_private_pool_enabled is true."
++  }
++}
++
+ module "build_pool" {
+   source = "./modules/build-pool"
+   count  = var.cloud_build_private_pool_enabled ? 1 : 0
+@@ -46,6 +69,20 @@ module "build_pool" {
+ 
+   ci_service_account = module.cicd.service_account_email
+ 
++  no_external_ip = var.cloud_build_private_pool_private_egress
++
++  # The same switch writes the rest of private egress (decision 33.466): the
++  # one Docker Hub remote repository (there is no Cargo remote, so crates.io
++  # is reached by name) and the egress rules that let the pool's range reach
++  # crates.io's two hosts, the npm registry, the Alpine package mirror, this region's Artifact Registry, the build step's
++  # image host, Google APIs on the restricted VIP and the metadata server, and
++  # nothing else (egress.tf).
++  docker_hub_remote_enabled = var.cloud_build_private_pool_private_egress
++  project_number            = var.cloud_build_private_pool_private_egress ? local.project_number : null
++  restrict_egress           = var.cloud_build_private_pool_private_egress
++  egress_firewall_policy    = var.cloud_build_private_pool_private_egress ? module.network.baseline_firewall_policy_name : null
++  docker_hub_remote         = var.cloud_build_private_pool_private_egress ? "projects/${var.project_id}/locations/${var.region}/repositories/qip-${var.environment}-docker-hub" : null
++
+   # The staging bucket's key (SEC-046), in the environment ring every other
+   # store's key lives in.
+   key_ring_id          = module.secrets.key_ring_id
+diff --git a/infrastructure/terraform/tests/build-pool.tftest.hcl b/infrastructure/terraform/tests/build-pool.tftest.hcl
+index 79bb455ae..36a67e64f 100644
+--- a/infrastructure/terraform/tests/build-pool.tftest.hcl
++++ b/infrastructure/terraform/tests/build-pool.tftest.hcl
+@@ -111,3 +111,81 @@ run "a_pool_outside_the_build_environment_is_refused" {
+ 
+   expect_failures = [var.cloud_build_private_pool_enabled]
+ }
++
++# Decision 33.40: private egress is a switch of its own and off by default, so
++# applying the pool leaves workers with addresses. Mutation: default the
++# switch to true; this run and the refusal below then fail.
++run "an_enabled_pool_keeps_public_addresses_until_private_egress_is_switched_on" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_enabled = true
++  }
++
++  assert {
++    condition     = module.build_pool[0].docker_hub_remote_named == null
++    error_message = "The enabled pool was handed a remote (and so no public address) although private egress was not switched on."
++  }
++}
++
++# With private egress on, the workers have no address, the module is handed the
++# one Docker Hub remote by name, in this project and region, and creates it.
++# Mutation: pass `no_external_ip = true` without the remote (the module refuses
++# and this run fails at plan), or change the remote's name.
++run "private_egress_names_the_docker_hub_remote_in_this_project_and_region" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_enabled        = true
++    cloud_build_private_pool_private_egress = true
++  }
++
++  assert {
++    condition     = module.build_pool[0].docker_hub_remote_named == "projects/pool-root-harness/locations/us-east4/repositories/qip-dev-docker-hub"
++    error_message = "The Docker Hub remote is not the one named for this project, region and environment."
++  }
++}
++
++# Private egress describes the pool's workers; with no pool it is a setting
++# that does nothing and reads as protection. Mutation: delete the validation
++# in build-pool.tf.
++run "private_egress_without_a_pool_is_refused" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_private_egress = true
++  }
++
++  expect_failures = [var.cloud_build_private_pool_private_egress]
++}
++
++# The one switch also creates the Docker Hub remote and writes the two egress
++# rules into the baseline policy; off, it creates neither. Mutations: pass
++# `docker_hub_remote_enabled = false`, or `restrict_egress = false`, or pass a
++# policy name when the switch is off.
++run "private_egress_creates_the_docker_hub_remote_and_the_egress_rules_and_off_creates_neither" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_enabled        = true
++    cloud_build_private_pool_private_egress = true
++  }
++
++  assert {
++    condition     = length(module.build_pool[0].docker_hub_remote) == 1 && length(module.build_pool[0].egress_rules) == 2
++    error_message = "Private egress did not create the Docker Hub remote and both egress rules."
++  }
++}
++
++run "an_enabled_pool_without_private_egress_creates_no_remote_and_no_egress_rule" {
++  command = plan
++
++  variables {
++    cloud_build_private_pool_enabled = true
++  }
++
++  assert {
++    condition     = length(module.build_pool[0].docker_hub_remote) == 0 && length(module.build_pool[0].egress_rules) == 0
++    error_message = "A pool without private egress created a remote or an egress rule."
++  }
++}

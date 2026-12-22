@@ -28,6 +28,16 @@ use super::policy::QosClass;
 /// acknowledged by the broker and booked by nobody.
 pub const REFLEX_OUTCOMES_STREAM: &str = "reflex-outcomes.local";
 
+/// The desk-operations shipper's own stream (decision 33.399, R12-LEDGER-5018):
+/// where `ledger.operation_recorded` is bound once decision 33.430 is carried
+/// out. Defined once, here, for the reason [`REFLEX_OUTCOMES_STREAM`] is: a
+/// stream name typed twice is two names that drift. It is declared in
+/// `infrastructure/event-fabric/desk-operations.stream.json` and present in the
+/// broker's catalogue only while `desk_operations_stream` is set, which no
+/// environment does; a shipper bound to it with the flag off therefore refuses
+/// to start (see `qip_desk_ship::refuse_uncovered_stream`).
+pub const DESK_OPERATIONS_STREAM: &str = "desk-operations.local";
+
 /// One reflex topic's fixed binding: the schema version this build writes,
 /// and the catalogue class the fabric carries it on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +97,19 @@ pub const LEDGER_OPERATION_RECORDED: TopicBinding = TopicBinding {
     qos_class: QosClass::P1Outcomes,
 };
 
+/// The same topic and body as [`LEDGER_OPERATION_RECORDED`], bound to the P2
+/// class the desk-operations stream carries (R12-LEDGER-5018, decision 33.473).
+/// A topic is bound to one class per reading: an envelope opened under a stream
+/// of another class than its binding's is refused, so the operation that rides
+/// the P1 outcomes stream and the one that rides this P2 stream are opened
+/// under their own constants and a stream of the wrong class refuses both.
+/// Not in [`ALL`].
+pub const DESK_OPERATION_RECORDED: TopicBinding = TopicBinding {
+    topic: Topic::LedgerOperationRecorded,
+    schema_version: 1,
+    qos_class: QosClass::P2MarketJournal,
+};
+
 /// ADR 0100 §5's P1 row: "`ChainSpan` continuity records."
 pub const REFLEX_CHAIN_SPAN: TopicBinding = TopicBinding {
     topic: Topic::ReflexChainSpan,
@@ -100,6 +123,23 @@ pub const EVENT_FABRIC_GAP: TopicBinding = TopicBinding {
     topic: Topic::EventFabricGap,
     schema_version: 1,
     qos_class: QosClass::P1Outcomes,
+};
+
+/// The archive probe's own stream (ADR 0764, R12-FABRIC-8092): the one stream
+/// `probe.recorded` rides. Defined once, here, for the reason
+/// [`REFLEX_OUTCOMES_STREAM`] is. Declared in
+/// `infrastructure/event-fabric/probe.stream.json` and present in the broker's
+/// catalogue only while `probe_stream` is set, which no environment does.
+pub const PROBE_STREAM: &str = "probe.local";
+
+/// `Topic::ProbeRecorded` on the P3 research class, the one class that is
+/// archived without being a record a decision rests on. Not in [`ALL`]: it is
+/// not one of ADR 0100 §1's reflex topics, and no cell's pass writes it; only
+/// the node's probe mode does.
+pub const PROBE_RECORDED: TopicBinding = TopicBinding {
+    topic: Topic::ProbeRecorded,
+    schema_version: 1,
+    qos_class: QosClass::P3Research,
 };
 
 /// Every reflex binding, in declaration order.

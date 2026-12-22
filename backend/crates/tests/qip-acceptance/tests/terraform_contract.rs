@@ -1498,3 +1498,450 @@ fn the_ledger_is_told_the_venues_the_committed_producers_fill_at() {
         "the ledger's settlement-cycle venues are not the venues the committed producers fill at"
     );
 }
+
+/// R12-RISK-4112, decisions 33.444 and 33.450: the grant arm of the
+/// per-instrument disagreement narrowing is dormant on qip-api, an accepted
+/// posture. A grant reads spreads the cycle measured over the instruments it
+/// prices, and qip-api's committed configuration gives its cycle no price
+/// history: no price-input setting anywhere in `catalogue.tf` outside the two
+/// brains' entries (the api entry, `locals` and every other line included), and
+/// no call to anything named `observe...` anywhere under `qip-api/src`, at any
+/// depth and on any receiver, except the few sites reviewed below by file,
+/// function and method. Until a price input exists the row's ceiling is
+/// DEPLOY-READY, not COMPLETE. The day one is committed this fails and names
+/// the row to revisit (assert, with a cycle over that input, the narrowed
+/// grant of
+/// `a_cycle_measured_disagreement_narrows_the_attested_grant_by_its_own_cells_instruments`).
+///
+/// Mutations: add `QIP_API_TAPE_PATH` to a `locals` map or to the api entry of
+/// `catalogue.tf`, or an `observe...` call to any qip-api source file, at any
+/// depth; each fails it.
+#[test]
+fn the_per_instrument_disagreement_grant_arm_is_dormant_on_qip_api_until_a_price_history_is_committed()
+ {
+    use qip_acceptance::price_inputs::{names, outside_the_brains, rust_sources_under};
+    let root = repository_root();
+    let names = names();
+    assert_eq!(names.len(), 3, "premise: three price inputs are named");
+
+    let catalogue = std::fs::read_to_string(root.join("infrastructure/terraform/catalogue.tf"))
+        .expect("catalogue.tf is committed");
+    let outside = without_comments(&outside_the_brains(&catalogue));
+    assert!(
+        outside.contains("cloud_run_catalogue") && outside.contains("api = {"),
+        "premise: the api entry is still read after the brains are blanked"
+    );
+    for name in &names {
+        assert!(
+            !outside.contains(name.as_str()),
+            "catalogue.tf names {name} outside the fast brain's and the deep brain's entries: \
+             qip-api's cycle may hold a price history and R12-RISK-4112's grant arm is no \
+             longer dormant (decisions 33.444, 33.450). Revisit the row"
+        );
+    }
+
+    let sources = rust_sources_under(&root.join("backend/crates/apps/qip-api/src"));
+    assert!(
+        sources.len() >= 20,
+        "premise: the scan read qip-api's sources ({})",
+        sources.len()
+    );
+    let mut seen_allowed = std::collections::BTreeSet::new();
+    let mut unreviewed = Vec::new();
+    // The names to watch are read off the kernel: every public function that
+    // reaches the writer of the price history, whatever it is called, beside
+    // the `observe` prefix (decision 33.508).
+    let kernel =
+        std::fs::read_to_string(root.join("backend/crates/runtime/qip-kernel/src/platform.rs"))
+            .expect("platform.rs is committed");
+    let feeds = qip_acceptance::price_inputs::public_functions_reaching(&kernel, "absorb_records");
+    assert!(
+        feeds.contains("observe"),
+        "premise: the kernel's public feeds are read: {feeds:?}"
+    );
+    for path in sources {
+        let file = path
+            .strip_prefix(root.join("backend/crates/apps/qip-api/src"))
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for call in qip_acceptance::price_inputs::calls_matching(&text, &|name| {
+            name.starts_with("observe") || feeds.contains(name)
+        }) {
+            match allowed_observation(&file, &call) {
+                Some(reviewed) => {
+                    seen_allowed.insert(reviewed);
+                }
+                None => unreviewed.push(format!(
+                    "{file} calls `{}.{}` in `{}`",
+                    call.receiver, call.method, call.function
+                )),
+            }
+        }
+    }
+    assert!(
+        unreviewed.is_empty(),
+        "a price history can reach qip-api's cycle and R12-RISK-4112's grant arm is no longer \
+         dormant (decisions 33.444, 33.450). Revisit the row, or review each call into \
+         ALLOWED_OBSERVATIONS with its reason: {unreviewed:#?}"
+    );
+    // A row nothing matches any more is a row for code that is gone.
+    for (file, function, method, _, _) in ALLOWED_OBSERVATIONS {
+        assert!(
+            seen_allowed.contains(&(file.to_string(), function.to_string(), method.to_string())),
+            "ALLOWED_OBSERVATIONS names {file} `{function}` {method} and no such call exists"
+        );
+    }
+}
+
+/// The calls to `observe...` in qip-api that are reviewed, by file, function,
+/// method and receiver text, and why none of them
+/// feeds a price history to the platform's cycle. Every other one is refused.
+/// The receiver column is the text the scan reads before the call; it is empty
+/// where the call leads with a dot on its own line.
+const ALLOWED_OBSERVATIONS: [(&str, &str, &str, &str, &str); 7] = [
+    (
+        "routes.rs",
+        "dispatch",
+        "observe_fresh",
+        "platform",
+        "the cycle route's SENSE step, reached only after `feed.sense(`: it runs only when the \
+         process was given a feed, which is a price-input setting the catalogue scan reads",
+    ),
+    (
+        "routes.rs",
+        "dispatch",
+        "observe_ledger_obligations",
+        "platform",
+        "the ledger's own fold of obligations, not a price",
+    ),
+    (
+        "statement.rs",
+        "observe_into",
+        "observe_statement",
+        "",
+        "a custodian's holdings from a mounted file, not a price",
+    ),
+    (
+        "statement.rs",
+        "refresh",
+        "observe_into",
+        "statement",
+        "the statement file re-read before an admitted cycle when it has moved, handed to the \
+         holdings walk above",
+    ),
+    (
+        "main.rs",
+        "load_wallet_statement",
+        "observe_into",
+        "",
+        "the same mounted statement, handed to the statement above",
+    ),
+    (
+        "main.rs",
+        "run",
+        "observe",
+        "&qip_core::deployment::DeploymentMarkers",
+        "`DeploymentMarkers::observe`, which reads the process's deployment markers, not the platform",
+    ),
+    (
+        "stream.rs",
+        "since",
+        "observe",
+        "self.pulse",
+        "the pulse monitor reading the platform's state, not feeding it",
+    ),
+];
+
+/// The reviewed row a call matches, by file, function and method; and for the
+/// feed route, that `feed.sense(` stands before the call in the same function.
+fn allowed_observation(
+    file: &str,
+    call: &qip_acceptance::price_inputs::ObservingCall,
+) -> Option<(String, String, String)> {
+    ALLOWED_OBSERVATIONS
+        .iter()
+        .find(|(f, function, method, receiver, _)| {
+            *f == file
+                && call.method == *method
+                && (call.function == *function || *function == "*")
+                // The receiver is part of the review: `platform.observe(` and
+                // `DeploymentMarkers::observe(` share a method name in one
+                // function, and only one of them feeds the platform.
+                && call.receiver == *receiver
+        })
+        .filter(|(_, _, method, _, _)| *method != "observe_fresh" || is_the_feed_route(file, call))
+        .map(|(f, function, method, _, _)| {
+            (f.to_string(), function.to_string(), method.to_string())
+        })
+}
+
+/// The one site allowed to observe records into the platform: the cycle route
+/// in `routes.rs`, `observe_fresh`, with `feed.sense(` **before** it in the same
+/// function. It runs only when the process was given a feed, which is a
+/// price-input setting, so the dormancy of the grant arm rests on the settings
+/// the catalogue scan above reads and on nothing else.
+fn is_the_feed_route(file: &str, call: &qip_acceptance::price_inputs::ObservingCall) -> bool {
+    file == "routes.rs" && call.method == "observe_fresh" && call.before.contains("feed.sense(")
+}
+
+/// R12-RISK-4112, decision 33.505: the dormancy scan above reads calls named
+/// `observe...`, which is every public way a record reaches the platform only
+/// while that stays true. This pins it at the other end: the one private
+/// function that takes records into the price history is `absorb_records`, and
+/// the public functions that reach it are `observe...` and nothing else. A
+/// method added tomorrow that feeds a price under another name is a method in
+/// this list, and the scan above would not have seen it. (The corporate-action
+/// adjuster rewrites history already held and is not a way in.)
+///
+/// Mutation: add `pub fn feed_prices(&mut self, r: Vec<SensedRecord>) -> usize {
+/// self.absorb_records(r) }` to `platform.rs` and the naming assertion fails.
+#[test]
+fn the_only_public_ways_into_the_platforms_price_history_are_observe_methods() {
+    use qip_acceptance::price_inputs::public_functions_reaching;
+    let source = std::fs::read_to_string(
+        repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("platform.rs is committed");
+    let ways = public_functions_reaching(&source, "absorb_records");
+    assert!(
+        ways.contains("observe") && ways.contains("observe_with_lineage"),
+        "premise: the public feeds are found: {ways:?}"
+    );
+    let others: Vec<&String> = ways
+        .iter()
+        .filter(|name| !name.starts_with("observe"))
+        .collect();
+    assert!(
+        others.is_empty(),
+        "a public Platform method that is not named observe... reaches the price history's \
+         writer, so the dormancy scan of qip-api's calls does not cover it: {others:?}"
+    );
+}
+
+/// The reach scan sees a feed under any name, through a private helper, and
+/// not prose or a function that merely sits beside the writer.
+#[test]
+fn the_reach_scan_finds_a_feed_under_any_name_and_not_a_function_beside_it() {
+    use qip_acceptance::price_inputs::public_functions_reaching;
+    let planted = "impl P {\n    pub fn feed(&mut self, r: R) {\n        self.helper(r);\n    }\n    fn helper(&mut self, r: R) {\n        self.absorb_records(r);\n    }\n    pub fn unrelated(&self) {\n        // absorb_records(r)\n        let s = \"self.absorb_records(r)\";\n    }\n    fn absorb_records(&mut self, r: R) {}\n}\n";
+    let found = public_functions_reaching(planted, "absorb_records");
+    assert_eq!(
+        found,
+        std::collections::BTreeSet::from(["feed".to_string()])
+    );
+}
+
+/// An allowed file and function is not a licence for every receiver: a
+/// `platform.observe(` planted in `main.rs` `run` or `stream.rs` `since`, the
+/// two places a reviewed `observe` on another receiver stands, is refused.
+///
+/// Mutation: drop the receiver comparison from `allowed_observation` and both
+/// planted calls are admitted.
+#[test]
+fn an_observe_on_the_platform_inside_an_allowed_file_and_function_is_refused() {
+    use qip_acceptance::price_inputs::observing_calls;
+    for (file, planted, reviewed) in [
+        (
+            "main.rs",
+            "fn run() { platform.observe(r); }\n",
+            "fn run() { let m = &qip_core::deployment::DeploymentMarkers::observe(x); }\n",
+        ),
+        (
+            "stream.rs",
+            "fn since() { platform.observe(r); }\n",
+            "fn since() { let r = self.pulse.observe(x); }\n",
+        ),
+    ] {
+        let calls = observing_calls(reviewed);
+        assert_eq!(
+            calls.len(),
+            1,
+            "premise: the reviewed call is seen: {reviewed}"
+        );
+        assert!(
+            allowed_observation(file, &calls[0]).is_some(),
+            "premise: the reviewed call is allowed in {file}: {reviewed}"
+        );
+        let calls = observing_calls(planted);
+        assert_eq!(
+            calls.len(),
+            1,
+            "premise: the planted call is seen: {planted}"
+        );
+        assert_eq!(
+            allowed_observation(file, &calls[0]),
+            None,
+            "a feed of the platform was admitted by the file and function alone: {planted}"
+        );
+    }
+}
+
+/// A feed under a name that does not start with `observe` is seen by the call
+/// scan once the kernel's reach names it, on any receiver, through an alias and
+/// across a line break; a declaration, a comment and a string are not calls.
+///
+/// Mutation: make `calls_matching` ignore its matcher and read only the
+/// `observe` prefix and the planted `seed_history` calls are not found.
+#[test]
+fn a_call_to_a_renamed_feed_is_seen_on_any_receiver_alias_and_line() {
+    use qip_acceptance::price_inputs::calls_matching;
+    let watched = |name: &str| name.starts_with("observe") || name == "seed_history";
+    for planted in [
+        "fn run() {\n    platform.seed_history(records);\n}\n",
+        "fn run() {\n    state.platform.seed_history(records);\n}\n",
+        "fn run() {\n    let p = &mut platform;\n    p.seed_history(r);\n}\n",
+        "fn run() {\n    platform\n        .seed_history(records);\n}\n",
+        "fn run() {\n    Platform::seed_history(&mut platform, r);\n}\n",
+    ] {
+        assert_eq!(
+            calls_matching(planted, &watched).len(),
+            1,
+            "a call to a renamed feed was not seen: {planted}"
+        );
+    }
+    for harmless in [
+        "fn run() {\n    // platform.seed_history(records);\n}\n",
+        "fn run() {\n    let note = \"platform.seed_history(r)\";\n}\n",
+        "fn seed_history(platform: &mut P) {}\n",
+        "fn run() {\n    reseed_history(x);\n    seed_history_later(y);\n}\n",
+    ] {
+        assert!(
+            calls_matching(harmless, &watched).is_empty(),
+            "something that is not a call was seen as one: {harmless:?}"
+        );
+    }
+}
+
+#[test]
+fn the_observation_scan_sees_every_way_a_platform_is_fed_and_no_way_it_is_not() {
+    use qip_acceptance::price_inputs::observing_calls;
+    for planted in [
+        "fn run() {\n    platform.observe(records);\n}\n",
+        "fn run() {\n    platform.observe_fresh(records, \"x\", now);\n}\n",
+        "fn run() {\n    platform.observe_with_lineage(records, lineage);\n}\n",
+        "fn run() {\n    platform.observe_admitted(batch, now);\n}\n",
+        "fn run() {\n    platform.observe_chain(links);\n}\n",
+        "fn run() {\n    platform.observe_statement(holding);\n}\n",
+        "fn run() {\n    platform.observe_borrow(reading);\n}\n",
+        "fn run() {\n    state.platform.observe(records);\n}\n",
+        "fn run() {\n    platform\n        .observe(records);\n}\n",
+        "fn run() {\n    platform.observe (records);\n}\n",
+        // An alias, whatever the receiver is called.
+        "fn run() {\n    let p = &mut platform;\n    p.observe(r);\n}\n",
+        "fn run() {\n    self.platform.lock().unwrap().observe(r);\n}\n",
+        // An associated call.
+        "fn run() {\n    Platform::observe(&mut platform, r);\n}\n",
+        // A nested module.
+        "mod inner {\n    pub fn feed(platform: &mut P) {\n        platform.observe(r);\n    }\n}\n",
+        // A bare path reference: somebody else makes the call (reader r117).
+        "fn run() {\n    let f = Platform::observe_fresh;\n}\n",
+        "fn run() {\n    batches.iter().for_each(|b| go(b)).map(Platform::observe);\n}\n",
+        "fn run() {\n    let f = Platform::observe;\n}\n",
+    ] {
+        assert_eq!(
+            observing_calls(planted).len(),
+            1,
+            "a call that feeds the platform was not seen: {planted}"
+        );
+    }
+    for harmless in [
+        "fn run() {\n    // platform.observe(records);\n}\n",
+        "fn run() {\n    let note = \"platform.observe(records)\";\n}\n",
+        "fn observe_into(platform: &mut P) {}\n",
+        "fn run() {\n    let at = parse_observed(x);\n    unobserved(y);\n}\n",
+        "fn run() {}\n#[cfg(test)]\nmod tests {\n    fn t() { platform.observe(records); }\n}\n",
+        // A module segment named like a feeder is not a reference to one.
+        "use crate::observe::Thing;\nfn run() {}\n",
+    ] {
+        assert!(
+            observing_calls(harmless).is_empty(),
+            "something that does not feed the platform was seen as a call: {harmless:?}"
+        );
+    }
+    let route = &observing_calls(
+        "fn cycle() {\n    let s = feed.sense(now);\n    platform.observe_fresh(s, \"x\", now);\n}\n",
+    )[0];
+    assert!(
+        is_the_feed_route("routes.rs", route),
+        "the feed route is allowed"
+    );
+    assert!(
+        !is_the_feed_route("main.rs", route),
+        "the same call in another file was allowed"
+    );
+    let bare = &observing_calls("fn cycle() {\n    platform.observe_fresh(s, \"x\", now);\n}\n")[0];
+    assert!(
+        !is_the_feed_route("routes.rs", bare),
+        "an observe_fresh not behind a feed was allowed"
+    );
+    // `feed.sense(` that stands only AFTER the call does not guard it.
+    let after = &observing_calls(
+        "fn cycle() {\n    platform.observe_fresh(s, \"x\", now);\n    let s = feed.sense(now);\n}\n",
+    )[0];
+    assert!(
+        !is_the_feed_route("routes.rs", after),
+        "a feed read after the call was taken as guarding it"
+    );
+}
+
+#[test]
+fn the_scan_walks_every_directory_under_qip_api_src_and_not_only_its_top() {
+    use qip_acceptance::price_inputs::rust_sources_under;
+    let dir = std::env::temp_dir().join(format!("qip-scan-walk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("sub/deeper")).unwrap();
+    std::fs::write(dir.join("top.rs"), "fn a() {}\n").unwrap();
+    std::fs::write(dir.join("sub/mod.rs"), "fn b() {}\n").unwrap();
+    std::fs::write(dir.join("sub/deeper/leaf.rs"), "fn c() {}\n").unwrap();
+    std::fs::write(dir.join("sub/readme.md"), "not rust\n").unwrap();
+    let found: Vec<String> = rust_sources_under(&dir)
+        .iter()
+        .map(|path| {
+            path.strip_prefix(&dir)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        found,
+        vec!["sub/deeper/leaf.rs", "sub/mod.rs", "top.rs"],
+        "the walk missed a nested source or took a non-source"
+    );
+}
+
+#[test]
+fn the_catalogue_scan_reads_locals_and_the_api_entry_and_skips_only_the_two_brains() {
+    use qip_acceptance::price_inputs::{assignment_of, outside_the_brains};
+    let names = vec![
+        "QIP_API_TAPE_PATH".to_string(),
+        "QIP_CONNECTOR_SOURCE".to_string(),
+    ];
+    let catalogue = |extra_locals: &str, api_env: &str| {
+        format!(
+            "locals {{\n{extra_locals}}}\nlocals {{\n  cloud_run_catalogue = {{\n    api = {{\n      env = {{\n{api_env}      }}\n    }}\n    fastbrain = {{\n      env = {{\n        QIP_CONNECTOR_SOURCE = var.a\n      }}\n    }}\n    deepbrain = {{\n      env = {{\n        QIP_CONNECTOR_SOURCE = var.b\n      }}\n    }}\n  }}\n}}\n"
+        )
+    };
+    let clean = catalogue("", "        OTHER = 1\n");
+    assert_eq!(
+        assignment_of(&outside_the_brains(&clean), &names),
+        None,
+        "the brains' own connector settings were read as qip-api's"
+    );
+    let planted_locals = catalogue(
+        "  api_feed_env = {\n    QIP_API_TAPE_PATH = \"/x\"\n  }\n",
+        "        OTHER = 1\n",
+    );
+    assert!(
+        assignment_of(&outside_the_brains(&planted_locals), &names).is_some(),
+        "a price input planted in a locals map was not found"
+    );
+    let planted_api = catalogue("", "        QIP_API_TAPE_PATH = \"/x\"\n");
+    assert!(
+        assignment_of(&outside_the_brains(&planted_api), &names).is_some(),
+        "a price input planted in the api entry was not found"
+    );
+}

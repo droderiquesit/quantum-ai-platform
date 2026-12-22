@@ -13,9 +13,9 @@
    # identity.
 --- a/infrastructure/terraform/variables.tf
 +++ b/infrastructure/terraform/variables.tf
-@@ -2196,3 +2196,10 @@
-     error_message = "desk_risk_tolerance must be a decimal fraction from 0 to 1 written as a string, such as \"0.5\" (divide a percentage by 100), or null to run the operator's limits exactly as written."
-   }
+@@ -2221,3 +2221,10 @@ variable "provenance_notes_exist" {
+   type        = bool
+   default     = false
  }
 +
 +variable "scout_vpc_enabled" {

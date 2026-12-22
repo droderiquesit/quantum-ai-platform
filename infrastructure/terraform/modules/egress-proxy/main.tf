@@ -28,7 +28,19 @@
 #     mirrored and signed.
 
 locals {
-  bootstrap = file("${path.module}/../../../egress/envoy.yaml")
+  committed = file("${path.module}/../../../egress/envoy.yaml")
+
+  # The collector's host is a run.app name carrying the project number, so the
+  # one committed file holds a token for it (decision 33.468). With a host the
+  # token is substituted; with none, the two marked sections are stripped and
+  # no listener or cluster for the collector exists. This rendered text is the
+  # one that is uploaded, that the node unit runs, and that `dialled` reads.
+  collector_placeholder = "__QIP_COLLECTOR_HOST__"
+  without = replace(
+    replace(local.committed, "/(?s)[ ]*# BEGIN collector-listener\n.*?# END collector-listener\n\n?/", ""),
+    "/(?s)\n[ ]*# BEGIN collector-cluster\n.*?# END collector-cluster\n/", ""
+  )
+  bootstrap = var.collector_host == null ? local.without : replace(local.committed, local.collector_placeholder, var.collector_host)
 
   # Every upstream the bootstrap dials: a cluster's socket address on 443.
   # Listener binds are on 127.0.0.1 and never on 443, so the port is what
@@ -113,13 +125,20 @@ resource "google_storage_bucket_object" "bootstrap" {
   # interface address stops the plan and names the line — before any
   # rendering picks it up.
   lifecycle {
+    # A token that survives rendering would be dialled as a literal host
+    # name; the only outcome is a proxy that fails every collector push.
+    precondition {
+      condition     = !strcontains(local.bootstrap, local.collector_placeholder)
+      error_message = "The rendered bootstrap still carries ${local.collector_placeholder}; the substitution or the strip did not cover every occurrence."
+    }
+
     precondition {
       condition     = length(local.dialled) > 0 && length(local.listeners) > 1
       error_message = "The bootstrap at infrastructure/egress/envoy.yaml parsed to ${length(local.dialled)} upstream(s) and ${length(local.listeners)} listener(s); the file has been reshaped and this module is publishing something it cannot read."
     }
 
     precondition {
-      condition     = toset(local.dialled) == toset(var.allowed_upstreams)
+      condition     = toset(local.dialled) == toset(concat(var.allowed_upstreams, var.collector_host == null ? [] : [var.collector_host]))
       error_message = "The bootstrap dials ${join(", ", sort(local.dialled))} and the allowlist this deployment declares is ${join(", ", sort(var.allowed_upstreams))}. A destination added in one place and not the other is a destination nobody reviewed."
     }
 

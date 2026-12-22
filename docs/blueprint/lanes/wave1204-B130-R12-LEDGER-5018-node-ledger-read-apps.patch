@@ -1,0 +1,754 @@
+diff --git a/backend/crates/apps/qip-edge-node/src/ledger_read.rs b/backend/crates/apps/qip-edge-node/src/ledger_read.rs
+new file mode 100644
+index 000000000..bc261b78e
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/src/ledger_read.rs
+@@ -0,0 +1,356 @@
++//! `qip-edge-node ledger-read`: one read of the ledger's read API, made by the
++//! execution node as itself (R12-LEDGER-5018 and R12-LEDGER-5014, decisions
++//! 33.517 and 33.518).
++//!
++//! ```text
++//! qip-edge-node ledger-read --ledger https://<address>:<port> --server-name <certificate name> \
++//!   --read trial-balance|fill-events|postings --account inventory:<location>
++//! ```
++//!
++//! **Why on the node.** The ledger admits a client by the name on its CA Service
++//! workload certificate, and the node's certificate is issued to the node's
++//! process with a key that exists in that process's memory and nowhere else
++//! (ADR 0112). So there is no certificate file for an operator to carry or for
++//! `curl` to read, and none is made: this command is run on the node over IAP
++//! SSH, as the node's own unit, and the certificate it presents is one it asks
++//! the CA for itself, as `probe-archive` does for the broker. No key leaves the
++//! node and no identity is created for the fetch.
++//!
++//! **Which reads.** Exactly three, each a GET and each read-only: the trial
++//! balance, the fill events the lineage check judges, and the postings of one
++//! account. A fourth route is not a flag away: the route comes from [`Read`],
++//! never from a caller's text, so this command cannot be pointed at the ledger's
++//! one write route (the custody-halt acknowledgement) or at anything else.
++//!
++//! **What it prints.** The status, the content type and the byte count of the
++//! body, each on a line of its own, then the body exactly as the ledger sent it.
++//! It does not judge the body, and it prints a non-200 as a non-200: the checks
++//! that read this decide what an empty answer or a refusal means, and a reader
++//! that cannot tell a refused read from an empty one turns the first into "no
++//! fills". The byte count lets the reader see an SSH session that cut the body
++//! short. A transport failure (no connection, a certificate refused, a timeout)
++//! prints nothing and exits 1.
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use qip_core::error::{Error, Result};
++use qip_transport::{ClientLimits, HttpRequest, Method, TlsHttpClient};
++
++/// How long each phase of the one request may take. Explicit, because a ledger
++/// that accepts a connection and never answers would otherwise hold the SSH
++/// session, and the check that asked, until something upstream gave up.
++pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
++
++/// The largest body read. The trial balance and one account's postings are
++/// small; a body past this is refused rather than buffered.
++pub const MAX_BODY_BYTES: usize = 1024 * 1024;
++
++/// The route a read names.
++pub const TRIAL_BALANCE_PATH: &str = "/api/v1/ledger/trial-balance";
++/// The fill events route (R12-LEDGER-5014).
++pub const FILL_EVENTS_PATH: &str = "/api/v1/ledger/fill-events";
++/// The postings route; the account follows as `?account=`.
++pub const POSTINGS_PATH: &str = "/api/v1/ledger/postings";
++
++/// One of the three reads.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum Read {
++    /// `GET /api/v1/ledger/trial-balance`.
++    TrialBalance,
++    /// `GET /api/v1/ledger/fill-events`.
++    FillEvents,
++    /// `GET /api/v1/ledger/postings?account=<account>`.
++    Postings(String),
++}
++
++impl Read {
++    /// The path and query this read asks for.
++    pub fn target(&self) -> String {
++        match self {
++            Self::TrialBalance => TRIAL_BALANCE_PATH.to_string(),
++            Self::FillEvents => FILL_EVENTS_PATH.to_string(),
++            Self::Postings(account) => format!("{POSTINGS_PATH}?account={account}"),
++        }
++    }
++}
++
++/// What was asked, validated.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Invocation {
++    /// `https://<address>:<port>`, nothing after the port.
++    pub ledger: String,
++    /// The name the ledger's certificate must carry.
++    pub server_name: String,
++    /// The read.
++    pub read: Read,
++}
++
++/// A name that is a DNS name: what a certificate carries, and nothing a URL,
++/// a shell or a query reads as syntax.
++fn is_dns_name(name: &str) -> bool {
++    !name.is_empty()
++        && name.len() <= 253
++        && name.split('.').all(|label| {
++            !label.is_empty()
++                && label.len() <= 63
++                && !label.starts_with('-')
++                && !label.ends_with('-')
++                && label
++                    .bytes()
++                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
++        })
++}
++
++/// `kind:name` with the name made of the characters a location or a book is
++/// named with. Never `&`, `?`, `#`, a space or a second `:`.
++fn is_account(text: &str) -> bool {
++    let Some((kind, name)) = text.split_once(':') else {
++        return false;
++    };
++    !kind.is_empty()
++        && kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
++        && !name.is_empty()
++        && name.len() <= 200
++        && name
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
++}
++
++/// The ledger's address: `https`, a host, a port, and nothing after it.
++fn is_ledger_url(url: &str) -> bool {
++    let Some(rest) = url.strip_prefix("https://") else {
++        return false;
++    };
++    let Some((host, port)) = rest.rsplit_once(':') else {
++        return false;
++    };
++    !host.is_empty()
++        && host
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
++        && !port.is_empty()
++        && port.len() <= 5
++        && port.bytes().all(|b| b.is_ascii_digit())
++        && port.parse::<u32>().is_ok_and(|p| (1..=65535).contains(&p))
++}
++
++/// Read the command line, refusing anything it does not name.
++pub fn parse(arguments: &[String]) -> Result<Invocation> {
++    let mut ledger = None;
++    let mut server_name = None;
++    let mut read = None;
++    let mut account = None;
++    let mut iter = arguments.iter();
++    while let Some(flag) = iter.next() {
++        let mut value = |what: &str| -> Result<String> {
++            iter.next()
++                .cloned()
++                .ok_or_else(|| Error::invalid(format!("{flag} needs {what}")))
++        };
++        match flag.as_str() {
++            "--ledger" => ledger = Some(value("an https://<address>:<port>")?),
++            "--server-name" => {
++                server_name = Some(value("the name the ledger's certificate carries")?)
++            }
++            "--read" => read = Some(value("trial-balance, fill-events or postings")?),
++            "--account" => account = Some(value("an account such as inventory:<location>")?),
++            other => {
++                return Err(Error::invalid(format!(
++                    "ledger-read: unknown argument {other}"
++                )));
++            }
++        }
++    }
++    let ledger = ledger.ok_or_else(|| Error::invalid("ledger-read needs --ledger"))?;
++    if !is_ledger_url(&ledger) {
++        return Err(Error::invalid(format!(
++            "--ledger {ledger} is not https://<address>:<port> with nothing after the port"
++        )));
++    }
++    let server_name =
++        server_name.ok_or_else(|| Error::invalid("ledger-read needs --server-name"))?;
++    if !is_dns_name(&server_name) {
++        return Err(Error::invalid(format!(
++            "--server-name {server_name} is not a DNS name"
++        )));
++    }
++    let read = match (read.as_deref(), account) {
++        (Some("trial-balance"), None) => Read::TrialBalance,
++        (Some("fill-events"), None) => Read::FillEvents,
++        (Some("postings"), Some(account)) => {
++            if !is_account(&account) {
++                return Err(Error::invalid(format!(
++                    "--account {account} is not kind:name"
++                )));
++            }
++            Read::Postings(account)
++        }
++        (Some("postings"), None) => {
++            return Err(Error::invalid("--read postings needs --account"));
++        }
++        (Some("trial-balance" | "fill-events"), Some(_)) => {
++            return Err(Error::invalid("--account belongs to --read postings only"));
++        }
++        (Some(other), _) => {
++            return Err(Error::invalid(format!(
++                "--read {other} is not one of trial-balance, fill-events, postings; this command reads nothing else"
++            )));
++        }
++        (None, _) => return Err(Error::invalid("ledger-read needs --read")),
++    };
++    Ok(Invocation {
++        ledger,
++        server_name,
++        read,
++    })
++}
++
++/// What the ledger answered.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Answer {
++    /// The HTTP status.
++    pub status: u16,
++    /// The `content-type` header, or empty.
++    pub content_type: String,
++    /// The body.
++    pub body: Vec<u8>,
++}
++
++/// One GET to the ledger. A trait so a test can answer without a socket; the
++/// real one is [`Mutual`].
++pub trait Fetch {
++    /// Send `method` to `url`, verifying the server against `server_name`.
++    fn send(&self, method: Method, url: &str, server_name: &str) -> Result<Answer>;
++}
++
++/// The only paths this command may reach, a constant and not a parameter: a
++/// request outside it is refused before a socket opens. The custody-halt
++/// acknowledgement, the ledger's one write route, is not in it.
++pub const ALLOWED_PATHS: [&str; 3] = [TRIAL_BALANCE_PATH, FILL_EVENTS_PATH, POSTINGS_PATH];
++
++/// Whether `method` on `url` (under `ledger`) is one of the three reads: a GET, on
++/// one of [`ALLOWED_PATHS`], with nothing after the path but the postings'
++/// `?account=`. Anything else is refused, naming what was asked.
++pub fn admit(method: Method, ledger: &str, url: &str) -> Result<()> {
++    if method != Method::Get {
++        return Err(Error::denied(format!(
++            "ledger-read sends GET and nothing else; {method:?} {url} was refused before a connection was opened"
++        )));
++    }
++    let path_and_query = url.strip_prefix(ledger).ok_or_else(|| {
++        Error::denied(format!(
++            "{url} is not under the ledger {ledger}; refused before a connection was opened"
++        ))
++    })?;
++    let (path, query) = path_and_query
++        .split_once('?')
++        .map_or((path_and_query, None), |(path, query)| (path, Some(query)));
++    let ok = ALLOWED_PATHS.contains(&path)
++        && match (path == POSTINGS_PATH, query) {
++            (true, Some(query)) => query.starts_with("account=") && !query.contains('&'),
++            (false, None) => true,
++            _ => false,
++        };
++    if ok {
++        Ok(())
++    } else {
++        Err(Error::denied(format!(
++            "{url} is not one of the three reads ledger-read makes; refused before a connection was opened"
++        )))
++    }
++}
++
++/// Wraps a [`Fetch`] so that [`admit`] decides before the inner one is called.
++/// The composition root builds the real client only inside this.
++#[derive(Debug)]
++pub struct Guarded<F> {
++    ledger: String,
++    inner: F,
++}
++
++impl<F: Fetch> Guarded<F> {
++    /// Guard `inner` for requests under `ledger`.
++    pub fn new(ledger: &str, inner: F) -> Self {
++        Self {
++            ledger: ledger.to_string(),
++            inner,
++        }
++    }
++}
++
++impl<F> Guarded<F> {
++    /// The wrapped client, for a test that counts what reached it.
++    pub const fn inner(&self) -> &F {
++        &self.inner
++    }
++}
++
++impl<F: Fetch> Fetch for Guarded<F> {
++    fn send(&self, method: Method, url: &str, server_name: &str) -> Result<Answer> {
++        admit(method, &self.ledger, url)?;
++        self.inner.send(method, url, server_name)
++    }
++}
++
++/// The node's own mutual-TLS client.
++#[derive(Debug)]
++pub struct Mutual {
++    client: TlsHttpClient,
++}
++
++/// The limits every read runs under: the explicit timeouts and the body bound.
++/// A function, so the test that holds them reads the ones the client is built
++/// with and not a copy.
++pub fn client_limits() -> ClientLimits {
++    ClientLimits {
++        max_body: MAX_BODY_BYTES,
++        connect_timeout: READ_TIMEOUT,
++        read_timeout: READ_TIMEOUT,
++        write_timeout: READ_TIMEOUT,
++        ..ClientLimits::default()
++    }
++}
++
++impl Mutual {
++    /// A client presenting the process's workload certificate.
++    pub fn new(config: Arc<qip_transport::tls::ClientConfig>) -> Self {
++        Self {
++            client: TlsHttpClient::new(client_limits(), config),
++        }
++    }
++}
++
++impl Fetch for Mutual {
++    fn send(&self, method: Method, url: &str, server_name: &str) -> Result<Answer> {
++        let request = HttpRequest::new_tls(method, url)
++            .map_err(|error| Error::invalid(format!("cannot form the request: {error}")))?;
++        let response = self
++            .client
++            .send_as(&request, server_name)
++            .map_err(|error| Error::io(format!("the ledger could not be read: {error}")))?;
++        Ok(Answer {
++            status: response.status,
++            content_type: response
++                .header("content-type")
++                .unwrap_or_default()
++                .to_string(),
++            body: response.body,
++        })
++    }
++}
++
++/// Make the read and render its answer: three header lines and the body.
++pub fn run(invocation: &Invocation, fetch: &dyn Fetch) -> Result<Vec<u8>> {
++    let url = format!("{}{}", invocation.ledger, invocation.read.target());
++    let answer = fetch.send(Method::Get, &url, &invocation.server_name)?;
++    let mut out = format!(
++        "ledger-read: status {}\nledger-read: content-type {}\nledger-read: bytes {}\n",
++        answer.status,
++        answer.content_type,
++        answer.body.len()
++    )
++    .into_bytes();
++    out.extend_from_slice(&answer.body);
++    Ok(out)
++}
+diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
+index 01c4d8752..6b3ee55fe 100644
+--- a/backend/crates/apps/qip-edge-node/src/lib.rs
++++ b/backend/crates/apps/qip-edge-node/src/lib.rs
+@@ -40,6 +40,8 @@ pub mod halt;
+ /// The health and scrape surface, on a thread of its own.
+ pub mod health;
+ pub mod journal_export;
++/// One read of the ledger's read API, made as the node (R12-LEDGER-5018).
++pub mod ledger_read;
+ pub mod market_state;
+ /// A measured borrow rate laid over the stated one (ADR 0681).
+ pub mod measured_borrow;
+diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
+index f609ada29..e032a9891 100644
+--- a/backend/crates/apps/qip-edge-node/src/main.rs
++++ b/backend/crates/apps/qip-edge-node/src/main.rs
+@@ -211,6 +211,9 @@ fn main() {
+         // the node's own environment, as the node is, and it runs for seconds
+         // and exits; it starts no cell, binds no port and trades nothing.
+         Some("probe-archive") => probe_archive_command(),
++        // `qip-edge-node ledger-read`: one read of the ledger's read API as the node
++        // (decisions 33.517, 33.518). Starts no cell, binds no port, trades nothing.
++        Some("ledger-read") => ledger_read_command(&arguments[2..]),
+         _ => run(),
+     };
+     match outcome {
+@@ -995,6 +998,31 @@ fn probe_archive_command() -> Result<()> {
+     Ok(())
+ }
+ 
++/// `qip-edge-node ledger-read` (decisions 33.517 and 33.518): one of three reads
++/// of the ledger's read API, made over the node's own workload certificate, the
++/// one the node's other links present. Refused without mutual TLS: a read of the
++/// ledger that fell back to plaintext would be a read nobody admitted.
++fn ledger_read_command(arguments: &[String]) -> Result<()> {
++    use qip_edge_node::ledger_read::{Guarded, Mutual, parse, run as read};
++    use std::io::Write;
++    let invocation = parse(arguments)?;
++    let config = NodeConfig::from_env()?;
++    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
++    // Held for the whole run: dropping the issued identity stops its renewal.
++    let (link, _issued) = fabric_link(config.deployment, &clock)?;
++    let qip_transport::tls::LinkSecurity::MutualTls(identity) = &link else {
++        return Err(Error::invalid(
++            "configuration: the node's link is not mutual TLS, and the ledger is read over no other",
++        ));
++    };
++    let fetch = Guarded::new(&invocation.ledger, Mutual::new(identity.client_config()?));
++    let output = read(&invocation, &fetch)?;
++    std::io::stdout()
++        .write_all(&output)
++        .and_then(|()| std::io::stdout().flush())
++        .map_err(|error| Error::io(format!("cannot write the answer: {error}")))
++}
++
+ fn run() -> Result<()> {
+     let mut config = NodeConfig::from_env()?;
+ 
+diff --git a/backend/crates/apps/qip-edge-node/tests/ledger_read.rs b/backend/crates/apps/qip-edge-node/tests/ledger_read.rs
+new file mode 100644
+index 000000000..674391c67
+--- /dev/null
++++ b/backend/crates/apps/qip-edge-node/tests/ledger_read.rs
+@@ -0,0 +1,327 @@
++//! `qip-edge-node ledger-read` (decisions 33.517, 33.518): which reads it makes,
++//! what it refuses to be asked, and that it reports a refused read as a refused
++//! read. The TLS handshake and the name check are held where they live, in
++//! `qip-transport`'s `mtls.rs`; these tests answer through a fake `Fetch` so the
++//! command's own contract is the only thing under test.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use std::cell::RefCell;
++
++use qip_core::error::{Error, Result};
++use qip_edge_node::ledger_read::{
++    ALLOWED_PATHS, Answer, FILL_EVENTS_PATH, Fetch, Guarded, Invocation, MAX_BODY_BYTES,
++    POSTINGS_PATH, READ_TIMEOUT, Read, TRIAL_BALANCE_PATH, admit, client_limits, parse, run,
++};
++use qip_transport::Method;
++
++const LEDGER: &str = "https://10.0.38.10:8090";
++const NAME: &str = "qip-dev-ledgerd.proj-x.iam.gserviceaccount.com";
++
++fn args(list: &[&str]) -> Vec<String> {
++    list.iter().map(ToString::to_string).collect()
++}
++
++/// Records what it was asked and answers with `answer`.
++struct Fake {
++    asked: RefCell<Vec<(String, String)>>,
++    answer: std::result::Result<Answer, String>,
++}
++
++impl Fake {
++    fn answering(status: u16, content_type: &str, body: &str) -> Self {
++        Self {
++            asked: RefCell::new(Vec::new()),
++            answer: Ok(Answer {
++                status,
++                content_type: content_type.to_string(),
++                body: body.as_bytes().to_vec(),
++            }),
++        }
++    }
++}
++
++impl Fetch for Fake {
++    fn send(&self, _method: Method, url: &str, server_name: &str) -> Result<Answer> {
++        self.asked
++            .borrow_mut()
++            .push((url.to_string(), server_name.to_string()));
++        self.answer.clone().map_err(Error::io)
++    }
++}
++
++fn invocation(read: &[&str]) -> Invocation {
++    let mut list = vec!["--ledger", LEDGER, "--server-name", NAME];
++    list.extend_from_slice(read);
++    parse(&args(&list)).expect("a valid invocation")
++}
++
++/// Mutation: point `Read::FillEvents` at another route, or drop the account from
++/// the postings target, and the exact URL asserted here changes.
++#[test]
++fn each_read_asks_its_own_route_and_names_the_certificate_it_verifies() {
++    let cases = [
++        (
++            vec!["--read", "trial-balance"],
++            TRIAL_BALANCE_PATH.to_string(),
++        ),
++        (vec!["--read", "fill-events"], FILL_EVENTS_PATH.to_string()),
++        (
++            vec![
++                "--read",
++                "postings",
++                "--account",
++                "inventory:paper-warehouse",
++            ],
++            format!("{POSTINGS_PATH}?account=inventory:paper-warehouse"),
++        ),
++    ];
++    for (read, target) in cases {
++        let fake = Fake::answering(200, "text/plain", "x");
++        run(&invocation(&read), &fake).expect("answered");
++        let asked = fake.asked.borrow();
++        assert_eq!(asked.len(), 1, "one GET per read");
++        assert_eq!(asked[0].0, format!("{LEDGER}{target}"));
++        assert_eq!(asked[0].1, NAME, "the certificate name the read verifies");
++    }
++    assert_eq!(TRIAL_BALANCE_PATH, "/api/v1/ledger/trial-balance");
++    assert_eq!(FILL_EVENTS_PATH, "/api/v1/ledger/fill-events");
++    assert_eq!(POSTINGS_PATH, "/api/v1/ledger/postings");
++}
++
++/// The command reads three routes and cannot be pointed at a fourth, least of
++/// all the ledger's one write route.
++///
++/// Mutation: add `--read` any-path support (a `Read::Path(String)`) and the
++/// refusals below are served.
++#[test]
++fn nothing_else_can_be_read_and_the_write_route_is_unreachable() {
++    for bad in [
++        vec!["--read", "custody-halts/ack"],
++        vec!["--read", "/api/v1/ledger/custody-halts/ack"],
++        vec!["--read", "health"],
++        vec!["--read", "postings"],
++        vec!["--read", "trial-balance", "--account", "inventory:x"],
++        vec!["--read", "postings", "--account", "inventory:x&to=0"],
++        vec!["--read", "postings", "--account", "inventory:x y"],
++        vec!["--read", "postings", "--account", "inventory:x#y"],
++        vec!["--read", "postings", "--account", "inventory:a:b"],
++        vec!["--read", "postings", "--account", "nocolon"],
++        vec!["--read", "postings", "--account", "inventory:"],
++        vec!["--read"],
++        vec![],
++    ] {
++        let mut list = vec!["--ledger", LEDGER, "--server-name", NAME];
++        list.extend_from_slice(&bad);
++        assert!(parse(&args(&list)).is_err(), "accepted {bad:?}");
++    }
++    for target in [
++        Read::TrialBalance.target(),
++        Read::FillEvents.target(),
++        Read::Postings("inventory:x".to_string()).target(),
++    ] {
++        assert!(
++            !target.contains("custody-halts"),
++            "{target} reaches the write route"
++        );
++    }
++}
++
++/// Mutation: accept `http://`, a path after the port, or a free-text name.
++#[test]
++fn the_ledger_must_be_an_https_address_and_the_name_a_dns_name() {
++    let read = ["--read", "fill-events"];
++    for ledger in [
++        "http://10.0.38.10:8090",
++        "https://10.0.38.10",
++        "https://10.0.38.10:8090/api",
++        "https://10.0.38.10:8090?x=1",
++        "https://:8090",
++        "https://10.0.38.10:0",
++        "https://10.0.38.10:99999",
++        "10.0.38.10:8090",
++        "https://a b:8090",
++    ] {
++        let list = [&["--ledger", ledger, "--server-name", NAME][..], &read].concat();
++        assert!(parse(&args(&list)).is_err(), "accepted {ledger}");
++    }
++    for name in [
++        "",
++        "Qip.Example",
++        "a_b.example",
++        "a b",
++        "-a.example",
++        "a..b",
++        "a.example/x",
++    ] {
++        let list = [&["--ledger", LEDGER, "--server-name", name][..], &read].concat();
++        assert!(parse(&args(&list)).is_err(), "accepted the name {name:?}");
++    }
++    assert!(
++        parse(&args(&["--ledger", LEDGER, "--read", "fill-events"])).is_err(),
++        "no name"
++    );
++    assert!(
++        parse(&args(&["--server-name", NAME, "--read", "fill-events"])).is_err(),
++        "no ledger"
++    );
++    assert!(
++        parse(&args(&[
++            "--ledger",
++            LEDGER,
++            "--server-name",
++            NAME,
++            "--read",
++            "fill-events",
++            "--cert",
++            "x"
++        ]))
++        .is_err(),
++        "a flag it does not name"
++    );
++}
++
++/// A refused read is printed as a refused read, and an empty array as an empty
++/// array with its two bytes. The reader that judges these must be able to tell
++/// them apart; a command that printed an empty body for a 503 would turn a
++/// refused read into "the ledger booked no fills".
++///
++/// Mutation: print the body only when the status is 200 (the 503 case loses its
++/// status line); drop the byte count (the count assertion fails).
++#[test]
++fn a_refusal_is_printed_as_a_refusal_and_an_empty_array_as_an_empty_array() {
++    let empty = run(
++        &invocation(&["--read", "fill-events"]),
++        &Fake::answering(200, "application/json", "[]"),
++    )
++    .expect("answered");
++    let text = String::from_utf8(empty).unwrap();
++    assert_eq!(
++        text,
++        "ledger-read: status 200\nledger-read: content-type application/json\nledger-read: bytes 2\n[]"
++    );
++    let refused = run(
++        &invocation(&["--read", "fill-events"]),
++        &Fake::answering(503, "text/plain", "not ready"),
++    )
++    .expect("a refusal is an answer");
++    let text = String::from_utf8(refused).unwrap();
++    assert!(text.starts_with("ledger-read: status 503\n"), "{text}");
++    assert!(
++        text.ends_with("not ready") && text.contains("bytes 9\n"),
++        "{text}"
++    );
++    let missing = run(
++        &invocation(&["--read", "fill-events"]),
++        &Fake::answering(404, "text/plain", "no ledger route at /x"),
++    )
++    .expect("answered");
++    assert!(
++        String::from_utf8(missing)
++            .unwrap()
++            .starts_with("ledger-read: status 404\n")
++    );
++}
++
++/// A connection that fails, a certificate that is refused or a timeout is an
++/// error, with nothing printed: the caller's exit code and not a body says so.
++///
++/// Mutation: turn the error into an empty answer and this fails.
++#[test]
++fn a_transport_failure_is_an_error_and_prints_nothing() {
++    let fake = Fake {
++        asked: RefCell::new(Vec::new()),
++        answer: Err("the ledger could not be read: connection refused".to_string()),
++    };
++    let outcome = run(&invocation(&["--read", "trial-balance"]), &fake);
++    let error = outcome.expect_err("a refused connection is not an answer");
++    assert!(
++        error.message().contains("could not be read"),
++        "{}",
++        error.message()
++    );
++}
++
++/// The timeouts are explicit and the body bounded: the limits the client is
++/// built with, read through the one function that builds them.
++///
++/// Mutation: set the read timeout to the library default (15 s) or drop the
++/// body bound in `client_limits`, and this fails.
++#[test]
++fn the_client_has_explicit_timeouts_and_a_bounded_body() {
++    let limits = client_limits();
++    assert_eq!(READ_TIMEOUT, std::time::Duration::from_secs(10));
++    assert_eq!(limits.connect_timeout, READ_TIMEOUT);
++    assert_eq!(limits.read_timeout, READ_TIMEOUT);
++    assert_eq!(limits.write_timeout, READ_TIMEOUT);
++    assert_eq!(limits.max_body, MAX_BODY_BYTES);
++}
++
++/// Decision 33.519 (3): any other path, or any method but GET, is refused before a
++/// socket opens. The inner client is a counter; a refusal leaves it at zero calls.
++/// The same test holds that this module builds no order path: it names no
++/// `Placer` and sends no POST, and its allowed paths are a constant of three.
++///
++/// Mutation: let `admit` pass any path under the ledger (the acknowledgement
++/// route is served and the counter moves); let it pass POST; add the
++/// acknowledgement path to `ALLOWED_PATHS`; or drop the `Guarded` wrapper in
++/// `ledger_read_command` (the source assertion fails).
++#[test]
++fn another_path_or_a_method_but_get_is_refused_before_anything_is_sent() {
++    let inner = Fake::answering(200, "text/plain", "x");
++    let guarded = Guarded::new(LEDGER, inner);
++    let ask = |method: Method, path: &str| guarded.send(method, &format!("{LEDGER}{path}"), NAME);
++    // Premise: the three reads pass, a postings query with its account.
++    ask(Method::Get, "/api/v1/ledger/trial-balance").expect("premise");
++    ask(Method::Get, "/api/v1/ledger/fill-events").expect("premise");
++    ask(Method::Get, "/api/v1/ledger/postings?account=inventory:x").expect("premise");
++    let served = 3;
++    for (method, path) in [
++        (Method::Post, "/api/v1/ledger/custody-halts/ack"),
++        (Method::Get, "/api/v1/ledger/custody-halts/ack"),
++        (Method::Get, "/api/v1/ledger/custody-halts"),
++        (Method::Get, "/health"),
++        (Method::Get, "/metrics"),
++        (Method::Get, "/api/v1/ledger/balance?account=a&unit=b"),
++        (Method::Get, "/api/v1/ledger/trial-balance?x=1"),
++        (Method::Get, "/api/v1/ledger/fill-events?x=1"),
++        (Method::Get, "/api/v1/ledger/postings"),
++        (
++            Method::Get,
++            "/api/v1/ledger/postings?account=inventory:x&to=0",
++        ),
++        (
++            Method::Get,
++            "/api/v1/ledger/trial-balance/../custody-halts/ack",
++        ),
++        (Method::Post, "/api/v1/ledger/trial-balance"),
++        (Method::Head, "/api/v1/ledger/trial-balance"),
++    ] {
++        assert!(ask(method, path).is_err(), "{method:?} {path} was sent");
++    }
++    assert!(
++        admit(
++            Method::Get,
++            LEDGER,
++            "https://10.9.9.9:8090/api/v1/ledger/trial-balance"
++        )
++        .is_err(),
++        "a request to another host was admitted"
++    );
++    assert_eq!(
++        guarded.inner().asked.borrow().len(),
++        served,
++        "a refused request reached the client that would have opened the socket"
++    );
++    assert_eq!(ALLOWED_PATHS.len(), 3);
++    assert!(!ALLOWED_PATHS.iter().any(|path| path.contains("custody")));
++    let source = include_str!("../src/ledger_read.rs");
++    assert!(
++        !source.contains("Placer") && !source.contains("Method::Post"),
++        "the read names a Placer or sends a POST"
++    );
++    let root = include_str!("../src/main.rs");
++    assert!(
++        root.contains("Guarded::new(&invocation.ledger, Mutual::new("),
++        "the real client is built outside the guard"
++    );
++}

@@ -1,9 +1,3 @@
-# DRAFT, not applied (lane B133, R12-OBS-9156, decision 33.386). Two parts: the Kargo-side objects
-# (belong in infrastructure/gitops/kargo/overlays/dev once the gitops acceptance suite admits an
-# AnalysisTemplate and a ServiceAccount there) and the identity objects, which the suite requires to be
-# Terraform (an IAM manifest under envs/ may bind only a Cloud Run service). See
-# wave1204-B133-adr-release-verify-identity.md.
-# ---- part 1: Kargo side ----
 # The release-standing check as a Kargo verification (decision 33.386,
 # R12-OBS-9156): a Job, not a bare HTTP step, because the request must carry a
 # Google identity token for qip-api (ingress is internal; the invoker is a
@@ -24,11 +18,19 @@
 # timeout or an unreadable answer fails it: a standing that cannot be read
 # refuses (ADR 0504).
 #
-# Stage wiring: the Stage's `verification` names this template. Kargo's
-# verification needs Argo Rollouts' AnalysisTemplate CRD on the control plane,
-# which the suspended cluster (ADR 0093) does not run; resuming it is a
-# release act, after which `paper`'s bare http promotion step
-# (base/releasetask.yaml) is replaced by this verification.
+# Stage wiring, and what still waits. The Stage's `verification` naming this
+# template is not committed: Kargo's verification needs Argo Rollouts'
+# AnalysisTemplate CRD on the control plane, which the suspended cluster (ADR
+# 0093) does not run, and a manifest for a CRD that is not there fails the
+# sync. Until the CRD is installed and the cluster resumed (release acts),
+# `paper`'s bare http promotion step (base/releasetask.yaml) stays as the
+# refusing placeholder, and these two objects are committed so the identity,
+# the Secret and the Job are reviewed, tested and ready.
+#
+# The Job's image is the vendored google-cloud-cli by the same digest the
+# environment's kustomization pins (`envs/dev/kustomization.yaml`); a
+# `release_verify_identity` test holds the two equal, because a kustomize image
+# transformer does not reach a provider's Job template.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -65,7 +67,7 @@ spec:
                   type: RuntimeDefault
               containers:
               - name: standing
-                image: google-cloud-cli
+                image: us-east4-docker.pkg.dev/algorik-qip-dev/qip-dev/vendor/google-cloud-cli@sha256:0673a69a1e178abb079941b326e718aedf3f57bdf5343465e365d826472edd83
                 env:
                 - name: API_URL
                   value: "{{args.apiURL}}"

@@ -588,6 +588,91 @@ fn the_ledger_slo_post_deploy_check_asks_cloud_monitoring_for_the_series_the_obj
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An idle ledger has committed nothing, so `qip_ledger_commits_total` and the
+/// commit-latency histogram are absent from its window while its consumer polls
+/// and writes lag checks. `ledger-slo.sh` reports that as UNMEASURED and does
+/// not fail; `REQUIRE_COMMITS=1` makes the same absence a failure; and a ledger
+/// whose lag checks are absent too (nothing is being scraped) fails in both
+/// modes. The release-step chain that feeds a dev ledger (the execution node's
+/// outbox to `reflex-outcomes.local` and the ledger's consumer of that stream)
+/// is held by `release_step_patches`, which cannot say a delivery has happened.
+///
+/// Mutations: add the lag series to `IDLE_ABSENT` (the unscraped case passes
+/// and fails its assertion); make the found floor `-ge 0` (both this test and
+/// the one above fail); drop the REQUIRE_COMMITS test (the strict case passes
+/// and fails).
+#[test]
+fn the_ledger_slo_check_tells_an_idle_ledger_from_an_unscraped_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ledger-slo-idle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    stub(
+        "curl",
+        "for m in $MISSING; do case \"$*\" in *\"$m\"*) echo '{}'; exit 0;; esac; done\necho '{\"timeSeries\":[{\"metric\":{}}]}'",
+    );
+    let run = |missing: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/ledger-slo.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .env("REQUIRE_COMMITS", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let idle = "qip_ledger_commits_total qip_ledger_commit_latency_ms";
+    // Premise: with every series present the check passes in both modes.
+    assert_eq!(run("nothing-is-missing", "0").0, Some(0));
+    assert_eq!(run("nothing-is-missing", "1").0, Some(0));
+
+    let (code, text) = run(idle, "0");
+    assert_eq!(code, Some(0), "an idle ledger must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: prometheus.googleapis.com/qip_ledger_commits_total/counter")
+            && text.contains(
+                "UNMEASURED: prometheus.googleapis.com/qip_ledger_commit_latency_ms/histogram"
+            ),
+        "the idle ledger's absent series are not named: {text}"
+    );
+
+    let (code, text) = run(idle, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip_ledger_commits_total/counter has no time series"),
+        "{text}"
+    );
+
+    let (code, text) = run(&format!("{idle} qip_ledger_lag_checks_total"), "0");
+    assert_eq!(code, Some(1), "an unscraped ledger must fail: {text}");
+    assert!(
+        text.contains("qip_ledger_lag_checks_total/counter has no time series"),
+        "{text}"
+    );
+
+    // The lag series is not one that may be idle-absent.
+    let (code, _) = run("qip_ledger_lag_checks_total", "0");
+    assert_eq!(code, Some(1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---- R12-SEC-9078 (decision 33.270): the model gateway's post-deploy check -----
 
 /// The script with backslash-continued lines joined and comment lines
@@ -697,6 +782,761 @@ fn indirect_gcloud(script: &str) -> Vec<String> {
         }
     }
     found
+}
+
+const PROBE_READER: &str = "scripts/post-deploy/connectivity-probes.sh";
+
+/// R12-GCP-10060 (decision 33.452). The connectivity tests the root declares
+/// carry an `expect` label, and the label is a figure only if something
+/// computes it. The reader names the API probe's test, expects it REACHABLE,
+/// refuses the forbidden-path test from that source, and runs only read verbs.
+///
+/// Mutation: flip the expected value of the API test; delete the absence check;
+/// add a write verb (`create`, `rerun`, `delete`, `update`) to the script.
+#[test]
+fn the_connectivity_probe_reader_names_the_api_test_and_compares_it_to_the_label() {
+    let script = read(PROBE_READER);
+    let code = shell_commands(&script);
+    assert!(
+        code.contains("api=\"qip-${ENVIRONMENT}-api-to-google-apis\""),
+        "the reader does not name the API probe's test"
+    );
+    assert!(
+        code.contains("[ \"$got\" = \"REACHABLE\" ]"),
+        "the reader does not require the API probe to read REACHABLE"
+    );
+    assert!(
+        code.contains("forbidden=\"qip-${ENVIRONMENT}-api-to-internet\"")
+            && code.contains("[ -z \"$present\" ]"),
+        "the reader does not refuse a forbidden-path test from the API's probe address"
+    );
+    assert!(
+        code.contains("reachabilityDetails.result"),
+        "the reader does not read the analysis result"
+    );
+    // The names it holds are the names the root declares: the test is keyed
+    // `<source>-to-google-apis` and prefixed `qip-<env>-` by the module.
+    let module = read("infrastructure/terraform/modules/connectivity-tests/main.tf");
+    assert!(
+        module.contains("name     = \"qip-${var.environment}-${each.key}\""),
+        "premise: the module's test names are no longer qip-<env>-<key>"
+    );
+    let main = read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("\"${name}-to-google-apis\" => {")
+            && !main.contains("\"${name}-to-internet\" => {\n      source_ip"),
+        "the root's probe tests are not the one `-to-google-apis` per source the reader names"
+    );
+    // Read-only: every gcloud verb the reader runs is a read.
+    let verbs = gcloud_verbs(&script);
+    assert!(!verbs.is_empty(), "premise: the reader runs gcloud");
+    for (path, _) in &verbs {
+        assert!(
+            path.split_whitespace().all(|w| [
+                "network-management",
+                "connectivity-tests",
+                "compute",
+                "instances",
+                "describe",
+                "list"
+            ]
+            .contains(&w)),
+            "the reader runs a gcloud command that is not a read: {path}"
+        );
+    }
+}
+
+/// Every connectivity test with an `expect` label has a reader, so the label
+/// is not a figure nobody computes. The module admits two labels; the reader
+/// maps each to the analysis result it must read, filters on the label so a
+/// test it was not told about is still read, and fails when none is found.
+///
+/// Mutation: flip one mapping (`reachable) want=UNREACHABLE`); change the
+/// filter to a fixed name; admit a third label in the module; delete the
+/// reader.
+#[test]
+fn every_expect_label_the_module_admits_has_a_reader_that_computes_it() {
+    let module = read("infrastructure/terraform/modules/connectivity-tests/variables.tf");
+    let admitted: BTreeSet<&str> = module
+        .lines()
+        .find(|l| l.contains("contains([\"reachable\", \"unreachable\"], t.expect)"))
+        .map(|_| ["reachable", "unreachable"].into_iter().collect())
+        .expect("premise: the module's expect labels were not read");
+    assert_eq!(admitted.len(), 2);
+    let code = shell_commands(&read(PROBE_READER));
+    for (label, result) in [("reachable", "REACHABLE"), ("unreachable", "UNREACHABLE")] {
+        assert!(
+            admitted.contains(label) && code.contains(&format!("{label}) want={result} ;;")),
+            "the reader does not turn expect={label} into {result}"
+        );
+    }
+    assert!(
+        code.contains("labels.expect:*"),
+        "the reader does not select every test that carries an expect label"
+    );
+    assert!(
+        code.contains("[ \"$checked\" -gt 0 ]"),
+        "the reader passes when it found no labelled test to read"
+    );
+    assert!(
+        code.contains("[ \"$evidence\" = \"advisory\" ] && [ \"$want\" = \"UNREACHABLE\" ]"),
+        "the reader does not refuse an advisory test that expects UNREACHABLE"
+    );
+    // The reader is named where a person is told to run it.
+    let release = read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        release.contains("scripts/post-deploy/connectivity-probes.sh"),
+        "the release step does not tell anyone to run the connectivity reader"
+    );
+}
+
+/// R12-GCP-10060 (decision 33.463). The advisory probes claim no forbidden
+/// path, so the broker's and the ledger's own `-to-internet` tests are the only
+/// evidence one is closed. The reader must fail wherever one of those machines
+/// exists and no governed forbidden test was read as UNREACHABLE: passing there
+/// would say a path was proven closed when nothing proved it.
+///
+/// Mutation: delete the check; flip it (`-gt 0` to `-eq 0`).
+#[test]
+fn the_connectivity_reader_fails_unless_a_governed_forbidden_path_was_read_where_a_machine_exists()
+{
+    let code = shell_commands(&read(PROBE_READER));
+    assert!(
+        code.contains("name~^qip-event-fabric-broker- OR labels.component=ledgerd"),
+        "the reader does not look for the broker's and the ledger's machines by the names the modules give them"
+    );
+    assert!(
+        code.contains("if [ -n \"$machines\" ]; then"),
+        "the reader's machine check is not conditional on a machine existing"
+    );
+    assert!(
+        code.contains("[ \"$governed_forbidden\" -gt 0 ] || fail"),
+        "the reader does not fail when a machine exists and no governed forbidden path was read"
+    );
+    assert!(
+        code.contains(
+            "[ \"$want\" = \"UNREACHABLE\" ] && [ \"${evidence:-governed}\" = \"governed\" ]"
+        ),
+        "the reader counts something other than a governed UNREACHABLE read"
+    );
+    // The names it relies on are the modules' own.
+    let broker = read("infrastructure/terraform/modules/event-fabric-broker/main.tf");
+    assert!(
+        broker.contains(
+            "name         = \"qip-event-fabric-broker-${replace(each.value, \".\", \"-\")}\""
+        ),
+        "premise: the broker's instances are no longer named qip-event-fabric-broker-<ip>"
+    );
+    let ledger = read("infrastructure/terraform/modules/ledgerd/main.tf");
+    assert!(
+        ledger.contains("component = \"ledgerd\""),
+        "premise: the ledger's instance no longer carries component=ledgerd"
+    );
+}
+
+/// R12-GCP-10060 (decision 33.463). The machines' forbidden-path tests are the
+/// evidence the probes cannot give, so the root's definition of them is held:
+/// the destination, and a `-to-internet` test per machine from a `for_each`
+/// over the broker's and the ledger's instances.
+///
+/// Mutation: change `connectivity_forbidden_destination`; drop the
+/// `-to-internet` `for_each`.
+#[test]
+fn the_machines_forbidden_path_tests_keep_their_destination_and_their_for_each() {
+    let main = read("infrastructure/terraform/main.tf");
+    assert!(
+        main.contains("connectivity_forbidden_destination = \"1.1.1.1\""),
+        "connectivity_forbidden_destination is no longer 1.1.1.1; the egress-range precondition and the reader were written against that address"
+    );
+    let at = main
+        .find("for name, instance in local.connectivity_sources : \"${name}-to-internet\" => {")
+        .expect("main.tf no longer builds a `-to-internet` test for each machine");
+    let body = &main[at..at + main[at..].find("\n    },").expect("block end")];
+    for needle in [
+        "source_instance = instance",
+        "destination_ip  = local.connectivity_forbidden_destination",
+        "expect          = \"unreachable\"",
+    ] {
+        assert!(
+            body.contains(needle),
+            "the machines' `-to-internet` test lost `{needle}`"
+        );
+    }
+    assert!(
+        main.contains("broker.broker_instances")
+            && main.contains("module.ledgerd[*].instance_self_link"),
+        "connectivity_sources no longer names the broker's and the ledger's machines"
+    );
+}
+
+/// R12-GCP-10060 (decisions 33.463, 33.467). The reader runs here against a
+/// stub `gcloud`: with no broker or ledger machine it says UNMEASURED and
+/// exits 0, and `REQUIRE_FORBIDDEN=1` makes the same absence a failure; with a
+/// machine and a governed forbidden test read UNREACHABLE it passes, and with a
+/// machine and none it fails in both modes.
+///
+/// Mutation: drop the REQUIRE_FORBIDDEN branch (the strict no-machine case
+/// passes); turn the UNMEASURED line into a failure (the lax case fails).
+#[test]
+fn the_connectivity_reader_says_unmeasured_without_machines_and_fails_when_required() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-conn-probes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"compute instances list"*) printf '%s' "$MACHINES" ;;
+  *"connectivity-tests describe"*)
+    case "$*" in *to-internet*) echo UNREACHABLE ;; *) echo REACHABLE ;; esac ;;
+  *"connectivity-tests list"*"labels.expect"*) printf '%b' "$ROWS" ;;
+  *"connectivity-tests list"*) : ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |machines: &str, rows: &str, strict: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/connectivity-probes.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .env("MACHINES", machines)
+            .env("ROWS", rows)
+            .env("REQUIRE_FORBIDDEN", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let probe_only = "qip-dev-api-to-google-apis\treachable\tadvisory\n";
+    // The names and labels a machine's governed test really carries (decision
+    // 33.483): the module names a test `qip-<env>-<key>` and labels it with
+    // `expect` and `evidence`, and the root keys the ledger's and each broker's
+    // test `<source>-to-internet`. Held to the sources here, so the stub below
+    // cannot drift from what Terraform emits.
+    let module = read("infrastructure/terraform/modules/connectivity-tests/main.tf");
+    assert!(
+        module.contains("\"expect\" = each.value.expect, \"evidence\" = each.value.evidence")
+            && module.contains("name     = \"qip-${var.environment}-${each.key}\""),
+        "premise: the connectivity-tests module no longer names and labels a test the way the stub does"
+    );
+    let root = read("infrastructure/terraform/main.tf");
+    assert!(
+        root.contains("\"broker-${replace(address, \".\", \"-\")}\" => instance")
+            && root.contains("\"ledger\" => instance")
+            && root.contains("\"${name}-to-internet\" => {"),
+        "premise: the root no longer keys the machines' forbidden tests as the stub does"
+    );
+    let with_forbidden = "qip-dev-api-to-google-apis\treachable\tadvisory\nqip-dev-ledger-to-internet\tunreachable\tgoverned\nqip-dev-broker-10-0-36-10-to-internet\tunreachable\tgoverned\n";
+
+    let (code, text) = run("", probe_only, "0");
+    assert_eq!(code, Some(0), "no machine must not fail: {text}");
+    assert!(
+        text.contains("UNMEASURED: no broker or ledger machine exists"),
+        "{text}"
+    );
+    let (code, text) = run("", probe_only, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_FORBIDDEN=1"), "{text}");
+
+    // A machine and no governed forbidden read fails in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run("qip-ledgerd-dev\n", probe_only, strict);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(
+            text.contains("no governed forbidden-path test was read"),
+            "{text}"
+        );
+    }
+    // A machine and a governed UNREACHABLE read passes in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run("qip-ledgerd-dev\n", with_forbidden, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("2 governed forbidden-path test(s) read UNREACHABLE"),
+            "{text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-GCP-8036 (decisions 33.456, 33.467, 33.481). `node-metrics-arrive.sh` runs
+/// on the node over IAP SSH and decides from the node's own push counters, with the
+/// collector's search reported and never decisive. Through a stub `gcloud` whose
+/// `compute ssh` answers with the node's `/metrics` text and with OpenObserve's real
+/// search shape (and the 401 and 403 an ingest-only user and a refused token get):
+/// accepted pushes pass in both modes, whatever the search says; none counted is
+/// UNMEASURED and fails under `REQUIRE_METRIC=1`; pushes counted and none accepted
+/// fails; the search's 401 and 403 are named and do not fail an accepted push.
+///
+/// Mutation: drop the strict branch; decide from the search instead of the counters.
+#[test]
+fn the_node_metrics_check_decides_from_the_pushes_the_collector_accepted() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-node-metrics-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"/metrics"*) printf '%b' "$SCRAPE" ;;
+  *"_search"*) [ "$SEARCH" = UNREACHABLE ] && exit 1; printf '%b' "$SEARCH" ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |origin: &str, attempts: u32, failures: u32, search: &str, strict: &str| {
+        let scrape = format!(
+            r#"# TYPE x counter\nqip_observability_export_attempts_total{{signal="metrics"}} {attempts}\nqip_observability_export_failures_total{{signal="metrics"}} {failures}\nqip_observability_export_attempts_total{{signal="traces"}} 99\n"#
+        );
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("ZONE", "us-east4-a")
+            .env("INSTANCE", "qip-dev-exec-newyork-1-ab12")
+            .env("OPENOBSERVE_URL", origin)
+            .env("SCRAPE", scrape)
+            .env("SEARCH", search)
+            .env("REQUIRE_METRIC", strict)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let host = "https://qip-dev-openobserve-123456789012.us-east4.run.app";
+    // OpenObserve's real search shape, then what Cloud Run and OpenObserve say when
+    // they refuse.
+    let ok = r#"{"took":1,"hits":[{"points":42}],"total":1,"from":0,"size":1,"scan_size":0}\nHTTP_STATUS:200\n"#;
+    let cloud_run_403 = r#"Forbidden\nHTTP_STATUS:403\n"#;
+    let openobserve_401 = r#"{"code":401,"message":"Unauthorized Access"}\nHTTP_STATUS:401\n"#;
+
+    for strict in ["0", "1"] {
+        let (code, text) = run(host, 12, 1, ok, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("11 metrics push(es) accepted"), "{text}");
+        assert!(text.contains("200 with 42 point(s)"), "{text}");
+        // An ingest-only user may not search: named, and it does not fail accepted pushes.
+        let (code, text) = run(host, 12, 0, openobserve_401, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains("401 by OpenObserve") && text.contains("12 metrics push(es) accepted"),
+            "{text}"
+        );
+        let (code, text) = run(host, 5, 0, cloud_run_403, strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("403 by Cloud Run"), "{text}");
+        let (code, text) = run(host, 5, 0, "UNREACHABLE", strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("could not be made from the node"), "{text}");
+    }
+    // Nothing counted: UNMEASURED, and a failure only when required.
+    let (code, text) = run(host, 0, 0, ok, "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED: the node has counted no metrics push"),
+        "{text}"
+    );
+    let (code, text) = run(host, 0, 0, ok, "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_METRIC=1"), "{text}");
+    // Counted and none accepted: a failure whatever the search says.
+    for search in [ok, cloud_run_403] {
+        let (code, text) = run(host, 4, 4, search, "0");
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains("accepted none"), "{text}");
+    }
+    // The trace counter is not the metrics counter.
+    let (code, _) = run(host, 0, 0, ok, "1");
+    assert_eq!(
+        code,
+        Some(1),
+        "99 trace attempts must not count as metrics pushes"
+    );
+    // A host that is not a run.app origin is refused before any ssh.
+    let (code, text) = run("https://example.com", 5, 0, ok, "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not an https run.app address"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-GCP-8036 (decision 33.481, reader r112). `openobserve-ingest-user.sh` runs
+/// on the committed configuration: the collector's ingress is internal and its one
+/// invoker is the node's account, so the two calls that touch it run ON THE NODE
+/// over IAP SSH with a token the node's own metadata server mints, and the
+/// operator is never asked to be an invoker. A stub `gcloud` plays Secret Manager
+/// and the node: it records every argument list and the standard input the node
+/// receives, and answers the node's three lines from the environment.
+///
+/// Held: a user the collector refuses a read is stored as `Basic
+/// base64(user:password)` and printed nowhere; a user that CAN read, a create the
+/// collector refused, a token the node cannot mint, an unreachable node, an
+/// already provisioned secret and a bad origin each store nothing; no laptop-side
+/// identity token is minted (no `print-identity-token`); and the root's password
+/// and the new password reach the node on standard input and never an argument.
+///
+/// The stub `gcloud` really runs the ssh `--command` with bash and feeds it the
+/// recorded standard input, with a stub `curl` and metadata server on the path,
+/// so the script's own text is what is tested: the seven data lines are all that
+/// is on standard input, the script is the command, and the node's create call
+/// is read back for the user, the password that was stored and the node's token.
+/// A password that is `$(touch ..)` reaches the node as data and makes no file.
+///
+/// Mutation: restore the laptop-side mint (`gcloud auth print-identity-token`: the
+/// no-laptop-mint assertion fails); store before checking the read; put the root
+/// password in the ssh command; put the data lines before the script on standard
+/// input again (the node runs a credential as a command and mints no token);
+/// `eval` the password on the node (the marker file appears); name the root user
+/// in the create body; drop the node's token from the create call.
+#[test]
+fn the_ingest_user_is_made_on_the_node_and_stored_only_when_the_collector_refuses_it_a_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ingest-user-node-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let stdin_seen = dir.join("stdin");
+    let stored_at = dir.join("stored");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$*" >> {argv}
+case "$*" in
+  *"secrets versions list"*) printf '%s' "$EXISTING" ;;
+  *"secrets versions access"*"qip-openobserve-root-email"*) printf 'root@example.invalid' ;;
+  *"secrets versions access"*"qip-openobserve-root-password"*) printf 'ROOT-PASSWORD-VALUE' ;;
+  *"secrets versions add"*) cat > {stored} ;;
+  *"compute ssh"*)
+    [ "$SSH_FAILS" = 1 ] && exit 255
+    cmd=""; prev=""
+    for a in "$@"; do [ "$prev" = "--command" ] && cmd="$a"; prev="$a"; done
+    # What the node does: its shell runs the command, and standard input is the
+    # session's, recorded here as it passes.
+    tee {stdin} | bash -c "$cmd" ;;
+  *"auth print-identity-token"*) echo laptop-minted-token ;;
+esac
+"#,
+            argv = argv.display(),
+            stored = stored_at.display(),
+            stdin = stdin_seen.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // The node's curl: the metadata server mints a token (or does not), and the
+    // collector answers the create and the read with the scene's codes. It logs
+    // every call, body included, so what the node sent can be read back.
+    let curl_log = dir.join("curl-log");
+    let curl = dir.join("curl");
+    std::fs::write(
+        &curl,
+        format!(
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$*" >> {log}
+case "$*" in
+  *metadata.google.internal*) [ "$TOKEN" = ok ] && printf 'node-identity-token' || exit 22 ;;
+  *"-X POST"*) printf '%s' "$CREATED" ;;
+  *"-X GET"*) printf '%s' "$READ" ;;
+esac
+"#,
+            log = curl_log.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // `openssl rand` answers a chosen string when a scene asks for one, so the
+    // generated password can be made hostile; otherwise the real one.
+    let openssl = dir.join("openssl");
+    std::fs::write(
+        &openssl,
+        "#!/usr/bin/env bash\n[ -n \"$OPENSSL_OUT\" ] && { printf '%s' \"$OPENSSL_OUT\"; exit 0; }\nexec /usr/bin/openssl \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&openssl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    struct Scene<'a> {
+        origin: &'a str,
+        token: &'a str,
+        created: &'a str,
+        read: &'a str,
+        existing: &'a str,
+        ssh_fails: &'a str,
+        openssl_out: &'a str,
+    }
+    let run = |scene: &Scene| {
+        for file in [&argv, &stdin_seen, &stored_at, &curl_log] {
+            let _ = std::fs::remove_file(file);
+        }
+        let (code, text) = run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/openobserve-ingest-user.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ZONE", "us-east4-a"),
+                ("INSTANCE", "qip-dev-exec-newyork-1-ab12"),
+                ("OPENOBSERVE_URL", scene.origin),
+                ("TOKEN", scene.token),
+                ("CREATED", scene.created),
+                ("READ", scene.read),
+                ("EXISTING", scene.existing),
+                ("SSH_FAILS", scene.ssh_fails),
+                ("OPENSSL_OUT", scene.openssl_out),
+            ],
+        );
+        (
+            code,
+            text,
+            std::fs::read_to_string(&stored_at).ok(),
+            std::fs::read_to_string(&argv).unwrap_or_default(),
+            std::fs::read_to_string(&stdin_seen).ok(),
+            std::fs::read_to_string(&curl_log).unwrap_or_default(),
+        )
+    };
+    let origin = "https://qip-dev-openobserve-1.us-east4.run.app";
+    let good = Scene {
+        origin,
+        token: "ok",
+        created: "200",
+        read: "403",
+        existing: "",
+        ssh_fails: "0",
+        openssl_out: "",
+    };
+
+    let (code, text, stored, args, node_stdin, curl_calls) = run(&good);
+    assert_eq!(code, Some(0), "{text}");
+    let stored = stored.expect("a version was stored");
+    assert!(stored.starts_with("Basic "), "{stored}");
+    assert!(
+        !stored.contains("ROOT-PASSWORD-VALUE"),
+        "the root's password was stored"
+    );
+    assert!(
+        !text.contains(&stored) && !text.contains("ROOT-PASSWORD-VALUE"),
+        "a secret value reached the output: {text}"
+    );
+    assert!(
+        !args.contains("print-identity-token"),
+        "an identity token was minted on the laptop, which is not an invoker: {args}"
+    );
+    assert!(
+        !args.contains("ROOT-PASSWORD-VALUE") && !args.contains("root@example.invalid"),
+        "the root credentials reached an argument list: {args}"
+    );
+    let node_stdin = node_stdin.expect("the node received its inputs");
+    // Standard input is the seven data lines and nothing else: the script is the
+    // ssh command, so nothing on stdin is a thing the node's shell could run.
+    let data: Vec<&str> = node_stdin.lines().collect();
+    assert_eq!(
+        data.len(),
+        7,
+        "standard input is not the seven data lines: {node_stdin}"
+    );
+    assert_eq!(
+        &data[..3],
+        [
+            "root@example.invalid",
+            "ROOT-PASSWORD-VALUE",
+            "node-ingest@qip.invalid"
+        ]
+    );
+    assert_eq!(&data[4..], ["user", "default", origin]);
+    assert!(
+        !node_stdin.contains("curl") && !node_stdin.contains("metadata.google.internal"),
+        "the script travelled on standard input: {node_stdin}"
+    );
+    assert!(
+        args.lines()
+            .any(|l| l.contains("compute ssh qip-dev-exec-newyork-1-ab12")
+                && l.contains("--tunnel-through-iap")
+                && l.contains("--command bash -c")
+                && !l.contains("bash -s")),
+        "the calls did not go to the node over IAP SSH: {args}"
+    );
+    // The stored value is the ingest user's, not the root's.
+    use std::io::Write;
+    let decoded = {
+        let mut child = std::process::Command::new("base64")
+            .arg("-d")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stored.trim_start_matches("Basic ").as_bytes())
+            .unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    assert!(decoded.starts_with("node-ingest@qip.invalid:"), "{decoded}");
+    assert!(
+        node_stdin.contains(decoded.trim_start_matches("node-ingest@qip.invalid:")),
+        "the password stored is not the one the node created the user with"
+    );
+    // The node ran the script, and its create call named the right user and the
+    // password that was stored, as the root user, on the collector's users route.
+    let password = decoded.trim_start_matches("node-ingest@qip.invalid:");
+    let create = curl_calls
+        .lines()
+        .find(|l| l.contains("-X POST"))
+        .expect("the node made a create call");
+    assert!(
+        create.contains(&format!("{origin}/api/default/users")),
+        "the create call went somewhere else: {create}"
+    );
+    assert!(
+        create.contains("\"email\":\"node-ingest@qip.invalid\"")
+            && create.contains(&format!("\"password\":\"{password}\""))
+            && create.contains("\"role\":\"user\""),
+        "the create call did not carry the right user and password: {create}"
+    );
+    assert!(
+        create.contains("X-Serverless-Authorization: Bearer node-identity-token"),
+        "the create call did not carry the node's own token: {create}"
+    );
+    assert!(
+        curl_calls
+            .lines()
+            .any(|l| l.contains("-X GET") && l.contains("/api/default/streams")),
+        "the ingest user was never asked to read: {curl_calls}"
+    );
+
+    for (scene, why, expect_code, expect_text) in [
+        (
+            Scene {
+                read: "200",
+                ..good_scene(origin)
+            },
+            "a user that can read",
+            1,
+            "not ingest-only",
+        ),
+        (
+            Scene {
+                created: "403",
+                read: "000",
+                ..good_scene(origin)
+            },
+            "a create the collector refused",
+            1,
+            "creating the ingest user answered 403",
+        ),
+        (
+            Scene {
+                token: "none",
+                created: "000",
+                read: "000",
+                ..good_scene(origin)
+            },
+            "a token the node cannot mint",
+            1,
+            "could not mint an identity token",
+        ),
+        (
+            Scene {
+                ssh_fails: "1",
+                ..good_scene(origin)
+            },
+            "an unreachable node",
+            1,
+            "could not be reached over IAP SSH",
+        ),
+        (
+            Scene {
+                existing: "versions/1",
+                ..good_scene(origin)
+            },
+            "an already provisioned secret",
+            0,
+            "already has a version",
+        ),
+        (
+            Scene {
+                origin: "https://example.com",
+                ..good_scene(origin)
+            },
+            "a bad origin",
+            1,
+            "not an https run.app origin",
+        ),
+    ] {
+        let (code, text, stored, args, _, _) = run(&scene);
+        assert_eq!(code, Some(expect_code), "{why}: {text}");
+        assert!(text.contains(expect_text), "{why}: {text}");
+        assert!(stored.is_none(), "{why}: a version was stored");
+        if why == "an already provisioned secret" || why == "a bad origin" {
+            assert!(
+                !args.contains("compute ssh"),
+                "{why}: the node was asked anyway"
+            );
+        }
+    }
+    // A password that is a command substitution reaches the node as data and
+    // runs nothing there: the marker file a `$(touch ..)` would make is absent
+    // from the node's working directory (the stub runs it here) and from the
+    // stub directory, while the literal text is in the create call and in the
+    // stored credential, proving it was carried and not dropped.
+    let marker = format!("qip-pwned-{}", std::process::id());
+    let hostile = format!("$(touch {marker})aaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    let (code, text, stored, _, _, curl_calls) = run(&Scene {
+        openssl_out: &hostile,
+        ..good_scene(origin)
+    });
+    assert_eq!(code, Some(0), "{text}");
+    let pwned = [std::path::PathBuf::from(&marker), dir.join(&marker)];
+    for path in &pwned {
+        let made = path.exists();
+        let _ = std::fs::remove_file(path);
+        assert!(!made, "the password was run as a command: {path:?} exists");
+    }
+    let literal = format!("$(touch {marker})");
+    assert!(
+        curl_calls.contains(&literal),
+        "the hostile password never reached the create call: {curl_calls}"
+    );
+    assert!(stored.is_some(), "the credential was not stored: {text}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    fn good_scene(origin: &str) -> Scene<'_> {
+        Scene {
+            origin,
+            token: "ok",
+            created: "200",
+            read: "403",
+            existing: "",
+            ssh_fails: "0",
+            openssl_out: "",
+        }
+    }
 }
 
 #[test]
@@ -1184,6 +2024,167 @@ esac
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `scripts/post-deploy/ledger-lag-halt.sh` (R12-RES-10127, decisions 33.458 and
+/// 33.470) reads the node's own `/metrics` for the ledger-lag halt and tells a
+/// node that has read nothing from one that is held.
+///
+/// The failure it prevents is the check that reads "no series" as "no lag": a
+/// node built without the ledger's address, or one that has run no turn, has no
+/// `source="ledger_lag"` series, and that is UNMEASURED and passes, not a
+/// reading of zero. And a held cell must fail under REQUIRE=1, not be filed
+/// under the journal source's series beside it.
+///
+/// Mutations: match `source=` loosely instead of `"ledger_lag"` (the `journal`
+/// case reads as held); treat an absent series as 0 (the UNMEASURED text
+/// disappears); drop the REQUIRE branch (the held case passes under REQUIRE=1);
+/// drop the empty-node-list refusal (the no-node case passes).
+#[test]
+fn the_ledger_lag_check_tells_an_unmeasured_node_from_a_held_one_and_fails_a_held_one_only_when_required()
+ {
+    let dir = std::env::temp_dir().join(format!("qip-ledger-lag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = dir.join("gcloud");
+    // `instances list` prints $NODE_ROWS only when --format is passed (the real
+    // command prints a table the script would not parse); `compute ssh` prints
+    // $METRICS only when it was asked to tunnel through IAP and to curl the
+    // metrics path, else nothing, which the script must refuse.
+    std::fs::write(
+        &stub,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$ARGV_LOG"
+has() { case " $* " in *" $FLAG "*) return 0 ;; *) return 1 ;; esac; }
+case "$1 $2 $3" in
+  "compute instances list")
+    case "$*" in *" --format="*) printf '%s' "$NODE_ROWS" ;; esac ;;
+  "compute ssh "*)
+    if FLAG=--tunnel-through-iap has "$@" && case "$*" in *"curl -sf localhost:8080/metrics"*) true ;; *) false ;; esac; then
+      printf '%s' "$METRICS"
+    else
+      exit 5
+    fi ;;
+  *) exit 3 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", stub.to_str().unwrap()])
+        .status()
+        .unwrap();
+    let argv_log = dir.join("argv.log");
+    let script = root().join("scripts/post-deploy/ledger-lag-halt.sh");
+    let run = |rows: &str, metrics: &str, require: bool| {
+        let _ = std::fs::remove_file(&argv_log);
+        let mut command = std::process::Command::new("bash");
+        if require {
+            command.env("REQUIRE", "1");
+        }
+        let output = command
+            .arg(&script)
+            .env("ARGV_LOG", &argv_log)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("NODE_ROWS", rows)
+            .env("METRICS", metrics)
+            .env("PROJECT", "proj-x")
+            .env("ENVIRONMENT", "dev")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    let one_node = "qip-dev-exec-newyork-1-abcd\tus-east4-a\n";
+    let series = |source: &str, value: &str| {
+        format!(
+            "# TYPE qip_edge_halted gauge\nqip_edge_halted{{cell=\"c\",region=\"r\",source=\"{source}\"}} {value}\n"
+        )
+    };
+
+    // Not held: passes, and says so.
+    let (code, out) = run(one_node, &series("ledger_lag", "0"), true);
+    assert_eq!(code, Some(0), "a node not held must pass: {out}");
+    assert!(out.contains("not held on the ledger"), "{out}");
+
+    // No series at all: UNMEASURED, exit 0, even under REQUIRE=1. Not a pass.
+    for require in [false, true] {
+        let (code, out) = run(one_node, "# TYPE qip_edge_halted gauge\n", require);
+        assert_eq!(
+            code,
+            Some(0),
+            "an unread node must not fail (require={require}): {out}"
+        );
+        assert!(
+            out.contains("UNMEASURED"),
+            "an unread node was reported as read: {out}"
+        );
+        assert!(!out.contains("not held on the ledger"), "{out}");
+    }
+
+    // Another halt's series is not this one: the journal source reads 1 and the
+    // ledger-lag series is absent, which is UNMEASURED and not held.
+    let (code, out) = run(one_node, &series("journal", "1"), true);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED") && !out.contains("HELD"), "{out}");
+
+    // Held: reported without REQUIRE, failed with it.
+    let (code, out) = run(one_node, &series("ledger_lag", "1"), false);
+    assert_eq!(
+        code,
+        Some(0),
+        "held without REQUIRE=1 is reported, not failed: {out}"
+    );
+    assert!(out.contains("HELD"), "{out}");
+    let (code, out) = run(one_node, &series("ledger_lag", "1"), true);
+    assert_eq!(
+        code,
+        Some(1),
+        "a held node under REQUIRE=1 must fail: {out}"
+    );
+    assert!(out.contains("held on the ledger"), "{out}");
+
+    // A value that is neither 0 nor 1 is refused, not read as either.
+    let (code, out) = run(one_node, &series("ledger_lag", "2"), false);
+    assert_eq!(code, Some(1), "{out}");
+
+    // No node: nothing to prove, so it fails.
+    let (code, out) = run("", &series("ledger_lag", "0"), false);
+    assert_eq!(code, Some(1), "no node must fail: {out}");
+    assert!(out.contains("none is deployed"), "{out}");
+
+    // What it asked: the project, the IAP tunnel and the node's metrics port.
+    let _ = run(one_node, &series("ledger_lag", "0"), false);
+    let log = std::fs::read_to_string(&argv_log).unwrap();
+    assert!(
+        log.contains("compute instances list --project proj-x"),
+        "the list is not scoped to the project: {log}"
+    );
+    assert!(
+        log.contains("--tunnel-through-iap") && log.contains("curl -sf localhost:8080/metrics"),
+        "the read is not over IAP at the metrics port: {log}"
+    );
+
+    // Read-only: no gcloud write verb anywhere in the script.
+    let text = read("scripts/post-deploy/ledger-lag-halt.sh");
+    for (path, verb) in gcloud_verbs(&text) {
+        assert!(
+            ["list", "ssh"].contains(&verb.as_str()),
+            "ledger-lag-halt.sh runs `gcloud {path}`, which is not a read: {verb}"
+        );
+    }
+    assert!(
+        indirect_gcloud(&text).is_empty(),
+        "{:?}",
+        indirect_gcloud(&text)
+    );
+}
+
 /// Whether `needle` occurs in `haystack` bounded by whitespace or its ends, so
 /// `--limit 1` is not satisfied by `--limit 10` and `upstream_status=200` not
 /// by `upstream_status=2001`.
@@ -1222,4 +2223,1348 @@ fn rfc3339_epoch_secs(text: &str) -> i64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
     days * 86_400 + hh * 3_600 + mm * 60 + ss
+}
+
+/// R12-DATA-8014 (reader round r97): `manifest-round-trip.sh` needs
+/// `QIP_GCP_ENDPOINT` to be a plaintext egress proxy it can reach, and the only
+/// committed hosts that serve one are the execution node and the ledger's VM, on
+/// their loopback. The test ties every address the check and its wrapper name to
+/// the `gcp` listener the committed bootstrap serves, and each host to running
+/// that bootstrap: the script's example, the wrapper's remote end, and the
+/// listener cannot drift apart, and the wrapper stays a forward that carries no
+/// command and no credential.
+///
+/// Mutations: change the example port in `manifest-round-trip.sh`; change
+/// `REMOTE_PORT` in the wrapper; drop `--tunnel-through-iap`; add a `--command`
+/// to the SSH call; pass the token on the wrapper's command line; stop the ledger
+/// template running the committed bootstrap.
+#[test]
+fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
+    let envoy = read("infrastructure/egress/envoy.yaml");
+    let gcp = envoy
+        .split("    - name: gcp\n")
+        .nth(1)
+        .expect("the bootstrap has a gcp listener")
+        .split("\n    - name: ")
+        .next()
+        .unwrap();
+    let port: u16 = gcp
+        .lines()
+        .find_map(|line| line.split("port_value: ").nth(1))
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok())
+        .expect("the gcp listener has a port");
+    assert!(
+        gcp.contains("address: 127.0.0.1"),
+        "premise: the listener is on loopback, which is why a forward is needed"
+    );
+    // That this listener routes the Spanner path is the Spanner egress patch's
+    // (`spanner_egress.rs` ships in it and holds the route); the bootstrap in
+    // the tree before it has no such route.
+
+    let script = read("scripts/post-deploy/manifest-round-trip.sh");
+    let example = script
+        .lines()
+        .find_map(|line| {
+            line.trim_start_matches("# ")
+                .trim()
+                .strip_prefix("QIP_GCP_ENDPOINT=http://")
+        })
+        .expect("the usage names an example QIP_GCP_ENDPOINT")
+        .trim_end_matches(" \\");
+    assert_eq!(
+        example,
+        format!("127.0.0.1:{port}"),
+        "the script's example endpoint is not an address a committed host serves"
+    );
+    assert!(
+        script.contains("manifest-round-trip-via-node.sh"),
+        "the script does not say where it runs"
+    );
+
+    let wrapper = read("scripts/post-deploy/manifest-round-trip-via-node.sh");
+    assert!(
+        wrapper.contains(&format!("REMOTE_PORT={port}\n")),
+        "the wrapper forwards to a port other than the listener's {port}"
+    );
+    assert!(wrapper.contains("--tunnel-through-iap"));
+    assert!(wrapper.contains("-N -L \"${LOCAL_PORT}:127.0.0.1:${REMOTE_PORT}\""));
+    assert!(
+        wrapper.contains(
+            "QIP_GCP_ENDPOINT=\"http://127.0.0.1:${LOCAL_PORT}\" \"$here/manifest-round-trip.sh\""
+        ),
+        "the wrapper does not point the script at the local end of the forward"
+    );
+    let code: String = wrapper
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for refused in ["--command", "access-token", "TOKEN", "--impersonate"] {
+        assert!(
+            !code.contains(refused),
+            "the wrapper carries `{refused}`: it must forward a port and nothing else"
+        );
+    }
+
+    // Each host runs the committed bootstrap's proxy.
+    let node = read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
+    assert!(node.contains("ExecStart=/usr/local/bin/envoy -c $EGRESS_DIR/envoy.yaml"));
+    let ledger = read("infrastructure/terraform/modules/ledgerd/startup.sh.tftpl");
+    assert!(ledger.contains("ExecStart=/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml"));
+    let fabric = read("infrastructure/terraform/fabric.tf");
+    assert!(
+        fabric.contains("egress_bootstrap = module.egress_proxy.bootstrap"),
+        "the ledger module is not handed the committed bootstrap"
+    );
+}
+
+/// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the Cloud Monitoring query
+/// that reads back what the central binaries pushed. Pinned three ways: every
+/// series name is one the binaries record, the descriptor prefix is the one
+/// the exporter writes, and the script's verdict follows the answer -- a
+/// missing series fails, a failure series that exists fails, and a clean
+/// answer passes. qip-fastbrain must not be expected: ADR 0024 gives it no
+/// egress proxy.
+///
+/// Mutations: rename a series (the names assertion fires); change PREFIX (the
+/// prefix assertion fires); let a present failure series pass (the failure
+/// case passes and fails); drop the generic_task filter (the filter assertion
+/// fires).
+#[test]
+fn the_central_metrics_export_check_reads_back_the_series_the_exporter_pushes() {
+    use qip_observability::metrics::names;
+    use std::os::unix::fs::PermissionsExt;
+    let script = read("scripts/post-deploy/central-metrics-export.sh");
+    let words = |key: &str| -> BTreeSet<String> {
+        script
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|r| r.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {key}"))
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    let series = words("SERIES=\"");
+    let absent = words("MUST_BE_ABSENT=\"");
+    let recorded: BTreeSet<String> = [
+        names::CYCLES_RUN,
+        names::KILL_SWITCH_TRIPPED,
+        names::METRICS_EXPORT_REQUESTS,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(
+        series, recorded,
+        "the check must read names the binaries record"
+    );
+    assert_eq!(
+        absent,
+        BTreeSet::from([names::METRICS_EXPORT_FAILURES.to_string()]),
+        "the one series that must be absent is the exporter's failure counter"
+    );
+    assert!(
+        script.contains(&format!(
+            "PREFIX=\"{}\"",
+            qip_observability::cloud_monitoring::METRIC_TYPE_PREFIX
+        )),
+        "the descriptor prefix must be the one the exporter writes"
+    );
+    assert!(
+        script.contains("resource.type=\\\"generic_task\\\""),
+        "the filter must name the resource the exporter writes"
+    );
+    assert!(
+        script.contains("qip-fastbrain is deliberately absent") && script.contains("ADR 0024"),
+        "the script must say why qip-fastbrain is not expected: it has no egress proxy (ADR 0024) and pushes nothing"
+    );
+
+    let dir = std::env::temp_dir().join(format!("qip-central-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let stub = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("gcloud", "echo stub-token");
+    // $MISSING names a series with no point; $PRESENT names one that has one
+    // even though it must not.
+    stub(
+        "curl",
+        "case \"$*\" in *\"$MISSING\"*) echo '{}';; \
+         *qip_metrics_export_failures_total*) if [ \"${FAILURES:-0}\" = 1 ]; then echo '{\"timeSeries\":[{\"metric\":{}}]}'; else echo '{}'; fi;; \
+         *) echo '{\"timeSeries\":[{\"metric\":{}}]}';; esac",
+    );
+    let run = |missing: &str, failures: &str| {
+        let out = std::process::Command::new("bash")
+            .arg(root().join("scripts/post-deploy/central-metrics-export.sh"))
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+            )
+            .env("PROJECT", "proj-x")
+            .env("MISSING", missing)
+            .env("FAILURES", failures)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (code, text) = run("no-such-series", "0");
+    assert_eq!(code, Some(0), "a clean answer passes: {text}");
+    for name in &recorded {
+        let (code, text) = run(name, "0");
+        assert_eq!(code, Some(1), "{name} absent must fail: {text}");
+        assert!(
+            text.contains(name.as_str()),
+            "the failure names {name}: {text}"
+        );
+    }
+    let (code, text) = run("no-such-series", "1");
+    assert_eq!(
+        code,
+        Some(1),
+        "a failure series with points must fail: {text}"
+    );
+    assert!(
+        text.contains("pushes are failing"),
+        "the failure says why: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- R12-CICD-10045, decision 33.469: the pool's crates fetch ---------------
+
+/// Run `pool-crates-fetch.sh` with `env` and an optional log; returns the exit
+/// code and the combined output.
+fn pool_check(tag: &str, log: Option<&str>, require: bool) -> (Option<i32>, String) {
+    let dir = std::env::temp_dir().join(format!("qip-pool-check-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut command = std::process::Command::new("bash");
+    command
+        .arg(root().join("scripts/post-deploy/pool-crates-fetch.sh"))
+        .current_dir(&dir)
+        .env_remove("LOG_FILE")
+        .env_remove("BUILD_ID")
+        .env_remove("REQUIRE");
+    if let Some(text) = log {
+        let path = dir.join("build.log");
+        std::fs::write(&path, text).unwrap();
+        command.env("LOG_FILE", &path);
+    }
+    if require {
+        command.env("REQUIRE", "1");
+    }
+    let out = command.output().unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+const FETCHED: &str = "Step #0: Updating crates.io index\nStep #0:  Downloading crates ...\nStep #0:  Downloaded serde v1.0.0\nStep #0:    Compiling serde v1.0.0\n";
+
+/// The check is UNMEASURED with exit 0 before any pool build, and fails under
+/// `REQUIRE=1`: absent is not a pass. A log with no index fetch and no error (a
+/// cached build) is the same. The failure this prevents: a post-deploy check
+/// that reads nothing and exits 0 reads, in a run summary, as a measured
+/// pool.
+///
+/// Mutation: make the no-input branch `exit 0` under REQUIRE (the first
+/// failure assertion fails), or drop `exit 1` from the unmeasured helper's
+/// REQUIRE branch (the cached-build assertion fails).
+#[test]
+fn the_pool_fetch_check_is_unmeasured_before_a_pool_build_and_fails_under_require() {
+    let (code, out) = pool_check("none", None, false);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, out) = pool_check("none-required", None, true);
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with nothing read: {out}");
+
+    let (code, out) = pool_check(
+        "cached",
+        Some("Step #0: Using cache\nStep #0: Finished\n"),
+        false,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = pool_check("cached-required", Some("Step #0: Using cache\n"), true);
+    assert_eq!(code, Some(1), "a cached build satisfied REQUIRE=1");
+
+    let (code, out) = pool_check("empty", Some(""), false);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+}
+
+/// A log that shows the index updated and crates fetched passes, with or
+/// without REQUIRE; a network error fails always, even beside a fetch line,
+/// because a build that needed the network and could not get it is the fault.
+///
+/// Mutation: drop the network-error branch (the error assertions fail), or
+/// accept an index line without a download or compile (the partial-log
+/// assertion fails).
+#[test]
+fn the_pool_fetch_check_passes_a_fetch_and_fails_a_network_error() {
+    for require in [false, true] {
+        let (code, out) = pool_check("fetched", Some(FETCHED), require);
+        assert_eq!(code, Some(0), "a fetch through the pool was refused: {out}");
+        assert!(out.starts_with("ok:"), "{out}");
+    }
+    for error in [
+        "Could not resolve host: index.crates.io",
+        "error: failed to get `serde` as a dependency",
+        "Connection timed out after 30000 milliseconds",
+        "warning: spurious network error (3 tries remaining)",
+    ] {
+        let log = format!("{FETCHED}Step #0: {error}\n");
+        let (code, out) = pool_check("error", Some(&log), false);
+        assert_eq!(code, Some(1), "`{error}` passed: {out}");
+        assert!(out.contains("network error"), "{out}");
+    }
+    // An index update with nothing fetched afterwards is not a fetch.
+    let (code, out) = pool_check("partial", Some("Step #0: Updating crates.io index\n"), true);
+    assert_eq!(
+        code,
+        Some(1),
+        "an index line alone satisfied REQUIRE=1: {out}"
+    );
+}
+
+/// The release step names the check, and the script is the one it names.
+#[test]
+fn the_release_step_names_the_pool_fetch_check_beside_the_egress_patch() {
+    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        step.contains("scripts/post-deploy/pool-crates-fetch.sh"),
+        "the release step does not name the pool fetch check"
+    );
+    assert!(
+        step.contains("wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch"),
+        "the release step does not name the patch that turns private egress on"
+    );
+}
+
+// --- R12-CICD-10045, decision 33.521: the pool's npm fetch --------------------
+
+/// Run `pool-npm-fetch.sh` against a saved log, as `pool_check` runs the crates
+/// check.
+fn npm_check(tag: &str, log: Option<&str>, require: bool) -> (Option<i32>, String) {
+    let dir = std::env::temp_dir().join(format!("qip-npm-check-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut command = std::process::Command::new("bash");
+    command
+        .arg(root().join("scripts/post-deploy/pool-npm-fetch.sh"))
+        .current_dir(&dir)
+        .env_remove("LOG_FILE")
+        .env_remove("BUILD_ID")
+        .env_remove("REQUIRE");
+    if let Some(text) = log {
+        let path = dir.join("build.log");
+        std::fs::write(&path, text).unwrap();
+        command.env("LOG_FILE", &path);
+    }
+    if require {
+        command.env("REQUIRE", "1");
+    }
+    let out = command.output().unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+const NPM_ADDED: &str = "Step #0: #9 12.3 added 444 packages in 19s\nStep #0: #9 DONE 19.4s\n";
+
+/// Before any pool build, a cached build and an empty log are UNMEASURED and
+/// exit 0, and fail under `REQUIRE=1`: absent is not a pass. The failure this
+/// prevents: a check that reads nothing and exits 0 reads, in a run summary, as
+/// a measured pool.
+///
+/// Mutation: make the no-input branch or the cached branch `exit 0` under
+/// REQUIRE; accept `added 0 packages` as a fetch.
+#[test]
+fn the_pool_npm_check_is_unmeasured_before_a_build_and_fails_under_require() {
+    let (code, out) = npm_check("none", None, false);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = npm_check("none-required", None, true);
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with nothing read");
+    for (tag, log) in [
+        ("cached", "Step #0: #9 CACHED\n"),
+        ("empty", ""),
+        (
+            "zero",
+            "Step #0: #9 up to date, audited 1 package\nStep #0: #9 added 0 packages in 1s\n",
+        ),
+    ] {
+        let (code, out) = npm_check(tag, Some(log), false);
+        assert_eq!(code, Some(0), "{tag}: {out}");
+        assert!(out.contains("UNMEASURED"), "{tag}: {out}");
+        let (code, _) = npm_check(tag, Some(log), true);
+        assert_eq!(code, Some(1), "{tag} satisfied REQUIRE=1");
+    }
+}
+
+/// A log that shows npm adding packages passes with or without REQUIRE; a
+/// network error fails always, even beside the added line.
+///
+/// Mutation: drop the network-error branch (the error assertions fail), or
+/// match the word `added` without a count.
+#[test]
+fn the_pool_npm_check_passes_a_fetch_and_fails_a_network_error() {
+    for require in [false, true] {
+        let (code, out) = npm_check("added", Some(NPM_ADDED), require);
+        assert_eq!(code, Some(0), "a fetch through the pool was refused: {out}");
+        assert!(out.starts_with("ok:"), "{out}");
+    }
+    for error in [
+        "npm error code ENOTFOUND",
+        "npm ERR! code ETIMEDOUT",
+        "npm error network request to https://registry.npmjs.org/next failed, reason: connect ECONNREFUSED",
+        "npm error code EAI_AGAIN",
+        "curl: Could not resolve host: registry.npmjs.org",
+        "WARNING: fetching https://dl-cdn.alpinelinux.org/alpine/v3.24/main: temporary error (try again later)",
+        "ERROR: https://dl-cdn.alpinelinux.org/alpine/v3.24/main: network error",
+        "ERROR: unable to select packages:",
+    ] {
+        let log = format!("{NPM_ADDED}Step #0: {error}\n");
+        let (code, out) = npm_check("error", Some(&log), false);
+        assert_eq!(code, Some(1), "`{error}` passed: {out}");
+        assert!(out.contains("network error"), "{out}");
+    }
+    // A successful apk transaction beside the npm fetch is not an error.
+    let apk_ok = format!(
+        "{NPM_ADDED}Step #0: fetch https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/APKINDEX.tar.gz\nStep #0: OK: 31 MiB in 24 packages\n"
+    );
+    let (code, out) = npm_check("apk-ok", Some(&apk_ok), true);
+    assert_eq!(code, Some(0), "a good apk run failed the check: {out}");
+    let (code, out) = npm_check("word", Some("Step #0: added some things\n"), true);
+    assert_eq!(
+        code,
+        Some(1),
+        "the word added alone satisfied REQUIRE=1: {out}"
+    );
+}
+
+/// Reading a build by id goes through `gcloud builds log <id> --project <p>
+/// --region <r>`, which a stub answers; a log that cannot be read fails, and so
+/// does a bad id, a bad project or a bad region before gcloud is asked at all.
+///
+/// Mutation: ignore gcloud's exit status (the unreadable case passes), or drop
+/// the argument checks (the bad-id cases pass).
+#[test]
+fn the_pool_npm_check_reads_a_build_by_id_through_gcloud_and_refuses_what_it_cannot_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-npm-gcloud-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let stub = dir.join("gcloud");
+    std::fs::write(
+        &stub,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {argv}\n[ \"$LOG_FAILS\" = 1 ] && exit 1\nprintf '%s' \"$LOG_TEXT\"\n",
+            argv = argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = root().join("scripts/post-deploy/pool-npm-fetch.sh");
+    let run = |build: &str, project: &str, region: &str, fails: &str, text: &str| {
+        let _ = std::fs::remove_file(&argv);
+        let (code, out) = run_with_stub_gcloud(
+            &script,
+            &dir,
+            &[
+                ("BUILD_ID", build),
+                ("PROJECT", project),
+                ("REGION", region),
+                ("REQUIRE", "1"),
+                ("LOG_FAILS", fails),
+                ("LOG_TEXT", text),
+            ],
+        );
+        (
+            code,
+            out,
+            std::fs::read_to_string(&argv).unwrap_or_default(),
+        )
+    };
+    let id = "0a1b2c3d-4e5f-6789-abcd-ef0123456789";
+    let (code, out, args) = run(id, "proj-x", "us-east4", "0", NPM_ADDED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("ok:"), "{out}");
+    assert!(
+        args.contains(&format!(
+            "builds log {id} --project proj-x --region us-east4"
+        )),
+        "gcloud was not asked for that build: {args}"
+    );
+    let (code, out, _) = run(id, "proj-x", "us-east4", "1", "");
+    assert_eq!(code, Some(1), "an unreadable log passed: {out}");
+    assert!(out.contains("could not be read"), "{out}");
+    for (build, project, region) in [
+        ("not an id", "proj-x", "us-east4"),
+        (id, "Proj X", "us-east4"),
+        (id, "proj-x", "us east"),
+    ] {
+        let (code, out, args) = run(build, project, region, "0", NPM_ADDED);
+        assert_eq!(code, Some(1), "{build}/{project}/{region}: {out}");
+        assert!(args.is_empty(), "gcloud was asked anyway: {args}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The release step names the npm check beside the crates one.
+#[test]
+fn the_release_step_names_the_pool_npm_check_beside_the_crates_check() {
+    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    assert!(
+        step.contains("scripts/post-deploy/pool-npm-fetch.sh"),
+        "the release step does not name the pool npm check"
+    );
+}
+
+// --- R12-CICD-9115, decision 33.486: the canary-revert drill ------------------
+
+/// A scratch checkout with an api manifest holding `traffic` percentages and,
+/// when `record` is given, the incident record for promotion `p1`.
+fn drill_checkout(tag: &str, percents: (u32, u32), record: Option<&str>) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("qip-drill-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let env = dir.join("infrastructure/gitops/envs/dev");
+    std::fs::create_dir_all(&env).unwrap();
+    std::fs::write(
+        env.join("api.yaml"),
+        format!(
+            "spec:\n  location: us-east4\n  traffic:\n  - type: T\n    revision: r\n    percent: {}\n    tag: stable\n  - type: T\n    revision: r2\n    percent: {}\n    tag: standby\n  template:\n    revision: r2\n",
+            percents.0, percents.1
+        ),
+    )
+    .unwrap();
+    if let Some(text) = record {
+        let incidents = dir.join("infrastructure/gitops/incidents");
+        std::fs::create_dir_all(&incidents).unwrap();
+        std::fs::write(incidents.join("dev-p1.yaml"), text).unwrap();
+    }
+    dir
+}
+
+fn drill(dir: &PathBuf, promotion: Option<&str>, require: bool) -> (Option<i32>, String) {
+    let mut command = std::process::Command::new("bash");
+    command
+        .arg(root().join("scripts/post-deploy/canary-revert-drill.sh"))
+        .current_dir(dir)
+        .env_remove("PROMOTION")
+        .env_remove("REQUIRE")
+        .env("ENVIRONMENT", "dev");
+    if let Some(name) = promotion {
+        command.env("PROMOTION", name);
+    }
+    if require {
+        command.env("REQUIRE", "1");
+    }
+    let out = command.output().unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// The drill's post-deploy read: UNMEASURED with exit 0 before any drill (and
+/// exit 1 under `REQUIRE=1`), ok only when the record is open and traffic is
+/// 100/0, and a failure when a record exists beside traffic left on the canary
+/// or a closed record.
+///
+/// Mutation: accept any percentages (the 90/10 assertion fails); drop the
+/// `state: open` check (the closed-record assertion fails); make the missing-
+/// record branch `exit 0` under REQUIRE (the required assertion fails).
+#[test]
+fn the_canary_revert_drill_reads_unmeasured_ok_and_fail_apart() {
+    let open = "record: canary-revert\nstate: open\n";
+    let (code, out) = drill(&drill_checkout("none", (100, 0), None), None, false);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = drill(&drill_checkout("none-r", (100, 0), None), None, true);
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with no promotion named");
+    let (code, out) = drill(
+        &drill_checkout("norecord", (100, 0), None),
+        Some("p1"),
+        false,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("UNMEASURED"), "{out}");
+    let (code, _) = drill(
+        &drill_checkout("norecord-r", (100, 0), None),
+        Some("p1"),
+        true,
+    );
+    assert_eq!(code, Some(1), "REQUIRE=1 passed with no record");
+
+    let (code, out) = drill(
+        &drill_checkout("ok", (100, 0), Some(open)),
+        Some("p1"),
+        true,
+    );
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("ok:"), "{out}");
+
+    let (code, out) = drill(
+        &drill_checkout("left", (90, 10), Some(open)),
+        Some("p1"),
+        false,
+    );
+    assert_eq!(code, Some(1), "a canary left at 10% passed: {out}");
+    let (code, _) = drill(
+        &drill_checkout(
+            "closed",
+            (100, 0),
+            Some("record: canary-revert\nstate: closed\n"),
+        ),
+        Some("p1"),
+        false,
+    );
+    assert_eq!(code, Some(1), "a closed record passed");
+}
+
+/// The node-metrics check once read `qip_telemetry_export_*` while the drain
+/// records `qip_observability_export_*`, so against a real node both counters
+/// were absent and the check could never decide. Its fixture used the same
+/// wrong names, so the script test passed. This ties the two names the script
+/// reads to the constants the drain records, so a rename on either side fails
+/// here rather than reading as UNMEASURED forever.
+#[test]
+fn the_node_metrics_check_reads_the_series_names_the_drain_records() {
+    let constants = std::fs::read_to_string(
+        root().join("backend/crates/libs/qip-observability/src/metrics.rs"),
+    )
+    .expect("metrics.rs");
+    let script = std::fs::read_to_string(root().join("scripts/post-deploy/node-metrics-arrive.sh"))
+        .expect("script");
+    let recorded = |constant: &str| -> String {
+        let line = constants
+            .lines()
+            .find(|l| l.contains(&format!("pub const {constant}: &str")))
+            .unwrap_or_else(|| panic!("{constant} is no longer declared"));
+        line.split('"').nth(1).expect("a quoted name").to_string()
+    };
+    for constant in ["TELEMETRY_EXPORT_ATTEMPTS", "TELEMETRY_EXPORT_FAILURES"] {
+        let name = recorded(constant);
+        assert!(
+            script.contains(&format!("series {name})")),
+            "node-metrics-arrive.sh must read {name} (the {constant} constant)"
+        );
+    }
+}
+
+/// R12-FABRIC-10016 (decisions 33.125, 33.501): the SRV-source check reads the
+/// node's own `qip_fabric_address_source` gauge over IAP SSH and says whether
+/// the rung in force is the record. A stub `gcloud` records its argv and answers
+/// with a chosen scrape: srv=1 passes; configured or cached is UNMEASURED and a
+/// failure under `REQUIRE_SRV=1`; an absent series is UNMEASURED and a failure
+/// under it; an unreachable node fails. The stub asserts the command asks the
+/// node for `/metrics` through the IAP tunnel and nothing else.
+///
+/// Mutation: read `configured` as the srv value (the configured-rung case
+/// passes); drop the REQUIRE_SRV branch (the strict cases fail).
+#[test]
+fn the_srv_source_check_reads_the_rung_the_node_reports() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-srv-source-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {}\n[ \"$SCRAPE\" = UNREACHABLE ] && exit 1\nprintf '%b' \"$SCRAPE\"\n",
+            argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |scrape: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/fabric-srv-source.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ZONE", "us-east4-a"),
+                ("INSTANCE", "qip-dev-exec-newyork-1-ab12"),
+                ("SCRAPE", scrape),
+                ("REQUIRE_SRV", strict),
+            ],
+        )
+    };
+    let gauge = |srv: u8, cached: u8, configured: u8| {
+        format!(
+            r#"qip_fabric_address_source{{source="srv"}} {srv}\nqip_fabric_address_source{{source="cached"}} {cached}\nqip_fabric_address_source{{source="configured"}} {configured}\n"#
+        )
+    };
+    for strict in ["0", "1"] {
+        let (code, text) = run(&gauge(1, 0, 0), strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("SRV record"), "{text}");
+    }
+    let (code, text) = run(&gauge(0, 0, 1), "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED") && text.contains("configured rung"),
+        "{text}"
+    );
+    let (code, text) = run(&gauge(0, 0, 1), "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("configured rung"), "{text}");
+    let (code, text) = run(&gauge(0, 1, 0), "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("cached rung"), "{text}");
+    let (code, text) = run("# TYPE x gauge\\nx 1\\n", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("UNMEASURED: qip_fabric_address_source is absent"),
+        "{text}"
+    );
+    let (code, _) = run("# TYPE x gauge\\nx 1\\n", "1");
+    assert_eq!(code, Some(1), "an absent series passed under REQUIRE_SRV=1");
+    let (code, text) = run("UNREACHABLE", "0");
+    assert_eq!(code, Some(1), "{text}");
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    assert!(
+        recorded.lines().all(|l| l.contains("--tunnel-through-iap")
+            && l.contains("localhost:8080/metrics")
+            && l.starts_with("compute ssh qip-dev-exec-newyork-1-ab12")),
+        "the check asked the node for something other than its metrics over IAP: {recorded}"
+    );
+    // Series names must agree with the node's recording code.
+    let constants = std::fs::read_to_string(
+        root().join("backend/crates/libs/qip-observability/src/metrics.rs"),
+    )
+    .unwrap();
+    assert!(
+        constants
+            .contains("pub const FABRIC_ADDRESS_SOURCE: &str = \"qip_fabric_address_source\";"),
+        "the series the check reads is no longer the one the node records"
+    );
+}
+
+/// R12-GCP-10060 (decisions 33.452, 33.463, 33.467), by behaviour and not by the
+/// words in the script. A stub `gcloud` answers per test name and records its
+/// argv, and the reader is run against five situations: (a) the API test cannot
+/// be described, or reads anything but REACHABLE; (b) a forbidden-path test
+/// sourced from the API's probe address exists; (c) a labelled test's analysis
+/// disagrees with its label, or an advisory test expects UNREACHABLE; (d) a
+/// machine exists and no governed test was read as UNREACHABLE; (e) no machine
+/// exists, which is UNMEASURED and a failure only under `REQUIRE_FORBIDDEN=1`.
+/// The recorded argv holds the reader to read-only verbs, to the project it was
+/// given and to the filters that name the environment's tests.
+///
+/// Mutation: make the label comparison pass every result (case c fails to fail);
+/// drop the machines check (case d); drop the API-name check (case b).
+#[test]
+fn the_connectivity_reader_fails_each_wrong_state_and_only_reads() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-conn-reader-states-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$*" >> {argv}
+case "$*" in
+  *"connectivity-tests describe "*)
+    name="$(printf '%s' "$*" | sed -E 's/.*connectivity-tests describe ([^ ]+).*/\1/')"
+    printf '%s\n' "$RESULTS" | awk -F= -v n="$name" '$1 == n {{ print $2; found=1 }} END {{ exit found ? 0 : 1 }}'
+    ;;
+  *"connectivity-tests list"*"api-to-internet"*) printf '%b' "$INTERNET" ;;
+  *"connectivity-tests list"*"labels.expect"*) printf '%b' "$ROWS" ;;
+  *"compute instances list"*) printf '%b' "$MACHINES" ;;
+  *) exit 1 ;;
+esac
+"#,
+            argv = argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    struct Scene<'a> {
+        results: &'a str,
+        internet: &'a str,
+        rows: &'a str,
+        machines: &'a str,
+        strict: &'a str,
+    }
+    let run = |scene: &Scene| {
+        run_with_stub_gcloud(
+            &root().join(PROBE_READER),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ENVIRONMENT", "dev"),
+                ("RESULTS", scene.results),
+                ("INTERNET", scene.internet),
+                ("ROWS", scene.rows),
+                ("MACHINES", scene.machines),
+                ("REQUIRE_FORBIDDEN", scene.strict),
+            ],
+        )
+    };
+    let good_api = "qip-dev-api-to-google-apis=REACHABLE";
+    let rows = "qip-dev-api-to-google-apis\treachable\tadvisory\\nqip-dev-broker-to-internet\tunreachable\t\\n";
+    let both = format!("{good_api}\nqip-dev-broker-to-internet=UNREACHABLE");
+
+    // The admitting scene: a machine, its governed forbidden test read UNREACHABLE.
+    let (code, text) = run(&Scene {
+        results: &both,
+        internet: "",
+        rows,
+        machines: "qip-event-fabric-broker-10-0-36-10\\n",
+        strict: "0",
+    });
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("1 governed forbidden-path test(s) read UNREACHABLE"),
+        "{text}"
+    );
+
+    // (a) the API test cannot be described, or reads something else.
+    let (code, text) = run(&Scene {
+        results: "qip-dev-broker-to-internet=UNREACHABLE",
+        internet: "",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("cannot be described"), "{text}");
+    let (code, text) = run(&Scene {
+        results: "qip-dev-api-to-google-apis=UNREACHABLE",
+        internet: "",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("expected REACHABLE"), "{text}");
+
+    // (b) the forbidden-path test from the API's probe address exists.
+    let (code, text) = run(&Scene {
+        results: &both,
+        internet: "projects/p/locations/global/connectivityTests/qip-dev-api-to-internet\\n",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("qip-dev-api-to-internet exists"), "{text}");
+
+    // (c) a label the analysis contradicts; an advisory test that expects UNREACHABLE.
+    let (code, text) = run(&Scene {
+        results: &format!("{good_api}\nqip-dev-broker-to-internet=REACHABLE"),
+        internet: "",
+        rows,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("qip-dev-broker-to-internet reads REACHABLE, its label says UNREACHABLE"),
+        "{text}"
+    );
+    let advisory_forbidden =
+        "qip-dev-api-to-google-apis\treachable\tadvisory\\nqip-dev-x\tunreachable\tadvisory\\n";
+    let (code, text) = run(&Scene {
+        results: &format!("{both}\nqip-dev-x=UNREACHABLE"),
+        internet: "",
+        rows: advisory_forbidden,
+        machines: "",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("is advisory and expects UNREACHABLE"),
+        "{text}"
+    );
+
+    // (d) a machine and no governed forbidden path read: the advisory probe alone proves nothing.
+    let (code, text) = run(&Scene {
+        results: good_api,
+        internet: "",
+        rows: "qip-dev-api-to-google-apis\treachable\tadvisory\\n",
+        machines: "qip-event-fabric-broker-10-0-36-10\\n",
+        strict: "0",
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("no governed forbidden-path test was read as UNREACHABLE"),
+        "{text}"
+    );
+
+    // (e) no machine: UNMEASURED, and a failure only when required.
+    let no_machine = Scene {
+        results: good_api,
+        internet: "",
+        rows: "qip-dev-api-to-google-apis\treachable\tadvisory\\n",
+        machines: "",
+        strict: "0",
+    };
+    let (code, text) = run(&no_machine);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run(&Scene {
+        strict: "1",
+        ..no_machine
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_FORBIDDEN=1"), "{text}");
+
+    // Every call the reader made is a read, against the given project, and the
+    // two lists are filtered to this environment's tests by name.
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    for line in recorded.lines() {
+        assert!(
+            line.starts_with("network-management connectivity-tests describe ")
+                || line.starts_with("network-management connectivity-tests list ")
+                || line.starts_with("compute instances list "),
+            "the reader ran something that is not a describe or a list: {line}"
+        );
+        assert!(
+            line.contains("--project proj-x"),
+            "the reader did not name its project: {line}"
+        );
+    }
+    assert!(
+        recorded.contains("name~/qip-dev-api-to-internet$")
+            && recorded.contains("labels.expect:* AND name~/qip-dev-"),
+        "the reader's filters no longer name the environment's tests: {recorded}"
+    );
+}
+
+/// Run `script` with a stub `gcloud` first on a PATH that holds no real one, and
+/// try again when the shell reports the stub missing (exit 127). A stub written a
+/// moment ago can be refused by the kernel as "text file busy" while another test
+/// thread is between its fork and its exec, and with the real PATH the shell then
+/// fell through to the machine's own `gcloud` and called Google; with this PATH
+/// the same race is a 127 that is retried and never a network call.
+fn run_with_stub_gcloud(
+    script: &std::path::Path,
+    stub_dir: &std::path::Path,
+    environment: &[(&str, &str)],
+) -> (Option<i32>, String) {
+    for _ in 0..20 {
+        let out = std::process::Command::new("bash")
+            .arg(script)
+            .env("PATH", format!("{}:/usr/bin:/bin", stub_dir.display()))
+            .envs(environment.iter().copied())
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if out.status.code() == Some(127) && text.contains("gcloud") {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            continue;
+        }
+        return (out.status.code(), text);
+    }
+    panic!("the stub gcloud was never executable: {script:?}");
+}
+
+/// R12-GCP-8056 to 8058 (decisions 33.467, 33.500). The hub reader accepts a
+/// star-only deployment under `REQUIRE_NCC=1` (the star patch is released before
+/// the latency one), refuses a star with no centre or no edge, a latency hub
+/// with one spoke, and a hub of the wrong topology, and says UNMEASURED with no
+/// hub unless required. A stub `gcloud` answers the hub and spoke lists.
+///
+/// Mutation: demand the latency hub under REQUIRE_NCC=1 (the star-only case
+/// fails); drop the centre check (the no-centre case passes).
+#[test]
+fn the_hub_reader_accepts_a_star_alone_and_refuses_a_broken_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-ncc-hubs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        r#"#!/usr/bin/env bash
+case "$*" in
+  *"hubs list"*) printf '%b' "$HUBS" ;;
+  *"spokes list"*"qip-dev-services"*) printf '%b' "$STAR_SPOKES" ;;
+  *"spokes list"*"qip-dev-latency"*) printf '%b' "$LATENCY_SPOKES" ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |hubs: &str, star: &str, latency: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/ncc-hubs.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ENVIRONMENT", "dev"),
+                ("HUBS", hubs),
+                ("STAR_SPOKES", star),
+                ("LATENCY_SPOKES", latency),
+                ("REQUIRE_NCC", strict),
+            ],
+        )
+    };
+    let star_hub = "qip-dev-services\tSTAR\\n";
+    let star_ok = "engineering\tcenter\\nservice\tedge\\ndata\tedge\\n";
+    // The star alone passes in both modes.
+    for strict in ["0", "1"] {
+        let (code, text) = run(star_hub, star_ok, "", strict);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("STAR with 1 center and 2 edge"), "{text}");
+    }
+    // A star with no centre, or no edge.
+    let (code, text) = run(star_hub, "service\tedge\\ndata\tedge\\n", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no center spoke"), "{text}");
+    let (code, text) = run(star_hub, "engineering\tcenter\\n", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no edge spoke"), "{text}");
+    // The wrong topology.
+    let (code, text) = run("qip-dev-services\tMESH\\n", star_ok, "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not STAR"), "{text}");
+    // The latency mesh needs two spokes.
+    let both = format!("{star_hub}qip-dev-latency\tMESH\\n");
+    let (code, text) = run(&both, star_ok, "us-east4\t\\n", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("joins at least two regions"), "{text}");
+    let (code, text) = run(&both, star_ok, "us-east4\t\\nus-central1\t\\n", "1");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("MESH of 2 spokes"), "{text}");
+    // No hub: UNMEASURED, and a failure only when required.
+    let (code, text) = run("", "", "", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run("", "", "", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_NCC=1"), "{text}");
+}
+
+/// R12-FABRIC-8092 (ADR 0764, decisions 33.494 and 33.499): the probe script runs
+/// the node's `probe-archive` over IAP SSH as the node's own unit environment and
+/// maps its last verdict line to an exit status: PROVEN passes, REFUSED fails,
+/// UNMEASURED passes unless `REQUIRE_PROBE=1`, a node that cannot be asked is
+/// UNMEASURED and a failure under the switch, and an answer with no verdict
+/// fails. The stub records its argv, which must be one IAP SSH command running
+/// the one subcommand and nothing else.
+///
+/// Mutation: treat UNMEASURED as a failure without the switch (the second case
+/// fails); drop the REFUSED arm (the third); run another command (the argv
+/// assertion).
+#[test]
+fn the_archive_probe_script_maps_the_nodes_verdict_to_its_exit_status() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qip-archive-probe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv");
+    let path = dir.join("gcloud");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {}\nprintf '%b' \"$ANSWER\"\nexit \"${{EXIT:-0}}\"\n",
+            argv.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |answer: &str, exit: &str, strict: &str| {
+        run_with_stub_gcloud(
+            &root().join("scripts/post-deploy/fabric-archive-probe.sh"),
+            &dir,
+            &[
+                ("PROJECT", "proj-x"),
+                ("ZONE", "us-east4-a"),
+                ("INSTANCE", "qip-dev-exec-newyork-1-ab12"),
+                ("ANSWER", answer),
+                ("EXIT", exit),
+                ("REQUIRE_PROBE", strict),
+            ],
+        )
+    };
+    let facts = "probe: epoch 7\\nprobe: first produce at offset 0 (high watermark 1)\\n";
+    let (code, text) = run(
+        &format!("{facts}PROVEN: the retry was kept once\\n"),
+        "0",
+        "0",
+    );
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("ok: the broker kept the retry once"),
+        "{text}"
+    );
+    for strict in ["0", "1"] {
+        let (code, text) = run(&format!("{facts}PROVEN: x\\n"), "0", strict);
+        assert_eq!(code, Some(0), "{text}");
+    }
+    let unmeasured = format!("{facts}UNMEASURED: the archive covers offsets below 0\\n");
+    let (code, text) = run(&unmeasured, "0", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("UNMEASURED"), "{text}");
+    let (code, text) = run(&unmeasured, "0", "1");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("REQUIRE_PROBE=1"), "{text}");
+    // The node's own refusal exits 1 and prints REFUSED last.
+    let (code, text) = run(
+        &format!("{facts}REFUSED: the retry was not kept\\n"),
+        "1",
+        "0",
+    );
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("retry or archive path is wrong"), "{text}");
+    // A node that cannot be asked: UNMEASURED, a failure under the switch.
+    let (code, text) = run("ssh: connect failed\\n", "255", "0");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("could not be asked to probe"), "{text}");
+    let (code, _) = run("ssh: connect failed\\n", "255", "1");
+    assert_eq!(code, Some(1));
+    // Success with no verdict is not a pass.
+    let (code, text) = run("hello\\n", "0", "0");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no verdict"), "{text}");
+    let recorded = std::fs::read_to_string(&argv).unwrap();
+    assert!(
+        recorded
+            .lines()
+            .all(|l| l.starts_with("compute ssh qip-dev-exec-newyork-1-ab12")
+                && l.contains("--tunnel-through-iap")
+                && l.contains("/usr/local/bin/qip-edge-node probe-archive --quiet")
+                && l.contains("-p EnvironmentFile=/etc/qip/execution-node/node.env")
+                && l.contains("--uid=qip-node")),
+        "the probe ran something other than the node's subcommand under the node's identity: {recorded}"
+    );
+}
+
+/// R12-FABRIC-1027 (decisions 33.475, 33.490, 33.512, 33.520). The shippers' check
+/// reads the broker, not the brains. Both brains are internal-ingress with no
+/// invoker an operator holds, so a check on their run.app address exits 1 whether
+/// or not they ship; the broker counts what it accepted by identity, and the check
+/// reads that on the broker machine over IAP SSH. It says UNMEASURED, exit 0, before
+/// a shipper has shipped (a failure only under `REQUIRE_CLIENTS=1`), and a failure
+/// for a broker that cannot be read, one that is not a fabricd, and a shipper
+/// whose produce was refused and never accepted.
+///
+/// Three things are held to the tree: the two identities are the desk fragment's
+/// produce grants; the series is a name the broker records; the port is the broker
+/// module's `health_port` default on the loopback address the startup template
+/// serves it on, so the script and the template cannot drift.
+///
+/// Mutation: point the check at the brains' URL again (the no-run.app assertion
+/// fails); change the default port; read `qip-api`; drop the refused arm; read an
+/// unreachable broker as UNMEASURED; drop the REQUIRE arm.
+#[test]
+fn the_shippers_check_reads_the_broker_and_tells_unmeasured_from_failed() {
+    use std::os::unix::fs::PermissionsExt;
+    let script_path = root().join("scripts/post-deploy/fabric-service-clients.sh");
+    let script = read("scripts/post-deploy/fabric-service-clients.sh");
+    let code: String = script
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    // Not the brains, not an invoker, not a token for a service.
+    for forbidden in [
+        "run.app",
+        "run services",
+        "print-identity-token",
+        "fastbrain",
+        "deepbrain",
+        "api",
+    ] {
+        assert!(
+            !code.contains(forbidden),
+            "the check reads `{forbidden}`: the brains are internal-ingress and qip-api never ships"
+        );
+    }
+    assert!(
+        code.contains("gcloud compute ssh \"$INSTANCE\"") && code.contains("--tunnel-through-iap")
+    );
+
+    // The identities are the fragment's produce grants.
+    let fragment: serde_json::Value = serde_json::from_str(&read(
+        "infrastructure/event-fabric/desk-operations.stream.json",
+    ))
+    .unwrap();
+    let producers: std::collections::BTreeSet<String> = fragment["grants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|grant| grant["permission"] == "produce")
+        .map(|grant| grant["identity"].as_str().unwrap().to_string())
+        .collect();
+    let listed = code
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("IDENTITIES=\""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("the script names its identities");
+    let listed: std::collections::BTreeSet<String> =
+        listed.split(' ').map(str::to_string).collect();
+    assert_eq!(listed.len(), 2, "premise: two shippers");
+    assert_eq!(
+        listed, producers,
+        "the script reads other identities than the fragment grants"
+    );
+
+    // The series is a name the broker records.
+    use qip_observability::metrics::names;
+    assert!(code.contains(&format!("SERIES=\"{}\"", names::EVENT_FABRIC_PRODUCE)));
+
+    // The port is the module's default, on the loopback address the template serves.
+    let variables = read("infrastructure/terraform/modules/event-fabric-broker/variables.tf");
+    let at = variables
+        .find("variable \"health_port\" {")
+        .expect("the module declares health_port");
+    let block = &variables[at..variables[at..]
+        .find("\n}\n")
+        .map_or(variables.len(), |n| at + n)];
+    let default = block
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("default"))
+        .and_then(|rest| rest.trim_start().strip_prefix('='))
+        .map(|value| value.trim().to_string())
+        .expect("health_port has a default");
+    assert!(
+        code.contains(&format!("HEALTH_PORT=\"${{HEALTH_PORT:-{default}}}\"")),
+        "the script's default port is not the broker module's health_port default {default}"
+    );
+    let template = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        template
+            .lines()
+            .any(|line| line.trim() == "QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${health_port}"),
+        "the template no longer serves health and /metrics on 127.0.0.1:${{health_port}}"
+    );
+    assert!(code.contains("http://127.0.0.1:${HEALTH_PORT}/metrics"));
+
+    // Behaviour, with a stub gcloud that answers the ssh.
+    let dir = std::env::temp_dir().join(format!("qip-fabric-clients-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let asked = dir.join("asked");
+    std::fs::write(
+        dir.join("gcloud"),
+        format!(
+            r#"#!/usr/bin/env bash
+echo "$*" >> {asked}
+case "$*" in
+  *"compute ssh"*) [ "${{SSH_FAILS:-}}" = 1 ] && exit 255; printf '%b' "$BODY" ;;
+  *) echo "unexpected gcloud $*" >&2; exit 9 ;;
+esac
+"#,
+            asked = asked.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(dir.join("gcloud"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let series = |identity: &str, outcome: &str, n: u32| {
+        format!(
+            "qip_event_fabric_produce_total{{identity=\"{identity}\",outcome=\"{outcome}\"}} {n}\n"
+        )
+    };
+    let base = "qip_event_fabric_serving 1\n";
+    let run = |body: &str, extra: &[(&str, &str)]| {
+        let mut environment = vec![
+            ("PROJECT", "proj-x"),
+            ("ZONE", "us-east4-a"),
+            ("INSTANCE", "qip-dev-fabricd-1"),
+            ("BODY", body),
+        ];
+        environment.extend_from_slice(extra);
+        run_with_stub_gcloud(&script_path, &dir, &environment)
+    };
+
+    let both = format!(
+        "{base}{}{}",
+        series("reflex:desk", "success", 3),
+        series("reflex:desk-deep", "success", 2)
+    );
+    let (status, text) = run(&both, &[]);
+    assert_eq!(status, Some(0), "both shipped: {text}");
+    assert!(
+        text.contains("ok: the broker accepted 3 produce request(s) from reflex:desk"),
+        "{text}"
+    );
+    assert!(text.contains("from reflex:desk-deep"), "{text}");
+    let seen = std::fs::read_to_string(&asked).unwrap();
+    assert!(
+        seen.contains("compute ssh qip-dev-fabricd-1")
+            && seen.contains("--project proj-x")
+            && seen.contains("--zone us-east4-a")
+    );
+    assert!(
+        seen.contains("curl -sf --max-time 10 http://127.0.0.1:9201/metrics"),
+        "{seen}"
+    );
+    assert!(
+        !seen.contains("run "),
+        "the check touched Cloud Run: {seen}"
+    );
+
+    // One shipper has not shipped yet: UNMEASURED for it, and the check passes.
+    let one = format!("{base}{}", series("reflex:desk", "success", 1));
+    let (status, text) = run(&one, &[]);
+    assert_eq!(status, Some(0), "one shipped: {text}");
+    assert!(
+        text.contains(
+            "UNMEASURED: the broker has accepted no produce request from reflex:desk-deep"
+        ),
+        "{text}"
+    );
+    let (status, text) = run(&one, &[("REQUIRE_CLIENTS", "1")]);
+    assert_eq!(status, Some(1), "required and unmeasured: {text}");
+    // Before any shipping: a fabricd that has produced nothing under either.
+    let (status, text) = run(base, &[]);
+    assert_eq!(status, Some(0), "no desk produce yet is UNMEASURED: {text}");
+    assert!(text.contains("UNMEASURED") && !text.contains("FAIL"));
+    // A shipper that was refused and never accepted is wrong, not early.
+    let refused = format!("{base}{}", series("reflex:desk-deep", "refused", 4));
+    let (status, text) = run(&refused, &[]);
+    assert_eq!(status, Some(1), "refused and never accepted: {text}");
+    // The broker could not be read, and a body that is no fabricd's: failures, not UNMEASURED.
+    let (status, text) = run(&both, &[("SSH_FAILS", "1")]);
+    assert_eq!(status, Some(1), "an unreachable broker: {text}");
+    assert!(text.contains("could not be read"));
+    let (status, text) = run("", &[]);
+    assert_eq!(status, Some(1), "an empty answer is not a fabricd: {text}");
+    let (status, text) = run("<html>502</html>\n", &[]);
+    assert_eq!(status, Some(1), "an error page is not a fabricd: {text}");
+    let (status, _) = run(&both, &[("HEALTH_PORT", "9201; id")]);
+    assert_eq!(status, Some(1), "a port carrying shell syntax");
+    let _ = std::fs::remove_dir_all(&dir);
 }

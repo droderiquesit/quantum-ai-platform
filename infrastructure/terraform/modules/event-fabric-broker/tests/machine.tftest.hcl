@@ -9,24 +9,35 @@
 mock_provider "google" {}
 
 variables {
-  project_id                = "test-project"
-  region                    = "us-east4"
-  zone                      = "us-east4-a"
-  enabled                   = true
-  network_id                = "projects/test-project/global/networks/fabric"
-  subnet_id                 = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
-  boot_image                = "projects/test-project/global/images/qip-broker-image"
-  service_account_email     = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
-  dns_zone_name             = "fabric.qip-dev.internal"
-  managed_zone              = "qip-dev-fabric"
-  broker_internal_addresses = ["10.0.20.10"]
-  network_tags              = ["qip-dev-tz-control-fabric"]
-  qip_events_config         = "{}"
-  partitions                = 1
-  qip_fabricd_config        = "{}"
-  deployment                = "dev"
-  google_tls_roots_path     = "/etc/qip/trust/google-roots.pem"
-  admitted_peers            = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  # The managed log needs the proxy it reaches Spanner through (R12-OBS-9146).
+  egress_bootstrap = file("../../../egress/envoy.yaml")
+  egress_endpoint  = "http://127.0.0.1:9101"
+
+  project_id                      = "test-project"
+  region                          = "us-east4"
+  zone                            = "us-east4-a"
+  enabled                         = true
+  network_id                      = "projects/test-project/global/networks/fabric"
+  subnet_id                       = "projects/test-project/regions/us-east4/subnetworks/control-fabric"
+  boot_image                      = "projects/test-project/global/images/qip-broker-image"
+  service_account_email           = "qip-dev-fabricd@test-project.iam.gserviceaccount.com"
+  dns_zone_name                   = "fabric.qip-dev.internal"
+  managed_zone                    = "qip-dev-fabric"
+  broker_internal_addresses       = ["10.0.20.10"]
+  network_tags                    = ["qip-dev-tz-control-fabric"]
+  qip_events_config               = "{}"
+  partitions                      = 1
+  sustained_peak_bytes_per_second = 1638400
+  qip_fabricd_config              = "{}"
+  deployment                      = "dev"
+  google_tls_roots_path           = "/etc/qip/trust/google-roots.pem"
+  admitted_peers                  = ["qip-dev-ledgerd.test-project.iam.gserviceaccount.com"]
+  peer_accounts = {
+    "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+      service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+      identity        = "ledger"
+    }
+  }
   workload_certificates = {
     ca_pool              = "projects/test-project/locations/us-east4/caPools/qip-dev-internal"
     certificate_template = "projects/test-project/locations/us-east4/certificateTemplates/qip-dev-workload"
@@ -528,6 +539,59 @@ run "a_disabled_module_plans_no_reservation" {
   }
 }
 
+# R12-OBS-9146, R12-FABRIC-7136 (c): the managed log's one outbound path. A
+# broker that takes a Spanner lease through a client with no TLS and no route
+# can only refuse to start, so the plan refuses it; with the proxy given, the
+# script writes the loopback endpoint, the metadata-server credential and the
+# proxy unit, and a broker with no managed log carries none of them.
+run "a_managed_log_with_no_egress_proxy_is_refused" {
+  command = plan
+
+  variables {
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    egress_bootstrap = null
+    egress_endpoint  = null
+  }
+
+  expect_failures = [google_compute_instance_from_template.event_fabric_broker]
+}
+
+run "a_managed_log_broker_runs_the_egress_proxy_and_reaches_spanner_through_it" {
+  command = plan
+
+  variables {
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for line in [
+        "\nQIP_GCP_ENDPOINT=http://127.0.0.1:9101\n",
+        "\nQIP_GCP_METADATA_SERVER=1\n",
+        "/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml",
+        "systemctl enable --now qip-egress.service",
+      ] : strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], line)
+    ])
+    error_message = "A managed-log broker's script does not write the loopback endpoint, the metadata credential and the proxy unit."
+  }
+}
+
+run "a_broker_without_a_managed_log_carries_no_egress_proxy" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for line in ["QIP_GCP_ENDPOINT=", "qip-egress.service", "QIP_GCP_METADATA_SERVER"] :
+      !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], line)
+    ])
+    error_message = "A broker with no managed log has an outbound proxy it does not need."
+  }
+}
+
 # R12-FABRIC-9182: qip-fabricd requires QIP_EVENT_FABRIC_PARTITIONS and refuses
 # to start without it; the template wrote none until 2026-12-19.
 run "the_broker_is_told_how_many_partitions_each_stream_has" {
@@ -539,6 +603,29 @@ run "the_broker_is_told_how_many_partitions_each_stream_has" {
   }
 }
 
+# Reader r105 (R12-FABRIC-9182): the run above pins only the default count of
+# one, which a template that hard-coded 1 would also render. A count other
+# than one shows the value reaches the broker's environment from the
+# variable. Mutation (fired 2026-12-19): `QIP_EVENT_FABRIC_PARTITIONS=1` in
+# place of `${partitions}` in startup.sh.tftpl fails this run.
+run "the_broker_is_told_a_partition_count_other_than_one" {
+  command = plan
+
+  variables {
+    partitions = 4
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=4\n")
+    error_message = "The broker's environment file does not carry the partition count it was given."
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=1\n")
+    error_message = "The broker's environment file states a partition count other than the one it was given."
+  }
+}
+
 run "zero_partitions_are_refused" {
   command = plan
 
@@ -547,4 +634,280 @@ run "zero_partitions_are_refused" {
   }
 
   expect_failures = [var.partitions]
+}
+
+# Reader r109 (R12-FABRIC-9182): zero_partitions_are_refused holds only the
+# floor of the partitions validation. The three runs below hold its other two
+# clauses and the edge of the range, so a validation narrowed or widened at
+# either end fails here rather than reaching qip-fabricd, which refuses a
+# count outside 1 to 1024 at start-up and leaves the region with no broker.
+# Mutations, each fired on 2026-12-20 against variables.tf's partitions
+# condition and restored byte for byte:
+#   - the `var.partitions == floor(var.partitions)` clause dropped fails
+#     a_fractional_partition_count_is_refused;
+#   - `var.partitions <= 1024` widened to `<= 2048` fails
+#     partitions_past_the_ceiling_are_refused;
+#   - `var.partitions <= 1024` narrowed to `< 1024` fails
+#     the_largest_accepted_partition_count_is_admitted.
+run "partitions_past_the_ceiling_are_refused" {
+  command = plan
+
+  variables {
+    partitions = 1025
+  }
+
+  expect_failures = [var.partitions]
+}
+
+run "a_fractional_partition_count_is_refused" {
+  command = plan
+
+  variables {
+    partitions = 2.5
+  }
+
+  expect_failures = [var.partitions]
+}
+
+run "the_largest_accepted_partition_count_is_admitted" {
+  command = plan
+
+  variables {
+    partitions = 1024
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "\nQIP_EVENT_FABRIC_PARTITIONS=1024\n")
+    error_message = "A partition count of 1024, the largest qip-fabricd accepts, did not reach the broker's environment file."
+  }
+}
+
+# Decision 33.137: any single broker carries the region's full sustained peak
+# at or below 50% utilisation. The catalogue's four streams sum to 1,638,400
+# B/s; the default journal throughput of 140 MiB/s is 146,800,640 B/s, so the
+# good plan sits at about 2% and is admitted, and a peak over half the
+# provisioned throughput is refused.
+run "a_peak_within_half_the_journal_throughput_is_admitted" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400320
+  }
+}
+
+run "a_peak_over_half_the_journal_throughput_is_refused" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400321
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "a_zero_peak_is_refused_rather_than_read_as_unlimited_headroom" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 0
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+# Decision 33.479, withdrawing 33.471's division by the broker count: one
+# surviving broker carries the whole peak at half its journal, so three
+# brokers admit exactly what one does. A peak of 100,000,000 B/s is
+# 200,000,000 against one journal's 146,800,640 B/s (140 MiB/s) and is
+# refused at one broker and at three alike; 73,400,320 B/s, half of one
+# journal, is admitted at three and plans three machines.
+#
+# Mutation (fired 2026-12-19): put `* length(var.broker_internal_addresses)`
+# back on the right of the comparison. `three_brokers_are_refused_a_peak_one_survivor_cannot_carry`
+# fails with "Missing expected failure", because three brokers then admit
+# what a lone survivor cannot carry.
+# Mutation (fired 2026-12-19): change `* 2` to `* 1`.
+# `a_peak_over_half_the_journal_throughput_is_refused` fails with "Missing
+# expected failure", and the runs after it are skipped.
+run "one_broker_is_refused_a_peak_over_half_its_journal" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 100000000
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "three_brokers_are_refused_a_peak_one_survivor_cannot_carry" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 100000000
+    broker_internal_addresses       = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "three_brokers_admit_the_peak_one_survivor_carries_at_half" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second = 73400320
+    broker_internal_addresses       = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_instance_from_template.event_fabric_broker) == 3
+    error_message = "Three brokers at a peak one survivor carries at half its journal did not plan three machines."
+  }
+}
+
+# Reader r104: the same refusal at a different journal throughput, so a
+# broker-count factor in any spelling is caught by behaviour and not only by
+# the acceptance test's text. At 280 MiB/s half of one journal is 146,800,640
+# B/s: admitted at three brokers, and one byte more refused at three.
+#
+# Mutation (fired 2026-12-19): apply the broker count only above 140 MiB/s,
+# `* (var.journal_provisioned_throughput_mibps > 140 ? length(var.broker_internal_addresses) : 1)`,
+# which every 140 MiB/s run admits.
+# `three_brokers_at_280_mibps_are_refused_one_byte_over_half_a_journal`
+# fails with "Missing expected failure" (55 passed, 1 failed, 1 skipped).
+run "three_brokers_at_280_mibps_admit_half_a_journal" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second      = 146800640
+    journal_provisioned_throughput_mibps = 280
+    broker_internal_addresses            = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_instance_from_template.event_fabric_broker) == 3
+    error_message = "Three brokers at half of one 280 MiB/s journal did not plan three machines."
+  }
+}
+
+run "three_brokers_at_280_mibps_are_refused_one_byte_over_half_a_journal" {
+  command = plan
+
+  variables {
+    sustained_peak_bytes_per_second      = 146800641
+    journal_provisioned_throughput_mibps = 280
+    broker_internal_addresses            = ["10.0.20.10", "10.0.20.11", "10.0.20.12"]
+    managed_log = {
+      spanner_database = "projects/test-project/instances/qip-dev/databases/fabric"
+    }
+    broker_zones = {
+      "10.0.20.10" = "us-east4-a"
+      "10.0.20.11" = "us-east4-b"
+      "10.0.20.12" = "us-east4-c"
+    }
+  }
+
+  expect_failures = [var.sustained_peak_bytes_per_second]
+}
+
+run "no_broker_with_a_declared_catalogue_is_refused" {
+  command = plan
+
+  variables {
+    broker_internal_addresses = []
+  }
+
+  # The address list's own validation refuses an empty list before the
+  # headroom check is evaluated: Terraform skips a validation whose other
+  # variable is itself invalid. So the refusal a person sees, and the one
+  # this run holds, is the empty list's, whatever the catalogue declares.
+  # This run is the whole of the zero-broker guarantee since reader r105:
+  # the headroom check no longer carries a clause for it, because that
+  # clause could never be evaluated. Mutation (fired 2026-12-19): deleting
+  # the address list's `length(var.broker_internal_addresses) > 0`
+  # validation fails this run.
+  expect_failures = [var.broker_internal_addresses]
+}
+
+# Decision 33.268 (R12-SEC-8100): the broker is given the committed
+# SAN-to-account table and told where it is; an empty table, a malformed name
+# and two names for one identity are each refused at plan, where the broker
+# would refuse them at start.
+run "the_peer_table_is_written_and_named_to_the_broker" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "/etc/qip/fabricd-peer-accounts"),
+      strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], base64encode("qip-dev-ledgerd.test-project.iam.gserviceaccount.com qip-dev-ledgerd@test-project.iam.gserviceaccount.com ledger\n")),
+    ])
+    error_message = "The broker is not given the committed SAN-to-account table."
+  }
+}
+
+run "an_empty_peer_table_is_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {}
+  }
+
+  expect_failures = [var.peer_accounts]
+}
+
+run "two_certificate_names_for_one_identity_are_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {
+      "qip-dev-ledgerd.test-project.iam.gserviceaccount.com" = {
+        service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+      "qip-dev-fastbrain.test-project.iam.gserviceaccount.com" = {
+        service_account = "qip-dev-fastbrain@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+    }
+  }
+
+  expect_failures = [var.peer_accounts]
+}
+
+run "a_certificate_name_carrying_a_newline_is_refused" {
+  command = plan
+
+  variables {
+    peer_accounts = {
+      "qip-dev-ledgerd.test-project.iam.gserviceaccount.com\nsecond-row" = {
+        service_account = "qip-dev-ledgerd@test-project.iam.gserviceaccount.com"
+        identity        = "ledger"
+      }
+    }
+  }
+
+  expect_failures = [var.peer_accounts]
 }

@@ -1,0 +1,344 @@
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1484,7 +1484,10 @@
+      it unset is not a capability withheld from an operator but the absence of \
+      a claim nobody is yet entitled to make.";
+ 
+-/// The Cloud Monitoring push, which has no route, grant or policy yet.
++/// The Cloud Monitoring push, which has no route, grant or policy yet for the
++/// processes still listed below. qip-api and qip-deepbrain on dev set the
++/// project, endpoint and location (decision 33.464) and carry no entry for
++/// them; the interval is left to the exporter's default.
+ const NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET: &str = "The \
+      central binaries push their registry to Cloud Monitoring only when \
+      QIP_METRICS_EXPORT_PROJECT names a project (R12-OBS-9143). No environment \
+@@ -1623,21 +1626,6 @@
+     ),
+     (
+         "qip-api",
+-        "QIP_METRICS_EXPORT_PROJECT",
+-        NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+-    ),
+-    (
+-        "qip-api",
+-        "QIP_METRICS_EXPORT_ENDPOINT",
+-        NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+-    ),
+-    (
+-        "qip-api",
+-        "QIP_METRICS_EXPORT_LOCATION",
+-        NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+-    ),
+-    (
+-        "qip-api",
+         "QIP_METRICS_EXPORT_INTERVAL_SECS",
+         NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+     ),
+@@ -1662,21 +1650,6 @@
+         NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+     ),
+     (
+-        "qip-deepbrain",
+-        "QIP_METRICS_EXPORT_PROJECT",
+-        NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+-    ),
+-    (
+-        "qip-deepbrain",
+-        "QIP_METRICS_EXPORT_ENDPOINT",
+-        NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+-    ),
+-    (
+-        "qip-deepbrain",
+-        "QIP_METRICS_EXPORT_LOCATION",
+-        NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+-    ),
+-    (
+         "qip-deepbrain",
+         "QIP_METRICS_EXPORT_INTERVAL_SECS",
+         NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET,
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -831,6 +831,14 @@
+ # problem (ADR 0006) and a simulated answer is never evidence of advantage.
+ # Stage and prod leave both null, which is the binary's own default of off.
+ deepbrain_quantum_provider = "simulated"
++
++# The Cloud Monitoring push (R12-OBS-3118, R12-OBS-10057, decision 33.464):
++# qip-api and qip-deepbrain write their registries to Cloud Monitoring as
++# custom.googleapis.com/qip/<series>, through the egress proxy's gcp listener
++# and under roles/monitoring.metricWriter, which every Cloud Run workload
++# holds. qip-fastbrain has no proxy (ADR 0024) and stays local. Stage and prod
++# leave it null. scripts/post-deploy/central-metrics-export.sh reads it back.
++metrics_export_location    = "us-east4"
+ deepbrain_quantum_inspired = "on"
+ 
+ # deepbrain_discover_every stays null in dev, as in test, stage and prod.
+diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
+--- a/infrastructure/gitops/envs/dev/api.yaml
++++ b/infrastructure/gitops/envs/dev/api.yaml
+@@ -74,6 +74,12 @@
+         value: dev
+       - name: QIP_DESK_RISK_TOLERANCE
+         value: "1"
++      - name: QIP_METRICS_EXPORT_ENDPOINT
++        value: http://127.0.0.1:9101
++      - name: QIP_METRICS_EXPORT_LOCATION
++        value: us-east4
++      - name: QIP_METRICS_EXPORT_PROJECT
++        value: algorik-qip-dev
+       - name: QIP_STORAGE_TARGET
+         value: memory
+       - name: QIP_TOKEN_ANALYST_FILE
+diff --git a/infrastructure/gitops/envs/dev/deepbrain.yaml b/infrastructure/gitops/envs/dev/deepbrain.yaml
+--- a/infrastructure/gitops/envs/dev/deepbrain.yaml
++++ b/infrastructure/gitops/envs/dev/deepbrain.yaml
+@@ -106,6 +106,12 @@
+         value: qip-dev-global
+       - name: QIP_MANIFEST_SPANNER_PROJECT
+         value: algorik-qip-dev
++      - name: QIP_METRICS_EXPORT_ENDPOINT
++        value: http://127.0.0.1:9101
++      - name: QIP_METRICS_EXPORT_LOCATION
++        value: us-east4
++      - name: QIP_METRICS_EXPORT_PROJECT
++        value: algorik-qip-dev
+       - name: QIP_QUANTUM_INSPIRED
+         value: 'on'
+       - name: QIP_QUANTUM_PROVIDER
+diff --git a/infrastructure/terraform/catalogue.tf b/infrastructure/terraform/catalogue.tf
+--- a/infrastructure/terraform/catalogue.tf
++++ b/infrastructure/terraform/catalogue.tf
+@@ -81,6 +81,24 @@
+   } : {}
+ }
+ 
++# A push with no route fails every interval and reads as a configured
++# exporter (R12-OBS-3118). So a location is refused unless the two workloads
++# that push carry the proxy sidecar and the bootstrap they mount has the
++# Monitoring route. `qip-fastbrain` has no proxy by design (ADR 0024) and is
++# not asked to push.
++resource "terraform_data" "metrics_export_route" {
++  lifecycle {
++    precondition {
++      condition = var.metrics_export_location == null ? true : (
++        local.cloud_run_catalogue.api.egress_proxy &&
++        local.cloud_run_catalogue.deepbrain.egress_proxy &&
++        strcontains(file("${path.module}/../egress/envoy.yaml"), "host_rewrite_literal: monitoring.googleapis.com")
++      )
++      error_message = "metrics_export_location is set but the egress bootstrap has no monitoring.googleapis.com route, or the api or deep brain carries no proxy sidecar. The push would fail every interval; add the route (infrastructure/egress/envoy.yaml) or leave the location null."
++    }
++  }
++}
++
+ locals {
+   # The listener every workload with a proxy reaches Google APIs through.
+   # Read from the proxy module so the port is written once, in the bootstrap.
+@@ -407,6 +425,17 @@
+         var.region_dark_after == null ? {} : {
+           QIP_REGION_DARK_AFTER = var.region_dark_after
+         },
++        # The Cloud Monitoring push (R12-OBS-3118, R12-OBS-10057, decision
++        # 33.464), only where the root variable names a location. Absent, the
++        # binary keeps its registry local, which is what stage and prod do.
++        # The endpoint is the egress proxy's `gcp` listener, so the route is
++        # the same file the sidecar mounts; `terraform_data.metrics_export_route`
++        # refuses a location when that file has no Monitoring route.
++        var.metrics_export_location == null ? {} : {
++          QIP_METRICS_EXPORT_PROJECT  = var.project_id
++          QIP_METRICS_EXPORT_ENDPOINT = local.gcp_endpoint
++          QIP_METRICS_EXPORT_LOCATION = var.metrics_export_location
++        },
+         # ADR 0110: the API signs policy payloads, halts and envelopes under
+         # their own Cloud KMS keys, proven at start-up against the trust
+         # bundle the cells hold — both files baked into the image from
+@@ -718,6 +747,17 @@
+           QIP_CONNECTOR_SOURCE   = join(",", var.deepbrain_connector.sources)
+           QIP_CONNECTOR_BASE_URL = var.deepbrain_connector.base_url
+         },
++        # The Cloud Monitoring push (R12-OBS-3118, R12-OBS-10057, decision
++        # 33.464), only where the root variable names a location. Absent, the
++        # binary keeps its registry local, which is what stage and prod do.
++        # The endpoint is the egress proxy's `gcp` listener, so the route is
++        # the same file the sidecar mounts; `terraform_data.metrics_export_route`
++        # refuses a location when that file has no Monitoring route.
++        var.metrics_export_location == null ? {} : {
++          QIP_METRICS_EXPORT_PROJECT  = var.project_id
++          QIP_METRICS_EXPORT_ENDPOINT = local.gcp_endpoint
++          QIP_METRICS_EXPORT_LOCATION = var.metrics_export_location
++        },
+         # The research warehouse (ADR 0240): resolved outcomes staged in the
+         # regional segment bucket and batch-loaded into the research dataset,
+         # only where `local.deepbrain_warehouse` names a target (both storage
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -907,6 +907,32 @@
+   }
+ }
+ 
++variable "metrics_export_location" {
++  description = <<-EOT
++    The region label the central binaries file their pushed series under, or
++    null to leave the Cloud Monitoring push off (R12-OBS-3118, R12-OBS-10057,
++    decision 33.464).
++
++    Non-null sets `QIP_METRICS_EXPORT_PROJECT` (this project),
++    `QIP_METRICS_EXPORT_ENDPOINT` (the egress proxy's `gcp` listener) and
++    `QIP_METRICS_EXPORT_LOCATION` (this value) on `qip-api` and
++    `qip-deepbrain`. It is a `generic_task` location label, so it names the
++    region the process runs in and nothing else. `qip-fastbrain` takes none of
++    it: ADR 0024 gives it no egress proxy, so it cannot push. Set in dev, null
++    elsewhere. The Cloud Run services already hold
++    `roles/monitoring.metricWriter` (modules/cloudrun), which is the grant a
++    push needs.
++  EOT
++
++  type    = string
++  default = null
++
++  validation {
++    condition     = var.metrics_export_location == null ? true : can(regex("^[a-z]+-[a-z]+[0-9]+$", var.metrics_export_location))
++    error_message = "The metrics export location is a region name such as us-east4, or null for no push."
++  }
++}
++
+ variable "region_dark_after" {
+   description = <<-EOT
+     How many seconds every cell of a region may be silent before the centre
+diff --git a/infrastructure/terraform/tests/metrics-export.tftest.hcl b/infrastructure/terraform/tests/metrics-export.tftest.hcl
+new file mode 100644
+--- /dev/null
++++ b/infrastructure/terraform/tests/metrics-export.tftest.hcl
+@@ -0,0 +1,130 @@
++# The Cloud Monitoring push's root variable, planned (R12-OBS-3118,
++# R12-OBS-10057, decision 33.464).
++#
++# `metrics_export_location` is the one value that starts the exporter in
++# `qip-api` and `qip-deepbrain`: the catalogue renders the project, the egress
++# proxy's `gcp` endpoint and the location into three variables, and only on
++# those two workloads, because `qip-fastbrain` has no proxy (ADR 0024) and a
++# push it could not make would fail every interval and read as a configured
++# exporter. The Rust acceptance suite reads these facts as text; this file
++# plans them, for the reason `paper-boundary.tftest.hcl` gives.
++#
++# Both halves: the admitting runs prove a good location reaches exactly the two
++# workloads and an unset one reaches none; the refusing run proves a value that
++# is not a region name stops the plan. The route precondition
++# (`terraform_data.metrics_export_route`) holds on the committed bootstrap in
++# the admitting run, so a precondition that refused everything would fail it.
++
++mock_provider "google" {}
++mock_provider "google-beta" {}
++
++variables {
++  project_id        = "metrics-export-plan-harness"
++  project_number    = 123456789012
++  environment       = "dev"
++  owner             = "platform"
++  github_repository = "example/example"
++
++  trust_zones = {
++    "application-identity" = { region = "us-east4", subnet_cidr = "10.0.32.0/24" }
++    "cognition"            = { region = "us-east4", subnet_cidr = "10.0.33.0/24" }
++    "intelligence"         = { region = "us-east4", subnet_cidr = "10.0.34.0/24" }
++    "management"           = { region = "us-east4", subnet_cidr = "10.0.35.0/24" }
++  }
++}
++
++run "an_unset_location_leaves_every_workload_without_the_exporter_variables" {
++  command = plan
++
++  override_module {
++    target = module.ai
++    outputs = {
++      training_bucket         = "harness-training"
++      metadata_store_id       = "projects/metrics-export-plan-harness/locations/us-east4/metadataStores/harness"
++      serving_endpoint_id     = null
++      reachable_by_this_build = false
++    }
++  }
++  override_module {
++    target = module.evidence
++    outputs = {
++      bucket_name       = "harness-evidence"
++      bucket_url        = "gs://harness-evidence"
++      encryption_key_id = "projects/metrics-export-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++    }
++  }
++  override_module {
++    target = module.registry
++    outputs = {
++      repository_id   = "projects/metrics-export-plan-harness/locations/us-east4/repositories/harness"
++      repository_name = "harness"
++      image_prefix    = "us-east4-docker.pkg.dev/metrics-export-plan-harness/harness"
++    }
++  }
++
++  assert {
++    condition = alltrue([
++      for workload in ["api", "fastbrain", "deepbrain"] :
++      !contains(keys(output.cloud_run_services[workload].environment), "QIP_METRICS_EXPORT_PROJECT")
++    ])
++    error_message = "a workload carries QIP_METRICS_EXPORT_PROJECT with the root variable null; the arm is not conditional and the push would start where nobody asked for it"
++  }
++}
++
++run "a_stated_location_starts_the_push_on_the_api_and_the_deep_brain_only" {
++  command = plan
++
++  override_module {
++    target = module.ai
++    outputs = {
++      training_bucket         = "harness-training"
++      metadata_store_id       = "projects/metrics-export-plan-harness/locations/us-east4/metadataStores/harness"
++      serving_endpoint_id     = null
++      reachable_by_this_build = false
++    }
++  }
++  override_module {
++    target = module.evidence
++    outputs = {
++      bucket_name       = "harness-evidence"
++      bucket_url        = "gs://harness-evidence"
++      encryption_key_id = "projects/metrics-export-plan-harness/locations/us-east4/keyRings/harness/cryptoKeys/evidence"
++    }
++  }
++  override_module {
++    target = module.registry
++    outputs = {
++      repository_id   = "projects/metrics-export-plan-harness/locations/us-east4/repositories/harness"
++      repository_name = "harness"
++      image_prefix    = "us-east4-docker.pkg.dev/metrics-export-plan-harness/harness"
++    }
++  }
++
++  variables {
++    metrics_export_location = "us-east4"
++  }
++
++  assert {
++    condition = alltrue([
++      for workload in ["api", "deepbrain"] :
++      output.cloud_run_services[workload].environment["QIP_METRICS_EXPORT_PROJECT"] == "metrics-export-plan-harness"
++      && output.cloud_run_services[workload].environment["QIP_METRICS_EXPORT_LOCATION"] == "us-east4"
++      && startswith(output.cloud_run_services[workload].environment["QIP_METRICS_EXPORT_ENDPOINT"], "http://127.0.0.1:")
++    ])
++    error_message = "the api or the deep brain does not carry the three exporter variables, or the endpoint is not the loopback egress proxy"
++  }
++  assert {
++    condition     = !contains(keys(output.cloud_run_services["fastbrain"].environment), "QIP_METRICS_EXPORT_PROJECT")
++    error_message = "the fast brain carries QIP_METRICS_EXPORT_PROJECT; ADR 0024 gives it no egress proxy, so it could not push"
++  }
++}
++
++run "a_location_that_is_not_a_region_stops_the_plan" {
++  command = plan
++
++  variables {
++    metrics_export_location = "East US 4"
++  }
++
++  expect_failures = [var.metrics_export_location]
++}

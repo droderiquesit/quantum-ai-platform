@@ -21,10 +21,22 @@
   },
   "grants": [
     {
-      "identity": "desk-operations",
+      "identity": "reflex:desk",
       "stream": "desk-operations.local",
       "permission": "produce",
       "key_scope": "own_key"
+    },
+    {
+      "identity": "reflex:desk-deep",
+      "stream": "desk-operations.local",
+      "permission": "produce",
+      "key_scope": "own_key"
+    },
+    {
+      "identity": "ledger",
+      "stream": "desk-operations.local",
+      "permission": "consume",
+      "key_scope": "any"
     }
   ]
 }
