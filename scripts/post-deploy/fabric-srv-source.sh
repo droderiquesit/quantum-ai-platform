@@ -22,8 +22,8 @@
 set -euo pipefail
 
 : "${PROJECT:?set PROJECT to the project id}"
-: "${ZONE:?set ZONE to the node's zone}"
-: "${INSTANCE:?set INSTANCE to the node's VM name}"
+: "${ZONE:?set ZONE to the zone of the node}"
+: "${INSTANCE:?set INSTANCE to the VM name of the node}"
 REQUIRE_SRV="${REQUIRE_SRV:-0}"
 HEALTH_PORT="${HEALTH_PORT:-8080}"
 

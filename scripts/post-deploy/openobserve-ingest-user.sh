@@ -41,8 +41,8 @@
 set -euo pipefail
 
 : "${PROJECT:?set PROJECT to the project id}"
-: "${ZONE:?set ZONE to the node's zone}"
-: "${INSTANCE:?set INSTANCE to the node's VM name}"
+: "${ZONE:?set ZONE to the zone of the node}"
+: "${INSTANCE:?set INSTANCE to the VM name of the node}"
 : "${OPENOBSERVE_URL:?set OPENOBSERVE_URL to the https run.app address of the collector}"
 ORG="${ORG:-default}"
 SECRET="${SECRET:-qip-openobserve-node-ingest}"

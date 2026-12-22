@@ -59,9 +59,9 @@ fn the_broker_has_one_spanner_grant_at_database_user_on_the_fabric_log_for_its_o
 }
 
 /// The broker's template runs the proxy unit and writes the loopback endpoint
-/// and the metadata credential, all inside the managed-log branch; the root
-/// hands it the committed bootstrap and the gcp listener, never a hand-typed
-/// address.
+/// and the metadata credential, all inside the `uses_proxy` branch (managed log
+/// or archive); the root hands it the rendered bootstrap and the gcp listener,
+/// never a hand-typed address.
 ///
 /// Since decision 33.468 the root hands the broker the egress-proxy module's
 /// rendered bootstrap rather than reading the committed file itself, because
@@ -80,9 +80,13 @@ fn the_broker_has_one_spanner_grant_at_database_user_on_the_fabric_log_for_its_o
 fn the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch() {
     let template = read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
     let root = read("infrastructure/terraform/fabric.tf");
-    let branch_start = template
-        .find("%{ if managed_log_database != \"\" ~}")
-        .unwrap();
+    // The proxy unit and the loopback endpoint / metadata lines live in the
+    // `uses_proxy` branch. The module sets `uses_proxy` whenever the broker has
+    // a managed log or an archive (R12-OBS-9146 / R12-FABRIC-1027), so the
+    // proxy reaches every managed-log deployment and nothing outside a branch
+    // that needs it.
+    let proxy_branch_marker = "%{ if uses_proxy ~}";
+    let branch_start = template.find(proxy_branch_marker).unwrap();
     let first_branch_end = branch_start + template[branch_start..].find("%{ endif ~}").unwrap();
     let first_branch = &template[branch_start..first_branch_end];
     assert!(first_branch.contains("/usr/local/bin/envoy -c /etc/qip/egress/envoy.yaml"));
@@ -91,11 +95,13 @@ fn the_broker_runs_the_committed_proxy_only_inside_its_managed_log_branch() {
         .unwrap();
     let before = &template[..env_branch_start];
     assert!(
-        before
-            .rfind("%{ if managed_log_database != \"\" ~}")
-            .unwrap()
-            > before.rfind("%{ endif ~}").unwrap_or(0),
-        "the endpoint line is outside a managed-log branch"
+        before.rfind(proxy_branch_marker).unwrap() > before.rfind("%{ endif ~}").unwrap_or(0),
+        "the endpoint line is outside the proxy branch"
+    );
+    let module = read("infrastructure/terraform/modules/event-fabric-broker/main.tf");
+    assert!(
+        module.contains("= var.managed_log != null || var.archive != null"),
+        "uses_proxy must be on for a managed log or an archive"
     );
     assert!(template.contains("QIP_GCP_METADATA_SERVER=1"));
     assert!(

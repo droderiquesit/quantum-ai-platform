@@ -196,9 +196,17 @@ fn the_artifact_registry_declares_all_three_repositories() {
         rust_section.contains("format        = \"GENERIC\""),
         "Rust package repository must use GENERIC format"
     );
+    // R12-CICD-9107 / decision 33.484: the crate repository's cleanup is
+    // active by default (`cleanup_policies_active` defaults to true); dry-run
+    // is the opt-out, and the planned behaviour is tested in
+    // `infrastructure/terraform/modules/registry/tests/cleanup.tftest.hcl`.
     assert!(
-        rust_section.contains("cleanup_policy_dry_run = true"),
-        "Rust package repository must have cleanup policy in dry-run mode"
+        rust_section.contains("cleanup_policy_dry_run = !var.cleanup_policies_active"),
+        "Rust package repository must tie dry-run to the cleanup_policies_active switch"
+    );
+    assert!(
+        rust_section.contains("cleanup_policies {"),
+        "Rust package repository must declare its cleanup policies"
     );
 
     // Verify the deployment bundle repository is declared.
@@ -218,8 +226,12 @@ fn the_artifact_registry_declares_all_three_repositories() {
         "deployment bundle repository must use GENERIC format"
     );
     assert!(
-        bundle_section.contains("cleanup_policy_dry_run = true"),
-        "deployment bundle repository must have cleanup policy in dry-run mode"
+        bundle_section.contains("cleanup_policy_dry_run = !var.cleanup_policies_active"),
+        "deployment bundle repository must tie dry-run to the cleanup_policies_active switch"
+    );
+    assert!(
+        bundle_section.contains("cleanup_policies {"),
+        "deployment bundle repository must declare its cleanup policies"
     );
 
     // Verify CI has push access to all three repositories via writer role.
@@ -422,6 +434,33 @@ fn publishes_to(workflow: &str, repository_id: &str) -> bool {
         && contains_name(&code, repository_id)
 }
 
+/// Whether workflow text calls the shared publish script for a repository.
+///
+/// Since decision 33.484 the upload lives in `scripts/publish-to-registry.sh`;
+/// the deploy step names the repository and calls the script.
+fn calls_publish_script(workflow: &str, repository_id: &str) -> bool {
+    let code: String = workflow
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    code.contains("publish-to-registry.sh") && contains_name(&code, repository_id)
+}
+
+/// Whether the shared publish script uploads a version named by the file's
+/// sha256 digest and reads it back, rather than publishing by a tag or name.
+fn script_publishes_by_digest(script: &str) -> bool {
+    let code: String = script
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    code.contains("gcloud artifacts generic upload")
+        && code.contains("sha256sum")
+        && code.contains("version=\"sha256-${hash}\"")
+        && code.contains("gcloud artifacts generic download")
+}
+
 /// The lines a protected patch adds, without the diff's `+` marker.
 fn added_lines(patch: &str) -> String {
     patch
@@ -508,11 +547,18 @@ fn every_registry_repository_has_a_workflow_that_publishes_to_it() {
     )
     .map(|p| added_lines(&p))
     .unwrap_or_default();
+    let script = read("scripts/publish-to-registry.sh");
+    let script_uploads_by_digest = script_publishes_by_digest(&script);
     for repository in &repositories {
+        let calls = calls_publish_script(&deploy, repository)
+            || calls_publish_script(&patch, repository);
         assert!(
-            publishes_to(&deploy, repository) || publishes_to(&patch, repository),
-            "nothing publishes to {repository} by digest: deploy.yml has no generic upload \
-             naming it, and the protected patch does not carry one"
+            publishes_to(&deploy, repository)
+                || publishes_to(&patch, repository)
+                || (calls && script_uploads_by_digest),
+            "nothing publishes to {repository} by digest: neither deploy.yml nor the \
+             protected patch uploads it inline or calls publish-to-registry.sh naming it, \
+             and the script does not upload a sha256-named version it reads back"
         );
     }
 }

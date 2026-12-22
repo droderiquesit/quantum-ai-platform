@@ -8121,7 +8121,25 @@ impl Platform {
         // disjointly rather than a method, so the log is read while the
         // ledger is written.
         Self::resume_ledger(&platform.event_log, &mut platform.user_ledger)?;
-        platform.journal_limit_narrowing(now)?;
+        // The limit in force is narrower than the ceiling only when the desk
+        // mandate states a risk tolerance below one (ADR 0405 D8). Journal it
+        // here, at assembly, so a refusal can be reproduced from the log
+        // without the limits file or the configuration beside it; nothing is
+        // written at a tolerance of one, where the two sets are equal.
+        let tolerance = platform.user_ledger.registry().desk_mandate().risk_tolerance();
+        if tolerance != Decimal::ONE {
+            let record = crate::limit_narrowing::LimitsNarrowed::between(
+                platform.monitor.limits(),
+                platform.orders.limits_in_force(),
+                tolerance,
+                now,
+            )?;
+            platform.journal_record(
+                record,
+                crate::limit_narrowing::LIMIT_NARROWING_ORIGIN,
+                now,
+            )?;
+        }
         // The capital-call notices the log holds, replayed into the
         // commitment book `private_holdings_of` built above through the
         // same gates a live notice passes. Before this seam a filed notice
@@ -35081,27 +35099,6 @@ impl Platform {
     /// the desk's mandate does, and both are read at assembly.
     pub fn limits_in_force(&self) -> &LimitSet {
         self.orders.limits_in_force()
-    }
-
-    /// Journal the limit in force when it is narrower than the ceiling
-    /// (ADR 0405 D8), so a decision can be reproduced from the log without
-    /// the limits file or the configuration beside it.
-    ///
-    /// Nothing is written at a tolerance of one: the limit in force is the
-    /// ceiling, and a record on every start of every platform that never
-    /// stated a tolerance would be a record of nothing.
-    fn journal_limit_narrowing(&mut self, now: Timestamp) -> Result<()> {
-        let tolerance = self.user_ledger.registry().desk_mandate().risk_tolerance();
-        if tolerance == Decimal::ONE {
-            return Ok(());
-        }
-        let record = crate::limit_narrowing::LimitsNarrowed::between(
-            self.monitor.limits(),
-            self.orders.limits_in_force(),
-            tolerance,
-            now,
-        )?;
-        self.journal_record(record, crate::limit_narrowing::LIMIT_NARROWING_ORIGIN, now)
     }
 
     /// The limit set this platform booted with and runs under — the

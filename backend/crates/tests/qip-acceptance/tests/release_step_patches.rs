@@ -11781,8 +11781,12 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         ]);
     let run = node.output().expect("node runs");
     let out = String::from_utf8_lossy(&run.stdout);
+    // node's TAP reporter prints `# pass 2`, while its spec reporter prints
+    // `ℹ pass 2`; the line's tail is the same in both.
+    let passed_two = out.lines().any(|l| l.trim_end().ends_with("pass 2"));
+    let failed_none = out.lines().any(|l| l.trim_end().ends_with("fail 0"));
     assert!(
-        out.contains("# pass 2") && out.contains("# fail 0"),
+        passed_two && failed_none,
         "the guard's new test does not pass on the applied tree:\n{out}"
     );
     // The order is forced: with the second patch on, the first can no longer

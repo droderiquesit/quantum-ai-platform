@@ -37,8 +37,8 @@
 set -euo pipefail
 
 : "${PROJECT:?set PROJECT to the project id of the environment}"
-: "${ZONE:?set ZONE to the broker machine's zone}"
-: "${INSTANCE:?set INSTANCE to the broker machine's VM name}"
+: "${ZONE:?set ZONE to the zone of the broker machine}"
+: "${INSTANCE:?set INSTANCE to the VM name of the broker machine}"
 HEALTH_PORT="${HEALTH_PORT:-9201}"
 REQUIRE_CLIENTS="${REQUIRE_CLIENTS:-0}"
 [[ "$PROJECT" =~ ^[a-z][a-z0-9-]+$ && "$ZONE" =~ ^[a-z0-9-]+$ && "$INSTANCE" =~ ^[a-z0-9-]+$ ]] || { echo "FAIL: PROJECT, ZONE or INSTANCE is not a plain name" >&2; exit 1; }
