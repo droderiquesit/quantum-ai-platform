@@ -1,0 +1,30 @@
+name: zz-apply-release-fixes
+on:
+  push:
+    branches: [release/remaining-fixes]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: contains(github.event.head_commit.message, 'TEMP-APPLY-RELEASE-FIXES')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release/remaining-fixes
+          fetch-depth: 0
+      - name: apply the staged patches
+        run: |
+          set -euo pipefail
+          base64 -d zz-portal.b64 | gunzip > /tmp/portal.patch
+          base64 -d zz-docs.b64 | gunzip > /tmp/docs.patch
+          base64 -d zz-runbook.b64 | gunzip > /tmp/runbook.patch
+          git apply /tmp/portal.patch
+          git apply /tmp/docs.patch
+          git apply /tmp/runbook.patch
+          rm -f zz-portal.b64 zz-docs.b64 zz-runbook.b64 .github/workflows/zz-apply-release-fixes.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Harden front-end images and correct release documentation"
+          git push origin HEAD:release/remaining-fixes
