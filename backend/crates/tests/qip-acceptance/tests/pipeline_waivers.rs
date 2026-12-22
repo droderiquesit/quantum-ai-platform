@@ -550,8 +550,8 @@ fn every_registry_repository_has_a_workflow_that_publishes_to_it() {
     let script = read("scripts/publish-to-registry.sh");
     let script_uploads_by_digest = script_publishes_by_digest(&script);
     for repository in &repositories {
-        let calls = calls_publish_script(&deploy, repository)
-            || calls_publish_script(&patch, repository);
+        let calls =
+            calls_publish_script(&deploy, repository) || calls_publish_script(&patch, repository);
         assert!(
             publishes_to(&deploy, repository)
                 || publishes_to(&patch, repository)

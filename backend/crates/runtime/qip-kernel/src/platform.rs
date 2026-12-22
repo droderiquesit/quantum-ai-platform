@@ -8126,7 +8126,11 @@ impl Platform {
         // here, at assembly, so a refusal can be reproduced from the log
         // without the limits file or the configuration beside it; nothing is
         // written at a tolerance of one, where the two sets are equal.
-        let tolerance = platform.user_ledger.registry().desk_mandate().risk_tolerance();
+        let tolerance = platform
+            .user_ledger
+            .registry()
+            .desk_mandate()
+            .risk_tolerance();
         if tolerance != Decimal::ONE {
             let record = crate::limit_narrowing::LimitsNarrowed::between(
                 platform.monitor.limits(),
@@ -8134,11 +8138,7 @@ impl Platform {
                 tolerance,
                 now,
             )?;
-            platform.journal_record(
-                record,
-                crate::limit_narrowing::LIMIT_NARROWING_ORIGIN,
-                now,
-            )?;
+            platform.journal_record(record, crate::limit_narrowing::LIMIT_NARROWING_ORIGIN, now)?;
         }
         // The capital-call notices the log holds, replayed into the
         // commitment book `private_holdings_of` built above through the

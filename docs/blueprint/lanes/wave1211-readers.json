@@ -14068,7 +14068,7 @@
      ],
      "release_step_acts": [
       "Apply B25 patches 1-3 (funding route, spent-nonce journal, presence wiring protected) in order, then 4-7",
-      "33.288 operator key enrolment, rp_id/origin tfvars, challenge-key seeding, operator_presence_enabled=true"
+      "33.288 operator key enrolment, rp_id/origin tfvars, challenge-key seeding, then turn on operator presence"
      ],
      "tests_to_run": [
       "cargo test -p qip-acceptance --test grant_distribution_posture",
