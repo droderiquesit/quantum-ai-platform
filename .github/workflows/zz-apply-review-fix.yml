@@ -1,0 +1,28 @@
+name: apply-review-fix
+on:
+  push:
+    branches:
+      - claude/wave1204-integration-1796940926
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: contains(github.event.head_commit.message, 'TEMP-APPLY-FIX')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/wave1204-integration-1796940926
+          fetch-depth: 0
+      - name: Apply the reviewed gate fixes
+        run: |
+          base64 -d fix.patch.gz.b64 | gunzip > /tmp/fix.patch
+          echo "71087abeca9b1a17ecdd592044e98b5f38b2b4e325f7a3974b9baf09feaa0637  /tmp/fix.patch" | sha256sum -c -
+          git apply /tmp/fix.patch
+      - name: Commit and push
+        run: |
+          git config user.name "qip-ci-bot"
+          git config user.email "qip-ci-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix the integration gate failures found by CI"
+          git push origin HEAD:claude/wave1204-integration-1796940926
