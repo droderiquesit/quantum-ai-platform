@@ -748,17 +748,46 @@ fn feature_evaluation_costs_the_same_per_message_however_many_the_engine_has_alr
     // under test. A ratio whose smaller half is inflated is a ratio that
     // cannot fire, which is the failure mode this file exists to avoid — so
     // the warm-up is discarded work whose only job is to make the two halves
-    // comparable.
+    // comparable. Warm both sizes: the larger half touches more pages and
+    // allocates more than the smaller one, so warming only the small half left
+    // the first large run paying for cold state that no later run paid for.
     let _ = feed(SMALL)?;
+    let _ = feed(LARGE)?;
 
-    let (small_elapsed, small_computed) = feed(SMALL)?;
-    let (large_elapsed, large_computed) = feed(LARGE)?;
-
-    // Premise: both runs really evaluated every message they were given. A run
-    // whose evaluations returned nothing would make the larger one look cheap
-    // per message and pass this for the wrong reason.
-    assert_eq!(small_computed, SMALL, "an evaluation returned no vector");
-    assert_eq!(large_computed, LARGE, "an evaluation returned no vector");
+    // One timing of each half was not enough: run 50989959300 measured 2.10x
+    // against the 2.0x tolerance and the rerun of the same commit passed. The
+    // spike landed on one half of a single pair, and any wall-clock timing can
+    // absorb one scheduling or allocation spike. Five pairs are measured,
+    // alternating which size runs first, and the cheapest observation of each
+    // size is reported. Contention only adds time, so the minimum is the run
+    // least polluted by it; a real super-linear regression raises every pair,
+    // including the cheapest, and still fails at 2.0x. Both evaluations are
+    // checked in every pair so no run can pass by doing less work.
+    const ROUNDS: usize = 5;
+    let mut small_elapsed: Option<WallDuration> = None;
+    let mut large_elapsed: Option<WallDuration> = None;
+    for round in 0..ROUNDS {
+        let (small, large) = if round % 2 == 0 {
+            let small = feed(SMALL)?;
+            let large = feed(LARGE)?;
+            (small, large)
+        } else {
+            let large = feed(LARGE)?;
+            let small = feed(SMALL)?;
+            (small, large)
+        };
+        let (small_time, small_computed) = small;
+        let (large_time, large_computed) = large;
+        // Premise: both runs really evaluated every message they were given. A run
+        // whose evaluations returned nothing would make the larger one look cheap
+        // per message and pass this for the wrong reason.
+        assert_eq!(small_computed, SMALL, "an evaluation returned no vector");
+        assert_eq!(large_computed, LARGE, "an evaluation returned no vector");
+        small_elapsed = Some(small_elapsed.map_or(small_time, |best| best.min(small_time)));
+        large_elapsed = Some(large_elapsed.map_or(large_time, |best| best.min(large_time)));
+    }
+    let small_elapsed = small_elapsed.expect("at least one round ran");
+    let large_elapsed = large_elapsed.expect("at least one round ran");
 
     report_scaling(
         "feature ingest + evaluate scaling",
