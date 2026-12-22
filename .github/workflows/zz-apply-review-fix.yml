@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
       - name: Apply the reviewed gate fixes
         run: |
-          base64 -d fix.patch.gz.b64 | gunzip > /tmp/fix.patch
+          gunzip -c fix.patch.gz.b64 > /tmp/fix.patch
           echo "71087abeca9b1a17ecdd592044e98b5f38b2b4e325f7a3974b9baf09feaa0637  /tmp/fix.patch" | sha256sum -c -
           git apply /tmp/fix.patch
       - name: Commit and push
