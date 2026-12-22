@@ -19588,8 +19588,7 @@ fn the_ci_account_attaches_to_the_two_person_created_notes_with_note_scoped_righ
     let grants = ci_account_grants();
     assert!(
         grants.len() >= 4,
-        "premise: only {} CI IAM grants were found",
-        grants.len()
+        "premise: fewer than four CI IAM grants were found"
     );
     assert!(
         grants.iter().any(|(_, _, roles)| roles
