@@ -381,8 +381,10 @@ resource "google_monitoring_alert_policy" "risk_figure_unevaluated" {
       **Not evaluated today.** Nothing collects this series. The execution
       node's Ops Agent receiver is waiting on a node that no environment
       declares, and the Cloud Run collector is refused rather than pending —
-      the only published sidecar image fails this platform's own image scan on
-      an unfixed CRITICAL. `modules/observability/NOT-SCRAPED.md` is the
+      no published sidecar version is adopted: the 1.9.2 image mirrored at
+      vendor run 11 failed this platform's own image scan on an unfixed
+      CRITICAL, and newer tags (through 1.9.6) do not meet the 0.56.0 bar.
+      `modules/observability/NOT-SCRAPED.md` is the
       record and has the commands. If you are reading this paragraph in the
       Cloud console then something changed, because the policy only exists
       once the gate is flipped: check that file before trusting the sentence
