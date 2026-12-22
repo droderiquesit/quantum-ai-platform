@@ -608,25 +608,47 @@ fn book_apply_costs_the_same_per_message_however_many_it_is_fed() -> Result<()> 
     let small_stream = level_stream("ACME", SMALL, 0xB0_0C);
     let large_stream = level_stream("ACME", LARGE, 0xB0_0C);
 
-    let mut small_state = VenueState::aggregated(object("ACME"), venue(), VenueStatus::Open);
-    let started = Instant::now();
-    for message in &small_stream {
-        small_state.apply(message)?;
-    }
-    let small_elapsed = started.elapsed();
+    // A single wall-clock pair can absorb one scheduling or allocation spike.
+    // Five pairs are measured, alternating which size runs first, and the
+    // cheapest observation of each size is reported. Contention only adds time,
+    // so the minimum is the run least polluted by it; a real super-linear
+    // regression raises every pair, including the cheapest, and still fails at
+    // 2.0x. Both runs are checked in every pair so no run can pass by doing
+    // less work.
+    let feed = |stream: &[MarketMessage]| -> Result<(WallDuration, u64)> {
+        let mut state = VenueState::aggregated(object("ACME"), venue(), VenueStatus::Open);
+        let started = Instant::now();
+        for message in stream {
+            state.apply(message)?;
+        }
+        Ok((started.elapsed(), state.applied()))
+    };
 
-    let mut large_state = VenueState::aggregated(object("ACME"), venue(), VenueStatus::Open);
-    let started = Instant::now();
-    for message in &large_stream {
-        large_state.apply(message)?;
+    const ROUNDS: usize = 5;
+    let mut small_elapsed: Option<WallDuration> = None;
+    let mut large_elapsed: Option<WallDuration> = None;
+    for round in 0..ROUNDS {
+        let (small, large) = if round % 2 == 0 {
+            let small = feed(&small_stream)?;
+            let large = feed(&large_stream)?;
+            (small, large)
+        } else {
+            let large = feed(&large_stream)?;
+            let small = feed(&small_stream)?;
+            (small, large)
+        };
+        let (small_time, small_applied) = small;
+        let (large_time, large_applied) = large;
+        // Premise: both runs really folded every message they were given. A run
+        // that silently stopped early would make the larger one look cheap per
+        // operation and pass this for the wrong reason.
+        assert_eq!(small_applied, SMALL as u64);
+        assert_eq!(large_applied, LARGE as u64);
+        small_elapsed = Some(small_elapsed.map_or(small_time, |best| best.min(small_time)));
+        large_elapsed = Some(large_elapsed.map_or(large_time, |best| best.min(large_time)));
     }
-    let large_elapsed = started.elapsed();
-
-    // Premise: both runs really folded every message they were given. A run
-    // that silently stopped early would make the larger one look cheap per
-    // operation and pass this for the wrong reason.
-    assert_eq!(small_state.applied(), SMALL as u64);
-    assert_eq!(large_state.applied(), LARGE as u64);
+    let small_elapsed = small_elapsed.expect("at least one round ran");
+    let large_elapsed = large_elapsed.expect("at least one round ran");
 
     report_scaling(
         "book apply scaling",
