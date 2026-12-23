@@ -1,5 +1,8 @@
 # Reviews and measurements
 
+- [Full blueprint review (2026-12-23)](full-blueprint-review-2026-12-23.md) —
+  every register row read against the code, with the exact counts of complete,
+  deploy-ready and open rows.
 - [ADR 0101 review A](0101-review-a.md) and
   [ADR 0101 review B](0101-review-b.md) — the two reviews of the blueprint
   adoption decision.

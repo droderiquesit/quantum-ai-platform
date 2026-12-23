@@ -92,7 +92,7 @@
     "status": "PARTIAL",
     "current": "Since ADR 0036 the catalogue's Cloud Run services are Config Connector RunService manifests, one per workload per environment (infrastructure/gitops/envs/<env>/api.yaml, fastbrain.yaml and deepbrain.yaml in dev, test, stage and prod), reconciled by Argo CD; modules/cloudrun no longer declares google_cloud_run_v2_service (main.tf:1-12) and keeps the identity, grants and config files. qip-acceptance manifest_wiring.rs::run_service_deployments asserts exactly one RunService named qip-<env>-<name> per catalogue workload in every environment. Earlier text: Cloud Run catalogue declares qip-api, qip-fastbrain and qip-deepbrain via modules/cloudrun.",
     "evidence": [
-      "infrastructure/gitops/envs/<env>/api.yaml, fastbrain.yaml, deepbrain.yaml RunService manifests (ADR 0036)",
+      "infrastructure/gitops/envs/<env>/api.yaml fastbrain.yaml, deepbrain.yaml RunService manifests (ADR 0036)",
       "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs:465 run_service_deployments, exercised by :981 every_variable_a_deployment_sets_is_one_the_binary_it_runs_actually_reads",
       "infrastructure/terraform/modules/cloudrun/main.tf:1-12 (no google_cloud_run_v2_service since ADR 0036)",
       "infrastructure/terraform/catalogue.tf:240,391,493 Cloud Run workloads qip-api, qip-fastbrain, qip-deepbrain",
@@ -511,8 +511,8 @@
     "evidence": [
       "backend/crates/tests/qip-acceptance/tests/lane_placement.rs:127,154,178 reflex node compile set; no fast-lane crate depends on a slower lane",
       "backend/crates/tests/qip-acceptance/tests/arch_001_independent_reflex.rs:11,40 edge node has no compile-time dependency on cognitive crates; separate binaries",
-      "backend/crates/runtime/qip-kernel/src/world_snapshot.rs::WorldModelSnapshot, domains_of, resume, due, settle; unit test a_failed_journal_takes_its_version_so_no_two_snapshots_claim_one (mutant killed)",
-      "backend/crates/runtime/qip-kernel/src/platform.rs::snapshot_world, each_world_model_domain_is_snapshotted_at_a_version_that_rises_only_when_it_changes_across_restarts (mutants: call dropped, journaled regardless of digest, versions not resumed; all killed)"
+      "backend/crates/runtime/qip-kernel/src/world_snapshot.rs::WorldModelSnapshot domains_of, resume, due, settle; unit test a_failed_journal_takes_its_version_so_no_two_snapshots_claim_one (mutant killed)",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::snapshot_world each_world_model_domain_is_snapshotted_at_a_version_that_rises_only_when_it_changes_across_restarts (mutants: call dropped, journaled regardless of digest, versions not resumed; all killed)"
     ],
     "gap": "Decided by ADR 0191. Decision 3 is partly in code (8e6aeb06, 0dde23aa): every central brain's run_cycle journals a versioned knowledge-graph and causal-graph snapshot on world_model.snapshot when the domain's digest changes, with versions resumed from the log. Skeptic 2026-10-31 PARTIAL: the graphs are not rebuilt from the log (ADR 0191 corrected, 3fea6a89), so after a restart the version rises over relearned content; features, entities, contradictions and episodic memory have no snapshot; no reader cites a version; all three brains write under one origin, so their versions cannot be told apart. Decision 4 (a separately deployed world-model service) is deferred to the deployment phase as billed infrastructure.",
     "implemented": true,
@@ -1203,7 +1203,7 @@
     "status": "COMPLETE",
     "current": "FabricEnvelope carries all fields; envelope tests refuse a missing or emptied field; partition HLC monotonic.",
     "evidence": [
-      "backend/crates/libs/qip-contracts/src/fabric_envelope.rs:19-40 FabricEnvelope fields",
+      "backend/crates/libs/qip-events/src/event_fabric/envelope.rs:19-40 FabricEnvelope fields",
       "backend/crates/libs/qip-events/tests/event_fabric_policy.rs:64,659 envelope round-trips every field; missing field refused",
       "backend/crates/libs/qip-events/src/event_fabric/hlc.rs:30 HlcTimestamp",
       "backend/crates/libs/qip-events/tests/event_fabric_policy.rs:285,364 partition HLC monotonic and non-wrapping"
@@ -1541,7 +1541,7 @@
       "backend/crates/runtime/qip-kernel/src/platform.rs::capital_grant_of",
       "backend/crates/runtime/qip-kernel/tests/central.rs::issuing_a_grant_queues_its_funding_for_the_ledger_and_a_restart_requeues_the_same_record",
       "backend/crates/tests/qip-acceptance/tests/vertical_slice_ship.rs::a_capital_grants_funding_reaches_the_ledger_once_across_restarts",
-      "backend/crates/libs/qip-contracts/src/capital.rs::DrawdownBounds, CapitalEnvelope::with_drawdown, check_drawdown_consistent (288e5887)",
+      "backend/crates/libs/qip-contracts/src/capital.rs::DrawdownBounds CapitalEnvelope::with_drawdown, check_drawdown_consistent (288e5887)",
       "backend/crates/libs/qip-contracts/tests/drawdown_bounds.rs (5 tests: payload, round trip, missing-field decode, consistency, the stop)",
       "backend/crates/edge/qip-edge/tests/drawdown.rs::a_strategy_that_gave_back_its_peak_by_the_drawdown_stop_is_refused_while_its_loss_limit_reads_no_loss",
       "backend/crates/services/qip-capital/tests/capital.rs::every_issued_envelope_carries_a_drawdown_stop_and_a_share_outside_its_range_is_refused",
@@ -1590,7 +1590,7 @@
       "backend/crates/libs/qip-contracts/src/opportunity_token.rs:91 type",
       "backend/crates/libs/qip-contracts/tests/section27_contracts.rs:319 an_opportunity_token_round_trips_and_refuses_a_missing_unknown_or_foreign_field",
       "backend/crates/libs/qip-contracts/tests/section27_contracts.rs:337 an_opportunity_token_refuses_each_broken_invariant",
-      "backend/crates/edge/qip-edge/src/cell.rs::opportunity_token, journaled on Decision::CycleCommitted.token at both commit sites (whole-out AllOrNone, rested Sequential)",
+      "backend/crates/edge/qip-edge/src/cell.rs::opportunity_token journaled on Decision::CycleCommitted.token at both commit sites (whole-out AllOrNone, rested Sequential)",
       "backend/crates/edge/qip-edge/tests/arbitrage.rs::a_committed_cycle_journals_an_opportunity_token_whose_legs_equal_the_legs_sent"
     ],
     "gap": "2026-10-25 (lane L5-EDGE; independent skeptic REFUTED): (1) no committed path installs a desk or commits a cycle: qip-edge-node needs QIP_ARBITRAGE_STRATEGY, a fresh signed CycleWhitelist and a strategy envelope, which arrive only over the mesh (QIP_MESH_PEER) or the control handoff, and no committed environment enables an execution node; (2) 'between brains': the token sits only in the cell's journal, and ADR 0154 decision 7 keeps the peer wire an epoch, which declines the requirement's text (bar part 4), so this needs an owner decision; (3) a committed cycle whose edge is below one basis point journals no token, because the contract refuses a zero edge and the record is made after the legs are out.",
@@ -2102,7 +2102,7 @@
     "evidence": [
       "backend/crates/libs/qip-events/src/event_fabric/envelope.rs::FabricEnvelope::open_decoded",
       "backend/crates/apps/qip-ledgerd/src/consumer.rs:220",
-      "backend/crates/libs/qip-events/src/event_fabric/codec.rs::BrokerOrigin, Provenance, FORMAT_VERSION 2 (288e5887)",
+      "backend/crates/libs/qip-events/src/event_fabric/codec.rs::BrokerOrigin Provenance, FORMAT_VERSION 2 (288e5887)",
       "backend/crates/libs/qip-events/tests/event_fabric_origin.rs (6 tests incl. a_consumer_fabricated_region_a_wrong_partition_and_an_unstamped_batch_are_refused)",
       "backend/crates/services/qip-streaming/tests/event_fabric_broker.rs::a_broker_stamps_its_region_partition_and_the_sessions_principal_and_refuses_a_producers_own",
       "backend/crates/apps/qip-fabricd/src/config.rs::tests::a_deployed_broker_refuses_to_start_without_the_region_it_stamps",
@@ -2409,7 +2409,7 @@
     ],
     "gap": "",
     "implemented": true,
-    "tested": false,
+    "tested": true,
     "integrated": true,
     "deployable": false,
     "e2e": false,
@@ -2640,9 +2640,9 @@
     "status": "COMPLETE",
     "current": "A plan the act stage's guard withholds is retained as a BlockedPlan (the plan's steps, the guard's refusal naming each failed check, the steps the guard refuses even alone) and a truthful alternative is sought: the plan without the offending steps, cleared read-only by the guard, or the no-action baseline when nothing remaining clears. Nothing in it is sent or approved. The record is journaled as AgencyRecord::PlanBlocked and the shadow binary prints it.",
     "evidence": [
-      "backend/crates/services/qip-agency/src/engine.rs::BlockedPlan, Alternative, blocked_plan (called from execute's guard-refusal arm)",
+      "backend/crates/services/qip-agency/src/engine.rs::BlockedPlan Alternative, blocked_plan (called from execute's guard-refusal arm)",
       "backend/crates/services/qip-agency/src/plan.rs::without_steps",
-      "backend/crates/services/qip-agency/src/journal.rs::AgencyRecord::PlanBlocked, record_pass",
+      "backend/crates/services/qip-agency/src/journal.rs::AgencyRecord::PlanBlocked record_pass",
       "backend/crates/apps/qip-cli/src/agency.rs (plan withheld and kept / truthful alternative lines)",
       "backend/crates/services/qip-agency/tests/agency.rs::a_withheld_plan_is_kept_with_its_reasons_and_the_alternative_is_the_plan_without_the_step_that_lied",
       "backend/crates/services/qip-agency/tests/journal.rs::a_withheld_plan_is_journaled_with_its_reasons_and_the_alternative_sought",
@@ -2716,15 +2716,17 @@
   },
   {
     "id": "R12-RES-7113",
-    "status": "PARTIAL",
+    "status": "DEPLOY-READY",
     "current": "Spool pressure narrows sizing before exhausted and the cell is built with the journal wire. Since 2026-10-18 new control changes stop on fabric loss: while the outbox gauge reads exhausted (full, unwritable, stale or fenced), DecisionLoop::apply_mesh holds each poll's capital and policy in a bounded queue (backend/crates/apps/qip-edge-node/src/scheduler.rs held_control, MAX_INBOUND_CAPACITY; past it the worker waits on its own thread and nothing is dropped), applies the poll's halts at once through MeshInbound::apply_halts (src/mesh.rs), counts each hold on qip_edge_event_fabric_control_refused_total{reason=\"fabric_exhausted\"}, and applies the held remainder in arrival order once the gauge reads anything but exhausted. The cell continues from its cached signed policy and local journal meanwhile.",
     "evidence": [
       "backend/crates/apps/qip-edge-node/src/scheduler.rs apply_mesh 'let frozen' and held_control",
       "backend/crates/apps/qip-edge-node/src/mesh.rs MeshInbound::apply_halts, MeshWorker::take_inbound_at_most",
       "backend/crates/apps/qip-edge-node/tests/decision_loop.rs::a_policy_the_centre_publishes_while_the_fabric_is_fenced_is_held_and_not_applied",
-      "backend/crates/apps/qip-edge-node/tests/event_fabric_pressure.rs::spool_pressure_reads_narrow_before_exhausted_and_a_fenced_producer_reads_exhausted"
+      "backend/crates/apps/qip-edge-node/tests/event_fabric_pressure.rs::spool_pressure_reads_narrow_before_exhausted_and_a_fenced_producer_reads_exhausted",
+      "backend/crates/apps/qip-edge-node/tests/decision_loop.rs::held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted",
+      "backend/crates/apps/qip-edge-node/tests/decision_loop.rs::a_control_refused_counter_counts_a_policy_held_while_the_spool_reads_exhausted"
     ],
-    "gap": "2026-12-19 (reader pass on lane B83 and B135's rounds 136, 139 and 141): the row was read as a DEPLOY-READY candidate after lane B83 and B135's rounds 136, 139 and 141 and the tests lens refuted it. Build work: In backend/crates/apps/qip-edge-node/tests/decision_loop.rs add held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted: freeze via spool.set_used_bytes(None), offer more than MAX_INBOUND_CAPACITY distinct policy frames across polls, assert decisions.held_control() <= MAX_INBOUND_CAPACITY on every turn and, after spool.set_used_bytes(Some(0)), that the latest sequence is applied; mutation: drop the saturating_sub room in scheduler.rs apply_mesh and confirm the bound assertion fails. | In the same file add a test asserting qip_edge_event_fabric_control_refused_total{reason=\"fabric_exhausted\"} is nonzero in cell.metrics_registry().snapshot() after a frozen turn that held a policy and zero before; mutation: delete self.telemetry.control_refused(\"fabric_exhausted\") in apply_mesh. | Add a mutation line in the doc comment of each new test naming the mutation and that it fired; also mutate the frozen test premise so halts-before-hold ordering (apply_halts before push_back) is asserted, not just that the policy source gauge reads 1. Earlier gap text, which may be stale: No fabric quorum exists to lose (the managed log is not deployed), so the trigger is the node's own spool reading exhausted, not a quorum signal. The release path (held control applied once pressure clears) and a mesh halt applied under a fence have no test: a fence never clears by design and the rig has no drain to bring an over-budget spool back. Not deployed.",
+    "gap": "2026-12-23 (callers and tests readers upheld DEPLOY-READY). All 2026-12-19 reader build work is closed: the held-control bound stays at or below MAX_INBOUND_CAPACITY on every frozen turn, the latest sequence is applied after spool recovery, and qip_edge_event_fabric_control_refused_total{reason=\"fabric_exhausted\"} counts a held policy. Remaining: deployment only: on committed configuration no fabric quorum exists, so the trigger is the node own spool reading exhausted; a deployed node and a release-step drill observe the held control and counter on the scrape.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2734,10 +2736,10 @@
       "R12-FABRIC-7058"
     ],
     "blocked_by": "",
-    "verification": "cargo test -p qip-edge-node --test decision_loop a_policy_the_centre_publishes_while_the_fabric_is_fenced; cargo test -p qip-edge-node --test event_fabric_pressure",
+    "verification": "cd backend && cargo test -p qip-edge-node --test decision_loop",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-18 by lane L09: control-change freeze implemented on the default loop path and proven for policy. Mutation: making 'frozen' always false applied sequence 2 under the fence and failed the test with 'the cell applied a policy the fenced fabric could not journal'; restored byte for byte. Kept PARTIAL: quorum, release-path test."
+    "notes": "Re-graded 2026-10-18 by lane L09: control-change freeze implemented on the default loop path and proven for policy. Mutation: making 'frozen' always false applied sequence 2 under the fence and failed the test with 'the cell applied a policy the fenced fabric could not journal'; restored byte for byte. Kept PARTIAL: quorum, release-path test. 2026-12-23: mutations (drop saturating_sub room; delete control_refused; remove apply_halts from the frozen arm) each failed the bound, counter or halt test; restored byte-for-byte; decision_loop 34 passed."
   },
   {
     "id": "R12-RES-7114",
@@ -2855,19 +2857,20 @@
   },
   {
     "id": "R12-CICD-7119",
-    "status": "PARTIAL",
-    "current": "performance.rs and m5_performance.rs in qip-acceptance assert per-stage ceilings and run inside ci's acceptance partition (debug profile, opt-level 1); deploy.yml requires ci to have succeeded but has no performance job of its own to require.",
+    "status": "DEPLOY-READY",
+    "current": "performance.rs and m5_performance.rs assert per-stage ceilings; ci.yml has the simulation and performance gate jobs; deploy.yml refuses unless both named gate jobs concluded success in the trusted run.",
     "evidence": [
       ".github/workflows/ci.yml:27-481 jobs format, lint, test, dependency-policy, security-audit, trivy, sbom, infrastructure, secrets",
       "backend/crates/tests/qip-acceptance/tests/performance.rs",
       "docs/blueprint/lanes/l6-cicd-7116-7119-protected.patch",
       "backend/crates/tests/qip-acceptance/tests/performance.rs",
-      "backend/crates/tests/qip-acceptance/tests/m5_performance.rs"
+      "backend/crates/tests/qip-acceptance/tests/m5_performance.rs",
+      "backend/crates/tests/qip-acceptance/tests/deploy_provenance.rs::a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused"
     ],
-    "gap": "2026-12-18 (reader pass on lane B23, B28 and B109's rounds 74 to 76): the row was read as a DEPLOY-READY candidate after lane B23, B28 and B109's rounds 74 to 76 and the callers lens refuted it. Build work: deploy_provenance.rs a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused: make the stub gh pipe a fixture JSON through real jq using the --jq argument it is given (jq is on ubuntu runners; skip-with-premise-assert if absent), with fixtures for workflow_runs [] / [{id:77}] and jobs list with gate names and conclusions | Add cases: runs list empty gives exit 1; jobs list where only a differently named job succeeds gives exit 1; jobs with the gate 'failure' gives exit 1 | Mutation-verify and record: change deploy.yml:357 filter to .workflow_runs[0].run_number, change :368 select(.name == ...) to !=, drop '// empty'; each must fail the test, restore cmp-identical, record in a wave1210 json Earlier gap text, which may be stale: 2026-12-06 (wave 1204, lane B05, 6200dee). Remaining: Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run. Waits on: deployment evidence Earlier gap text, which may be stale: 2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. The performance gate stays as applied: release profile, one test thread, the 2.0x scaling tolerance and the 10,000 us p99 ceiling, all unchanged. If the hosted runner proves noisy, the answer is to measure it and fix the code or the measurement. It is never to widen a ceiling or to drop the job from deploy's required list. The row closes on a hosted run and a deploy that read it. Closes on: Record the first hosted ci runs on main whose 'performance gate' job succeeded, with the runner of any flake, and the deploy.yml run that read the gate. Earlier: 2026-10-25 (lane L6): l6-cicd-7116-7119-protected.patch was applied by the parent session on ccr-d1bc1e54-kf6mr0 at b9a45fd5 under owner-decisions-2026-10-25 decision 3 (with the parent's corrections for 9120: rustup inside backend/, and change-windows.json naming `qip change-window`), and is merged into this lane. Still PARTIAL until the owner's approving review of the rolling pull request's head (the `agent boundary` sign-off) and a hosted CI run shows the gate firing. Earlier: 2026-10-24 (lane L6, MISSING->PARTIAL: the thresholds exist, the gate does not): docs/blueprint/lanes/l6-cicd-7116-7119-protected.patch adds a ci.yml job named 'performance gate' running performance and m5_performance in the release profile on one test thread, and the deploy.yml step that refuses a deploy unless that job succeeded in the trusted ci run. In this lane's session, the release suite failed twice under heavy machine load (central OMS submit scaling 2.04x vs a 2.0x tolerance; cell::work p99 11479us vs 10000us) and passed on three reruns on the same build (twice the two tests alone, then 'test result: ok. 36 passed' with --test-threads=1 and again in parallel), which is why the patch pins one thread; a hosted runner's noise is unmeasured. The patch applies on top of docs/blueprint/lanes/l6-cicd-9066-protected.patch (both append to deploy_provenance.rs); with both applied in a scratch worktree, cargo test -p qip-acceptance --test deploy_provenance printed 'test result: ok. 7 passed'. Mutations, restored by cp and cmp: the deploy step's `!= \"success\"` turned into `= \"never\"` failed a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused at the missing-simulation-gate case; renaming ci.yml's job to 'perf gate' failed it at the job-definition assertion. .github/** is protected, so a person must apply it.",
-    "implemented": false,
-    "tested": false,
-    "integrated": false,
+    "gap": "2026-12-23 (callers and tests readers upheld DEPLOY-READY). Build work closed: the stub gh runs the step's own --jq filter with real jq over fixture JSON and refuses empty runs, look-alike job names and failed gates. Ready to release: deployment evidence only: a hosted ci.yml run on main whose simulation and performance gates succeeded, and the deploy.yml run that read it.",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -2875,7 +2878,7 @@
     "verification": "ci.yml perf job",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-24 lane L6: protected patch written and verified; release-profile performance run quoted in gap. Stays PARTIAL. Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): The performance gate stays as applied: release profile, one test thread, the 2.0x scaling tolerance and the 10,000 us p99 ceiling, all unchanged. 2026-12-06 wave 1204 lane B05 (6200dee): Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run. Status unchanged."
+    "notes": "2026-10-24 lane L6: protected patch written and verified; release-profile performance run quoted in gap. Stays PARTIAL. Owner ruling 2026-10-31 (STAY_PARTIAL_DEPLOY): The performance gate stays as applied: release profile, one test thread, the 2.0x scaling tolerance and the 10,000 us p99 ceiling, all unchanged. 2026-12-06 wave 1204 lane B05 (6200dee): Register: STAY_PARTIAL_DEPLOY; performance gate needs a hosted run. Status unchanged. 2026-12-23: mutations on deploy.yml (run_number filter, negated job name, dropped // empty) each failed the test; deploy.yml restored byte-for-byte; deploy_provenance 27 passed. The test skips with a premise print only if jq is absent; jq 1.7 was present here."
   },
   {
     "id": "R12-CICD-7120",
@@ -3421,7 +3424,7 @@
     "status": "PARTIAL",
     "current": "Arbitrage coordination is on qip-mesh links; mirroring refused.",
     "evidence": [
-      "backend/crates/services/qip-mesh/src/peer.rs",
+      "backend/crates/libs/qip-peer/src/lib.rs",
       "backend/crates/libs/qip-events/src/event_fabric/policy.rs:316-332 StreamPolicy::new refuses replication_factor != 1 (C2) and mirroring != None (C8)"
     ],
     "gap": "Already decided by ADR 0119: Cross-region mirroring is decided: an in-tree asynchronous fabric-mirror consumer (ADR 0119, accepted 2026-10-11); the rows' 'C8 refuses mirroring' text is stale and what is left is the build and a second region to deploy into.",
@@ -3458,7 +3461,7 @@
       "backend/crates/runtime/qip-kernel/src/central/plane.rs::tests::a_cells_stated_book_is_reconciled_replaced_by_a_newer_one_and_refused_when_it_goes_backwards",
       "backend/crates/apps/qip-edge-node/src/scheduler.rs the PassOutcome match that keeps no report for an Err pass and resets on Halted (grep -n 'last_report = WorkReport::default()')",
       "docs/adr/0209-a-pass-that-fails-or-halts-after-sending-still-ships-the-orders-it-sent-marked-once.md",
-      "backend/crates/edge/qip-edge/src/cell.rs::Cell::work, Cell::work_into, Cell::take_failed_report",
+      "backend/crates/edge/qip-edge/src/cell.rs::Cell::work Cell::work_into, Cell::take_failed_report",
       "backend/crates/apps/qip-edge-node/src/scheduler.rs (DecisionLoop::turn pass arms)",
       "backend/crates/edge/qip-edge/tests/arbitrage.rs::a_pass_that_breaks_after_sending_a_leg_keeps_its_report_marked_and_hands_it_over_once",
       "backend/crates/tests/qip-acceptance/tests/cycle_unwind_hedge.rs::the_failed_passs_kept_report_lets_the_centre_settle_the_leftover_leg",
@@ -3578,7 +3581,7 @@
       "backend/crates/apps/qip-deepbrain/src/ambient_agency.rs AmbientAgency::observe, learn_from, learn_stages (engine::learn on the default node path), ask, await_follow_up; DraftLearning, LEARNING_ORIGIN, learnings",
       "backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs::a_drafted_subject_read_again_on_a_later_sweep_is_learned_from_as_a_measured_null_effect",
       "backend/crates/apps/qip-deepbrain/tests/ambient_agency.rs::a_follow_up_a_stage_refuses_is_journaled_withheld_naming_the_stage",
-      "backend/crates/services/qip-agency/src/autonomy.rs::SCHEDULE, ActionPolicy::widen_to",
+      "backend/crates/services/qip-agency/src/autonomy.rs::SCHEDULE ActionPolicy::widen_to",
       "backend/crates/services/qip-agency/src/outbox.rs::DraftingAdapter",
       "backend/crates/apps/qip-cli/src/agency.rs::Unwired"
     ],
@@ -4465,7 +4468,7 @@
     "status": "COMPLETE",
     "current": "qip-agency draws a randomised hold-out itself (estimate::Experiment::design: units ranked by SHA-256 of seed and unit, the first share held out) and analyses outcomes per horizon into an Estimate labelled Identification::Experiment, so the assignment is a pure function of a committed seed and the operator cannot pick who is held out. The shipped shadow binary takes it as widening evidence (EstimateInput::HoldOutExperiment). Since 2026-10-18 the only other two-group input, EstimateInput::RandomisedExperiment, runs estimate::operator_formed_comparison and is labelled Identification::NotIdentified: Estimate::supports refuses an attribution claiming Experiment for it and ActionPolicy::widen refuses the honest label, so no operator-formed groups widen autonomy. The difference-in-means arithmetic is a private helper whose label is written at each call site.",
     "evidence": [
-      "backend/crates/services/qip-agency/src/estimate.rs::Experiment, operator_formed_comparison, EstimateInput::RandomisedExperiment",
+      "backend/crates/services/qip-agency/src/estimate.rs::Experiment operator_formed_comparison, EstimateInput::RandomisedExperiment",
       "backend/crates/services/qip-agency/src/autonomy.rs::ActionPolicy::widen (refuses an unidentified attribution)",
       "backend/crates/services/qip-agency/tests/agency.rs::an_operator_formed_group_comparison_earns_no_experiment_label_and_widens_nothing (mutation: label operator_formed_comparison Experiment; the label assertion fails)",
       "backend/crates/services/qip-agency/tests/agency.rs::a_hold_out_drawn_here_earns_the_experiment_label_and_a_correlation_of_the_same_cells_widens_nothing",
@@ -4606,7 +4609,7 @@
     "status": "PARTIAL",
     "current": "Acceptance test asserts qip-peer/qip-peer-link reach none of qip-events, qip-streaming, qip-transport, qip-fabricd and vice versa, with vacuity guards that the edge node hosts both stacks.",
     "evidence": [
-      "backend/crates/services/qip-mesh/src/peer.rs",
+      "backend/crates/libs/qip-peer/src/lib.rs",
       "backend/crates/tests/qip-acceptance/tests/mesh_lane.rs",
       "backend/crates/tests/qip-acceptance/tests/architecture.rs::reflex_mesh_traffic_and_durable_fabric_traffic_share_no_crate_in_either_direction"
     ],
