@@ -48,9 +48,8 @@ resource "google_compute_subnetwork" "crawler" {
 
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
-    flow_sampler         = "INCLUDE_ALL_METADATA"
+    flow_sampling        = 1.0
     metadata             = "INCLUDE_ALL_METADATA"
-    metadata_fields      = []
   }
 }
 
@@ -68,9 +67,8 @@ resource "google_compute_subnetwork" "proxy" {
 
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
-    flow_sampler         = "INCLUDE_ALL_METADATA"
+    flow_sampling        = 1.0
     metadata             = "INCLUDE_ALL_METADATA"
-    metadata_fields      = []
   }
 }
 
@@ -263,7 +261,7 @@ resource "google_logging_project_sink" "fetch_audit" {
   project = var.project_id
   name    = "${local.name}-fetch-audit"
 
-  destination           = "storage.googleapis.com/${google_storage_bucket.fetch_audit.name}"
+  destination            = "storage.googleapis.com/${google_storage_bucket.fetch_audit.name}"
   unique_writer_identity = true
 
   filter      = "resource.type=\"gce_subnetwork\" AND resource.labels.subnetwork_name=\"${google_compute_subnetwork.crawler.name}\""

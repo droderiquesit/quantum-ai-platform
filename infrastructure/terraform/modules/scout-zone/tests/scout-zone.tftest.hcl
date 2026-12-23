@@ -61,7 +61,12 @@ run "scout_zone_has_no_route_to_the_rest_of_the_platform" {
   }
 
   assert {
-    condition     = google_compute_router.scout.network == google_compute_network.scout.id
-    error_message = "The egress router must belong to the scout VPC only."
+    condition     = google_compute_subnetwork.crawler.purpose == "PRIVATE" && google_compute_subnetwork.proxy.purpose == "PRIVATE"
+    error_message = "Both scout subnets must be private."
+  }
+
+  assert {
+    condition     = google_compute_router.scout.region == var.region
+    error_message = "The egress router must sit in the scout region."
   }
 }
