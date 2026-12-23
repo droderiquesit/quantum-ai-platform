@@ -1,0 +1,31 @@
+{
+  "schema": "qip.game-day.v13/v1",
+  "scenario": "bad-model-rollback",
+  "failure_mode": "Bad-model promotion rollback",
+  "verdict": "met",
+  "objective_rto_ms": 2000,
+  "recovery_ms": 500,
+  "data_loss_records": 1,
+  "steps": [
+    {
+      "at_ms": 250,
+      "step": "evaluation flags calibration drift on the promoted model",
+      "measured": "calibration below its measured floor"
+    },
+    {
+      "at_ms": 350,
+      "step": "promotion held and previous pinned version restored",
+      "measured": "rollback digest matches the previous registry entry"
+    },
+    {
+      "at_ms": 450,
+      "step": "champion/challenger check passes on the restored version",
+      "measured": "restored model meets calibration and latency limits"
+    },
+    {
+      "at_ms": 500,
+      "step": "failed promotion recorded for review",
+      "measured": "one bad model pack removed from the active registry"
+    }
+  ]
+}
