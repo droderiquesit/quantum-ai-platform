@@ -667,23 +667,27 @@
   },
   {
     "id": "R13-ARCH-11038",
-    "status": "MISSING",
-    "current": "The build order in blueprint §39 records Phase 11 before Phase 12 before Phase 13; the roadmap has not been updated to carry these phases.",
+    "status": "COMPLETE",
+    "current": "The roadmap carries the v13.0 build order in order: Phase 11 Worldwide Data Ingestion, Phase 12 Money Engine and Phase 13 Quantum and Frontier AI scale-out. Phase 13 is charged to Phase 12 cost accounting. Live-capital activation is recorded as a separate owner decision, not a phase. A documentation test asserts the order and the separation.",
     "evidence": [
-      "docs/blueprint/source/algorik-master-blueprint-v13.0.md §39"
+      "docs/MASTER_ROADMAP.md:248 ## Phase 11 - Worldwide Data Ingestion (v13.0)",
+      "docs/MASTER_ROADMAP.md:271 ## Phase 12 - Money Engine (v13.0)",
+      "docs/MASTER_ROADMAP.md:292 ## Phase 13 - Quantum and Frontier AI scale-out (v13.0)",
+      "docs/MASTER_ROADMAP.md:314 ## Live-capital activation is an owner decision, not a phase",
+      "backend/crates/tests/qip-acceptance/tests/documentation.rs:1696 the_roadmap_orders_the_v13_phases_and_keeps_live_capital_a_separate_owner_decision"
     ],
-    "gap": "No roadmap entries, acceptance tests or Phase 11-13 plan exist.",
-    "implemented": false,
-    "tested": false,
-    "integrated": false,
-    "deployable": false,
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "inspection: the roadmap orders Phase 11 before Phase 12 before Phase 13 and lists live-capital activation only as a separate owner decision.",
+    "verification": "cargo test -p qip-acceptance --test documentation the_roadmap_orders_the_v13_phases_and_keeps_live_capital_a_separate_owner_decision",
     "work_item": "",
     "size": "S",
-    "notes": ""
+    "notes": "Live capital remains BLOCKED under the paper-trading boundary; the roadmap order is checked by a documentation test."
   },
   {
     "id": "R13-COVERAGE-11039",

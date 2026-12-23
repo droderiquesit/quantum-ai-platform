@@ -11,19 +11,19 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 
 | Measure | Count | Share of applicable |
 |---|---|---|
-| Blueprint completion (COMPLETE) | 605 | 38.8% |
-| Implemented (behaviour exists in code) | 1378 | 88.4% |
-| Tested (a named test demonstrates it) | 1295 | 83.1% |
-| Integrated (reached from a composition root) | 953 | 61.1% |
-| Deployable (provisionable from committed config) | 209 | 13.4% |
+| Blueprint completion (COMPLETE) | 606 | 38.9% |
+| Implemented (behaviour exists in code) | 1379 | 88.5% |
+| Tested (a named test demonstrates it) | 1296 | 83.1% |
+| Integrated (reached from a composition root) | 954 | 61.2% |
+| Deployable (provisionable from committed config) | 210 | 13.5% |
 | End-to-end demonstrated | 20 | 1.3% |
 
 | Status | Requirements |
 |---|---|
-| COMPLETE | 605 |
+| COMPLETE | 606 |
 | DEPLOY-READY | 62 |
 | PARTIAL | 782 |
-| MISSING | 75 |
+| MISSING | 74 |
 | BLOCKED | 34 |
 | NEEDS-VALIDATION | 1 |
 
@@ -31,7 +31,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 
 | Domain | Reqs | COMPLETE | DEPLOY-READY | PARTIAL | MISSING | BLOCKED | Other | Implemented | Tested | E2E |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [ARCH](#arch) | 24 | 8 | 2 | 13 | 1 | 0 | 0 | 21 | 19 | 0 |
+| [ARCH](#arch) | 24 | 9 | 2 | 13 | 0 | 0 | 0 | 22 | 20 | 0 |
 | [CONTRACT](#contract) | 43 | 28 | 0 | 15 | 0 | 0 | 0 | 43 | 43 | 0 |
 | [FABRIC](#fabric) | 94 | 38 | 2 | 49 | 4 | 1 | 0 | 78 | 76 | 0 |
 | [REFLEX](#reflex) | 56 | 24 | 0 | 31 | 0 | 0 | 1 | 56 | 51 | 0 |
@@ -90,7 +90,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | R12-ARCH-7135 | Phase 0 exit: contracts, ledger, simulation, observability, CI/CD, identity, venue SDK | qip-contracts, qip-ledgerd, simulation engine, observability, CI/CD and gitops modules, brokers SDK exist. | PARTIAL | Several §27 contracts missing; observability not ingested. 2026-11-22: a read-only triage called this row already met and two independent readers on 2026-11-22, who read the code and ran no test, refuted that. The foundations that do not yet stand: the ledger daemon is never built by the deploy workflow (its image matrix names qip-api, qip-fastbrain, qip-deepbrain, qip-edge-node and the portal) and the ledgerd variable is null in every environment, so no deployed process holds a ledger; two canonical contracts (Episode, RiskEnvelope) have no user outside qip-contracts, and fifteen R12-CONTRACT rows are still PARTIAL; metric collection and every alert policy are off in every committed configuration, so observability is emission only; the venue adapter's conformance test asserts through submit_declared, which no production code calls; and docs/architecture/phase-register.json records phase 0 as entered, not exited. Building the ledger image means editing the deploy workflow, a protected path. |  | P1 | inspection |  |
 | R12-ARCH-7139 | Phase 2 exit: cognitive data loop | World model, federation, twin, foundry, reasoning, data-finder exist; Tick Lake and fusion partial. | PARTIAL | Tick Lake, fusion, symbolic/temporal services. |  | P1 | inspection |  |
 | R12-ARCH-7140 | Phase 3 exit: multi-asset with capital and risk brains | AssetClassRegistry::shipped holds all 15 asset classes and gates Platform::new (qip-kernel/tests/asset_classes.rs); qip-capital treasury, qip-capital-fabric corridors and the risk engine's pretrade gate exist; qip-acceptance names each and asserts the registry holds more than one class. The register text 'no asset registry' was stale. | COMPLETE |  |  | P1 | cd backend && cargo test -p qip-acceptance --test scope_inspections --test asset_class_registry |  |
-| R13-ARCH-11038 | v13 build order: ingestion feeds the Money Engine and Phase 13 costs charge to it | The build order in blueprint §39 records Phase 11 before Phase 12 before Phase 13; the roadmap has not been updated to carry these phases. | MISSING | No roadmap entries, acceptance tests or Phase 11-13 plan exist. |  | P1 | inspection: the roadmap orders Phase 11 before Phase 12 before Phase 13 and lists live-capital activation only as a separate owner decision. |  |
+| R13-ARCH-11038 | v13 build order: ingestion feeds the Money Engine and Phase 13 costs charge to it | The roadmap carries the v13.0 build order in order: Phase 11 Worldwide Data Ingestion, Phase 12 Money Engine and Phase 13 Quantum and Frontier AI scale-out. Phase 13 is charged to Phase 12 cost accounting. Live-capital activation is recorded as a separate owner decision, not a phase. A documentation test asserts the order and the separation. | COMPLETE |  |  | P1 | cargo test -p qip-acceptance --test documentation the_roadmap_orders_the_v13_phases_and_keeps_live_capital_a_separate_owner_decision |  |
 
 ## CONTRACT
 
