@@ -9,7 +9,7 @@
 | Status | Owner-directed additive edition to Master Blueprint v12.0 |
 | Source of record | This file (`docs/blueprint/source/algorik-master-blueprint-v13.0.md`), SHA-256 in `docs/blueprint/README.md` |
 | Carries forward | Master Blueprint v12.0 (§1–§33) and GCP Full Platform Blueprint v3.0, unchanged |
-| Adds | §34 Money Engine, §35 Worldwide Data Ingestion, §36 Quantum for Profit, §37 Frontier AI, §38 Binding Invariants, §39 Build Order, §40 Completeness Targets, §41 Final Definition |
+| Adds | §34 Money Engine, §35 Worldwide Data Ingestion, §36 Quantum for Profit, §37 Frontier AI, §38 Binding Invariants, §39 Build Order, §40 Completeness Targets, §41 Final Definition, §42 Release Readiness and Operational Assurance, §43 Daily Profit Mandate |
 
 > **Boundary that outranks this edition.** The platform is paper-trading only. It
 > never submits a live order. Three enforcement layers hold that line (Terraform,
@@ -44,9 +44,10 @@ trading, evidence, authority or accounting is relaxed.
 | §7 Evidence, Provenance & Truth Fabric | §35.5, §35.6 |
 | §10 Model & Strategy Foundry | §37 Frontier AI |
 | §11 Quantum Foundry | §36 Quantum for Profit |
-| §12 Asset Management, §13 Capital Brain, §18 Execution, §19 Events, §20 Commerce | §34 Money Engine |
+| §12 Asset Management, §13 Capital Brain, §18 Execution, §19 Events, §20 Commerce | §34 Money Engine, §43 Daily Profit Mandate |
 | §22 Continuous Learning, §23 Intelligence Expansion | §34.4, §35.6, §37.6 |
-| §30 Build Order | §39 Build Order Additions |
+| §30 Build Order | §39 Build Order Additions, §42 Release Readiness and Operational Assurance |
+| §24 Governance, §25 Resilience | §42 Release Readiness and Operational Assurance |
 
 ### 0.2 Why v13.0 exists: the gaps it closes
 
@@ -676,6 +677,8 @@ then every live-capital requirement is `BLOCKED`.
   path.
 - COMPLETE TARGET: The paper-trading boundary and all v12.0 invariants hold
   unchanged across every new component.
+- COMPLETE TARGET: Every release candidate has a §42 evidence bundle and
+  passes the §42 release gates.
 
 ## 41. Final Definition of Algorik v13
 
@@ -705,3 +708,243 @@ neurally and symbolically. Predict continuously. Make money lawfully and
 measure it net. Allocate intelligently. React locally. Coordinate globally.
 Account exactly. Learn from every actual and counterfactual outcome. Expand
 capability safely.
+
+## 42. Release Readiness and Operational Assurance
+
+This addendum is placed after §41 so that the numbering of §34–§41 and every
+existing citation stay unchanged. It is part of v13.0 and binds the same
+boundary: it enables no live order, no real money movement and no external
+action. It defines what must be true before a v13.0 component is called ready
+to release.
+
+### 42.1 Ready to release: the evidence bundle
+
+A row is ready to release only when the register marks it `COMPLETE` or
+`DEPLOY-READY`. Each release candidate records, for every requirement it
+changes:
+
+- the requirement id, the code path and the named test;
+- the register status and the link to the rendered view;
+- the mutation evidence for each new test (what was broken, how the test
+  failed, and the byte-for-byte restore);
+- the ADRs that govern it, the open risks and any owner decision still owed;
+- the gates that ran with their results, and the gates that did not run with
+  the reason.
+
+A status is never typed into a release note or a view. The register JSON is
+the source, `qip blueprint render` writes the views, and `qip blueprint check`
+refuses a stale view. A requirement whose verification has not run is not
+ready to release, whatever its prose says.
+
+### 42.2 Release gates (paper only)
+
+Every release passes the repository gates: `cargo fmt --all --check`, clippy
+with `-D warnings`, the workspace tests with `--no-fail-fast`, the dependency
+allow-list, the secret scan, Terraform format and validate, and the frontend
+lint and build. A v13.0 release adds:
+
+- `qip blueprint check` up to date and the README source hash table matching
+  the bytes under `source/`;
+- the documentation tests for internal links and for the views matching their
+  sources;
+- the mutation evidence for every new test added by the candidate;
+- a list of the v13.0 capabilities present, each disabled by default under its
+  owner switch, with its cost ceiling and rollback path.
+
+A release is promoted by digest (ADR 0115). Rollback returns to the previous
+digest. The kill switch and the v12.0 refusals are unchanged, and no release
+enables live capital or live orders (§39).
+
+### 42.3 Service-level objectives and alerts
+
+Each v13.0 plane declares measurable objectives, exports them and alerts on
+breach, with an error budget that drives the release policy:
+
+| Plane | Objectives |
+|---|---|
+| Ingestion | coverage against the matrix, freshness lag per source class, fetch and parse error rate, quarantine count, cost per useful evidence item |
+| Money Engine | subledger-to-ledger reconciliation, attribution residual of zero, reporting lag, cost-to-income accuracy, loss-budget stop latency |
+| Quantum | queue wait, timeout and cancellation rate, cost per classically verified candidate, share of candidates that beat the classical baseline |
+| Frontier AI | per-role call latency, cost per call and per task, refusal and error rate, prompt-injection suite result, registry expiry count |
+
+An objective with no data is reported as unmeasured, never as green. The
+metrics and their alert rules are listed in the runbook index.
+
+### 42.4 Runbooks, drills and recovery
+
+Every v13.0 subsystem has an owner, a runbook and a drill:
+
+- **Runbooks** cover a poisoned or refused source, loss of crawler egress or
+  the scout zone, model provider outage and failover, a stuck or cancelled QPU
+  job, a loss-budget or kill-rule trip, a failed model promotion rollback and a
+  profit-centre reconciliation break. Each names first actions and escalation.
+- **Game days** exercise those failure modes on a schedule, with a recorded
+  result, recovery time and data loss. A scenario without a committed record
+  is not covered.
+- **Backup and restore** cover every durable v13.0 store: profit-centre
+  subledgers, evidence manifests and hashes, source licence and legality
+  records, the model registry and persistent crawl cursors. A restore is
+  tested and recorded, not assumed.
+
+### 42.5 Security, privacy and assurance
+
+Before release, each v13.0 subsystem (crawler fleet and parsers, model
+gateway, agentic tool runner, training corpus, profit-centre accounting) has
+a threat model and an independent security review, with each finding tracked
+to closure. Fetched content remains untrusted and cannot instruct a tool
+(§37.4, §35.6).
+
+Privacy is enforced at extraction: personal data is classified, minimised or
+redacted before durable storage, and kept only under a recorded lawful basis
+and retention class. A takedown, correction or opt-out request is recorded and
+propagated to derived evidence, features, beliefs and world-model claims with
+an audit trail; derived knowledge that cannot stand without the removed source
+is withdrawn or rebuilt.
+
+Every training corpus records its source manifests, licences, terms, allowed
+purposes and exclusion or opt-out list. A model pack carries that provenance
+record, and training refuses a document whose terms forbid the use.
+
+### 42.6 Accounting close and jurisdictional tax
+
+Profit-centre subledgers close on a fixed cadence against the general ledger,
+positions, cash and cost statements. Every balance reconciles with zero
+unexplained difference; a break blocks the close and opens an incident.
+
+Tax lots, withholding, stamp duty, VAT and other transaction taxes are
+recorded per jurisdiction on each simulated fill or invoice from a recorded
+rule. Net-profit reports include them, and a jurisdiction with no recorded
+rule is refused for that treatment rather than assumed to be zero. Nothing in
+this section realises a tax liability; it keeps the paper books complete.
+
+### 42.7 Release-readiness completeness targets
+
+- Every release candidate has an evidence bundle that traces each changed
+  requirement to a code path, a test, its register status and its open risks.
+- The v13.0 release gates run and block on failure.
+- Each v13.0 plane has declared objectives, exported metrics and alerts.
+- Each v13.0 subsystem has an owner, a runbook, a game-day record and a tested
+  restore.
+- Each v13.0 subsystem has a threat model and an independent review record.
+- Personal data, takedowns and training-corpus rights are recorded and
+  enforced.
+- Profit-centre subledgers close with zero unexplained difference, and
+  jurisdictional tax is recorded or refused.
+
+## 43. Daily Profit Mandate
+
+This addendum is placed after §42 and leaves all earlier numbering and citations
+unchanged. It states the purpose of the platform in one sentence: **the platform
+exists to make money every day, lawfully, and to find a way when the obvious
+one is not there.** It extends §34 and does not relax §34.8, §38 or the
+paper-trading boundary. Making money means positive net profit in the paper
+ledger after every cost, never live orders and never real money movement.
+
+### 43.1 One purpose: net-positive paper profit every day
+
+Every cycle, schedule, data source, model, quantum job, profit centre and
+research hour is judged by one question: did it help find or take a lawful
+net-positive action today? A capability that cannot show a path to net profit
+has no claim on budget.
+
+The daily target is positive net profit after all costs (§34.4), measured per
+profit centre and for the firm against a recorded minimum daily target and
+rolling seven-day and thirty-day targets. A target is a goal; it is never
+booked, estimated into P&L or reported as realised. Realised profit comes only
+from reconciled simulated fills and lawful simulated revenue.
+
+"Finds a way" is a work rule, not a slogan. When the day's known strategies
+have no net-positive edge, the platform must search the rest of the lawful
+action space before it calls the day flat: new sources and jurisdictions, new
+instruments and venue classes, new event and calendar structures, new market
+making and market creation, new commerce and paid intelligence products, new
+hedges and cost reductions, and new combinations of existing edges. Each search
+runs in simulation or shadow first and passes the normal gates (§34.3).
+
+### 43.2 The daily clock and the daily close
+
+A day is the UTC calendar day, with a recorded exchange and venue calendar for
+each market. The daily loop is:
+
+- **Pre-open:** load the calendar (funding, expiries, dividends, earnings,
+  auctions, rebalances, event resolutions, statistical releases), refresh the
+  world state, check venue and source status, and set each centre's paper grant
+  and loss budget for the day.
+- **In-session:** hunt, rank, decide and act under the Risk Gate and limits.
+- **Daily close:** at the recorded cut-off, write the daily profit report: net
+  profit per centre and firm after all costs, fills, costs, open exposure, hit
+  rate, near misses and flat-day reasons. The report reconciles to the ledger
+  with zero unexplained difference (§42.6).
+
+A late or missing report is an incident, not a silently skipped day.
+
+### 43.3 The daily hunt
+
+Every day each of the eight profit centres (§34.2) produces at least one ranked
+candidate with positive expected net edge after all costs and available
+capacity, or records a no-edge result with the reason. A centre may not return
+"nothing" without showing what it checked.
+
+- **Calendar edge:** every day's scheduled events are inspected for edges:
+  funding and borrow, expiries and rolls, index and portfolio rebalances,
+  auctions, earnings, data releases, dividend and coupon dates, event-market
+  resolutions, and predictable flows.
+- **Cross-centre search:** an edge found in one centre is tested for use in the
+  others. Ranking compares net edge per unit of cost and capital across all
+  eight centres.
+- **Exploration quota:** every day at least one new lawful hypothesis is tested
+  in simulation or shadow, with a recorded result: a new source, a new strategy
+  variant, a new market or jurisdiction, a new product or a cost reduction. The
+  best result enters the strategy pipeline; a failure is recorded so it is not
+  paid for twice.
+- **Stop when the edge is gone:** the hunt stops a candidate when its measured
+  marginal edge falls below its marginal cost or the decision deadline. More
+  trades are not the goal; net profit is.
+- **No forced action:** the platform never takes a negative-expectation trade,
+  lowers a gate, raises a limit, fakes a fill or invents revenue to avoid a
+  flat day.
+
+### 43.4 Flat days and missed days
+
+A flat day is allowed only when every centre has a recorded no-edge result and
+the exploration quota result for the day is recorded. An untested lawful path
+left on the table is a missed day.
+
+- A missed daily target is recorded with its root cause, the missed
+  opportunities and an owner.
+- Every missed or flat day names at least one experiment to run by the next
+  day. Three consecutive missed days, or two consecutive flat days with an
+  untested path, trigger a mandatory strategy review with an independent
+  reviewer.
+- Loss days count against the same review rule. The platform reports them in
+  full, with no smoothing.
+
+### 43.5 Daily risk, honesty and conduct limits
+
+The daily mandate never outranks the safety boundary:
+
+- Daily loss budgets exist per centre and for the firm. A trip stops that
+  centre for the day and is recorded. No model, agent or operator script may
+  widen a loss budget, raise a limit or clear a trip to chase the daily target.
+- The conduct rules of §34.8 and §38 apply with full force: no wash or
+  self-trading, spoofing, layering, marking own marks, fake volume, fabricated
+  revenue or manipulative conduct. Every action is lawful under a recorded
+  rule.
+- The daily report is computed from the ledger by code. Nobody edits booked
+  profit, fills or costs by hand. A break between the report and the ledger
+  blocks the report and opens an incident.
+- No daily target, streak or bonus rule can weaken the paper-trading boundary.
+  Any path that needs a live order, real money movement or external action is
+  refused and recorded as `BLOCKED` (owner decision).
+
+### 43.6 Daily profit completeness targets
+
+- Every day ends with a daily profit report reconciled to the ledger.
+- Every day has a net-positive action in at least one centre, or a recorded
+  no-edge result from every centre and an explanation.
+- Every day tests at least one new lawful hypothesis in simulation or shadow.
+- Every miss has a root cause and a next-day experiment; streaks force review.
+- Daily and rolling seven- and thirty-day net profit, hit rate and cost ratio
+  are posted per centre and for the firm.
+- Daily loss budgets and kill rules stop a losing centre without human action.
+- The paper-trading boundary holds on every day of the mandate.

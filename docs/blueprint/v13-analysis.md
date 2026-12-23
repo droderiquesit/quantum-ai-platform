@@ -39,8 +39,27 @@ the latest AI.
 v13.0 is an additive Markdown edition stored at
 `source/algorik-master-blueprint-v13.0.md`, hash-recorded in `README.md`. It
 carries v12.0 (§1–§33) and GCP v3.0 by reference, deletes no section, and adds
-§34–§41. The register slice `requirements/R13-M1.json` decomposes the new
-sections into requirements cited as `v13.0 §…`; `assessment/R13-M1.json`
+§34–§41. On the same day the edition was extended in place with two addenda,
+placed after §41 so that earlier numbering and citations stay stable:
+
+- **§42 Release Readiness and Operational Assurance** adds the ready-to-release
+evidence bundle, release gates, service-level objectives, runbooks, game days,
+backup and restore, security and privacy assurance, training-corpus rights,
+and profit-centre close with jurisdictional tax. Its 13 requirements are
+`R13-<DOMAIN>-11042` to `R13-<DOMAIN>-11054`.
+- **§43 Daily Profit Mandate** makes the platform's one purpose explicit: make
+lawful net-positive paper profit every day, and find a way when the obvious
+one is not there. It adds the daily clock and close, the daily hunt across the
+eight profit centres, the daily exploration quota, flat-day and miss review,
+daily loss budgets, and daily conduct and report limits. Its 12 requirements
+are `R13-CAPITAL-11055` to `R13-COVERAGE-11066`.
+
+Both addenda keep the paper-trading boundary unchanged: the target is paper
+profit, live capital stays `BLOCKED`, and a target never overrides the Risk
+Gate, the ledger or the kill switch.
+
+The register slice `requirements/R13-M1.json` decomposes the new sections
+(§34–§43) into 66 requirements cited as `v13.0 §…`; `assessment/R13-M1.json`
 scores each from the tree. Views are rendered by `qip blueprint render`.
 
 v13.0 does **not** enable live trading or real money movement. The owner's
@@ -75,12 +94,14 @@ the existing register:
 
 New rows are therefore scored `MISSING` (not built), `PARTIAL` where an
 existing partial capability is extended, or `BLOCKED` where live capital or
-external action is required. No new row claims `COMPLETE`.
+external action is required. One row is `COMPLETE`: `R13-ARCH-11038`, because
+the roadmap now carries Phases 11 to 13. No other new row claims `COMPLETE`.
 
 ## 5. Reading order
 
-1. `source/algorik-master-blueprint-v13.0.md` — the added sections §34–§41.
-2. `README.md` — sources, hashes and precedence.
-3. `requirements.md` and `traceability-matrix.md` — rendered from the JSON
+1. [`../README.md`](../README.md) — the map of all documentation.
+2. `source/algorik-master-blueprint-v13.0.md` — the added sections §34–§43.
+3. `README.md` — sources, hashes and precedence.
+4. `requirements.md` and `traceability-matrix.md` — rendered from the JSON
    register, including the `R13-` rows.
-4. `assessment/R13-M1.json` — why each new row has its status.
+5. `assessment/R13-M1.json` — why each new row has its status.
