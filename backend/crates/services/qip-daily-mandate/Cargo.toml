@@ -1,0 +1,18 @@
+[package]
+name = "qip-daily-mandate"
+description = "v13.0 Daily Profit Mandate: daily clock, hunt, exploration quota, miss review, scoreboard and daily report (paper only)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+qip-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
