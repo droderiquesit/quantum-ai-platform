@@ -9,7 +9,9 @@ repository.workspace = true
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
 qip-core.workspace = true
+qip-ai.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

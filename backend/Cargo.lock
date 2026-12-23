@@ -665,6 +665,7 @@ dependencies = [
 name = "qip-frontier-ai"
 version = "0.1.0"
 dependencies = [
+ "qip-ai",
  "qip-core",
  "serde",
  "serde_json",
