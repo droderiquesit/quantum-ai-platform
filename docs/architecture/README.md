@@ -133,16 +133,17 @@ simulating the circuit costs more than solving the problem it encodes.
 
 ## Reading order, and where the rest lives
 
+Start at [`../README.md`](../README.md) for the map of all documentation.
 This document is the shape of the system. Two companions carry the rest:
 
-1. `docs/adr/` — fifty-one numbered decisions. The reasoning is the point, and
-   several are settled: reopening one takes a new ADR, not an argument. Count
-   them with `ls docs/adr/ | grep -c '^0[0-9][0-9][0-9]-'` rather than trusting
-   this sentence, which read "twenty-three" until 2026-09-07.
+1. [`../adr/README.md`](../adr/README.md) — the numbered architecture
+   decisions, each with its status. The reasoning is the point, and several
+   are settled: reopening one takes a new ADR, not an argument. Count them
+   with `ls docs/adr/ | grep -c '^0[0-9][0-9][0-9]-'` rather than trusting a
+   number written here.
 2. **`../blueprint/README.md` — the blueprint of record.** Master Blueprint
-   v12.0 and GCP v3.0. Its register is to be rebuilt from those two alone;
-   the v10.1 and v11.6 registers were removed on 2026-10-11. **Score new work
-   there, and nowhere else.**
+   v13.0 (which carries v12.0 and GCP v3.0), its sources, hashes and register.
+   **Score new work there, and nowhere else.**
 
 This list held seven entries until 2026-09-07. Five of them were separate
 status documents — a component scorecard, a superseded diagram manifest, a
