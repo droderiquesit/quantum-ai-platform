@@ -338,6 +338,13 @@ pub struct ReplayExecution {
     pub arrival_mid: Option<Decimal>,
     /// Size resting ahead of the order at its price when it joined the queue.
     pub queue_ahead_on_arrival: Option<Decimal>,
+    /// The instant a resting limit's time to live ends, stamped when the
+    /// order rests. `None` for an order that never rested: a market order, a
+    /// rejected order, or a plan leg, which is immediate-or-cancel. Kept on
+    /// the execution so a replay's TTL deadline is observable, not only its
+    /// eventual `Expired` status.
+    #[serde(default)]
+    pub expires_at: Option<Timestamp>,
     pub status: ExecutionStatus,
 }
 
@@ -1073,6 +1080,7 @@ impl ReplaySession {
             impact_cost: Decimal::ZERO,
             arrival_mid: None,
             queue_ahead_on_arrival: None,
+            expires_at: None,
             status: ExecutionStatus::Rejected {
                 reason: reason.to_string(),
             },
@@ -1135,6 +1143,7 @@ impl ReplaySession {
             impact_cost: Decimal::ZERO,
             arrival_mid: mid,
             queue_ahead_on_arrival: None,
+            expires_at: None,
             status: ExecutionStatus::Filled,
         };
         if available.is_positive() {
@@ -1175,12 +1184,14 @@ impl ReplaySession {
                     .find(|level| level.price == limit)
                     .map_or(Decimal::ZERO, |level| level.size);
                 execution.queue_ahead_on_arrival = Some(ahead);
+                let expires_at = arrived.saturating_add(self.model.limit_ttl);
+                execution.expires_at = Some(expires_at);
                 self.working.push(Working {
                     execution,
                     limit,
                     remaining,
                     queue_ahead: ahead,
-                    expires_at: arrived.saturating_add(self.model.limit_ttl),
+                    expires_at,
                 });
                 Ok(None)
             }

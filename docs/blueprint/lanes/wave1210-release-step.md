@@ -2920,6 +2920,24 @@ map merged into the api entry now fails; before, it passed.
   from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
   and fails if the exporter's failure counter has points. It is the only evidence
   that a point arrived; nothing in the tree can show that without an apply.
+  Two stateful central alert series (`qip_central_outcome_backlog_orders` and
+  `qip_belief_brier_score`) are marked not-read-back in the script with the
+  event each needs.
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch`
+  (R12-OBS-3118, R12-OBS-10057) is the gate flip, a distinct release act after
+  the read-back. Order: apply the B133 chain including the metrics-export
+  patch; `infra.yml up` for dev and let the services serve; run
+  `scripts/post-deploy/central-metrics-export.sh`; then apply the gate-flip
+  patch (dev sets `workload_metrics_exist = true` and its comment names the
+  pushed type and the read-back script) and re-apply dev. Dev is the only
+  environment it changes; test, stage and prod stay off.
+- `scripts/post-deploy/fabric-quorum.sh` (R12-OBS-9146) follows decision
+  33.467: with zero committed acknowledgements it reports UNMEASURED and exits
+  0; the release step runs it with `REQUIRE_ACKS=1` after
+  `node-enable-newyork-1-protected.patch` and the node's first passes. The
+  broker's bake installs the attested Envoy into the boot image
+  (`wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch`), so the
+  managed-log broker applies only after the re-bake.
 
 
 ## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream

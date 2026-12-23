@@ -148,6 +148,16 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             B133_DEEPBRAIN_MANIFEST,
             B133_WAREHOUSE_MANIFEST,
         ]),
+        // R12-OBS-3118 / R12-OBS-10057 (lane B133, decision 33.464): the gate
+        // flip is a distinct release act after the read-back; it follows the
+        // whole B133 chain.
+        "wave1204-B133-R12-OBS-3118-gate-flip-protected.patch" => Some(&[
+            B133_SPANNER_EGRESS,
+            B133_MONITORING_EGRESS,
+            B133_DEEPBRAIN_MANIFEST,
+            B133_WAREHOUSE_MANIFEST,
+            B133_METRICS_EXPORT,
+        ]),
         // R12-DATA-8127 (lane B133): the warehouse variables follow the
         // registry's in the deep brain's environment block, whose
         // `QIP_GCP_ENDPOINT` pair they rely on.
@@ -11021,6 +11031,43 @@ fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
         pin.contains("sha256sum qip-fabricd qip-fabricd.service envoy google-cloud-ops-agent.deb")
     );
 
+    // The MANIFEST.sha256 generation line is the list the builder verifies.
+    // The pinned workflow must list the same files in the same order, and
+    // provision.sh must install each payload file the manifest names (the
+    // Ops Agent .deb is installed with dpkg) in that order. Naming Envoy in
+    // only one of the generation line and the provisioning list is refused.
+    let manifest_files = |text: &str| -> Vec<String> {
+        let redirect = text
+            .find("> MANIFEST.sha256")
+            .expect("the bake writes MANIFEST.sha256");
+        let before = &text[..redirect];
+        let start = before
+            .rfind("sha256sum ")
+            .expect("the manifest line runs sha256sum")
+            + "sha256sum ".len();
+        text[start..redirect]
+            .split_whitespace()
+            .take_while(|word| !word.starts_with('$'))
+            .map(str::to_string)
+            .collect()
+    };
+    let manifest = manifest_files(&release.read(".github/workflows/image-broker.yml"));
+    assert_eq!(
+        manifest,
+        [
+            "qip-fabricd",
+            "qip-fabricd.service",
+            "envoy",
+            "google-cloud-ops-agent.deb"
+        ],
+        "the bake's MANIFEST.sha256 list must name Envoy beside the other payload files"
+    );
+    assert_eq!(
+        manifest_files(&release.read("scripts/agent-guard-pins/image-broker.yml.txt")),
+        manifest,
+        "the pinned workflow's sha256 manifest list must match the bake's, in the same order"
+    );
+
     let provision =
         normalised_source(&release.read("infrastructure/images/event-fabric-broker/provision.sh"))
             .replace(" \\ ", " ");
@@ -11045,6 +11092,24 @@ fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
         verified < installed,
         "Envoy is installed before the manifest is verified"
     );
+    // Every payload file the manifest names is installed by provision.sh, in
+    // the manifest's order. A manifest entry no provisioning line installs
+    // would verify a file nothing puts on the image; Envoy named in only one
+    // of the list and the provisioning sequence fails here.
+    let mut cursor = 0;
+    for file in &manifest {
+        if file.ends_with(".deb") {
+            continue; // installed with dpkg, not by an install -D line
+        }
+        let needle = format!("-o root -g root {file} ");
+        let at = provision[cursor..]
+            .find(&needle)
+            .map(|index| cursor + index)
+            .unwrap_or_else(|| {
+                panic!("provision.sh does not install {file}, which the manifest names")
+            });
+        cursor = at + needle.len();
+    }
 }
 
 /// A source file with comments removed and whitespace collapsed, so a
@@ -11807,6 +11872,8 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
 
 const B133_METRICS_EXPORT: &str =
     "docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch";
+const B133_GATE_FLIP: &str =
+    "docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch";
 
 /// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the push has a committed
 /// variable, a route, a grant and a place that reads it back. Reader r100
@@ -12018,6 +12085,61 @@ fn the_metrics_export_patch_starts_the_push_on_the_api_and_deep_brain_behind_a_r
         assert!(
             harness.contains(&format!("run \"{run}\"")),
             "harness lacks {run}"
+        );
+    }
+}
+
+/// R12-OBS-3118 / R12-OBS-10057 (decisions 33.464, reader r100): the gate flip
+/// is a distinct release act after the read-back. It applies after the metrics
+/// export chain, sets `workload_metrics_exist = true` in dev only, and its
+/// comment names the pushed type and the read-back script. Test, stage and
+/// prod stay off, and the commented-off line is gone.
+///
+/// Mutations: drop the flip hunk (dev stays false); set the flag in stage too;
+/// drop the read-back script name from the comment.
+#[test]
+fn the_central_metrics_gate_flip_applies_after_the_export_chain_and_turns_dev_on_only() {
+    let release = Scratch::applying(&[
+        B133_SPANNER_EGRESS,
+        B133_MONITORING_EGRESS,
+        B133_DEEPBRAIN_MANIFEST,
+        B133_WAREHOUSE_MANIFEST,
+        B133_METRICS_EXPORT,
+        B133_GATE_FLIP,
+    ]);
+    let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
+    assert!(
+        dev.contains("metrics_export_location"),
+        "premise: the metrics-export patch ran before the gate flip"
+    );
+    let gate = dev
+        .lines()
+        .position(|line| line.trim() == "workload_metrics_exist = true")
+        .expect("dev must set workload_metrics_exist = true");
+    assert!(
+        !dev.contains("# workload_metrics_exist = true"),
+        "the commented-off gate line must go"
+    );
+    let gate_comment = dev
+        .lines()
+        .skip(gate.saturating_sub(8))
+        .take(8)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        gate_comment.contains("custom.googleapis.com/qip/*")
+            && gate_comment.contains("central-metrics-export.sh"),
+        "the gate comment must name the pushed type and the read-back script: {gate_comment}"
+    );
+    for environment in ["test", "stage", "prod"] {
+        let text = release.read(&format!(
+            "infrastructure/environments/{environment}/terraform.tfvars"
+        ));
+        assert!(
+            !text.lines().any(|line| {
+                line.trim_start().starts_with("workload_metrics_exist") && line.contains("true")
+            }),
+            "{environment} must keep the gate off"
         );
     }
 }

@@ -3693,6 +3693,141 @@ fn every_metric_an_alert_policy_queries_is_one_the_platform_emits() {
     }
 }
 
+/// R12-OBS-10057: every gated alert policy names only series the exporter
+/// declares, and every central (pushed) alert series is either read back by
+/// the post-deploy script or explicitly marked not-read-back there. A policy
+/// on a pushed series that the reader script cannot see would be created only
+/// after the gate flip and would watch a descriptor whose arrival no step
+/// proved; one on a series the exporter does not declare could never exist.
+///
+/// Mutation: drop `qip_central_outcome_backlog_orders` from NOT_READ_BACK in
+/// the script (fails naming the policy); rename a series in a policy query
+/// (fails the declaration assertion); list a series in both SERIES and
+/// NOT_READ_BACK (fails the disjointness assertion).
+#[test]
+fn every_gated_alert_policy_series_is_declared_and_each_central_one_is_read_back_or_marked() {
+    use qip_observability::cloud_monitoring::promql_name;
+
+    let module = read("infrastructure/terraform/modules/observability/main.tf");
+    let registry = read("backend/crates/libs/qip-observability/src/metrics.rs");
+    let script = read("scripts/post-deploy/central-metrics-export.sh");
+    let words = |key: &str| -> BTreeSet<String> {
+        script
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {key}"))
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    let series_list = words("SERIES=\"");
+    let not_read_back = words("NOT_READ_BACK=\"");
+    let pushed_prefix = promql_name("");
+    assert_eq!(
+        pushed_prefix, "custom_googleapis_com:qip_",
+        "premise: the PromQL spelling of the pushed metric type"
+    );
+
+    let mut gated = 0;
+    let mut pushed_series: BTreeSet<(String, String)> = BTreeSet::new();
+    for block in module
+        .split("resource \"google_monitoring_alert_policy\"")
+        .skip(1)
+    {
+        let block = block.split("\nresource \"").next().unwrap_or(block);
+        if !block.contains("count = var.workload_metrics_exist") {
+            continue;
+        }
+        gated += 1;
+        let policy = block
+            .lines()
+            .next()
+            .unwrap_or("")
+            .split('"')
+            .nth(1)
+            .unwrap_or("<unnamed>")
+            .to_string();
+        let queries: Vec<&str> = block
+            .lines()
+            .filter(|line| line.trim_start().starts_with("query"))
+            .collect();
+        assert!(
+            !queries.is_empty(),
+            "{policy} is gated but its query was not found"
+        );
+        for query in queries {
+            // Remove the pushed prefix so the scan reads only registry names.
+            let stripped = query.replace(&pushed_prefix, "PUSHED:");
+            let names: BTreeSet<String> = stripped
+                .match_indices("qip_")
+                .map(|(index, _)| {
+                    stripped[index..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect::<String>()
+                })
+                .collect();
+            assert!(
+                !names.is_empty(),
+                "{policy} query names no qip_ series: {query}"
+            );
+            for name in names {
+                assert!(
+                    registry.contains(&format!("\"{name}\"")),
+                    "{policy} queries {name}, which the exporter does not declare: {query}"
+                );
+                if query.contains(&promql_name(&name)) {
+                    pushed_series.insert((policy.clone(), name));
+                }
+            }
+        }
+    }
+    assert!(
+        gated >= 10,
+        "premise: the gated alert policies were found, found {gated}"
+    );
+    assert!(
+        !pushed_series.is_empty(),
+        "premise: some gated policies query the pushed spelling"
+    );
+    assert!(
+        !series_list.is_empty(),
+        "premise: the script reads back series"
+    );
+    for (policy, name) in &pushed_series {
+        assert!(
+            series_list.contains(name) || not_read_back.contains(name),
+            "{policy} queries the pushed series {name}, which central-metrics-export.sh \
+             neither reads back nor marks not-read-back"
+        );
+    }
+    for name in &not_read_back {
+        assert!(
+            registry.contains(&format!("\"{name}\"")),
+            "NOT_READ_BACK names {name}, which the exporter does not declare"
+        );
+        assert!(
+            !series_list.contains(name),
+            "{name} is in both SERIES and NOT_READ_BACK"
+        );
+    }
+    // The rule on fixtures: absent from both lists is refused; marking it
+    // not-read-back accepts it.
+    let accepted = |name: &str, read_back: &BTreeSet<String>, marked: &BTreeSet<String>| {
+        read_back.contains(name) || marked.contains(name)
+    };
+    let empty: BTreeSet<String> = BTreeSet::new();
+    assert!(!accepted("qip_belief_brier_score", &empty, &empty));
+    assert!(accepted("qip_belief_brier_score", &empty, &not_read_back));
+    assert!(not_read_back.contains("qip_central_outcome_backlog_orders"));
+    assert!(
+        script.contains("needs a LEARN cycle with resolved beliefs")
+            && script.contains("needs a deployed cell report"),
+        "the script must say what writes each not-read-back series and when to rerun"
+    );
+}
+
 /// R12-RES-9173: the outcome-to-ledger backlog is alerted on the series the
 /// platform delivers. The gauge is written by the central plane and reaches
 /// Cloud Monitoring only through the process's own push, as

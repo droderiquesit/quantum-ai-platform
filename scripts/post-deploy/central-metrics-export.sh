@@ -24,6 +24,15 @@
 # And one that must be ABSENT:
 #   qip_metrics_export_failures_total  exists only after a push failed
 #
+# Not read back here (R12-OBS-10057): two gated central alert policies query
+# series that no fresh push has to write yet, so the script marks them
+# not-read-back instead of demanding a point:
+#   qip_central_outcome_backlog_orders  written by CentralPlane::settle on a
+#     settled cell report; needs a deployed cell report
+#   qip_belief_brier_score              written in LEARN when an informative
+#     evaluation resolves; needs a LEARN cycle with resolved beliefs, then
+#     rerun this check. manifest_wiring pins both as marked, not demanded.
+#
 # Run by a person with roles/monitoring.viewer on the project, after the apply
 # that carries the metrics-export patch and after both services have served
 # for one export interval.
@@ -43,6 +52,10 @@ WINDOW_MINUTES="${WINDOW_MINUTES:-30}"
 PREFIX="custom.googleapis.com/qip/"
 SERIES="qip_cycles_total qip_kill_switch_tripped qip_metrics_export_requests_total"
 MUST_BE_ABSENT="qip_metrics_export_failures_total"
+# Central alert-policy series not read back yet; each is written only by a
+# stateful event, named in the comment above. manifest_wiring requires every
+# series a gated central policy queries to be in SERIES or in this list.
+NOT_READ_BACK="qip_central_outcome_backlog_orders qip_belief_brier_score"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "ok: $*"; }

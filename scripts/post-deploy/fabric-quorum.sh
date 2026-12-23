@@ -27,8 +27,11 @@
 # the cell's outcomes and ticks on every pass. No Cloud Run service sets a
 # fabric URL today. So the check can pass only after the node patches are
 # applied, `execution_nodes_enabled` is flipped and the node runs passes
-# (QIP_VENUE_FEED=simulated); before that it fails, by design, with "the leader
-# acknowledged nothing", and that failure is the truth about the deployment.
+# (QIP_VENUE_FEED=simulated). Before that the leader's committed count stays at
+# zero: the check reports UNMEASURED and exits 0, as decision 33.467 rules and
+# `ledger-slo.sh` already does. The release step runs it with REQUIRE_ACKS=1
+# after the node-enable act, so a node that never produced fails the release
+# check.
 #
 # Every metric and table name below is one qip-fabricd records or writes;
 # qip-acceptance's post_deploy_scripts suite reads this file and fails if a
@@ -38,7 +41,7 @@
 #   PROJECT=algorik-qip-dev REGION=us-east4 \
 #   SPANNER_INSTANCE=<ledger instance> SPANNER_DATABASE=<fabric log> \
 #   BROKERS="us-east4-a:qip-dev-fabric-0 us-east4-b:qip-dev-fabric-1 us-east4-c:qip-dev-fabric-2" \
-#   HEALTH_ADDR=127.0.0.1:9201 WINDOW_SECONDS=300 \
+#   HEALTH_ADDR=127.0.0.1:9201 WINDOW_SECONDS=300 REQUIRE_ACKS=1 \
 #   scripts/post-deploy/fabric-quorum.sh
 #
 # HEALTH_ADDR is QIP_EVENT_FABRIC_HEALTH_LISTEN as the broker's environment
@@ -48,7 +51,9 @@
 # deployment also collects. It has no default here: the check will not guess
 # a port the binary was never told.
 #
-# Exit status: 0 when the invariant held, 1 on the first failure (named).
+# Exit status: 0 when the invariant held, or when the leader acknowledged
+# nothing and REQUIRE_ACKS is not 1 (reported UNMEASURED); 1 on the first
+# failure (named).
 set -euo pipefail
 
 : "${PROJECT:?set PROJECT to the project id of the environment}"
@@ -58,6 +63,7 @@ set -euo pipefail
 : "${BROKERS:?set BROKERS to zone:instance entries, space-separated}"
 : "${HEALTH_ADDR:?set HEALTH_ADDR to QIP_EVENT_FABRIC_HEALTH_LISTEN of the brokers}"
 WINDOW_SECONDS="${WINDOW_SECONDS:-300}"
+REQUIRE_ACKS="${REQUIRE_ACKS:-0}"
 
 SERVING_METRIC="qip_event_fabric_serving"
 ACK_METRIC="qip_event_fabric_quorum_ack_ms_count"
@@ -105,7 +111,15 @@ rows_after="$(batch_rows)"
 
 acks=$((acks_after - acks_before))
 rows=$((rows_after - rows_before))
-[ "$acks" -gt 0 ] || fail "the leader acknowledged nothing in ${WINDOW_SECONDS}s; no traffic, so nothing was shown"
+[ "$acks" -ge 0 ] || fail "the committed acknowledgement count fell from $acks_before to $acks_after; the counter reset or another broker answered"
+[ "$rows" -ge 0 ] || fail "the ${BATCH_TABLE} row count fell from $rows_before to $rows_after; the table was truncated or another database answered"
+if [ "$acks" -eq 0 ]; then
+  if [ "$REQUIRE_ACKS" != "1" ]; then
+    echo "UNMEASURED: the leader acknowledged nothing in ${WINDOW_SECONDS}s; no traffic was produced. The quorum invariant is not shown by this run; rerun with REQUIRE_ACKS=1 once a producer feeds the quorum."
+    exit 0
+  fi
+  fail "the leader acknowledged nothing in ${WINDOW_SECONDS}s; no traffic, so nothing was shown"
+fi
 [ "$acks" -le "$rows" ] \
   || fail "$acks committed acknowledgements against $rows rows committed to $BATCH_TABLE: an acknowledgement preceded its commit"
 pass "$acks committed acknowledgements, $rows batch rows committed: each acknowledgement followed a Spanner commit"

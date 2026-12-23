@@ -317,10 +317,15 @@ fn the_quorum_post_deploy_check_reads_only_series_and_tables_the_broker_uses() {
 /// The quorum check's judgement, run on a stub `gcloud`: it passes when every
 /// committed acknowledgement in the window is matched by a batch row, and
 /// fails, naming the cause, when the leader acknowledged more than Spanner
-/// committed, when no broker leads, and when nothing flowed.
+/// committed or when no broker leads. Decision 33.467: a zero acknowledgement
+/// count proves nothing on a broker-only configuration, so it is reported
+/// UNMEASURED and exits 0 unless REQUIRE_ACKS=1, which makes the same state a
+/// failure (the release step runs it set, after the node-enable act).
 ///
-/// Mutation: change the comparison to `-ge` — the ack-before-commit case
-/// passes and the second assertion fails.
+/// Mutations: change the comparison to `-ge` (the ack-before-commit case
+/// passes and the second assertion fails); drop the REQUIRE_ACKS branch (the
+/// zero-ack case exits 1 where it must exit 0); ignore REQUIRE_ACKS (the
+/// strict zero-ack case exits 0 where it must exit 1).
 #[test]
 fn the_quorum_check_passes_only_when_every_acknowledgement_follows_a_commit() {
     let dir = std::env::temp_dir().join(format!("qip-quorum-check-{}", std::process::id()));
@@ -356,11 +361,12 @@ fi
         .args(["+x", stub.to_str().unwrap()])
         .status()
         .unwrap();
-    let run = |leaders: &str, acks: &str, rows: &str| {
+    let run = |leaders: &str, acks: &str, rows: &str, require_acks: Option<&str>| {
         for counter in ["acks", "rows"] {
             let _ = std::fs::remove_file(dir.join(counter));
         }
-        let output = std::process::Command::new("bash")
+        let mut command = std::process::Command::new("bash");
+        command
             .arg(root().join("scripts/post-deploy/fabric-quorum.sh"))
             .env(
                 "PATH",
@@ -376,9 +382,11 @@ fi
             .env("SPANNER_DATABASE", "d")
             .env("BROKERS", "z-a:b0 z-b:b1 z-c:b2")
             .env("HEALTH_ADDR", "127.0.0.1:9201")
-            .env("WINDOW_SECONDS", "0")
-            .output()
-            .unwrap();
+            .env("WINDOW_SECONDS", "0");
+        if let Some(strict) = require_acks {
+            command.env("REQUIRE_ACKS", strict);
+        }
+        let output = command.output().unwrap();
         (
             output.status.code(),
             String::from_utf8_lossy(&output.stdout).to_string()
@@ -387,25 +395,39 @@ fi
     };
     // The leader's two reads come after its discovery read, so ACKS holds
     // three values: discovery, before, after.
-    let (code, out) = run("b1", "10,10,15", "40,45");
+    let (code, out) = run("b1", "10,10,15", "40,45", None);
     assert_eq!(code, Some(0), "five acks over five rows: {out}");
-    let (code, out) = run("b1", "10,10,16", "40,45");
+    let (code, out) = run("b1", "10,10,16", "40,45", None);
     assert_eq!(code, Some(1), "six acks over five rows passed: {out}");
     assert!(
         out.contains("an acknowledgement preceded its commit"),
         "{out}"
     );
-    let (code, out) = run("", "0", "0");
+    let (code, out) = run("", "0", "0", None);
     assert!(
         code == Some(1) && out.contains("the quorum has no leader"),
         "{out}"
     );
-    let (code, out) = run("b1", "10,10,10", "40,40");
+    // Decision 33.467: zero acks is UNMEASURED and exits 0 before a producer
+    // exists; REQUIRE_ACKS=1 turns the same state into a failure.
+    let (code, out) = run("b1", "10,10,10", "40,40", None);
+    assert_eq!(
+        code,
+        Some(0),
+        "zero acks must be UNMEASURED, not a failure: {out}"
+    );
     assert!(
-        code == Some(1) && out.contains("acknowledged nothing"),
+        out.contains("UNMEASURED: the leader acknowledged nothing"),
         "{out}"
     );
-    let (code, out) = run("b0 b2", "1,1,1", "1,1");
+    let (code, out) = run("b1", "10,10,10", "40,40", Some("0"));
+    assert_eq!(code, Some(0), "REQUIRE_ACKS=0 is the same lax mode: {out}");
+    let (code, out) = run("b1", "10,10,10", "40,40", Some("1"));
+    assert!(
+        code == Some(1) && out.contains("acknowledged nothing"),
+        "REQUIRE_ACKS=1 must fail the zero-ack case: {out}"
+    );
+    let (code, out) = run("b0 b2", "1,1,1", "1,1", None);
     assert!(
         code == Some(1) && out.contains("two brokers report serving"),
         "{out}"
@@ -2348,6 +2370,7 @@ fn the_central_metrics_export_check_reads_back_the_series_the_exporter_pushes() 
     };
     let series = words("SERIES=\"");
     let absent = words("MUST_BE_ABSENT=\"");
+    let not_read_back = words("NOT_READ_BACK=\"");
     let recorded: BTreeSet<String> = [
         names::CYCLES_RUN,
         names::KILL_SWITCH_TRIPPED,
@@ -2364,6 +2387,19 @@ fn the_central_metrics_export_check_reads_back_the_series_the_exporter_pushes() 
         absent,
         BTreeSet::from([names::METRICS_EXPORT_FAILURES.to_string()]),
         "the one series that must be absent is the exporter's failure counter"
+    );
+    assert_eq!(
+        not_read_back,
+        BTreeSet::from([
+            names::CENTRAL_OUTCOME_BACKLOG.to_string(),
+            names::BELIEF_BRIER_SCORE.to_string(),
+        ]),
+        "the two stateful central alert series are marked not-read-back, not demanded"
+    );
+    assert!(
+        script.contains("needs a LEARN cycle with resolved beliefs")
+            && script.contains("needs a deployed cell report"),
+        "the script must say what writes each not-read-back series and when to rerun"
     );
     assert!(
         script.contains(&format!(

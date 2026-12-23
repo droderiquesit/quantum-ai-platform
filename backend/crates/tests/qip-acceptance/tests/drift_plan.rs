@@ -223,11 +223,11 @@ fn a_non_empty_plan_fails_the_run_and_a_clean_one_passes() {
 }
 
 /// Every command a step runs: the text of each one-line `run:` and each
-/// line of each `run: |` body, comment lines dropped.
-fn run_commands() -> Vec<String> {
-    let text = read(DRIFT);
+/// logical command of each `run: |` body, comment lines dropped and a
+/// backslash-continued line joined to the command it continues.
+fn run_commands_from(text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
-    let mut commands = Vec::new();
+    let mut raw = Vec::new();
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index];
@@ -241,7 +241,7 @@ fn run_commands() -> Vec<String> {
         };
         let after = after.trim();
         if !after.is_empty() && !after.starts_with('|') && !after.starts_with('>') {
-            commands.push(after.to_string());
+            raw.push(after.to_string());
             continue;
         }
         let margin = line.len() - trimmed.len();
@@ -251,74 +251,246 @@ fn run_commands() -> Vec<String> {
         {
             let body = lines[index].trim();
             if !body.is_empty() && !body.starts_with('#') {
-                commands.push(body.to_string());
+                raw.push(body.to_string());
             }
             index += 1;
         }
     }
-    commands
+    logical_commands(&raw)
+}
+
+/// `raw` command lines with each backslash continuation joined to the line it
+/// continues, so `terraform \` followed by `  -chdir=x console` is read as one
+/// command. Without this a verb split over a continuation was read as a
+/// `terraform` token with no subcommand after it and was dropped.
+fn logical_commands(raw: &[String]) -> Vec<String> {
+    let mut logical = Vec::new();
+    let mut open = String::new();
+    for line in raw {
+        let trimmed = line.trim_end();
+        if let Some(head) = trimmed.strip_suffix('\\') {
+            open.push_str(head.trim_end());
+            open.push(' ');
+        } else {
+            open.push_str(trimmed);
+            logical.push(std::mem::take(&mut open).trim().to_string());
+        }
+    }
+    if !open.trim().is_empty() {
+        logical.push(open.trim().to_string());
+    }
+    logical.into_iter().filter(|c| !c.is_empty()).collect()
+}
+
+/// The two terraform subcommands a drift check may run. Any other first
+/// non-flag word after a logical `terraform` token is refused.
+const ALLOWED_TERRAFORM_SUBCOMMANDS: [&str; 2] = ["init", "plan"];
+
+/// The simple commands inside one logical command, split at shell separators.
+fn shell_segments(command: &str) -> Vec<&str> {
+    command
+        .split([';', '|', '&'])
+        .map(str::trim)
+        .filter(|segment| !segment.is_empty())
+        .collect()
+}
+
+/// The terraform subcommands a workflow text runs, and the `terraform`
+/// invocations whose token has only flags or nothing after it. A token with
+/// no subcommand is a finding of its own rather than being dropped: a
+/// continuation could otherwise hide the verb that follows it.
+fn terraform_subcommands_from(text: &str) -> (Vec<String>, Vec<String>) {
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for command in run_commands_from(text) {
+        for segment in shell_segments(&command) {
+            let words: Vec<&str> = segment.split_whitespace().collect();
+            for (at, word) in words.iter().enumerate() {
+                if *word != "terraform" {
+                    continue;
+                }
+                match words[at + 1..].iter().find(|word| !word.starts_with('-')) {
+                    Some(subcommand) => found.push((*subcommand).to_string()),
+                    None => missing.push(segment.to_string()),
+                }
+            }
+        }
+    }
+    (found, missing)
+}
+
+/// The commands that invoke a cloud CLI (`gcloud`, `kubectl`, `gsutil`, `bq`),
+/// read from a workflow text after continuations are joined.
+fn cloud_cli_commands_from(text: &str) -> Vec<String> {
+    run_commands_from(text)
+        .into_iter()
+        .filter(|command| {
+            command
+                .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | '`'))
+                .any(|word| matches!(word, "gcloud" | "kubectl" | "gsutil" | "bq"))
+        })
+        .collect()
 }
 
 /// Reader 2026-12-11, R12-GCP-9086: whatever a step runs, the only
 /// `terraform` subcommands are `init` and `plan`, and nothing runs `gcloud`
 /// or `kubectl`. The verb scan above reads words; this reads each command's
-/// own subcommand, in block and one-line `run:` forms alike, so a write added
-/// as a plain line or a one-line step cannot pass as prose.
+/// own subcommand after backslash continuations are joined, in block and
+/// one-line `run:` forms alike, so a write added as a plain line or a
+/// one-line step cannot pass as prose, and a `terraform` token with no
+/// subcommand is refused rather than silently dropped.
 ///
-/// Mutations of drift.yml, each restored cmp-identical, each fired:
-/// - a `gcloud run services describe x` line in the plan step's body (both
-///   this test and the verb scan fail);
-/// - a `terraform output` line in the plan step's body;
-/// - a step with the one-line `run: terraform console`.
+/// The scans take the workflow text as a parameter so each refuted shape is a
+/// fixture asserted in-test below: a one-line `run: terraform console`,
+/// `gcloud run services describe x`, a continuation-split verb, and a
+/// `terraform` token with no subcommand. The real workflow's own result is
+/// the integration check.
 ///
-/// The reader named `gcloud ... delete` and `terraform apply` as the
-/// mutations. The repository's guard hook refuses a shell command carrying
-/// either text, and a guard that fires is a person's decision, not a thing
-/// to route around. So those exact strings were not run. Each mutation
-/// above exercises the same arm: any cloud CLI, and any subcommand other
-/// than init and plan.
+/// Mutations, each restored byte-identical, each fired:
+/// - stop joining continuations: `a_line_continuation_cannot_hide_a_terraform_write_verb`
+///   and `a_terraform_token_with_no_subcommand_is_refused` fail;
+/// - drop the refusal of a `terraform` token with no subcommand:
+///   `a_terraform_token_with_no_subcommand_is_refused` fails;
+/// - admit `console` in the allow-list: `a_one_line_terraform_console_is_refused`
+///   and `a_line_continuation_cannot_hide_a_terraform_write_verb` fail;
+/// - skip the cloud CLI scan: `a_gcloud_or_kubectl_line_is_refused` fails.
 #[test]
 fn drift_workflow_has_no_non_plan_terraform_or_cloud_write_step() {
-    let commands = run_commands();
-    let subcommands: Vec<String> = commands
-        .iter()
-        .flat_map(|command| {
-            let words: Vec<&str> = command.split_whitespace().collect();
-            words
-                .iter()
-                .enumerate()
-                .filter(|(_, word)| **word == "terraform")
-                .filter_map(|(at, _)| {
-                    words[at + 1..]
-                        .iter()
-                        .find(|word| !word.starts_with('-'))
-                        .map(|word| word.to_string())
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    let text = read(DRIFT);
+    let (subcommands, missing) = terraform_subcommands_from(&text);
     assert!(
         subcommands.contains(&"init".to_string()) && subcommands.contains(&"plan".to_string()),
         "premise: the run bodies hold terraform init and plan: {subcommands:?}"
     );
     let others: Vec<&String> = subcommands
         .iter()
-        .filter(|sub| !matches!(sub.as_str(), "init" | "plan"))
+        .filter(|sub| !ALLOWED_TERRAFORM_SUBCOMMANDS.contains(&sub.as_str()))
         .collect();
     assert!(
         others.is_empty(),
         "{DRIFT} runs terraform {others:?}; a drift check runs init and plan only"
     );
-    let cloud: Vec<&String> = commands
-        .iter()
-        .filter(|command| {
-            command
-                .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | '`'))
-                .any(|word| matches!(word, "gcloud" | "kubectl" | "gsutil" | "bq"))
-        })
-        .collect();
+    assert!(
+        missing.is_empty(),
+        "{DRIFT} has a terraform token with no subcommand: {missing:?}"
+    );
+    let cloud = cloud_cli_commands_from(&text);
     assert!(
         cloud.is_empty(),
         "{DRIFT} runs a cloud CLI, which a drift check never needs: {cloud:?}"
+    );
+}
+
+/// A one-step workflow text with the given one-line `run:` value.
+fn workflow(step: &str) -> String {
+    format!("jobs:\n  plan:\n    steps:\n      - name: probe\n        run: {step}\n")
+}
+
+/// A one-step workflow text whose `run: |` body is `body`, indented under the
+/// block scalar.
+fn workflow_block(body: &str) -> String {
+    let indented: String = body
+        .lines()
+        .map(|line| format!("          {line}\n"))
+        .collect();
+    format!("jobs:\n  plan:\n    steps:\n      - name: probe\n        run: |\n{indented}")
+}
+
+/// The refused subcommands in a workflow text, filtered through the allow
+/// list exactly as the real workflow's check does.
+fn refused_subcommands(text: &str) -> Vec<String> {
+    let (subcommands, _) = terraform_subcommands_from(text);
+    subcommands
+        .into_iter()
+        .filter(|sub| !ALLOWED_TERRAFORM_SUBCOMMANDS.contains(&sub.as_str()))
+        .collect()
+}
+
+#[test]
+fn a_one_line_terraform_console_is_refused() {
+    let text = workflow("terraform console");
+    assert_eq!(
+        refused_subcommands(&text),
+        ["console"],
+        "a one-line `run: terraform console` is not refused by the allow-list"
+    );
+}
+
+#[test]
+fn a_line_continuation_cannot_hide_a_terraform_write_verb() {
+    let text = workflow_block("terraform \\\n  -chdir=x console");
+    let (subcommands, missing) = terraform_subcommands_from(&text);
+    assert_eq!(
+        subcommands,
+        ["console"],
+        "the continuation-split verb was not read as one command: {subcommands:?}"
+    );
+    assert!(
+        missing.is_empty(),
+        "the continued command was dropped as subcommand-less: {missing:?}"
+    );
+    assert_eq!(refused_subcommands(&text), ["console"]);
+}
+
+#[test]
+fn a_terraform_token_with_no_subcommand_is_refused() {
+    for (name, text) in [
+        (
+            "a one-line token with only a flag",
+            workflow("terraform -chdir=x"),
+        ),
+        (
+            "a token continued with only a flag",
+            workflow_block("terraform -chdir=x \\"),
+        ),
+    ] {
+        let (subcommands, missing) = terraform_subcommands_from(&text);
+        assert!(
+            subcommands.is_empty(),
+            "{name}: unexpected subcommand {subcommands:?}"
+        );
+        assert!(
+            !missing.is_empty(),
+            "{name}: a terraform token with no subcommand was silently dropped"
+        );
+    }
+}
+
+#[test]
+fn a_gcloud_or_kubectl_line_is_refused() {
+    for (name, text, cli) in [
+        (
+            "a one-line gcloud describe",
+            workflow("gcloud run services describe x"),
+            "gcloud",
+        ),
+        (
+            "a continuation-split kubectl",
+            workflow_block("kubectl \\\n  get pods"),
+            "kubectl",
+        ),
+    ] {
+        let cloud = cloud_cli_commands_from(&text);
+        assert!(
+            cloud.iter().any(|command| command.contains(cli)),
+            "{name}: the cloud CLI was not found: {cloud:?}"
+        );
+    }
+}
+
+#[test]
+fn an_allowed_terraform_line_is_admitted() {
+    let text = workflow("terraform -chdir=infrastructure/terraform plan -input=false");
+    let (subcommands, missing) = terraform_subcommands_from(&text);
+    assert_eq!(subcommands, ["plan"]);
+    assert!(missing.is_empty());
+    assert!(cloud_cli_commands_from(&text).is_empty());
+    let chained = workflow("terraform init && terraform plan");
+    let (subcommands, missing) = terraform_subcommands_from(&chained);
+    assert_eq!(subcommands, ["init", "plan"]);
+    assert!(missing.is_empty());
+    assert!(
+        refused_subcommands(&chained).is_empty(),
+        "init and plan were not admitted"
     );
 }

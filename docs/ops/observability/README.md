@@ -86,34 +86,40 @@ Every descriptor named is one `qip-observability` registers, and
 `every_metric_an_alert_policy_queries_is_one_the_platform_emits` refuses a
 policy naming one it does not.
 
-## Why none of the nine exists yet
+## Why no alert policy exists yet
 
-All nine stay gated on `workload_metrics_exist`, which is `false` in every
-environment — commented out at `environments/dev/terraform.tfvars:128` and
-defaulting false in both `terraform/variables.tf` and the module — because
-Cloud Monitoring refuses a policy naming a descriptor it has never ingested.
-Both planes emit and both are scrapable. **What is missing is proof of
-ingestion**, and on today's evidence nothing has been shown to scrape any
-process. A reconciliation break on either plane is recorded, and pages
-nobody. Do not read this platform as observable.
+The twelve alert policies stay gated on `workload_metrics_exist`, which is
+`false` in every environment — commented out at
+`environments/dev/terraform.tfvars:405` and defaulting false in both
+`terraform/variables.tf` and the module — because Cloud Monitoring refuses a
+policy naming a descriptor it has never ingested.
 
-The two halves of that gap are in different states, and the difference
-matters to whoever picks this up:
+Collection is by in-process push for the two Cloud Run services that carry
+the egress proxy: on dev, `qip-api` and `qip-deepbrain` push their own
+registries to Cloud Monitoring as `custom.googleapis.com/qip/<series>` under
+`roles/monitoring.metricWriter` (decision 33.464). `qip-fastbrain` has no
+egress proxy (ADR 0024) and stays out of scope. The managed-Prometheus
+sidecar declared in `modules/cloudrun` stays blocked and is not the
+collection path: `metrics_collector_image_digest` is null everywhere, and
+the only mirrored image (`cloud-run-gmp-sidecar` 1.9.2) fails the platform's
+own Trivy gate on CVE-2026-56854, an unfixed CRITICAL in
+`golang.org/x/crypto`, and carries two later advisories in
+`golang.org/x/crypto/ssh` fixed in 0.56.0. No version is adopted; the
+blocker is upstream.
 
-* **The execution node** — the Ops Agent Prometheus receiver is declared in
-  `modules/execution-node/templates/startup.sh.tftpl:209-231`, on the health
-  port, every 30s. It is blocked only on a node existing: `execution_nodes`
-  is `{}` in all four environments. Nothing is refused here.
-* **The Cloud Run services** — the managed-Prometheus sidecar is declared in
-  `modules/cloudrun`, rendered only once `metrics_collector_image_digest`
-  names a mirrored, attested image. No environment does, and this half is
-  **refused rather than pending**: the version mirrored at `vendor.yml` run
-  11 (`cloud-run-gmp-sidecar` 1.9.2) fails the platform's own Trivy gate on
-  CVE-2026-56854, an unfixed CRITICAL in `golang.org/x/crypto`, and carries
-  two later advisories in `golang.org/x/crypto/ssh` fixed in 0.56.0. Newer
-  tags exist (1.9.3 through 1.9.6, read 2026-10-24); by build stamp 1.9.6
-  clears CVE-2026-56854 but not those two advisories, and no Trivy run has
-  scanned it. No version is adopted; the blocker is upstream.
+Before `workload_metrics_exist` is flipped in dev, a person runs
+`scripts/post-deploy/central-metrics-export.sh`, which reads the pushed
+series back from the Monitoring API. The flip itself is the protected patch
+`docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch`,
+a distinct release act after that read-back. Two stateful central alert
+series (`qip_central_outcome_backlog_orders` and `qip_belief_brier_score`)
+are marked not-read-back in the script with the event each needs before a
+point exists.
+
+The execution node's Ops Agent Prometheus receiver is declared in
+`modules/execution-node/templates/startup.sh.tftpl:209-231`, on the health
+port, every 30s. It is blocked only on a node existing: `execution_nodes` is
+`{}` in all four environments. Nothing is refused there.
 
 `infrastructure/terraform/modules/observability/NOT-SCRAPED.md` is the record,
 with the commands that establish each of those claims, and it must be read

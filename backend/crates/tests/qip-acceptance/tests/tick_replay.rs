@@ -31,8 +31,8 @@ use qip_protocols::{Decoder, InstrumentPartitions, ItchDecoder};
 use qip_sequencing::{ReorderPolicy, SequenceEvent, Sequencer, StreamStats};
 use qip_simulation_engine::conditions::MessageBudget;
 use qip_simulation_engine::tick_replay::{
-    ExecutionModel, ExecutionStatus, LegPlan, MultiLegPlan, OrderSide, ReplayOrder, ReplayRun,
-    ReplayTick,
+    ExecutionModel, ExecutionStatus, LegPlan, MultiLegPlan, OrderSide, ReplayExecution,
+    ReplayOrder, ReplayRun, ReplayTick, UnreliableSpan,
 };
 use qip_strategy::model::DistilledModel;
 use qip_training::dataset::TrainingDataset;
@@ -899,22 +899,28 @@ fn run_the_throttled_engine(session: &[Packet]) -> Result<ReplayRun> {
     Ok(run_with_participants(&set, Shard::WHOLE, None)?.run)
 }
 
-/// Every instant the engine stamped on an execution, in whole nanoseconds.
-/// `ReplayRun` serialises a timestamp to the millisecond, so a run whose
-/// orders arrived a microsecond, or a nanosecond, later would digest the same
-/// without this: decision 23 wants nanosecond fidelity.
+/// Every instant the engine stamped on an execution or an unreliable span, in
+/// whole nanoseconds. `ReplayRun` serialises its timestamps to the millisecond,
+/// so a run whose order arrived, expired or opened or closed a span a
+/// nanosecond later would digest the same without these: decision 23 wants
+/// nanosecond fidelity. What is stamped, exactly: for every execution, plan
+/// leg and unwind, `decided_at`, `arrived_at` and the resting order's
+/// `expires_at`; for every `UnreliableSpan`, `from` and `until`. Every
+/// `Timestamp` `ReplayRun` carries is in one of these two lists.
 #[derive(Serialize)]
 struct EngineRecord<'a> {
     run: &'a ReplayRun,
-    stamped_nanos: Vec<(String, i64, Option<i64>)>,
+    stamped_nanos: Vec<(String, i64, Option<i64>, Option<i64>)>,
+    span_nanos: Vec<(String, i64, Option<i64>)>,
 }
 
 fn engine_digest(run: &ReplayRun) -> String {
-    let stamp = |execution: &qip_simulation_engine::tick_replay::ReplayExecution| {
+    let stamp = |execution: &ReplayExecution| {
         (
             execution.order_id.clone(),
             execution.decided_at.as_nanos(),
             execution.arrived_at.map(|at| at.as_nanos()),
+            execution.expires_at.map(|at| at.as_nanos()),
         )
     };
     let mut stamped_nanos: Vec<_> = run.executions.iter().map(stamp).collect();
@@ -922,20 +928,36 @@ fn engine_digest(run: &ReplayRun) -> String {
         stamped_nanos.extend(plan.legs.iter().map(stamp));
         stamped_nanos.extend(plan.unwinds.iter().map(stamp));
     }
+    let span_stamp = |span: &UnreliableSpan| {
+        (
+            span.stream.clone(),
+            span.from.as_nanos(),
+            span.until.map(|at| at.as_nanos()),
+        )
+    };
+    let span_nanos: Vec<_> = run.spans.iter().map(span_stamp).collect();
     sha256_hex(
-        &serde_json::to_vec(&EngineRecord { run, stamped_nanos }).expect("a replay run serialises"),
+        &serde_json::to_vec(&EngineRecord {
+            run,
+            stamped_nanos,
+            span_nanos,
+        })
+        .expect("a replay run serialises"),
     )
 }
 
 /// Pinned over the whole `ReplayRun` and every nanosecond stamp on it: step
-/// digest, input digest, executions, plans, spans and final books. A change to
-/// the engine, the sequencer, the decoder or the book that moves it is a
-/// decision to state in the commit, not a number to paste.
-const ENGINE_DIGEST: &str = "741be713257e4f4df03b96a65f68a2b04cd6d864453c21ada16684218fb5c1d9";
+/// digest, input digest, executions, plans, spans and final books, with
+/// `decided_at`, `arrived_at`, every resting `expires_at` and every span's
+/// `from` and `until` stamped in whole nanoseconds beside the millisecond
+/// serialisation. A change to the engine, the sequencer, the decoder or the
+/// book that moves it is a decision to state in the commit, not a number to
+/// paste.
+const ENGINE_DIGEST: &str = "541761ec0a93e5352454cf54217b17013116145c18cf3257acf91acc918d37ed";
 
 /// The same session under a two-per-100-microseconds message budget.
 const THROTTLED_ENGINE_DIGEST: &str =
-    "7dbb889f682406f2f96d48214792ea1128563e09d62cf61969260122e94d84fb";
+    "311e05fc91f53269532fb430d0647478b68304908347e457b7cea331d8ae5256";
 
 #[test]
 fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_digest() -> Result<()>
@@ -989,6 +1011,14 @@ fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_di
         queued.queue_ahead_on_arrival,
         Some(Decimal::from_int(500)),
         "premise: the order did not rest behind the 500 at its price: {queued:?}"
+    );
+    // The resting order's time to live is stamped on its execution, so the
+    // TTL deadline is observable and not only the Expired status below.
+    let queued_arrival = queued.arrived_at.expect("premise: the limit arrived");
+    assert_eq!(
+        queued.expires_at,
+        Some(queued_arrival.saturating_add(Duration::from_micros(500))),
+        "premise: the resting order's expiry instant is not stamped: {queued:?}"
     );
     // The print at packet 16 trades through the limit, so a live order fills
     // there; this one's time to live ended first and it never fills.
@@ -1044,6 +1074,43 @@ fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_di
         engine_digest(&later),
         engine_digest(&first),
         "the digest ignores a one-nanosecond shift of an arrival"
+    );
+    let mut span_start = first.clone();
+    span_start.spans[0].from = span_start.spans[0]
+        .from
+        .saturating_add(Duration::from_nanos(1));
+    assert_ne!(
+        engine_digest(&span_start),
+        engine_digest(&first),
+        "the digest ignores a one-nanosecond shift of an unreliable span's start"
+    );
+    // The recorded hole stays open to the end of history, so its `until` is
+    // `None` above; a closed span's end is stamped too, and a one-nanosecond
+    // shift of that edge moves the digest.
+    let mut span_end = first.clone();
+    let until = span_end.spans[0].until.unwrap_or(span_end.spans[0].from);
+    span_end.spans[0].until = Some(until);
+    let mut span_end_later = span_end.clone();
+    span_end_later.spans[0].until = Some(until.saturating_add(Duration::from_nanos(1)));
+    assert_ne!(
+        engine_digest(&span_end_later),
+        engine_digest(&span_end),
+        "the digest ignores a one-nanosecond shift of an unreliable span's end"
+    );
+    let mut expiry_shift = first.clone();
+    let expired = expiry_shift
+        .executions
+        .iter_mut()
+        .find(|execution| execution.status == ExecutionStatus::Expired)
+        .expect("premise: the session resolved an expired resting order");
+    let expiry = expired
+        .expires_at
+        .expect("premise: the expired order was stamped with its deadline");
+    expired.expires_at = Some(expiry.saturating_add(Duration::from_nanos(1)));
+    assert_ne!(
+        engine_digest(&expiry_shift),
+        engine_digest(&first),
+        "the digest ignores a one-nanosecond shift of the resting limit's expiry"
     );
 
     // --- the throttle path ------------------------------------------------------

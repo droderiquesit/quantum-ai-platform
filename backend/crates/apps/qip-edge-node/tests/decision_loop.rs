@@ -2215,6 +2215,14 @@ fn unreachable_loop() -> Result<DecisionLoop> {
 }
 
 fn offer_policy(inbox: &MeshInbox, sequence: u64) -> Result<()> {
+    offer_policy_position(inbox, sequence)?;
+    Ok(())
+}
+
+/// [`offer_policy`], returning the inbox position the centre assigned to the
+/// frame: the worker's acknowledgement of that position proves the frame was
+/// polled.
+fn offer_policy_position(inbox: &MeshInbox, sequence: u64) -> Result<u64> {
     let named = grant()?.signature().to_string();
     let mut payload = PolicyPayload::unproduced(sequence, CELL, t(10));
     payload.capital_grants = Slot::produced(
@@ -2229,11 +2237,11 @@ fn offer_policy(inbox: &MeshInbox, sequence: u64) -> Result<()> {
         attempt: 1,
         frame,
     });
-    assert!(
-        matches!(admission, Admission::Accepted(_)),
-        "premise: the centre's inbox took the policy: {admission:?}"
-    );
-    Ok(())
+    if let Admission::Accepted(position) = admission {
+        Ok(position)
+    } else {
+        panic!("premise: the centre's inbox took the policy: {admission:?}");
+    }
 }
 
 /// RES-7113's release path: control held while the spool reads exhausted is
@@ -2399,6 +2407,201 @@ fn a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once
         decisions.cell().policy_sequence(),
         Some(1),
         "premise: the policy beside the halt was applied, so the loop was not frozen"
+    );
+    Ok(())
+}
+
+/// R12-RES-7113: while the spool reads exhausted the loop holds the centre's
+/// capital and policy in a queue bounded at `MAX_INBOUND_CAPACITY`. More than
+/// that many distinct policy frames are offered across polls; no turn may let
+/// `held_control()` past the bound, and once the spool reads healthy again
+/// the held control is applied in arrival order so the latest sequence wins.
+///
+/// Mutation: in `DecisionLoop::apply_mesh` drop the `saturating_sub` room and
+/// use `MAX_INBOUND_CAPACITY` while frozen; the bound assertion fails with
+/// `held_control()` above `MAX_INBOUND_CAPACITY`. (fired)
+/// Mutation: remove `inbound.apply_halts(&mut self.cell, now)` from the frozen
+/// arm; `a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once`
+/// fails because a halt must apply on arrival, before and while its poll is
+/// held. (fired)
+#[test]
+fn held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted() -> Result<()> {
+    use qip_edge_node::mesh::MAX_INBOUND_CAPACITY;
+    let mut rig = rig_with_drainable_gauge()?;
+    let (mut decisions, inbox, _centre) = loop_on_a_centre(&mut rig)?;
+    let spool = rig
+        .drainable
+        .as_mut()
+        .expect("the drainable rig hands back the spool side");
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the rig applied sequence 1 and nothing newer"
+    );
+
+    // The spool cannot say how big it is, which reads exhausted.
+    spool.set_used_bytes(None);
+    let _watchdog = Watchdog::arm("the bounded held-control queue while the spool reads exhausted");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    let mut offered = 0usize;
+    let mut peak = 0usize;
+    // Offer one distinct policy frame per poll, more than the bound in all.
+    while offered <= MAX_INBOUND_CAPACITY {
+        let sequence = 2 + offered as u64;
+        offer_policy_position(&inbox, sequence)?;
+        offered += 1;
+        // Give the worker its poll interval to carry this frame across; once
+        // the loop holds the full bound its channel is full and the worker
+        // waits on its own thread, so the wait is capped.
+        let ack_wait = std::time::Instant::now();
+        while inbox.acknowledged_through() < offered as u64
+            && decisions.held_control() < MAX_INBOUND_CAPACITY
+            && ack_wait.elapsed() < std::time::Duration::from_millis(20)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        let held = decisions.held_control();
+        assert!(
+            held <= MAX_INBOUND_CAPACITY,
+            "held_control() was {held} after offering {offered} distinct policies while the \
+             spool read exhausted (bound {MAX_INBOUND_CAPACITY})"
+        );
+        peak = peak.max(held);
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "premise: the frozen loop never reached its held bound ({peak} of {MAX_INBOUND_CAPACITY})"
+        );
+    }
+    // Keep turning while frozen: the worker keeps handing polls across and
+    // the queue fills to its bound, but never past it.
+    while peak < MAX_INBOUND_CAPACITY {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        let held = decisions.held_control();
+        assert!(
+            held <= MAX_INBOUND_CAPACITY,
+            "held_control() was {held} while the spool read exhausted (bound {MAX_INBOUND_CAPACITY})"
+        );
+        peak = peak.max(held);
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "premise: the frozen loop never reached its held bound ({peak} of {MAX_INBOUND_CAPACITY})"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        peak, MAX_INBOUND_CAPACITY,
+        "premise: the held queue reached its bound"
+    );
+    // Keep turning at the bound while the worker keeps handing polls across:
+    // the room at the bound is zero, so the queue can neither drain nor grow.
+    for _ in 0..4 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        let held = decisions.held_control();
+        assert!(
+            held <= MAX_INBOUND_CAPACITY,
+            "held_control() was {held} at the bound while the spool read exhausted (bound \
+             {MAX_INBOUND_CAPACITY})"
+        );
+    }
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the cell applied a policy while the spool read exhausted"
+    );
+
+    // The spool drains: a size is known again. The held control is applied in
+    // arrival order, so the latest offered sequence is the one the cell holds.
+    spool.set_used_bytes(Some(0));
+    let latest = 2 + offered as u64 - 1;
+    while decisions.cell().policy_sequence() != Some(latest) {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            decisions.held_control() <= MAX_INBOUND_CAPACITY,
+            "held_control() passed its bound after the spool recovered"
+        );
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "the latest offered policy sequence {latest} was not applied after the spool \
+             recovered: cell on {:?}, held {}",
+            decisions.cell().policy_sequence(),
+            decisions.held_control()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(
+        decisions.held_control(),
+        0,
+        "the loop kept holding control after the spool recovered"
+    );
+    Ok(())
+}
+
+/// R12-RES-7113: a policy held because the spool reads exhausted is counted
+/// on `qip_edge_event_fabric_control_refused_total{reason="fabric_exhausted"}`.
+/// The counter reads zero before the fabric loss and non-zero after the frozen
+/// turn that held the policy.
+///
+/// Mutation: delete `self.telemetry.control_refused("fabric_exhausted")` from
+/// the frozen arm of `DecisionLoop::apply_mesh`; the counter stays zero after
+/// the held turn and the assertion fails. (fired)
+#[test]
+fn a_control_refused_counter_counts_a_policy_held_while_the_spool_reads_exhausted() -> Result<()> {
+    use qip_observability::metrics::{labels, names};
+    let mut rig = rig_with_drainable_gauge()?;
+    let (mut decisions, inbox, _centre) = loop_on_a_centre(&mut rig)?;
+    let spool = rig
+        .drainable
+        .as_mut()
+        .expect("the drainable rig hands back the spool side");
+    let refused = |decisions: &DecisionLoop| {
+        decisions.cell().metrics_registry().snapshot().counter(
+            names::EDGE_EVENT_FABRIC_CONTROL_REFUSED,
+            &labels([("reason", "fabric_exhausted")]),
+        )
+    };
+    spool.beat()?;
+    decisions.turn(t(9))?;
+    assert_eq!(
+        refused(&decisions),
+        0,
+        "premise: no control was refused before the fabric loss"
+    );
+    spool.set_used_bytes(None);
+    offer_policy(&inbox, 2)?;
+    let _watchdog = Watchdog::arm("the fabric_exhausted refusal counter");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    while decisions.held_control() == 0 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "premise: the exhausted loop never held the centre's policy"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let counted = refused(&decisions);
+    assert!(
+        counted > 0,
+        "qip_edge_event_fabric_control_refused_total{{reason=\"fabric_exhausted\"}} was not \
+         recorded after the frozen turn held a policy"
+    );
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the policy was held while the spool read exhausted, not applied"
     );
     Ok(())
 }
