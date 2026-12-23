@@ -97,6 +97,8 @@ existing partial capability is extended, or `BLOCKED` where live capital or
 external action is required. One row is `COMPLETE`: `R13-ARCH-11038`, because
 the roadmap now carries Phases 11 to 13. No other new row claims `COMPLETE`.
 
+> Update, 2026-12-23: the register has since been re-assessed after the v13.0 build. 63 of the 66 R13-M1 rows are `COMPLETE`; the three live-capital or external-action rows `R13-GOV-11008`, `R13-COMMERCE-11009` and `R13-EXEC-11010` remain `BLOCKED`. The assessment in `assessment/R13-M1.json` and the rendered traceability matrix are the authority; this analysis records the state before the build.
+
 ## 5. Reading order
 
 1. [`../README.md`](../README.md) — the map of all documentation.
