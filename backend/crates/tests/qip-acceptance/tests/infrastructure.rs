@@ -2071,8 +2071,13 @@ fn the_execution_nodes_are_one_module_rather_than_nine_copies() {
     // Nine copies of a firewall rule is nine places for one of them to be
     // wrong, and the wrong one is the one nobody reads.
     let root = read("infrastructure/terraform/main.tf");
+    // `terraform fmt` sets the spacing; the peer-mesh patch's comment between
+    // `source` and `for_each` ends their alignment group, so the spacing moves.
     assert!(
-        root.contains("source   = \"./modules/execution-node\""),
+        root.lines().any(|line| {
+            line.split_whitespace().collect::<Vec<_>>().join(" ")
+                == "source = \"./modules/execution-node\""
+        }),
         "there is no execution-node module"
     );
     assert!(
@@ -17882,9 +17887,19 @@ impl B82Scratch {
     }
 
     /// Apply `patch`, limited to the files this copy holds. True when it
-    /// applied, or when its reverse applies because the tree already has it.
+    /// applied, when its added lines are already in the copy (a later chain
+    /// patch edited neighboring lines), or when its reverse applies because
+    /// the tree already has it.
     fn apply(&self, patch: &str, files: &[&str]) -> bool {
-        let path = repository_root().join(patch).to_string_lossy().into_owned();
+        let patch_path = repository_root().join(patch);
+        let path = patch_path.to_string_lossy().into_owned();
+        if let Ok(text) = std::fs::read_to_string(&patch_path)
+            && qip_acceptance::patch_added_lines_hold(&text, Some(files), |file| {
+                std::fs::read_to_string(self.dir.join(file)).ok()
+            })
+        {
+            return true;
+        }
         let includes: Vec<String> = files
             .iter()
             .map(|file| format!("--include={file}"))

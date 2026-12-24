@@ -99,6 +99,12 @@ pub enum LedgerStorage {
 }
 /// The address the read API and health are served on.
 pub const LISTEN: &str = "QIP_LEDGER_LISTEN_ADDR";
+/// Optional: a loopback socket address serving `/metrics` and nothing else, in
+/// plaintext, for the Ops Agent on the same machine (R12-OBS-9162). The read
+/// API's own `/metrics` is behind mutual TLS whose key lives in memory only,
+/// so no agent can present it; this is the one route that leaves the process
+/// without a handshake, and a non-loopback address is refused, not served.
+pub const METRICS_LISTEN: &str = "QIP_LEDGER_METRICS_LISTEN";
 /// The consumer group the ledger joins on the outcomes stream.
 pub const CONSUMER_GROUP: &str = "QIP_LEDGER_FABRIC_CONSUMER_GROUP";
 /// Which deployment the ledger runs in (ADR 0110 decision 5, ADR 0112).
@@ -150,6 +156,10 @@ pub struct LedgerConfig {
     /// Socket address the read API and health listen on — mutual TLS
     /// whenever [`Self::workload_tls`] is `Some`.
     pub listen_addr: SocketAddr,
+    /// [`METRICS_LISTEN`]: the loopback socket a metrics-only plaintext
+    /// listener binds, or `None` when the ledger serves metrics only behind
+    /// its mutual-TLS read API.
+    pub metrics_listen: Option<SocketAddr>,
     /// Consumer group ID for reading P1 outcomes from the event fabric.
     pub fabric_consumer_group: String,
     /// The fabric broker's scheme and authority. The scheme agrees with
@@ -252,6 +262,30 @@ impl LedgerConfig {
                 "{LISTEN} '{listen_text}' is not a socket address: {e}"
             ))
         })?;
+        let metrics_listen = match variables.get(METRICS_LISTEN).map(|v| v.trim()) {
+            None | Some("") => None,
+            Some(text) => {
+                let address = SocketAddr::from_str(text).map_err(|e| {
+                    Error::invalid(format!(
+                        "{METRICS_LISTEN} '{text}' is not a socket address: {e}"
+                    ))
+                })?;
+                if !address.ip().is_loopback() {
+                    return Err(Error::invalid(format!(
+                        "{METRICS_LISTEN} '{text}' is not a loopback address; this listener has no \
+                         handshake, so it may only be reachable from the machine's own Ops Agent. \
+                         Use 127.0.0.1 or unset it"
+                    )));
+                }
+                if address == listen_addr && address.port() != 0 {
+                    return Err(Error::invalid(format!(
+                        "{METRICS_LISTEN} and {LISTEN} are both '{text}'; the plaintext metrics \
+                         listener must not share the read API's port"
+                    )));
+                }
+                Some(address)
+            }
+        };
         let fabric_consumer_group = required(
             variables,
             CONSUMER_GROUP,
@@ -391,6 +425,7 @@ impl LedgerConfig {
             deployment,
             storage,
             listen_addr,
+            metrics_listen,
             fabric_consumer_group,
             fabric_url,
             workload_tls,
@@ -616,6 +651,49 @@ mod tests {
             .expect_err("a workstation ledger in the prod deployment is refused");
         assert!(
             error.to_string().contains("they must agree"),
+            "refused for the wrong reason: {error}"
+        );
+    }
+
+    /// R12-OBS-9162: the plaintext metrics listener is loopback or nothing.
+    /// The premise half: a loopback address and an unset variable both load,
+    /// so the refusals are about the address and not a broken fixture.
+    ///
+    /// Mutation: delete the `is_loopback` refusal in `parse_with` — the
+    /// `0.0.0.0` case loads and the first refusal assertion fails. Mutation:
+    /// delete the `address == listen_addr` refusal — the shared-port case
+    /// loads and the last assertion fails.
+    #[test]
+    fn the_metrics_listener_is_refused_unless_it_is_loopback_and_its_own_port() {
+        let unset = LedgerConfig::parse(&complete()).expect("premise: unset loads");
+        assert_eq!(unset.metrics_listen, None);
+        let mut variables = complete();
+        variables.insert(METRICS_LISTEN.to_string(), "127.0.0.1:9101".to_string());
+        let loopback = LedgerConfig::parse(&variables).expect("premise: loopback loads");
+        assert_eq!(
+            loopback.metrics_listen,
+            Some("127.0.0.1:9101".parse().expect("an address"))
+        );
+        for wrong in ["0.0.0.0:9101", "10.0.38.10:9101"] {
+            variables.insert(METRICS_LISTEN.to_string(), wrong.to_string());
+            let error = LedgerConfig::parse(&variables).expect_err("a routable address is refused");
+            assert!(
+                error.to_string().contains("not a loopback address"),
+                "{wrong}: refused for the wrong reason: {error}"
+            );
+        }
+        variables.insert(METRICS_LISTEN.to_string(), "not an address".to_string());
+        assert!(LedgerConfig::parse(&variables).is_err());
+        let listen = complete()
+            .get(LISTEN)
+            .expect("premise: complete() names the read API")
+            .clone();
+        let port = listen.rsplit(':').next().expect("a port").to_string();
+        variables.insert(LISTEN.to_string(), format!("127.0.0.1:{port}"));
+        variables.insert(METRICS_LISTEN.to_string(), format!("127.0.0.1:{port}"));
+        let error = LedgerConfig::parse(&variables).expect_err("one port for both is refused");
+        assert!(
+            error.to_string().contains("must not share"),
             "refused for the wrong reason: {error}"
         );
     }

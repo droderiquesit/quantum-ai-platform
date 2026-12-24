@@ -166,27 +166,27 @@ index 0000000..f9967bf
 +  `qip_deepbrain::breadth::trace`. Today the deep brain is the only caller
 +  of `Platform::install_breadth` outside tests.
 diff --git a/docs/adr/README.md b/docs/adr/README.md
-index 7064d22..8d2e84c 100644
+index d8d6479..6c4d0e3 100644
 --- a/docs/adr/README.md
 +++ b/docs/adr/README.md
-@@ -378,3 +378,4 @@ both did it.
+@@ -388,3 +388,4 @@ both did it.
  | [0725](0725-an-ambient-brain-covers-a-scope-only-through-a-finding-the-deep-brain-composes-from-its-sweep-the-brain-registry-records-and-does-not-cover-and-the-desks-scopes-keep-their-tests.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — An ambient brain covers a scope only through a finding the deep brain composes from its sweep; the brain registry records and does not cover; the desk's scopes keep their tests |
  | [0747](0747-a-blind-spot-halves-the-graded-weight-the-self-model-states-its-uncertainty-and-the-capability-boundary-is-drawn-per-instrument.md) | *Proposed 2026-11-28, for the owner* — A blind spot halves the graded weight, the self-model states its uncertainty and journals it as a change record, and the capability boundary is drawn per instrument |
  | [0748](0748-on-memory-storage-the-fast-brains-log-is-bounded-at-a-quarter-of-its-container-and-replays-from-a-checkpoint-not-from-genesis.md) | *Proposed 2026-11-28, for the owner* — On memory storage the fast brain's log is bounded at a quarter of its container (512 MiB of 2 GiB), releases its oldest records as whole ranges, and replays from a checkpoint, not from genesis |
 +| [NNNN](NNNN-a-simulated-venue-markets-permissions-rest-on-committed-simulated-paper-records-and-the-deep-brain-refuses-any-it-cannot-trace.md) | *Accepted at the release step under decisions 33.111 and 33.317; numbered there under 33.287* — A simulated-venue market's permissions rest on committed SIMULATED / paper records the plan carries verbatim and cites by path and SHA-256, and the deep brain refuses any factory permission that does not trace to one |
 diff --git a/docs/ops/runbooks/environment-variables.md b/docs/ops/runbooks/environment-variables.md
-index 9df8418..5f3660d 100644
+index 6db23a1..926d53e 100644
 --- a/docs/ops/runbooks/environment-variables.md
 +++ b/docs/ops/runbooks/environment-variables.md
-@@ -31,7 +31,7 @@ it is applied, and no runbook asks for a hand edit on a running service.
+@@ -33,7 +33,7 @@ it is applied, and no runbook asks for a hand edit on a running service.
  | `QIP_BIGQUERY_PROJECT`, `QIP_BIGQUERY_DATASET` | The deep brain's research-warehouse target (ADR 0240): the project the load jobs are billed to and the dataset `resolved_outcomes` lives in. Set only when `enable_bigquery` and `enable_cloud_storage` are both true (`local.deepbrain_warehouse`), which is no environment today; unset, the warehouse is off and the banner says so. Half a target stops the process. |
  | `QIP_BIGQUERY_STAGING_BUCKET` | The bucket the deep brain stages each batch of resolved outcomes in, under `warehouse-staging/`, before loading it: the regional segment bucket, which shares the dataset's region and expires the prefix at seven days. Set with the two above; a requested warehouse without it stops the process, because there is no streaming fallback. |
  | `QIP_BIGQUERY_LOCATION` | The research dataset's location (`var.region`). Every load job is sent with it and its state read in it; BigQuery cannot find a regional job without it, so a requested warehouse without it stops the process. |
 -| `QIP_DEEPBRAIN_BREADTH_PLAN_PATH` | Deep brain only. Path of the mounted committed breadth plan, set only where the tfvars name `deepbrain_breadth_plan_file` (dev: `data/breadth/dev-commerce-paper.json`, commerce-only paper research). Mounted under its own content-hash directory (ADR 0245), so it never moves the universe's path. Unset, no breadth hook runs; a plan that cannot be read, parsed or honoured stops the process with exit 78. |
 +| `QIP_DEEPBRAIN_BREADTH_PLAN_PATH` | Deep brain only. Path of the mounted committed breadth plan, set only where the tfvars name `deepbrain_breadth_plan_file` (dev: `data/breadth/dev-commerce-and-factory-paper.json`, paper commerce research and the one simulated Market Factory market of decisions 33.111 and 33.112, deferred on a cold start under decision 33.317). Mounted under its own content-hash directory (ADR 0245), so it never moves the universe's path. Unset, no breadth hook runs; a plan that cannot be read, parsed or honoured stops the process with exit 78. |
+ | `QIP_SCOUT_BUCKET` | The deep brain's reader of the scout bucket (R12-DATA-8014, decision 33.101, ADR 0144 d4): the bucket the scout job writes immutable connector records into, named `qip-scout-<environment>-records-<region>`. Set only in test, where decision 33.101 places the scout job (`local.deepbrain_scout`), together with `QIP_GCP_ENDPOINT` and `QIP_GCP_METADATA_SERVER` from `local.gcp_endpoint` so the reader can reach Cloud Storage; unset, the reader is off and accepted manifests come only from connector arms, which every environment leaves null. A named bucket must be reachable through the same `QIP_GCP_ENDPOINT` and credential as the manifest registry, and a read it cannot make is a side failure on the cycle line. |
  
  ## Execution node (`startup.sh.tftpl`)
- 
 diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
 index 997de95..2733303 100644
 --- a/infrastructure/environments/dev/terraform.tfvars

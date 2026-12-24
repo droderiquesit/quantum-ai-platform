@@ -1,17 +1,17 @@
 diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
-index 428b9a354..9d993b4d3 100644
+index 9c78b93..da44ddf 100644
 --- a/backend/crates/apps/qip-edge-node/src/main.rs
 +++ b/backend/crates/apps/qip-edge-node/src/main.rs
-@@ -77,7 +77,7 @@ use qip_edge_node::gateway::{NodeGateway, SETTLEMENT_VARIABLE, parse_settlement}
- use qip_edge_node::halt::{FLAG_VARIABLE, HaltFlag};
+@@ -78,7 +78,7 @@ use qip_edge_node::halt::{FLAG_VARIABLE, HaltFlag};
  use qip_edge_node::health::{self, HealthSnapshot};
+ use qip_edge_node::listing_register::{LISTING_REGISTER_VARIABLE, ListingRegister};
  use qip_edge_node::mesh::MeshWorker;
 -use qip_edge_node::mesh::{MeshLink, MeshSettings, PEER_VARIABLE};
 +use qip_edge_node::mesh::{CentreLink, MeshLink, MeshSettings, PEER_VARIABLE};
  use qip_edge_node::mirror::StoreMirror;
  use qip_edge_node::outbox::{
      FABRIC_URL_VARIABLE, FabricSettings, PASS_INTERVAL, SPOOL_BUDGET_BYTES, journal_bound,
-@@ -234,8 +234,10 @@ struct NodeConfig {
+@@ -236,8 +236,10 @@ struct NodeConfig {
      storage: StorageSettings,
      /// Where the central plane is, when there is one. `None` is a cell running
      /// detached, which ADR 0008 makes a legitimate state rather than a
@@ -24,20 +24,18 @@ index 428b9a354..9d993b4d3 100644
      /// The second halt wire, when the deployment has mounted one. `None` is
      /// a node with the broadcast halt alone, which is named in the list of
      /// production requirements rather than silently accepted — see
-@@ -414,7 +416,11 @@ impl NodeConfig {
-         let storage = StorageSettings::from_env(&|name| std::env::var(name).ok())
+@@ -429,7 +431,9 @@ impl NodeConfig {
+         let storage = StorageSettings::from_env(&|name| lookup(name))
              .and_then(StorageSettings::require_authoritative)
              .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
--        let mesh = MeshSettings::from_env(&cell_id, &region)?;
-+        let mesh = MeshSettings::from_env(&cell_id, &region)?
-+            .map(|settings| {
-+                CentreLink::resolve(settings, deployment, &|name| std::env::var(name).ok())
-+            })
+-        let mesh = MeshSettings::read(lookup, &cell_id, &region)?;
++        let mesh = MeshSettings::read(lookup, &cell_id, &region)?
++            .map(|settings| CentreLink::resolve(settings, deployment, lookup))
 +            .transpose()?;
          // Set but unusable is refused; unset is a node without the second
          // wire, which is allowed and announced.
-         let halt_flag = match std::env::var(FLAG_VARIABLE) {
-@@ -1148,9 +1154,17 @@ fn run() -> Result<()> {
+         let halt_flag = match lookup(FLAG_VARIABLE) {
+@@ -1257,9 +1261,17 @@ fn run() -> Result<()> {
      // parse its peer address fails as a configuration error rather than as a
      // process that reported healthy and then never spoke to the centre.
      let link = match &config.mesh {
@@ -59,7 +57,7 @@ index 428b9a354..9d993b4d3 100644
          }
          None => None,
 diff --git a/backend/crates/apps/qip-edge-node/src/mesh.rs b/backend/crates/apps/qip-edge-node/src/mesh.rs
-index d4e4ed436..d1baed548 100644
+index 1b7c322..4229a88 100644
 --- a/backend/crates/apps/qip-edge-node/src/mesh.rs
 +++ b/backend/crates/apps/qip-edge-node/src/mesh.rs
 @@ -40,22 +40,60 @@
@@ -99,9 +97,9 @@ index d4e4ed436..d1baed548 100644
 +//! held two cursors on that one inbox, and a policy poll acknowledged past
 +//! grants the capital downlink had not read yet; one read hands both halves
 +//! the same frames and acknowledges only what both were handed.
- 
+
  use std::sync::Arc;
- 
+
  use crate::arbitrage::ArbitrageInstaller;
  use crate::strategies::StrategyInstaller;
 +use qip_core::deployment::Deployment;
@@ -134,13 +132,13 @@ index d4e4ed436..d1baed548 100644
 +/// form: the file the execution node's startup script fetched from Secret
 +/// Manager to tmpfs. Set directly, it is refused.
 +pub const MESH_TOKEN_VARIABLE: &str = "QIP_MESH_TOKEN";
- 
+
  /// How many dead letters a node keeps in memory.
  ///
-@@ -116,12 +158,172 @@ impl MeshSettings {
+@@ -123,14 +165,174 @@ impl MeshSettings {
          }))
      }
- 
+
 -    fn mesh_config(&self, name: &str) -> MeshConfig {
 -        MeshConfig::new(format!("{name}:{}", self.cell), &self.peer)
 +    /// One half's transport settings under `security`.
@@ -161,9 +159,9 @@ index d4e4ed436..d1baed548 100644
 +        } else {
 +            config
 +        }
-+    }
-+}
-+
+     }
+ }
+
 +/// How this node reaches the centre: its settings, and the one way of
 +/// sending them the deployment admits, decided at start-up.
 +#[derive(Clone, Debug)]
@@ -285,7 +283,7 @@ index d4e4ed436..d1baed548 100644
 +    /// Whether the node reaches the centre as a Cloud Run invoker.
 +    pub const fn is_cloud_run(&self) -> bool {
 +        matches!(self.route, CentreRoute::CloudRun { .. })
-     }
++    }
 +
 +    /// The audience the node's ID tokens are minted for, when it reaches
 +    /// the centre as a Cloud Run invoker.
@@ -310,10 +308,12 @@ index d4e4ed436..d1baed548 100644
 +        )));
 +    }
 +    Ok(format!("https://{}", authority.to_ascii_lowercase()))
- }
- 
++}
++
  /// The largest answer the centre may give one poll or publish, in bytes
-@@ -248,10 +450,10 @@ pub struct MeshHealth {
+ /// (MESH-9181). A response declaring more is refused before any of it is
+ /// read or allocated, never truncated to fit: a truncated batch of signed
+@@ -255,10 +457,10 @@ pub struct MeshHealth {
  pub struct MeshLink {
      peer: String,
      uplink: CellUplink,
@@ -326,12 +326,12 @@ index d4e4ed436..d1baed548 100644
 +    /// variable serves both, and one read means one cursor.
 +    inbox: SharedRead,
  }
- 
+
  impl MeshLink {
-@@ -289,18 +491,65 @@ impl MeshLink {
+@@ -296,18 +498,65 @@ impl MeshLink {
          )
      }
- 
+
 -    /// The same with the root and the sleeper supplied.
 +    /// The same with the root and the sleeper supplied, in plaintext to an
 +    /// addressed centre.
@@ -396,7 +396,7 @@ index d4e4ed436..d1baed548 100644
              )
              .with_breaker(
                  qip_transport::breaker::BreakerPolicy::default(),
-@@ -310,25 +559,16 @@ impl MeshLink {
+@@ -317,25 +566,16 @@ impl MeshLink {
              Arc::clone(&sleeper),
              Box::new(MemoryDeadLetters::new(DEAD_LETTER_CAPACITY)),
          )?;
@@ -432,7 +432,7 @@ index d4e4ed436..d1baed548 100644
              trust,
              clock,
              sleeper,
-@@ -336,8 +576,7 @@ impl MeshLink {
+@@ -343,8 +583,7 @@ impl MeshLink {
          Ok(Self {
              peer: settings.peer.clone(),
              uplink,
@@ -441,8 +441,8 @@ index d4e4ed436..d1baed548 100644
 +            inbox,
          })
      }
- 
-@@ -348,8 +587,8 @@ impl MeshLink {
+
+@@ -355,8 +594,8 @@ impl MeshLink {
      pub fn health(&self) -> MeshHealth {
          MeshHealth {
              uplink: self.uplink.stats(),
@@ -453,10 +453,10 @@ index d4e4ed436..d1baed548 100644
              circuit: self.uplink.circuit(),
          }
      }
-@@ -420,24 +659,21 @@ impl MeshLink {
+@@ -427,24 +666,21 @@ impl MeshLink {
          tick
      }
- 
+
 -    /// Poll both downlinks and return what arrived, applying nothing.
 +    /// Read the inbox once for both downlinks and return what arrived,
 +    /// applying nothing.
@@ -485,18 +485,18 @@ index d4e4ed436..d1baed548 100644
 +            policy: read.policy.map_err(|error| error.message().to_string()),
          }
      }
- 
-@@ -456,7 +692,7 @@ impl MeshLink {
+
+@@ -463,7 +699,7 @@ impl MeshLink {
      }
  }
- 
+
 -/// What one poll of both downlinks brought back, verified and not yet
 +/// What one read for both downlinks brought back, verified and not yet
  /// applied. Built only by [`MeshLink::poll_inbound`] and consumed only by
  /// [`apply_inbound`], so a grant reaches the cell through the same routing
  /// whichever thread polled it.
 diff --git a/backend/crates/apps/qip-edge-node/tests/mesh.rs b/backend/crates/apps/qip-edge-node/tests/mesh.rs
-index 1e1e1bbb4..5b12cd822 100644
+index 1e1e1bb..5b12cd8 100644
 --- a/backend/crates/apps/qip-edge-node/tests/mesh.rs
 +++ b/backend/crates/apps/qip-edge-node/tests/mesh.rs
 @@ -623,3 +623,346 @@ fn a_centre_answer_larger_than_the_bound_is_refused_before_it_is_read_and_the_ce
@@ -847,10 +847,10 @@ index 1e1e1bbb4..5b12cd822 100644
 +    Ok(())
 +}
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index 9b46ff3cd..5e5bcb34c 100644
+index e8f67e8..0b51869 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-@@ -1652,6 +1652,13 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+@@ -1714,6 +1714,13 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
          "QIP_REPLAY_CONTROL_ARCHIVE",
          THE_REPLAY_ARCHIVE_IS_NAMED_BY_THE_OPERATOR_WHO_REPLAYS,
      ),

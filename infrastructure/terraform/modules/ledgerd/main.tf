@@ -92,6 +92,28 @@ locals {
   }
 }
 
+# A shell reaches the ledger only through Identity-Aware Proxy, as on the
+# execution node and the broker (decision 33.524): the post-deploy
+# manifest-round-trip wrapper forwards the loopback egress proxy over IAP SSH
+# and names the execution node or this machine. TCP 22 from the IAP range only,
+# on the machine's own tag, and OS Login set in the metadata above.
+resource "google_compute_firewall" "iap_ssh" {
+  project = var.project_id
+  name    = "qip-${var.environment}-ledgerd-iap-ssh"
+  network = var.network_id
+
+  direction = "INGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges = ["35.235.240.0/20"]
+  target_tags   = ["qip-ledgerd"]
+}
+
 resource "google_compute_instance" "ledgerd" {
   project      = var.project_id
   name         = "qip-${var.environment}-ledgerd"
@@ -161,6 +183,7 @@ resource "google_compute_instance" "ledgerd" {
       egress_bootstrap         = var.egress_bootstrap
       egress_port              = var.egress_port
     })
+    enable-oslogin         = "TRUE"
     block-project-ssh-keys = "true"
   }
 

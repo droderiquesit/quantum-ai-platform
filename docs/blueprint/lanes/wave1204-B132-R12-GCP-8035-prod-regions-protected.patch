@@ -2,9 +2,16 @@ diff --git a/docs/adr/0035-one-execution-node-in-shadow-mode.md b/docs/adr/0035-
 index 72b5701..2bdbb6a 100644
 --- a/docs/adr/0035-one-execution-node-in-shadow-mode.md
 +++ b/docs/adr/0035-one-execution-node-in-shadow-mode.md
-@@ -1,6 +1,9 @@
+@@ -1,13 +1,16 @@
  # ADR 0035 — One execution node, in shadow mode, in one region
  
+ - **Superseded in part** by the ADR drafted as
+   `docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md` (owner
+   decision 33.174), numbered at this release step: dev declares ONE more
+   shadow-mode, paper-only node on the simulated feed, `chicago-1` in
+   us-central1, held (`held = true`) so it is never provisioned until
+   `newyork-1` has run and a shadow-period finding is committed. Everything
+   else here stands: shadow mode, no tranche B, prod declares no node.
 -- **Status:** accepted, **not applied** — added 2026-09-05 by the architecture
 +- **Status:** accepted, **not applied**; amended (not superseded) for production by
 +  `docs/blueprint/lanes/wave1204-B132-adr-prod-execution-regions.md` (decision

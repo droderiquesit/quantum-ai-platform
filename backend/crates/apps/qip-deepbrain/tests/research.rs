@@ -405,6 +405,7 @@ fn the_run_loop_sweeps_research_and_observes_operations_every_cycle() {
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             researched += usize::from(outcome.research.is_some());
@@ -1318,6 +1319,7 @@ fn a_sweep_record_carries_the_evolution_round_that_preceded_it() {
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             manual.advance(Duration::from_mins(1));

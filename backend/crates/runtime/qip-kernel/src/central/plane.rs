@@ -3797,6 +3797,46 @@ impl CentralPlane {
         );
     }
 
+    /// Halt one cell's scope on the platform's own kill switch from a
+    /// custody halt the ledger offered (R12-LEDGER-5022): the carrier that
+    /// needs no mesh. The same scoped halt `ingest` records for a
+    /// reconciliation break, under the gate the caller routed; nothing is
+    /// acknowledged to the ledger here, because only the cell's own delta
+    /// can say the halt reached it (decision 33.343).
+    pub fn halt_from_custody(
+        &mut self,
+        gate: &DeterministicGate,
+        cell: &str,
+        reason: &str,
+        kill_switch: &mut KillSwitch,
+        now: Timestamp,
+    ) -> Result<HaltScope> {
+        self.incidents_raised += 1;
+        let incident = Incident::new(
+            format!("inc-custody-{}-{}", cell, self.incidents_raised),
+            now,
+            Severity::Cell,
+            "central-plane",
+            format!(
+                "a custody reconciliation break reported by qip-ledgerd halts {cell}: {reason}"
+            ),
+            None,
+            Some(cell.to_string()),
+        )?;
+        let scope = self.compliance.incidents_mut().record(incident);
+        if let Some(metrics) = &self.metrics {
+            metrics.count(names::CENTRAL_CELL_HALTS, labels([("cause", "custody")]));
+        }
+        kill_switch.trip_scope_under(
+            gate,
+            cell.to_string(),
+            now,
+            "qip-ledgerd:custody",
+            reason.to_string(),
+        );
+        Ok(scope)
+    }
+
     /// Record the incident a reconciliation break is, and apply the policy.
     fn halt_cell(
         &mut self,

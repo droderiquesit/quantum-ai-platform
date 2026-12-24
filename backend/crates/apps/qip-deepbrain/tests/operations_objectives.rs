@@ -636,6 +636,7 @@ fn the_run_loop_hands_the_sweeps_anomaly_count_to_the_operations_loop() {
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| swept += usize::from(outcome.research.is_some()),
     )

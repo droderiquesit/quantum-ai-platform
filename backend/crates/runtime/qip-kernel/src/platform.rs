@@ -32615,6 +32615,56 @@ impl Platform {
         self.capture_problems.push(problem.into());
     }
 
+    /// Apply a custody halt the ledger offered to the centre's own kill
+    /// switch, for the cell it names (R12-LEDGER-5022, decisions 33.341 and
+    /// 33.343): the carrier that needs no mesh. qip-api runs without a mesh on
+    /// the committed dev configuration (decision 33.351), so a halt pulled
+    /// from the ledger's outbox has no cell to be sent to; this halts the
+    /// cell's scope here under a routed deterministic decision, the same
+    /// scoped halt the central plane records for a reconciliation break. It
+    /// acknowledges nothing to the ledger: only the cell's own delta can say
+    /// the halt reached it. A routing the router refuses halts the platform
+    /// globally and refuses the halt, as the reconciliation halt does.
+    pub fn apply_custody_halt(
+        &mut self,
+        halt: &qip_contracts::policy::HaltCommand,
+        now: Timestamp,
+    ) -> Result<()> {
+        let routing = match self.determine_book_decision(&format!("custody halt for {}", halt.cell))
+        {
+            Ok(routing) => routing,
+            Err(error) => {
+                let action = MonitorAction::HaltGlobally {
+                    reason: format!(
+                        "the custody halt for {} could not be routed as a deterministic decision \
+                         ({}); halted rather than left unapplied on an unproven path",
+                        halt.cell,
+                        error.message()
+                    ),
+                };
+                self.monitor
+                    .enforce(&action, self.autonomy.kill_switch_mut(), now);
+                return Err(error);
+            }
+        };
+        let gate = routing.gate();
+        self.hard_limit_routings.insert(
+            HardLimitDecision::ReconciliationHalt,
+            gate.rationale().to_string(),
+        );
+        let Self {
+            central, autonomy, ..
+        } = self;
+        central.halt_from_custody(
+            &gate,
+            &halt.cell,
+            &halt.reason,
+            autonomy.kill_switch_mut(),
+            now,
+        )?;
+        Ok(())
+    }
+
     /// Note a problem with shipping the desk's records, to be surfaced beside
     /// every other capture problem in the next cycle's record. The shipper is
     /// outside the kernel and cannot reach the capture list itself.

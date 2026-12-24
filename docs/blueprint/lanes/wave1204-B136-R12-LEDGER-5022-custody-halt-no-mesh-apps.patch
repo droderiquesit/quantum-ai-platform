@@ -1,0 +1,253 @@
+diff --git a/backend/crates/apps/qip-api/src/halt_intake.rs b/backend/crates/apps/qip-api/src/halt_intake.rs
+index 70457fb..413f78c 100644
+--- a/backend/crates/apps/qip-api/src/halt_intake.rs
++++ b/backend/crates/apps/qip-api/src/halt_intake.rs
+@@ -199,6 +199,68 @@ pub fn carry(
+     summary
+ }
+
++/// Pull the ledger's unacknowledged custody halts and apply each accepted one
++/// to this platform's own kill switch, for the cell the halt names
++/// (R12-LEDGER-5022): the carrier that needs no mesh. qip-api serves no mesh
++/// on the committed dev configuration (decision 33.351), so a pulled halt has
++/// no cell to be sent to; this halts the cell's scope here and reports it,
++/// and never acknowledges the halt, because only the cell's own delta can say
++/// it halted (decision 33.343). The two series step 6 reads are recorded on
++/// every pull that read the outbox, zero offered included.
++pub fn carry_to_centre(
++    reader: &LedgerObligationsReader,
++    platform: &mut qip_kernel::Platform,
++    now: Timestamp,
++) -> CarrySummary {
++    let mut summary = CarrySummary::default();
++    let halts: Vec<PendingHalt> = match reader.pending_custody_halts() {
++        Ok(None) => return summary,
++        Ok(Some(halts)) => halts,
++        Err(problem) => {
++            summary.problems.push(problem);
++            return summary;
++        }
++    };
++    summary.offered = halts.len();
++    platform.telemetry().metrics.describe(
++        CUSTODY_HALTS_PULLED,
++        "Custody halts read from qip-ledgerd's outbox, on every pull that read it.",
++    );
++    platform.telemetry().metrics.increment(
++        CUSTODY_HALTS_PULLED,
++        Labels::new(),
++        halts.len() as u64,
++    );
++    for PendingHalt { key, halt } in halts {
++        if let Err(Refusal(reason)) = accept(&halt) {
++            summary.problems.push(format!(
++                "custody halt {key} refused and not applied: {reason}"
++            ));
++            continue;
++        }
++        match platform.apply_custody_halt(&halt, now) {
++            Ok(()) => summary.problems.push(format!(
++                "custody halt {key} for {} applied to this centre's kill-switch scope and NOT \
++                 carried to the cell: qip-api serves no mesh (QIP_MESH_CELLS is unset), so the \
++                 cell is not halted and the ledger's outbox keeps the halt until a cell confirms it",
++                halt.cell
++            )),
++            Err(error) => summary.problems.push(format!(
++                "custody halt {key} for {} was not applied to the centre's kill-switch scope and \
++                 not carried: {}",
++                halt.cell,
++                error.message()
++            )),
++        }
++    }
++    platform.telemetry().metrics.describe(
++        CUSTODY_HALTS_ACKNOWLEDGED,
++        "Custody halts carried to their cell and acknowledged to qip-ledgerd.",
++    );
++    platform.telemetry().metrics.increment(CUSTODY_HALTS_ACKNOWLEDGED, Labels::new(), 0);
++    summary
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+index fa8653f..0607525 100644
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -2614,6 +2614,18 @@ impl Api {
+                                     .to_string(),
+                             ),
+                         }
++                    } else {
++                        // R12-LEDGER-5022: the committed dev configuration
++                        // serves no mesh (decision 33.351). The halt is still
++                        // pulled and applied to this centre's kill-switch
++                        // scope for the cell it names, and named in the
++                        // cycle's problems; it is not acknowledged, because
++                        // only the cell's own delta can say it halted.
++                        let carried =
++                            crate::halt_intake::carry_to_centre(reader, &mut platform, now);
++                        for problem in carried.problems {
++                            platform.note_ledger_obligations_problem(problem);
++                        }
+                     }
+                 }
+                 let report = platform.run_cycle(now);
+diff --git a/backend/crates/apps/qip-api/tests/ledger_obligations.rs b/backend/crates/apps/qip-api/tests/ledger_obligations.rs
+index bde1355..b7f633b 100644
+--- a/backend/crates/apps/qip-api/tests/ledger_obligations.rs
++++ b/backend/crates/apps/qip-api/tests/ledger_obligations.rs
+@@ -12,6 +12,7 @@ use qip_api::http::{Handler, Method, Request};
+ use qip_api::ledger_obligations::LedgerObligationsReader;
+ use qip_api::routes::Api;
+ use qip_contracts::ledger::{Account, LedgerObligations};
++use qip_contracts::policy::HaltCommand;
+ use qip_core::error::Result;
+ use qip_core::time::{Duration, Timestamp};
+ use qip_core::{Context, Decimal, ManualClock, ObjectId, dec};
+@@ -566,3 +567,144 @@ fn a_ledger_reading_the_book_cannot_cover_refuses_the_cycles_sizing() -> Result<
+     // the ledger pledges what it can cover (the test above).
+     Ok(())
+ }
++
++fn cycle_body(api: &Api) -> (u16, String) {
++    let mut headers = BTreeMap::new();
++    headers.insert(
++        "authorization".to_string(),
++        format!("Bearer {ANALYST_TOKEN}"),
++    );
++    let response = api.handle(&Request {
++        method: Method::Post,
++        path: "/api/v1/cycle".to_string(),
++        query: BTreeMap::new(),
++        headers,
++        body: Vec::new(),
++        peer: "127.0.0.1:1".to_string(),
++    });
++    (
++        response.status,
++        String::from_utf8_lossy(&response.body).into_owned(),
++    )
++}
++
++fn scrape(api: &Api) -> String {
++    let mut headers = BTreeMap::new();
++    headers.insert(
++        "authorization".to_string(),
++        format!("Bearer {ANALYST_TOKEN}"),
++    );
++    let response = api.handle(&Request {
++        method: Method::Get,
++        path: "/api/v1/metrics".to_string(),
++        query: BTreeMap::new(),
++        headers,
++        body: Vec::new(),
++        peer: "127.0.0.1:1".to_string(),
++    });
++    assert_eq!(response.status, 200, "premise: /metrics is served");
++    String::from_utf8_lossy(&response.body).into_owned()
++}
++
++/// R12-LEDGER-5022, decisions 33.341 and 33.343: on the committed dev
++/// configuration qip-api serves no mesh (QIP_MESH_CELLS is unset, decision
++/// 33.351). A custody halt the ledger offers is still pulled: the accepted
++/// halt is applied to the centre's own kill switch for the one cell it names,
++/// recorded in the two series step 6 reads, and named in the cycle's LEARN
++/// problems; the ledger is not acknowledged, because only the cell's own
++/// delta can say the halt reached it, and an operator drill is refused
++/// without halting anything.
++///
++/// Mutations: remove the `carry_to_centre` arm from the `/cycle` route — the
++/// cell's scope is not halted and both series are missing; drop the
++/// `apply_custody_halt` call — the scope is not halted; drop `accept` — the
++/// drill halt halts tokyo-9.
++#[test]
++fn a_custody_halt_pulled_without_a_mesh_halts_the_centres_scope_names_the_problem_and_serves_both_series()
++-> Result<()> {
++    let reason = "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD \
++                  venue over cell";
++    let outbox = serde_json::json!({ "halts": [
++        { "key": "custody_halt/london-1/XSIM",
++          "halt": HaltCommand::new("london-1", start(), reason) },
++        { "key": "custody_halt/tokyo-9/DRILL",
++          "halt": HaltCommand::new("tokyo-9", start(), "operator drill") },
++    ] })
++    .to_string();
++    let (url, asked) = stub_ledger(outbox);
++    let (with, platform) = api(Some(LedgerObligationsReader::new(Some(url))))?;
++    assert!(
++        !platform
++            .lock()
++            .unwrap()
++            .autonomy()
++            .kill_switch()
++            .is_halted("london-1"),
++        "premise: the cell's scope is not halted before a pull"
++    );
++    assert!(
++        !scrape(&with).contains("qip_api_custody_halts_"),
++        "premise: no custody-halt series before the cycle has pulled"
++    );
++    let (status, body) = cycle_body(&with);
++    assert_eq!(status, 202, "{body}");
++    let platform = platform.lock().unwrap();
++    assert!(
++        platform
++            .autonomy()
++            .kill_switch()
++            .is_halted("london-1"),
++        "the pulled custody halt did not halt the cell's own scope; body={body}; scopes={:?}; global={}",
++        platform.autonomy().kill_switch().halted_scopes(),
++        platform.autonomy().kill_switch().is_globally_tripped()
++    );
++    assert!(
++        !platform
++            .autonomy()
++            .kill_switch()
++            .is_halted("tokyo-9"),
++        "a halt that is not a custody break halted a cell's scope"
++    );
++    assert!(
++        !platform.autonomy().kill_switch().is_globally_tripped(),
++        "a custody halt for one cell tripped the global stop"
++    );
++    drop(platform);
++    let text = scrape(&with);
++    assert!(
++        text.lines()
++            .any(|line| line == "qip_api_custody_halts_pulled_total 2"),
++        "the pull of two offered halts was not served:\n{text}"
++    );
++    assert!(
++        text.lines()
++            .any(|line| line == "qip_api_custody_halts_acknowledged_total 0"),
++        "a halt was acknowledged before its cell confirmed it:\n{text}"
++    );
++    assert!(
++        body.contains("custody halt custody_halt/london-1/XSIM"),
++        "the cycle does not name the halt it applied:\n{body}"
++    );
++    assert!(
++        body.contains("QIP_MESH_CELLS"),
++        "the cycle does not say the halt was not sent to a cell because no mesh is served:\n{body}"
++    );
++    assert!(
++        body.contains("custody halt custody_halt/tokyo-9/DRILL refused"),
++        "the drill halt was not refused by name:\n{body}"
++    );
++    let requested = asked.lock().unwrap().clone();
++    assert!(
++        requested
++            .iter()
++            .any(|line| line.starts_with("GET /api/v1/ledger/custody-halts ")),
++        "the ledger's outbox was not read: {requested:?}"
++    );
++    assert!(
++        requested
++            .iter()
++            .all(|line| !line.starts_with("POST /api/v1/ledger/custody-halts/ack ")),
++        "a halt was acknowledged with no cell to confirm it: {requested:?}"
++    );
++    Ok(())
++}

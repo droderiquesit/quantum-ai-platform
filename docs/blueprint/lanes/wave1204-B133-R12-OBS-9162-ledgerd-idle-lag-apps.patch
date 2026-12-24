@@ -18,11 +18,10 @@ diff --git a/backend/crates/apps/qip-ledgerd/src/consumer.rs b/backend/crates/ap
 diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs b/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs
 --- a/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs
-@@ -237,3 +237,27 @@
-         p1[0]
+@@ -282,6 +282,30 @@
      );
  }
-+
+
 +/// The empty poll records the lag reading as well as the mismatch age, so that
 +/// an idle ledger has lag checks in Monitoring and `ledger-slo.sh` can tell it
 +/// from a ledger nothing scrapes. Holds on the tree the idle-lag patch leaves;
@@ -46,3 +45,7 @@ diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_commit_path.rs b/b
 +        "the lag reading is guarded in the empty-poll arm: {before_call}"
 +    );
 +}
++
+ /// A URL literal before a commit call on the same line stays in the production
+ /// text, and a real comment after it is still dropped. A quote character
+ /// literal (`'"'`) does not open a string.

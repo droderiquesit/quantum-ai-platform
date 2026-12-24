@@ -41,6 +41,40 @@ variables {
   }
 }
 
+run "the_ledger_has_an_iap_ssh_door_and_os_login_for_the_manifest_round_trip" {
+  command = plan
+
+  assert {
+    condition     = google_compute_instance.ledgerd.metadata["enable-oslogin"] == "TRUE"
+    error_message = "The ledger machine allows SSH without OS Login, so IAP SSH cannot authenticate the operator by identity."
+  }
+
+  assert {
+    condition     = google_compute_instance.ledgerd.metadata["block-project-ssh-keys"] == "true"
+    error_message = "The ledger machine admits project-wide SSH keys; the only shell door is IAP with OS Login."
+  }
+
+  assert {
+    condition     = google_compute_firewall.iap_ssh.direction == "INGRESS" && google_compute_firewall.iap_ssh.network == "projects/test-project/global/networks/service"
+    error_message = "The ledger's IAP ssh rule is not an ingress rule on the ledger's network."
+  }
+
+  assert {
+    condition     = one(google_compute_firewall.iap_ssh.allow).protocol == "tcp" && join(",", one(google_compute_firewall.iap_ssh.allow).ports) == "22"
+    error_message = "The ledger's IAP ssh rule admits something other than tcp 22."
+  }
+
+  assert {
+    condition     = join(",", google_compute_firewall.iap_ssh.source_ranges) == "35.235.240.0/20"
+    error_message = "The ledger's IAP ssh rule's source is not exactly Google's IAP range, 35.235.240.0/20."
+  }
+
+  assert {
+    condition     = join(",", google_compute_firewall.iap_ssh.target_tags) == "qip-ledgerd"
+    error_message = "The ledger's IAP ssh rule does not target the ledger machine's own tag alone."
+  }
+}
+
 run "the_ledger_is_one_machine_with_no_external_address_on_its_own_archive_disk" {
   command = plan
 

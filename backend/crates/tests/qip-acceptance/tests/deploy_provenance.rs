@@ -1497,7 +1497,11 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
         std::fs::copy(root.join(file), &to).unwrap_or_else(|error| panic!("copy {file}: {error}"));
     }
     let patch_arg = patch.to_string_lossy().into_owned();
-    if git(&scratch, &["apply", "--check", "-R", &patch_arg]) {
+    let patch_text = std::fs::read_to_string(&patch).expect("read the protected patch");
+    let landed = qip_acceptance::patch_added_lines_hold(&patch_text, None, |file| {
+        std::fs::read_to_string(scratch.join(file)).ok()
+    });
+    if landed || git(&scratch, &["apply", "--check", "-R", &patch_arg]) {
         // Already applied: the scratch copy is the committed text.
     } else {
         assert!(

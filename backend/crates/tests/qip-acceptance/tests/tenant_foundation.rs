@@ -373,7 +373,11 @@ fn the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves() {
                 .status
                 .success()
         };
-        if !git(&["apply", "--check", "-R"]) {
+        let patch_text = std::fs::read_to_string(&patch).expect("read the patch");
+        let landed = qip_acceptance::patch_added_lines_hold(&patch_text, Some(&[dev]), |file| {
+            std::fs::read_to_string(scratch.join(file)).ok()
+        });
+        if !landed && !git(&["apply", "--check", "-R"]) {
             assert!(
                 git(&["apply", "--check"]),
                 "{name} applies neither way: stale"
@@ -551,7 +555,11 @@ fn the_foundation_editors_patch_sets_only_perimeter_editors_ready_true() {
             .status
             .success()
     };
-    if !git(&["apply", "--check", "-R"]) {
+    let landed =
+        qip_acceptance::patch_added_lines_hold(&text, Some(&[FOUNDATION_TFVARS]), |file| {
+            std::fs::read_to_string(scratch.join(file)).ok()
+        });
+    if !landed && !git(&["apply", "--check", "-R"]) {
         assert!(
             git(&["apply", "--check"]),
             "{name} applies neither way: stale"

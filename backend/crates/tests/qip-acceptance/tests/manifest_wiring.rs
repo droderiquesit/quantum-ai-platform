@@ -1582,6 +1582,16 @@ const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset be
 const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
     (
         "qip-deepbrain",
+        "QIP_MANIFEST_SPANNER_INSTANCE",
+        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
+    (
+        "qip-deepbrain",
+        "QIP_MANIFEST_SPANNER_DATABASE",
+        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
+    (
+        "qip-deepbrain",
         "QIP_MANIFEST_SPANNER_PROJECT",
         NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
     ),
@@ -4996,4 +5006,69 @@ fn the_otlp_exporter_is_defined_in_exactly_one_file_and_no_manifest_sets_a_colle
             );
         }
     }
+}
+
+/// The scout bucket's environment variable (R12-DATA-8014, decision 33.101):
+/// the catalogue names the scout bucket only in test, where decision 33.101
+/// places the scout job, and the test deep brain RunService carries that value
+/// with the catalogue's bucket formula. The binary must read the variable the
+/// manifest sets, or the value would be a control that does nothing.
+///
+/// Mutations: remove `QIP_SCOUT_BUCKET` from the test manifest (the set
+/// assertion fails); remove the `local.deepbrain_scout` arm (the catalogue
+/// assertion fails); drop `QIP_GCP_ENDPOINT` from the arm or the manifest (the
+/// reader would refuse to start); delete its literal read in `scout_records.rs`
+/// (the read assertion fails).
+#[test]
+fn the_scout_bucket_is_set_on_test_where_the_scout_job_runs() {
+    let catalogue = without_comments(&read(CATALOGUE));
+    assert!(
+        catalogue.contains("deepbrain_scout = var.environment == \"test\" ? {"),
+        "catalogue does not gate the scout bucket to test"
+    );
+    assert!(
+        catalogue.contains("bucket = \"qip-scout-${var.environment}-records-${var.region}\""),
+        "catalogue does not compute the scout bucket name as the scout module does"
+    );
+    let opening = "local.deepbrain_scout == null ? {} : {";
+    let at = catalogue
+        .find(opening)
+        .unwrap_or_else(|| panic!("catalogue renders no scout env arm"));
+    let arm = &catalogue[at..at
+        + catalogue[at..]
+            .find("\n        },")
+            .expect("the arm closes")];
+    assert!(
+        arm.contains("QIP_SCOUT_BUCKET        = local.deepbrain_scout.bucket"),
+        "the deep brain's env arm does not set QIP_SCOUT_BUCKET: {arm}"
+    );
+    assert!(
+        arm.contains("QIP_GCP_ENDPOINT        = local.gcp_endpoint")
+            && arm.contains("QIP_GCP_METADATA_SERVER = \"1\""),
+        "the scout arm names a bucket the reader cannot reach: {arm}"
+    );
+    let test_manifest = read(&format!("{GITOPS_ENVS}/test/deepbrain.yaml"));
+    for entry in [
+        "- name: QIP_SCOUT_BUCKET\n        value: qip-scout-test-records-europe-west2",
+        "- name: QIP_GCP_ENDPOINT\n        value: http://127.0.0.1:9101",
+        "- name: QIP_GCP_METADATA_SERVER\n        value: '1'",
+    ] {
+        assert!(
+            test_manifest.contains(entry),
+            "the test deep brain manifest does not set {entry}"
+        );
+    }
+    let dev_manifest = read(&format!("{GITOPS_ENVS}/dev/deepbrain.yaml"));
+    assert!(
+        !dev_manifest.contains("QIP_SCOUT_BUCKET"),
+        "dev names the scout bucket; the scout job runs in test alone"
+    );
+    let constants = variables_by_constant();
+    let deep = variables_read_by("qip-deepbrain", &constants);
+    assert!(
+        deep.literal.contains("QIP_SCOUT_BUCKET"),
+        "qip-deepbrain does not read QIP_SCOUT_BUCKET; the manifest value would be set \
+         but read by nothing: {:?}",
+        deep.literal
+    );
 }

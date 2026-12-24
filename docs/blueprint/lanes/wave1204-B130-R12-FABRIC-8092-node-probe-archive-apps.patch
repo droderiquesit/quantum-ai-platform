@@ -1,5 +1,5 @@
 diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/qip-edge-node/src/lib.rs
-index 16b9a3438..b8849ce05 100644
+index 7d7d047..b1b151b 100644
 --- a/backend/crates/apps/qip-edge-node/src/lib.rs
 +++ b/backend/crates/apps/qip-edge-node/src/lib.rs
 @@ -48,6 +48,8 @@ pub mod mirror;
@@ -12,10 +12,10 @@ index 16b9a3438..b8849ce05 100644
  pub mod quote_limits;
  /// The node's one reader of the peer link's rebalancing tasks.
 diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
-index a567ac119..e3a3e0f46 100644
+index 9c78b93..dc3dd0c 100644
 --- a/backend/crates/apps/qip-edge-node/src/main.rs
 +++ b/backend/crates/apps/qip-edge-node/src/main.rs
-@@ -194,6 +194,10 @@ fn main() {
+@@ -196,6 +196,10 @@ fn main() {
                  std::process::exit(EX_CONFIG);
              }
          },
@@ -26,8 +26,8 @@ index a567ac119..e3a3e0f46 100644
          _ => run(),
      };
      match outcome {
-@@ -877,6 +881,107 @@ fn assembled(
-     )
+@@ -987,6 +991,107 @@ fn open_venue(
+     Ok(gateway)
  }
  
 +/// The fabric link's security (ADR 0112), and the issued certificate that backs
@@ -134,7 +134,7 @@ index a567ac119..e3a3e0f46 100644
  fn run() -> Result<()> {
      let mut config = NodeConfig::from_env()?;
  
-@@ -1415,33 +1520,10 @@ fn run() -> Result<()> {
+@@ -1525,33 +1630,10 @@ fn run() -> Result<()> {
              // here and renewed on its own thread, off the decision thread,
              // and a CA that cannot be reached leaves the sink's handshakes
              // refused — outcomes wait in the spool — never a plaintext link.
@@ -173,7 +173,7 @@ index a567ac119..e3a3e0f46 100644
                  "qip-edge-node: fabric at {} over {}",
                  fabric.url,
 diff --git a/backend/crates/apps/qip-edge-node/src/outbox.rs b/backend/crates/apps/qip-edge-node/src/outbox.rs
-index 47900f565..311591076 100644
+index 47900f5..3115910 100644
 --- a/backend/crates/apps/qip-edge-node/src/outbox.rs
 +++ b/backend/crates/apps/qip-edge-node/src/outbox.rs
 @@ -142,6 +142,26 @@ impl FabricSettings {
@@ -205,7 +205,7 @@ index 47900f565..311591076 100644
      /// its producer id so the broker fences a second incarnation of it.
 diff --git a/backend/crates/apps/qip-edge-node/src/probe.rs b/backend/crates/apps/qip-edge-node/src/probe.rs
 new file mode 100644
-index 000000000..d5cb082dc
+index 0000000..d5cb082
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/src/probe.rs
 @@ -0,0 +1,281 @@
@@ -492,7 +492,7 @@ index 000000000..d5cb082dc
 +}
 diff --git a/backend/crates/apps/qip-edge-node/tests/probe_archive.rs b/backend/crates/apps/qip-edge-node/tests/probe_archive.rs
 new file mode 100644
-index 000000000..fef38db30
+index 0000000..fef38db
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/tests/probe_archive.rs
 @@ -0,0 +1,248 @@

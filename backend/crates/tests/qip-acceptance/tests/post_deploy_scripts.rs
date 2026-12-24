@@ -2341,6 +2341,62 @@ fn the_manifest_round_trip_reaches_an_egress_proxy_a_committed_host_serves() {
     );
 }
 
+/// R12-OBS-3118 (decision 33.464): the belief-calibration SLO alert policy
+/// queries `qip_belief_brier_score`, and the read-back script declares that
+/// series (in SERIES when read back, otherwise in NOT_READ_BACK with the event
+/// it needs). The policy is gated on `workload_metrics_exist`, so it exists
+/// only after the flip; the script is what tells an empty window from lost
+/// data.
+///
+/// Mutations: drop `qip_belief_brier_score` from NOT_READ_BACK (the declaration
+/// assertion fails); point the policy query at another series (the query
+/// assertion fails); drop `workload_metrics_exist` from the policy (the gated
+/// premise fails).
+#[test]
+fn the_belief_calibration_slo_policy_series_is_declared_by_the_read_back_script() {
+    let module = read("infrastructure/terraform/modules/observability/main.tf");
+    let script = read("scripts/post-deploy/central-metrics-export.sh");
+    let policy = module
+        .split("resource \"google_monitoring_alert_policy\" \"belief_calibration\"")
+        .nth(1)
+        .expect("premise: the belief_calibration alert policy exists")
+        .split("\nresource \"")
+        .next()
+        .unwrap();
+    assert!(
+        policy.contains("count = var.workload_metrics_exist"),
+        "the calibration policy is not gated on workload_metrics_exist"
+    );
+    let query = policy
+        .lines()
+        .find(|line| line.trim_start().starts_with("query"))
+        .expect("premise: the policy has a query");
+    assert!(
+        query.contains("qip_belief_brier_score"),
+        "the calibration policy does not query the Brier score series: {query}"
+    );
+    let words = |key: &str| -> BTreeSet<String> {
+        script
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {key}"))
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    let mut declared = words("SERIES=\"");
+    declared.extend(words("NOT_READ_BACK=\""));
+    assert!(
+        declared.contains("qip_belief_brier_score"),
+        "central-metrics-export.sh neither reads back qip_belief_brier_score nor marks it not-read-back"
+    );
+    assert!(
+        script.contains("needs a LEARN cycle with resolved beliefs"),
+        "the script does not say what writes the not-read-back calibration series"
+    );
+}
+
 /// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the Cloud Monitoring query
 /// that reads back what the central binaries pushed. Pinned three ways: every
 /// series name is one the binaries record, the descriptor prefix is the one
@@ -3603,4 +3659,197 @@ esac
     let (status, _) = run(&both, &[("HEALTH_PORT", "9201; id")]);
     assert_eq!(status, Some(1), "a port carrying shell syntax");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// R12-FABRIC-1027 (decision 33.524): every post-deploy check that opens a shell
+/// with IAP SSH reaches a module that admits tcp 22 from Google's IAP range on
+/// the machine's own tag and requires OS Login. The firewall rule and the OS
+/// Login metadata are two halves: one without the other either times out or
+/// authenticates by a shared key rather than by a person.
+///
+/// Mutations: remove `enable-oslogin = "TRUE"` from a module; remove or widen
+/// the `iap_ssh` rule; add a script that opens a shell over IAP SSH and is not
+/// mapped. Each fails the test.
+#[test]
+fn every_iap_ssh_post_deploy_script_targets_a_module_with_the_door_and_os_login() {
+    let scripts_dir = root().join("scripts/post-deploy");
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    for entry in std::fs::read_dir(&scripts_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("sh") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // Comment lines describe the use; only an executable invocation of
+        // `gcloud compute ssh` with the IAP flag opens a shell.
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if code.contains("gcloud compute ssh") && code.contains("--tunnel-through-iap") {
+            found.insert(name);
+        }
+    }
+    for required in [
+        "fabric-service-clients.sh",
+        "fabric-archive-probe.sh",
+        "fabric-quorum.sh",
+    ] {
+        assert!(
+            found.contains(required),
+            "premise: {required} opens a shell over IAP SSH"
+        );
+    }
+    let targets: &[(&str, &[&str])] = &[
+        ("fabric-service-clients.sh", &["broker"]),
+        ("fabric-quorum.sh", &["broker"]),
+        ("fabric-archive-probe.sh", &["node"]),
+        ("fabric-srv-source.sh", &["node"]),
+        ("ledger-lag-halt.sh", &["node"]),
+        ("node-metrics-arrive.sh", &["node"]),
+        ("openobserve-ingest-user.sh", &["node"]),
+        ("peer-mesh.sh", &["node"]),
+        ("manifest-round-trip-via-node.sh", &["node", "ledger"]),
+    ];
+    let modules: &[(&str, &str, &str)] = &[
+        (
+            "broker",
+            "infrastructure/terraform/modules/event-fabric-broker/main.tf",
+            "\"event-fabric-broker\"",
+        ),
+        (
+            "node",
+            "infrastructure/terraform/modules/execution-node/main.tf",
+            "local.node_tag",
+        ),
+        (
+            "ledger",
+            "infrastructure/terraform/modules/ledgerd/main.tf",
+            "\"qip-ledgerd\"",
+        ),
+    ];
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    for script in &found {
+        let row = targets
+            .iter()
+            .find(|(name, _)| name == script)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{script} opens a shell over IAP SSH and is not mapped to its target module; \
+                     add it to the map"
+                )
+            });
+        used.extend(row.1.iter().copied());
+    }
+    for (key, module_path, own_tag) in modules {
+        if !used.contains(key) {
+            continue;
+        }
+        let module = read(module_path);
+        let has_setting = |name: &str, value: &str| -> bool {
+            let wanted = format!("{name} = {value}");
+            module.lines().any(|line| {
+                line.split('#')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    == wanted
+            })
+        };
+        assert!(
+            has_setting("enable-oslogin", "\"TRUE\""),
+            "{module_path} does not require OS Login; the IAP SSH door would authenticate shared keys, not a person"
+        );
+        let marker = "resource \"google_compute_firewall\" \"iap_ssh\" {";
+        let at = module.find(marker).unwrap_or_else(|| {
+            panic!(
+                "{module_path} writes no google_compute_firewall.iap_ssh for the post-deploy \
+                 scripts that open a shell over IAP SSH"
+            )
+        });
+        let rest = &module[at + marker.len()..];
+        let body = &rest[..rest.find("\n}\n").unwrap_or(rest.len())];
+        let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            flat.contains("direction = \"INGRESS\""),
+            "{module_path}: the IAP rule is not an ingress rule"
+        );
+        assert!(
+            flat.contains("network = var.network_id"),
+            "{module_path}: the IAP rule is not on the module's own network"
+        );
+        assert!(
+            flat.contains("protocol = \"tcp\"") && flat.contains("ports = [\"22\"]"),
+            "{module_path}: the IAP rule admits something other than tcp 22"
+        );
+        assert!(
+            flat.contains("source_ranges = [\"35.235.240.0/20\"]") && !flat.contains("0.0.0.0/0"),
+            "{module_path}: the IAP rule's source is not exactly Google's IAP range 35.235.240.0/20"
+        );
+        assert!(
+            flat.contains(&format!("target_tags = [{own_tag}]")),
+            "{module_path}: the IAP rule does not target the machine's own tag alone"
+        );
+    }
+    // The broker's `/metrics` read runs `curl` on the broker machine. Its boot
+    // image already runs `curl` in the startup script, so the image carries it.
+    let broker_startup =
+        read("infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl");
+    assert!(
+        broker_startup.contains("curl -fs"),
+        "the broker startup template no longer invokes curl; the IAP SSH /metrics read cannot assume the image has it"
+    );
+}
+
+/// R12-MESH-1166: once the committed venue tape seeds the simulated venue and
+/// the clock bound is written (decisions 33.336 and 33.353), the epoch figures
+/// `peer-mesh.sh` used to print become judged checks on every node. Each of
+/// the five is a `jq -e '.peer_mesh.<key> >= 1'` that fails by name when the
+/// figure is below one; the script no longer says they are printed and not
+/// judged.
+///
+/// Mutation: change one check's `>= 1` to `>= 0` (or `jq -e` to `jq -c`) and
+/// the assertion for that key fails.
+#[test]
+fn the_peer_mesh_post_deploy_check_judges_the_epoch_figures() {
+    let script = read("scripts/post-deploy/peer-mesh.sh");
+    assert!(
+        !script.contains("printed and not judged"),
+        "the peer-mesh check still prints the epoch figures without judging them"
+    );
+    for key in [
+        "cycles_originated",
+        "reservations",
+        "fires",
+        "fills",
+        "unwinds",
+    ] {
+        let check = format!("jq -e '.peer_mesh.{key} >= 1' >/dev/null");
+        assert!(
+            script.contains(&check),
+            "peer-mesh.sh does not judge .peer_mesh.{key} with `{check}`"
+        );
+        let refusal = format!(".peer_mesh.{key} is below 1");
+        assert!(
+            script.contains(&refusal),
+            "peer-mesh.sh judges .peer_mesh.{key} without a named refusal"
+        );
+    }
+    assert!(
+        script.contains(
+            "pass \"${cell}: originated, reserved, fired, filled and unwound at least one epoch\""
+        ),
+        "peer-mesh.sh never passes a node whose epoch figures are all at least one"
+    );
+    let path = root().join("scripts/post-deploy/peer-mesh.sh");
+    let parsed = std::process::Command::new("bash")
+        .arg("-n")
+        .arg(&path)
+        .status()
+        .expect("bash runs");
+    assert!(parsed.success(), "the script does not parse as bash");
 }

@@ -1548,6 +1548,15 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
         // a cycle-record line saying the reading was not taken. It changes
         // nothing the cycle decides on.
         "note_ledger_obligations_problem",
+        // `apply_custody_halt` — R12-LEDGER-5022, decisions 33.341 and
+        // 33.343: the no-mesh carrier for a custody halt the ledger offers.
+        // The halt is read from qip-ledgerd's outbox over the authenticated
+        // link (no request body reaches this), checked by `halt_intake::accept`,
+        // routed through a deterministic decision, and applied only to a
+        // scoped halt on the centre's own kill switch for the one cell it
+        // names. It can only stop trading; it acknowledges nothing to the
+        // ledger, and cannot release a halt.
+        "apply_custody_halt",
     ]
     .into_iter()
     .collect();
@@ -1670,6 +1679,12 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
     //   environment. One function split in two, not a second door: it reaches
     //   only `Platform::set_survival_policy`, with what
     //   `SurvivalPolicy::from_settings` admitted, and nothing a request sends.
+    // * `carry_to_centre` — R12-LEDGER-5022: the no-mesh custody-halt carrier,
+    //   reached only from the `/cycle` route when the process serves no mesh.
+    //   It pulls qip-ledgerd's halt outbox over the 33.339 link, refuses any
+    //   halt `halt_intake::accept` rejects, and reaches only
+    //   `Platform::apply_custody_halt` (on the allowlist above), with no
+    //   request body. It can only halt a cell's scope, never release one.
     //
     // A new entry is a reviewed change: name it with its reason, and say
     // which platform mutator it reaches.
@@ -1685,6 +1700,7 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
         "hold_models_to_release",
         "apply_survival_policy",
         "apply_survival_policy_from",
+        "carry_to_centre",
     ]
     .into_iter()
     .collect();

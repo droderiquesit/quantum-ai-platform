@@ -113,6 +113,18 @@ fn main() {
                     }
                     code
                 }),
+            "source-manifest" => qip_cli::source_manifest::run(
+                &arguments[1..],
+                SystemClock.now(),
+                &|name| std::env::var(name).ok(),
+                std::sync::Arc::new(SystemClock),
+            )
+            .map(|(lines, code)| {
+                for line in lines {
+                    println!("{line}");
+                }
+                code
+            }),
             other => Err(Error::invalid(format!(
                 "unknown command: {other}. Run `qip help` for the list."
             ))),
@@ -185,6 +197,7 @@ fn print_help() {
     println!("                    journaling approvals and decisions on the hash-chained");
     println!("                    log (or QIP_AGENCY_JOURNAL). Refuses without either.");
     println!("                    No adapter is wired; exits 3 when any pass is declined");
+    println!("  source-manifest round-trip");
     println!("  event-fabric grant --fixture <path> --peer <loopback-address:port>");
     println!(
         "  event-fabric isolate --peer <loopback-address:port> --stream <name> --partition <n> --operator <identity> --reason <why>"

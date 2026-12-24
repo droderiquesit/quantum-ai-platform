@@ -735,6 +735,18 @@ fn run() -> Result<()> {
     let refetch_every = qip_deepbrain::connectors::refetch_every(&|name| std::env::var(name).ok())
         .map_err(configuration)?;
     evolution = evolution.with_refetch(refetch_every);
+    // The Source Manifest Registry (R12-DATA-8014): every manifest a
+    // connector arm accepts is also written to Spanner when a database is
+    // named; none named is off, and half a name stops the process here.
+    if let Some(sink) = qip_deepbrain::manifest_registry::from_lookup(
+        &|name| std::env::var(name).ok(),
+        clock.clone(),
+    )
+    .map_err(configuration)?
+    {
+        println!("  manifest registry: accepted source manifests are kept in Spanner");
+        evolution = evolution.with_manifest_sink(sink);
+    }
     // How often each connector is scored on incremental information gain
     // and realised contribution against the own stream (R12-DATA-2022,
     // 2025, 1105); on by default (R12-EXPAND-6027, R12-EVID-8108), and an explicit 0
@@ -1115,6 +1127,23 @@ fn run() -> Result<()> {
         println!("    {reference}: {why}");
     }
 
+    // The scout bucket's records (R12-DATA-8014, decision 33.101): the scout
+    // job writes each research fetch there, and the deep brain may only read
+    // that bucket. Named only where the vendor job runs; off where no
+    // deployment names one. A named bucket must be reachable through the same
+    // Google endpoint and credential the manifest registry uses.
+    let scout_records =
+        qip_deepbrain::scout_records::from_lookup(&|name| std::env::var(name).ok(), clock.clone())
+            .map_err(configuration)?;
+    if let Some(reader) = &scout_records {
+        println!(
+            "  scout records:   reading bucket {} ({}); every valid record's manifest is kept \
+             through the manifest registry",
+            reader.bucket(),
+            qip_deepbrain::scout_records::BUCKET_VARIABLE
+        );
+    }
+
     // The research backlog (ADR 0214): while the AI platform is lost —
     // this node's own readiness reporting stalled, persistently failing,
     // halted or stopping — the search, learning, research and tick rounds
@@ -1151,6 +1180,7 @@ fn run() -> Result<()> {
             warehouse: warehouse.as_mut(),
             desk: Some(&mut desk_shipper),
             backlog: Some(&mut backlog),
+            scout_records: scout_records.as_ref(),
         },
         |outcome| {
             println!();

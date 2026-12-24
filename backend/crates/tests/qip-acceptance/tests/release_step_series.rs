@@ -20,22 +20,24 @@
 //! label. qip-ledgerd is null in every environment, so its own series
 //! cannot satisfy a check.
 //!
-//! A recording site is not enough on its own. Reader r68 refuted the
-//! rewritten step 6 because qip-api records its two custody-halt series
-//! only inside `halt_intake::carry`, and the `/cycle` route calls that only
-//! when the API holds a mesh. qip-api builds a mesh only when
-//! `QIP_MESH_CELLS` is set, and dev's `api.yaml` does not set it. So a site
-//! listed in [`GATES`] counts only where the deploying manifest sets the
-//! gate's setting. Each gate's premise is checked against the source it
-//! describes (decision 33.351).
+//! Reader r68 refuted the rewritten step 6 because qip-api recorded its two
+//! custody-halt series only inside `halt_intake::carry`, and the `/cycle`
+//! route calls that only when the API holds a mesh, which dev's `api.yaml`
+//! does not set (decision 33.351). R12-LEDGER-5022 adds the no-mesh carrier:
+//! `halt_intake::carry_to_centre` runs in the `/cycle` route's else arm when
+//! no mesh is served, applies an accepted halt to the centre's kill-switch
+//! scope for the one cell it names, records both series, and acknowledges
+//! nothing. `a_custody_halt_series_recorded_by_the_no_mesh_carrier_is_admitted_on_dev`
+//! holds that source chain and admits the two series on the committed
+//! configuration.
 //!
-//! qip-api's custody-halt series are a lane patch,
-//! `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`,
-//! until a person applies it under 33.333. The suite reads the tree with
-//! that patch applied, or as the tree stands when the patch is already
-//! folded (it applies in reverse). A patch that does neither fails the
-//! suite, because then the source checked is neither the tree's nor the
-//! release's.
+//! qip-api's custody-halt series are lane patches,
+//! `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch` and
+//! `wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch`, until a
+//! person applies them under 33.333. The suite reads the tree with those
+//! patches applied, or as the tree stands when they are already folded (they
+//! apply in reverse). A patch that does neither fails the suite, because then
+//! the source checked is neither the tree's nor the release's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
@@ -56,31 +58,14 @@ const LANDED_ON_TOP: [&str; 2] = [
     "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch",
 ];
 
-const PATCHES: [&str; 4] = [
+const PATCHES: [&str; 5] = [
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch",
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch",
     "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch",
     "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch",
+    "docs/blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch",
 ];
 const DEPLOYING_ENVIRONMENT: &str = "infrastructure/gitops/envs/dev";
-
-/// A recording site that runs only when a setting is set: the file holding
-/// the site, the setting, and the manifest that would have to set it.
-struct Gate {
-    file: &'static str,
-    setting: &'static str,
-    manifest: &'static str,
-}
-
-/// qip-api's custody-halt pull. `halt_intake::carry` is called only inside
-/// the `/cycle` route's `if let Some(mesh) = &self.mesh` block, and `main`
-/// gives the API a mesh only when `QIP_MESH_CELLS` names cells.
-/// [`the_mesh_gate_describes_the_source`] holds both halves.
-const GATES: [Gate; 1] = [Gate {
-    file: "backend/crates/apps/qip-api/src/halt_intake.rs",
-    setting: "QIP_MESH_CELLS",
-    manifest: "infrastructure/gitops/envs/dev/api.yaml",
-}];
 
 fn root() -> PathBuf {
     qip_acceptance::repository_root()
@@ -144,6 +129,13 @@ impl Released {
         }
         for patch in PATCHES {
             let path = root().join(patch).display().to_string();
+            let text = std::fs::read_to_string(root().join(patch))
+                .unwrap_or_else(|_| panic!("premise: {patch} exists"));
+            if qip_acceptance::patch_added_lines_hold(&text, None, |file| {
+                std::fs::read_to_string(dir.join(file)).ok()
+            }) {
+                continue;
+            }
             assert!(
                 git(&dir, &["apply", "--check", &path]),
                 "{patch} does not apply on the tree with the patches before it, held in the \
@@ -161,13 +153,6 @@ impl Released {
             .collect();
         let _ = std::fs::remove_dir_all(&dir);
         Released { overlay }
-    }
-
-    /// The same release with `relative` replaced by `text`: how a test asks
-    /// what the rule says of a manifest or a step that is not committed.
-    fn with(mut self, relative: &str, text: String) -> Self {
-        self.overlay.insert(relative.to_string(), text);
-        self
     }
 
     fn read(&self, relative: &str) -> Option<String> {
@@ -399,29 +384,18 @@ fn manifest_sets(released: &Released, manifest: &str, setting: &str) -> bool {
 /// What the deployed source says of one series.
 #[derive(Debug, PartialEq, Eq)]
 enum Standing {
-    /// A site runs on the committed configuration.
+    /// A recording site is in a deployed binary's source.
     Recorded,
-    /// Every site is behind a setting the deploying manifest does not set.
-    Gated(&'static str),
     /// No site anywhere a deployed binary runs.
     Unrecorded,
 }
 
-fn standing(released: &Released, files: &[(String, String)], series: &str) -> Standing {
-    let sites = recording_sites(files, series);
-    if sites.is_empty() {
-        return Standing::Unrecorded;
+fn standing(_released: &Released, files: &[(String, String)], series: &str) -> Standing {
+    if recording_sites(files, series).is_empty() {
+        Standing::Unrecorded
+    } else {
+        Standing::Recorded
     }
-    let mut gated = None;
-    for site in &sites {
-        match GATES.iter().find(|gate| gate.file == site) {
-            Some(gate) if !manifest_sets(released, gate.manifest, gate.setting) => {
-                gated = Some(gate.setting);
-            }
-            _ => return Standing::Recorded,
-        }
-    }
-    gated.map_or(Standing::Recorded, Standing::Gated)
 }
 
 /// The production source of every binary dev deploys, with its closure.
@@ -453,17 +427,12 @@ fn refused(released: &Released, step: &str) -> BTreeMap<String, Standing> {
         .collect()
 }
 
-/// The rule on the committed step 6, with the qip-api patch applied. Fails
-/// if step 6 names a series nothing deployed records (the r64 refutation),
-/// or one recorded only behind a setting dev does not set (r68).
+/// The rule on the committed step 6, with the qip-api patches applied. Fails
+/// if step 6 names a series nothing deployed records (the r64 refutation).
 ///
-/// Mutations, each restored byte-for-byte:
-/// - step 6 names the ledger's
-///   `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge again,
-///   recorded only in qip-ledgerd, which nothing deploys: refused,
-///   unrecorded;
-/// - step 6 names `qip_api_custody_halts_pulled_total` as checked at this
-///   release: refused, gated on `QIP_MESH_CELLS`.
+/// Mutation, restored byte-for-byte: step 6 names the ledger's
+/// `qip_ledger_custody_halt_oldest_unacknowledged_seconds` gauge again,
+/// recorded only in qip-ledgerd, which nothing deploys: refused, unrecorded.
 #[test]
 fn every_series_the_4086_check_step_names_is_recorded_on_the_committed_configuration() {
     let released = Released::new("rule");
@@ -482,121 +451,144 @@ fn every_series_the_4086_check_step_names_is_recorded_on_the_committed_configura
     );
 }
 
-/// Decision 33.351: qip-api records its custody-halt series only behind
-/// the mesh, so a step reading them is refused while dev's `api.yaml` sets
-/// no `QIP_MESH_CELLS`, and admitted on the same manifest with it set. The
-/// admitting half is what tells a gate from a rule that refuses everything.
+/// The open and close byte positions of the brace block opened at `open`
+/// (which must be a `{`) in `text`, by brace depth.
+fn brace_block(text: &str, open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (offset, byte) in text[open..].bytes().enumerate() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The no-mesh custody-halt carrier on the released qip-api source. With no
+/// `QIP_MESH_CELLS` in dev's api.yaml the `/cycle` route takes the else arm
+/// of its mesh check and calls `halt_intake::carry_to_centre`, which accepts
+/// the ledger's custody halts, applies an accepted one to the centre's
+/// kill-switch scope with `platform.apply_custody_halt`, records both series
+/// and never acknowledges (only the cell's own delta can say it halted).
+fn no_mesh_carrier(routes: &str, intake: &str) -> Result<(), String> {
+    let compact: String = routes.chars().filter(|c| !c.is_whitespace()).collect();
+    let block = "ifletSome(mesh)=&self.mesh{";
+    let start = compact
+        .find(block)
+        .ok_or_else(|| "routes.rs no longer checks self.mesh".to_string())?;
+    let if_close = brace_block(&compact, start + block.len() - 1)
+        .ok_or_else(|| "the mesh block never closes".to_string())?;
+    let rest = &compact[if_close + 1..];
+    if !rest.starts_with("else{") {
+        return Err(
+            "the /cycle route has no else arm for a process that serves no mesh".to_string(),
+        );
+    }
+    let else_open = if_close + 1 + "else{".len() - 1;
+    let else_close = brace_block(&compact, else_open)
+        .ok_or_else(|| "the mesh else block never closes".to_string())?;
+    let else_body = &compact[else_open..=else_close];
+    if !else_body.contains("halt_intake::carry_to_centre(") {
+        return Err("the no-mesh else arm does not call halt_intake::carry_to_centre".to_string());
+    }
+    if !else_body.contains("note_ledger_obligations_problem(problem)") {
+        return Err(
+            "the no-mesh arm does not report the carrier's problems on the cycle".to_string(),
+        );
+    }
+    let at = intake
+        .find("pub fn carry_to_centre(")
+        .ok_or_else(|| "halt_intake.rs has no carry_to_centre".to_string())?;
+    let end = intake[at..]
+        .find("\n}\n")
+        .map(|offset| at + offset + 3)
+        .unwrap_or(intake.len());
+    let body: String = intake[at..end]
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    for needle in [
+        "accept(&halt)",
+        "platform.apply_custody_halt(&halt,now)",
+        "CUSTODY_HALTS_PULLED",
+        "CUSTODY_HALTS_ACKNOWLEDGED",
+    ] {
+        if !body.contains(needle) {
+            return Err(format!("carry_to_centre no longer names {needle}"));
+        }
+    }
+    if body.contains("acknowledge_custody_halt") {
+        return Err("carry_to_centre acknowledges a halt with no cell to confirm it".to_string());
+    }
+    Ok(())
+}
+
+/// R12-LEDGER-5022, decisions 33.341, 33.343 and 33.351: qip-api's no-mesh
+/// custody-halt carrier is in the released source, and the two custody-halt
+/// series it records are admitted on the committed dev configuration even
+/// though dev's api.yaml sets no `QIP_MESH_CELLS`.
 ///
 /// Mutations, each restored byte-for-byte:
-/// - drop the [`GATES`] entry's lookup in `standing` (every site counts):
-///   the series is admitted on dev;
-/// - make `manifest_sets` answer true always: the series is admitted on dev;
-/// - make `manifest_sets` answer false always: the admitting half fails.
+/// - remove the else arm's `carry_to_centre` call: the carrier check fails
+///   (a halt on dev would not be pulled at all);
+/// - remove `platform.apply_custody_halt(&halt, now)`: the carrier check
+///   fails (a pulled halt would halt nothing);
+/// - make carry_to_centre acknowledge the halt: the check refuses an
+///   acknowledgement with no cell's delta to confirm it.
 #[test]
-#[allow(non_snake_case)]
-fn a_series_recorded_only_behind_the_mesh_needs_QIP_MESH_CELLS_in_dev() {
-    let gate = &GATES[0];
-    let released = Released::new("mesh-gate");
+fn a_custody_halt_series_recorded_by_the_no_mesh_carrier_is_admitted_on_dev() {
+    let released = Released::new("no-mesh-carrier");
+    let manifest = "infrastructure/gitops/envs/dev/api.yaml";
     assert!(
-        !manifest_sets(&released, gate.manifest, gate.setting),
+        !manifest_sets(&released, manifest, "QIP_MESH_CELLS"),
         "premise: dev's api.yaml sets no QIP_MESH_CELLS"
     );
     let step = "6. **Check.** read qip_api_custody_halts_pulled_total and \
-                qip_api_custody_halts_acknowledged_total off /api/v1/metrics.";
-    let files = deployed_source(&released);
+                qip_api_custody_halts_acknowledged_total off /api/v1/metrics; a custody halt \
+                applied without a mesh (QIP_MESH_CELLS unset) is named in the cycle's problems.";
+    assert!(
+        refused(&released, step).is_empty(),
+        "the no-mesh carrier does not admit the two custody-halt series on dev: {:?}",
+        refused(&released, step)
+    );
+    let routes = released
+        .read("backend/crates/apps/qip-api/src/routes.rs")
+        .unwrap();
+    let intake = released
+        .read("backend/crates/apps/qip-api/src/halt_intake.rs")
+        .unwrap();
     for series in [
         "qip_api_custody_halts_pulled_total",
         "qip_api_custody_halts_acknowledged_total",
     ] {
+        let sites = recording_sites(&[("halt_intake.rs".to_string(), intake.clone())], series);
         assert!(
-            recording_sites(&files, series)
-                .iter()
-                .all(|site| site == gate.file)
-                && !recording_sites(&files, series).is_empty(),
-            "premise: {series} is recorded in halt_intake.rs and nowhere else"
+            !sites.is_empty() && sites.iter().all(|site| site == "halt_intake.rs"),
+            "premise: {series} is recorded in halt_intake.rs: {sites:?}"
         );
     }
-    let on_dev = refused(&released, step);
-    assert_eq!(
-        on_dev.values().collect::<Vec<_>>(),
-        vec![&Standing::Gated("QIP_MESH_CELLS"); 2],
-        "a step reading the custody-halt series is not refused on QIP_MESH_CELLS: {on_dev:?}"
+    assert_eq!(no_mesh_carrier(&routes, &intake), Ok(()));
+    // The rule can fire: a route with the else arm's call removed is refused,
+    // and so is a carrier that applies no halt or acknowledges one.
+    let without_else = routes.replace(
+        "carry_to_centre(reader, &mut platform, now)",
+        "unused(reader)",
     );
-
-    let manifest = released.read(gate.manifest).unwrap();
-    let anchor = "      - name: QIP_AUTONOMY_CEILING";
-    assert!(
-        manifest.contains(anchor),
-        "premise: api.yaml's env list has the anchor"
+    assert_ne!(no_mesh_carrier(&without_else, &intake), Ok(()));
+    let without_apply = intake.replace("platform.apply_custody_halt(&halt, now)", "let _ = &halt");
+    assert_ne!(no_mesh_carrier(&routes, &without_apply), Ok(()));
+    let with_ack = intake.replace(
+        "match platform.apply_custody_halt(&halt, now) {",
+        "let _ = reader.acknowledge_custody_halt(&key, halt.issued_at); \
+         match platform.apply_custody_halt(&halt, now) {",
     );
-    let meshed = manifest.replacen(
-        anchor,
-        &format!(
-            "      - name: QIP_MESH_CELLS\n        value: london-1=http://127.0.0.1:9\n{anchor}"
-        ),
-        1,
-    );
-    let with_mesh = Released::new("mesh-gate-set").with(gate.manifest, meshed);
-    assert!(manifest_sets(&with_mesh, gate.manifest, gate.setting));
-    assert!(
-        refused(&with_mesh, step).is_empty(),
-        "the series are refused even where dev sets QIP_MESH_CELLS"
-    );
-}
-
-/// The gate's premise, read from the source it describes: every production
-/// call of `halt_intake::carry` sits inside a `/cycle` block that runs only
-/// with a mesh, `main` attaches the mesh only when it built one, and the
-/// mesh's cell list is `QIP_MESH_CELLS`. Fails if `carry` is ever called
-/// outside the mesh arm, which would make the gate refuse a series that runs.
-#[test]
-fn the_mesh_gate_describes_the_source() {
-    let released = Released::new("gate-premise");
-    let routes = released
-        .read("backend/crates/apps/qip-api/src/routes.rs")
-        .unwrap();
-    let block = "if let Some(mesh) = &self.mesh {";
-    let calls: Vec<usize> = routes
-        .match_indices("halt_intake::carry(")
-        .map(|(at, _)| at)
-        .collect();
-    assert!(!calls.is_empty(), "premise: routes.rs calls carry");
-    for call in calls {
-        let opened = routes[..call]
-            .rfind(block)
-            .unwrap_or_else(|| panic!("carry is called outside a mesh block at byte {call}"));
-        let mut depth = 0i32;
-        for byte in routes[opened + block.len() - 1..call].bytes() {
-            match byte {
-                b'{' => depth += 1,
-                b'}' => depth -= 1,
-                _ => {}
-            }
-        }
-        assert!(
-            depth > 0,
-            "carry at byte {call} is after the mesh block closed: it runs without a mesh"
-        );
-    }
-    let main = released
-        .read("backend/crates/apps/qip-api/src/main.rs")
-        .unwrap();
-    let attach = main
-        .find("api = api.with_mesh(")
-        .expect("premise: main attaches a mesh");
-    assert!(
-        main[..attach]
-            .trim_end()
-            .ends_with("if let Some(mesh) = &mesh {"),
-        "main attaches a mesh it did not build conditionally"
-    );
-    let mesh = released
-        .read("backend/crates/apps/qip-api/src/mesh.rs")
-        .unwrap();
-    assert!(
-        mesh.contains("pub const CELLS_VARIABLE: &str = \"QIP_MESH_CELLS\";"),
-        "the mesh's cell list is no longer QIP_MESH_CELLS; re-read the gate"
-    );
+    assert_ne!(no_mesh_carrier(&routes, &with_ack), Ok(()));
 }
 
 /// The rule can fire: the gauge the r64 reader refuted has a recording site

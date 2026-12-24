@@ -194,3 +194,55 @@ run "plan_content_with_no_path_is_refused" {
 
   expect_failures = [var.strategy_plan_content]
 }
+
+# R12-MESH-1166: the committed venue tape and the listing register that admits
+# its instruments are delivered, not only named. Content with no path is
+# refused rather than dropped; no content writes nothing, which is every node's
+# state until its tfvars names a source.
+run "a_venue_tape_and_listing_register_are_written_to_the_paths_the_node_reads" {
+  command = plan
+
+  variables {
+    venue_tape_path          = "/etc/qip/venue-tape.jsonl"
+    venue_tape_content       = "{\"line\":1}\n"
+    listing_register_path    = "/etc/qip/listing-register.json"
+    listing_register_content = "{\"permissions\":[]}\n"
+  }
+
+  assert {
+    condition = alltrue([
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_VENUE_TAPE_PATH=/etc/qip/venue-tape.jsonl"),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/venue-tape.jsonl'"),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], base64encode("{\"line\":1}\n")),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], "QIP_LISTING_REGISTER_PATH=/etc/qip/listing-register.json"),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/listing-register.json'"),
+      strcontains(google_compute_instance_template.node.metadata["startup-script"], base64encode("{\"permissions\":[]}\n")),
+    ])
+    error_message = "A node given a venue tape or listing register and a path does not write the file to that path before it starts."
+  }
+}
+
+run "a_node_with_no_venue_tape_or_register_content_writes_no_file" {
+  command = plan
+
+  variables {
+    venue_tape_path       = "/etc/qip/venue-tape.jsonl"
+    listing_register_path = "/etc/qip/listing-register.json"
+  }
+
+  assert {
+    condition = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/venue-tape.jsonl'") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/listing-register.json'")
+    error_message = "A node with no venue tape or listing register content wrote a file."
+  }
+}
+
+run "venue_tape_and_listing_register_content_with_no_path_are_refused" {
+  command = plan
+
+  variables {
+    venue_tape_content       = "{\"line\":1}\n"
+    listing_register_content = "{\"permissions\":[]}\n"
+  }
+
+  expect_failures = [var.venue_tape_content, var.listing_register_content]
+}

@@ -165,6 +165,22 @@ pub struct ScoutRead {
     pub rejected: Vec<(String, String)>,
 }
 
+/// Re-validate one object read from the scout bucket (ADR 0144 decision 4): it
+/// must decode, describe itself consistently, and be named exactly for its
+/// source and hash. Anything else is absent, never half-read.
+pub(crate) fn decode_valid_object(key: &str, bytes: &[u8]) -> Result<ScoutRecord> {
+    let record: ScoutRecord = serde_json::from_slice(bytes)
+        .map_err(|e| Error::invalid(format!("does not decode: {e}")))?;
+    record.validate()?;
+    if record.key() != key {
+        return Err(Error::denied(format!(
+            "the object is named {key} and describes {}; the name and the contents disagree",
+            record.key()
+        )));
+    }
+    Ok(record)
+}
+
 /// Read every record under `source_id`'s prefix, re-validating each.
 pub fn read_scout_records(store: &dyn BlobStore, source_id: &str) -> Result<ScoutRead> {
     if !valid_source_id(source_id) {
@@ -178,14 +194,12 @@ pub fn read_scout_records(store: &dyn BlobStore, source_id: &str) -> Result<Scou
             let bytes = store
                 .get(&key)?
                 .ok_or_else(|| Error::not_found("listed and then gone"))?;
-            let record: ScoutRecord = serde_json::from_slice(&bytes)
-                .map_err(|e| Error::invalid(format!("does not decode: {e}")))?;
-            record.validate()?;
-            if record.source_id != source_id || record.key() != key {
+            let record = decode_valid_object(&key, &bytes)?;
+            if record.source_id != source_id {
                 return Err(Error::denied(format!(
-                    "the object is named {key} and describes {}; the name and the contents \
-                     disagree",
-                    record.key()
+                    "the list is under {source_id}/ and the object describes {}; the name and \
+                     the contents disagree",
+                    record.source_id
                 )));
             }
             Ok(record)

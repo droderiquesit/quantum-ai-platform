@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/agent-sandbox.yml b/.github/workflows/agent-sandbox.yml
-index f9c5994b..0ecbc421 100644
+index f9c5994..0ecbc42 100644
 --- a/.github/workflows/agent-sandbox.yml
 +++ b/.github/workflows/agent-sandbox.yml
 @@ -195,6 +195,29 @@ jobs:
@@ -33,10 +33,10 @@ index f9c5994b..0ecbc421 100644
        # the lane's identity tries what a hijacked agent would — read a
        # secret, open a connection around the proxy, reach a host the policy
 diff --git a/scripts/agent-lanes.mjs b/scripts/agent-lanes.mjs
-index 01ca9775..8857ccf6 100644
+index 2f6f913..fee0a5c 100644
 --- a/scripts/agent-lanes.mjs
 +++ b/scripts/agent-lanes.mjs
-@@ -208,6 +208,7 @@ export function runAcceptance(lane, { cwd, spawn = spawnSync, now = Date.now, bu
+@@ -215,6 +215,7 @@ export function runAcceptance(lane, { cwd, spawn = spawnSync, now = Date.now, bu
  export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
    let tokens = 0;
    let micro = 0;
@@ -44,7 +44,7 @@ index 01ca9775..8857ccf6 100644
    const problems = [];
    for (const [i, line] of String(ledgerText).split("\n").entries()) {
      if (!line.trim()) continue;
-@@ -219,6 +220,7 @@ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
+@@ -226,6 +227,7 @@ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
        continue;
      }
      if (entry.agent !== lane.id || entry.billed === false) continue;
@@ -52,7 +52,7 @@ index 01ca9775..8857ccf6 100644
      const tin = entry.prompt_tokens;
      const tout = entry.completion_tokens;
      if (!Number.isSafeInteger(tin) || !Number.isSafeInteger(tout) || tin < 0 || tout < 0) {
-@@ -239,10 +241,17 @@ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
+@@ -246,10 +248,17 @@ export function judgeSpend(lane, ledgerText, { prices = PRICES } = {}) {
      }
      micro += costMicroUsd(row, tin, tout);
    }
@@ -72,7 +72,7 @@ index 01ca9775..8857ccf6 100644
  
  /** The files a lane's diff touches that it does not own. */
 diff --git a/scripts/agent-lanes.test.mjs b/scripts/agent-lanes.test.mjs
-index cf1df400..d45040d2 100644
+index fbd2ae6..3d2f89f 100644
 --- a/scripts/agent-lanes.test.mjs
 +++ b/scripts/agent-lanes.test.mjs
 @@ -201,6 +201,99 @@ test("a billed line whose spend cannot be read refuses the lane rather than coun

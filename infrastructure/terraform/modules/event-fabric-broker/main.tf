@@ -167,6 +167,7 @@ resource "google_compute_instance_template" "event_fabric_broker" {
       # second protocol listener on that interface's address.
       reflex_access = var.reflex_access != null
     })
+    enable-oslogin         = "TRUE"
     block-project-ssh-keys = "true"
   }
 

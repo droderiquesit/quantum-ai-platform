@@ -76,6 +76,13 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
             Some(&[PERIMETER_FIRST, PERIMETER_REGISTRY])
         }
+        // R12-GCP-8035 (decision 33.153): the prod-regions patch edits ADR
+        // 0035's status line beside the superseded-in-part lines the peer-mesh
+        // patch adds, so it applies after the dev chain and the peer-mesh
+        // patch, in that order.
+        "wave1204-B132-R12-GCP-8035-prod-regions-protected.patch" => {
+            Some(&[NODE_ENABLE, EXEC_5075, FABRIC_BROKER, PEER_MESH])
+        }
         // R12-LEDGER-5014 (decision 33.487): the node's plan and pricing sit on
         // the two lines the quote-limits patch writes beside, so it follows it.
         "wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch" => {
@@ -227,12 +234,24 @@ static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 /// A scratch copy of the files some patches touch, with the patches applied.
 struct Scratch {
     dir: PathBuf,
+    /// The tree the copied files came from; `read` falls back to it.
+    source: PathBuf,
 }
 
 impl Scratch {
-    /// Copy every file the patches name and apply them in order. Each patch is
-    /// skipped when the scratch copy (that is, the tree) already holds it.
+    /// Copy every file the patches name from the repository and apply them in
+    /// order. Each patch is skipped when the scratch copy (that is, the tree)
+    /// already holds it.
     fn applying(patches: &[&str]) -> Scratch {
+        let root = repository_root();
+        Scratch::applying_in(&root, patches)
+    }
+
+    /// As `applying`, reading the tree's files from `tree` instead of the
+    /// repository root: how a test asks what the helpers do on a tree that
+    /// already holds a release chain. The patch files still come from the
+    /// repository.
+    fn applying_in(tree: &Path, patches: &[&str]) -> Scratch {
         let expanded = with_tail_predecessors(patches);
         let patches: &[&str] = &expanded;
         let root = repository_root();
@@ -265,7 +284,7 @@ impl Scratch {
                 assert!(!touched.is_empty(), "premise: {patch} touches no file");
                 for file in &touched {
                     let target = dir.join(file);
-                    let source = root.join(file);
+                    let source = tree.join(file);
                     if target.exists() || !source.exists() {
                         continue;
                     }
@@ -276,12 +295,19 @@ impl Scratch {
         };
         copy_files(&dir, patches);
         // First the order the release step applies them in, each patch skipped
-        // when the tree already holds it (its reverse applies). That is right
-        // for a tree where none of the chain or all of it independently has
-        // landed, and some chains here depend on that reading.
+        // when the tree already holds it: its added lines are in the scratch
+        // files, or its reverse applies. The added-line check is what lets a
+        // tree that later patches sat on top of count as landed; its reverse
+        // no longer applies alone there.
         let sequential = |dir: &Path| -> Result<(), String> {
             for patch in patches {
                 let patch_arg = root.join(patch).display().to_string();
+                let text = std::fs::read_to_string(&patch_arg).expect("read the patch");
+                if qip_acceptance::patch_added_lines_hold(&text, None, |file| {
+                    std::fs::read_to_string(dir.join(file)).ok()
+                }) {
+                    continue;
+                }
                 if git(dir, &["apply", "--check", "-R", &patch_arg]) {
                     continue;
                 }
@@ -297,7 +323,10 @@ impl Scratch {
             Ok(())
         };
         let Err(first) = sequential(&dir) else {
-            return Scratch { dir };
+            return Scratch {
+                dir,
+                source: tree.to_path_buf(),
+            };
         };
         // A chain whose later patches edit the lines of earlier ones (the
         // broker patch under the token and Reflex patches, the seed-list patch
@@ -343,13 +372,22 @@ impl Scratch {
         }
         for patch in patches {
             let patch_arg = root.join(patch).display().to_string();
+            let text = std::fs::read_to_string(&patch_arg).expect("read the patch");
+            if qip_acceptance::patch_added_lines_hold(&text, None, |file| {
+                std::fs::read_to_string(dir.join(file)).ok()
+            }) {
+                continue;
+            }
             assert!(
                 git(&dir, &["apply", "--check", &patch_arg]),
                 "{first}; and unwinding the chain the tree holds, {patch} still does not apply"
             );
             assert!(git(&dir, &["apply", &patch_arg]), "applying {patch}");
         }
-        Scratch { dir }
+        Scratch {
+            dir,
+            source: tree.to_path_buf(),
+        }
     }
 
     /// A file as the patched release would hold it: the scratch copy when a
@@ -359,7 +397,7 @@ impl Scratch {
         let path = if scratch.exists() {
             scratch
         } else {
-            repository_root().join(relative)
+            self.source.join(relative)
         };
         std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
@@ -371,7 +409,7 @@ impl Scratch {
         let path = if scratch.exists() {
             scratch
         } else {
-            repository_root().join(relative)
+            self.source.join(relative)
         };
         std::fs::read_to_string(path).ok()
     }
@@ -2625,6 +2663,29 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
             // It rewrites the node's lines in dev's tfvars, which exist only
             // once the node-enable patch has written the node's declaration.
             vec![NODE_ENABLE, relative.as_str()]
+        } else if name == "wave1204-B136-R12-MESH-1166-venue-tape-protected.patch" {
+            // R12-MESH-1166: the tape and listing register fields sit in the
+            // dev node blocks the node-enable chain writes.
+            vec![
+                NODE_ENABLE,
+                EXEC_5075,
+                FABRIC_BROKER,
+                NODE_PLAN_PRICING,
+                PEER_MESH,
+                relative.as_str(),
+            ]
+        } else if name == "wave1204-B136-R12-MESH-1166-clock-bound-protected.patch" {
+            // R12-MESH-1166: the clock bound applies after the venue tape
+            // patch, which rewrites adjacent lines of the same node blocks.
+            vec![
+                NODE_ENABLE,
+                EXEC_5075,
+                FABRIC_BROKER,
+                NODE_PLAN_PRICING,
+                PEER_MESH,
+                "docs/blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch",
+                relative.as_str(),
+            ]
         } else if let Some(before) = perimeter_predecessors(&name) {
             // The dev perimeter's hunks apply in their own order (33.296,
             // 33.298): each later one only on the tree the earlier left.
@@ -8835,7 +8896,9 @@ fn manifest_env(manifest: &str, name: &str) -> Option<String> {
         .map(|value| value.trim_matches('"').to_string())
 }
 
-/// The node ids dev's tfvars declare under `execution_nodes`.
+/// The node ids dev's tfvars would plan under `execution_nodes`: the direct
+/// entries minus any held entry (a `held = true` node is declared and never
+/// provisioned, so no workload serves it).
 fn declared_nodes(tfvars: &str) -> Vec<String> {
     let block = tfvars_block(tfvars, "execution_nodes = {").expect("dev declares execution_nodes");
     block
@@ -8845,6 +8908,10 @@ fn declared_nodes(tfvars: &str) -> Vec<String> {
             let id = line.trim().strip_suffix(" = {")?;
             id.starts_with('"')
                 .then(|| id.trim_matches('"').to_string())
+        })
+        .filter(|id| {
+            let node = tfvars_block(&block, &format!("\"{id}\" = {{")).unwrap_or_default();
+            !node.lines().any(|line| code(line) == "held = true")
         })
         .collect()
 }
@@ -12727,6 +12794,41 @@ fn the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders() {
     );
 }
 
+/// The deep brain's ageing tick (R12-GOV-6126 item 4, decision 33.522) is in
+/// the tree, and its apps patch mirrors the change: the deep brain holds a
+/// desk `Platform` and runs on a 300 s cadence, longer than the 60 s order
+/// time to live, so `qip-deepbrain/src/node.rs` cuts its sleep into
+/// `AGEING_TICK` slices and ages the desk's open orders after each. The unit
+/// test lives in `node.rs` and the root scan is
+/// `order_ageing_tick_deepbrain_root.rs`. Where the tree holds the change no
+/// apply step is needed, so the patch's added lines hold here.
+///
+/// Mutation: delete the call or move it above the wait (the root scan fails);
+/// set `AGEING_TICK` to the whole time to live (the unit test fails); drop the
+/// call from the tree (the first assertion fails).
+#[test]
+fn the_deep_brain_ageing_tick_is_in_the_tree_and_its_patch_holds_there() {
+    const PATCH: &str =
+        "docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch";
+    let node = qip_acceptance::read("backend/crates/apps/qip-deepbrain/src/node.rs");
+    assert!(
+        node.contains("platform.age_open_orders(clock.now());")
+            && node.contains("for slice in sleep_slices(remaining, AGEING_TICK)"),
+        "the deep brain's loop does not age the desk's open orders between cycles"
+    );
+    let text = qip_acceptance::read(PATCH);
+    assert!(
+        qip_acceptance::patch_added_lines_hold(&text, None, |file| {
+            std::fs::read_to_string(qip_acceptance::repository_root().join(file)).ok()
+        }),
+        "the tree no longer holds the ageing-tick patch's added lines, and the patch \
+         does not apply to the tree either"
+    );
+    qip_acceptance::read(
+        "backend/crates/tests/qip-acceptance/tests/order_ageing_tick_deepbrain_root.rs",
+    );
+}
+
 /// What the quote gate's two release patches leave, and what each leaves
 /// alone (decision 33.489). The tree holds the predicates and no call site, so
 /// qip-api's own test passes with nothing applied. The kernel patch adds the
@@ -13751,5 +13853,141 @@ fn the_variables_tail_appenders_apply_in_one_order_and_the_last_pulls_in_the_res
     assert!(
         first < scout,
         "the scout VPC line must follow the perimeter block"
+    );
+}
+
+/// The release chain a reader applied to the tree: the node's enablement, the
+/// exec-5075 dev figures, the broker's dev block, and the peer-mesh patch that
+/// moves ADR 0035's guard. Every helper scratch a suite test builds from that
+/// tree must count a chain member as landed: the MESH patch edits neighboring
+/// lines of the earlier patches' hunks, so their reverse no longer applies
+/// alone while their added lines are still present.
+///
+/// Mutation: make `patch_added_lines_hold` always return false (or drop its
+/// call in `Scratch::applying_in`); the first subset panics with "applies
+/// neither forward nor in reverse". Mutate it to always return true: the
+/// clean-tree tests (for example the broker patch test) read unpatched files
+/// and fail.
+#[test]
+fn the_whole_suite_helpers_accept_a_tree_that_already_holds_the_chain() {
+    let chain = [
+        NODE_ENABLE,
+        EXEC_5075,
+        FABRIC_BROKER,
+        FABRIC_TOKEN,
+        BROKER_REFLEX,
+        PEER_MESH,
+    ];
+    let root = repository_root();
+    let tree = std::env::temp_dir().join(format!(
+        "qip-chain-tree-{}-{}",
+        std::process::id(),
+        SCRATCHES.fetch_add(1, Ordering::SeqCst)
+    ));
+    let _ = std::fs::remove_dir_all(&tree);
+    std::fs::create_dir_all(&tree).expect("chain tree dir");
+    assert!(git(&tree, &["init", "-q"]), "git init chain tree");
+    let mut files = std::collections::BTreeSet::new();
+    for patch in chain {
+        let text = qip_acceptance::read(patch);
+        for file in text.lines().filter_map(|line| line.strip_prefix("+++ b/")) {
+            files.insert(file.split('\t').next().unwrap().to_string());
+        }
+    }
+    for file in &files {
+        let source = root.join(file);
+        if source.is_file() {
+            let target = tree.join(file);
+            std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+            std::fs::copy(&source, &target).expect("copy chain file");
+        }
+    }
+    for patch in chain {
+        let arg = root.join(patch).display().to_string();
+        let text = std::fs::read_to_string(&arg).expect("read the chain patch");
+        let landed = qip_acceptance::patch_added_lines_hold(&text, None, |file| {
+            std::fs::read_to_string(tree.join(file)).ok()
+        });
+        if !landed {
+            assert!(
+                git(&tree, &["apply", &arg]),
+                "premise: {patch} applies to the scratch chain tree"
+            );
+        }
+    }
+    let built =
+        std::fs::read_to_string(tree.join("infrastructure/environments/dev/terraform.tfvars"))
+            .expect("read the scratch chain tree tfvars");
+    assert!(
+        built.contains("event_fabric_broker = {") && built.contains("\"chicago-1\" = {"),
+        "premise: the scratch chain tree holds the chain's broker block and second node"
+    );
+    let subsets: [&[&str]; 7] = [
+        &chain[..],
+        &chain[..1],
+        &chain[1..2],
+        &chain[..2],
+        &chain[..3],
+        &chain[..5],
+        &chain[2..],
+    ];
+    for subset in subsets {
+        let release = Scratch::applying_in(&tree, subset);
+        let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
+        if subset.contains(&FABRIC_BROKER) {
+            assert!(
+                tfvars.contains("event_fabric_broker = {"),
+                "the broker block is missing for {subset:?}"
+            );
+        }
+        if subset.contains(&PEER_MESH) {
+            assert!(
+                tfvars.contains("\"chicago-1\" = {"),
+                "the second dev node is missing for {subset:?}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&tree);
+}
+
+/// The broker's bake patch lives on the workflow sequence, not in the dev
+/// tfvars chain: it applies after `wave1204-B20-R12-MODEL-10084-protected.patch`
+/// adds `model-pack-publish.yml` to the policy's refused list, and before its
+/// Envoy addendum. The whole sequence, bake included, applies on the tree.
+///
+/// Mutation: move the bake before the model-pack patch in the sequence — the
+/// order assertion fails; drop the bake from the sequence — the test panics
+/// naming it.
+#[test]
+fn the_broker_bake_applies_on_the_workflow_sequence_and_not_in_the_dev_chain() {
+    let sequence = release_workflow_sequence();
+    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let envoy = "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
+    let model = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
+    let at = |name: &str| {
+        sequence
+            .iter()
+            .position(|patch| patch == name)
+            .unwrap_or_else(|| panic!("the workflow sequence lacks {name}"))
+    };
+    assert!(
+        at(model) < at(bake),
+        "the broker bake is on the workflow sequence ahead of the model-pack patch that adds the policy entry it needs"
+    );
+    assert!(
+        at(bake) < at(envoy),
+        "the Envoy addendum is not after the broker bake it edits"
+    );
+    let refs: Vec<&str> = sequence.iter().map(String::as_str).collect();
+    let release = Scratch::applying(&refs);
+    let workflow = release.read(".github/workflows/image-broker.yml");
+    assert!(
+        workflow.contains("qip-fabricd"),
+        "the applied broker bake workflow does not bake qip-fabricd"
+    );
+    let policy = release.read("scripts/agent-policy.json");
+    assert!(
+        policy.contains("\"image-broker.yml\""),
+        "the applied policy does not refuse the broker bake workflow to agents"
     );
 }
