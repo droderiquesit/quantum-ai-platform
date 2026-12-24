@@ -1,5 +1,8 @@
 # Reviews and measurements
 
+- [Blueprint build batch (2026-12-24)](batch-2026-12-24.md) —
+  sixteen near-complete PARTIAL rows built, read by two independent lenses,
+  and the register moved to 80 DEPLOY-READY rows.
 - [Full blueprint review (2026-12-23)](full-blueprint-review-2026-12-23.md) —
   every register row read against the code, with the exact counts of complete,
   deploy-ready and open rows.
